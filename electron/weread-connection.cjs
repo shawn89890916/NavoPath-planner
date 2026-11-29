@@ -32,10 +32,10 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     try{
       if(fs.statSync(idPath).size<=16384){
         const saved=JSON.parse(safeStorage.decryptString(fs.readFileSync(idPath)));
-        if(saved.check===check&&typeof saved.id==="string"&&/^[0-9a-f-]{36}$/i.test(saved.id))return {key,id:saved.id,streamId:check.slice(0,40)};
+        if(saved.check===check&&typeof saved.id==="string"&&/^[0-9a-f-]{36}$/i.test(saved.id))return {key,id:saved.id,accountId:check.slice(0,40)};
       }
     }catch{}
-    const id=randomUUID();save(idPath,JSON.stringify({check,id}));return {key,id,streamId:check.slice(0,40)};
+    const id=randomUUID();save(idPath,JSON.stringify({check,id}));return {key,id,accountId:check.slice(0,40)};
   }
   async function request(key,api,params={}){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -58,6 +58,7 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
   const idOk=value=>typeof value==="string"&&value.length>0&&value.length<=160;
   const str=(value,max=240)=>typeof value==="string"?value.trim().slice(0,max):"";
   const seconds=value=>Number.isSafeInteger(value)&&value>=0?value:undefined;
+  const streamFingerprint=(accountId,bookId)=>createHash("sha256").update("navopath-weread-stream-v1:").update(accountId).update(":").update(bookId).digest("hex").slice(0,40);
   const url=(value,cover=false)=>{
     if(typeof value!=="string"||value.length>2048)return undefined;
     try{const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password||u.port)return undefined;
@@ -65,7 +66,7 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
       return (cover?(host.endsWith(".qq.com")||host.endsWith(".qpic.cn")||host.endsWith(".myqcloud.com")):(host==="weread.qq.com"||host==="i.weread.qq.com"))?u.href:undefined;
     }catch{return undefined;}
   };
-  function shelfItems(data){
+  function shelfItems(data,accountId){
     const seen=new Set(),items=[];
     const add=(raw,kind)=>{
       const source=kind==="book"?raw:raw?.albumInfo,extra=kind==="book"?raw:raw?.albumInfoExtra;
@@ -73,7 +74,8 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
       const title=str(kind==="book"?source?.title:source?.name);
       if(!idOk(id)||!title||seen.has(kind+":"+id))return;
       seen.add(kind+":"+id);
-      items.push({id,kind,title,author:str(kind==="book"?source?.author:source?.authorName),
+      items.push({id,kind,title,author:str(kind==="book"?source?.author:source?.authorName),accountId,
+        ...(kind==="book"?{streamId:streamFingerprint(accountId,id)}:{}),
         cover:url(source?.cover,true),readerLink:url(source?.readerLink)||url(source?.deepLink),
         private:extra?.secret!==0,finished:kind==="book"&&source?.finishReading===1,
         recent:seconds(kind==="book"?source?.readUpdateTime:extra?.lectureReadUpdateTime)});
@@ -90,7 +92,8 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     const counts={books:books.length,audiobooks:albums.length,articles:obj(mp)&&Object.keys(mp).length?1:0};
     // Only explicit shelf reads expose allowlisted display fields. Never return a raw gateway response.
     if(includeShelf&&books.length+albums.length>5000)return fail("response");
-    return {ok:true,connected:true,checkedAt:now(),counts,upgradeNotice:result.upgradeNotice,...(includeShelf?{shelf:shelfItems(result.data)}:{})};
+    const accountId=createHash("sha256").update(key).digest("hex").slice(0,40);
+    return {ok:true,connected:true,checkedAt:now(),accountId,counts,upgradeNotice:result.upgradeNotice,...(includeShelf?{shelf:shelfItems(result.data,accountId)}:{})};
   }
   async function progress(credential,bookId){
     if(!idOk(bookId))return fail("format");
@@ -98,9 +101,9 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     if(!result.ok)return result;
     const data=result.data,book=data.book;
     if(data.bookId!==bookId||!obj(book)||!Number.isInteger(book.progress)||book.progress<0||book.progress>100)return fail("response");
-    return {ok:true,connected:true,checkedAt:now(),connectionId:credential.id,progress:{
+    return {ok:true,connected:true,checkedAt:now(),connectionId:credential.id,accountId:credential.accountId,progress:{
       // Live readingTime samples match overall per-book totals; recordReadingTime is a separate counter.
-      id:bookId,streamId:createHash("sha256").update("navopath-weread-stream-v1:").update(credential.streamId).update(":").update(bookId).digest("hex").slice(0,40),percent:book.progress,seconds:seconds(book.readingTime),recent:seconds(book.updateTime),
+      id:bookId,accountId:credential.accountId,streamId:streamFingerprint(credential.accountId,bookId),percent:book.progress,seconds:seconds(book.readingTime),recent:seconds(book.updateTime),
       finished:book.progress===100&&!!seconds(book.finishTime),started:book.isStartReading===1||book.isStartReading===true||book.progress>0
     }};
   }

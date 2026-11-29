@@ -37,11 +37,11 @@ export async function refreshWeReadShelf(options: {
     const result = await request("shelf");
     if (!isCurrent()) return { status: "idle" };
     if (!result.ok) return failure(result.code);
-    if (!result.connectionId || !result.shelf) return failure("response");
+    if (!result.connectionId || !result.accountId || !result.shelf) return failure("response");
     const timestamp = now();
     await mutate(current => {
       if (!isCurrent()) throw Error("Reading refresh cancelled");
-      return syncWeReadShelf(current, result.connectionId!, result.shelf!, timestamp);
+      return syncWeReadShelf(current, result.connectionId!, result.accountId!, result.shelf!, timestamp);
     });
     return { status: "ok" };
   } catch { return isCurrent() ? failure("unavailable") : { status: "idle" }; }
@@ -79,7 +79,12 @@ export async function pollWeReadLibrary(options: {
         if (firstFailure.status === "paused" || result.code === "rate-limit" || result.code === "busy") break;
         continue;
       }
-      if (!result.connectionId || result.connectionId !== source.connectionId || !result.progress || result.progress.id !== source.externalId) {
+      const identityMatches = source.streamId
+        ? result.accountId === source.accountId && result.progress?.accountId === source.accountId && result.progress?.streamId === source.streamId
+        : source.accountId
+          ? result.accountId === source.accountId && result.progress?.accountId === source.accountId
+          : result.connectionId === source.connectionId;
+      if (!result.connectionId || !result.accountId || !result.progress || result.progress.id !== source.externalId || !identityMatches) {
         firstFailure ||= failure("connection-changed");
         if (firstFailure.status === "paused") break;
         continue;

@@ -80,7 +80,8 @@ export async function recordWeReadActivity(session: ReadingSession, host: Readin
   if (!host.getData() || !host.readingEnabled || !host.ownsTimerClock || host.productDemo) throw new Error("Reading activity unavailable");
   const library = await host.getLibrary();
   const book = library.books.find(item => item.weread?.kind === "book" &&
-    item.weread.connectionId === session.connectionId && item.weread.externalId === session.bookId);
+    item.weread.externalId === session.bookId &&
+    (item.weread.streamId === session.streamId || (!item.weread.streamId && item.weread.connectionId === session.connectionId)));
   if (!book) throw new Error("The linked WeRead book is no longer available");
   const current = host.getData();
   if (!current || scope !== host.getWorkspaceKey()) throw new Error("Workspace changed");
