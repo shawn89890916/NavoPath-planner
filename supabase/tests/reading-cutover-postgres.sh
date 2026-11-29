@@ -115,6 +115,32 @@ expected_update="update public.navopath_extension_values set value=jsonb_set(val
 as_user "$b" "$expected_update" >/dev/null
 if as_user "$b" "$expected_update" > stale-v2.log 2>&1; then exit 6; fi
 grep -Fq 'Reading V2 revision changed' stale-v2.log
+rollback=20000000-0000-4000-8000-000000000001
+test "$(as_user "$b" "select public.rollback_reading_v2('$rollback',1)")" = conflict
+cat > busy-legacy-row.sql <<SQL
+begin;
+select value from public.navopath_extension_values where user_id='$b' and key='library-v1' for update;
+\! touch busy-legacy-row.lock
+\! timeout 10 sh -c 'until test -f busy-legacy-row.go; do sleep 0.05; done'
+commit;
+SQL
+read_db -f busy-legacy-row.sql >busy-legacy-row.log &
+legacy_lock_pid=$!
+wait_marker busy-legacy-row.lock
+test "$(as_user "$b" "select public.rollback_reading_v2('$rollback',2)")" = busy
+touch busy-legacy-row.go
+wait "$legacy_lock_pid"
+test "$(as_user "$b" "select public.reading_v2_cutover_state()")" = migrated
+test "$(as_user "$b" "select public.rollback_reading_v2('$rollback',2)")" = committed
+test "$(as_user "$b" "select public.rollback_reading_v2('$rollback',2)")" = committed
+test "$(as_user "$b" "select public.reading_v2_cutover_state()")" = rolled_back
+test "$(as_user "$b" "select public.cutover_reading_v2('$op',1,'$initial',repeat('a',64))")" = rolled_back
+test "$(read_db -c "select original_v1='$initial'::jsonb from navopath_private.reading_cutover where user_id='$b'")" = t
+if as_user "$b" "update public.navopath_extension_values set value=jsonb_set(value,'{command,expectedRevision}','\"2\"') where key='library-v2'" > offline-v2.log 2>&1; then exit 10; fi
+grep -Fq 'Reading V2 is read-only' offline-v2.log
+as_user "$b" "update public.navopath_extension_values set value='$updated' where key='library-v1'" >/dev/null
+test "$(read_db -c "select revision from public.navopath_extension_values where user_id='$b' and key='library-v2'")" = 2
+printf '%s\n' 'rollback retries after a busy legacy row, retains both versions and rejects a queued V2 edit'
 read_db -c "delete from auth.users where id='$b';"
 test "$(read_db -c "select count(*) from public.navopath_extension_values where user_id='$b'")" = 0
 test "$(read_db -c "select count(*) from navopath_private.reading_cutover where user_id='$b'")" = 0
@@ -164,5 +190,14 @@ if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   command=$(printf '{"value":{"version":2,"command":{"expectedRevision":"1","operationId":"test-http-write","kind":"set","value":%s}}}' "$updated")
   test "$(request -X PATCH -H 'Prefer: return=representation' "$v2" --data-binary "$command")" = '[{"revision":2}]'
   test "$(request -X PATCH -H 'Prefer: return=representation' "$v2" --data-binary "$command")" = '[]'
-  printf '%s\n' 'PostgREST JWT/RPC, legacy HTTP write rejection and account isolation passed'
+  undo=$(printf '{"p_operation":"%s","p_expected_revision":2}' "$rollback")
+  test "$(request -X POST "$api/rpc/rollback_reading_v2" --data-binary "$undo")" = '"committed"'
+  test "$(request "$api/rpc/reading_v2_cutover_state")" = '"rolled_back"'
+  test "$(request "$api/navopath_extension_values?key=eq.library-v1&select=value" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["value"]["taskLinks"][0]["taskId"])')" = t1
+  v2="$api/navopath_extension_values?key=eq.library-v2&revision=eq.2&select=revision"
+  command=$(printf '{"value":{"version":2,"command":{"expectedRevision":"2","operationId":"pending-offline","kind":"set","value":%s}}}' "$initial")
+  status=$(curl -sS -o offline.log -w '%{http_code}' -X PATCH "$v2" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary "$command")
+  test "$status" = 409
+  grep -Fq 'Reading V2 is read-only' offline.log
+  printf '%s\n' 'PostgREST JWT/RPC, legacy HTTP rejection, rollback and blocked V2 replay passed'
 fi

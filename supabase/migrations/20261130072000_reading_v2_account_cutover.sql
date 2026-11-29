@@ -4,7 +4,9 @@ revoke all on schema navopath_private from public, anon, authenticated;
 -- A private row authorizes this account to cut over. A non-null operation ID records completion.
 create table navopath_private.reading_cutover (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  operation_id uuid
+  operation_id uuid,
+  rollback_operation_id uuid,
+  original_v1 jsonb
 );
 revoke all on navopath_private.reading_cutover from public, anon, authenticated;
 
@@ -50,13 +52,13 @@ begin
     row_user := new.user_id;
   end if;
   perform navopath_private.lock_reading(row_user);
-  select exists(select from navopath_private.reading_cutover c where c.user_id = row_user and c.operation_id is not null) into switched;
+  select exists(select from navopath_private.reading_cutover c where c.user_id = row_user and c.operation_id is not null and c.rollback_operation_id is null) into switched;
   if protocol = 1 and switched then
     raise exception 'Reading migrated; update the client to edit' using errcode = 'PT409';
   end if;
   if protocol = 2 then
     if not switched or tg_op = 'DELETE' then
-      raise exception 'Reading V2 requires cutover; use revisioned storage' using errcode = '55000';
+      raise exception 'Reading V2 is read-only; refresh the account migration state' using errcode = 'PT409';
     end if;
     if new.value->'version' is distinct from '2'::jsonb
       or pg_catalog.jsonb_typeof(new.value->'command') is distinct from 'object'
@@ -86,6 +88,7 @@ create function public.cutover_reading_v2(
 declare
   caller uuid := auth.uid();
   previous uuid;
+  rollback_id uuid;
   legacy jsonb;
   legacy_revision bigint;
   library jsonb;
@@ -97,8 +100,9 @@ begin
     raise exception 'Invalid Reading migration parameters' using errcode = '22023';
   end if;
   perform navopath_private.lock_reading(caller);
-  select operation_id into previous from navopath_private.reading_cutover where user_id = caller;
+  select operation_id, rollback_operation_id into previous, rollback_id from navopath_private.reading_cutover where user_id = caller;
   if not found then return 'not_enabled'; end if;
+  if rollback_id is not null then return 'rolled_back'; end if;
   if previous is not null then
     if previous = p_operation then return 'committed'; end if;
     return 'already_migrated';
@@ -130,15 +134,80 @@ returns text language plpgsql stable security definer set search_path = '' as $$
 declare
   caller uuid := auth.uid();
   previous uuid;
+  rollback_id uuid;
 begin
   if caller is null then raise exception 'Sign in to read the migration state' using errcode = '42501'; end if;
-  select operation_id into previous from navopath_private.reading_cutover where user_id = caller;
+  select operation_id, rollback_operation_id into previous, rollback_id from navopath_private.reading_cutover where user_id = caller;
   if not found then return 'legacy'; end if;
   if previous is null then return 'eligible'; end if;
+  if rollback_id is not null then return 'rolled_back'; end if;
   return 'migrated';
 end;
 $$;
 revoke all on function public.reading_v2_cutover_state() from public, anon;
 grant execute on function public.reading_v2_cutover_state() to authenticated;
+
+-- Return the account to V1 at an explicit V2 revision. Keep both the frozen
+-- V2 row and the original V1 snapshot, even if V1 changes after rollback.
+create function public.rollback_reading_v2(p_operation uuid, p_expected_revision bigint)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  caller uuid := auth.uid();
+  migration_id uuid;
+  previous_rollback uuid;
+  current_v2 jsonb;
+  current_revision bigint;
+  prior_v1 jsonb;
+  restored jsonb;
+begin
+  if caller is null then
+    raise exception 'Sign in before rolling back Reading' using errcode = '42501';
+  end if;
+  if p_operation is null or p_expected_revision is null or p_expected_revision <= 0 then
+    raise exception 'Invalid Reading rollback parameters' using errcode = '22023';
+  end if;
+  perform navopath_private.lock_reading(caller);
+  select operation_id, rollback_operation_id into migration_id, previous_rollback
+  from navopath_private.reading_cutover where user_id = caller;
+  if migration_id is null then return 'not_migrated'; end if;
+  if previous_rollback is not null then
+    if previous_rollback = p_operation then return 'committed'; end if;
+    return 'already_rolled_back';
+  end if;
+
+  select value, revision into current_v2, current_revision
+  from public.navopath_extension_values
+  where user_id = caller and extension_key = 'v2:official:reading' and key = 'library-v2';
+  if current_revision is distinct from p_expected_revision then return 'conflict'; end if;
+  if current_v2#>>'{command,kind}' = 'remove' then
+    restored := '{"version":1,"books":[],"taskLinks":[]}'::jsonb;
+  else
+    restored := current_v2#>'{command,value}';
+    if pg_catalog.jsonb_typeof(restored) is distinct from 'object'
+      or restored->'version' is distinct from '1'::jsonb
+      or pg_catalog.jsonb_typeof(restored->'books') is distinct from 'array'
+      or (restored ? 'taskLinks' and pg_catalog.jsonb_typeof(restored->'taskLinks') is distinct from 'array') then
+      raise exception 'Reading V2 library cannot be converted automatically' using errcode = '22023';
+    end if;
+    restored := restored - 'legacyFingerprint';
+  end if;
+
+  -- A legacy request may hold the row while waiting for our advisory lock.
+  -- Release the advisory lock at the end of this failed RPC and let it drain.
+  begin
+    select value into prior_v1 from public.navopath_extension_values
+    where user_id = caller and extension_key = 'official:reading' and key = 'library-v1' for update nowait;
+  exception when lock_not_available then return 'busy';
+  end;
+  update navopath_private.reading_cutover
+  set rollback_operation_id = p_operation, original_v1 = prior_v1 where user_id = caller;
+  insert into public.navopath_extension_values(user_id, extension_key, key, value)
+  values (caller, 'official:reading', 'library-v1', restored)
+  on conflict (user_id, extension_key, key) do update set value = excluded.value;
+  return 'committed';
+end;
+$$;
+revoke all on function public.rollback_reading_v2(uuid,bigint) from public, anon;
+grant execute on function public.rollback_reading_v2(uuid,bigint) to authenticated;
 
 notify pgrst, 'reload schema';
