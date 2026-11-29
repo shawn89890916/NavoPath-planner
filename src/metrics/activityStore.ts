@@ -1,5 +1,5 @@
 import type { PlannerData } from "../types";
-import { diffAnalyticsEvents, makeTimerAnalyticsEvent, type AnalyticsEvent, type AnalyticsSource, type TimerTransition } from "./activityEvents";
+import { diffAnalyticsEvents, makeTimerAnalyticsEvent, type AnalyticsEvent, type AnalyticsOperationLink, type AnalyticsSource, type TimerTransition } from "./activityEvents";
 import { analyticsPreference, analyticsPreferenceKey as key, registerAnalyticsRecorder } from "./activityBridge";
 export { analyticsPreference } from "./activityBridge";
 
@@ -11,17 +11,33 @@ const CHANGE = "navopath-analytics-change";
 type StoredEvent = AnalyticsEvent & { scope: string };
 const errors = new Map<string,Set<string>>();
 function setError(scope:string,kind:string,failed:boolean){const current=errors.get(scope)||new Set<string>();if(failed)current.add(kind);else current.delete(kind);if(current.size)errors.set(scope,current);else errors.delete(scope);}
-function signal(scope:string) { window.dispatchEvent(new CustomEvent(CHANGE,{detail:scope})); }
-export function subscribeAnalytics(scope:string, listener:()=>void) {
+let changes: BroadcastChannel | undefined;
+function analyticsChannel() {
+  if (typeof BroadcastChannel !== "undefined") changes ??= new BroadcastChannel(CHANGE);
+  return changes;
+}
+function signal(scope: string) {
+  window.dispatchEvent(new CustomEvent(CHANGE, { detail: scope }));
+  analyticsChannel()?.postMessage(scope);
+}
+export function subscribeAnalytics(scope: string, listener: () => void) {
   const event = (e: Event) => { if ((e as CustomEvent).detail === scope) listener(); };
   const storage = (e: StorageEvent) => { if (e.key === key(scope)) listener(); };
-  window.addEventListener(CHANGE,event); window.addEventListener("storage",storage);
-  return () => { window.removeEventListener(CHANGE,event); window.removeEventListener("storage",storage); };
+  const message = (e: MessageEvent) => { if (e.data === scope) listener(); };
+  const channel = analyticsChannel();
+  window.addEventListener(CHANGE, event);
+  window.addEventListener("storage", storage);
+  channel?.addEventListener("message", message);
+  return () => {
+    window.removeEventListener(CHANGE, event);
+    window.removeEventListener("storage", storage);
+    channel?.removeEventListener("message", message);
+  };
 }
 export function analyticsError(scope:string) { return Boolean(errors.get(scope)?.size); }
 export function setAnalyticsEnabled(scope:string,enabled:boolean) {
   const old=analyticsPreference(scope);
-  if(old.purgePending)throw Error("History clear must finish before recording can resume");
+  if(old.purgePending||purges.has(scope))throw Error("History clear must finish before recording can resume");
   const now=new Date().toISOString();
   const next={enabled,since:old.since || (enabled?now:undefined),generation:old.generation || crypto.randomUUID(),lastEnabledAt:enabled?now:old.lastEnabledAt,pausedAt:enabled?undefined:now,hasGaps:Boolean(old.hasGaps||old.pausedAt||(!enabled&&old.since))};
   window.localStorage.setItem(key(scope),JSON.stringify(next)); signal(scope);
@@ -46,43 +62,62 @@ async function append(scope:string, generation:string, events:AnalyticsEvent[]) 
     if (p.generation!==generation) return;
     const tx=db.transaction(STORE,"readwrite"), done=finished(tx), store=tx.objectStore(STORE);
     const seen=new Set<string>();
-    for(const e of events){const id=scope+":"+e.id;if(seen.has(id))continue;seen.add(id);const existing=store.get(id);existing.onsuccess=()=>{if(!existing.result)store.add({...e,scope,id} satisfies StoredEvent);};}
+    for (const event of events) {
+      const id = scope + ":" + event.id;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const existing = store.get(id);
+      existing.onsuccess = () => {
+        if (existing.result) return;
+        const add = (reversesEventId?: string) => store.add({ ...event, scope, id, reversesEventId } satisfies StoredEvent);
+        if (!event.reversesOperationId) { add(); return; }
+        const priorId = event.reversesOperationId + ":" + event.entityType + ":" + event.entityId;
+        const prior = store.get(scope + ":" + priorId);
+        prior.onsuccess = () => add(prior.result ? priorId : undefined);
+      };
+    }
     await done;
   } finally { db.close(); }
 }
 const queues=new Map<string,Promise<void>>();
+async function withAnalyticsLock<T>(scope: string, work: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return locks ? await locks.request("navopath-analytics:" + scope, work) : work();
+}
+function markStorageGap(scope: string, generation: string) {
+  const p = analyticsPreference(scope);
+  if (p.generation !== generation || p.purgePending || p.hasGaps) return;
+  try { localStorage.setItem(key(scope), JSON.stringify({ ...p, hasGaps: true })); }
+  catch { /* The write failure still surfaces in the originating renderer. */ }
+}
 const journalPrefix=(scope:string)=>"navopath.analytics.pending."+encodeURIComponent(scope)+".";
 type Journal={generation:string;events:AnalyticsEvent[]};
 function queue(scope:string,work:()=>Promise<void|boolean>,kind="write"){
-  const pending=(queues.get(scope)||Promise.resolve()).then(work).then(changed=>{const failed=errors.get(scope)?.has(kind);setError(scope,kind,false);if(changed!==false||failed)signal(scope);},()=>{setError(scope,kind,true);signal(scope);});
+  const pending=(queues.get(scope)||Promise.resolve()).then(()=>withAnalyticsLock(scope,work)).then(changed=>{const failed=errors.get(scope)?.has(kind);setError(scope,kind,false);if(changed!==false||failed)signal(scope);},()=>{setError(scope,kind,true);signal(scope);});
   queues.set(scope,pending);void pending.finally(()=>{if(queues.get(scope)===pending)queues.delete(scope);});return pending;
 }
 /** Prepare a minimized journal before yielding; IndexedDB writes remain asynchronous. */
 function captureEvents(scope:string,generation:string,make:()=>AnalyticsEvent[]){
   if(!generation||analyticsPreference(scope).generation!==generation)return;
   try{
-    let batch=make();
+    const batch=make();
     if(!batch.length)return;
-    const journalKey=journalPrefix(scope)+batch[0].operationId;
-    let existing:string|null=null,raw:string|undefined;
-    try{existing=localStorage.getItem(journalKey);}catch{/* IndexedDB can still succeed */}
-    if(existing){
-      const prior=parseJournal(existing);
-      if(prior.generation===generation){
-        const first=new Map<string,AnalyticsEvent>();
-        for(const e of [...prior.events,...batch])if(!first.has(e.id))first.set(e.id,e);
-        batch=[...first.values()];
-      }
-    }
+    // Each capture owns its journal key, including captures of the same operation in different windows.
+    const journalKey=journalPrefix(scope)+batch[0].operationId+"."+crypto.randomUUID();
+    let raw:string|undefined;
     try{const serialized=JSON.stringify({generation,events:batch} satisfies Journal);localStorage.setItem(journalKey,serialized);raw=serialized;}catch{/* IndexedDB can still succeed */}
     return queue(scope,async()=>{
-      await append(scope,generation,batch);
+      try { await append(scope,generation,batch); }
+      catch (error) {
+        if (raw === undefined) markStorageGap(scope, generation);
+        throw error;
+      }
       if(raw!==undefined&&localStorage.getItem(journalKey)===raw)localStorage.removeItem(journalKey);
       if(pendingKeys(scope).length)throw Error("Earlier analytics writes are pending");
     });
   }catch{
     // Recording must never throw into the workspace mutation path.
-    setError(scope,"capture",true);signal(scope);
+    markStorageGap(scope, generation);setError(scope,"capture",true);signal(scope);
   }
 }
 function parseJournal(raw:string):Journal{
@@ -106,11 +141,11 @@ export function recoverAnalytics(scope:string){
   });
 }
 /** Observe accepted renderer mutations, not remote replay. Recording never blocks planning. */
-export function recordLocalAnalyticsChange(scope:string,previous:PlannerData,next:PlannerData,occurredAt:string,source:AnalyticsSource="client",operationId:string=crypto.randomUUID(),generation=analyticsPreference(scope).generation) {
-  return captureEvents(scope,generation,()=>diffAnalyticsEvents(previous,next,occurredAt,operationId,source));
+export function recordLocalAnalyticsChange(scope:string,previous:PlannerData,next:PlannerData,occurredAt:string,source:AnalyticsSource="client",operationId:string=crypto.randomUUID(),generation=analyticsPreference(scope).generation, link?: AnalyticsOperationLink) {
+  return captureEvents(scope,generation,()=>diffAnalyticsEvents(previous,next,occurredAt,operationId,source,link));
 }
-export function recordTimerTransition(scope:string,taskId:string|undefined,transition:TimerTransition,at:string,elapsedSeconds:number,projectId:string|undefined,generation:string,timelineRecordId?:string){
-  return captureEvents(scope,generation,()=>[makeTimerAnalyticsEvent(taskId,transition,at,elapsedSeconds,crypto.randomUUID(),projectId,timelineRecordId)]);
+export function recordTimerTransition(scope:string,taskId:string|undefined,transition:TimerTransition,at:string,elapsedSeconds:number,projectId:string|undefined,generation:string,timelineRecordId?:string,mode?:string){
+  return captureEvents(scope,generation,()=>[makeTimerAnalyticsEvent(taskId,transition,at,elapsedSeconds,crypto.randomUUID(),projectId,timelineRecordId,mode)]);
 }
 export type AnalyticsPageCursor={occurredAt:string;id:string};
 /** One account-scoped snapshot transaction. Consume rows without materializing the entire log. */
@@ -178,16 +213,19 @@ const purges=new Map<string,Promise<void>>();
 /** A confirmed purge remains pending until IndexedDB and the journal are cleared. */
 export function clearAnalytics(scope:string):Promise<void>{
   const active=purges.get(scope);if(active)return active;
-  const work=performPurge(scope).finally(()=>{if(purges.get(scope)===work)purges.delete(scope);});
+  const { generation } = analyticsPreference(scope);
+  const work = Promise.resolve(queues.get(scope))
+    .then(() => withAnalyticsLock(scope, () => performPurge(scope, generation)))
+    .finally(() => { if (purges.get(scope) === work) purges.delete(scope); });
   purges.set(scope,work);return work;
 }
-async function performPurge(scope:string){
+async function performPurge(scope:string, requestedGeneration: string){
   try{
     const old=analyticsPreference(scope);
+    if (!old.purgePending && old.generation !== requestedGeneration) return;
     const generation=old.purgePending?old.generation:crypto.randomUUID();
     localStorage.setItem(key(scope),JSON.stringify({enabled:false,generation,purgePending:true}));
     signal(scope);
-    await queues.get(scope);
     const pending=pendingKeys(scope);
     const db=await open();
     try{

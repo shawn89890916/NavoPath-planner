@@ -1,4 +1,5 @@
 import type { Language, PlannerData, Task } from "../types";
+import type { AnalyticsOperationLink } from "../metrics/activityEvents";
 import type { ReadingSession } from "./wereadActivity";
 import type { ReadingLibrary } from "./model";
 import type { TaskOperation } from "../components/TaskOperationHistory";
@@ -67,7 +68,7 @@ export interface ReadingActivityHost {
   productDemo: boolean;
   ensureReadingTask(bookId: string, notify: boolean): Promise<Task>;
   workspaceNow(): Date;
-  saveData(data: PlannerData, source?: "plugin"): Promise<unknown>;
+  saveData(data: PlannerData, source?: "plugin", operationId?: string, link?: AnalyticsOperationLink): Promise<unknown>;
   setTaskOperations(entries: TaskOperation[]): void;
   showUndoToast(message: string, actionLabel: string, onUndo: () => void): void;
   undoTaskOperation(operation: TaskOperation): void;
@@ -113,7 +114,7 @@ export async function recordWeReadActivity(session: ReadingSession, host: Readin
   try {
     if (result.status === "recorded") {
       if (host.getData() !== latest || scope !== host.getWorkspaceKey()) throw new Error("Workspace changed");
-      await host.saveData(result.data,"plugin");
+      await host.saveData(result.data, "plugin", previousOperation ? undefined : operation.id, { coreOperationId: operation.id });
     }
   } catch (error) {
     await updateSavedTaskOperations(scope, () => previousOperations, Date.parse(now));

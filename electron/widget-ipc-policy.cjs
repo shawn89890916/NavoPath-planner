@@ -81,7 +81,13 @@ function sanitizeWidgetAction(action) {
   }
   if (action.type === "timerStart" || action.type === "complete") {
     const task = cleanOptionalTaskId(action);
-    return task ? { type: action.type, ...task } : null;
+    if (!task) return null;
+    const { recordId } = action;
+    if (action.type === "timerStart" && recordId !== undefined) {
+      if (!task.taskId || typeof recordId !== "string" || !recordId.trim() || recordId.length > 200) return null;
+      return { type: action.type, ...task, recordId };
+    }
+    return { type: action.type, ...task };
   }
   if (action.type === "setAlwaysOnTop") {
     return typeof action.enabled === "boolean"

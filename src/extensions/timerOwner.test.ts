@@ -29,14 +29,17 @@ describe("single-device timer ownership", () => {
     expect(Number(a.owner.isOwner()) + Number(b.owner.isOwner())).toBe(1);
     const active = a.owner.isOwner() ? a : b, follower = a.owner.isOwner() ? b : a;
     expect(active.action).toHaveBeenCalledTimes(1); expect(active.action).toHaveBeenCalledWith({type:"timerPause"});
-    follower.owner.sendAction({type:"timerStop"}); await vi.advanceTimersByTimeAsync(5);
+    const start = { type: "timerStart", taskId: "task-1", recordId: "execution-2" } as const;
+    follower.owner.sendAction(start); await vi.advanceTimersByTimeAsync(5);
+    expect(active.action).toHaveBeenCalledTimes(2);
+    expect(active.action).toHaveBeenLastCalledWith(start);
     expect(active.action).toHaveBeenCalledTimes(2); await vi.advanceTimersByTimeAsync(1200); expect(active.action).toHaveBeenCalledTimes(2);
     expect(follower.action).not.toHaveBeenCalled();
   });
   it("mirrors snapshots and hands ownership to a surviving window", async () => {
     const a = fixture(), b = fixture(); await vi.advanceTimersByTimeAsync(60);
     const active = a.owner.isOwner() ? a : b, follower = a.owner.isOwner() ? b : a;
-    const snapshot = { elapsedSeconds: 12, timerSnapshotAt: Date.now() } as WidgetSnapshot;
+    const snapshot = { elapsedSeconds: 12, timerSnapshotAt: Date.now(), timerSession: { taskId: "task", recordId: "execution", running: true } } as WidgetSnapshot;
     active.owner.publish(snapshot); await vi.advanceTimersByTimeAsync(1); expect(follower.snapshot).toHaveBeenCalledWith(snapshot);
     active.owner.dispose(); await vi.advanceTimersByTimeAsync(1100); expect(follower.owner.isOwner()).toBe(true);
     follower.owner.sendAction({type:"timerResume"}); expect(follower.action).toHaveBeenCalledTimes(1);
