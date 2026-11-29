@@ -14,7 +14,7 @@ export interface ReadingLibrary {
   version: 1;
   books: ReadingBook[];
   taskLinks: { taskId: string; bookId: string }[];
-  wereadPreferences?: { autoImport:boolean; connectionId:string; seenKeys?:string[] };
+  wereadPreferences?: { autoImport:boolean; autoRecord?:boolean; connectionId:string; seenKeys?:string[] };
 }
 export const emptyReadingLibrary = (): ReadingLibrary => ({ version: 1, books: [], taskLinks: [] });
 
@@ -151,7 +151,7 @@ export function decodeReadingLibrary(value: unknown): ReadingLibrary {
     tasks.add(link.taskId);
   }
   if(library.wereadPreferences){
-    const p=library.wereadPreferences;if(typeof p.connectionId!=="string"||typeof p.autoImport!=="boolean"||(p.seenKeys!==undefined&&(!Array.isArray(p.seenKeys)||p.seenKeys.some(key=>typeof key!=="string"))))throw Error("Invalid WeRead preferences");
+    const p=library.wereadPreferences;if(typeof p.connectionId!=="string"||typeof p.autoImport!=="boolean"||(p.autoRecord!==undefined&&typeof p.autoRecord!=="boolean")||(p.seenKeys!==undefined&&(!Array.isArray(p.seenKeys)||p.seenKeys.some(key=>typeof key!=="string"))))throw Error("Invalid WeRead preferences");
   }
   return library;
 }

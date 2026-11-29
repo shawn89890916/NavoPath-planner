@@ -1,12 +1,14 @@
 import type { ReadingLibrary } from "./model";
 import type { WeReadAction, WeReadProgress, WeReadResult } from "./wereadConnection";
-import { applyWeReadProgress, recentLinkedItems, syncWeReadShelf } from "./wereadSync";
+import { applyWeReadProgress, syncWeReadShelf } from "./wereadSync";
+import { observeWeReadCounter, advanceReadingSession, type WeReadTrackingState, type ReadingSession } from "./wereadActivity";
 
 export const POLL_INTERVAL = 5 * 60_000;
+export const SHELF_REFRESH_INTERVAL = 60 * 60_000;
 const MAX_BACKOFF = 60 * 60_000;
 const activeRefreshes = new Set<string>();
 
-/** Serialize whole refreshes (not just individual IPC calls) within the owning window. */
+/** Serialize refreshes with the visible shelf's manual refresh in this renderer. */
 export function acquireWeReadRefresh(account: string): (() => void) | undefined {
   if (activeRefreshes.has(account)) return;
   activeRefreshes.add(account);
@@ -17,47 +19,108 @@ type Request = (action: WeReadAction, argument?: string) => Promise<WeReadResult
 type Mutate = (update: (library: ReadingLibrary) => ReadingLibrary) => Promise<ReadingLibrary>;
 export type PollResult = { status: "ok" | "idle" | "busy" | "paused" | "error"; code?: string };
 
-export async function pollWeReadLibrary(options: {
+const failure = (code: string): PollResult => ({
+  status: code === "auth" || code === "not-connected" || code === "connection-changed" ? "paused" : code === "busy" ? "busy" : "error",
+  code,
+});
+
+/** Shelf metadata/import is deliberately separate from the five-minute progress poll. */
+export async function refreshWeReadShelf(options: {
   account: string; request: Request; getLibrary: () => ReadingLibrary | null;
   mutate: Mutate; isCurrent: () => boolean; now?: () => string;
 }): Promise<PollResult> {
   const { account, request, getLibrary, mutate, isCurrent, now = () => new Date().toISOString() } = options;
-  const library = getLibrary();
-  if (!isCurrent() || !library || (!library.books.some(b => b.weread?.kind === "book") && !library.wereadPreferences?.autoImport)) return { status: "idle" };
+  if (!isCurrent() || !getLibrary()) return { status: "idle" };
   const release = acquireWeReadRefresh(account);
   if (!release) return { status: "busy" };
-  const error = (code: string): PollResult => ({ status: code === "auth" || code === "not-connected" ? "paused" : code === "busy" ? "busy" : "error", code });
   try {
     const result = await request("shelf");
     if (!isCurrent()) return { status: "idle" };
-    if (!result.ok) return error(result.code);
-    if (!result.connectionId || !result.shelf) return error("response");
-    const id = result.connectionId, items = result.shelf, timestamp = now();
-    const next = syncWeReadShelf(getLibrary() ?? library, id, items, timestamp);
-    const updates: WeReadProgress[] = [];
-    let failure: PollResult | undefined;
-    for (const item of recentLinkedItems(next, id, items)) {
+    if (!result.ok) return failure(result.code);
+    if (!result.connectionId || !result.shelf) return failure("response");
+    const timestamp = now();
+    await mutate(current => {
+      if (!isCurrent()) throw Error("Reading refresh cancelled");
+      return syncWeReadShelf(current, result.connectionId!, result.shelf!, timestamp);
+    });
+    return { status: "ok" };
+  } catch { return isCurrent() ? failure("unavailable") : { status: "idle" }; }
+  finally { release(); }
+}
+
+/** Query at most five recent linked electronic books. No shelf request is made here. */
+export async function pollWeReadLibrary(options: {
+  account: string; request: Request; getLibrary: () => ReadingLibrary | null;
+  mutate: Mutate; isCurrent: () => boolean; tracking: WeReadTrackingState;
+  persistTracking: (state: WeReadTrackingState) => void;
+  onActivity: (session: ReadingSession) => Promise<void>;
+  now?: () => number;
+}): Promise<PollResult> {
+  const { account, request, getLibrary, mutate, isCurrent, tracking, persistTracking, onActivity, now = () => Date.now() } = options;
+  const library = getLibrary();
+  if (!isCurrent() || !library || library.wereadPreferences?.autoRecord === false) return { status: "idle" };
+  const linked = library.books.filter(book => book.weread?.kind === "book")
+    .sort((a,b) => (b.weread?.recent ?? 0) - (a.weread?.recent ?? 0)).slice(0,5);
+  if (!linked.length) return { status: "idle" };
+  const release = acquireWeReadRefresh(account);
+  if (!release) return { status: "busy" };
+  const staged: WeReadTrackingState = { ...tracking, books: { ...tracking.books } };
+  const updates: Array<{connectionId:string; progress:WeReadProgress}> = [];
+  const activities: ReadingSession[] = [];
+  let firstFailure: PollResult | undefined;
+  try {
+    for (const book of linked) {
       if (!isCurrent()) return { status: "idle" };
-      const progress = await request("progress", item.id);
+      const source = book.weread!;
+      const result = await request("progress", source.externalId);
       if (!isCurrent()) return { status: "idle" };
-      if (!progress.ok) { failure = error(progress.code); break; }
-      if (progress.connectionId !== id || !progress.progress || progress.progress.id !== item.id) return error("response");
-      updates.push(progress.progress);
+      if (!result.ok) {
+        firstFailure ||= failure(result.code);
+        if (firstFailure.status === "paused") break;
+        continue;
+      }
+      if (!result.connectionId || result.connectionId !== source.connectionId || !result.progress || result.progress.id !== source.externalId) {
+        firstFailure ||= failure("connection-changed");
+        if (firstFailure.status === "paused") break;
+        continue;
+      }
+      const observedAt = now();
+      const sample = { connectionId: result.connectionId, bookId: source.externalId,
+        seconds: result.progress.seconds, recent: result.progress.recent, observedAt };
+      const previous = staged.books[source.externalId];
+      const observation = observeWeReadCounter(previous?.sample, sample);
+      let session = previous?.session;
+      let zeroPolls = previous?.zeroPolls ?? 0;
+      if (observation.delta) {
+        session = advanceReadingSession(session, observation.delta, zeroPolls);
+        zeroPolls = 0;
+        activities.push(session);
+      } else {
+        zeroPolls = Math.min(2, zeroPolls + 1);
+        if (zeroPolls >= 2) session = undefined;
+      }
+      staged.books[source.externalId] = {
+        ...(observation.baseline ? { sample: observation.baseline } : {}),
+        ...(session ? { session } : {}), zeroPolls,
+      };
+      updates.push({ connectionId: result.connectionId, progress: result.progress });
     }
-    // An authorization change invalidates the entire round.
-    if (failure?.status === "paused" || !isCurrent()) return failure ?? { status: "idle" };
-    if (next !== (getLibrary() ?? library) || updates.length) {
-      await mutate(current => {
-        if (!isCurrent()) throw Error("Reading refresh cancelled");
-        // Reapply to the latest library; preserve explicit local progress and links.
-        return updates.reduce((value, update) => applyWeReadProgress(value, id, update, timestamp),
-          syncWeReadShelf(current, id, items, timestamp));
-      });
+    if (!isCurrent()) return { status: "idle" };
+    if (updates.length) await mutate(current => {
+      if (!isCurrent()) throw Error("Reading refresh cancelled");
+      return updates.reduce((value, item) => applyWeReadProgress(value, item.connectionId, item.progress, new Date(now()).toISOString()), current);
+    });
+    // Core activity writes are awaited before checkpoints advance. A failed write is retried
+    // from the previous cumulative sample next cycle and uses a deterministic entry identity.
+    for (const activity of activities) {
+      if (!isCurrent()) return { status: "idle" };
+      await onActivity(activity);
     }
-    return failure ?? { status: "ok" };
-  } catch {
-    return isCurrent() ? error("unavailable") : { status: "idle" };
-  } finally { release(); }
+    if (!isCurrent()) return { status: "idle" };
+    persistTracking(staged);
+    return firstFailure ?? { status: updates.length ? "ok" : "idle" };
+  } catch { return isCurrent() ? failure("unavailable") : { status: "idle" }; }
+  finally { release(); }
 }
 
 /** Single recursive timeout; no overlapping cycles and no timers after disposal.

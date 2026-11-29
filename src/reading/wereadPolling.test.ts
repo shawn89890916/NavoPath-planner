@@ -2,47 +2,58 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyReadingLibrary, type ReadingLibrary } from "./model";
 import { importWeRead } from "./wereadSync";
 import type { WeReadItem, WeReadResult } from "./wereadConnection";
-import { acquireWeReadRefresh, pollWeReadLibrary, startWeReadPoller, POLL_INTERVAL } from "./wereadPolling";
-const item = (id: string): WeReadItem => ({ id, title: id, author: "", private: false, kind: "book", finished: false, recent: 1 });
+import { acquireWeReadRefresh, pollWeReadLibrary, refreshWeReadShelf, startWeReadPoller, POLL_INTERVAL } from "./wereadPolling";
+import { decodeWeReadTracking, type WeReadTrackingState } from "./wereadActivity";
+const item = (id: string, recent = 1): WeReadItem => ({ id, title: id, author: "", private: false, kind: "book", finished: false, recent });
 const now = "2026-11-29T00:00:00Z";
+const tracking = (): WeReadTrackingState => decodeWeReadTracking(null,"run");
 afterEach(() => vi.useRealTimers());
 describe("background WeRead refresh", () => {
-  it("only refreshes the five linked recent electronic books and preserves task links", async () => {
-    const items = Array.from({length: 7}, (_, i) => ({ ...item(String(i)), recent: i + 1 }));
-    let library = importWeRead(emptyReadingLibrary(), "conn", items.map(item => ({item})), now);
-    const request = vi.fn(async (action: string, id?: string): Promise<WeReadResult> => action === "shelf" ?
-      {ok:true,connected:true,connectionId:"conn",shelf:[...items,item("unlinked")]} :
-      {ok:true,connected:true,connectionId:"conn",progress:{id:id!,percent:15,seconds:60,finished:false,started:true}});
-    const result = await pollWeReadLibrary({account:"a",request,getLibrary:()=>library,mutate:async f=>(library=f(library)),isCurrent:()=>true,now:()=>now});
-    expect(result.status).toBe("ok");
-    expect(request.mock.calls.slice(1).map(x=>x[1])).toEqual(["6","5","4","3","2"]);
-    expect(library.books.filter(b=>b.weread?.seconds===60)).toHaveLength(5);
-    expect(library.books).toHaveLength(7);
-  });
-  it("does not write when the account changes mid-request or authorization fails", async () => {
-    const library=importWeRead(emptyReadingLibrary(),"conn",[{item:item("a")}],now);
-    let current=true;
-    const mutate=vi.fn(async (f: (value: ReadingLibrary) => ReadingLibrary)=>f(library));
-    const result=await pollWeReadLibrary({account:"b",getLibrary:()=>library,mutate,isCurrent:()=>current,request:async()=>{current=false;return {ok:true,connected:true,connectionId:"conn",shelf:[item("a")]};}});
-    expect(result.status).toBe("idle");expect(mutate).not.toHaveBeenCalled();
-    current=true;
-    expect((await pollWeReadLibrary({account:"b",getLibrary:()=>library,mutate,isCurrent:()=>current,request:async()=>({ok:false,code:"auth"})})).status).toBe("paused");
-    expect(mutate).not.toHaveBeenCalled();
-  });
-  it("serializes with manual refresh and releases the lock", async()=>{
-    const off=acquireWeReadRefresh("c")!;
-    try { expect(acquireWeReadRefresh("c")).toBeUndefined(); } finally {off();}
-    const again=acquireWeReadRefresh("c");expect(again).toBeDefined();again?.();
-  });
-  it("backs off, pauses on auth, wakes on reconnect and stops cleanly", async()=>{
-    vi.useFakeTimers();
-    const run=vi.fn().mockResolvedValueOnce({status:"error",code:"rate-limit"}).mockResolvedValueOnce({status:"paused",code:"auth"}).mockResolvedValue({status:"ok"});
-    const p=startWeReadPoller(run);
-    await vi.advanceTimersByTimeAsync(0);expect(run).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(POLL_INTERVAL*2-1);expect(run).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);expect(run).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(POLL_INTERVAL*4);expect(run).toHaveBeenCalledTimes(2);
-    p.wake();await vi.advanceTimersByTimeAsync(0);expect(run).toHaveBeenCalledTimes(3);
-    p.stop();await vi.advanceTimersByTimeAsync(POLL_INTERVAL*4);expect(run).toHaveBeenCalledTimes(3);
-  });
+ it("queries only the five most recently linked electronic books without refetching the shelf", async () => {
+   const items = Array.from({length:7},(_,i)=>item(String(i),i+1));
+   let library = importWeRead(emptyReadingLibrary(),"conn",items.map(item => ({item})),now);
+   const request = vi.fn(async (action: string, id?: string): Promise<WeReadResult> => action === "shelf" ?
+     {ok:true,connected:true,connectionId:"conn",shelf:items} :
+     {ok:true,connected:true,connectionId:"conn",progress:{id:id!,percent:15,seconds:60,recent:2,finished:false,started:true}});
+   let saved = tracking();
+   const result = await pollWeReadLibrary({account:"a",request,getLibrary:()=>library,mutate:async f=>(library=f(library)),isCurrent:()=>true,
+     tracking:saved,persistTracking:value=>{saved=value;},onActivity:async()=>{},now:()=>Date.parse(now)});
+   expect(result.status).toBe("ok");
+   expect(request.mock.calls.map(x=>x[0])).toEqual(["progress","progress","progress","progress","progress"]);
+   expect(request.mock.calls.map(x=>x[1])).toEqual(["6","5","4","3","2"]);
+   expect(library.books.filter(b=>b.weread?.seconds===60)).toHaveLength(5);
+ });
+ it("does not write if the account changes mid-request or authorization fails", async () => {
+   const library=importWeRead(emptyReadingLibrary(),"conn",[{item:item("a")}],now);
+   let current=true;
+   const mutate=vi.fn(async (f: (value: ReadingLibrary) => ReadingLibrary)=>f(library));
+   const persist=vi.fn();
+   const result=await pollWeReadLibrary({account:"b",request:async()=>{current=false;return {ok:true,connected:true,connectionId:"conn",progress:{id:"a",percent:10,seconds:120,recent:5,finished:false,started:true}};},
+     getLibrary:()=>library,mutate,isCurrent:()=>current,tracking:tracking(),persistTracking:persist,onActivity:async()=>{}});
+   expect(result.status).toBe("idle");expect(mutate).not.toHaveBeenCalled();expect(persist).not.toHaveBeenCalled();
+   current=true;
+   expect((await pollWeReadLibrary({account:"b",getLibrary:()=>library,mutate,isCurrent:()=>current,tracking:tracking(),persistTracking:persist,onActivity:async()=>{},request:async()=>({ok:false,code:"auth"})})).status).toBe("paused");
+ });
+ it("serializes background and manual refreshes", async()=>{
+   const off=acquireWeReadRefresh("c")!;
+   try { expect(acquireWeReadRefresh("c")).toBeUndefined(); } finally {off();}
+   const again=acquireWeReadRefresh("c");expect(again).toBeDefined();again?.();
+ });
+ it("refreshes the shelf separately and preserves local reading task links",async()=>{
+   const library=importWeRead(emptyReadingLibrary(),"conn",[{item:item("a")}],now);
+   let saved=library;
+   const result=await refreshWeReadShelf({account:"a",request:async()=>({ok:true,connected:true,connectionId:"conn",shelf:[item("a",10)]}),getLibrary:()=>saved,mutate:async f=>(saved=f(saved)),isCurrent:()=>true,now:()=>now});
+   expect(result.status).toBe("ok");expect(saved.books[0].weread?.recent).toBe(10);
+ });
+ it("backs off, pauses on auth, wakes on reconnect and stops cleanly", async()=>{
+   vi.useFakeTimers();
+   const run=vi.fn().mockResolvedValueOnce({status:"error",code:"rate-limit"}).mockResolvedValueOnce({status:"paused",code:"auth"}).mockResolvedValue({status:"ok"});
+   const p=startWeReadPoller(run);
+   await vi.advanceTimersByTimeAsync(0);expect(run).toHaveBeenCalledTimes(1);
+   await vi.advanceTimersByTimeAsync(POLL_INTERVAL*2-1);expect(run).toHaveBeenCalledTimes(1);
+   await vi.advanceTimersByTimeAsync(1);expect(run).toHaveBeenCalledTimes(2);
+   await vi.advanceTimersByTimeAsync(POLL_INTERVAL*4);expect(run).toHaveBeenCalledTimes(2);
+   p.wake();await vi.advanceTimersByTimeAsync(0);expect(run).toHaveBeenCalledTimes(3);
+   p.stop();await vi.advanceTimersByTimeAsync(POLL_INTERVAL*4);expect(run).toHaveBeenCalledTimes(3);
+ });
 });
