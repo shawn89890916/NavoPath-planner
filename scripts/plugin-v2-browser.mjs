@@ -2,6 +2,7 @@ import { ExtensionService } from "../src/extensions/serviceCore.ts";
 import { defaultExtensionPreferences, sha256 } from "../src/extensions/packages.ts";
 import { executePluginTask } from "../src/extensions/pluginTaskCommands.ts";
 import { cachePut, cacheGet } from "../src/extensions/cache.ts";
+import { PLUGIN_RELEASE_CATALOG_URL } from "../src/extensions/previewCatalogV2.ts";
 
 const assert=(value,message)=>{if(!value)throw Error(message);};
 const wait=async(fn,message)=>{for(let i=0;i<200;i++){const result=await fn();if(result)return result;await new Promise(r=>setTimeout(r,25));}throw Error(message);};
@@ -13,13 +14,17 @@ export async function exercisePluginV2(){
   const fixture=await (await fetch("/__plugin_v2_fixture")).json();
   const entry=fixture.catalog.packages[0];
   const original=fixture.artifacts[0].data;
+  const originalVersion=entry.manifest.version;
+  const [major,minor,patch]=originalVersion.split(".").map(Number);
+  const nextVersion=[major,minor,patch+1].join(".");
+  const brokenVersion=[major,minor,patch+2].join(".");
   const nativeFetch=window.fetch.bind(window);
   const packages=new Map([[entry.downloadUrl,original]]);
   let catalog=fixture.catalog;
   // Only the test's isolated loopback artifact simulates the remote official endpoint.
   window.fetch=async(input,options)=>{
     const url=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url,location.href);
-    if(url.origin==="https://navopath.com"&&url.pathname==="/extensions-preview/catalog-v2.json")return new Response(JSON.stringify(catalog));
+    if(url.origin+url.pathname===PLUGIN_RELEASE_CATALOG_URL)return new Response(JSON.stringify(catalog));
     if(packages.has(url.href))return new Response(packages.get(url.href));
     if(url.origin==="https://navopath.com"&&url.pathname==="/extensions/catalog.json")return new Response(JSON.stringify({version:1,packages:[]}));
     if(url.origin===location.origin)return nativeFetch(input,options);
@@ -44,7 +49,7 @@ export async function exercisePluginV2(){
     const pkg=JSON.parse(original);pkg.manifest.version=version;
     if(broken)pkg.files[pkg.manifest.main].data="export default {onload(){throw Error('Fixture activation failure')}};";
     const bytes=JSON.stringify(pkg,null,2)+"\n",hash=await sha256(new TextEncoder().encode(bytes));
-    const url="https://navopath.com/extensions-preview/packages-v2/reading-"+version+"-"+hash+".navopackage.json";
+    const url=new URL("packages-v2/reading-"+version+"-"+hash+".navopackage.json",PLUGIN_RELEASE_CATALOG_URL).href;
     packages.set(url,bytes);catalog={version:2,packages:[{manifest:pkg.manifest,sha256:hash,downloadUrl:url}]};
   }
   try{
@@ -72,16 +77,16 @@ export async function exercisePluginV2(){
     assert((await metrics().query({planned:[],actual})).some(r=>r.label==="Actual reading"&&r.value===30),"Metrics contribution did not attribute time");
     await unmount();
     // A synthetic later manifest packages the same built code. Exercise actual update and rollback mechanics.
-    await packageVersion("2.0.1");await service.checkUpdates();
-    assert(snap().updates[key]?.manifest.version==="2.0.1","Independent update not discovered");
+    await packageVersion(nextVersion);await service.checkUpdates();
+    assert(snap().updates[key]?.manifest.version===nextVersion,"Independent update not discovered");
     await service.update(key);
-    assert(snap().preferences.installed[key].manifest.version==="2.0.1"&&view(),"Update failed");
+    assert(snap().preferences.installed[key].manifest.version===nextVersion&&view(),"Update failed");
     await wait(async()=> (await group().choices("create")).some(o=>o.value===newChoice.value),"Update lost library");
-    await packageVersion("2.0.2",true);await service.checkUpdates();
+    await packageVersion(brokenVersion,true);await service.checkUpdates();
     let failed=false;try{await service.update(key);}catch{failed=true;}
-    assert(failed&&snap().preferences.installed[key].manifest.version==="2.0.1"&&view(),"Failed update must restore previous package");
+    assert(failed&&snap().preferences.installed[key].manifest.version===nextVersion&&view(),"Failed update must restore previous package");
     await service.rollback(key);
-    assert(snap().preferences.installed[key].manifest.version==="2.0.0"&&view(),"Rollback failed");
+    assert(snap().preferences.installed[key].manifest.version===originalVersion&&view(),"Rollback failed");
     await mount();await service.toggle(key,false);
     assert(!view()&&!group()&&!metrics()&&!container.children.length,"Disable leaked contributions or mounted DOM");
     cleanup=undefined;

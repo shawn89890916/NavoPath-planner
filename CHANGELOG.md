@@ -7,6 +7,8 @@
 #### 改进
 
 - Super Productivity 的同步批次撤销逻辑按需加载，减少桌面启动时加载的代码。
+- Runtime 2.0 本地预览可通过独立插件市场安装、更新及回滚 Reading，无需随桌面版一起更新。
+- 统计历史补记倒计时和番茄钟的暂停、继续动作，番茄钟保留关联的执行记录。
 
 ## 2026-11-29
 
@@ -1438,6 +1440,8 @@
 #### Improvements
 
 - Load Super Productivity batch undo on demand to reduce the code loaded at desktop startup.
+- Runtime 2.0 local previews can install, update, and roll back Reading through the independent catalog without updating the desktop app.
+- Metrics history records countdown and Pomodoro pauses and resumes, and preserves the linked execution for Pomodoro sessions.
 
 ## 2026-11-29
 

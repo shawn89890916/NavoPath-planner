@@ -46,7 +46,7 @@ export function resolvePomodoroTask(tasks: Task[], now: number, taskId?: string)
   if (taskId !== undefined && !requested) return {};
   const selection = resolveWidgetTimelineSelection(requested ? [requested] : tasks, now);
   const active = selection?.state === "active" ? selection : undefined;
-  return { task: requested ?? active?.task, scheduleEndAt: active?.endAt };
+  return { task: requested ?? active?.task, scheduleEndAt: active?.endAt, recordId: active?.recordId };
 }
 
 export function nextOverrunExtensionEnd(currentEndAt: number, now: number, intervalMinutes = 15): number | undefined {

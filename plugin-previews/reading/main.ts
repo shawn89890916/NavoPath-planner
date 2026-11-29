@@ -154,7 +154,7 @@ function mountShelf(ctx:PluginContextV2,c:Controller,container:HTMLElement) {
     if(disposed || ctx.signal.aborted || editing)return;const run=++statsRun;root.replaceChildren();
     el("h2",tr("阅读","Reading"));
     const state=c.state;
-    if(state==="pending")el("p",tr("离线修改待同步；暂不可继续编辑。","Offline changes pending; editing paused."));
+    if(state==="pending")el("p",tr("离线修改待同步；暂不可继续编辑。","Offline changes pending; editing paused.")).setAttribute("role","status");
     if(state==="conflict" && c.conflict){
       const conflict=c.conflict;
       el("p",tr("存在同步冲突。请对照两个版本后选择保留哪一份完整书库。","Sync conflict. Compare the two versions before selecting a complete library."));
@@ -177,7 +177,7 @@ function mountShelf(ctx:PluginContextV2,c:Controller,container:HTMLElement) {
       el("p",tr("检测到旧书库：","Legacy library found: ")+c.legacy.books.length+tr(" 本书、"," books, ")+c.legacy.taskLinks.length+tr(" 条任务关联。旧客户端需停止修改阅读数据。"," linked tasks. Stop editing Reading on old clients."));
       button(tr("导入旧书库（保留原数据）","Import legacy library (keep original)"),()=>{void c.migrateLegacy().catch(report);}).disabled=c.busy;
     }
-    if(state==="unavailable" || c.error)el("p",tr("书库暂不可用。","Library unavailable."));
+    if(state==="unavailable" || c.error)el("p",tr("书库暂不可用。","Library unavailable.")).setAttribute("role","alert");
     button(tr("刷新","Refresh"),()=>{void c.refresh();});
     button(tr("添加书籍","Add book"),()=>editor()).disabled=!c.ready();
     if(undo)button(tr("撤销上次书籍修改","Undo last book change"),()=>{const change=undo;if(change)void c.undoBook(change.before,change.after).then(()=>{undo=undefined;render();}).catch(report);}).disabled=!c.ready();

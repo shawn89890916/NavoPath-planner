@@ -392,8 +392,14 @@ async function verifyMetricsWorkbench(main) {
     }
     await click(launcher);
     await until(() => execute(`Boolean(document.querySelector("${panel} nav.df-metric-insight-tabs"))`));
-    await execute(`[...document.querySelectorAll("${panel} nav button")].find(button => /^(History|历史)$/.test(button.textContent.trim())).click()`);
-    await until(() => execute(`Boolean(document.querySelector("${panel} nav button[aria-pressed=true]")?.textContent.match(/^(History|历史)$/))`));
+    await until(() => execute(`(() => {
+      const history = [...document.querySelectorAll("${panel} nav button")].find(button => /^(History|历史)$/.test(button.textContent.trim()));
+      if (history?.getAttribute("aria-pressed") !== "true") {
+        history?.click();
+        return false;
+      }
+      return [...document.querySelectorAll("${panel} h3")].some(heading => /^(Local detailed history|本机详细记录)$/.test(heading.textContent.trim()));
+    })()`));
     const geometry = await execute(`(() => {
       const panel = document.querySelector("${panel}");
       const bounds = panel.getBoundingClientRect();

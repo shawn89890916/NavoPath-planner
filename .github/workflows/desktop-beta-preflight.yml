@@ -8,6 +8,10 @@ on:
       - 'src/components/SettingsControls.*'
       - 'src/SettingsPanel.tsx'
       - 'src/extensions/ExtensionSettings.*'
+      - 'src/extensions/previewCatalogV2.ts'
+      - 'src/extensions/serviceCore.ts'
+      - 'src/extensions/runtimeV2Host.ts'
+      - 'scripts/plugin-v2-browser.mjs'
       - 'scripts/settings-ui-browser.mjs'
       - '.github/workflows/desktop-beta-preflight.yml'
       - 'src/metrics/**'
@@ -43,4 +47,5 @@ jobs:
       - run: node --test sync-bridge/bridge.test.mjs
       - run: node --check integrations/super-productivity-navopath/plugin.js
       - run: npm run build:navopath -- --base=./
+      - run: node scripts/metrics-timer-browser.cjs
       - run: npm run size:check

@@ -4702,7 +4702,7 @@ if (cached?.data && cached?.settings) {
     setPomodoroRuntime(preparePomodoroRuntime(now, widgetTimerPreferences), now);
   }
 
-  function togglePomodoro(requestedTaskId?: string, startOnly = false) {
+  function togglePomodoro(requestedTaskId?: string, startOnly = false, requestedRecordId?: string) {
     const now = Date.now();
     const current = widgetTimerRuntimeRef.current;
     let taskId = resolvePomodoroSessionTaskId(current, timerTaskRef.current);
@@ -4711,6 +4711,7 @@ if (cached?.data && cached?.settings) {
     if (current.running) {
       advanceWidgetTimerNow(now);
       const advanced = widgetTimerRuntimeRef.current;
+      if (taskId) logTimerTransition("pause", taskId, now, timerElapsedRef.current);
       setPomodoroRuntime({ ...advanced, pomodoroTaskId: taskId, running: false, pausedAt: advanced.pausedAt ?? now }, now);
       timerStartedAtRef.current = null;
       setTimerRunning(false);
@@ -4719,6 +4720,7 @@ if (cached?.data && cached?.settings) {
     }
 
     let prepared = current;
+    let recordId = requestedRecordId;
     if (taskId === undefined) {
       const target = resolvePomodoroTask(dataRef.current?.tasks || [], now, requestedTaskId);
       if (requestedTaskId && !target.task) {
@@ -4729,7 +4731,11 @@ if (cached?.data && cached?.settings) {
       if (timerTaskRef.current && timerTaskRef.current !== taskId) stopAndSaveTimer();
       prepared = { ...preparePomodoroRuntime(now, widgetTimerPreferences, target.scheduleEndAt), pomodoroStartedAt: now };
       widgetTimerRemainderMsRef.current = 0;
-      if (taskId && timerTaskRef.current !== taskId) startTimer(taskId);
+      recordId ??= target.recordId;
+    }
+    if (taskId) {
+      if (timerTaskRef.current !== taskId) startTimer(taskId, recordId);
+      else logTimerTransition("resume", taskId, now, timerElapsedRef.current);
     }
 
     const tick = advanceWidgetTimer({ ...prepared, pomodoroTaskId: taskId, unlinked: taskId === null, running: true }, widgetTimerPreferences, now);
@@ -4758,7 +4764,7 @@ if (cached?.data && cached?.settings) {
         widgetQuickAdd(action.title);
         break;
       case "timerStart":
-        if (widgetTimerRuntimeRef.current.mode === "pomodoro") togglePomodoro(action.taskId, true);
+        if (widgetTimerRuntimeRef.current.mode === "pomodoro") togglePomodoro(action.taskId, true, action.recordId);
         else if (action.taskId) startTimer(action.taskId, action.recordId);
         else {
           const selection = resolveWidgetTimelineSelection(dataRef.current?.tasks || [], Date.now());
@@ -5005,6 +5011,7 @@ if (cached?.data && cached?.settings) {
           syncActiveTaskScheduleFromTimer(now);
           advanceWidgetTimerNow();
           const advanced = widgetTimerRuntimeRef.current;
+          if (timerTaskRef.current === selection.task.id) logTimerTransition("pause", selection.task.id, now, timerElapsedRef.current);
           const runtime = { ...advanced, running: false, pausedAt: now };
           widgetManagesTaskTimerRef.current = false;
           timerStartedAtRef.current = null;
@@ -5026,6 +5033,7 @@ if (cached?.data && cached?.settings) {
           setWidgetTimerRuntime(runtime);
           widgetManagesTaskTimerRef.current = true;
           if (timerTaskRef.current !== selection.task.id) startTimer(selection.task.id,selection.recordId);
+          else logTimerTransition("resume", selection.task.id, now, timerElapsedRef.current);
           const countsAsWork = advanceWidgetTimer(runtime, widgetTimerPreferences, now).countsAsWork;
           timerElapsedBaseRef.current = timerElapsedRef.current;
           timerStartedAtRef.current = countsAsWork ? now : null;
