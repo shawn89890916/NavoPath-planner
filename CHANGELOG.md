@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-11-30
+
+### 1.7.0 Beta 148
+
+#### 改进
+
+- Super Productivity 的同步批次撤销逻辑按需加载，减少桌面启动时加载的代码。
+
 ## 2026-11-29
 
 ### 1.7.0 Beta 148
@@ -1422,6 +1430,14 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
+
+## 2026-11-30
+
+### 1.7.0 Beta 148
+
+#### Improvements
+
+- Load Super Productivity batch undo on demand to reduce the code loaded at desktop startup.
 
 ## 2026-11-29
 
