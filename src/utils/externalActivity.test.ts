@@ -38,8 +38,8 @@ describe("external activity ledger",()=>{
 });
 
 
-test("deduplicates overlapping WeRead intervals across midnight with one stable stream",()=>{
+it("deduplicates overlapping WeRead intervals across midnight with one stable stream",()=>{
  const first=recordExternalActivity(data(),activity,now);if(first.status!=="recorded")throw Error("Expected record");
- const next=recordExternalActivity(first.data,{...activity,fromSeconds:120,toSeconds:150,startAt:"2026-11-29T08:59:20Z",endAt:"2026-11-29T08:59:50Z"},now);
+ const next=recordExternalActivity(first.data,{...activity,fromSeconds:120,toSeconds:150,startAt:"2026-11-30T00:00:20Z",endAt:"2026-11-30T00:00:50Z"},"2026-11-30T00:01:00Z");
  expect(next.status).toBe("conflict");
 });
