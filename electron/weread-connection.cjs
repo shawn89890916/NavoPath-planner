@@ -99,7 +99,8 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     const data=result.data,book=data.book;
     if(data.bookId!==bookId||!obj(book)||!Number.isInteger(book.progress)||book.progress<0||book.progress>100)return fail("response");
     return {ok:true,connected:true,checkedAt:now(),connectionId:credential.id,progress:{
-      id:bookId,percent:book.progress,seconds:seconds(book.recordReadingTime),recent:seconds(book.updateTime),
+      // Live readingTime samples match weekly book totals; recordReadingTime is a separate counter.
+      id:bookId,percent:book.progress,seconds:seconds(book.readingTime),recent:seconds(book.updateTime),
       finished:book.progress===100&&!!seconds(book.finishTime),started:book.isStartReading===1||book.isStartReading===true||book.progress>0
     }};
   }

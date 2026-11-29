@@ -71,7 +71,7 @@ export function applyWeReadProgress(library:ReadingLibrary,connectionId:string,p
   if(!book?.weread)return library;
   const source=book.weread;
   if(source.progressAt!==undefined&&progress.recent!==undefined&&progress.recent<source.progressAt)return library;
-  const nextSource={...source,percent:progress.percent,seconds:progress.seconds??source.seconds,recent:Math.max(source.recent??0,progress.recent??0)||undefined,progressAt:progress.recent??source.progressAt,finished:progress.finished};
+  const nextSource={...source,percent:progress.percent,seconds:progress.seconds,recent:Math.max(source.recent??0,progress.recent??0)||undefined,progressAt:progress.recent??source.progressAt,finished:progress.finished};
   let next:ReadingBook={...book,weread:nextSource};
   if(source.managed){
     next={...next,progress:{unit:"percent",current:progress.percent},status:progress.finished?"finished":progress.started?"reading":"to-read"};

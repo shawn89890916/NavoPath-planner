@@ -6,7 +6,7 @@
 
 #### 改进
 
-- 阅读插件启用且已关联电子书时，桌面应用运行期间自动后台刷新微信读书进度，无需打开书架；网络异常自动退避。
+- 阅读插件启用且已关联电子书时，桌面应用运行期间自动后台刷新微信读书进度，无需打开书架；网络异常自动退避。修正普通阅读累计时长的取值。
 
 ## 2026-11-28
 
@@ -1422,7 +1422,7 @@
 
 #### Improvements
 
-- While the desktop app is running, Reading refreshes linked WeRead electronic book progress in the background without opening the shelf, with automatic backoff on network errors.
+- While the desktop app is running, Reading refreshes linked WeRead electronic book progress in the background without opening the shelf, with automatic backoff on network errors. Corrects the ordinary reading duration counter.
 
 ## 2026-11-28
 
