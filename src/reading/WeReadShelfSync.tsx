@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Button,Input} from "../components/UiPrimitives";
 import {readingWeRead} from "./wereadConnectionService";
+import {acquireWeReadRefresh} from "./wereadPolling";
 import type {ReadingLibrary,ReadingBook} from "./model";
 import {weReadDesktopAvailable,type WeReadItem,type WeReadProgress} from "./wereadConnection";
 import {applyWeReadProgress,importWeRead,recentLinkedItems,sourceKey,sourceMatches,suggestedBook,matchingBooks,syncWeReadShelf} from "./wereadSync";
@@ -17,6 +18,7 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
   const request=async(action:"status"|"shelf"|"progress",arg?:string)=>readingWeRead(action,arg,account);
   async function run(open=false){
     if(lock.current||current.current.busy||!weReadDesktopAvailable())return;
+    const release=acquireWeReadRefresh(account);if(!release)return;
     lock.current=true;const e=epoch.current;setLoading(true);setError("");
     try{
       const result=await request("shelf");
@@ -44,7 +46,7 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
         if(e===epoch.current&&updates.length)await current.current.mutate(value=>updates.reduce((v,update)=>applyWeReadProgress(v,connectionId,update,new Date().toISOString()),value));
       }
     }catch{if(e===epoch.current)setError("unavailable");}
-    finally{if(e===epoch.current){lock.current=false;setLoading(false);}}
+    finally{release();if(e===epoch.current){lock.current=false;setLoading(false);}}
   }
   useEffect(()=>{
     const e=++epoch.current;lock.current=false;last.current=0;setConnected(false);setPreview(null);setError("");setLoading(false);setSynced("");
@@ -62,6 +64,7 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
   const selected=Object.keys(choices).length;
   async function save(){
     if(!preview||lock.current||current.current.busy)return;
+    const release=acquireWeReadRefresh(account);if(!release)return;
     lock.current=true;setLoading(true);const e=epoch.current;setError("");
     try{
       const {connectionId,items}=preview;
@@ -88,7 +91,7 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
       });
       if(e===epoch.current){setPreview(null);setChoices({});last.current=Date.now();setSynced(check.checkedAt??new Date().toISOString());}
     }catch{if(e===epoch.current)setError("unavailable");}
-    finally{if(e===epoch.current){lock.current=false;setLoading(false);}}
+    finally{release();if(e===epoch.current){lock.current=false;setLoading(false);}}
   }
   if(!weReadDesktopAvailable())return null;
   return <div className="reading-sync">
@@ -116,12 +119,12 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
 export function WeReadBookActions({book,account,mutate,zh,busy}:{book:ReadingBook;account:string;mutate:ReadingMutate;zh:boolean;busy:boolean}){
   const [pending,setPending]=useState(false),[error,setError]=useState(false);
   const source=book.weread;if(!source)return null;
-  async function refresh(){if(!source||pending)return;setPending(true);setError(false);try{
+  async function refresh(){if(!source||pending)return;const release=acquireWeReadRefresh(account);if(!release)return;setPending(true);setError(false);try{
     const result=await readingWeRead("progress",source.externalId,account);
     if(!result.ok||result.connectionId!==source.connectionId||!result.progress)throw Error("Connection changed");
     const value=result.progress,connectionId=source.connectionId;
     await mutate(library=>applyWeReadProgress(library,connectionId,value,new Date().toISOString()));
-  }catch{setError(true);}finally{setPending(false);}}
+  }catch{setError(true);}finally{release();setPending(false);}}
   return <><p className="reading-muted">{zh?"微信读书":"WeRead"}{source.kind==="audio"?(zh?" · 有声书":" · Audiobook"):""}{!source.managed?(zh?" · 本地进度独立":" · Local progress independent"):""}{source.percent!==undefined?" · "+source.percent+"%":""}{source.seconds!==undefined?" · "+Math.round(source.seconds/60)+" min":""}</p>
     <div className="reading-actions">{source.readerLink&&/^https:\/\/(?:i\.)?weread\.qq\.com\//i.test(source.readerLink)&&<a href={source.readerLink} target="_blank" rel="noopener noreferrer">{zh?"打开阅读":"Open reading"}</a>}{source.kind==="book"&&weReadDesktopAvailable()&&<Button variant="ghost" disabled={busy||pending} onClick={()=>void refresh()}>{zh?"刷新进度":"Refresh progress"}</Button>}</div>
     {error&&<p role="alert" className="reading-muted">{zh?"无法刷新，请检查当前微信读书连接。":"Unable to refresh. Check the active WeRead connection."}</p>}</>;

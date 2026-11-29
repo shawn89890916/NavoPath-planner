@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-11-29
+
+### 1.7.0 Beta 147
+
+#### 改进
+
+- 阅读插件启用且已关联电子书时，桌面应用运行期间自动后台刷新微信读书进度，无需打开书架；网络异常自动退避。
+
 ## 2026-11-28
 
 ### 1.7.0 Beta 146
@@ -1407,6 +1415,14 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
+
+## 2026-11-29
+
+### 1.7.0 Beta 147
+
+#### Improvements
+
+- While the desktop app is running, Reading refreshes linked WeRead electronic book progress in the background without opening the shelf, with automatic backoff on network errors.
 
 ## 2026-11-28
 
