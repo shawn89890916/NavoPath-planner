@@ -8,7 +8,7 @@
         "name": "Reading",
         "description": "Manage books, reading progress and reading tasks using the workspace timeline.",
         "author": "NavoPath",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "kind": "plugin",
         "apiVersion": 2,
         "minAppVersion": "1.7.0-beta.142",
@@ -32,8 +32,8 @@
           "metrics.provider"
         ]
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/reading-2.0.0-6b235891b7e1e28ac1f068c5b0c76148c98560f44ce64df4f15aa2d7173f7ec8.navopackage.json",
-      "sha256": "6b235891b7e1e28ac1f068c5b0c76148c98560f44ce64df4f15aa2d7173f7ec8"
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/reading-2.0.1-5e663ed11eb6e95bd98c47d2b24e3df8aaa3d593ac54383f6e9007df041f031d.navopackage.json",
+      "sha256": "5e663ed11eb6e95bd98c47d2b24e3df8aaa3d593ac54383f6e9007df041f031d"
     }
   ]
 }
