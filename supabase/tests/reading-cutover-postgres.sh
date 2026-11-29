@@ -120,6 +120,15 @@ test "$(read_db -c "select count(*) from public.navopath_extension_values where 
 test "$(read_db -c "select count(*) from navopath_private.reading_cutover where user_id='$b'")" = 0
 printf '%s\n' 'account eligibility, owner-only state, idempotency, V2 CAS and account cleanup passed'
 
+c=00000000-0000-4000-8000-000000000003
+read_db -c "insert into auth.users values ('$c'); insert into navopath_private.reading_cutover(user_id) values ('$c');"
+read_db -c "insert into public.navopath_extension_values (user_id,extension_key,key,value) values ('$c','official:reading','library-v1',jsonb_build_object('version',1,'books',jsonb_build_array(),'padding',repeat('x',1048500)));"
+if as_user "$c" "select public.cutover_reading_v2('$op',1,(select value from public.navopath_extension_values where key='library-v1'),repeat('a',64))" > oversized.log 2>&1; then exit 9; fi
+grep -Fq 'violates check constraint' oversized.log
+test "$(as_user "$c" "select public.reading_v2_cutover_state()")" = eligible
+test "$(as_user "$c" "select count(*) from public.navopath_extension_values where key='library-v2'")" = 0
+printf '%s\n' 'failed V2 insertion rolled back the account cutover marker'
+
 if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   read_db -c 'create role authenticator noinherit login; grant anon, authenticated to authenticator;'
   PGRST_DB_URI="postgresql://authenticator@/postgres?host=$PGHOST&port=$PGPORT"
@@ -151,5 +160,9 @@ if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   test "$status" = 409
   grep -Fq 'Reading migrated; update the client to edit' old-write.log
   test "$(request "$api/navopath_extension_values?user_id=eq.$b")" = '[]'
+  v2="$api/navopath_extension_values?key=eq.library-v2&revision=eq.1&select=revision"
+  command=$(printf '{"value":{"version":2,"command":{"expectedRevision":"1","operationId":"test-http-write","kind":"set","value":%s}}}' "$updated")
+  test "$(request -X PATCH -H 'Prefer: return=representation' "$v2" --data-binary "$command")" = '[{"revision":2}]'
+  test "$(request -X PATCH -H 'Prefer: return=representation' "$v2" --data-binary "$command")" = '[]'
   printf '%s\n' 'PostgREST JWT/RPC, legacy HTTP write rejection and account isolation passed'
 fi
