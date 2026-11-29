@@ -22,8 +22,10 @@ export function recordExternalActivity(data:PlannerData,input:ExternalCounterAct
  if(existing){
   if(existing.source!=="external"||existing.taskId!==task.id||existing.external?.provider!==input.provider||existing.external.streamId!==input.streamId||existing.external.fromSeconds!==input.fromSeconds)return {status:"conflict",data};
   if(existing.external.toSeconds>=input.toSeconds)return {status:"duplicate",data,entry:existing};
-  const oldEnd=Date.parse(existing.endAt);
-  if(!Number.isFinite(oldEnd)||b<oldEnd||existing.startAt!==new Date(a).toISOString())return {status:"conflict",data};
+  const oldEnd=Date.parse(existing.endAt),oldStart=Date.parse(existing.startAt);
+  // updateTime is second-resolution provider metadata; allow small start-bound drift
+  // while keeping the first estimate stable across cumulative counter updates.
+  if(!Number.isFinite(oldEnd)||!Number.isFinite(oldStart)||b<oldEnd||Math.abs(oldStart-a)>60_000)return {status:"conflict",data};
   const updated:TimeEntry={...existing,endAt:new Date(b).toISOString(),durationMinutes:seconds/60,updatedAt:now,
    external:{provider:input.provider,streamId:input.streamId,fromSeconds:input.fromSeconds,toSeconds:input.toSeconds,estimated:true}};
   return {status:"recorded",data:{...data,timeEntries:entries.map(e=>e.id===id?updated:e)},entry:updated};

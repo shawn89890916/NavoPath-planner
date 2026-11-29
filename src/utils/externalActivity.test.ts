@@ -14,9 +14,9 @@ describe("external activity ledger",()=>{
  });
  it("updates one stable session entry as the counter increases",()=>{
   const first=recordExternalActivity(data(),activity,now);if(first.status!=="recorded")throw Error("Expected record");
-  const next=recordExternalActivity(first.data,{...activity,toSeconds:160,endAt:"2026-11-29T09:00:00Z"},now);
+  const next=recordExternalActivity(first.data,{...activity,toSeconds:160,startAt:"2026-11-29T08:58:50Z",endAt:"2026-11-29T09:00:00Z"},now);
   expect(next.status).toBe("recorded");if(next.status!=="recorded")throw Error("Expected update");
-  expect(next.entry.id).toBe(first.entry.id);expect(next.entry.durationMinutes).toBe(1);expect(next.data.timeEntries).toHaveLength(1);
+  expect(next.entry.id).toBe(first.entry.id);expect(next.entry.durationMinutes).toBe(1);expect(next.entry.startAt).toBe(first.entry.startAt);expect(next.data.timeEntries).toHaveLength(1);
   expect(recordExternalActivity(next.data,{...activity,toSeconds:160,endAt:"2026-11-29T09:00:00Z"},now).status).toBe("duplicate");
  });
  it("rejects overlapping counter intervals and manual overlap",()=>{
