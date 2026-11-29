@@ -10310,6 +10310,14 @@ if (cached?.data && cached?.settings) {
                                     renderScheduledBlock(task, isPreview, { position: "absolute", left, width, top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
                                   );
                                 })}
+                                {multiColWidth > 0 && <ReadingActivityLayer entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                                  visibleDates={continuousTimelineEnabled ? continuousTimelineDates : threeDates}
+                                  pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
+                                  columnForDate={date => continuousTimelineEnabled
+                                    ? ((continuousDateOffset(date) % timelineColumnCount) + timelineColumnCount) % timelineColumnCount
+                                    : threeDates.indexOf(date)}
+                                  columnWidth={multiColWidth} columnGutter={compactLayout ? 1 : timelineView === "weekly" ? 5 : 8}
+                                  topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} />}
                                 {/* Preview block during drag */}
                                 {guideSlotHint}
                                 {multiColWidth > 0 && hoverSlot && drag && !drag.outsideTimeline && (() => {
