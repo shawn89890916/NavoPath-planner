@@ -6,10 +6,8 @@ import { captureTaskUndo } from "../utils/taskUndo";
 import { recentTaskOperations, updateSavedTaskOperations } from "../utils/taskOperationHistory";
 import { uid } from "../utils/ids";
 import { t } from "../i18n";
-import { recordExternalActivity } from "../utils/externalActivity";
-import type { TaskOperation } from "../components/TaskOperationHistory";
+import { recordExternalActivity, undoExternalActivity } from "../utils/externalActivity";
 import { prepareReadingTask } from "./model";
-import { undoExternalActivity } from "../utils/externalActivity";
 
 export interface ReadingTaskHost {
   getWorkspaceKey(): string;
