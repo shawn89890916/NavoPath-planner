@@ -1,4 +1,4 @@
-import { analyticsPreference, analyticsError, setAnalyticsEnabled, recoverAnalytics, readAnalyticsEvents, scanAnalyticsEvents, recordLocalAnalyticsChange, captureDailyPlan, readDailyPlans, clearAnalytics } from "../src/metrics/activityStore.ts";
+import { analyticsPreference, analyticsError, setAnalyticsEnabled, recoverAnalytics, readAnalyticsEvents, scanAnalyticsEvents, recordLocalAnalyticsChange, captureDailyPlan, readDailyPlans, clearAnalytics, subscribeAnalytics } from "../src/metrics/activityStore.ts";
 import { analyticsPreferenceKey, recordLocalAnalyticsChange as captureChange, recordTimerTransition as captureTimer } from "../src/metrics/activityBridge.ts";
 import { makeTimerAnalyticsEvent } from "../src/metrics/activityEvents.ts";
 
@@ -111,7 +111,37 @@ export async function recoverPurge(){
   assert((await readAnalyticsEvents(A,start,end,50,[],{source:"ai"})).length===1,"accepted AI event survives pause and is filterable");
   const persistedTimer=(await readAnalyticsEvents(A,start,end,50,[],{entity:"timer"}))[0];
   assert(persistedTimer?.after?.timelineRecordId==="r","known timer execution persisted");
+  const undoAt = "2026-11-26T09:01:00.000Z";
+  setAnalyticsEnabled(A, true);
+  const scopeGeneration = analyticsPreference(A).generation;
+  await recordLocalAnalyticsChange(A, data, edited, at, "client", "core-edit", scopeGeneration);
+  await recordLocalAnalyticsChange(A, edited, data, undoAt, "undo", "undo-edit", scopeGeneration, { reversesOperationId: "core-edit" });
+  await recordLocalAnalyticsChange(A, data, edited, undoAt, "undo", "undo-before-opt-in", scopeGeneration, { reversesOperationId: "historical-core-edit" });
+  const compensations = await readAnalyticsEvents(A,start,end,50,[],{source:"undo"});
+  const undoEdit = compensations.find(event => event.operationId === "undo-edit");
+  assert(undoEdit?.reversesOperationId === "core-edit" && undoEdit.reversesEventId === "core-edit:task:t","undo must link to the original stored event");
+  assert(compensations.find(event => event.operationId === "undo-before-opt-in")?.reversesEventId === undefined,"do not link to unseen original events");
   await clearAnalytics(A);
   assert((await readAnalyticsEvents(A,start,end,1000)).length===0&&(await readDailyPlans(A,start,end)).length===0,"normal clear deletes events and snapshots");
   return {phase:"purge recovery and fresh opt-in",otherScopePreserved:true,synchronousCapture:true,aiAttribution:true,stopwatchLink:true};
+}
+
+export function exerciseSharedRenderer() {
+  const scope = "metrics-two-live-renderers";
+  let notifications = 0;
+  subscribeAnalytics(scope, () => { notifications++; });
+  window.sharedMetrics = {
+    enable: enabled => setAnalyticsEnabled(scope, enabled),
+    generation: () => analyticsPreference(scope).generation,
+    count: () => notifications,
+    write(id, generation = analyticsPreference(scope).generation) {
+      const item = { ...task, id, timelineRecords: undefined };
+      return recordLocalAnalyticsChange(scope, empty, { ...empty, tasks: [item] }, at, "client", id, generation);
+    },
+    read: () => readAnalyticsEvents(scope, start, end, 50),
+    replay: () => recoverAnalytics(scope),
+    clear: () => clearAnalytics(scope),
+    paused: () => !analyticsPreference(scope).enabled,
+  };
+  return true;
 }

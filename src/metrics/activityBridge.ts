@@ -1,5 +1,5 @@
 import type { PlannerData } from "../types";
-import type { AnalyticsSource, TimerTransition } from "./activityEvents";
+import type { AnalyticsOperationLink, AnalyticsSource, TimerTransition } from "./activityEvents";
 export type AnalyticsPreference = { enabled: boolean; since?: string; generation: string; lastEnabledAt?:string; pausedAt?:string; hasGaps?:boolean; purgePending?:boolean };
 export const analyticsPreferenceKey=(scope:string)=>"navopath.analytics.v1."+encodeURIComponent(scope);
 export function analyticsPreference(scope:string):AnalyticsPreference {
@@ -14,9 +14,9 @@ function dispatch(scope:string,run:(m:Recorder,generation:string)=>void,allowPau
   if(recorder){run(recorder,p.generation);return;}
   void import("./activityStore").then(m=>{if(analyticsPreference(scope).generation===p.generation)run(m,p.generation);}).catch(()=>window.dispatchEvent(new CustomEvent("navopath-analytics-change",{detail:scope})));
 }
-export function recordLocalAnalyticsChange(scope:string,previous:PlannerData,next:PlannerData,at:string,source:AnalyticsSource="client",operationId?:string){
+export function recordLocalAnalyticsChange(scope:string,previous:PlannerData,next:PlannerData,at:string,source:AnalyticsSource="client",operationId?: string, link?: AnalyticsOperationLink){
   if(previous===next)return;
-  dispatch(scope,(m,g)=>m.recordLocalAnalyticsChange(scope,previous,next,at,source,operationId,g));
+  dispatch(scope,(m,g)=>m.recordLocalAnalyticsChange(scope,previous,next,at,source,operationId,g,link));
 }
 export function recordTimerTransition(scope:string,taskId:string|undefined,transition:TimerTransition,at:string,elapsedSeconds:number,projectId?:string,timelineRecordId?:string){
   dispatch(scope,(m,g)=>m.recordTimerTransition(scope,taskId,transition,at,elapsedSeconds,projectId,g,timelineRecordId));

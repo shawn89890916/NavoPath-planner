@@ -5,7 +5,9 @@ export type AnalyticsSnapshot = Record<string, AnalyticsValue>;
 export type AnalyticsEntity = "task" | "subtask" | "execution" | "timeEntry" | "habit" | "project" | "timer";
 export type AnalyticsSource = "client" | "ai" | "sync" | "plugin" | "system" | "undo" | "remote-observed";
 export type TimerTransition = "start" | "pause" | "idle-pause" | "resume" | "stop" | "discard";
-export interface AnalyticsEvent {
+export type AnalyticsOperationLink = { coreOperationId?: string; reversesOperationId?: string };
+export interface AnalyticsEvent extends AnalyticsOperationLink {
+  reversesEventId?: string;
   id: string;
   schemaVersion: 1;
   operationId: string;
@@ -55,7 +57,7 @@ function collection(data: PlannerData, entity: AnalyticsEntity): Item[] {
   }
 }
 /** Derive only allowlisted business changes. Never store task titles, notes or conversations. */
-export function diffAnalyticsEvents(previous: PlannerData, next: PlannerData, occurredAt: string, operationId: string, source: AnalyticsSource = "client"): AnalyticsEvent[] {
+export function diffAnalyticsEvents(previous: PlannerData, next: PlannerData, occurredAt: string, operationId: string, source: AnalyticsSource = "client", link?: AnalyticsOperationLink): AnalyticsEvent[] {
   const result: AnalyticsEvent[] = [];
   const entities: AnalyticsEntity[] = ["task","subtask","execution","timeEntry","habit","project"];
   const timezone=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -68,7 +70,7 @@ export function diffAnalyticsEvents(previous: PlannerData, next: PlannerData, oc
       const a=before.get(entityId), b=after.get(entityId);
       if (a && b && JSON.stringify(a.snapshot) === JSON.stringify(b.snapshot)) continue;
       const item=b || a!;
-      result.push({ id: operationId+":"+entityType+":"+entityId, schemaVersion:1, operationId, entityType, entityId, taskId:item.taskId, projectId:item.projectId, occurredAt, recordedAt:occurredAt, timezone, estimateMinutes:!a&&source!=="remote-observed"&&source!=="undo"?item.estimateMinutes:undefined, source, action:!a?"created":!b?"removed":"changed", before:a?.snapshot, after:b?.snapshot });
+      result.push({ id: operationId+":"+entityType+":"+entityId, schemaVersion:1, operationId, ...link, entityType, entityId, taskId:item.taskId, projectId:item.projectId, occurredAt, recordedAt:occurredAt, timezone, estimateMinutes:!a&&source!=="remote-observed"&&source!=="undo"?item.estimateMinutes:undefined, source, action:!a?"created":!b?"removed":"changed", before:a?.snapshot, after:b?.snapshot });
     }
   }
   return result;
