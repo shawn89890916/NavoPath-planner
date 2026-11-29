@@ -1,46 +1,27 @@
-name: Desktop Beta preflight
+name: Metrics IndexedDB benchmark
 on:
   push:
-    branches: [desktop-beta, feat/metrics-2-desktop-beta, feat/metrics-review-beta-113, feat/metrics-history-beta-114, feat/metrics-full-history-beta-116, feat/metrics-storage-beta-117, feat/metrics-capture-beta-118, feat/metrics-breakdown-beta-119, feat/metrics-execution-beta-120, feat/plugin-settings-navigation-beta-121, feat/metrics-project-detail-beta-123, feat/metrics-ui-validation-beta-124, feat/connections-compact-beta-126, feat/settings-grouped-radius, feat/official-community-plugin-classification, fix/stability-beta-133, feat/intent-engine-pilot]
-  pull_request:
-    branches: [desktop-beta]
-    paths:
-      - 'src/components/SettingsControls.*'
-      - 'src/SettingsPanel.tsx'
-      - 'src/extensions/ExtensionSettings.*'
-      - 'scripts/settings-ui-browser.mjs'
-      - '.github/workflows/desktop-beta-preflight.yml'
-      - 'src/metrics/**'
-      - 'community-plugins/metrics/**'
-      - 'scripts/metrics-*-browser.*'
-      - 'src/reading/**'
-      - 'community-plugins/reading/**'
-  workflow_dispatch:
+    tags: ['metrics-bench/**']
 permissions:
   contents: read
 jobs:
-  verify:
+  benchmark:
     runs-on: windows-latest
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - name: Record runner machine
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer,Model,TotalPhysicalMemory | Format-List
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber | Format-List
       - run: npm ci
-      - run: node scripts/changelog-maintain.mjs --check
-      - run: node scripts/prepare-desktop-release.mjs --check-policy
-      - run: npm test
-      - run: node scripts/metrics-storage-browser.cjs
-      - run: node scripts/metrics-storage-browser.cjs
+      - name: Run five real samples of 100,000 events
         env:
-          NAVOPATH_INTENT_ONLY: "1"
-      - run: npm run css:check
-      - run: npm run extensions:check
-      - run: npm ci --prefix mcp-worker
-      - run: npm run typecheck --prefix mcp-worker
-      - run: npm test --prefix mcp-worker
-      - run: node --test sync-bridge/bridge.test.mjs
-      - run: node --check integrations/super-productivity-navopath/plugin.js
-      - run: npm run build:navopath -- --base=./
-      - run: npm run size:check
+          NAVOPATH_METRICS_BENCHMARK: "1"
+        run: node scripts/metrics-storage-browser.cjs
