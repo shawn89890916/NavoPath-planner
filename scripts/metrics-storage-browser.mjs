@@ -98,7 +98,8 @@ export async function recoverPurge(){
   assert((await readAnalyticsEvents(A,start,end,1000)).length===2,"fresh opt-in records again");
   const edited={...data,tasks:[{...task,estimatedHours:2}]};
   captureChange(A,data,edited,at,"ai","ai-edit");
-  const immediate=localStorage.getItem(journal(A,"ai-edit"));
+  const immediateKey = Object.keys(localStorage).find(key => key.startsWith(journal(A, "ai-edit") + "."));
+  const immediate = immediateKey && localStorage.getItem(immediateKey);
   assert(immediate&&JSON.parse(immediate).events[0].source==="ai","warmed bridge must journal before returning");
   assert(!immediate.includes("private"),"synchronous journal must remain allowlisted");
   captureTimer(A,"t","discard",at,35,"p","r");
@@ -106,7 +107,7 @@ export async function recoverPurge(){
   assert(timerPending?.after?.mode==="stopwatch"&&timerPending.after.timelineRecordId==="r"&&timerPending.after.elapsedSeconds===35,"timer metadata must be journaled before return");
   setAnalyticsEnabled(A,false);
   captureChange(A,edited,data,at,"client","while-paused");
-  assert(!localStorage.getItem(journal(A,"while-paused")),"paused recorder must not accept new operations");
+  assert(!Object.keys(localStorage).some(key => key.startsWith(journal(A,"while-paused"))),"paused recorder must not accept new operations");
   await recoverAnalytics(A);
   assert((await readAnalyticsEvents(A,start,end,50,[],{source:"ai"})).length===1,"accepted AI event survives pause and is filterable");
   const persistedTimer=(await readAnalyticsEvents(A,start,end,50,[],{entity:"timer"}))[0];
@@ -121,6 +122,27 @@ export async function recoverPurge(){
   const undoEdit = compensations.find(event => event.operationId === "undo-edit");
   assert(undoEdit?.reversesOperationId === "core-edit" && undoEdit.reversesEventId === "core-edit:task:t","undo must link to the original stored event");
   assert(compensations.find(event => event.operationId === "undo-before-opt-in")?.reversesEventId === undefined,"do not link to unseen original events");
+  const gapScope = "metrics-test-capture-gap";
+  setAnalyticsEnabled(gapScope, true);
+  const { generation: gapGeneration, hasGaps } = analyticsPreference(gapScope);
+  assert(!hasGaps, "New scope must start without a coverage gap");
+  const realSetItem = Storage.prototype.setItem;
+  const realOpen = indexedDB.open;
+  Storage.prototype.setItem = function (key, value) {
+    if (key.startsWith(journal(gapScope, "injected-lost-write") + ".")) throw Error("injected journal quota failure");
+    return realSetItem.call(this, key, value);
+  };
+  indexedDB.open = () => { throw Error("injected IndexedDB open failure"); };
+  try {
+    await recordLocalAnalyticsChange(gapScope, data, edited, at, "client", "injected-lost-write", gapGeneration);
+    assert(analyticsError(gapScope) && analyticsPreference(gapScope).hasGaps, "Unrecoverable capture loss must expose a persistent coverage gap");
+  } finally {
+    Storage.prototype.setItem = realSetItem;
+    indexedDB.open = realOpen;
+  }
+  await recoverAnalytics(gapScope);
+  assert(analyticsPreference(gapScope).hasGaps, "Recovering other events cannot hide a recorded gap");
+  await clearAnalytics(gapScope);
   await clearAnalytics(A);
   assert((await readAnalyticsEvents(A,start,end,1000)).length===0&&(await readDailyPlans(A,start,end)).length===0,"normal clear deletes events and snapshots");
   return {phase:"purge recovery and fresh opt-in",otherScopePreserved:true,synchronousCapture:true,aiAttribution:true,stopwatchLink:true};
@@ -134,14 +156,22 @@ export function exerciseSharedRenderer() {
     enable: enabled => setAnalyticsEnabled(scope, enabled),
     generation: () => analyticsPreference(scope).generation,
     count: () => notifications,
-    write(id, generation = analyticsPreference(scope).generation) {
+    write(id, generation = analyticsPreference(scope).generation, operation = id) {
       const item = { ...task, id, timelineRecords: undefined };
-      return recordLocalAnalyticsChange(scope, empty, { ...empty, tasks: [item] }, at, "client", id, generation);
+      return recordLocalAnalyticsChange(scope, empty, { ...empty, tasks: [item] }, at, "client", operation, generation);
     },
     read: () => readAnalyticsEvents(scope, start, end, 50),
     replay: () => recoverAnalytics(scope),
     clear: () => clearAnalytics(scope),
     paused: () => !analyticsPreference(scope).enabled,
+    holdLock() {
+      return new Promise(resolve => {
+        void navigator.locks.request("navopath-analytics:" + scope, () => {
+          resolve(true);
+          return new Promise(() => {});
+        });
+      });
+    },
   };
   return true;
 }

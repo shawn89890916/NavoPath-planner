@@ -39,6 +39,10 @@ describe("observed schedule history",()=>{
 
 
 describe("event provenance",()=>{
+ it.each(["stopwatch", "pomodoro", "countdown", "flowtime"])("retains the session mode and execution for %s", mode => {
+  const event = makeTimerAnalyticsEvent("t", "start", "2026-11-26T00:00:00Z", 0, "operation", "p", "r", mode);
+  expect(event.after).toMatchObject({ transition: "start", mode, timelineRecordId: "r" });
+ });
  it("preserves explicit sources without fabricating remote initial estimates",()=>{
   const events=diffAnalyticsEvents({...data,tasks:[]},data,"2026-11-26T00:00:00Z","remote:9","remote-observed");
   expect(events.every(e=>e.source==="remote-observed")).toBe(true);expect(events.find(e=>e.entityType==="execution")?.estimateMinutes).toBeUndefined();

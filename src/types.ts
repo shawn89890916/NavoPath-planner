@@ -791,6 +791,7 @@ export interface WidgetSnapshot {
   timerModes?: Array<{ mode: string; zh: string; en: string; description?: { zh: string; en: string } }>;
   timerCountsAsWork?: boolean;
   timerSnapshotAt?: number;
+  timerSession?: { taskId: string; recordId?: string; running: boolean };
   extensionTheme?: { accountId: string; sha256: string; config: Record<string, unknown> };
   timerPreferences: WidgetTimerPreferences;
   timerRuntime: WidgetTimerRuntime;
@@ -803,7 +804,7 @@ export interface WidgetSnapshot {
 export type WidgetAction =
   | { type: "requestSnapshot" }
   | { type: "quickAdd"; title: string }
-  | { type: "timerStart"; taskId?: string }
+  | { type: "timerStart"; taskId?: string; recordId?: string }
   | { type: "timerPause" }
   | { type: "timerResume" }
   | { type: "timerStop" }

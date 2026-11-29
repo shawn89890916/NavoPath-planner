@@ -92,6 +92,11 @@ test("whitelists valid widget action fields and rejects malformed actions", () =
   assert.equal(sanitizeWidgetAction({ type: "unknown" }), null);
   assert.equal(sanitizeWidgetAction({ type: "setAlwaysOnTop", enabled: "yes" }), null);
   assert.equal(sanitizeWidgetAction({ type: "timerStart", taskId: 4 }), null);
+  assert.deepEqual(sanitizeWidgetAction({ type: "timerStart", taskId: "task-1", recordId: "execution-2" }), {
+    type: "timerStart", taskId: "task-1", recordId: "execution-2",
+  });
+  assert.equal(sanitizeWidgetAction({ type: "timerStart", recordId: "execution-2" }), null);
+  assert.equal(sanitizeWidgetAction({ type: "timerStart", taskId: "task-1", recordId: 2 }), null);
   assert.deepEqual(sanitizeWidgetAction({ type: "timerStart", taskId: undefined }), {
     type: "timerStart",
   });

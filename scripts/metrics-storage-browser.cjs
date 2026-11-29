@@ -208,9 +208,21 @@ async function exerciseSharedRenderers(BrowserWindow, primary, url, options) {
     await invoke(secondary, "window.sharedMetrics.write('after-clear')");
     const afterClear = await invoke(primary, "window.sharedMetrics.read()");
     assert(afterClear.length === 1 && afterClear[0].entityId === "after-clear", "Clear or re-enable admitted stale history");
-    console.log("Metrics two live renderers: "+JSON.stringify({ notified, simultaneousWrites: rows.length, duplicateReplay: true, reload: true, concurrentClear: true, staleGenerationRejected: true }));
-  } finally {
+    await invoke(secondary, "window.sharedMetrics.holdLock()");
+    await Promise.all([
+      invoke(primary, "window.pendingMetricsWrite=window.sharedMetrics.write('live-writer',undefined,'overlapping-operation');true"),
+      invoke(secondary, "window.pendingMetricsWrite=window.sharedMetrics.write('closed-writer',undefined,'overlapping-operation');true"),
+    ]);
+    assert((await invoke(primary,"window.sharedMetrics.read()")).length === 1, "Concurrent history write bypassed the account lock");
     secondary.destroy();
+    await invoke(primary, "window.pendingMetricsWrite");
+    await invoke(primary, "window.sharedMetrics.replay()");
+    const recovered = await invoke(primary, "window.sharedMetrics.read()");
+    assert(recovered.some(event => event.entityId === "live-writer") && recovered.some(event => event.entityId === "closed-writer"),
+      "Renderer shutdown lost a pending batch or failed to release the account lock");
+    console.log("Metrics two live renderers: "+JSON.stringify({ notified, simultaneousWrites: rows.length, duplicateReplay: true, reload: true, concurrentClear: true, staleGenerationRejected: true, closedRendererReleasedLock: true }));
+  } finally {
+    if (!secondary.isDestroyed()) secondary.destroy();
   }
 }
 

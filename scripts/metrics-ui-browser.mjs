@@ -82,6 +82,15 @@ export async function exerciseUi(){
 }
 
 export async function exerciseMetricsBenchmark() {
+  async function waitForBenchmark(condition, message) {
+    const deadline = performance.now() + 60_000;
+    while (performance.now() < deadline) {
+      const found = condition();
+      if (found) return found;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw Error(message);
+  }
   const count = 100_000;
   const benchScope = "metrics-indexeddb-benchmark";
   const tracked = [];
@@ -136,10 +145,13 @@ export async function exerciseMetricsBenchmark() {
     root.render(React.createElement(MetricsInsights, { scope: benchScope, data: fixtureData, referenceDate: "2026-11-26",
       dayStartTime: "00:00", weekStartsOn: 1, engagementEnabled: false, projectIds: [], habitMode: query.habit,
       completion: query.completion, lang: "en", query, onApplyQuery() {} }));
-    const execution = await wait(() => button("Execution"), "Benchmark Execution tab did not mount");
+    const execution = await waitForBenchmark(() => button("Execution"), "Benchmark Execution tab did not mount");
     const updateStart = performance.now();
     execution.click();
-    await wait(() => document.body.textContent.includes("Total comparison samples: " + tasks.length), "IndexedDB history did not render the expected sample count");
+    await waitForBenchmark(() => {
+      if (button("Retry read")) throw Error("Metrics Execution reported a history read failure");
+      return document.body.textContent.includes("Total comparison samples: " + tasks.length);
+    }, "IndexedDB history did not render the expected sample count");
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const viewUpdateMs = performance.now() - updateStart;
     longTasks.push(...observer.takeRecords());
