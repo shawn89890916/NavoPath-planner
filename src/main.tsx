@@ -54,7 +54,6 @@ import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
 import type { ReadingSession } from "./reading/wereadActivity";
-import ReadingActivityLayer from "./reading/ReadingActivityLayer";
 import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { localIsoDate } from "./utils/localDate";
@@ -386,6 +385,7 @@ function loadPlanningView() {
 function preloadPlanningView() { void loadPlanningView().catch(() => undefined); }
 const PlanningViewLazy = lazy(loadPlanningView);
 const ReadingRuntimeLazy = lazy(() => import("./reading/ReadingRuntime"));
+const ReadingActivityLayerLazy = lazy(() => import("./reading/ReadingActivityLayer"));
 const ReadingShelfLazy = lazy(() => import("./reading/ReadingShelf"));
 const PluginTaskGroupsLazy = lazy(() => import("./extensions/PluginTaskGroups"));
 const ReadingTaskGroupLazy = lazy(() => import("./reading/ReadingShelf").then(module => ({ default: module.ReadingTaskGroup })));
@@ -10310,14 +10310,14 @@ if (cached?.data && cached?.settings) {
                                     renderScheduledBlock(task, isPreview, { position: "absolute", left, width, top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
                                   );
                                 })}
-                                {multiColWidth > 0 && <ReadingActivityLayer entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                                {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
                                   visibleDates={continuousTimelineEnabled ? continuousTimelineDates : threeDates}
                                   pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
                                   columnForDate={date => continuousTimelineEnabled
                                     ? ((continuousDateOffset(date) % timelineColumnCount) + timelineColumnCount) % timelineColumnCount
                                     : threeDates.indexOf(date)}
                                   columnWidth={multiColWidth} columnGutter={compactLayout ? 1 : timelineView === "weekly" ? 5 : 8}
-                                  topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} />}
+                                  topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>}
                                 {/* Preview block during drag */}
                                 {guideSlotHint}
                                 {multiColWidth > 0 && hoverSlot && drag && !drag.outsideTimeline && (() => {
@@ -10665,10 +10665,10 @@ if (cached?.data && cached?.settings) {
                             hourHeight={timelineHourHeight}
                           />
                         ))}
-                        <ReadingActivityLayer entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                        <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
                           visibleDates={continuousTimelineEnabled ? continuousTimelineDates : [timelineDate]}
                           pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
-                          topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} />
+                          topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>
                         {(() => {
                           // Reuse the observer's measurement; at most one fallback
                           // read for the entire list, never one per task.
