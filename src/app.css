@@ -20332,3 +20332,36 @@ body[data-navopath-base-theme="light"],
 @media (orientation: landscape) and (min-width: 981px) {
   #root .df-app .df-settings-surface .df-settings-header h2 { font-size: 13px; font-weight: 500; color: var(--text-muted); }
 }
+
+/* WeRead actual activity overlay — independent of scheduled TaskBlocks. */
+.df-reading-activity-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+.df-reading-activity-block {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  box-sizing: border-box;
+  min-height: 8px;
+  padding: 2px 7px;
+  overflow: hidden;
+  border: 1px dashed color-mix(in srgb, var(--accent-active) 42%, var(--border-subtle));
+  border-inline-start: 3px solid color-mix(in srgb, var(--accent-active) 76%, var(--border-subtle));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--accent-active) 6%, transparent);
+  pointer-events: none;
+}
+.df-reading-activity-block span {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

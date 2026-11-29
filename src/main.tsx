@@ -52,7 +52,10 @@ import { term } from "./terminology";
 import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, buildHabitMetrics, isHabitDueOnDate, isHabitWithinDateRange, weekdayLabels, type HabitMetrics } from "./utils/habits";
 import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
-import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";\nimport type { ReadingSession } from "./reading/wereadActivity";\nimport { recordExternalActivity, undoExternalActivity } from "./utils/externalActivity";
+import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
+import type { ReadingSession } from "./reading/wereadActivity";
+import { recordExternalActivity, undoExternalActivity } from "./utils/externalActivity";
+import ReadingActivityLayer from "./reading/ReadingActivityLayer";
 import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { localIsoDate } from "./utils/localDate";
@@ -10651,6 +10654,10 @@ if (cached?.data && cached?.settings) {
                             hourHeight={timelineHourHeight}
                           />
                         ))}
+                        <ReadingActivityLayer entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                          visibleDates={continuousTimelineEnabled ? continuousTimelineDates : [timelineDate]}
+                          pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
+                          topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} />
                         {(() => {
                           // Reuse the observer's measurement; at most one fallback
                           // read for the entire list, never one per task.

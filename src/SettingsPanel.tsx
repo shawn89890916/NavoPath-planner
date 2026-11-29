@@ -2,7 +2,9 @@ import { OnboardingSettingsHint, type OnboardingSettingsTopic } from "./componen
 import { APP_VERSION } from "./extensions/packages";
 import { formatVersionLabel } from "./versionLabel";
 import { Suspense, lazy } from "react";
-import type { AiMemory, ExternalCalendarSource, Language, PlannerData, Settings, WidgetAction } from "./types";\nimport type { ReadingLibrary } from "./reading/model";\nimport type { ReadingMutate } from "./reading/ReadingShelf";
+import type { AiMemory, ExternalCalendarSource, Language, PlannerData, Settings, WidgetAction } from "./types";
+import type { ReadingLibrary } from "./reading/model";
+import type { ReadingMutate } from "./reading/ReadingShelf";
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCallback } from "react";
 import { getWorkspaceDemoRuntime, getWorkspaceStorage, workspaceNow } from "./workspaceEnvironment";

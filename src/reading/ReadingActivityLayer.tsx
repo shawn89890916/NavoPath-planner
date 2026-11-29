@@ -1,0 +1,47 @@
+import type { Language, Task, TimeEntry } from "../types";
+import type { ReadingLibrary } from "./model";
+
+type Props = {
+  entries: readonly TimeEntry[];
+  tasks: readonly Task[];
+  library: ReadingLibrary | null;
+  visibleDates: readonly string[];
+  pixelsPerMinute: number;
+  lang: Language;
+  topFor: (date: string, time: string) => number;
+};
+function localDay(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+}
+function localTime(date: Date) {
+  return `${String(date.getHours()).padStart(2,"0")}:${String(date.getMinutes()).padStart(2,"0")}`;
+}
+/** Estimated external activity is an independent overlay; scheduled TaskBlocks remain untouched. */
+export default function ReadingActivityLayer({entries,tasks,library,visibleDates,pixelsPerMinute,lang,topFor}:Props) {
+  if(!visibleDates.length) return null;
+  const first=new Date(visibleDates[0]+"T00:00:00"),last=new Date(visibleDates[visibleDates.length-1]+"T00:00:00");
+  last.setDate(last.getDate()+1);
+  const rangeStart=first.getTime(),rangeEnd=last.getTime();
+  const titleByTask=new Map((library?.taskLinks??[]).map(link=>[
+    link.taskId,library?.books.find(book=>book.id===link.bookId)?.title??"",
+  ]));
+  const taskTitles=new Map(tasks.map(task=>[task.id,task.title]));
+  const blocks=entries.filter(entry=>entry.source==="external"&&entry.external?.provider==="weread").flatMap(entry=>{
+    const startAt=Date.parse(entry.startAt),endAt=Date.parse(entry.endAt);
+    if(!Number.isFinite(startAt)||!Number.isFinite(endAt)||endAt<=startAt)return [];
+    const start=Math.max(startAt,rangeStart),end=Math.min(endAt,rangeEnd);
+    if(end<=start)return [];
+    const date=new Date(start),day=localDay(date),time=localTime(date);
+    const title=titleByTask.get(entry.taskId)||taskTitles.get(entry.taskId)||(lang==="zh"?"阅读":"Reading");
+    const minutes=Math.max(1,Math.round(entry.durationMinutes));
+    const label=lang==="zh"?`微信读书 · ${title} · ${minutes} 分钟（估算）`:`WeRead · ${title} · ${minutes} min (estimated)`;
+    return [{entry,top:topFor(day,time),height:Math.max(8,(end-start)/60_000*pixelsPerMinute),label}];
+  });
+  if(!blocks.length)return null;
+  return <div className="df-reading-activity-layer" aria-label={lang==="zh"?"实际阅读记录":"Actual reading activity"}>
+    {blocks.map(({entry,top,height,label})=><div key={entry.id} className="df-reading-activity-block" data-activity-source="weread"
+      role="img" aria-label={label} title={label} style={{top,height}}>
+      <span>{label}</span>
+    </div>)}
+  </div>;
+}
