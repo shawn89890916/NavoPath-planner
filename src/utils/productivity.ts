@@ -64,7 +64,7 @@ export function normalizeTimeEntry(
   const task = tasks?.find((item) => item.id === entry.taskId);
   if (tasks && !task) return null;
   const durationMinutes = Number.isFinite(entry.durationMinutes) && entry.durationMinutes > 0
-    ? Math.round(entry.durationMinutes)
+    ? entry.source === "external" ? entry.durationMinutes : Math.round(entry.durationMinutes)
     : minutesBetween(entry.startAt, entry.endAt);
   if (durationMinutes <= 0) return null;
   const now = new Date().toISOString();
@@ -89,7 +89,7 @@ export function normalizeTimeEntry(
       ? timelineRecordId
       : undefined,
     durationMinutes: Math.min(durationMinutes, MAX_TIME_ENTRY_DURATION_MINUTES),
-    source: ["timer", "manual", "idle_adjusted"].includes(String(entry.source)) ? entry.source : "timer",
+    source: ["timer", "manual", "idle_adjusted", "external"].includes(String(entry.source)) ? entry.source : "timer",
     note: typeof entry.note === "string" ? entry.note.slice(0, MAX_TIME_ENTRY_NOTE_LENGTH) : undefined,
     createdAt,
     updatedAt,

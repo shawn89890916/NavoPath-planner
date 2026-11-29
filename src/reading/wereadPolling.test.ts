@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { emptyReadingLibrary } from "./model";
+import { emptyReadingLibrary, type ReadingLibrary } from "./model";
 import { importWeRead } from "./wereadSync";
 import type { WeReadItem, WeReadResult } from "./wereadConnection";
 import { acquireWeReadRefresh, pollWeReadLibrary, startWeReadPoller, POLL_INTERVAL } from "./wereadPolling";
@@ -22,7 +22,7 @@ describe("background WeRead refresh", () => {
   it("does not write when the account changes mid-request or authorization fails", async () => {
     const library=importWeRead(emptyReadingLibrary(),"conn",[{item:item("a")}],now);
     let current=true;
-    const mutate=vi.fn(async f=>f(library));
+    const mutate=vi.fn(async (f: (value: ReadingLibrary) => ReadingLibrary)=>f(library));
     const result=await pollWeReadLibrary({account:"b",getLibrary:()=>library,mutate,isCurrent:()=>current,request:async()=>{current=false;return {ok:true,connected:true,connectionId:"conn",shelf:[item("a")]};}});
     expect(result.status).toBe("idle");expect(mutate).not.toHaveBeenCalled();
     current=true;

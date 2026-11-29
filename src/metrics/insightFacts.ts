@@ -34,7 +34,7 @@ export function buildInsights(data:PlannerData,allocation:TimeAllocationMetrics,
   const project=(id:string)=>{let p=projects.get(id);if(!p){p={id,label:data.projects.find(x=>x.id===id)?.title||id,scheduled:0,completed:0,tracked:0,trackedSessions:0,executions:0};projects.set(id,p);}return p;};
   const engagementBuckets=Array.from({length:10},(_,i)=>({score:(i+1)*10,minutes:0,count:0}));
   let scheduled=0,completed=0,ratedMinutes=0,ratedWeighted=0,tracked=0,trackedSessions=0,allDayEstimated=0,projectedScheduled=0;
-  const trackedBySource={timer:0,manual:0,idle_adjusted:0};
+  const trackedBySource={timer:0,manual:0,idle_adjusted:0,external:0};
   const trackedEntries:{id:string;taskId:string;recordId?:string;projectId:string;start:Date;end:Date;minutes:number;source:string}[]=[];
   const measuredRecords=new Set<string>();
   const completedHours=Array.from({length:7},()=>Array.from({length:24},()=>0));
