@@ -27,8 +27,8 @@ describe("widget timeline schedule", () => {
     const now = new Date("2026-07-13T14:30:00").getTime();
     const manual = { ...task, id: "manual", timelineRecords: [] };
     const tasks = [task, manual, { ...manual, id: "completed", completed: true }];
-    expect(resolvePomodoroTask(tasks, now)).toEqual({ task, scheduleEndAt: new Date("2026-07-13T15:00:00").getTime() });
-    expect(resolvePomodoroTask(tasks, now, manual.id)).toEqual({ task: manual, scheduleEndAt: undefined });
+    expect(resolvePomodoroTask(tasks, now)).toEqual({ task, scheduleEndAt: new Date("2026-07-13T15:00:00").getTime(), recordId: "record-1" });
+    expect(resolvePomodoroTask(tasks, now, manual.id)).toEqual({ task: manual, scheduleEndAt: undefined, recordId: undefined });
     expect(resolvePomodoroTask(tasks, now, "completed").task).toBeUndefined();
     expect(resolvePomodoroTask(tasks, now, "missing").task).toBeUndefined();
     expect(resolvePomodoroTask(tasks, new Date("2026-07-13T13:00:00").getTime()).task).toBeUndefined();
