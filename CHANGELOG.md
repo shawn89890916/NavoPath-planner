@@ -6,7 +6,7 @@
 
 #### 改进
 
-- 阅读插件启用且已关联电子书时，桌面应用运行期间自动后台刷新微信读书进度，无需打开书架；网络异常自动退避。每 5 分钟只查询最近 5 本关联电子书，书架元数据每小时刷新。
+- 阅读插件启用且已关联电子书时，桌面应用运行期间自动检测阅读增量，并写入 Core TimeEntry 与活动历史；支持撤销和统计归因。每 5 分钟只查询最近 5 本关联电子书，书架元数据每小时刷新。
 
 ## 2026-11-28
 
@@ -1422,7 +1422,7 @@
 
 #### Improvements
 
-- While the desktop app is running, Reading checks up to five recently linked electronic books every five minutes, refreshes shelf metadata hourly, and automatically backs off on network errors.
+- While the desktop app is running, Reading detects progress increments and records Core TimeEntries with undoable activity history and metrics attribution. It checks up to five recently linked electronic books every five minutes, refreshes shelf metadata hourly, and backs off on errors.
 
 ## 2026-11-28
 

@@ -52,7 +52,7 @@ import { term } from "./terminology";
 import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, buildHabitMetrics, isHabitDueOnDate, isHabitWithinDateRange, weekdayLabels, type HabitMetrics } from "./utils/habits";
 import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
-import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
+import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";\nimport type { ReadingSession } from "./reading/wereadActivity";\nimport { recordExternalActivity, undoExternalActivity } from "./utils/externalActivity";
 import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { localIsoDate } from "./utils/localDate";
@@ -3010,6 +3010,16 @@ if (cached?.data && cached?.settings) {
     const current = dataRef.current;
     if (!current || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
       || Date.parse(operation.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
+    if (operation.externalActivity) {
+      const next = undoExternalActivity(current, operation.externalActivity);
+      if (next === current) { showToast(lang === "zh" ? "阅读记录后来有改动，无法安全撤销。" : "The reading record changed and cannot be safely undone."); return; }
+      preserveTimelineViewportOnNextDataChange();
+      void saveData(next,"undo").then(() => {
+        changeTaskOperations(operation.workspaceKey, entries => entries.map(entry => entry.id === operation.id ? { ...entry, undone: true } : entry));
+        showToast(t(lang,"toast.undone"));
+      }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+      return;
+    }
     if (operation.sync) { void undoSyncOperation(operation); return; }
     const next = undoTaskChanges(current, operation.undo, workspaceNow().toISOString());
     if (next === current) {
@@ -9278,17 +9288,75 @@ if (cached?.data && cached?.settings) {
   const ordinaryCandidates = readingEnabled ? visibleCandidates.filter(task => !readingTaskIds.has(task.id)) : visibleCandidates;
   const readingView = shelfViews.find(view => view.owner === "official:reading");
   const openReading = () => { if (readingView) selectShelfView(readingView.id); };
-  async function createReadingTask(bookId: string) {
+  async function ensureReadingTask(bookId: string, notify: boolean): Promise<Task> {
     const scope = loadedWorkspaceKeyRef.current;
     const current = dataRef.current;
     if (!current || !readingEnabled) throw new Error("Reading unavailable");
+    const library = await reading.mutate(value => value);
+    const linked = library.taskLinks.find(link => link.bookId === bookId && current.tasks.some(task => task.id === link.taskId));
+    const existing = linked && current.tasks.find(task => task.id === linked.taskId);
+    if (existing) return existing;
     const { prepareReadingTask } = await import("./reading/model");
     const task = await prepareReadingTask(reading.mutate, bookId, uid("task"), today, workspaceNow().toISOString(), lang);
     const latest = dataRef.current;
     if (!latest || scope !== loadedWorkspaceKeyRef.current || !nativeFeatureActive(extensionService.getSnapshot(), "reading")) throw new Error("Workspace changed");
     await saveTaskOperation({ ...latest, tasks: [...latest.tasks, task] }, "create", {
-      title: task.title, toast: lang === "zh" ? "已添加阅读任务" : "Reading task added",
+      title: task.title, ...(notify ? { toast: lang === "zh" ? "已添加阅读任务" : "Reading task added" } : {}),
     });
+    return task;
+  }
+  async function createReadingTask(bookId: string) { await ensureReadingTask(bookId, true); }
+
+  async function recordWeReadActivity(session: ReadingSession): Promise<void> {
+    const scope = loadedWorkspaceKeyRef.current;
+    if (!dataRef.current || !readingEnabled || !ownsTimerClock || productDemo) throw new Error("Reading activity unavailable");
+    const library = await reading.mutate(value => value);
+    const book = library.books.find(item => item.weread?.kind === "book" &&
+      item.weread.connectionId === session.connectionId && item.weread.externalId === session.bookId);
+    if (!book) throw new Error("The linked WeRead book is no longer available");
+    const current = dataRef.current;
+    if (!current || scope !== loadedWorkspaceKeyRef.current) throw new Error("Workspace changed");
+    const link = library.taskLinks.find(item => item.bookId === book.id && current.tasks.some(task => task.id === item.taskId));
+    const task = link ? current.tasks.find(item => item.id === link.taskId)! : await ensureReadingTask(book.id, false);
+    const latest = dataRef.current;
+    if (!latest || scope !== loadedWorkspaceKeyRef.current || !latest.tasks.some(item => item.id === task.id)) throw new Error("Workspace changed");
+    const startAt = new Date(session.startAt).toISOString(), endAt = new Date(session.endAt).toISOString();
+    const dayKey = startAt.slice(0,10).replaceAll("-","");
+    const streamId = session.connectionId.replace(/[^a-zA-Z0-9_-]/g,"") + "_" +
+      session.bookId.replace(/[^a-zA-Z0-9_-]/g,"") + "_" + dayKey;
+    const now = workspaceNow().toISOString();
+    const result = recordExternalActivity(latest, { taskId:task.id, provider:"weread", streamId,
+      fromSeconds:session.fromSeconds, toSeconds:session.toSeconds, startAt, endAt, estimated:true }, now);
+    if (result.status === "conflict") { console.warn("[reading] overlapping activity was skipped"); return; }
+    if (result.status === "invalid") throw new Error("Invalid WeRead activity interval");
+    const entry = result.entry;
+    if (!entry) return;
+    const previousOperations = await updateSavedTaskOperations(scope, entries => entries, Date.parse(now));
+    const previousOperation = previousOperations.find(item => item.externalActivity?.id === entry.id);
+    if (previousOperation?.undone) return;
+    const operation: TaskOperation = previousOperation
+      ? { ...previousOperation, externalActivity:entry, titles:[book.title] }
+      : { id:uid("operation"), workspaceKey:scope, at:now, kind:"reading", titles:[book.title],
+          undo:captureTaskUndo(latest,result.data), externalActivity:entry };
+    const nextOperations = previousOperation
+      ? previousOperations.map(item => item.id === previousOperation.id ? operation : item)
+      : [operation, ...previousOperations];
+    const savedOperations = recentTaskOperations(nextOperations, Date.parse(now));
+    await updateSavedTaskOperations(scope, () => savedOperations, Date.parse(now));
+    try {
+      if (result.status === "recorded") {
+        if (dataRef.current !== latest || scope !== loadedWorkspaceKeyRef.current) throw new Error("Workspace changed");
+        await saveData(result.data,"plugin");
+      }
+    } catch (error) {
+      await updateSavedTaskOperations(scope, () => previousOperations, Date.parse(now));
+      throw error;
+    }
+    if (scope === loadedWorkspaceKeyRef.current) {
+      taskOperationsRef.current = savedOperations;
+      setTaskOperations(savedOperations);
+    }
+    if (!previousOperation) showUndoToast(lang === "zh" ? "已记录微信读书阅读时间" : "WeRead reading time recorded", t(lang,"toast.undo"), () => undoTaskOperation(operation));
   }
   const candidatesEmpty = ordinaryCandidates.length === 0 && !hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length;
   const renderOrdinaryCandidates = (candidates: readonly Task[]) => (candidates.length === 0 && candidatesEmpty ? (
@@ -9533,7 +9601,7 @@ if (cached?.data && cached?.settings) {
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
   return (
     <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${settings.theme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || utilityPanel ? " is-mobile-sheet-open" : ""}${utilityPanel === "settings" ? " is-settings-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...themeVars(settings, "execute"), "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
-      {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} /></Suspense>}
+      {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header">
         {productDemo?.navigation?.(<ProductIcon compact />) ?? <div className="df-header-inner">
