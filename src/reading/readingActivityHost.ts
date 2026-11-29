@@ -70,7 +70,6 @@ export interface ReadingActivityHost {
   ensureReadingTask(bookId: string, notify: boolean): Promise<Task>;
   workspaceNow(): Date;
   saveData(data: PlannerData, source?: "plugin"): Promise<unknown>;
-  getTaskOperations(): TaskOperation[];
   setTaskOperations(entries: TaskOperation[]): void;
   showUndoToast(message: string, actionLabel: string, onUndo: () => void): void;
   undoTaskOperation(operation: TaskOperation): void;

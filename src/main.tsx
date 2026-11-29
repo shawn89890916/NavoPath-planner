@@ -9317,7 +9317,6 @@ if (cached?.data && cached?.settings) {
       ensureReadingTask,
       workspaceNow,
       saveData,
-      getTaskOperations: () => taskOperationsRef.current,
       setTaskOperations: entries => { taskOperationsRef.current = entries; setTaskOperations(entries); },
       showUndoToast, undoTaskOperation, lang,
     });
