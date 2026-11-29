@@ -9314,55 +9314,19 @@ if (cached?.data && cached?.settings) {
   async function createReadingTask(bookId: string) { await ensureReadingTask(bookId, true); }
 
   async function recordWeReadActivity(session: ReadingSession): Promise<void> {
-    const scope = loadedWorkspaceKeyRef.current;
-    if (!dataRef.current || !readingEnabled || !ownsTimerClock || productDemo) throw new Error("Reading activity unavailable");
-    const library = await reading.mutate(value => value);
-    const book = library.books.find(item => item.weread?.kind === "book" &&
-      item.weread.connectionId === session.connectionId && item.weread.externalId === session.bookId);
-    if (!book) throw new Error("The linked WeRead book is no longer available");
-    const current = dataRef.current;
-    if (!current || scope !== loadedWorkspaceKeyRef.current) throw new Error("Workspace changed");
-    const link = library.taskLinks.find(item => item.bookId === book.id && current.tasks.some(task => task.id === item.taskId));
-    const task = link ? current.tasks.find(item => item.id === link.taskId)! : await ensureReadingTask(book.id, false);
-    const latest = dataRef.current;
-    if (!latest || scope !== loadedWorkspaceKeyRef.current || !latest.tasks.some(item => item.id === task.id)) throw new Error("Workspace changed");
-    const startAt = new Date(session.startAt).toISOString(), endAt = new Date(session.endAt).toISOString();
-    const streamId = session.connectionId.replace(/[^a-zA-Z0-9_-]/g,"") + "_" +
-      session.bookId.replace(/[^a-zA-Z0-9_-]/g,"");
-    const now = workspaceNow().toISOString();
-    const { recordExternalActivity } = await import("./utils/externalActivity");
-    const result = recordExternalActivity(latest, { taskId:task.id, provider:"weread", streamId,
-      fromSeconds:session.fromSeconds, toSeconds:session.toSeconds, startAt, endAt, estimated:true }, now);
-    if (result.status === "conflict") { console.warn("[reading] overlapping activity was skipped"); return; }
-    if (result.status === "invalid") throw new Error("Invalid WeRead activity interval");
-    const entry = "entry" in result ? result.entry : undefined;
-    if (!entry) return;
-    const previousOperations = await updateSavedTaskOperations(scope, entries => entries, Date.parse(now));
-    const previousOperation = previousOperations.find(item => item.externalActivity?.id === entry.id);
-    if (previousOperation?.undone) return;
-    const operation: TaskOperation = previousOperation
-      ? { ...previousOperation, externalActivity:entry, titles:[book.title] }
-      : { id:uid("operation"), workspaceKey:scope, at:now, kind:"reading", titles:[book.title],
-          undo:captureTaskUndo(latest,result.data), externalActivity:entry };
-    const nextOperations = previousOperation
-      ? previousOperations.map(item => item.id === previousOperation.id ? operation : item)
-      : [operation, ...previousOperations];
-    const savedOperations = recentTaskOperations(nextOperations, Date.parse(now));
-    await updateSavedTaskOperations(scope, () => savedOperations, Date.parse(now));
-    try {
-      if (result.status === "recorded") {
-        if (dataRef.current !== latest || scope !== loadedWorkspaceKeyRef.current) throw new Error("Workspace changed");
-        await saveData(result.data,"plugin");
-      }
-    } catch (error) {
-      await updateSavedTaskOperations(scope, () => previousOperations, Date.parse(now));
-      throw error;
-    }
-    if (scope === loadedWorkspaceKeyRef.current) {
-      taskOperationsRef.current = savedOperations;
-      setTaskOperations(savedOperations);
-    }
-    if (!previousOperation) showUndoToast(lang === "zh" ? "已记录微信读书阅读时间" : "WeRead reading time recorded", t(lang,"toast.undo"), () => undoTaskOperation(operation));
+    const { recordWeReadActivity } = await import("./reading/readingActivityHost");
+    await recordWeReadActivity(session, {
+      getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+      getData: () => dataRef.current,
+      getLibrary: () => reading.mutate(value => value),
+      readingEnabled, ownsTimerClock, productDemo,
+      ensureReadingTask,
+      workspaceNow,
+      saveData,
+      getTaskOperations: () => taskOperationsRef.current,
+      setTaskOperations: entries => { taskOperationsRef.current = entries; setTaskOperations(entries); },
+      showUndoToast, undoTaskOperation, lang,
+    });
   }
   const candidatesEmpty = ordinaryCandidates.length === 0 && !hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length;
   const renderOrdinaryCandidates = (candidates: readonly Task[]) => (candidates.length === 0 && candidatesEmpty ? (
