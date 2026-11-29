@@ -41,7 +41,7 @@
         "dist/assets/supabase-vendor-*.js",
         "dist/assets/supabasePlannerApi-*.js"
       ],
-      "limit": "263 KB"
+      "limit": "264 KB"
     },
     {
       "name": "Deferred app scripts",
@@ -56,6 +56,16 @@
         "dist/assets/SelectionIndicator-*.js"
       ],
       "limit": "38 KB"
+    },
+    {
+      "name": "Deferred Reading activity host",
+      "path": "dist/assets/readingActivityHost-*.js",
+      "limit": "8 KB"
+    },
+    {
+      "name": "Deferred Reading timeline overlay",
+      "path": "dist/assets/ReadingActivityLayer-*.js",
+      "limit": "2 KB"
     },
     {
       "name": "Optional Metrics analytics",
@@ -123,9 +133,11 @@
         "dist/assets/SettingsPanel-*.js",
         "dist/assets/MobileExecutionControls-*.js",
         "dist/assets/mobilePlacement-*.js",
-        "dist/assets/SelectionIndicator-*.js"
+        "dist/assets/SelectionIndicator-*.js",
+        "dist/assets/readingActivityHost-*.js",
+        "dist/assets/ReadingActivityLayer-*.js"
       ],
-      "limit": "367 KB"
+      "limit": "368 KB"
     },
     {
       "name": "Document parsing scripts",
