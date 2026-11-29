@@ -122,7 +122,10 @@ export const versionedBackend: VersionedBackend = {
       ? current.from(TABLE).insert({ user_id: userId, extension_key: owner, key, value })
       : current.from(TABLE).update({ value }).eq("user_id", userId).eq("extension_key", owner).eq("key", key).eq("revision", command.expectedRevision);
     const { data, error } = await query.select("revision,value").maybeSingle();
-    if (error && error.code !== "23505") throw new Error("Versioned storage write failed: " + error.message);
+    // If this Reading account changed protocol while offline, report the
+    // authoritative row so the outbox can retain the edit as a conflict.
+    const readingCutoverConflict = owner === "v2:official:reading" && key === "library-v2" && error?.code === "PT409";
+    if (error && error.code !== "23505" && !readingCutoverConflict) throw new Error("Versioned storage write failed: " + error.message);
     await authenticatedClient(account);
     return data ?? versionedBackend.read(owner, key, account);
   },

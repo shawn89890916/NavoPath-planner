@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { configureExtensionTransport, getExtensionValue, getPrivatePackage, purgePrivatePackages, putPrivatePackage, removeExtensionValue, setExtensionValue, subscribeExtensionValues } from "./transport";
+import { configureExtensionTransport, getExtensionValue, getPrivatePackage, purgePrivatePackages, putPrivatePackage, removeExtensionValue, setExtensionValue, subscribeExtensionValues, versionedBackend } from "./transport";
+
+import { createVersionedStorage, flushVersionedStorage } from "./versionedStorage";
+import type { V2StorageWrite } from "./sdkV2";
 
 function fixture() {
   let user: { id: string } | null = { id: "alice" };
   let onAuth: (() => void) | undefined;
   const changes: Array<(change: any) => void> = [];
   const query: any = {};
-  for (const method of ["select", "eq", "upsert"]) query[method] = vi.fn(() => query);
+  for (const method of ["select", "eq", "upsert", "update", "insert"]) query[method] = vi.fn(() => query);
   query.maybeSingle = vi.fn(async () => ({ data: { value: 42 }, error: null }));
   query.then = (resolve: (result: unknown) => unknown) => Promise.resolve({ error: null }).then(resolve);
   const bucket = {
@@ -50,6 +53,30 @@ describe("extension cloud transport", () => {
     expect(f.query.upsert).toHaveBeenCalledWith({ user_id: "alice", extension_key: "plugin:a", key: "value", value: { x: 1 } }, expect.anything());
     f.setUser(null);
     await expect(getExtensionValue("plugin:a", "value")).rejects.toThrow("Sign in");
+  });
+
+  it("reads the authoritative Reading row after a cutover rejects offline replay", async () => {
+    const f = fixture(); configureExtensionTransport(f.client);
+    const command = { kind: "set", operationId: "queued-edit", expectedRevision: "2", value: { version: 1, books: [] } } satisfies V2StorageWrite;
+    const row = { revision: 2, value: { version: 2, command: { ...command, operationId: "committed-edit", value: { version: 1, books: [{ id: "committed" }] } } } };
+    const active = () => true;
+    const notify = vi.fn();
+    const signal = new AbortController().signal;
+    const storage = createVersionedStorage({
+      account: "alice", owner: "official:reading", backend: versionedBackend, current: active, notify, subscribe: () => () => {},
+    });
+    f.query.maybeSingle.mockResolvedValue({ error: null, data: row });
+    expect(await storage.read("library-v2", signal)).toMatchObject({ status: "value", revision: "2" });
+    f.query.maybeSingle.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+    expect(await storage.write("library-v2", command, signal)).toMatchObject({ status: "pending" });
+    f.query.maybeSingle.mockResolvedValueOnce({ error: { code: "PT409" }, data: null });
+    await flushVersionedStorage(versionedBackend, "alice", active, notify);
+    expect(await storage.read("library-v2", signal)).toEqual({
+      status: "conflict", current: { status: "value", revision: "2", value: row.value.command.value }, rejected: command,
+    });
+
+    f.query.maybeSingle.mockResolvedValueOnce({ error: { code: "PT409", message: "Other extension conflict" }, data: null });
+    await expect(versionedBackend.compareAndSwap("v2:plugin:test", "library-v2", "alice", command)).rejects.toThrow("Other extension conflict");
   });
 
   it("rejects captured-account operations before accessing another account", async () => {
