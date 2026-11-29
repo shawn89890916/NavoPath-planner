@@ -47,4 +47,5 @@ jobs:
       - run: node --test sync-bridge/bridge.test.mjs
       - run: node --check integrations/super-productivity-navopath/plugin.js
       - run: npm run build:navopath -- --base=./
+      - run: node scripts/metrics-timer-browser.cjs
       - run: npm run size:check
