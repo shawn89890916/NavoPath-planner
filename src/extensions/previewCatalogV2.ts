@@ -1,9 +1,11 @@
-import { isRecord, validateManifest } from "./packages";
+import { isRecord, validateManifest } from "./packages.ts";
 import type { CatalogEntry } from "./types";
 
 /** Independent, official, content-addressed preview catalog. Not a sandbox. */
 export const PREVIEW_CATALOG_URL = "https://navopath.com/extensions-preview/catalog-v2.json";
-export function readV2PreviewCatalog(raw:unknown):CatalogEntry[]{
+export const PLUGIN_RELEASE_CATALOG_URL = "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/catalog-v2.json";
+export function readV2PreviewCatalog(raw: unknown, catalogUrl = PREVIEW_CATALOG_URL): CatalogEntry[] {
+  if (catalogUrl !== PREVIEW_CATALOG_URL && catalogUrl !== PLUGIN_RELEASE_CATALOG_URL) throw Error("Untrusted protocol 2 catalog");
   if(!isRecord(raw)||raw.version!==2||!Array.isArray(raw.packages)||raw.packages.length>100)throw Error("Invalid protocol 2 catalog");
   const ids=new Set<string>();
   return raw.packages.map(entry=>{
@@ -11,7 +13,7 @@ export function readV2PreviewCatalog(raw:unknown):CatalogEntry[]{
     const manifest=validateManifest(entry.manifest);
     if(manifest.apiVersion!==2||ids.has(manifest.id))throw Error("Invalid or duplicate protocol 2 package");
     ids.add(manifest.id);
-    const downloadUrl=new URL("packages-v2/"+manifest.id+"-"+manifest.version+"-"+entry.sha256+".navopackage.json",PREVIEW_CATALOG_URL).href;
+    const downloadUrl=new URL("packages-v2/"+manifest.id+"-"+manifest.version+"-"+entry.sha256+".navopackage.json",catalogUrl).href;
     if(entry.downloadUrl!==downloadUrl)throw Error("Protocol 2 package must use its official immutable URL");
     return {manifest,sha256:entry.sha256,downloadUrl,sourceId:"official"};
   });

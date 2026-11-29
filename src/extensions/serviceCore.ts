@@ -205,9 +205,13 @@ export class ExtensionService {
     }
     if (sourceId === "official" && this.allowsV2Preview()) {
       try {
-        const { PREVIEW_CATALOG_URL, readV2PreviewCatalog } = await import("./previewCatalogV2");
-        const address = new URL(PREVIEW_CATALOG_URL); address.searchParams.set("_nvp", String(Date.now()));
-        const preview = readV2PreviewCatalog(JSON.parse(new TextDecoder().decode(await this.download(address.href, true))));
+        const { PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL, readV2PreviewCatalog } = await import("./previewCatalogV2");
+        const read = async (source: string) => {
+          const address = new URL(source);
+          address.searchParams.set("_nvp", String(Date.now()));
+          return readV2PreviewCatalog(JSON.parse(new TextDecoder().decode(await this.download(address.href, true))), source);
+        };
+        const preview = await read(PLUGIN_RELEASE_CATALOG_URL).catch(() => read(PREVIEW_CATALOG_URL));
         for (const entry of preview) {
           if (retiredCoreIds.has(entry.manifest.id) || this.snapshot.preferences.installed["official:" + entry.manifest.id]?.manifest.apiVersion === 1) continue;
           const index = entries.findIndex(item => item.manifest.id === entry.manifest.id);

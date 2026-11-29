@@ -1,0 +1,97 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { basename, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { compareVersions } from "../src/extensions/packages.ts";
+import { PLUGIN_RELEASE_CATALOG_URL, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
+import { buildPreviewCatalog, MAX_PREVIEW_PACKAGE_BYTES } from "./build-plugin-preview.mjs";
+
+const base = new URL("./", PLUGIN_RELEASE_CATALOG_URL).href;
+const empty = { version: 2, name: "NavoPath Plugin Runtime 2", packages: [] };
+
+function entries(catalog) {
+  return readV2PreviewCatalog(catalog, PLUGIN_RELEASE_CATALOG_URL)
+    .map(({ manifest, downloadUrl, sha256 }) => ({ manifest, downloadUrl, sha256 }));
+}
+
+export function mergePluginRelease(currentCatalog, candidateCatalog) {
+  const current = entries(currentCatalog);
+  const candidates = entries(candidateCatalog);
+  if (candidates.length !== 1) throw Error("Release requires exactly one plugin");
+  const [next] = candidates;
+  const id = next.manifest.id;
+  const previous = current.find(entry => entry.manifest.id === id);
+  if (previous) {
+    const order = compareVersions(next.manifest.version, previous.manifest.version);
+    if (order < 0) throw Error("Plugin version must advance");
+    if (order === 0) {
+      if (previous.sha256 !== next.sha256) throw Error("Published plugin versions are immutable");
+      return currentCatalog;
+    }
+  }
+  const packages = [...current.filter(entry => entry.manifest.id !== id), next];
+  packages.sort((a, b) => a.manifest.id.localeCompare(b.manifest.id));
+  return { ...empty, packages };
+}
+
+async function readCatalog(file) {
+  try { return JSON.parse(await readFile(file, "utf8")); }
+  catch (error) { if (error.code !== "ENOENT") throw error; return empty; }
+}
+
+async function writeImmutable(destination, bytes) {
+  await mkdir(dirname(destination), { recursive: true });
+  try { await writeFile(destination, bytes, { flag: "wx" }); }
+  catch (error) {
+    if (error.code !== "EEXIST" || await readFile(destination, "utf8") !== bytes) throw error;
+  }
+}
+
+export async function stagePluginRelease(id, dir, candidatePath, releaseTag) {
+  const { catalog, artifacts } = await buildPreviewCatalog(base, [id]);
+  const actual = catalog.packages[0].manifest;
+  if (releaseTag !== "plugin-v2/" + actual.id + "/v" + actual.version) throw Error("Release tag and manifest do not match");
+  mergePluginRelease(await readCatalog(resolve(dir, "catalog-v2.json")), catalog);
+  const [{ filename, data }] = artifacts;
+  const changelog = await readFile(new URL("../plugin-previews/" + id + "/CHANGELOG.md", import.meta.url), "utf8");
+  const notes = changelog.split(/^## /m).find(section => section.split(/\r?\n/, 1)[0] === actual.version);
+  if (!notes || !/^### 中文$/m.test(notes) || !/^### English$/m.test(notes)) throw Error("A bilingual changelog entry is required for this version");
+  await writeImmutable(resolve(dir, filename), data);
+  await writeImmutable(resolve(dir, "release-notes", id + "-" + actual.version + ".md"), "## " + notes.trimEnd() + "\n");
+  await writeFile(candidatePath, JSON.stringify(catalog, null, 2) + "\n");
+  return filename;
+}
+
+export async function verifyPublishedPlugin(entry, download = fetch) {
+  const response = await download(entry.downloadUrl, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw Error("Published plugin is unavailable: " + response.status);
+  const size = Number(response.headers.get("content-length") ?? 0);
+  if (size > MAX_PREVIEW_PACKAGE_BYTES) throw Error("Published plugin is oversized");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > MAX_PREVIEW_PACKAGE_BYTES || createHash("sha256").update(bytes).digest("hex") !== entry.sha256) {
+    throw Error("Published plugin bytes do not match their SHA-256");
+  }
+}
+
+export async function promotePluginRelease(dir, candidatePath, download = fetch) {
+  const candidate = JSON.parse(await readFile(candidatePath, "utf8"));
+  const target = resolve(dir, "catalog-v2.json");
+  const current = await readCatalog(target);
+  const merged = mergePluginRelease(current, candidate);
+  await verifyPublishedPlugin(entries(candidate)[0], download);
+  if (merged === current) return;
+  const pending = target + "." + process.pid;
+  await writeFile(pending, JSON.stringify(merged, null, 2) + "\n", { flag: "wx" });
+  await rename(pending, target);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [operation, directory, candidate, id, tag] = process.argv.slice(2);
+  if (!directory || !candidate) throw Error("Usage: stage <catalog checkout> <candidate file> <plugin id> <release tag> or promote <catalog checkout> <candidate file>");
+  if (operation === "stage") {
+    if (!id || !tag) throw Error("Missing plugin id or release tag");
+    const filename = await stagePluginRelease(id, directory, candidate, tag);
+    console.log("Staged " + basename(filename));
+  } else if (operation === "promote") await promotePluginRelease(directory, candidate);
+  else throw Error("Expected stage or promote");
+}

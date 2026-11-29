@@ -155,3 +155,24 @@ setTaskCompletion, with stable owner/operation creation IDs, deletion
 tombstones and local revision checks. Success is local acceptance, not a
 cloud commit. Entity links and server CAS are still unavailable; the Reading
 migration and independent catalog release are not complete.
+
+## Independent protocol 2 distribution
+
+The existing marketplace service reads a protocol-specific catalog in opted-in
+local workspaces. The catalog branch is `plugin-v2-catalog` in the official
+repository and uses content-addressed package files. The protocol 1 catalog
+keeps its current URL and format. The original preview catalog stays available
+while older local-preview clients transition.
+
+An explicit `plugin-v2/<id>/v<version>` Git tag on tested source asks the Plugin
+Release workflow to build just that plugin. The tag must match its manifest,
+with a Chinese and English changelog entry in the plugin source. The workflow
+pushes the immutable package and its release notes first, verifies the public
+package SHA-256, then updates the catalog in a second fast-forward push. A
+rerun of the same digest is idempotent. The independent branch retains older
+packages, while rollback within a fixed host uses the existing installed
+package history.
+
+Account activation remains gated on the server-side V1/V2 write cutover and
+account authorization. Releasing a preview artifact does not activate protocol
+2 in signed-in workspaces.
