@@ -27,7 +27,8 @@ describe("WeRead counter observations",()=>{
  });
  it("does not merge different books or counter streams",()=>{
    const a=observeWeReadCounter(sample(1000,0),sample(1180,300)).delta!;
-   expect(mergeReadingDelta(a,{...a,bookId:"b"})).toBeUndefined();
+   const b=observeWeReadCounter({...sample(1180,300),bookId:"b"},{...sample(1240,600),bookId:"b"}).delta!;
+   expect(mergeReadingDelta(a,b)).toBeUndefined();
  });
  it("only restores checkpoints from the same running application session",()=>{
    const state={version:1 as const,runtimeId:"run-a",books:{a:{sample:sample(1000,0),zeroPolls:1}}};

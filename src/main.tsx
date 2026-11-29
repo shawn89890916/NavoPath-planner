@@ -54,7 +54,6 @@ import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
 import type { ReadingSession } from "./reading/wereadActivity";
-import { recordExternalActivity, undoExternalActivity } from "./utils/externalActivity";
 import ReadingActivityLayer from "./reading/ReadingActivityLayer";
 import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
@@ -3014,6 +3013,7 @@ if (cached?.data && cached?.settings) {
     if (!current || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
       || Date.parse(operation.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
     if (operation.externalActivity) {
+      const { undoExternalActivity } = await import("./utils/externalActivity");
       const next = undoExternalActivity(current, operation.externalActivity);
       if (next === current) { showToast(lang === "zh" ? "阅读记录后来有改动，无法安全撤销。" : "The reading record changed and cannot be safely undone."); return; }
       preserveTimelineViewportOnNextDataChange();
@@ -9324,15 +9324,15 @@ if (cached?.data && cached?.settings) {
     const latest = dataRef.current;
     if (!latest || scope !== loadedWorkspaceKeyRef.current || !latest.tasks.some(item => item.id === task.id)) throw new Error("Workspace changed");
     const startAt = new Date(session.startAt).toISOString(), endAt = new Date(session.endAt).toISOString();
-    const dayKey = startAt.slice(0,10).replaceAll("-","");
     const streamId = session.connectionId.replace(/[^a-zA-Z0-9_-]/g,"") + "_" +
-      session.bookId.replace(/[^a-zA-Z0-9_-]/g,"") + "_" + dayKey;
+      session.bookId.replace(/[^a-zA-Z0-9_-]/g,"");
     const now = workspaceNow().toISOString();
+    const { recordExternalActivity } = await import("./utils/externalActivity");
     const result = recordExternalActivity(latest, { taskId:task.id, provider:"weread", streamId,
       fromSeconds:session.fromSeconds, toSeconds:session.toSeconds, startAt, endAt, estimated:true }, now);
     if (result.status === "conflict") { console.warn("[reading] overlapping activity was skipped"); return; }
     if (result.status === "invalid") throw new Error("Invalid WeRead activity interval");
-    const entry = result.entry;
+    const entry = "entry" in result ? result.entry : undefined;
     if (!entry) return;
     const previousOperations = await updateSavedTaskOperations(scope, entries => entries, Date.parse(now));
     const previousOperation = previousOperations.find(item => item.externalActivity?.id === entry.id);
