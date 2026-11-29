@@ -186,6 +186,20 @@ if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   test "$status" = 409
   grep -Fq 'Reading migrated; update the client to edit' old-write.log
   test "$(request "$api/navopath_extension_values?user_id=eq.$b")" = '[]'
+  # Each RPC is a separate HTTP request acting as an independently refreshed client.
+  installation="$api/rpc/reading_v2_installation"
+  set_installation="$api/rpc/set_reading_v2_installation"
+  test "$(request "$installation")" = '[{"installation":"uninstalled","revision":0}]'
+  enabled='{"p_operation":"30000000-0000-4000-8000-000000000001","p_expected_revision":0,"p_installation":"enabled"}'
+  test "$(request -X POST "$set_installation" --data-binary "$enabled")" = '"committed"'
+  test "$(request -X POST "$set_installation" --data-binary "$enabled")" = '"committed"'
+  test "$(request "$installation")" = '[{"installation":"enabled","revision":1}]'
+  disabled='{"p_operation":"30000000-0000-4000-8000-000000000002","p_expected_revision":1,"p_installation":"disabled"}'
+  test "$(request -X POST "$set_installation" --data-binary "$disabled")" = '"committed"'
+  removed='{"p_operation":"30000000-0000-4000-8000-000000000003","p_expected_revision":2,"p_installation":"uninstalled"}'
+  test "$(request -X POST "$set_installation" --data-binary "$removed")" = '"committed"'
+  test "$(request -X POST "$set_installation" --data-binary "$enabled")" = '"conflict"'
+  test "$(request "$installation")" = '[{"installation":"uninstalled","revision":3}]'
   v2="$api/navopath_extension_values?key=eq.library-v2&revision=eq.1&select=revision"
   command=$(printf '{"value":{"version":2,"command":{"expectedRevision":"1","operationId":"test-http-write","kind":"set","value":%s}}}' "$updated")
   test "$(request -X PATCH -H 'Prefer: return=representation' "$v2" --data-binary "$command")" = '[{"revision":2}]'
@@ -193,6 +207,8 @@ if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   undo=$(printf '{"p_operation":"%s","p_expected_revision":2}' "$rollback")
   test "$(request -X POST "$api/rpc/rollback_reading_v2" --data-binary "$undo")" = '"committed"'
   test "$(request "$api/rpc/reading_v2_cutover_state")" = '"rolled_back"'
+  test "$(request "$installation")" = '[]'
+  test "$(request -X POST "$set_installation" --data-binary "$enabled")" = '"not_migrated"'
   test "$(request "$api/navopath_extension_values?key=eq.library-v1&select=value" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["value"]["taskLinks"][0]["taskId"])')" = t1
   v2="$api/navopath_extension_values?key=eq.library-v2&revision=eq.2&select=revision"
   command=$(printf '{"value":{"version":2,"command":{"expectedRevision":"2","operationId":"pending-offline","kind":"set","value":%s}}}' "$initial")

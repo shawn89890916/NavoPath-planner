@@ -6,7 +6,10 @@ create table navopath_private.reading_cutover (
   user_id uuid primary key references auth.users(id) on delete cascade,
   operation_id uuid,
   rollback_operation_id uuid,
-  original_v1 jsonb
+  original_v1 jsonb,
+  installation text not null default 'uninstalled' check (installation in ('uninstalled', 'disabled', 'enabled')),
+  installation_revision bigint not null default 0,
+  installation_operation_id uuid
 );
 revoke all on navopath_private.reading_cutover from public, anon, authenticated;
 
@@ -209,5 +212,45 @@ end;
 $$;
 revoke all on function public.rollback_reading_v2(uuid,bigint) from public, anon;
 grant execute on function public.rollback_reading_v2(uuid,bigint) to authenticated;
+
+-- Versioned account preferences stay outside the legacy installed map.
+create function public.reading_v2_installation()
+returns table(installation text, revision bigint)
+language sql stable security definer set search_path = '' as $$
+  select c.installation, c.installation_revision
+  from navopath_private.reading_cutover c
+  where c.user_id = (select auth.uid()) and c.operation_id is not null and c.rollback_operation_id is null;
+$$;
+revoke all on function public.reading_v2_installation() from public, anon;
+grant execute on function public.reading_v2_installation() to authenticated;
+
+create function public.set_reading_v2_installation(p_operation uuid, p_expected_revision bigint, p_installation text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  caller uuid := auth.uid();
+  previous navopath_private.reading_cutover%rowtype;
+begin
+  if caller is null then raise exception 'Sign in to manage Reading' using errcode = '42501'; end if;
+  if p_operation is null or p_expected_revision is null or p_expected_revision < 0
+    or p_installation is null or p_installation not in ('uninstalled', 'disabled', 'enabled') then
+    raise exception 'Invalid Reading installation parameters' using errcode = '22023';
+  end if;
+
+  perform navopath_private.lock_reading(caller);
+  select * into previous from navopath_private.reading_cutover where user_id = caller;
+  if previous.operation_id is null or previous.rollback_operation_id is not null then return 'not_migrated'; end if;
+  if previous.installation_operation_id = p_operation then
+    if previous.installation = p_installation then return 'committed'; end if;
+    return 'conflict';
+  end if;
+  if previous.installation_revision <> p_expected_revision then return 'conflict'; end if;
+  update navopath_private.reading_cutover
+  set installation = p_installation, installation_revision = previous.installation_revision + 1, installation_operation_id = p_operation
+  where user_id = caller;
+  return 'committed';
+end;
+$$;
+revoke all on function public.set_reading_v2_installation(uuid,bigint,text) from public, anon;
+grant execute on function public.set_reading_v2_installation(uuid,bigint,text) to authenticated;
 
 notify pgrst, 'reload schema';
