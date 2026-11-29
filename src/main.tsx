@@ -9319,7 +9319,7 @@ if (cached?.data && cached?.settings) {
       getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
       getData: () => dataRef.current,
       getLibrary: () => reading.mutate(value => value),
-      readingEnabled, ownsTimerClock, productDemo,
+      readingEnabled, ownsTimerClock, productDemo: !!productDemo,
       ensureReadingTask,
       workspaceNow,
       saveData,
