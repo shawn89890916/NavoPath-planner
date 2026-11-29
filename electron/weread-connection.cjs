@@ -100,7 +100,7 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     if(data.bookId!==bookId||!obj(book)||!Number.isInteger(book.progress)||book.progress<0||book.progress>100)return fail("response");
     return {ok:true,connected:true,checkedAt:now(),connectionId:credential.id,progress:{
       // Live readingTime samples match overall per-book totals; recordReadingTime is a separate counter.
-      id:bookId,streamId:credential.streamId,percent:book.progress,seconds:seconds(book.readingTime),recent:seconds(book.updateTime),
+      id:bookId,streamId:createHash("sha256").update("navopath-weread-stream-v1:").update(credential.streamId).update(":").update(bookId).digest("hex").slice(0,40),percent:book.progress,seconds:seconds(book.readingTime),recent:seconds(book.updateTime),
       finished:book.progress===100&&!!seconds(book.finishTime),started:book.isStartReading===1||book.isStartReading===true||book.progress>0
     }};
   }

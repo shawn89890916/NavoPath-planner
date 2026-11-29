@@ -68,7 +68,7 @@ test("reads sanitized shelf/progress/weekly statistics; isolates credential chan
   assert.equal(shelf.shelf[1].private,true);assert.equal(shelf.shelf[1].cover,undefined);assert.equal(shelf.shelf[1].readerLink,undefined);assert.equal(shelf.shelf[0].cover,"https://wfqqreader-1252317822.image.myqcloud.com/cover");
   assert.doesNotMatch(JSON.stringify(shelf),/must-not-return|wrk-example/);
   const id=shelf.connectionId;assert.ok(id);
-  const next=await service.run(account,"progress","book1");assert.equal(next.connectionId,id);assert.equal(next.progress.percent,1);assert.equal(next.progress.seconds,3600);assert.equal(next.progress.streamId,createHash("sha256").update(key).digest("hex").slice(0,40));
+  const next=await service.run(account,"progress","book1");assert.equal(next.connectionId,id);assert.equal(next.progress.percent,1);assert.equal(next.progress.seconds,3600);assert.equal(next.progress.streamId,createHash("sha256").update("navopath-weread-stream-v1:").update(createHash("sha256").update(key).digest("hex")).update(":").update("book1").digest("hex").slice(0,40));
   assert.deepEqual(calls.at(-1),{api_name:"/book/getprogress",skill_version:"1.0.6",bookId:"book1"});
   const stats=await service.run(account,"statistics");assert.equal(stats.statistics.totalSeconds,3600);assert.equal(stats.statistics.period,"weekly");assert.equal(stats.statistics.days.length,2);
   assert.equal((await service.run(account,"statistics","monthly")).statistics.period,"monthly");
@@ -99,6 +99,7 @@ test("uses a stable non-secret stream fingerprint across devices with the same A
  const make=()=>createWeReadConnection({directory,safeStorage,fetchImpl:async(_u,opts)=>JSON.parse(opts.body).api_name==="/shelf/sync"?response({books:[],albums:[]}):response({bookId:"book",book:{progress:1,readingTime:10,updateTime:101}})});
  const a=make(),b=make();await a.run(account,"connect",key);await b.run(other,"connect",key);
  const one=await a.run(account,"progress","book"),two=await b.run(other,"progress","book");
- assert.notEqual(one.connectionId,two.connectionId);assert.equal(one.progress.streamId,two.progress.streamId);assert.equal(one.progress.streamId,check.slice(0,40));
+ assert.notEqual(one.connectionId,two.connectionId);assert.equal(one.progress.streamId,two.progress.streamId);assert.equal(one.progress.streamId,createHash("sha256").update("navopath-weread-stream-v1:").update(check).update(":").update("book").digest("hex").slice(0,40));
+ const another=await a.run(account,"progress","another-book");assert.notEqual(one.progress.streamId,another.progress.streamId);
  assert.doesNotMatch(JSON.stringify(one),new RegExp(key));
 });
