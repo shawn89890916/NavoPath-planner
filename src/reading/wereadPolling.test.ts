@@ -14,7 +14,7 @@ describe("background WeRead refresh", () => {
    let library = importWeRead(emptyReadingLibrary(),"conn",items.map(item => ({item})),now);
    const request = vi.fn(async (action: string, id?: string): Promise<WeReadResult> => action === "shelf" ?
      {ok:true,connected:true,connectionId:"conn",shelf:items} :
-     {ok:true,connected:true,connectionId:"conn",progress:{id:id!,percent:15,seconds:60,recent:2,finished:false,started:true}});
+     {ok:true,connected:true,connectionId:"conn",progress:{id:id!,streamId:"stream",percent:15,seconds:60,recent:2,finished:false,started:true}});
    let saved = tracking();
    const result = await pollWeReadLibrary({account:"a",request,getLibrary:()=>library,mutate:async f=>(library=f(library)),isCurrent:()=>true,
      tracking:saved,persistTracking:value=>{saved=value;},onActivity:async()=>{},now:()=>Date.parse(now)});
@@ -28,7 +28,7 @@ describe("background WeRead refresh", () => {
    let current=true;
    const mutate=vi.fn(async (f: (value: ReadingLibrary) => ReadingLibrary)=>f(library));
    const persist=vi.fn();
-   const result=await pollWeReadLibrary({account:"b",request:async()=>{current=false;return {ok:true,connected:true,connectionId:"conn",progress:{id:"a",percent:10,seconds:120,recent:5,finished:false,started:true}};},
+   const result=await pollWeReadLibrary({account:"b",request:async()=>{current=false;return {ok:true,connected:true,connectionId:"conn",progress:{id:"a",streamId:"stream",percent:10,seconds:120,recent:5,finished:false,started:true}};},
      getLibrary:()=>library,mutate,isCurrent:()=>current,tracking:tracking(),persistTracking:persist,onActivity:async()=>{}});
    expect(result.status).toBe("idle");expect(mutate).not.toHaveBeenCalled();expect(persist).not.toHaveBeenCalled();
    current=true;
