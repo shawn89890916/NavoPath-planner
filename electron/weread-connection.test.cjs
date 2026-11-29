@@ -96,7 +96,7 @@ test("uses a stable non-secret stream fingerprint across devices with the same A
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"nvp-weread-stream-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
  const {createHash}=require("node:crypto");const check=createHash("sha256").update(key).digest("hex");
  const safeStorage={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v).map(x=>x^42),decryptString:v=>Buffer.from(v).map(x=>x^42).toString()};
- const make=()=>createWeReadConnection({directory,safeStorage,fetchImpl:async(_u,opts)=>JSON.parse(opts.body).api_name==="/shelf/sync"?response({books:[],albums:[]}):response({bookId:"book",book:{progress:1,readingTime:10,updateTime:101}})});
+ const make=()=>createWeReadConnection({directory,safeStorage,fetchImpl:async(_u,opts)=>{const body=JSON.parse(opts.body);return body.api_name==="/shelf/sync"?response({books:[],albums:[]}):response({bookId:body.bookId,book:{progress:1,readingTime:10,updateTime:101}});}});
  const a=make(),b=make();await a.run(account,"connect",key);await b.run(other,"connect",key);
  const one=await a.run(account,"progress","book"),two=await b.run(other,"progress","book");
  assert.notEqual(one.connectionId,two.connectionId);assert.equal(one.progress.streamId,two.progress.streamId);assert.equal(one.progress.streamId,createHash("sha256").update("navopath-weread-stream-v1:").update(check).update(":").update("book").digest("hex").slice(0,40));
