@@ -69,4 +69,3 @@ jobs:
           done
           echo 'The published plugin bytes could not be verified.' >&2
           exit 1
-
