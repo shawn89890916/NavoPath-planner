@@ -33,7 +33,7 @@ export default function ReadingActivityLayer({entries,tasks,library,visibleDates
     const startAt=Date.parse(entry.startAt),endAt=Date.parse(entry.endAt);
     if(!Number.isFinite(startAt)||!Number.isFinite(endAt)||endAt<=startAt)return [];
     const segments=columnForDate
-      ? visibleDates.map(day=>{const a=new Date(day+"T00:00:00").getTime(),b=a+86_400_000;return {day,start:Math.max(startAt,a),end:Math.min(endAt,b)};})
+      ? visibleDates.map(day=>{const a=new Date(day+"T00:00:00"),b=new Date(a);b.setDate(b.getDate()+1);return {day,start:Math.max(startAt,a.getTime()),end:Math.min(endAt,b.getTime())};})
       : [{day:localDay(new Date(Math.max(startAt,rangeStart))),start:Math.max(startAt,rangeStart),end:Math.min(endAt,rangeEnd)}];
     const title=titleByTask.get(entry.taskId)||taskTitles.get(entry.taskId)||(lang==="zh"?"阅读":"Reading");
     const minutes=Math.max(1,Math.round(entry.durationMinutes));
