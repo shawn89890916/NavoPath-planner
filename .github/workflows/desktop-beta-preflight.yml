@@ -9,6 +9,10 @@ on:
       - 'src/SettingsPanel.tsx'
       - 'src/extensions/ExtensionSettings.*'
       - 'scripts/settings-ui-browser.mjs'
+      - '.github/workflows/desktop-beta-preflight.yml'
+      - 'src/metrics/**'
+      - 'community-plugins/metrics/**'
+      - 'scripts/metrics-*-browser.*'
       - 'src/reading/**'
       - 'community-plugins/reading/**'
   workflow_dispatch:
