@@ -1,0 +1,72 @@
+name: Plugin Release
+
+on:
+  push:
+    tags:
+      - 'plugin-v2/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-v2-catalog
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'shawn89890916/NavoPath-planner'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test scripts/release-plugin-v2.test.mjs scripts/plugin-v2-boundary.test.mjs
+      - name: Check the plugin source and version
+        id: plugin
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^plugin-v2/([a-z0-9-]+)/v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.-]+)?$ ]]; then
+            printf 'id=%s\n' "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo 'Use plugin-v2/<id>/v<version> pointing to the tested plugin source commit.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: plugin-v2-catalog
+          path: plugin-release-catalog
+      - name: Upload immutable package first
+        shell: bash
+        env:
+          RELEASE_PLUGIN_ID: ${{ steps.plugin.outputs.id }}
+        run: |
+          node scripts/release-plugin-v2.mjs stage plugin-release-catalog "$RUNNER_TEMP/plugin-candidate.json" "$RELEASE_PLUGIN_ID" "$GITHUB_REF_NAME"
+          git -C plugin-release-catalog config user.name 'github-actions[bot]'
+          git -C plugin-release-catalog config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C plugin-release-catalog add -- packages-v2/ release-notes/
+          if ! git -C plugin-release-catalog diff --cached --quiet; then
+            git -C plugin-release-catalog commit -m "Upload immutable $GITHUB_REF_NAME package"
+            git -C plugin-release-catalog push origin HEAD:plugin-v2-catalog
+          fi
+      - name: Verify bytes and publish catalog pointer
+        shell: bash
+        run: |
+          for wait in 0 5 15; do
+            sleep "$wait"
+            if node scripts/release-plugin-v2.mjs promote plugin-release-catalog "$RUNNER_TEMP/plugin-candidate.json"; then
+              git -C plugin-release-catalog add -- catalog-v2.json
+              if ! git -C plugin-release-catalog diff --cached --quiet; then
+                git -C plugin-release-catalog commit -m "Publish $GITHUB_REF_NAME in V2 catalog"
+                git -C plugin-release-catalog push origin HEAD:plugin-v2-catalog
+              fi
+              exit 0
+            fi
+          done
+          echo 'The published plugin bytes could not be verified.' >&2
+          exit 1
+
