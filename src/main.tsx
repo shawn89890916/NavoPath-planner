@@ -3013,14 +3013,17 @@ if (cached?.data && cached?.settings) {
     if (!current || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
       || Date.parse(operation.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
     if (operation.externalActivity) {
-      const { undoExternalActivity } = await import("./utils/externalActivity");
-      const next = undoExternalActivity(current, operation.externalActivity);
-      if (next === current) { showToast(lang === "zh" ? "阅读记录后来有改动，无法安全撤销。" : "The reading record changed and cannot be safely undone."); return; }
-      preserveTimelineViewportOnNextDataChange();
-      void saveData(next,"undo").then(() => {
+      void (async () => {
+        const { undoExternalActivity } = await import("./utils/externalActivity");
+        const latest = dataRef.current;
+        if (!latest || operation.workspaceKey !== loadedWorkspaceKeyRef.current) return;
+        const restored = undoExternalActivity(latest, operation.externalActivity!);
+        if (restored === latest) { showToast(lang === "zh" ? "阅读记录后来有改动，无法安全撤销。" : "The reading record changed and cannot be safely undone."); return; }
+        preserveTimelineViewportOnNextDataChange();
+        await saveData(restored,"undo");
         changeTaskOperations(operation.workspaceKey, entries => entries.map(entry => entry.id === operation.id ? { ...entry, undone: true } : entry));
         showToast(t(lang,"toast.undone"));
-      }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+      })().catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
       return;
     }
     if (operation.sync) { void undoSyncOperation(operation); return; }
