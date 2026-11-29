@@ -23,6 +23,7 @@ describe("WeRead source synchronization",()=>{
    expect(applyWeReadProgress(imported,"device-b",{...progress,accountId:otherAccountId,streamId:streamFor("a","b")},later)).toBe(imported);
    const next=applyWeReadProgress(imported,"device-b",progress,later);
    expect(next.books[0]).toMatchObject({progress:{unit:"percent",current:1},status:"reading",weread:{seconds:3600,accountId,streamId:streamFor("a"),connectionId:"device-a"}});
+   expect(recentLinkedItems(next,"device-b",[item("a")]).map(book=>book.id)).toEqual(["a"]);
    const finished=applyWeReadProgress(next,"device-b",{...progress,percent:100,finished:true},later);
    expect(finished.books[0].status).toBe("finished");
  });

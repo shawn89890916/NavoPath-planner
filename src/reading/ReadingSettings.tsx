@@ -45,7 +45,13 @@ export default function ReadingSettings({lang,active,library,libraryBusy,onLibra
   };
   const counts=verified?.counts;
   const autoRecord=library?.wereadPreferences?.autoRecord!==false;
-  const updateAutoRecord=(next:boolean)=>{void onLibraryChange(current=>({ ...current, wereadPreferences:{ ...current.wereadPreferences, autoRecord:next, connectionId:current.wereadPreferences?.connectionId??current.books.find(book=>book.weread)?.weread?.connectionId??"", autoImport:current.wereadPreferences?.autoImport??false } })).catch(()=>setError("unavailable"));};
+  const updateAutoRecord=(next:boolean)=>{void onLibraryChange(current=>{
+    const linkedAccountIds=[...new Set(current.books.map(book=>book.weread?.accountId).filter((id):id is string=>!!id))];
+    const accountId=current.wereadPreferences?.accountId??(linkedAccountIds.length===1?linkedAccountIds[0]:undefined);
+    return {...current,wereadPreferences:{...current.wereadPreferences,autoRecord:next,
+      connectionId:current.wereadPreferences?.connectionId??current.books.find(book=>book.weread)?.weread?.connectionId??"",
+      ...(accountId?{accountId}:{}),autoImport:current.wereadPreferences?.autoImport??false}};
+  }).catch(()=>setError("unavailable"));};
   return <SettingSection anchor="reading-weread" title={tr("微信读书","WeRead")} description={tr("使用官方 API Key 连接书架。仅在当前设备加密保存，不随账户设置同步。","Connect your bookshelf using the official API key. Encrypted on this device only, not synced with account settings.")}>
     {!supported?<SettingRow title={tr("连接仅支持桌面端","Desktop connection only")} description={tr("请使用新版 NavoPath 桌面应用配置密钥。","Configure the key in an updated NavoPath desktop app.")}/>:!active?<SettingRow title={tr("请先启用阅读插件","Enable Reading first")}/>:<>
       <SettingRow title={tr("连接状态","Connection status")} description={verified?.checkedAt?tr("最近验证：","Last verified: ")+new Date(verified.checkedAt).toLocaleString():connected?tr("已保存凭证，尚未验证本次会话。","Credential saved; not yet verified in this session."):tr("未连接","Not connected")} control={connected?<SettingActionButton pending={busy==="test"} disabled={!!busy} onClick={()=>void run("test")}>{tr("测试连接","Test connection")}</SettingActionButton>:undefined}/>
