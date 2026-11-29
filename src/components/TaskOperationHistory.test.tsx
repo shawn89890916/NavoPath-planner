@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDemoData } from "../productDemoData";
 import { captureTaskUndo } from "../utils/taskUndo";
-import type { Task } from "../types";
+import type { Task, TimeEntry } from "../types";
 import { describeOperationDetails, type TaskOperation } from "./TaskOperationHistory";
 
 const dates = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric" });
@@ -43,4 +43,11 @@ describe("activity history descriptions", () => {
       "Updated the notes",
     ]);
   });
+  it("describes external reading as an estimated activity with exact duration",()=>{
+    const data=createDemoData("en","planning",0);
+    const entry:TimeEntry={id:"external",taskId:"task",startAt:"2026-11-16T14:00:00Z",endAt:"2026-11-16T14:03:00Z",durationMinutes:2,source:"external",external:{provider:"weread",streamId:"stream",fromSeconds:100,toSeconds:220,estimated:true},createdAt:"2026-11-16T14:00:00Z",updatedAt:"2026-11-16T14:03:00Z"};
+    const operation:TaskOperation={id:"op",workspaceKey:"local",at:"2026-11-16T14:03:00Z",kind:"reading",titles:["A book"],undo:captureTaskUndo(data,data),externalActivity:entry};
+    expect(describeOperationDetails(operation,"en",data.projects,dates,calendar)).toEqual(["~2 min · 16 Nov 14:00–14:03 (estimated)"]);
+  });
 });
+

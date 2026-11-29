@@ -395,7 +395,9 @@ export interface TimeEntry {
   startAt: string;
   endAt: string;
   durationMinutes: number;
-  source: "timer" | "manual" | "idle_adjusted";
+  source: "timer" | "manual" | "idle_adjusted" | "external";
+  /** Host-owned source identity and observed counter range for imported activity. */
+  external?: { provider: string; streamId: string; fromSeconds: number; toSeconds: number; estimated: true };
   note?: string;
   createdAt: string;
   updatedAt: string;

@@ -57,7 +57,7 @@ test("reads sanitized shelf/progress/weekly statistics; isolates credential chan
   const {service,directory}=fixture(t,async(_url,options)=>{
     const body=JSON.parse(options.body);calls.push(body);
     if(body.api_name==="/shelf/sync")return response({books:[{bookId:"book1",title:"Book",author:"Author",secret:0,readUpdateTime:100,cover:"https://wfqqreader-1252317822.image.myqcloud.com/cover",readerLink:"https://weread.qq.com/web/reader/abc",token:"must-not-return"},{bookId:"book2",title:"Private",secret:1,cover:"https://myqcloud.com.attacker.example/cover",readerLink:"javascript:alert(1)"},{bookId:"book1",title:"Duplicate",secret:0}],albums:[{albumInfo:{albumId:"album1",name:"Audio"},albumInfoExtra:{secret:0,lectureReadUpdateTime:50}}],mp:{id:"mp"}});
-    if(body.api_name==="/book/getprogress")return response({bookId:body.bookId,book:{progress:1,recordReadingTime:3600,updateTime:101,isStartReading:1}});
+    if(body.api_name==="/book/getprogress")return response({bookId:body.bookId,book:{progress:1,readingTime:3600,recordReadingTime:0,updateTime:101,isStartReading:1}});
     if(body.api_name==="/readdata/detail")return response({baseTime:100,totalReadTime:3600,readTimes:{"100":1800,"86500":1800},readDays:2});
     throw Error("Unexpected endpoint");
   });
@@ -68,7 +68,7 @@ test("reads sanitized shelf/progress/weekly statistics; isolates credential chan
   assert.equal(shelf.shelf[1].private,true);assert.equal(shelf.shelf[1].cover,undefined);assert.equal(shelf.shelf[1].readerLink,undefined);assert.equal(shelf.shelf[0].cover,"https://wfqqreader-1252317822.image.myqcloud.com/cover");
   assert.doesNotMatch(JSON.stringify(shelf),/must-not-return|wrk-example/);
   const id=shelf.connectionId;assert.ok(id);
-  const next=await service.run(account,"progress","book1");assert.equal(next.connectionId,id);assert.equal(next.progress.percent,1);assert.equal(next.progress.seconds,3600);
+  const next=await service.run(account,"progress","book1");assert.equal(next.connectionId,id);assert.equal(next.progress.percent,1);assert.equal(next.progress.seconds,3600);assert.equal(next.progress.streamId,createHash("sha256").update("navopath-weread-stream-v1:").update(createHash("sha256").update(key).digest("hex").slice(0,40)).update(":").update("book1").digest("hex").slice(0,40));
   assert.deepEqual(calls.at(-1),{api_name:"/book/getprogress",skill_version:"1.0.6",bookId:"book1"});
   const stats=await service.run(account,"statistics");assert.equal(stats.statistics.totalSeconds,3600);assert.equal(stats.statistics.period,"weekly");assert.equal(stats.statistics.days.length,2);
   assert.equal((await service.run(account,"statistics","monthly")).statistics.period,"monthly");
@@ -81,4 +81,25 @@ test("rejects mismatched book IDs and invalid progress payloads",async t=>{
   let malformed=false;const {service}=fixture(t,async(_u,opts)=>JSON.parse(opts.body).api_name==="/shelf/sync"?response({books:[],albums:[]}):response({bookId:malformed?"book":"other",book:{progress:101}}));
   assert.equal((await service.run(account,"connect",key)).ok,true);
   assert.equal((await service.run(account,"progress","book")).code,"response");malformed=true;assert.equal((await service.run(account,"progress","book")).code,"response");
+});
+
+test("uses ordinary readingTime, never falls back to the recitation counter", async t=>{
+  let book={progress:15,readingTime:1520,recordReadingTime:0,updateTime:101,isStartReading:1};
+  const {service}=fixture(t,async(_u,opts)=>JSON.parse(opts.body).api_name==="/shelf/sync"?response({books:[],albums:[]}):response({bookId:"book",book}));
+  await service.run(account,"connect",key);
+  const first=await service.run(account,"progress","book");assert.equal(first.progress.seconds,1520);
+  book={...book,readingTime:undefined,recordReadingTime:120};
+  const missing=await service.run(account,"progress","book");assert.equal(missing.progress.seconds,undefined);
+});
+
+test("uses a stable non-secret stream fingerprint across devices with the same API key",async t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"nvp-weread-stream-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const {createHash}=require("node:crypto");const check=createHash("sha256").update(key).digest("hex");
+ const safeStorage={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v).map(x=>x^42),decryptString:v=>Buffer.from(v).map(x=>x^42).toString()};
+ const make=()=>createWeReadConnection({directory,safeStorage,fetchImpl:async(_u,opts)=>{const body=JSON.parse(opts.body);return body.api_name==="/shelf/sync"?response({books:[],albums:[]}):response({bookId:body.bookId,book:{progress:1,readingTime:10,updateTime:101}});}});
+ const a=make(),b=make();await a.run(account,"connect",key);await b.run(other,"connect",key);
+ const one=await a.run(account,"progress","book"),two=await b.run(other,"progress","book");
+ assert.notEqual(one.connectionId,two.connectionId);assert.equal(one.progress.streamId,two.progress.streamId);assert.equal(one.progress.streamId,createHash("sha256").update("navopath-weread-stream-v1:").update(check.slice(0,40)).update(":").update("book").digest("hex").slice(0,40));
+ const another=await a.run(account,"progress","another-book");assert.notEqual(one.progress.streamId,another.progress.streamId);
+ assert.doesNotMatch(JSON.stringify(one),new RegExp(key));
 });

@@ -1,0 +1,53 @@
+name: Desktop Beta smoke build
+
+on:
+  push:
+    branches:
+      - feat/weread-activity-tracking
+    paths:
+      - "src/reading/**"
+      - "electron/**"
+      - "scripts/package-desktop.mjs"
+      - "scripts/prepare-desktop-release.mjs"
+      - "scripts/check-performance-budgets.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/desktop-beta-smoke-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned desktop test package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build desktop package without publishing
+        run: npm run dist
+
+      - name: Upload desktop test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: navopath-desktop-smoke-${{ github.sha }}
+          path: |
+            D:/navopath-build/latest.yml
+            D:/navopath-build/beta.yml
+            D:/navopath-build/NavoPath-Setup.exe
+            D:/navopath-build/NavoPath-Setup.exe.blockmap
+            D:/navopath-build/NavoPath-Portable.exe
+          if-no-files-found: error
+          retention-days: 7

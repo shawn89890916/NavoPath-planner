@@ -1,6 +1,6 @@
 import { EmptyState } from "./EmptyState";
 import { t } from "../i18n";
-import type { Language, Project, Subtask, Task, TimelineRecord } from "../types";
+import type { Language, Project, Subtask, Task, TimelineRecord, TimeEntry } from "../types";
 import { isIsoDate } from "../utils/localDate";
 import type { TaskUndo } from "../utils/taskUndo";
 import type { SyncBatchUndo } from "../utils/syncBatchUndo";
@@ -18,6 +18,7 @@ const operationVerbs = {
   unschedule: ["取消了安排", "Cleared the schedule for"],
   reorder: ["调整了顺序", "Reordered"],
   sync: ["同步了", "Synced"],
+  reading: ["记录了", "Recorded"],
 } as const;
 
 export type TaskOperationKind = keyof typeof operationVerbs;
@@ -30,6 +31,7 @@ export type TaskOperation = {
   undo: TaskUndo;
   undone?: boolean;
   sync?: SyncBatchUndo;
+  externalActivity?: TimeEntry;
 };
 
 function describeOperation(operation: TaskOperation, lang: Language) {
@@ -111,6 +113,13 @@ export function describeOperationDetails(operation: TaskOperation, lang: Languag
       task.estimatedHours ? (zh ? `预计 ${duration(task.estimatedHours)}` : `Estimated at ${duration(task.estimatedHours)}`) : "",
     ].filter(Boolean).join(zh ? "，" : " · ");
   };
+  if (operation.externalActivity) {
+    const entry=operation.externalActivity,start=new Date(entry.startAt),end=new Date(entry.endAt);
+    const clock=new Intl.DateTimeFormat(zh?"zh-CN":"en-GB",{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+    const day=start.toDateString()===end.toDateString()?dates.format(start):calendar.format(start)+"–"+calendar.format(end);
+    const minutes=Math.max(1,Math.round(entry.durationMinutes)),duration=zh?`${minutes} 分钟`:`${minutes} min`;
+    return [zh?`约 ${duration} · ${day} ${clock.format(start)}–${clock.format(end)}（估算区间）`:`~${duration} · ${day} ${clock.format(start)}–${clock.format(end)} (estimated)`];
+  }
   const details = [...operation.undo.added, ...operation.undo.removed].flatMap((task) => {
     const text = snapshot(task);
     if (operation.sync) return [`${operation.undo.added.includes(task) ? (zh ? "新增" : "Added") : (zh ? "删除" : "Removed")} ${quote(task.title)}${text ? " · " + text : ""}`];

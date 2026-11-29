@@ -53,6 +53,7 @@ import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, 
 import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
+import type { ReadingSession } from "./reading/wereadActivity";
 import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { localIsoDate } from "./utils/localDate";
@@ -384,6 +385,7 @@ function loadPlanningView() {
 function preloadPlanningView() { void loadPlanningView().catch(() => undefined); }
 const PlanningViewLazy = lazy(loadPlanningView);
 const ReadingRuntimeLazy = lazy(() => import("./reading/ReadingRuntime"));
+const ReadingActivityLayerLazy = lazy(() => import("./reading/ReadingActivityLayer"));
 const ReadingShelfLazy = lazy(() => import("./reading/ReadingShelf"));
 const PluginTaskGroupsLazy = lazy(() => import("./extensions/PluginTaskGroups"));
 const ReadingTaskGroupLazy = lazy(() => import("./reading/ReadingShelf").then(module => ({ default: module.ReadingTaskGroup })));
@@ -3010,6 +3012,17 @@ if (cached?.data && cached?.settings) {
     const current = dataRef.current;
     if (!current || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
       || Date.parse(operation.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
+    if (operation.externalActivity) {
+      void import("./reading/readingActivityHost").then(({ undoReadingActivity }) => undoReadingActivity(operation, {
+        getData: () => dataRef.current,
+        getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+        saveData,
+        preserveTimelineViewport: preserveTimelineViewportOnNextDataChange,
+        markUndone: (workspaceKey, id) => changeTaskOperations(workspaceKey, entries => entries.map(entry => entry.id === id ? { ...entry, undone: true } : entry)),
+        showToast, lang,
+      })).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+      return;
+    }
     if (operation.sync) { void undoSyncOperation(operation); return; }
     const next = undoTaskChanges(current, operation.undo, workspaceNow().toISOString());
     if (next === current) {
@@ -9278,16 +9291,34 @@ if (cached?.data && cached?.settings) {
   const ordinaryCandidates = readingEnabled ? visibleCandidates.filter(task => !readingTaskIds.has(task.id)) : visibleCandidates;
   const readingView = shelfViews.find(view => view.owner === "official:reading");
   const openReading = () => { if (readingView) selectShelfView(readingView.id); };
-  async function createReadingTask(bookId: string) {
-    const scope = loadedWorkspaceKeyRef.current;
-    const current = dataRef.current;
-    if (!current || !readingEnabled) throw new Error("Reading unavailable");
-    const { prepareReadingTask } = await import("./reading/model");
-    const task = await prepareReadingTask(reading.mutate, bookId, uid("task"), today, workspaceNow().toISOString(), lang);
-    const latest = dataRef.current;
-    if (!latest || scope !== loadedWorkspaceKeyRef.current || !nativeFeatureActive(extensionService.getSnapshot(), "reading")) throw new Error("Workspace changed");
-    await saveTaskOperation({ ...latest, tasks: [...latest.tasks, task] }, "create", {
-      title: task.title, toast: lang === "zh" ? "已添加阅读任务" : "Reading task added",
+  async function ensureReadingTask(bookId: string, notify: boolean): Promise<Task> {
+    const { ensureReadingTask } = await import("./reading/readingActivityHost");
+    return ensureReadingTask(bookId, notify, {
+      getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+      getData: () => dataRef.current,
+      mutateReading: reading.mutate,
+      readingEnabled,
+      isReadingActive: () => nativeFeatureActive(extensionService.getSnapshot(), "reading"),
+      saveNewTask: (next, task, showToastForTask) => saveTaskOperation(next, "create", {
+        title: task.title, ...(showToastForTask ? { toast: lang === "zh" ? "已添加阅读任务" : "Reading task added" } : {}),
+      }),
+      uid, today, workspaceNow, lang,
+    });
+  }
+  async function createReadingTask(bookId: string) { await ensureReadingTask(bookId, true); }
+
+  async function recordWeReadActivity(session: ReadingSession): Promise<void> {
+    const { recordWeReadActivity } = await import("./reading/readingActivityHost");
+    await recordWeReadActivity(session, {
+      getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+      getData: () => dataRef.current,
+      getLibrary: () => reading.mutate(value => value),
+      readingEnabled, ownsTimerClock, productDemo: !!productDemo,
+      ensureReadingTask,
+      workspaceNow,
+      saveData,
+      setTaskOperations: entries => { taskOperationsRef.current = entries; setTaskOperations(entries); },
+      showUndoToast, undoTaskOperation, lang,
     });
   }
   const candidatesEmpty = ordinaryCandidates.length === 0 && !hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length;
@@ -9533,7 +9564,7 @@ if (cached?.data && cached?.settings) {
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
   return (
     <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${settings.theme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || utilityPanel ? " is-mobile-sheet-open" : ""}${utilityPanel === "settings" ? " is-settings-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...themeVars(settings, "execute"), "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
-      {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} onChange={setReadingSnapshot} /></Suspense>}
+      {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header">
         {productDemo?.navigation?.(<ProductIcon compact />) ?? <div className="df-header-inner">
@@ -10236,6 +10267,14 @@ if (cached?.data && cached?.settings) {
                                     renderScheduledBlock(task, isPreview, { position: "absolute", left, width, top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
                                   );
                                 })}
+                                {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                                  visibleDates={continuousTimelineEnabled ? continuousTimelineDates : threeDates}
+                                  pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
+                                  columnForDate={date => continuousTimelineEnabled
+                                    ? ((continuousDateOffset(date) % timelineColumnCount) + timelineColumnCount) % timelineColumnCount
+                                    : threeDates.indexOf(date)}
+                                  columnWidth={multiColWidth} columnGutter={compactLayout ? 1 : timelineView === "weekly" ? 5 : 8}
+                                  topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>}
                                 {/* Preview block during drag */}
                                 {guideSlotHint}
                                 {multiColWidth > 0 && hoverSlot && drag && !drag.outsideTimeline && (() => {
@@ -10583,6 +10622,10 @@ if (cached?.data && cached?.settings) {
                             hourHeight={timelineHourHeight}
                           />
                         ))}
+                        <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                          visibleDates={continuousTimelineEnabled ? continuousTimelineDates : [timelineDate]}
+                          pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
+                          topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>
                         {(() => {
                           // Reuse the observer's measurement; at most one fallback
                           // read for the entire list, never one per task.
@@ -10698,7 +10741,7 @@ if (cached?.data && cached?.settings) {
             metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
         </Suspense>
       </RightUtilityPanel>}
-      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
+      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
           void saveSettings(ONBOARDING_START);
           setShelfViewId("");

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Button,Input} from "../components/UiPrimitives";
 import {readingWeRead} from "./wereadConnectionService";
+import {acquireWeReadRefresh} from "./wereadPolling";
 import type {ReadingLibrary,ReadingBook} from "./model";
 import {weReadDesktopAvailable,type WeReadItem,type WeReadProgress} from "./wereadConnection";
 import {applyWeReadProgress,importWeRead,recentLinkedItems,sourceKey,sourceMatches,suggestedBook,matchingBooks,syncWeReadShelf} from "./wereadSync";
@@ -8,7 +9,7 @@ import type {ReadingMutate} from "./ReadingShelf";
 import WeReadStatisticsPanel from "./WeReadStatisticsPanel";
 export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshToken}:{account:string;library:ReadingLibrary;mutate:ReadingMutate;zh:boolean;busy:boolean;refreshToken:string}){
   const [connected,setConnected]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(""),[synced,setSynced]=useState("");
-  const [preview,setPreview]=useState<{connectionId:string;items:WeReadItem[]}|null>(null);
+  const [preview,setPreview]=useState<{connectionId:string;accountId:string;items:WeReadItem[]}|null>(null);
   const [choices,setChoices]=useState<Record<string,string>>({}),[search,setSearch]=useState(""),[limit,setLimit]=useState(60),[autoImport,setAutoImport]=useState(false);
 
   const current=useRef({library,mutate,busy});current.current={library,mutate,busy};
@@ -17,34 +18,37 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
   const request=async(action:"status"|"shelf"|"progress",arg?:string)=>readingWeRead(action,arg,account);
   async function run(open=false){
     if(lock.current||current.current.busy||!weReadDesktopAvailable())return;
+    const release=acquireWeReadRefresh(account);if(!release)return;
     lock.current=true;const e=epoch.current;setLoading(true);setError("");
     try{
       const result=await request("shelf");
       if(e!==epoch.current)return;
       if(!result.ok){if(result.code==="not-connected"){setConnected(false);setPreview(null);}else setError(result.code);return;}
-      if(!result.shelf||!result.connectionId)throw Error("Invalid shelf");
-      const connectionId=result.connectionId,items=result.shelf;
+      if(!result.shelf||!result.connectionId||!result.accountId)throw Error("Invalid shelf");
+      const connectionId=result.connectionId,accountId=result.accountId,items=result.shelf;
       setConnected(true);setSynced(result.checkedAt??new Date().toISOString());last.current=Date.now();
       let next=current.current.library;
-      if(next.books.some(b=>b.weread?.connectionId===connectionId)||next.wereadPreferences?.connectionId===connectionId){
-        next=await current.current.mutate(value=>syncWeReadShelf(value,connectionId,items,new Date().toISOString()));
+      const preferences=next.wereadPreferences;
+      const sameAccount=!!preferences&&(preferences.accountId?preferences.accountId===accountId:preferences.connectionId===connectionId);
+      if(next.books.some(book=>items.some(item=>sourceMatches(book,connectionId,item)))||sameAccount){
+        next=await current.current.mutate(value=>syncWeReadShelf(value,connectionId,accountId,items,new Date().toISOString()));
       }
       if(e!==epoch.current)return;
       if(open){
-        setPreview({connectionId,items});setChoices({});setSearch("");setLimit(60);
-        setAutoImport(next.wereadPreferences?.connectionId===connectionId&&next.wereadPreferences.autoImport);
+        setPreview({connectionId,accountId,items});setChoices({});setSearch("");setLimit(60);
+        setAutoImport(sameAccount&&!!preferences?.autoImport);
       }else{
         const updates:WeReadProgress[]=[];
         for(const item of recentLinkedItems(next,connectionId,items)){
           if(e!==epoch.current)return;
           const data=await request("progress",item.id);
-          if(data.ok&&data.connectionId===connectionId&&data.progress)updates.push(data.progress);
+          if(data.ok&&data.connectionId===connectionId&&data.accountId===accountId&&data.progress&&data.progress.accountId===accountId&&data.progress.streamId===item.streamId)updates.push(data.progress);
           else if(!data.ok&&data.code==="rate-limit")break;
         }
         if(e===epoch.current&&updates.length)await current.current.mutate(value=>updates.reduce((v,update)=>applyWeReadProgress(v,connectionId,update,new Date().toISOString()),value));
       }
     }catch{if(e===epoch.current)setError("unavailable");}
-    finally{if(e===epoch.current){lock.current=false;setLoading(false);}}
+    finally{release();if(e===epoch.current){lock.current=false;setLoading(false);}}
   }
   useEffect(()=>{
     const e=++epoch.current;lock.current=false;last.current=0;setConnected(false);setPreview(null);setError("");setLoading(false);setSynced("");
@@ -62,12 +66,13 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
   const selected=Object.keys(choices).length;
   async function save(){
     if(!preview||lock.current||current.current.busy)return;
+    const release=acquireWeReadRefresh(account);if(!release)return;
     lock.current=true;setLoading(true);const e=epoch.current;setError("");
     try{
-      const {connectionId,items}=preview;
-      // Recheck the credential before committing; replacement keys must never apply old previews.
+      const {connectionId,accountId,items}=preview;
+      // Recheck both the local credential generation and stable WeRead account before committing.
       const check=await request("shelf");
-      if(!check.ok||check.connectionId!==connectionId||!check.shelf)throw Error("Connection changed");
+      if(!check.ok||check.connectionId!==connectionId||check.accountId!==accountId||!check.shelf)throw Error("Connection changed");
       if(e!==epoch.current)return;
       const latest=new Map(check.shelf.map(item=>[sourceKey(item),item]));
       const selectedItems=items.filter(item=>Object.hasOwn(choices,sourceKey(item))).map(item=>{
@@ -78,17 +83,19 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
       for(const {item} of selectedItems.filter(x=>x.item.kind==="book").sort((a,b)=>(b.item.recent??0)-(a.item.recent??0)).slice(0,5)){
         if(e!==epoch.current)return;
         const result=await request("progress",item.id);
-        if(result.ok&&result.connectionId===connectionId&&result.progress)updates.push(result.progress);
+        if(result.ok&&result.connectionId===connectionId&&result.accountId===accountId&&result.progress&&result.progress.accountId===accountId&&result.progress.streamId===item.streamId)updates.push(result.progress);
         else if(!result.ok&&result.code==="rate-limit")break;
       }
       if(e!==epoch.current)return;
       await current.current.mutate(value=>{
         const next=updates.reduce((v,update)=>applyWeReadProgress(v,connectionId,update,new Date().toISOString()),importWeRead(value,connectionId,selectedItems,new Date().toISOString()));
-        return {...next,wereadPreferences:{connectionId,autoImport,seenKeys:[...new Set([...(value.wereadPreferences?.connectionId===connectionId?value.wereadPreferences.seenKeys??[]:[]),...check.shelf!.map(sourceKey)])].sort()}};
+        const previous=value.wereadPreferences;
+        const sameAccount=!!previous&&(previous.accountId?previous.accountId===accountId:previous.connectionId===connectionId);
+        return {...next,wereadPreferences:{connectionId,accountId,autoImport,seenKeys:[...new Set([...(sameAccount?previous?.seenKeys??[]:[]),...check.shelf!.map(sourceKey)])].sort()}};
       });
       if(e===epoch.current){setPreview(null);setChoices({});last.current=Date.now();setSynced(check.checkedAt??new Date().toISOString());}
     }catch{if(e===epoch.current)setError("unavailable");}
-    finally{if(e===epoch.current){lock.current=false;setLoading(false);}}
+    finally{release();if(e===epoch.current){lock.current=false;setLoading(false);}}
   }
   if(!weReadDesktopAvailable())return null;
   return <div className="reading-sync">
@@ -102,7 +109,7 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
       <div className="reading-actions reading-import-tools"><Button variant="ghost" disabled={loading} onClick={()=>setChoices(Object.fromEntries(unlinked.filter(item=>!item.private&&!matchingBooks(library,item).length).map(item=>[sourceKey(item),""])))}>{tr("选择公开新书","Select public new books")}</Button><Button variant="ghost" disabled={loading} onClick={()=>setChoices({})}>{tr("清空选择","Clear selection")}</Button></div>
       {visible.map(item=>{
         const key=sourceKey(item),isSelected=Object.hasOwn(choices,key),suggested=suggestedBook(library,item);
-        const candidates=library.books.filter(b=>!b.weread||b.weread.connectionId!==preview.connectionId);
+        const candidates=library.books.filter(b=>!b.weread||(b.weread.accountId?b.weread.accountId!==item.accountId:b.weread.connectionId!==preview.connectionId));
         return <div className="reading-import-row" key={key}><label className="reading-import-choice"><input type="checkbox" checked={isSelected} disabled={loading} onChange={e=>setChoices(prev=>{const next={...prev};if(e.target.checked)next[key]=suggested&&candidates.some(b=>b.id===suggested.id)?suggested.id:"";else delete next[key];return next;})}/><span><span className="reading-import-title">{item.title}</span><small className="reading-muted">{item.author}{item.private?tr(" · 私密/未知权限"," · Private/unknown privacy"):""}{item.kind==="audio"?tr(" · 有声书"," · Audiobook"):""}</small></span></label>
         {isSelected&&candidates.length>0&&<select disabled={loading} className="ui-input" aria-label={tr("关联已有书籍","Link existing book")+" "+item.title} value={choices[key]} onChange={e=>setChoices(prev=>({...prev,[key]:e.target.value}))}><option value="">{tr("创建新书籍","Create new book")}</option>{candidates.map(b=><option key={b.id} value={b.id}>{b.title} · {b.author}</option>)}</select>}</div>;
       })}
@@ -116,12 +123,14 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
 export function WeReadBookActions({book,account,mutate,zh,busy}:{book:ReadingBook;account:string;mutate:ReadingMutate;zh:boolean;busy:boolean}){
   const [pending,setPending]=useState(false),[error,setError]=useState(false);
   const source=book.weread;if(!source)return null;
-  async function refresh(){if(!source||pending)return;setPending(true);setError(false);try{
+  async function refresh(){if(!source||pending)return;const release=acquireWeReadRefresh(account);if(!release)return;setPending(true);setError(false);try{
     const result=await readingWeRead("progress",source.externalId,account);
-    if(!result.ok||result.connectionId!==source.connectionId||!result.progress)throw Error("Connection changed");
-    const value=result.progress,connectionId=source.connectionId;
+    if(!result.ok||!result.progress)throw Error("Connection changed");
+    const identityMatches=source.streamId?result.accountId===source.accountId&&result.progress.accountId===source.accountId&&result.progress.streamId===source.streamId:source.accountId?result.accountId===source.accountId&&result.progress.accountId===source.accountId:result.connectionId===source.connectionId;
+    if(!identityMatches)throw Error("Connection changed");
+    const value=result.progress,connectionId=result.connectionId??source.connectionId;
     await mutate(library=>applyWeReadProgress(library,connectionId,value,new Date().toISOString()));
-  }catch{setError(true);}finally{setPending(false);}}
+  }catch{setError(true);}finally{release();setPending(false);}}
   return <><p className="reading-muted">{zh?"微信读书":"WeRead"}{source.kind==="audio"?(zh?" · 有声书":" · Audiobook"):""}{!source.managed?(zh?" · 本地进度独立":" · Local progress independent"):""}{source.percent!==undefined?" · "+source.percent+"%":""}{source.seconds!==undefined?" · "+Math.round(source.seconds/60)+" min":""}</p>
     <div className="reading-actions">{source.readerLink&&/^https:\/\/(?:i\.)?weread\.qq\.com\//i.test(source.readerLink)&&<a href={source.readerLink} target="_blank" rel="noopener noreferrer">{zh?"打开阅读":"Open reading"}</a>}{source.kind==="book"&&weReadDesktopAvailable()&&<Button variant="ghost" disabled={busy||pending} onClick={()=>void refresh()}>{zh?"刷新进度":"Refresh progress"}</Button>}</div>
     {error&&<p role="alert" className="reading-muted">{zh?"无法刷新，请检查当前微信读书连接。":"Unable to refresh. Check the active WeRead connection."}</p>}</>;

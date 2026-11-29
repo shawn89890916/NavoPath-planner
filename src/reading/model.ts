@@ -5,7 +5,7 @@ export type ReadingStatus = "to-read" | "reading" | "finished";
 export type ReadingProgress =
   | { unit: "percent"; current: number }
   | { unit: "pages" | "chapters"; current: number; total?: number };
-export interface ReadingWeReadSource { connectionId:string; externalId:string; kind:"book"|"audio"; managed:boolean; private?:boolean; cover?:string; readerLink?:string; recent?:number; progressAt?:number; percent?:number; seconds?:number; finished?:boolean; checkedAt:string; }
+export interface ReadingWeReadSource { connectionId:string; accountId?:string; streamId?:string; externalId:string; kind:"book"|"audio"; managed:boolean; private?:boolean; cover?:string; readerLink?:string; recent?:number; progressAt?:number; percent?:number; seconds?:number; finished?:boolean; checkedAt:string; }
 export interface ReadingBook {
   id: string; title: string; author: string; status: ReadingStatus;
   progress: ReadingProgress; createdAt: string; updatedAt: string; weread?:ReadingWeReadSource;
@@ -14,7 +14,7 @@ export interface ReadingLibrary {
   version: 1;
   books: ReadingBook[];
   taskLinks: { taskId: string; bookId: string }[];
-  wereadPreferences?: { autoImport:boolean; connectionId:string; seenKeys?:string[] };
+  wereadPreferences?: { autoImport:boolean; autoRecord?:boolean; connectionId:string; accountId?:string; seenKeys?:string[] };
 }
 export const emptyReadingLibrary = (): ReadingLibrary => ({ version: 1, books: [], taskLinks: [] });
 
@@ -141,8 +141,10 @@ export function decodeReadingLibrary(value: unknown): ReadingLibrary {
     if(book.weread){
       const w=book.weread;
       if(typeof w.connectionId!=="string"||!w.connectionId||typeof w.externalId!=="string"||!w.externalId||!["book","audio"].includes(w.kind)||typeof w.managed!=="boolean"||typeof w.checkedAt!=="string"||
+        (w.accountId!==undefined&&(typeof w.accountId!=="string"||!/^[0-9a-f]{40}$/i.test(w.accountId)))||
+        (w.streamId!==undefined&&(typeof w.streamId!=="string"||!/^[0-9a-f]{40}$/i.test(w.streamId)))||
         (w.percent!==undefined&&(!Number.isInteger(w.percent)||w.percent<0||w.percent>100))||(w.seconds!==undefined&&(!Number.isSafeInteger(w.seconds)||w.seconds<0)))throw new Error("Invalid WeRead source");
-      const source=JSON.stringify([w.connectionId,w.kind,w.externalId]);if(sources.has(source))throw new Error("Duplicate WeRead source");sources.add(source);
+      const source=JSON.stringify(w.streamId?["stream",w.streamId]:[w.accountId??w.connectionId,w.kind,w.externalId]);if(sources.has(source))throw new Error("Duplicate WeRead source");sources.add(source);
     }
     ids.add(book.id);
   }
@@ -151,7 +153,7 @@ export function decodeReadingLibrary(value: unknown): ReadingLibrary {
     tasks.add(link.taskId);
   }
   if(library.wereadPreferences){
-    const p=library.wereadPreferences;if(typeof p.connectionId!=="string"||typeof p.autoImport!=="boolean"||(p.seenKeys!==undefined&&(!Array.isArray(p.seenKeys)||p.seenKeys.some(key=>typeof key!=="string"))))throw Error("Invalid WeRead preferences");
+    const p=library.wereadPreferences;if(typeof p.connectionId!=="string"||typeof p.autoImport!=="boolean"||(p.accountId!==undefined&&(typeof p.accountId!=="string"||!/^[0-9a-f]{40}$/i.test(p.accountId)))||(p.autoRecord!==undefined&&typeof p.autoRecord!=="boolean")||(p.seenKeys!==undefined&&(!Array.isArray(p.seenKeys)||p.seenKeys.some(key=>typeof key!=="string"))))throw Error("Invalid WeRead preferences");
   }
   return library;
 }
