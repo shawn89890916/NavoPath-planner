@@ -1,7 +1,8 @@
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import {MetricsInsights} from "../src/metrics/MetricsInsights.tsx";
-import {analyticsPreference,setAnalyticsEnabled,recordLocalAnalyticsChange,captureDailyPlan} from "../src/metrics/activityStore.ts";
+import {analyticsPreference,setAnalyticsEnabled,recordLocalAnalyticsChange,captureDailyPlan,scanAnalyticsEvents,recoverAnalytics,clearAnalytics} from "../src/metrics/activityStore.ts";
+import {createObservedPlanAccumulator} from "../src/metrics/historyAnalysis.ts";
 import {readSavedViews} from "../src/metrics/savedViews.ts";
 import "../src/app.css";
 import "../src/ui-primitives.css";
@@ -78,4 +79,88 @@ export async function exerciseUi(){
   const keyButton=await wait(()=>button("Time",document.querySelector("nav")),"Keyboard target missing");keyButton.focus();
   window.verifyMetricsKeyboard=async()=>{await wait(()=>heading("Time trend"),"Keyboard did not activate Time tab");checkGeometry();return true;};
   return {width:innerWidth,height:innerHeight,projectDrilldown:true,csv:true,history:true,accountIsolation:true,themeGeometry:true,views:6};
+}
+
+export async function exerciseMetricsBenchmark() {
+  async function waitForBenchmark(condition, message) {
+    const deadline = performance.now() + 60_000;
+    while (performance.now() < deadline) {
+      const found = condition();
+      if (found) return found;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw Error(message);
+  }
+  const count = 100_000;
+  const benchScope = "metrics-indexeddb-benchmark";
+  const tracked = [];
+  const tasks = Array.from({ length: count / 4 }, (_, index) => {
+    const id = "bench-task-" + index;
+    const recordId = "bench-execution-" + index;
+    tracked.push({ id: "bench-time-" + index, taskId: id, timelineRecordId: recordId,
+      startAt: iso(25, 10), endAt: iso(25, 11), durationMinutes: 60, source: "manual", createdAt: created, updatedAt: created });
+    return { ...task, id, title: id, timelineRecords: [{ ...record(recordId, "2026-11-25", "10:00", "11:00"), taskId: id }] };
+  });
+  const fixtureData = { ...data, tasks, timeEntries: tracked };
+  const moments = [8, 9, 10, 11].map(hour => iso(25, hour));
+  const scheduled = { scheduledDate: "2026-11-25", scheduledStart: "09:00", scheduledEnd: "10:00", executionStatus: "scheduled" };
+  const moved = { ...scheduled, scheduledStart: "10:00", scheduledEnd: "11:00" };
+  const completed = { ...moved, executionStatus: "completed" };
+  const snapshots = [scheduled, moved, completed, completed];
+  const range = { start: new Date(iso(25, 0)), end: new Date(iso(27, 0)) };
+  setAnalyticsEnabled(benchScope, true);
+  const { generation } = analyticsPreference(benchScope);
+  const journalPrefix = "navopath.analytics.pending." + encodeURIComponent(benchScope) + ".";
+  const longTasks = [];
+  const observer = new PerformanceObserver(list => longTasks.push(...list.getEntries()));
+  observer.observe({ type: "longtask" });
+  const root = createRoot(document.body.appendChild(document.createElement("main")));
+  try {
+    const appendStart = performance.now();
+    for (let offset = 0; offset < count; offset += 1000) {
+      const events = Array.from({ length: 1000 }, (_, index) => {
+        const position = offset + index;
+        const taskIndex = Math.floor(position / 4), step = position % 4;
+        const id = "bench-event-" + position;
+        return {
+          id, schemaVersion: 1, operationId: id, entityType: "execution", entityId: "bench-execution-" + taskIndex,
+          taskId: tasks[taskIndex].id, projectId: "p", occurredAt: moments[step], source: "client",
+          action: step === 0 ? "created" : "changed", before: snapshots[step - 1], after: snapshots[step],
+        };
+      });
+      // Recover one bounded batch through the same journal and IndexedDB append path as the app.
+      const batchKey = journalPrefix + offset;
+      localStorage.setItem(batchKey, JSON.stringify({ generation, events }));
+      await recoverAnalytics(benchScope);
+      assert(!localStorage.getItem(batchKey), "Metrics benchmark journal did not commit");
+    }
+    const appendMs = performance.now() - appendStart;
+    const readStart = performance.now();
+    const accumulator = createObservedPlanAccumulator(fixtureData, range);
+    let decoded = 0;
+    await scanAnalyticsEvents(benchScope, range.start, range.end, event => { decoded++; accumulator.add(event); });
+    const aggregate = accumulator.finish();
+    const scanAggregateMs = performance.now() - readStart;
+    assert(decoded === count && aggregate.moveCount === tasks.length && aggregate.comparisons.length === tasks.length, "IndexedDB benchmark totals do not match the fixture");
+    root.render(React.createElement(MetricsInsights, { scope: benchScope, data: fixtureData, referenceDate: "2026-11-26",
+      dayStartTime: "00:00", weekStartsOn: 1, engagementEnabled: false, projectIds: [], habitMode: query.habit,
+      completion: query.completion, lang: "en", query, onApplyQuery() {} }));
+    const execution = await waitForBenchmark(() => button("Execution"), "Benchmark Execution tab did not mount");
+    const updateStart = performance.now();
+    execution.click();
+    await waitForBenchmark(() => {
+      if (button("Retry read")) throw Error("Metrics Execution reported a history read failure");
+      return document.body.textContent.includes("Total comparison samples: " + tasks.length);
+    }, "IndexedDB history did not render the expected sample count");
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const viewUpdateMs = performance.now() - updateStart;
+    longTasks.push(...observer.takeRecords());
+    return { count, decoded, comparisons: aggregate.comparisons.length, appendMs, scanAggregateMs, viewUpdateMs,
+      totalMs: appendMs + scanAggregateMs + viewUpdateMs, longTasks: longTasks.length,
+      maxLongTaskMs: Math.max(0, ...longTasks.map(entry => entry.duration)) };
+  } finally {
+    observer.disconnect();
+    root.unmount();
+    await clearAnalytics(benchScope);
+  }
 }

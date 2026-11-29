@@ -1,6 +1,22 @@
 # NavoPath 更新日志
 
+## 2026-11-30
+
+### 1.7.0 Beta 148
+
+#### 改进
+
+- Super Productivity 的同步批次撤销逻辑按需加载，减少桌面启动时加载的代码。
+- Runtime 2.0 本地预览可通过独立插件市场安装、更新及回滚 Reading，无需随桌面版一起更新。
+
 ## 2026-11-29
+
+### 1.7.0 Beta 148
+
+#### 修复
+
+- 统计历史可在 NavoPath 窗口间刷新，同步协调历史清除与恢复，并在存储失败造成记录缺失时显示覆盖缺口。
+- 统计中的撤销记录关联原操作；从其他窗口启动或接管计时时，保留选中的时间轴执行记录。
 
 ### 1.7.0 Beta 147
 
@@ -1416,7 +1432,23 @@
 
 # NavoPath Changelog
 
+## 2026-11-30
+
+### 1.7.0 Beta 148
+
+#### Improvements
+
+- Load Super Productivity batch undo on demand to reduce the code loaded at desktop startup.
+- Runtime 2.0 local previews can install, update, and roll back Reading through the independent catalog without updating the desktop app.
+
 ## 2026-11-29
+
+### 1.7.0 Beta 148
+
+#### Fixes
+
+- Refresh local Metrics history across NavoPath windows, coordinate history clearing and recovery, and indicate when a storage failure leaves a gap in history.
+- Link Metrics undo events to their original actions and preserve the selected timeline record when a timer starts or transfers to another window.
 
 ### 1.7.0 Beta 147
 

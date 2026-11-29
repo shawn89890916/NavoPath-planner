@@ -24,7 +24,7 @@ async function runServer() {
         res.setHeader("Content-Type", "text/html");
         res.end(`<!doctype html><html><body>Isolated Metrics storage test<script type="module">
           const phase=new URL(location.href).searchParams.get("phase");
-          window.metricsResult=(phase==="exerciseUi"?import("/scripts/metrics-ui-browser.mjs"):phase==="exerciseConnections"?import("/scripts/connections-ui-browser.mjs"):phase==="exerciseMotion"?import("/scripts/stability-motion-browser.mjs"):phase==="exerciseSettings"?import("/scripts/settings-ui-browser.mjs"):phase==="exerciseIntent"?import("/scripts/intent-ui-browser.mjs"):phase==="exerciseDragProjection"?import("/scripts/drag-projection-browser.mjs"):phase==="exerciseSideWorkspace"?import("/scripts/side-workspace-browser.mjs"):phase==="exercisePluginV2"?import("/scripts/plugin-v2-browser.mjs"):import("/scripts/metrics-storage-browser.mjs")).then(tests=>tests[phase]()).then(value=>({value}),error=>({error:String(error?.stack||error)}));
+          window.metricsResult=((phase==="exerciseUi"||phase==="exerciseMetricsBenchmark")?import("/scripts/metrics-ui-browser.mjs"):phase==="exerciseConnections"?import("/scripts/connections-ui-browser.mjs"):phase==="exerciseMotion"?import("/scripts/stability-motion-browser.mjs"):phase==="exerciseSettings"?import("/scripts/settings-ui-browser.mjs"):phase==="exerciseIntent"?import("/scripts/intent-ui-browser.mjs"):phase==="exerciseDragProjection"?import("/scripts/drag-projection-browser.mjs"):phase==="exerciseSideWorkspace"?import("/scripts/side-workspace-browser.mjs"):phase==="exercisePluginV2"?import("/scripts/plugin-v2-browser.mjs"):import("/scripts/metrics-storage-browser.mjs")).then(tests=>tests[phase]()).then(value=>({value}),error=>({error:String(error?.stack||error)}));
         </script></body></html>`);
       });
     } }]
@@ -37,7 +37,7 @@ async function runServer() {
         env: { ...process.env, NAVOPATH_METRICS_TEST_PROFILE: profile, NAVOPATH_METRICS_TEST_URL: "http://127.0.0.1:"+port+"/__metrics_test" },
         stdio: "inherit", windowsHide: true
       });
-      const timeout = setTimeout(() => child.kill(), process.env.NAVOPATH_INTENT_ONLY === "1" ? 240000 : 120000);
+      const timeout = setTimeout(() => child.kill(), process.env.NAVOPATH_METRICS_BENCHMARK === "1" ? 900000 : process.env.NAVOPATH_INTENT_ONLY === "1" ? 240000 : 120000);
       child.once("error", error => { clearTimeout(timeout); reject(error); });
       child.once("close", code => { clearTimeout(timeout); code === 0 ? resolve() : reject(Error("Metrics Chromium test exited with "+code)); });
     });
@@ -54,9 +54,12 @@ async function runRenderer() {
   app.setPath("userData", profile);
   app.commandLine.appendSwitch("disable-gpu");
   await app.whenReady();
-  const win = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+  const windowOptions = { show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } };
+  const win = new BrowserWindow(windowOptions);
   try {
-    if (process.env.NAVOPATH_INTENT_ONLY === "1") {
+    if (process.env.NAVOPATH_METRICS_BENCHMARK === "1") {
+      await exerciseMetricsBenchmark(win, app, url);
+    } else if (process.env.NAVOPATH_INTENT_ONLY === "1") {
       for (const [width,height] of [[1280,900],[420,840]]) {
         win.setContentSize(width,height);
         for (const phase of ["exerciseDragProjection","exerciseIntent"]) {
@@ -86,6 +89,7 @@ async function runRenderer() {
       if (!result || result.error) throw Error(result?.error || "Metrics test module failed to initialize");
       console.log("Metrics Chromium: "+JSON.stringify(result.value));
     }
+    await exerciseSharedRenderers(BrowserWindow, win, url, windowOptions);
     for (const [width,height] of [[1280,900],[420,840],[300,640]]) {
       win.setContentSize(width,height);
       await win.loadURL(url+"?phase=exerciseUi");
@@ -167,4 +171,82 @@ async function runRenderer() {
     }
   } finally { win.destroy(); }
   app.exit(0);
+}
+
+async function exerciseSharedRenderers(BrowserWindow, primary, url, options) {
+  const secondary = new BrowserWindow(options);
+  const invoke = (win, command) => win.webContents.executeJavaScript(command);
+  const assert = (condition, message) => { if (!condition) throw Error(message); };
+  const fixtureUrl = url+"?phase=exerciseSharedRenderer";
+  async function load(win) {
+    await win.loadURL(fixtureUrl);
+    const result = await invoke(win, "(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Shared Metrics fixture missing');})()");
+    assert(result?.value, result?.error || "Shared Metrics fixture failed");
+  }
+  try {
+    await load(primary);
+    await invoke(primary, "window.sharedMetrics.enable(true)");
+    await load(secondary);
+    const before = await invoke(secondary, "window.sharedMetrics.count()");
+    await invoke(primary, "window.sharedMetrics.write('from-primary')");
+    const notified = await invoke(secondary, "(async()=>{for(let i=0;i<100;i++){if(window.sharedMetrics.count()>"+before+")return true;await new Promise(r=>setTimeout(r,20));}return false;})()");
+    assert(notified, "A committed Metrics write did not notify the other renderer");
+    await Promise.all([
+      invoke(primary, "Promise.all([window.sharedMetrics.write('shared'),window.sharedMetrics.write('only-primary')])"),
+      invoke(secondary, "Promise.all([window.sharedMetrics.write('shared'),window.sharedMetrics.write('only-secondary')])"),
+    ]);
+    await load(secondary);
+    await Promise.all([invoke(primary, "window.sharedMetrics.replay()"), invoke(secondary, "window.sharedMetrics.replay()")]);
+    const rows = await invoke(secondary, "window.sharedMetrics.read()");
+    assert(rows.length === 4 && new Set(rows.map(row=>row.entityId)).size === 4, "Parallel writes or duplicate replay changed the expected history");
+    const oldGeneration = await invoke(primary, "window.sharedMetrics.generation()");
+    await invoke(secondary, "window.sharedMetrics.enable(false)");
+    assert(await invoke(primary, "window.sharedMetrics.paused()"), "Pause was invisible to the other renderer");
+    await Promise.all([invoke(primary, "window.sharedMetrics.clear()"), invoke(secondary, "window.sharedMetrics.clear()")]);
+    await invoke(secondary, "window.sharedMetrics.enable(true)");
+    await invoke(primary, "window.sharedMetrics.write('old-generation',"+JSON.stringify(oldGeneration)+")");
+    await invoke(secondary, "window.sharedMetrics.write('after-clear')");
+    const afterClear = await invoke(primary, "window.sharedMetrics.read()");
+    assert(afterClear.length === 1 && afterClear[0].entityId === "after-clear", "Clear or re-enable admitted stale history");
+    await invoke(secondary, "window.sharedMetrics.holdLock()");
+    await Promise.all([
+      invoke(primary, "window.pendingMetricsWrite=window.sharedMetrics.write('live-writer',undefined,'overlapping-operation');true"),
+      invoke(secondary, "window.pendingMetricsWrite=window.sharedMetrics.write('closed-writer',undefined,'overlapping-operation');true"),
+    ]);
+    assert((await invoke(primary,"window.sharedMetrics.read()")).length === 1, "Concurrent history write bypassed the account lock");
+    secondary.destroy();
+    await invoke(primary, "window.pendingMetricsWrite");
+    await invoke(primary, "window.sharedMetrics.replay()");
+    const recovered = await invoke(primary, "window.sharedMetrics.read()");
+    assert(recovered.some(event => event.entityId === "live-writer") && recovered.some(event => event.entityId === "closed-writer"),
+      "Renderer shutdown lost a pending batch or failed to release the account lock");
+    console.log("Metrics two live renderers: "+JSON.stringify({ notified, simultaneousWrites: rows.length, duplicateReplay: true, reload: true, concurrentClear: true, staleGenerationRejected: true, closedRendererReleasedLock: true }));
+  } finally {
+    if (!secondary.isDestroyed()) secondary.destroy();
+  }
+}
+
+async function exerciseMetricsBenchmark(win, app, url) {
+  const samples = [];
+  let peakRendererWorkingSetKiB = 0;
+  const measure = () => {
+    const renderer = app.getAppMetrics().find(process => process.pid === win.webContents.getOSProcessId());
+    peakRendererWorkingSetKiB = Math.max(peakRendererWorkingSetKiB, renderer?.memory.workingSetSize || 0);
+  };
+  const timer = setInterval(measure, 200);
+  try {
+    for (let sample = 0; sample < 5; sample++) {
+      await win.loadURL(url+"?phase=exerciseMetricsBenchmark");
+      const result = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Metrics benchmark missing');})()");
+      if (!result?.value || result.error) throw Error(result?.error || "Metrics benchmark failed");
+      samples.push(result.value);
+      console.log("Metrics IndexedDB sample "+(sample+1)+": "+JSON.stringify(result.value));
+    }
+  } finally { clearInterval(timer); }
+  const stats = {};
+  for (const name of ["appendMs", "scanAggregateMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"]) {
+    const sorted = samples.map(sample => sample[name]).sort((a,b) => a-b);
+    stats[name] = { p50: sorted[Math.ceil(sorted.length * .5)-1], p95: sorted[Math.ceil(sorted.length * .95)-1] };
+  }
+  console.log("Metrics IndexedDB benchmark: "+JSON.stringify({ electron: process.versions.electron, samples: samples.length, events: samples[0].count, peakRendererWorkingSetKiB, ...stats }));
 }
