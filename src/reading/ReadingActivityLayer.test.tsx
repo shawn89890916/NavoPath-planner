@@ -12,6 +12,11 @@ describe("ReadingActivityLayer",()=>{
   const html=renderToStaticMarkup(<ReadingActivityLayer entries={[entry]} tasks={[]} library={null} visibleDates={["2026-11-29"]} pixelsPerMinute={2} lang="en" topFor={()=>42} columnForDate={()=>1} columnWidth={200} columnGutter={4}/>);
   expect(html).toContain("left:204px");expect(html).toContain("width:192px");expect(html).toContain("top:42px");
  });
+ it("splits overnight sessions across the corresponding day columns",()=>{
+  const overnight={...entry,startAt:"2026-11-29T23:59:00",endAt:"2026-11-30T00:01:00"};
+  const html=renderToStaticMarkup(<ReadingActivityLayer entries={[overnight]} tasks={[]} library={null} visibleDates={["2026-11-29","2026-11-30"]} pixelsPerMinute={2} lang="en" topFor={date=>date.endsWith("29")?100:20} columnForDate={date=>date.endsWith("29")?0:1} columnWidth={200} columnGutter={4}/>);
+  expect((html.match(/df-reading-activity-block/g)||[]).length).toBe(2);expect(html).toContain("left:4px");expect(html).toContain("left:204px");expect(html).toContain("top:100px");expect(html).toContain("top:20px");
+ });
  it("does not render manual entries or records outside the visible range",()=>{
   const html=renderToStaticMarkup(<ReadingActivityLayer entries={[{...entry,source:"manual"}, {...entry,id:"old",startAt:"2026-11-28T08:00:00Z",endAt:"2026-11-28T08:03:00Z"}]} tasks={[]} library={null} visibleDates={["2026-11-29"]} pixelsPerMinute={2} lang="en" topFor={()=>42}/>);
   expect(html).toBe("");

@@ -32,16 +32,19 @@ export default function ReadingActivityLayer({entries,tasks,library,visibleDates
   const blocks=entries.filter(entry=>entry.source==="external"&&entry.external?.provider==="weread").flatMap(entry=>{
     const startAt=Date.parse(entry.startAt),endAt=Date.parse(entry.endAt);
     if(!Number.isFinite(startAt)||!Number.isFinite(endAt)||endAt<=startAt)return [];
-    const start=Math.max(startAt,rangeStart),end=Math.min(endAt,rangeEnd);
-    if(end<=start)return [];
-    const date=new Date(start),day=localDay(date),time=localTime(date);
-    const column=columnForDate?.(day);
-    if(columnForDate && (column===undefined || column<0 || columnWidth===undefined || columnWidth<=0))return [];
+    const segments=columnForDate
+      ? visibleDates.map(day=>{const a=new Date(day+"T00:00:00").getTime(),b=a+86_400_000;return {day,start:Math.max(startAt,a),end:Math.min(endAt,b)};})
+      : [{day:localDay(new Date(Math.max(startAt,rangeStart))),start:Math.max(startAt,rangeStart),end:Math.min(endAt,rangeEnd)}];
     const title=titleByTask.get(entry.taskId)||taskTitles.get(entry.taskId)||(lang==="zh"?"阅读":"Reading");
     const minutes=Math.max(1,Math.round(entry.durationMinutes));
     const label=lang==="zh"?`微信读书 · ${title} · ${minutes} 分钟（估算）`:`WeRead · ${title} · ${minutes} min (estimated)`;
-    const columnStyle=column===undefined?{}:{left:column*columnWidth!+columnGutter,width:columnWidth!-columnGutter*2,right:"auto"};
-    return [{entry,top:topFor(day,time),height:Math.max(8,(end-start)/60_000*pixelsPerMinute),label,columnStyle}];
+    return segments.flatMap(({day,start,end})=>{
+      if(end<=start||start<rangeStart||end>rangeEnd)return [];
+      const date=new Date(start),column=columnForDate?.(day);
+      if(columnForDate && (column===undefined || column<0 || columnWidth===undefined || columnWidth<=0))return [];
+      const columnStyle=column===undefined?{}:{left:column*columnWidth!+columnGutter,width:columnWidth!-columnGutter*2,right:"auto"};
+      return [{entry,top:topFor(day,localTime(date)),height:Math.max(8,(end-start)/60_000*pixelsPerMinute),label,columnStyle}];
+    });
   });
   if(!blocks.length)return null;
   return <div className="df-reading-activity-layer" aria-label={lang==="zh"?"实际阅读记录":"Actual reading activity"}>
