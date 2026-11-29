@@ -22,7 +22,7 @@ export default function ReadingSettings({lang,active,library,libraryBusy,onLibra
       setConnected(result.connected);
       if(action==="connect"||action==="test")setVerified(result);
       if(action==="disconnect"){setVerified(null);setKey("");}
-      if(action==="connect"||action==="disconnect")window.dispatchEvent(new Event("navopath:weread-connection-changed"));
+      if(action==="connect"||action==="disconnect"||action==="test")window.dispatchEvent(new Event("navopath:weread-connection-changed"));
     }catch{if(current===epoch.current)setError("unavailable");}
     finally{if(current===epoch.current){lock.current=false;setBusy(null);}}
   };

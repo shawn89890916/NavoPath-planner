@@ -34,6 +34,14 @@ describe("background WeRead refresh", () => {
    current=true;
    expect((await pollWeReadLibrary({account:"b",getLibrary:()=>library,mutate,isCurrent:()=>current,tracking:tracking(),persistTracking:persist,onActivity:async()=>{},request:async()=>({ok:false,code:"auth"})})).status).toBe("paused");
  });
+
+ it("stops the current book batch on rate limit so the poller can back off",async()=>{
+   const items=Array.from({length:5},(_,i)=>({item:item(String(i),10-i)}));
+   const library=importWeRead(emptyReadingLibrary(),"conn",items,now);
+   const request=vi.fn(async(action:string):Promise<WeReadResult>=>action==="progress"?{ok:false,code:"rate-limit"}:{ok:true,connected:true,connectionId:"conn",shelf:[]});
+   const result=await pollWeReadLibrary({account:"a",request,getLibrary:()=>library,mutate:async f=>f(library),isCurrent:()=>true,tracking:tracking(),persistTracking:()=>{},onActivity:async()=>{}});
+   expect(result).toMatchObject({status:"error",code:"rate-limit"});expect(request).toHaveBeenCalledTimes(1);
+ });
  it("serializes background and manual refreshes", async()=>{
    const off=acquireWeReadRefresh("c")!;
    try { expect(acquireWeReadRefresh("c")).toBeUndefined(); } finally {off();}

@@ -76,7 +76,7 @@ export async function pollWeReadLibrary(options: {
       if (!isCurrent()) return { status: "idle" };
       if (!result.ok) {
         firstFailure ||= failure(result.code);
-        if (firstFailure.status === "paused") break;
+        if (firstFailure.status === "paused" || result.code === "rate-limit" || result.code === "busy") break;
         continue;
       }
       if (!result.connectionId || result.connectionId !== source.connectionId || !result.progress || result.progress.id !== source.externalId) {
