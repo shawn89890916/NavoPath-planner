@@ -11,7 +11,8 @@ if (process.versions.electron) {
 async function runServer() {
   const { createServer } = await import("vite");
   const { buildPreviewCatalog } = await import("./build-plugin-preview.mjs");
-  const preview = await buildPreviewCatalog("https://navopath.com/extensions-preview/", ["reading"]);
+  const { PLUGIN_RELEASE_CATALOG_URL } = await import("../src/extensions/previewCatalogV2.ts");
+  const preview = await buildPreviewCatalog(new URL(".", PLUGIN_RELEASE_CATALOG_URL).href, ["reading"]);
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "navopath-metrics-test-"));
   const server = await createServer({
     root: path.resolve(__dirname, ".."), configFile: false, logLevel: "error",
