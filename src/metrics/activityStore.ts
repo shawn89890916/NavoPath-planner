@@ -149,29 +149,63 @@ export function recordTimerTransition(scope:string,taskId:string|undefined,trans
 }
 export type AnalyticsPageCursor={occurredAt:string;id:string};
 /** One account-scoped snapshot transaction. Consume rows without materializing the entire log. */
-export async function scanAnalyticsEvents(scope:string,start:Date,end:Date,visit:(event:AnalyticsEvent)=>boolean|void,options:{signal?:AbortSignal;before?:AnalyticsPageCursor}={}):Promise<void>{
+export async function scanAnalyticsEvents(
+  scope:string, start:Date, end:Date, visit:(event:AnalyticsEvent)=>boolean|void,
+  options:{signal?:AbortSignal;before?:AnalyticsPageCursor;orderIndependent?:boolean}={},
+):Promise<void>{
   if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start)return;
-  const {signal,before}=options;
+  const {signal,before,orderIndependent}=options;
+  const from=start.toISOString(),until=end.toISOString(),prefix=scope+":";
   if(signal?.aborted||analyticsPreference(scope).purgePending)return;
-  if(before&&(!Number.isFinite(Date.parse(before.occurredAt))||before.occurredAt<start.toISOString()||before.occurredAt>=end.toISOString()))return;
+  if(before&&(!Number.isFinite(Date.parse(before.occurredAt))||before.occurredAt<from||before.occurredAt>=until))return;
   const db=await open();
   try{
     if(signal?.aborted)return;
-    const tx=db.transaction(STORE,"readonly"),idx=tx.objectStore(STORE).index("scopeDate");
-    const bounds=IDBKeyRange.bound([scope,start.toISOString()],[scope,before?.occurredAt||end.toISOString()],false,!before);
+    const tx=db.transaction(STORE,"readonly"),store=tx.objectStore(STORE),idx=store.index("scopeDate");
+    const bounds=IDBKeyRange.bound([scope,from],[scope,before?.occurredAt||until],false,!before);
     await new Promise<void>((resolve,reject)=>{
       const stop=()=>{try{tx.abort();}catch{/* already completed */}};
       signal?.addEventListener("abort",stop,{once:true});
       const cleanup=()=>signal?.removeEventListener("abort",stop);
       tx.oncomplete=()=>{cleanup();resolve();};
       tx.onabort=()=>{cleanup();if(signal?.aborted)resolve();else reject(tx.error||Error("Analytics read aborted"));};
-      const req=idx.openCursor(bounds,"prev");
-      req.onsuccess=()=>{
-        const c=req.result;if(!c||signal?.aborted)return;
-        const {scope:_,...event}=c.value as StoredEvent;
-        if(before&&event.occurredAt===before.occurredAt){const cmp=indexedDB.cmp(c.primaryKey,scope+":"+before.id);if(cmp>0){c.continuePrimaryKey([scope,before.occurredAt],scope+":"+before.id);return;}if(cmp===0){c.continue();return;}}
-        try{if(visit({...event,id:event.id.startsWith(scope+":")?event.id.slice(scope.length+1):event.id})!==false&&!signal?.aborted)c.continue();}
-        catch(error){cleanup();reject(error);stop();}
+      function accept(row:StoredEvent){
+        const {scope:_,...event}=row;
+        try {
+          if(event.id.startsWith(prefix))event.id=event.id.slice(prefix.length);
+          return visit(event)!==false&&!signal?.aborted;
+        }
+        catch(error){cleanup();reject(error);stop();return false;}
+      }
+      function scanInDateOrder(){
+        const req=idx.openCursor(bounds,"prev");
+        req.onsuccess=()=>{
+          const c=req.result;if(!c||signal?.aborted)return;
+          const event=c.value as StoredEvent;
+          if(before&&event.occurredAt===before.occurredAt){const cmp=indexedDB.cmp(c.primaryKey,prefix+before.id);if(cmp>0){c.continuePrimaryKey([scope,before.occurredAt],prefix+before.id);return;}if(cmp===0){c.continue();return;}}
+          if(accept(event))c.continue();
+        };
+      }
+      if(!orderIndependent||before){scanInDateOrder();return;}
+      const scopeEnd=scope+";",scopeBounds=IDBKeyRange.bound(prefix,scopeEnd,false,true);
+      const dated=idx.count(bounds),all=store.count(scopeBounds);
+      all.onsuccess=()=>{
+        // Keep narrow queries on the date index. Dense ranges can use bounded
+        // primary key reads without an IndexedDB schema change.
+        if(dated.result<2048||dated.result*2<all.result){scanInDateOrder();return;}
+        const count=512;
+        function readBatch(after?:string){
+          const range=after?IDBKeyRange.bound(after,scopeEnd,true,true):scopeBounds;
+          const request=store.getAll(range,count);
+          request.onsuccess=()=>{
+            const rows=request.result as StoredEvent[];
+            for(const row of rows){
+              if(signal?.aborted||(row.scope===scope&&row.occurredAt>=from&&row.occurredAt<until&&!accept(row)))return;
+            }
+            if(rows.length===count)readBatch(rows[count-1].id);
+          };
+        }
+        readBatch();
       };
     });
   }finally{db.close();}

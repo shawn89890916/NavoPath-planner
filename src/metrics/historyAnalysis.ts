@@ -12,7 +12,9 @@ export function observedScheduleMinutes(v?:AnalyticsSnapshot):number|null{
 export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date;end:Date},projectIds:string[]=[]){
   const projects=new Set(projectIds);
   let eventCount=0;
-  type Group={first:AnalyticsEvent;last:AnalyticsEvent;observed:boolean;uncertain:boolean;firstAmbiguous:boolean;lastAmbiguous:boolean};
+  type Endpoint=Pick<AnalyticsEvent,"id"|"occurredAt"|"taskId"|"entityId"|"action"|"after"|"estimateMinutes">;
+  const endpoint=({id,occurredAt,taskId,entityId,action,after,estimateMinutes}:AnalyticsEvent):Endpoint=>({id,occurredAt,taskId,entityId,action,after,estimateMinutes});
+  type Group={first:Endpoint;last:Endpoint;observed:boolean;uncertain:boolean;firstAmbiguous:boolean;lastAmbiguous:boolean};
   const groups=new Map<string,Group>(),moves=new Set<string>(),resizes=new Set<string>();
   const recordKey=(taskId:string|undefined,recordId:string)=>JSON.stringify([taskId||"",recordId]);
   const isUncertain=(e:AnalyticsEvent)=>e.source==="undo"||e.source==="remote-observed"||e.source==="sync";
@@ -36,13 +38,16 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
   const collect=(e:AnalyticsEvent,selected=true)=>{
     const key=recordKey(e.taskId,e.entityId),existing=groups.get(key),uncertain=isUncertain(e)||!selected;
     if(existing){
-      if(e.occurredAt<existing.first.occurredAt){existing.first=e;existing.firstAmbiguous=false;}
+      if(e.occurredAt<existing.first.occurredAt){existing.first=endpoint(e);existing.firstAmbiguous=false;}
       else if(e.occurredAt===existing.first.occurredAt&&e.id!==existing.first.id)existing.firstAmbiguous=true;
-      if(e.occurredAt>existing.last.occurredAt){existing.last=e;existing.lastAmbiguous=false;}
+      if(e.occurredAt>existing.last.occurredAt){existing.last=endpoint(e);existing.lastAmbiguous=false;}
       else if(e.occurredAt===existing.last.occurredAt&&e.id!==existing.last.id)existing.lastAmbiguous=true;
       existing.observed ||= !uncertain;
       existing.uncertain ||= uncertain;
-    }else groups.set(key,{first:e,last:e,observed:!uncertain,uncertain,firstAmbiguous:false,lastAmbiguous:false});
+    }else {
+      const point=endpoint(e);
+      groups.set(key,{first:point,last:point,observed:!uncertain,uncertain,firstAmbiguous:false,lastAmbiguous:false});
+    }
     return key;
   };
   let moveCount=0,resizeCount=0,created=0,removed=0,taskCompleted=0,taskReopened=0;
@@ -62,7 +67,8 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
     }
   }
   function finish(){
-  const comparisons:{taskId:string;recordId:string;initial:number;final:number;tracked:number;estimate:number|null}[]=[];
+  type Comparison={taskId:string;recordId:string;initial:number;final:number;tracked:number;estimate:number|null};
+  const comparisons:{row:Comparison;lastAt:string;lastId:string}[]=[];
   let completedPlanSamples=0,planLengthened=0,planShortened=0,planUnchanged=0,planChangeMinutes=0,eligibleObserved=0,eligibleMoved=0,eligibleResized=0;
   const trackedByRecord=new Map<string,number>();
   for(const entry of data.timeEntries||[]){
@@ -81,9 +87,10 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
     if(final>initial)planLengthened++;else if(final<initial)planShortened++;else planUnchanged++;
     if(tracked===undefined)continue;
     const estimate=singleExecutionTasks.has(first.taskId)&&typeof first.estimateMinutes==="number"&&first.estimateMinutes>0?first.estimateMinutes:null;
-    comparisons.push({taskId:first.taskId,recordId:first.entityId,initial,final,tracked,estimate});
+    comparisons.push({row:{taskId:first.taskId,recordId:first.entityId,initial,final,tracked,estimate},lastAt:last.occurredAt,lastId:last.id});
   }
-  return {eventCount,observedExecutions:[...groups.values()].filter(g=>g.observed).length,created,removed,movedExecutions:moves.size,resizedExecutions:resizes.size,moveCount,resizeCount,taskCompleted,taskReopened,eligibleObserved,eligibleMoved,eligibleResized,completedPlanSamples,planLengthened,planShortened,planUnchanged,planChangeMinutes,comparisons};
+  comparisons.sort((a,b)=>a.lastAt!==b.lastAt?(a.lastAt>b.lastAt?-1:1):a.lastId===b.lastId?0:a.lastId>b.lastId?-1:1);
+  return {eventCount,observedExecutions:[...groups.values()].filter(g=>g.observed).length,created,removed,movedExecutions:moves.size,resizedExecutions:resizes.size,moveCount,resizeCount,taskCompleted,taskReopened,eligibleObserved,eligibleMoved,eligibleResized,completedPlanSamples,planLengthened,planShortened,planUnchanged,planChangeMinutes,comparisons:comparisons.map(item=>item.row)};
   }
   return {add,finish};
 }

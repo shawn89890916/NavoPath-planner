@@ -33,7 +33,39 @@ export async function seedInterrupted(){
   // Recreate renderer/module state in the next phase while keeping real storage.
   return {phase:"blocked upgrade",journalRetained:true};
 }
+async function verifyDenseAnalyticsScan() {
+  const scope = "metrics-dense-test";
+  const other = scope + ":other";
+  setAnalyticsEnabled(scope, true);
+  setAnalyticsEnabled(other, true);
+  try {
+    for (let offset = 0; offset < 3000; offset += 1000) {
+      putJournal(scope, "seed-" + offset, Array.from({ length: 1000 }, (_, i) => timer(offset + i)));
+      await recoverAnalytics(scope);
+    }
+    const [outside, inside] = [{ ...timer(3100), occurredAt: end.toISOString() }, timer(3101)];
+    putJournal(scope, "bounds-and-replay", [timer(0, 999), outside, inside]);
+    putJournal(other, "foreign", [timer(3102)]);
+    await recoverAnalytics(scope);
+    await recoverAnalytics(other);
+
+    const rows = [];
+    await scanAnalyticsEvents(scope, new Date(at), end, event => { rows.push(event); }, { orderIndependent: true });
+    assert(rows.length === 3001 && new Set(rows.map(event => event.id)).size === rows.length, "batched reads lost or duplicated rows");
+    assert(!rows.some(event => event.id === outside.id || event.id === timer(3102).id), "batched reads crossed time or account boundaries");
+    assert(rows.find(event => event.id === timer(0).id)?.after?.elapsedSeconds === 10, "duplicate replay changed a committed row");
+    const controller = new AbortController();
+    let count = 0;
+    await scanAnalyticsEvents(scope, start, end, () => { if (++count === 700) controller.abort(); }, { orderIndependent: true, signal: controller.signal });
+    assert(count === 700, "abort must stop between records in a batched scan");
+  } finally {
+    await clearAnalytics(scope);
+    await clearAnalytics(other);
+  }
+}
+
 export async function recoverAndExercise(){
+  await verifyDenseAnalyticsScan();
   assert(localStorage.getItem(journal(A,"interrupted")),"journal survives renderer reload");
   setAnalyticsEnabled(A,false);
   await recoverAnalytics(A);
@@ -82,7 +114,7 @@ export async function recoverAndExercise(){
   let blockedEnable=false;try{setAnalyticsEnabled(A,true);}catch{blockedEnable=true;}
   assert(blockedEnable,"cannot enable before purge completes");
   putJournal(A,"stale",[timer(700)],oldGeneration);
-  return {phase:"recovery, paging, isolation and interrupted purge",events:all.length,pages:Math.ceil(visited.length/50),abortedAfter:scanned};
+  return {phase:"recovery, paging, isolation and interrupted purge",events:all.length,pages:Math.ceil(visited.length/50),abortedAfter:scanned,batchedScan:true};
 }
 export async function recoverPurge(){
   assert(analyticsPreference(A).purgePending,"confirmed purge marker survives reload");

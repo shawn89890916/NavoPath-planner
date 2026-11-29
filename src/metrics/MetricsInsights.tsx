@@ -73,7 +73,7 @@ function ScopedMetricsInsights(props:Props) {
         if(!controller.signal.aborted)setEvents(rows);
       }else{
         const accumulator=createObservedPlanAccumulator(p.data,p.allocation.range,p.projectIds);
-        const [,baselines]=await Promise.all([scanAnalyticsEvents(scope,range.start,range.end,accumulator.add,{signal:controller.signal}),readDailyPlans(scope,range.start,range.end)]);
+        const [,baselines]=await Promise.all([scanAnalyticsEvents(scope,range.start,range.end,accumulator.add,{signal:controller.signal,orderIndependent:true}),readDailyPlans(scope,range.start,range.end)]);
         if(!controller.signal.aborted){setObserved(accumulator.finish());setPlans(baselines);}
       }
       if(!controller.signal.aborted)setLoaded({key:requestKey,state:"ready"});
