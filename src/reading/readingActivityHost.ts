@@ -89,8 +89,7 @@ export async function recordWeReadActivity(session: ReadingSession, host: Readin
   const latest = host.getData();
   if (!latest || scope !== host.getWorkspaceKey() || !latest.tasks.some(item => item.id === task.id)) throw new Error("Workspace changed");
   const startAt = new Date(session.startAt).toISOString(), endAt = new Date(session.endAt).toISOString();
-  const streamId = session.connectionId.replace(/[^a-zA-Z0-9_-]/g,"") + "_" +
-    session.bookId.replace(/[^a-zA-Z0-9_-]/g,"");
+  const streamId = session.streamId;
   const now = host.workspaceNow().toISOString();
   const result = recordExternalActivity(latest, { taskId:task.id, provider:"weread", streamId,
     fromSeconds:session.fromSeconds, toSeconds:session.toSeconds, startAt, endAt, estimated:true }, now);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advanceReadingSession, decodeWeReadTracking, encodeWeReadTracking, observeWeReadCounter, mergeReadingDelta, type CounterSample } from "./wereadActivity";
 const at=1_800_000_000_000;
-const sample=(seconds:number|undefined,offset:number,recent=offset):CounterSample=>({connectionId:"conn",bookId:"a",seconds,observedAt:at+offset*1000,recent:(at/1000)+recent});
+const sample=(seconds:number|undefined,offset:number,recent=offset):CounterSample=>({connectionId:"conn",streamId:"stream",bookId:"a",seconds,observedAt:at+offset*1000,recent:(at/1000)+recent});
 describe("WeRead counter observations",()=>{
  it("establishes a baseline without importing previous history",()=>{expect(observeWeReadCounter(undefined,sample(36000,0))).toEqual({baseline:sample(36000,0)});});
  it("detects exact increments and estimates bounds from updateTime",()=>{
@@ -29,6 +29,8 @@ describe("WeRead counter observations",()=>{
    const a=observeWeReadCounter(sample(1000,0),sample(1180,300)).delta!;
    const b=observeWeReadCounter({...sample(1180,300),bookId:"b"},{...sample(1240,600),bookId:"b"}).delta!;
    expect(mergeReadingDelta(a,b)).toBeUndefined();
+   const otherStream=observeWeReadCounter(sample(1000,0),{...sample(1180,300),streamId:"other"}).delta;
+   expect(otherStream).toBeUndefined();
  });
  it("only restores checkpoints from the same running application session",()=>{
    const state={version:1 as const,runtimeId:"run-a",books:{a:{sample:sample(1000,0),zeroPolls:1}}};

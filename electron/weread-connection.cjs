@@ -32,10 +32,10 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     try{
       if(fs.statSync(idPath).size<=16384){
         const saved=JSON.parse(safeStorage.decryptString(fs.readFileSync(idPath)));
-        if(saved.check===check&&typeof saved.id==="string"&&/^[0-9a-f-]{36}$/i.test(saved.id))return {key,id:saved.id};
+        if(saved.check===check&&typeof saved.id==="string"&&/^[0-9a-f-]{36}$/i.test(saved.id))return {key,id:saved.id,streamId:check.slice(0,40)};
       }
     }catch{}
-    const id=randomUUID();save(idPath,JSON.stringify({check,id}));return {key,id};
+    const id=randomUUID();save(idPath,JSON.stringify({check,id}));return {key,id,streamId:check.slice(0,40)};
   }
   async function request(key,api,params={}){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
@@ -100,7 +100,7 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     if(data.bookId!==bookId||!obj(book)||!Number.isInteger(book.progress)||book.progress<0||book.progress>100)return fail("response");
     return {ok:true,connected:true,checkedAt:now(),connectionId:credential.id,progress:{
       // Live readingTime samples match overall per-book totals; recordReadingTime is a separate counter.
-      id:bookId,percent:book.progress,seconds:seconds(book.readingTime),recent:seconds(book.updateTime),
+      id:bookId,streamId:credential.streamId,percent:book.progress,seconds:seconds(book.readingTime),recent:seconds(book.updateTime),
       finished:book.progress===100&&!!seconds(book.finishTime),started:book.isStartReading===1||book.isStartReading===true||book.progress>0
     }};
   }

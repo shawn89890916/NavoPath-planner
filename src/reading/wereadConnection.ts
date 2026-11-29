@@ -1,6 +1,6 @@
 export type WeReadAction = "status" | "connect" | "test" | "disconnect" | "shelf" | "progress" | "statistics";
 export type WeReadItem = {id:string;kind:"book"|"audio";title:string;author:string;cover?:string;readerLink?:string;private:boolean;finished:boolean;recent?:number};
-export type WeReadProgress = {id:string;percent:number;seconds?:number;recent?:number;finished:boolean;started:boolean};
+export type WeReadProgress = {id:string;streamId:string;percent:number;seconds?:number;recent?:number;finished:boolean;started:boolean};
 export type WeReadPeriod = "weekly"|"lastWeek"|"monthly"|"annually"|"overall";
 export const WEREAD_CONNECTION_EVENT = "navopath:weread";
 export type WeReadStatistics = {period:WeReadPeriod;base:number;totalSeconds:number;days:{day:number;seconds:number}[];readDays?:number};

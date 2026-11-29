@@ -85,7 +85,7 @@ export async function pollWeReadLibrary(options: {
         continue;
       }
       const observedAt = now();
-      const sample = { connectionId: result.connectionId, bookId: source.externalId,
+      const sample = { connectionId: result.connectionId, streamId: result.progress.streamId, bookId: source.externalId,
         seconds: result.progress.seconds, recent: result.progress.recent, observedAt };
       const previous = staged.books[source.externalId];
       const observation = observeWeReadCounter(previous?.sample, sample);
