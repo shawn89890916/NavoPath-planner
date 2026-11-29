@@ -66,6 +66,7 @@ async function runSamples() {
         if (code !== 0 || !line) reject(new Error(stderr || stdout || "Benchmark app exited with " + code));
         else {
           if (process.env.NAVOPATH_BENCH_SMOKE === "1" || process.env.NAVOPATH_BENCH_MONTH === "1") console.log(stdout.split(/\r?\n/).find((text) => text.startsWith("Verified ")));
+          if (process.env.NAVOPATH_BENCH_METRICS === "1") for (const check of stdout.split(/\r?\n/).filter(text => text.startsWith("Verified native Metrics "))) console.log(check);
           resolve(JSON.parse(line.slice("NAVOPATH_BENCH ".length)));
         }
       });
@@ -143,6 +144,7 @@ async function runDesktop() {
   const main = await until(() => BrowserWindow.getAllWindows().find((win) => !win.getParentWindow()));
   await until(() => main.webContents.executeJavaScript("Boolean(document.querySelector('.df-execute'))").catch(() => false));
   if (process.env.NAVOPATH_BENCH_SMOKE === "1") await verifyWorkbench(main);
+  if (process.env.NAVOPATH_BENCH_METRICS === "1") await verifyMetricsWorkbench(main);
   const metrics = {};
   const sample = (name) => { metrics[name] = sampleMemory(app); };
 
@@ -352,4 +354,82 @@ async function until(callback, pollMs = 200) {
     await delay(pollMs);
   }
   throw new Error("Timed out waiting for a benchmark window or interface");
+}
+
+async function verifyMetricsWorkbench(main) {
+  const { BrowserWindow } = require("electron");
+  let current = main;
+  const execute = expression => current.webContents.executeJavaScript(expression);
+  const panel = ".df-metrics-utility";
+  const timeline = ".df-timeline-daily";
+  const snapshotDir = process.env.NAVOPATH_BENCH_SCREENSHOTS;
+  async function click(selector) {
+    await until(() => execute(`Boolean(document.querySelector(${JSON.stringify(selector)}))`));
+    await execute(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  }
+  async function appearance(mode) {
+    await click('.df-user-avatar[aria-label="Settings"],.df-user-avatar[aria-label="设置"]');
+    const choice = 'select[aria-label="Appearance"],select[aria-label="Interface Mode"],select[aria-label="界面模式"]';
+    await until(() => execute(`(() => {
+      if (document.querySelector(${JSON.stringify(choice)})) return true;
+      const tab = [...document.querySelectorAll(".df-settings-nav button")].find(button => /^(Appearance|外观)$/.test(button.textContent.trim()));
+      if (tab && !tab.matches(".active")) tab.click();
+      return false;
+    })()`));
+    await execute(`(() => {
+      const control = document.querySelector(${JSON.stringify(choice)});
+      control.value = ${JSON.stringify(mode)};
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await until(() => execute(`document.documentElement.dataset.theme === ${JSON.stringify(mode)}`));
+    await click('.df-settings-header-actions button[aria-label="Close"],.df-settings-header-actions button[aria-label="关闭"]');
+  }
+  async function openMetrics(label, theme) {
+    const launcher = 'button.df-extension-header-launcher[aria-label="Metrics"],button[data-compact-plugin="official:metrics"]';
+    if (!await execute(`Boolean(document.querySelector(${JSON.stringify(launcher)}))`)) {
+      const compact = await execute('Boolean(document.querySelector(".df-mobile-more-button"))');
+      if (compact) await click(".df-mobile-more-button");
+    }
+    await click(launcher);
+    await until(() => execute(`Boolean(document.querySelector("${panel} nav.df-metric-insight-tabs"))`));
+    await execute(`[...document.querySelectorAll("${panel} nav button")].find(button => /^(History|历史)$/.test(button.textContent.trim())).click()`);
+    await until(() => execute(`Boolean(document.querySelector("${panel} nav button[aria-pressed=true]")?.textContent.match(/^(History|历史)$/))`));
+    const geometry = await execute(`(() => {
+      const panel = document.querySelector("${panel}");
+      const bounds = panel.getBoundingClientRect();
+      return { width: innerWidth, panelWidth: Math.round(bounds.width), timeline: Boolean(document.querySelector("${timeline}")),
+        visible: bounds.width > 0 && bounds.left >= -2 && bounds.right <= innerWidth + 2,
+        theme: document.documentElement.dataset.theme, layout: document.querySelector(".df-app").dataset.workspaceLayout };
+    })()`);
+    if (!geometry.visible || !geometry.timeline || geometry.theme !== theme) throw Error("Invalid native Metrics geometry: " + JSON.stringify({ label, ...geometry }));
+    if (snapshotDir) {
+      await fs.promises.mkdir(snapshotDir, { recursive: true });
+      const image = await current.webContents.capturePage();
+      await fs.promises.writeFile(path.join(snapshotDir, label + ".png"), image.toPNG());
+    }
+    await click(panel + " .df-utility-head button");
+    await until(() => execute(`!document.querySelector("${panel}")`));
+    console.log("Verified native Metrics "+JSON.stringify({ label, ...geometry }));
+  }
+  main.setSize(1280, 840);
+  for (const theme of ["light", "dark"]) {
+    await appearance(theme);
+    await openMetrics("wide-" + theme, theme);
+    await execute("desktopApi.compactWindow.open({ alwaysOnTop: false })");
+    current = await until(() => BrowserWindow.getAllWindows().find(win => win.webContents.getURL().includes("compactWindow=1")));
+    await until(() => execute(`innerWidth < 500 && document.documentElement.dataset.theme === ${JSON.stringify(theme)}`));
+    await openMetrics("portrait-" + theme, theme);
+    await execute("desktopApi.compactWindow.close()");
+    current = main;
+    for (const side of ["left", "right"]) {
+      await click(".df-brand-dock-trigger");
+      await click(`[aria-label="Dock to ${side} edge"],[aria-label="贴到屏幕${side === "left" ? "左" : "右"}侧"]`);
+      const dock = await until(() => BrowserWindow.getAllWindows().find(win => win.webContents.getURL().includes("dock-handle.html")));
+      await dock.webContents.executeJavaScript('document.querySelector("button").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');
+      await until(() => main.isVisible() && execute(`document.querySelector(".df-app").dataset.workspaceLayout === "dock-${side}"`));
+      await openMetrics("dock-" + side + "-" + theme, theme);
+      await click(".df-brand-dock-trigger");
+      await until(() => execute('!document.querySelector(".df-app.is-desktop-docked")'));
+    }
+  }
 }

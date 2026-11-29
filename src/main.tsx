@@ -5,7 +5,6 @@ import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
 import { captureTaskUndo, refreshTaskCreationUndo, undoTaskChanges } from "./utils/taskUndo";
-import { captureSyncBatch, undoSyncBatch } from "./utils/syncBatchUndo";
 import { recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
 import type { TaskOperation, TaskOperationKind } from "./components/TaskOperationHistory";
 import { MobileQuickAddButton } from "./components/MobileQuickAddButton";
@@ -2964,6 +2963,7 @@ if (cached?.data && cached?.settings) {
   }
 
   async function commitSyncBatch(pairId: string, before: Pick<PlannerData, "tasks" | "projects">, after: Pick<PlannerData, "tasks" | "projects">) {
+    const { captureSyncBatch } = await import("./utils/syncBatchUndo");
     const current = dataRef.current;
     if (!current || syncUndoLockRef.current || pausedSyncPairsRef.current.has(pairId) || current.tasks !== before.tasks || current.projects !== before.projects) throw new Error("Sync paused or workspace changed. Retry.");
     const next = { ...current, ...after };
@@ -2986,7 +2986,8 @@ if (cached?.data && cached?.settings) {
   }
 
   async function undoSyncOperation(operation: TaskOperation) {
-    if (!operation.sync || syncUndoLockRef.current) return;
+    const { undoSyncBatch } = await import("./utils/syncBatchUndo");
+    if (!operation.sync || syncUndoLockRef.current || operation.workspaceKey !== loadedWorkspaceKeyRef.current) return;
     const sync = operation.sync, workspaceKey = operation.workspaceKey;
     const current = dataRef.current;
     if (!current || !undoSyncBatch(current, operation.undo, sync, workspaceNow().toISOString())) { showToast(lang === "zh" ? "同步涉及的数据后来有改动，无法安全撤销。" : "Synced records have changed since this batch; undo is unsafe."); return; }
@@ -3026,7 +3027,10 @@ if (cached?.data && cached?.settings) {
       })).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
       return;
     }
-    if (operation.sync) { void undoSyncOperation(operation); return; }
+    if (operation.sync) {
+      void undoSyncOperation(operation).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+      return;
+    }
     const next = undoTaskChanges(current, operation.undo, workspaceNow().toISOString());
     if (next === current) {
       showToast(lang === "zh" ? "相关任务后来有改动，暂时无法撤销。" : "The affected tasks have since changed. This action can’t be undone yet.");
