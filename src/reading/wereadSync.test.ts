@@ -10,14 +10,14 @@ describe("WeRead source synchronization",()=>{
    expect(suggestedBook(initial,item("a"))?.id).toBe("local");
    const imported=importWeRead(initial,"conn",[{item:item("a"),localId:"local"},{item:item("b")}],now);
    expect(importWeRead(imported,"conn",[{item:item("a")},{item:item("b")}],now)).toBe(imported);
-   const next=applyWeReadProgress(imported,"conn",{id:"a",percent:1,seconds:60,finished:false,started:true},later);
+   const next=applyWeReadProgress(imported,"conn",{id:"a",streamId:"stream-a",percent:1,seconds:60,finished:false,started:true},later);
    expect(next.books[0].progress).toEqual({unit:"pages",current:42});
    expect(next.books[0].weread?.percent).toBe(1);expect(next.taskLinks).toEqual(initial.taskLinks);
    expect(decodeReadingLibrary(JSON.parse(JSON.stringify(next)))).toEqual(JSON.parse(JSON.stringify(next)));
  });
  it("updates imported progress and explicit completion, rejects other credentials, preserves missing books",()=>{
    const imported=importWeRead(emptyReadingLibrary(),"conn",[{item:item("a",{recent:1})}],now);
-   const progress={id:"a",percent:1,seconds:3600,recent:2,finished:false,started:true};
+   const progress={id:"a",streamId:"stream-a",percent:1,seconds:3600,recent:2,finished:false,started:true};
    expect(applyWeReadProgress(imported,"other",progress,later)).toBe(imported);
    const next=applyWeReadProgress(imported,"conn",progress,later);
    expect(next.books[0]).toMatchObject({progress:{unit:"percent",current:1},status:"reading",weread:{seconds:3600}});
