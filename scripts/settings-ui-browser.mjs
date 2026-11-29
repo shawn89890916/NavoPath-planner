@@ -108,14 +108,15 @@ export async function exerciseSettings(){
   const core=await engine(),original=core.readingWeRead,oldDesktop=window.desktopApi;
   window.desktopApi={readingWeRead:()=>{}};
   let library=linkReadingTask(createBook(emptyReadingLibrary(),{id:"existing",title:"Existing Book",author:"Author",now:"2026-11-28T00:00:00Z"}),"existing","existing-task"),taskBook="";
-  const item=(id,title,secret=false)=>({id,kind:"book",title,author:"Author",private:secret,finished:false,recent:100});
+  const accountId="a".repeat(40),streamFor=id=>"a".repeat(38)+id.charCodeAt(0).toString(16).padStart(2,"0");
+  const item=(id,title,secret=false)=>({id,kind:"book",title,author:"Author",accountId,streamId:streamFor(id),private:secret,finished:false,recent:100});
   const books=[item("existing-remote","Existing Book"),item("new","New Book"),item("private","Private Book",true)];
   let pauseNextShelf=false,releaseShelf;
   core.readingWeRead=async(action,arg,account)=>{
     assert(account==="preview","Wrong account");
-    const base={ok:true,connected:true,connectionId:"fixture",checkedAt:"2026-11-28T00:00:00Z"};
+    const base={ok:true,connected:true,connectionId:"fixture",accountId,checkedAt:"2026-11-28T00:00:00Z"};
     if(action==="shelf"){if(pauseNextShelf){pauseNextShelf=false;return new Promise(resolve=>{releaseShelf=()=>resolve({...base,shelf:books});});}return {...base,shelf:books};}
-    if(action==="progress")return {...base,progress:{id:arg,percent:25,seconds:1800,started:true,finished:false,recent:101}};
+    if(action==="progress")return {...base,progress:{id:arg,accountId,streamId:streamFor(arg),percent:25,seconds:1800,started:true,finished:false,recent:101}};
     if(action==="statistics")return {...base,statistics:{period:arg,base:100,totalSeconds:1800,days:[{day:100,seconds:1800}],readDays:1}};
     return base;
   };
