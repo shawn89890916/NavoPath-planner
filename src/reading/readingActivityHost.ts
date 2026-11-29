@@ -7,6 +7,58 @@ import { recentTaskOperations, updateSavedTaskOperations } from "../utils/taskOp
 import { uid } from "../utils/ids";
 import { t } from "../i18n";
 import { recordExternalActivity } from "../utils/externalActivity";
+import type { TaskOperation } from "../components/TaskOperationHistory";
+import { prepareReadingTask } from "./model";
+import { undoExternalActivity } from "../utils/externalActivity";
+
+export interface ReadingTaskHost {
+  getWorkspaceKey(): string;
+  getData(): PlannerData | null;
+  mutateReading(update: (library: ReadingLibrary) => ReadingLibrary): Promise<ReadingLibrary>;
+  readingEnabled: boolean;
+  isReadingActive(): boolean;
+  saveNewTask(data: PlannerData, task: Task, notify: boolean): Promise<unknown>;
+  uid(prefix: string): string;
+  today: string;
+  workspaceNow(): Date;
+  lang: Language;
+}
+export async function ensureReadingTask(bookId: string, notify: boolean, host: ReadingTaskHost): Promise<Task> {
+  const scope = host.getWorkspaceKey(), current = host.getData();
+  if (!current || !host.readingEnabled) throw new Error("Reading unavailable");
+  const library = await host.mutateReading(value => value);
+  const linked = library.taskLinks.find(link => link.bookId === bookId && current.tasks.some(task => task.id === link.taskId));
+  const existing = linked && current.tasks.find(task => task.id === linked.taskId);
+  if (existing) return existing;
+  const task = await prepareReadingTask(host.mutateReading, bookId, host.uid("task"), host.today, host.workspaceNow().toISOString(), host.lang);
+  const latest = host.getData();
+  if (!latest || scope !== host.getWorkspaceKey() || !host.isReadingActive()) throw new Error("Workspace changed");
+  await host.saveNewTask({ ...latest, tasks: [...latest.tasks, task] }, task, notify);
+  return task;
+}
+export interface ReadingUndoHost {
+  getData(): PlannerData | null;
+  getWorkspaceKey(): string;
+  saveData(data: PlannerData, source?: "undo"): Promise<unknown>;
+  preserveTimelineViewport(): void;
+  markUndone(workspaceKey: string, operationId: string): void;
+  showToast(message: string): void;
+  lang: Language;
+}
+export async function undoReadingActivity(operation: TaskOperation, host: ReadingUndoHost): Promise<void> {
+  const latest = host.getData();
+  if (!latest || operation.workspaceKey !== host.getWorkspaceKey() || !operation.externalActivity) return;
+  const restored = undoExternalActivity(latest, operation.externalActivity);
+  if (restored === latest) {
+    host.showToast(host.lang === "zh" ? "阅读记录后来有改动，无法安全撤销。" : "The reading record changed and cannot be safely undone.");
+    return;
+  }
+  host.preserveTimelineViewport();
+  await host.saveData(restored, "undo");
+  host.markUndone(operation.workspaceKey, operation.id);
+  host.showToast(t(host.lang, "toast.undone"));
+}
+
 
 export interface ReadingActivityHost {
   getWorkspaceKey(): string;

@@ -3013,17 +3013,14 @@ if (cached?.data && cached?.settings) {
     if (!current || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
       || Date.parse(operation.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
     if (operation.externalActivity) {
-      void (async () => {
-        const { undoExternalActivity } = await import("./utils/externalActivity");
-        const latest = dataRef.current;
-        if (!latest || operation.workspaceKey !== loadedWorkspaceKeyRef.current) return;
-        const restored = undoExternalActivity(latest, operation.externalActivity!);
-        if (restored === latest) { showToast(lang === "zh" ? "阅读记录后来有改动，无法安全撤销。" : "The reading record changed and cannot be safely undone."); return; }
-        preserveTimelineViewportOnNextDataChange();
-        await saveData(restored,"undo");
-        changeTaskOperations(operation.workspaceKey, entries => entries.map(entry => entry.id === operation.id ? { ...entry, undone: true } : entry));
-        showToast(t(lang,"toast.undone"));
-      })().catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+      void import("./reading/readingActivityHost").then(({ undoReadingActivity }) => undoReadingActivity(operation, {
+        getData: () => dataRef.current,
+        getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+        saveData,
+        preserveTimelineViewport: preserveTimelineViewportOnNextDataChange,
+        markUndone: (workspaceKey, id) => changeTaskOperations(workspaceKey, entries => entries.map(entry => entry.id === id ? { ...entry, undone: true } : entry)),
+        showToast, lang,
+      })).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
       return;
     }
     if (operation.sync) { void undoSyncOperation(operation); return; }
@@ -9295,21 +9292,18 @@ if (cached?.data && cached?.settings) {
   const readingView = shelfViews.find(view => view.owner === "official:reading");
   const openReading = () => { if (readingView) selectShelfView(readingView.id); };
   async function ensureReadingTask(bookId: string, notify: boolean): Promise<Task> {
-    const scope = loadedWorkspaceKeyRef.current;
-    const current = dataRef.current;
-    if (!current || !readingEnabled) throw new Error("Reading unavailable");
-    const library = await reading.mutate(value => value);
-    const linked = library.taskLinks.find(link => link.bookId === bookId && current.tasks.some(task => task.id === link.taskId));
-    const existing = linked && current.tasks.find(task => task.id === linked.taskId);
-    if (existing) return existing;
-    const { prepareReadingTask } = await import("./reading/model");
-    const task = await prepareReadingTask(reading.mutate, bookId, uid("task"), today, workspaceNow().toISOString(), lang);
-    const latest = dataRef.current;
-    if (!latest || scope !== loadedWorkspaceKeyRef.current || !nativeFeatureActive(extensionService.getSnapshot(), "reading")) throw new Error("Workspace changed");
-    await saveTaskOperation({ ...latest, tasks: [...latest.tasks, task] }, "create", {
-      title: task.title, ...(notify ? { toast: lang === "zh" ? "已添加阅读任务" : "Reading task added" } : {}),
+    const { ensureReadingTask } = await import("./reading/readingActivityHost");
+    return ensureReadingTask(bookId, notify, {
+      getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+      getData: () => dataRef.current,
+      mutateReading: reading.mutate,
+      readingEnabled,
+      isReadingActive: () => nativeFeatureActive(extensionService.getSnapshot(), "reading"),
+      saveNewTask: (next, task, showToastForTask) => saveTaskOperation(next, "create", {
+        title: task.title, ...(showToastForTask ? { toast: lang === "zh" ? "已添加阅读任务" : "Reading task added" } : {}),
+      }),
+      uid, today, workspaceNow, lang,
     });
-    return task;
   }
   async function createReadingTask(bookId: string) { await ensureReadingTask(bookId, true); }
 
