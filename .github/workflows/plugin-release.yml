@@ -60,6 +60,9 @@ jobs:
             sleep "$wait"
             if node scripts/release-plugin-v2.mjs promote plugin-release-catalog "$RUNNER_TEMP/plugin-candidate.json"; then
               git -C plugin-release-catalog add -- catalog-v2.json
+              if [ -f plugin-release-catalog/catalog-v2-beta150.json ]; then
+                git -C plugin-release-catalog add -- catalog-v2-beta150.json
+              fi
               if ! git -C plugin-release-catalog diff --cached --quiet; then
                 git -C plugin-release-catalog commit -m "Publish $GITHUB_REF_NAME in V2 catalog"
                 git -C plugin-release-catalog push origin HEAD:plugin-v2-catalog
