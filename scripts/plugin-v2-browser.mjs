@@ -7,6 +7,7 @@ import { undoReadingActivity } from "../src/reading/readingActivityHost.ts";
 import { updateSavedTaskOperations } from "../src/utils/taskOperationHistory.ts";
 import { queryPluginActivity } from "../src/metrics/pluginActivityFacts.ts";
 import { createTimerOwner } from "../src/extensions/timerOwner.ts";
+import { forceLocalPreviewMode } from "../src/browserFallback.ts";
 import { PLUGIN_RELEASE_CATALOG_URL } from "../src/extensions/previewCatalogV2.ts";
 
 const assert=(value,message)=>{if(!value)throw Error(message);};
@@ -27,6 +28,9 @@ export async function exerciseReadingClock() {
   return { ownsClock: true };
 }
 export async function exercisePluginV2(){
+  const restart = new URLSearchParams(location.search).get("restart");
+  if (restart) forceLocalPreviewMode();
+  const disk = restart ? window.plannerApi : undefined;
   const fixture=await (await fetch("/__plugin_v2_fixture")).json();
   const entry=fixture.catalog.packages[0];
   const original=fixture.artifacts[0].data;
@@ -48,6 +52,17 @@ export async function exercisePluginV2(){
   };
   let settings={language:"en",dayStartTime:"00:00",extensions:{...defaultExtensionPreferences(),autoCheckUpdates:false,migratedLegacy:true,migratedPlanningViews:true,migratedShelfViews:true,migratedNativeFeatures:true,migratedDesktopWidget:true,migratedCloudDriveSync:true},extensionConfigs:{}};
   let data={version:1,importedSeedVersion:"",generatedAt:"",goals:[],projects:[],tasks:[],longTasks:[],events:[],notes:[],drafts:[],chat:[],aiMemories:[],timeEntries:[]};
+  if (disk) {
+    const bootstrap = await disk.getBootstrap();
+    if (restart === "stage") {
+      data = await disk.saveData({ ...data, importedSeedVersion: bootstrap.data.importedSeedVersion });
+      settings = await disk.saveSettings(settings);
+    } else {
+      data = bootstrap.data;
+      settings = bootstrap.settings;
+    }
+  }
+  const persist = async next => { data = disk ? await disk.saveData(next) : next; };
   let account=null, clockOwner, failCounter = false, failedAttempts = 0, undo, history = [];
 
   const pendingKey = 'account:preview:v2-device:' + JSON.stringify([key, "weread-observed-sessions"]);
@@ -57,7 +72,7 @@ export async function exercisePluginV2(){
     workspaceNow: () => new Date(),
     saveData: async next => {
       if (failCounter) { failedAttempts++; throw Error("Simulated interrupted Core save"); }
-      data = next;
+      await persist(next);
     },
     setTaskOperations: entries => { history = entries; },
     showUndoToast: (_message, _action, event) => { undo = event; },
@@ -74,7 +89,9 @@ export async function exercisePluginV2(){
     }),
     lang: "en",
   };
-  const host={getData:()=>data,saveData:async next=>{data=next;},getSettings:()=>settings,saveSettings:async patch=>{settings={...settings,...patch};},toast:()=>{},getAccountId:()=>account,internal:{},
+  const host={getData:()=>data,saveData:persist,getSettings:()=>settings,saveSettings:async patch=>{
+    settings = disk ? await disk.saveSettings(patch) : { ...settings, ...patch };
+  },toast:()=>{},getAccountId:()=>account,internal:{},
     counterActivity: {
       ownsBackground: () => clockOwner?.isOwner() === true,
       async record(command, isCurrent) {
@@ -82,7 +99,7 @@ export async function exercisePluginV2(){
         return commitExternalCounter({ ...command, estimated: true }, undefined, { ...fixtureDriver, isCurrent });
       },
     },
-    executePluginTask:(owner,command,active)=>executePluginTask(owner,command,{active,current:()=>data,now:()=>now,today:()=>"2026-11-28",save:async next=>{data=next;}})};
+    executePluginTask:(owner,command,active)=>executePluginTask(owner,command,{active,current:()=>data,now:()=>now,today:()=>"2026-11-28",save:persist})};
   const service=new ExtensionService(),container=document.createElement("div");
   document.body.append(container);
   const snap=()=>service.getSnapshot();
@@ -102,6 +119,28 @@ export async function exercisePluginV2(){
     packages.set(url,bytes);catalog={version:2,packages:[{manifest:pkg.manifest,sha256:hash,downloadUrl:url}]};
   }
   try{
+    if (restart === "recover" || restart === "verify") {
+      const cold = await disk.getData();
+      assert(cold.tasks.some(task => task.id.startsWith("plugin-task-") && task.title.includes("Fixture WeRead book")), "The real preview store lost the linked task across restart");
+      assert(settings.extensions.installed[key]?.enabled, "Restart lost installed Reading settings");
+      const pending = await cacheGet(pendingKey);
+      if (restart === "recover") {
+        assert(cold.timeEntries.length === 0 && pending?.length === 1 && pending[0].toSeconds === 1801, "The first process did not retain an uncommitted observed interval");
+        clockOwner = makeFixtureClock();
+        await wait(() => clockOwner.isOwner(), "The restarted process did not acquire the clock lease");
+        await service.configure(host);
+        await wait(() => data.timeEntries.length === 1, "The restarted process did not recover the interval");
+        await wait(async () => !(await cacheGet(pendingKey)), "The restarted process did not acknowledge the committed interval");
+      } else {
+        await service.configure(host);
+      }
+      const reloaded = await disk.getData();
+      assert(reloaded.timeEntries.length === 1 && reloaded.timeEntries[0].external?.fromSeconds === 1800 &&
+        reloaded.timeEntries[0].external?.toSeconds === 1801 && !await cacheGet(pendingKey), "Reading time was lost or duplicated after process restart");
+      const operations = await updateSavedTaskOperations(scope, entries => entries, Date.now());
+      assert(operations.length === 1 && operations[0].externalActivity?.id === reloaded.timeEntries[0].id, "The restored entry did not retain its Activity History operation");
+      return { restart, persistedEntry: true, activityHistory: true, duplicate: false };
+    }
     await cachePut(legacyKey,legacy);
     await service.configure(host);await service.refreshCatalog();
     const candidate=snap().catalog.find(e=>e.manifest.id==="reading");
@@ -174,6 +213,11 @@ export async function exercisePluginV2(){
             (await updateSavedTaskOperations(scope, entries => entries, Date.now())).length === 0,
             "Interrupted save did not roll back its history entry");
           assert(Array.isArray(await cacheGet(pendingKey)) && data.timeEntries.length === 0, "Interrupted counter was not durably staged");
+          if (restart === "stage") {
+            assert((await disk.getData()).timeEntries.length === 0 && (await disk.getSettings()).extensions.installed[key]?.enabled,
+              "The real preview store did not retain the staged workspace and plugin settings");
+            return { restart, staged: true, savedEntry: false };
+          }
 
           await dispose?.();
           await unmount();

@@ -97,6 +97,7 @@ describe("large observed history and conservative provenance",()=>{
   const es=[event(a.id,"c",2),event(b.id,"b:c",2),event(a.id,"c",0),event(b.id,"b:c",0),event(a.id,"c",1),event(b.id,"b:c",1)];
   const r=buildObservedPlanHistory(es,d,range);
   expect(r.movedExecutions).toBe(2);expect(r.comparisons).toHaveLength(2);expect(r.comparisons.every(x=>x.initial===60&&x.tracked===50&&x.estimate===45)).toBe(true);
+  expect(buildObservedPlanHistory([...es].reverse(),d,range)).toEqual(r);
  });
  it("does not count sync replay as local moves or complete a comparison across unknown provenance",()=>{
   const d={...data,tasks:[completedTask("t","r")],timeEntries:[timeEntry("t","r")]};

@@ -135,13 +135,24 @@ export async function exerciseMetricsBenchmark() {
       assert(!localStorage.getItem(batchKey), "Metrics benchmark journal did not commit");
     }
     const appendMs = performance.now() - appendStart;
-    const readStart = performance.now();
-    const accumulator = createObservedPlanAccumulator(fixtureData, range);
-    let decoded = 0;
-    await scanAnalyticsEvents(benchScope, range.start, range.end, event => { decoded++; accumulator.add(event); });
-    const aggregate = accumulator.finish();
-    const scanAggregateMs = performance.now() - readStart;
-    assert(decoded === count && aggregate.moveCount === tasks.length && aggregate.comparisons.length === tasks.length, "IndexedDB benchmark totals do not match the fixture");
+    const queryParameters = new URLSearchParams(location.search);
+    const compare = queryParameters.has("compareScan");
+    async function measureScan(orderIndependent) {
+      const started = performance.now();
+      const accumulator = createObservedPlanAccumulator(fixtureData, range);
+      let decoded = 0;
+      await scanAnalyticsEvents(benchScope, range.start, range.end, event => { decoded++; accumulator.add(event); }, { orderIndependent });
+      const aggregate = accumulator.finish();
+      const duration = performance.now() - started;
+      assert(decoded === count && aggregate.moveCount === tasks.length && aggregate.comparisons.length === tasks.length, "IndexedDB benchmark totals do not match the fixture");
+      return { duration, decoded, comparisons: aggregate.comparisons.length };
+    }
+
+    let cursorScan;
+    if (compare && Number(queryParameters.get("compareScan")) % 2 === 0) cursorScan = await measureScan(false);
+    const batchedScan = await measureScan(true);
+    if (compare && !cursorScan) cursorScan = await measureScan(false);
+    const { duration: scanAggregateMs, decoded, comparisons } = batchedScan;
     root.render(React.createElement(MetricsInsights, { scope: benchScope, data: fixtureData, referenceDate: "2026-11-26",
       dayStartTime: "00:00", weekStartsOn: 1, engagementEnabled: false, projectIds: [], habitMode: query.habit,
       completion: query.completion, lang: "en", query, onApplyQuery() {} }));
@@ -155,7 +166,8 @@ export async function exerciseMetricsBenchmark() {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const viewUpdateMs = performance.now() - updateStart;
     longTasks.push(...observer.takeRecords());
-    return { count, decoded, comparisons: aggregate.comparisons.length, appendMs, scanAggregateMs, viewUpdateMs,
+    return { count, decoded, comparisons, appendMs, scanAggregateMs, viewUpdateMs,
+      ...(cursorScan ? { cursorScanAggregateMs: cursorScan.duration } : {}),
       totalMs: appendMs + scanAggregateMs + viewUpdateMs, longTasks: longTasks.length,
       maxLongTaskMs: Math.max(0, ...longTasks.map(entry => entry.duration)) };
   } finally {

@@ -33,9 +33,15 @@ async function runServer() {
   try {
     await server.listen();
     const port = server.httpServer.address().port;
-    await new Promise((resolve, reject) => {
+    const restartPhases = ["stage", "recover", "verify"];
+    const phases = process.env.NAVOPATH_READING_RESTART === "1" ? restartPhases
+      : (process.env.NAVOPATH_INTENT_ONLY === "1" || process.env.NAVOPATH_READING_CONNECTOR_ONLY === "1") ? ["", ...restartPhases] : [""];
+    const restartProfile = path.join(profile, "reading-restart");
+    if (phases.some(Boolean)) await fs.mkdir(restartProfile);
+    for (const phase of phases) await new Promise((resolve, reject) => {
       const child = spawn(require("electron"), [__filename], {
-        env: { ...process.env, NAVOPATH_METRICS_TEST_PROFILE: profile, NAVOPATH_METRICS_TEST_URL: "http://127.0.0.1:"+port+"/__metrics_test" },
+        env: { ...process.env, NAVOPATH_METRICS_TEST_PROFILE: phase ? restartProfile : profile, NAVOPATH_METRICS_TEST_URL: "http://127.0.0.1:"+port+"/__metrics_test",
+          NAVOPATH_READING_RESTART_PHASE: phase },
         stdio: "inherit", windowsHide: true
       });
       const timeout = setTimeout(() => child.kill(), process.env.NAVOPATH_METRICS_BENCHMARK === "1" ? 900000 : process.env.NAVOPATH_INTENT_ONLY === "1" ? 240000 : 120000);
@@ -58,8 +64,8 @@ async function runRenderer() {
   const windowOptions = { show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } };
   const win = new BrowserWindow(windowOptions);
   try {
-    if (process.env.NAVOPATH_READING_CONNECTOR_ONLY === "1") {
-      await exerciseReadingConnector(BrowserWindow, profile, url, windowOptions);
+    if (process.env.NAVOPATH_READING_RESTART_PHASE || process.env.NAVOPATH_READING_CONNECTOR_ONLY === "1") {
+      await exerciseReadingConnector(BrowserWindow, profile, url, windowOptions, process.env.NAVOPATH_READING_RESTART_PHASE);
     } else if (process.env.NAVOPATH_METRICS_BENCHMARK === "1") {
       await exerciseMetricsBenchmark(win, app, url);
     } else if (process.env.NAVOPATH_INTENT_ONLY === "1") {
@@ -236,7 +242,8 @@ async function exerciseMetricsBenchmark(win, app, url) {
   const timer = setInterval(measure, 200);
   try {
     for (let sample = 0; sample < 5; sample++) {
-      await win.loadURL(url+"?phase=exerciseMetricsBenchmark");
+      const compare = process.env.NAVOPATH_METRICS_COMPARE_SCAN === "1" ? "&compareScan="+sample : "";
+      await win.loadURL(url+"?phase=exerciseMetricsBenchmark"+compare);
       const result = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Metrics benchmark missing');})()");
       if (!result?.value || result.error) throw Error(result?.error || "Metrics benchmark failed");
       samples.push(result.value);
@@ -244,19 +251,23 @@ async function exerciseMetricsBenchmark(win, app, url) {
     }
   } finally { clearInterval(timer); }
   const stats = {};
-  for (const name of ["appendMs", "scanAggregateMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"]) {
+  const measurements = ["appendMs", "scanAggregateMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"];
+  if (samples[0].cursorScanAggregateMs !== undefined) measurements.push("cursorScanAggregateMs");
+  for (const name of measurements) {
     const sorted = samples.map(sample => sample[name]).sort((a,b) => a-b);
     stats[name] = { p50: sorted[Math.ceil(sorted.length * .5)-1], p95: sorted[Math.ceil(sorted.length * .95)-1] };
   }
   console.log("Metrics IndexedDB benchmark: "+JSON.stringify({ electron: process.versions.electron, samples: samples.length, events: samples[0].count, peakRendererWorkingSetKiB, ...stats }));
 }
 
-async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptions) {
+async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptions, restart = "") {
   const { ipcMain, safeStorage } = require("electron");
   const { createWeReadConnection } = require("../electron/weread-connection.cjs");
   const fixtureKey = "wrk-fixture-r3";
   let progressReads = 0, publishedNewBooks = false;
-  let sample = { progress: 42, readingTime: 1800, recordReadingTime: 9, updateTime: 220 };
+  let sample = restart === "recover"
+    ? { progress: 43, readingTime: 1801, recordReadingTime: 9, updateTime: Math.floor(Date.now() / 1000) }
+    : { progress: 42, readingTime: 1800, recordReadingTime: 9, updateTime: 220 };
   const connection = createWeReadConnection({
     directory: path.join(profile, "weread-fixture"), safeStorage,
     async fetchImpl(gateway, options) {
@@ -266,7 +277,7 @@ async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptio
       if (request.api_name === "/shelf/sync") return new Response(JSON.stringify({
         books: [
           { bookId: "fixture-book", title: "Fixture WeRead book", author: "Reader", readUpdateTime: 200, secret: 0 },
-                    { bookId: "private-book", title: "Fixture private book", secret: 1 },
+          { bookId: "private-book", title: "Fixture private book", secret: 1 },
           ...(publishedNewBooks ? [
             { bookId: "new-public", title: "Fixture newly published book", secret: 0 },
             { bookId: "new-private", title: "Fixture newly private book", secret: 1 },
@@ -321,10 +332,11 @@ async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptio
     return connection.runPlugin(scope, command);
   });
   try {
-    await pluginWindow.loadURL(url+"?phase=exercisePluginV2&plugin-runtime-v2=1");
+    await pluginWindow.loadURL(url+"?phase=exercisePluginV2&plugin-runtime-v2=1"+(restart ? "&restart="+restart : ""));
     const plugin=await pluginWindow.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await Promise.race([window.metricsResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Plugin fixture timed out')),30000))]);await new Promise(r=>setTimeout(r,20));}throw Error('Plugin fixture missing');})()");
-    if(!plugin || plugin.error || !plugin.value?.weRead || !plugin.value?.readingBackground)throw Error(plugin?.error || "Plugin V2 WeRead fixture failed");
-    console.log("Plugin V2 Chromium: "+JSON.stringify(plugin.value));
+    const passed = restart ? plugin?.value?.restart === restart : plugin?.value?.weRead && plugin.value.readingBackground;
+    if(!plugin || plugin.error || !passed)throw Error(plugin?.error || "Plugin V2 WeRead fixture failed");
+    console.log("Plugin V2 Chromium: "+JSON.stringify({ ...plugin.value, process: process.pid }));
   } finally {
     ipcMain.removeHandler("reading:weread-v2");
     ipcMain.removeHandler("fixture:reading");

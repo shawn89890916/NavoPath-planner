@@ -2,6 +2,12 @@
 
 ## 2026-11-30
 
+### 1.7.0 Beta 149
+
+#### 改进
+
+- 优化大量本地统计历史的读取，减少打开执行统计时的等待。
+
 ### 1.7.0 Beta 148
 
 #### 改进
@@ -1440,6 +1446,12 @@
 # NavoPath Changelog
 
 ## 2026-11-30
+
+### 1.7.0 Beta 149
+
+#### Improvements
+
+- Speed up reads for large local Metrics histories so Execution statistics open sooner.
 
 ### 1.7.0 Beta 148
 
