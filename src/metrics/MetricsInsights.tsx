@@ -7,7 +7,7 @@ const MetricsAllocation=React.lazy(()=>import("./MetricsAllocation"));
 import { buildInsights } from "./insightFacts";
 import { projectActivityFacts } from "./pluginActivityFacts";
 import { PluginMetrics } from "./PluginMetrics";
-import { analyticsError, analyticsPreference, clearAnalytics, readAnalyticsEvents, scanAnalyticsEvents, type AnalyticsPageCursor, recoverAnalytics, captureDailyPlan, readDailyPlans, setAnalyticsEnabled, subscribeAnalytics } from "./activityStore";
+import { analyticsError, analyticsPreference, clearAnalytics, readAnalyticsEvents, queryObservedExecution, type AnalyticsPageCursor, recoverAnalytics, captureDailyPlan, readDailyPlans, setAnalyticsEnabled, subscribeAnalytics } from "./activityStore";
 import type { AnalyticsEvent } from "./activityEvents";
 import { createObservedPlanAccumulator, type ObservedPlanHistory } from "./historyAnalysis";
 const MetricsReview=React.lazy(()=>import("./MetricsReview"));
@@ -72,9 +72,12 @@ function ScopedMetricsInsights(props:Props) {
         const rows=await readAnalyticsEvents(scope,range.start,range.end,historyLimit+1,p.projectIds,{source:historySource,entity:historyEntity},{before,signal:controller.signal});
         if(!controller.signal.aborted)setEvents(rows);
       }else{
-        const accumulator=createObservedPlanAccumulator(p.data,p.allocation.range,p.projectIds);
-        const [,baselines]=await Promise.all([scanAnalyticsEvents(scope,range.start,range.end,accumulator.add,{signal:controller.signal,orderIndependent:true}),readDailyPlans(scope,range.start,range.end)]);
-        if(!controller.signal.aborted){setObserved(accumulator.finish());setPlans(baselines);}
+        const [history, baselines] = await Promise.all([
+          queryObservedExecution(scope, range.start, range.end,
+            () => createObservedPlanAccumulator(p.data, p.allocation.range, p.projectIds), controller.signal),
+          readDailyPlans(scope, range.start, range.end),
+        ]);
+        if (!controller.signal.aborted) { setObserved(history); setPlans(baselines); }
       }
       if(!controller.signal.aborted)setLoaded({key:requestKey,state:"ready"});
     }

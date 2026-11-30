@@ -1,7 +1,7 @@
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import {MetricsInsights} from "../src/metrics/MetricsInsights.tsx";
-import {analyticsPreference,setAnalyticsEnabled,recordLocalAnalyticsChange,captureDailyPlan,scanAnalyticsEvents,recoverAnalytics,clearAnalytics} from "../src/metrics/activityStore.ts";
+import {analyticsPreference,setAnalyticsEnabled,recordLocalAnalyticsChange,captureDailyPlan,scanAnalyticsEvents,prepareExecutionProjection,queryObservedExecution,recoverAnalytics,clearAnalytics} from "../src/metrics/activityStore.ts";
 import {createObservedPlanAccumulator} from "../src/metrics/historyAnalysis.ts";
 import {readSavedViews} from "../src/metrics/savedViews.ts";
 import "../src/app.css";
@@ -145,7 +145,7 @@ export async function exerciseMetricsBenchmark() {
       const aggregate = accumulator.finish();
       const duration = performance.now() - started;
       assert(decoded === count && aggregate.moveCount === tasks.length && aggregate.comparisons.length === tasks.length, "IndexedDB benchmark totals do not match the fixture");
-      return { duration, decoded, comparisons: aggregate.comparisons.length };
+      return { duration, decoded, comparisons: aggregate.comparisons.length, aggregate };
     }
 
     let cursorScan;
@@ -153,6 +153,14 @@ export async function exerciseMetricsBenchmark() {
     const batchedScan = await measureScan(true);
     if (compare && !cursorScan) cursorScan = await measureScan(false);
     const { duration: scanAggregateMs, decoded, comparisons } = batchedScan;
+    const buildStart = performance.now();
+    await prepareExecutionProjection(benchScope);
+    const projectionBuildMs = performance.now() - buildStart;
+    const projectedStart = performance.now();
+    const projected = await queryObservedExecution(benchScope, range.start, range.end,
+      () => createObservedPlanAccumulator(fixtureData, range));
+    const projectedQueryMs = performance.now() - projectedStart;
+    assert(JSON.stringify(projected) === JSON.stringify(batchedScan.aggregate), "Stored execution projection changed the entire aggregate");
     root.render(React.createElement(MetricsInsights, { scope: benchScope, data: fixtureData, referenceDate: "2026-11-26",
       dayStartTime: "00:00", weekStartsOn: 1, engagementEnabled: false, projectIds: [], habitMode: query.habit,
       completion: query.completion, lang: "en", query, onApplyQuery() {} }));
@@ -166,7 +174,7 @@ export async function exerciseMetricsBenchmark() {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const viewUpdateMs = performance.now() - updateStart;
     longTasks.push(...observer.takeRecords());
-    return { count, decoded, comparisons, appendMs, scanAggregateMs, viewUpdateMs,
+    return { count, decoded, comparisons, appendMs, scanAggregateMs, projectionBuildMs, projectedQueryMs, viewUpdateMs,
       ...(cursorScan ? { cursorScanAggregateMs: cursorScan.duration } : {}),
       totalMs: appendMs + scanAggregateMs + viewUpdateMs, longTasks: longTasks.length,
       maxLongTaskMs: Math.max(0, ...longTasks.map(entry => entry.duration)) };

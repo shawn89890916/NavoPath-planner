@@ -1,6 +1,11 @@
 import type { PlannerData } from "../types";
 import { diffAnalyticsEvents, makeTimerAnalyticsEvent, type AnalyticsEvent, type AnalyticsOperationLink, type AnalyticsSource, type TimerTransition } from "./activityEvents";
 import { analyticsPreference, analyticsPreferenceKey as key, registerAnalyticsRecorder } from "./activityBridge";
+import type { ObservedPlanEvent } from "./historyAnalysis";
+import {
+  executionProjectionBlockSize, extendExecutionProjection, packExecutionEvent, readProjectionBlocks,
+  readProjectionMetadata, replaceExecutionProjection, visitExecutionBlock,
+} from "./activityProjection";
 export { analyticsPreference } from "./activityBridge";
 
 const DB = "navopath-local-analytics-v1";
@@ -60,23 +65,48 @@ async function append(scope:string, generation:string, events:AnalyticsEvent[]) 
   try {
     const p=analyticsPreference(scope);
     if (p.generation!==generation) return;
-    const tx=db.transaction(STORE,"readwrite"), done=finished(tx), store=tx.objectStore(STORE);
-    const seen=new Set<string>();
-    for (const event of events) {
-      const id = scope + ":" + event.id;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const existing = store.get(id);
-      existing.onsuccess = () => {
-        if (existing.result) return;
-        const add = (reversesEventId?: string) => store.add({ ...event, scope, id, reversesEventId } satisfies StoredEvent);
-        if (!event.reversesOperationId) { add(); return; }
-        const priorId = event.reversesOperationId + ":" + event.entityType + ":" + event.entityId;
-        const prior = store.get(scope + ":" + priorId);
-        prior.onsuccess = () => add(prior.result ? priorId : undefined);
-      };
+    const unique = new Map<string, AnalyticsEvent>();
+    for (const event of events) if (!unique.has(event.id)) unique.set(event.id, event);
+    let attemptedProjection = false;
+    async function write(includeProjection: boolean) {
+      const tx = db.transaction(STORE, "readwrite"), done = finished(tx), store = tx.objectStore(STORE);
+      const added: AnalyticsEvent[] = [];
+      let remaining = unique.size;
+      function finishRow() {
+        if (--remaining || !includeProjection || !added.length) return;
+        const metadata = readProjectionMetadata(store, scope);
+        metadata.onsuccess = () => {
+          const meta = metadata.result;
+          if (meta?.version !== 1 || meta.generation !== generation || !meta.earliest || !meta.latest) return;
+          attemptedProjection = true;
+          extendExecutionProjection(store, scope, meta, added.map(packExecutionEvent));
+        };
+      }
+      for (const event of unique.values()) {
+        const id = scope + ":" + event.id;
+        const existing = store.get(id);
+        existing.onsuccess = () => {
+          if (existing.result) { finishRow(); return; }
+          const add = (reversesEventId?: string) => {
+            store.add({ ...event, scope, id, reversesEventId } satisfies StoredEvent);
+            if (includeProjection) added.push(event);
+            finishRow();
+          };
+          if (!event.reversesOperationId) { add(); return; }
+          const priorId = event.reversesOperationId + ":" + event.entityType + ":" + event.entityId;
+          const prior = store.get(scope + ":" + priorId);
+          prior.onsuccess = () => add(prior.result ? priorId : undefined);
+        };
+      }
+      await done;
     }
-    await done;
+    try { await write(true); }
+    catch (error) {
+      if (!attemptedProjection) throw error;
+      // A quota or projection failure must not prevent raw journal persistence.
+      const current = analyticsPreference(scope);
+      if (current.generation === generation && !current.purgePending) await write(false);
+    }
   } finally { db.close(); }
 }
 const queues=new Map<string,Promise<void>>();
@@ -210,6 +240,125 @@ export async function scanAnalyticsEvents(
     });
   }finally{db.close();}
 }
+const projectionThreshold = 2048;
+const projectionBuilds = new Map<string, Promise<void>>();
+function rawHistoryCount(store: IDBObjectStore, scope: string, expected: number, check: (matches: boolean) => void) {
+  const raw = store.count(IDBKeyRange.bound(scope + ":", scope + ";", false, true));
+  raw.onsuccess = () => {
+    if (raw.result <= expected) { check(raw.result === expected); return; }
+    // Primary keys for a scope containing a colon may overlap this prefix.
+    const exact = store.index("scopeDate").count(IDBKeyRange.bound([scope, "\0"], [scope, "\uffff"]));
+    exact.onsuccess = () => check(exact.result === expected);
+  };
+}
+
+async function rebuildExecutionProjection(scope: string, generation: string) {
+  const blocks: string[] = [];
+  let buffer: ReturnType<typeof packExecutionEvent>[] = [];
+  let count = 0, earliest = "", latest = "";
+  await scanAnalyticsEvents(scope, new Date("0000-01-01T00:00:00Z"), new Date("9999-12-31T23:59:59Z"), event => {
+    buffer.push(packExecutionEvent(event));
+    if (!earliest || event.occurredAt < earliest) earliest = event.occurredAt;
+    if (event.occurredAt > latest) latest = event.occurredAt;
+    count++;
+    if (buffer.length === executionProjectionBlockSize) {
+      blocks.push(JSON.stringify(buffer));
+      buffer = [];
+    }
+  }, { orderIndependent: true });
+  if (count < projectionThreshold) return;
+  if (buffer.length) blocks.push(JSON.stringify(buffer));
+  const db = await open();
+  try {
+    const tx = db.transaction(STORE, "readwrite"), done = finished(tx), store = tx.objectStore(STORE);
+    rawHistoryCount(store, scope, count, matches => {
+      const current = analyticsPreference(scope);
+      if (matches && current.generation === generation && !current.purgePending) {
+        replaceExecutionProjection(store, scope, generation, count, blocks, { earliest, latest });
+      }
+    });
+    await done;
+  } finally { db.close(); }
+}
+
+export function prepareExecutionProjection(scope: string) {
+  const generation = analyticsPreference(scope).generation;
+  const active = projectionBuilds.get(scope);
+  if (active) return active;
+  const pending = rebuildExecutionProjection(scope, generation).finally(() => projectionBuilds.delete(scope));
+  projectionBuilds.set(scope, pending);
+  return pending;
+}
+
+async function readExecutionProjection(scope: string, from: string, until: string, signal?: AbortSignal) {
+  const preference = analyticsPreference(scope);
+  if (preference.purgePending || signal?.aborted) return { rebuild: false };
+  const db = await open();
+  try {
+    if (signal?.aborted) return { rebuild: false };
+    const tx = db.transaction(STORE, "readonly"), done = finished(tx), store = tx.objectStore(STORE);
+    const metadata = readProjectionMetadata(store, scope);
+    let packed: string[] | undefined, rebuild = false;
+    metadata.onsuccess = () => {
+      if (signal?.aborted) return;
+      const meta = metadata.result;
+      if (!meta || meta.version !== 1 || meta.generation !== preference.generation || !meta.earliest || !meta.latest) {
+        rebuild = true;
+        return;
+      }
+      const first = Date.parse(meta.earliest), last = Date.parse(meta.latest);
+      const queryStart = Date.parse(from), queryEnd = Date.parse(until);
+      if (queryEnd <= first || queryStart > last ||
+          Math.min(last, queryEnd) - Math.max(first, queryStart) < (last - first) / 2) return;
+      rawHistoryCount(store, scope, meta.events, matches => {
+        if (signal?.aborted) return;
+        if (!matches) { rebuild = true; return; }
+        const rows = readProjectionBlocks(store, scope);
+        rows.onsuccess = () => {
+          if (rows.result.length !== Math.ceil(meta.events / executionProjectionBlockSize)) {
+            rebuild = true;
+            return;
+          }
+          packed = rows.result.map(row => row.packed);
+        };
+      });
+    };
+    await done;
+    const current = analyticsPreference(scope);
+    if (current.generation !== preference.generation || current.purgePending || signal?.aborted) return { rebuild: false };
+    return { packed, rebuild };
+  } finally { db.close(); }
+}
+
+export async function queryObservedExecution<T>(
+  scope: string, start: Date, end: Date,
+  createAccumulator: () => { add: (event: ObservedPlanEvent) => void; finish: () => T },
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+    return createAccumulator().finish();
+  }
+  const from = start.toISOString(), until = end.toISOString();
+  const projection = await readExecutionProjection(scope, from, until, signal).catch(() => ({ packed: undefined, rebuild: false }));
+  let rebuild = projection.rebuild;
+  if (projection.packed && !signal?.aborted) {
+    const accumulator = createAccumulator();
+    try {
+      for (const block of projection.packed) visitExecutionBlock(block, from, until, accumulator.add, signal);
+      return accumulator.finish();
+    } catch {
+      rebuild = true;
+    }
+  }
+  const accumulator = createAccumulator();
+  let rawRows = 0;
+  await scanAnalyticsEvents(scope, start, end, event => { rawRows++; accumulator.add(event); }, { signal, orderIndependent: true });
+  if (rebuild && rawRows >= projectionThreshold && !signal?.aborted) {
+    void prepareExecutionProjection(scope).catch(() => undefined);
+  }
+  return accumulator.finish();
+}
+
 export async function readAnalyticsEvents(scope:string,start:Date,end:Date,limit=501,projectIds:string[]=[],filters?:{source?:string;entity?:string},options:{signal?:AbortSignal;before?:AnalyticsPageCursor}={}):Promise<AnalyticsEvent[]>{
   const projects=new Set(projectIds),out:AnalyticsEvent[]=[];
   if(limit<=0)return out;

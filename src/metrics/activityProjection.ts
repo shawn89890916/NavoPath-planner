@@ -1,0 +1,115 @@
+import type { AnalyticsEvent, AnalyticsSnapshot, AnalyticsValue } from "./activityEvents";
+import type { ObservedPlanEvent } from "./historyAnalysis";
+
+type PackedSnapshot = { d?: AnalyticsValue; s?: AnalyticsValue; e?: AnalyticsValue; f?: AnalyticsValue; x?: AnalyticsValue; c?: AnalyticsValue };
+type PackedEvent = [
+  string, string, string | null | undefined, string, string | null | undefined,
+  AnalyticsEvent["entityType"], AnalyticsEvent["action"], AnalyticsEvent["source"], number | null | undefined,
+  PackedSnapshot | null | undefined, PackedSnapshot | null | undefined,
+];
+type ProjectionRow = { id: string; scope: string; occurredAt: "" };
+type TimeBounds = { earliest: string; latest: string };
+export type ExecutionProjection = ProjectionRow & TimeBounds & { version: 1; generation: string; events: number };
+export const executionProjectionBlockSize = 512;
+
+const prefix = (scope: string) => "\0observed-plan:" + JSON.stringify(scope) + ":";
+const blocks = (scope: string) => prefix(scope) + "chunk:";
+const idOf = (scope: string, index: number) => blocks(scope) + String(index).padStart(12, "0");
+const blockRange = (scope: string) => IDBKeyRange.bound(blocks(scope), blocks(scope) + "\uffff");
+const metadataKey = (scope: string) => prefix(scope) + "metadata";
+
+function packSnapshot(snapshot: AnalyticsSnapshot | undefined): PackedSnapshot | undefined {
+  if (!snapshot) return undefined;
+  const { scheduledDate, scheduledStart, scheduledEndDate, scheduledEnd, executionStatus, completed } = snapshot;
+  return { d: scheduledDate, s: scheduledStart, e: scheduledEndDate, f: scheduledEnd, x: executionStatus, c: completed };
+}
+
+function unpackSnapshot(snapshot: PackedSnapshot | null | undefined): AnalyticsSnapshot | undefined {
+  if (!snapshot) return undefined;
+  const value: AnalyticsSnapshot = {};
+  if (snapshot.d !== undefined) value.scheduledDate = snapshot.d;
+  if (snapshot.s !== undefined) value.scheduledStart = snapshot.s;
+  if (snapshot.e !== undefined) value.scheduledEndDate = snapshot.e;
+  if (snapshot.f !== undefined) value.scheduledEnd = snapshot.f;
+  if (snapshot.x !== undefined) value.executionStatus = snapshot.x;
+  if (snapshot.c !== undefined) value.completed = snapshot.c;
+  return value;
+}
+
+export function packExecutionEvent(event: ObservedPlanEvent): PackedEvent {
+  const keepSnapshots = event.entityType === "execution" || (event.entityType === "task" && event.action === "changed");
+  return [
+    event.id, event.occurredAt, event.taskId, event.entityId, event.projectId, event.entityType, event.action,
+    event.source, event.estimateMinutes, keepSnapshots ? packSnapshot(event.before) : undefined,
+    keepSnapshots ? packSnapshot(event.after) : undefined,
+  ];
+}
+
+export function visitExecutionBlock(
+  packed: string, from: string, until: string, visit: (event: ObservedPlanEvent) => void, signal?: AbortSignal,
+) {
+  for (const [id, occurredAt, taskId, entityId, projectId, entityType, action, source, estimateMinutes, before, after] of JSON.parse(packed) as PackedEvent[]) {
+    if (signal?.aborted) return;
+    if (occurredAt < from || occurredAt >= until) continue;
+    visit({
+      id, occurredAt, taskId: taskId ?? undefined, entityId, projectId: projectId ?? undefined, entityType, action, source,
+      estimateMinutes: estimateMinutes ?? undefined, before: unpackSnapshot(before), after: unpackSnapshot(after),
+    });
+  }
+}
+
+export function readProjectionMetadata(store: IDBObjectStore, scope: string) {
+  return store.get(metadataKey(scope)) as IDBRequest<ExecutionProjection | undefined>;
+}
+
+export function readProjectionBlocks(store: IDBObjectStore, scope: string) {
+  return store.getAll(blockRange(scope)) as IDBRequest<(ProjectionRow & { packed: string })[]>;
+}
+
+function storeBlock(store: IDBObjectStore, scope: string, index: number, packed: string) {
+  // The empty date is outside every history query and inside the existing
+  // account purge range, including when purged from an older client.
+  store.put({ id: idOf(scope, index), scope, occurredAt: "", packed });
+}
+
+function storeMetadata(store: IDBObjectStore, scope: string, generation: string, events: number, bounds: TimeBounds) {
+  store.put({ id: metadataKey(scope), scope, occurredAt: "", version: 1, generation, events, ...bounds } satisfies ExecutionProjection);
+}
+
+export function replaceExecutionProjection(
+  store: IDBObjectStore, scope: string, generation: string, events: number, packed: string[], bounds: TimeBounds,
+) {
+  store.delete(blockRange(scope));
+  packed.forEach((block, index) => storeBlock(store, scope, index, block));
+  storeMetadata(store, scope, generation, events, bounds);
+}
+
+export function extendExecutionProjection(
+  store: IDBObjectStore, scope: string, meta: ExecutionProjection, additions: PackedEvent[],
+) {
+  const offset = meta.events % executionProjectionBlockSize;
+  const blockIndex = Math.floor(meta.events / executionProjectionBlockSize);
+  const put = (events: PackedEvent[]) => {
+    for (let i = 0; i < events.length; i += executionProjectionBlockSize) {
+      storeBlock(store, scope, blockIndex + i / executionProjectionBlockSize,
+        JSON.stringify(events.slice(i, i + executionProjectionBlockSize)));
+    }
+    let { earliest, latest } = meta;
+    for (const [, occurredAt] of additions) {
+      if (occurredAt < earliest) earliest = occurredAt;
+      if (occurredAt > latest) latest = occurredAt;
+    }
+    storeMetadata(store, scope, meta.generation, meta.events + additions.length, { earliest, latest });
+  };
+  if (!offset) {
+    put(additions);
+    return;
+  }
+  const tail = store.get(idOf(scope, blockIndex));
+  tail.onsuccess = () => {
+    let previous: PackedEvent[];
+    try { previous = JSON.parse(tail.result.packed); }
+    catch { return; }
+    if (previous.length === offset) put(previous.concat(additions));
+  };
+}

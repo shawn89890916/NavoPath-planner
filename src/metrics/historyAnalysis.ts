@@ -9,15 +9,19 @@ export function observedScheduleMinutes(v?:AnalyticsSnapshot):number|null{
   if(!validDate(v.scheduledEndDate)&&v.scheduledEnd<=v.scheduledStart){const d=new Date(v.scheduledDate+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);end=d.toISOString().slice(0,10);}
   const n=calendarDateTimeSpanMinutes(v.scheduledDate,v.scheduledStart,end,v.scheduledEnd);return Number.isFinite(n)&&n>0?n:null;
 }
+export type ObservedPlanEvent = Pick<AnalyticsEvent,
+  "id" | "occurredAt" | "taskId" | "entityId" | "projectId" | "entityType" | "action" | "source" |
+  "estimateMinutes" | "before" | "after">;
+
 export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date;end:Date},projectIds:string[]=[]){
   const projects=new Set(projectIds);
   let eventCount=0;
   type Endpoint=Pick<AnalyticsEvent,"id"|"occurredAt"|"taskId"|"entityId"|"action"|"after"|"estimateMinutes">;
-  const endpoint=({id,occurredAt,taskId,entityId,action,after,estimateMinutes}:AnalyticsEvent):Endpoint=>({id,occurredAt,taskId,entityId,action,after,estimateMinutes});
+  const endpoint=({id,occurredAt,taskId,entityId,action,after,estimateMinutes}:ObservedPlanEvent):Endpoint=>({id,occurredAt,taskId,entityId,action,after,estimateMinutes});
   type Group={first:Endpoint;last:Endpoint;observed:boolean;uncertain:boolean;firstAmbiguous:boolean;lastAmbiguous:boolean};
   const groups=new Map<string,Group>(),moves=new Set<string>(),resizes=new Set<string>();
   const recordKey=(taskId:string|undefined,recordId:string)=>JSON.stringify([taskId||"",recordId]);
-  const isUncertain=(e:AnalyticsEvent)=>e.source==="undo"||e.source==="remote-observed"||e.source==="sync";
+  const isUncertain=(e:ObservedPlanEvent)=>e.source==="undo"||e.source==="remote-observed"||e.source==="sync";
   // Most lifecycle changes leave the schedule untouched. Memoize durations of
   // repeated schedules within this query, with bounded memory for long histories.
   const durations=new Map<string,number|null>();
@@ -35,7 +39,7 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
     if(t.timelineRecords?.length===1)singleExecutionTasks.add(t.id);
     for(const r of t.timelineRecords||[])if(r.executionStatus==="completed")completedRecords.add(recordKey(t.id,r.id));
   }
-  const collect=(e:AnalyticsEvent,selected=true)=>{
+  const collect=(e:ObservedPlanEvent,selected=true)=>{
     const key=recordKey(e.taskId,e.entityId),existing=groups.get(key),uncertain=isUncertain(e)||!selected;
     if(existing){
       if(e.occurredAt<existing.first.occurredAt){existing.first=endpoint(e);existing.firstAmbiguous=false;}
@@ -51,7 +55,7 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
     return key;
   };
   let moveCount=0,resizeCount=0,created=0,removed=0,taskCompleted=0,taskReopened=0;
-  function add(e:AnalyticsEvent){
+  function add(e:ObservedPlanEvent){
     const selected=!projects.size||projects.has(e.projectId||"__unassigned__");
     if(selected)eventCount++;
     if(!selected||isUncertain(e)){if(e.entityType==="execution"){collect(e,selected);}return;}

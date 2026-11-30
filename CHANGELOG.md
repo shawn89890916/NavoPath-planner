@@ -2,6 +2,12 @@
 
 ## 2026-11-30
 
+### 1.7.0 Beta 151
+
+#### 改进
+
+- 加快打开长日期范围的执行统计。已有本地历史会在首次读取后生成索引，日常新增记录会随原日志一起更新。
+
 ### 1.7.0 Beta 149
 
 #### 改进
@@ -1447,6 +1453,12 @@
 # NavoPath Changelog
 
 ## 2026-11-30
+
+### 1.7.0 Beta 151
+
+#### Improvements
+
+- Open execution statistics faster over long date ranges. Existing local history is indexed after the first read, and new records update the index alongside the original log.
 
 ### 1.7.0 Beta 149
 

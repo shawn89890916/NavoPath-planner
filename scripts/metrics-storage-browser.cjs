@@ -251,7 +251,7 @@ async function exerciseMetricsBenchmark(win, app, url) {
     }
   } finally { clearInterval(timer); }
   const stats = {};
-  const measurements = ["appendMs", "scanAggregateMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"];
+  const measurements = ["appendMs", "scanAggregateMs", "projectionBuildMs", "projectedQueryMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"];
   if (samples[0].cursorScanAggregateMs !== undefined) measurements.push("cursorScanAggregateMs");
   for (const name of measurements) {
     const sorted = samples.map(sample => sample[name]).sort((a,b) => a-b);

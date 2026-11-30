@@ -1,5 +1,7 @@
-import { analyticsPreference, analyticsError, setAnalyticsEnabled, recoverAnalytics, readAnalyticsEvents, scanAnalyticsEvents, recordLocalAnalyticsChange, captureDailyPlan, readDailyPlans, clearAnalytics, subscribeAnalytics } from "../src/metrics/activityStore.ts";
+import { analyticsPreference, analyticsError, setAnalyticsEnabled, recoverAnalytics, readAnalyticsEvents, scanAnalyticsEvents, prepareExecutionProjection, queryObservedExecution, recordLocalAnalyticsChange, captureDailyPlan, readDailyPlans, clearAnalytics, subscribeAnalytics } from "../src/metrics/activityStore.ts";
 import { analyticsPreferenceKey, recordLocalAnalyticsChange as captureChange, recordTimerTransition as captureTimer } from "../src/metrics/activityBridge.ts";
+import { createObservedPlanAccumulator } from "../src/metrics/historyAnalysis.ts";
+import { readProjectionMetadata } from "../src/metrics/activityProjection.ts";
 import { makeTimerAnalyticsEvent } from "../src/metrics/activityEvents.ts";
 
 const A="metrics-test-account-a", B="metrics-test-account-b";
@@ -33,6 +35,25 @@ export async function seedInterrupted(){
   // Recreate renderer/module state in the next phase while keeping real storage.
   return {phase:"blocked upgrade",journalRetained:true};
 }
+async function withEventsStore(mode, work) {
+  const db = await new Promise((resolve, reject) => {
+    const open = indexedDB.open(dbName, 2);
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  try {
+    const transaction = db.transaction("events", mode);
+    const result = work(transaction.objectStore("events"));
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error);
+    });
+    return result?.result;
+  } finally {
+    db.close();
+  }
+}
+
 async function verifyDenseAnalyticsScan() {
   const scope = "metrics-dense-test";
   const other = scope + ":other";
@@ -58,6 +79,61 @@ async function verifyDenseAnalyticsScan() {
     let count = 0;
     await scanAnalyticsEvents(scope, start, end, () => { if (++count === 700) controller.abort(); }, { orderIndependent: true, signal: controller.signal });
     assert(count === 700, "abort must stop between records in a batched scan");
+
+    const scheduled = { scheduledDate: "2026-11-26", scheduledStart: "09:00", scheduledEnd: "10:00" };
+    const lifecycle = [
+      { ...inside, id: "projection-created", entityType: "execution", entityId: "r", action: "created", before: undefined, after: scheduled },
+      { ...inside, id: "projection-null-end", entityType: "execution", entityId: "r", action: "changed", before: scheduled, after: { ...scheduled, scheduledEndDate: null } },
+      { ...inside, id: "projection-task-completed", entityType: "task", entityId: "t", action: "changed", before: { completed: false }, after: { completed: true } },
+      { ...inside, id: "projection-task-reopened", entityType: "task", entityId: "t", action: "changed", before: { completed: true }, after: { completed: false } },
+      { ...inside, id: "projection-task-remote", entityType: "task", entityId: "t", action: "changed", source: "remote-observed", before: { completed: false }, after: { completed: true } },
+    ];
+    putJournal(scope, "observed-history", lifecycle);
+    await recoverAnalytics(scope);
+    await prepareExecutionProjection(scope);
+    const expected = 3002 + lifecycle.length;
+    const projectedCount = async () => (await withEventsStore("readonly", store => readProjectionMetadata(store, scope)))?.events;
+    assert(await projectedCount() === expected, "Legacy account projection was not persisted");
+    const makeAccumulator = (projects = []) => () => createObservedPlanAccumulator(data, { start, end }, projects);
+    async function assertEqual(projectionCount, projects = [], expectProjection = true) {
+      const make = makeAccumulator(projects);
+      const raw = make();
+      await scanAnalyticsEvents(scope, start, end, raw.add, { orderIndependent: true });
+      let usedProjection = false;
+      const projected = await queryObservedExecution(scope, start, end, () => {
+        const accumulator = make();
+        return {
+          add(event) { usedProjection ||= !("schemaVersion" in event); accumulator.add(event); },
+          finish: accumulator.finish,
+        };
+      });
+      assert(usedProjection === expectProjection, "Execution query chose the wrong source");
+      assert(JSON.stringify(projected) === JSON.stringify(raw.finish()), "Projection did not preserve observed execution semantics");
+      assert(projected.eventCount === projectionCount, "Projection included an out-of-range or foreign event");
+      return projected;
+    }
+    const initial = await assertEqual(expected - 1, ["p"]);
+    assert(initial.taskCompleted === 1 && initial.taskReopened === 1 &&
+      initial.comparisons.length === 0, "Mixed event projection produced incorrect lifecycle counts");
+
+    putJournal(scope, "increment", [timer(0, 999), timer(3103)]);
+    await recoverAnalytics(scope);
+    assert(await projectedCount() === expected + 1, "Projection append did not track one unique new event");
+    await assertEqual(expected);
+
+    // Older versions write raw events without updating projection metadata.
+    const oldWriter = timer(3104);
+    await withEventsStore("readwrite", store => { store.add({ ...oldWriter, id: scope + ":" + oldWriter.id, scope }); });
+    assert(await projectedCount() === expected + 1, "Old-client fixture unexpectedly changed projection metadata");
+    await assertEqual(expected + 1, [], false);
+    await prepareExecutionProjection(scope);
+    assert(await projectedCount() === expected + 2, "Projection was not rebuilt after an older writer appended");
+    assert((await queryObservedExecution(other, start, end, makeAccumulator())).eventCount === 1,
+      "A second account received the first account's projection");
+    await clearAnalytics(scope);
+    assert(await projectedCount() === undefined, "Private projection survived a confirmed history purge");
+    assert((await queryObservedExecution(other, start, end, makeAccumulator())).eventCount === 1,
+      "History purge removed another account's events");
   } finally {
     await clearAnalytics(scope);
     await clearAnalytics(other);
@@ -114,7 +190,7 @@ export async function recoverAndExercise(){
   let blockedEnable=false;try{setAnalyticsEnabled(A,true);}catch{blockedEnable=true;}
   assert(blockedEnable,"cannot enable before purge completes");
   putJournal(A,"stale",[timer(700)],oldGeneration);
-  return {phase:"recovery, paging, isolation and interrupted purge",events:all.length,pages:Math.ceil(visited.length/50),abortedAfter:scanned,batchedScan:true};
+  return {phase:"recovery, paging, isolation and interrupted purge",events:all.length,pages:Math.ceil(visited.length/50),abortedAfter:scanned,batchedScan:true,executionProjection:true};
 }
 export async function recoverPurge(){
   assert(analyticsPreference(A).purgePending,"confirmed purge marker survives reload");
