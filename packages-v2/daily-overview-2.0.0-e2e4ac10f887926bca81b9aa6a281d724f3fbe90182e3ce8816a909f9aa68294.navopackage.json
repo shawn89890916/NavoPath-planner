@@ -1,0 +1,36 @@
+{
+  "manifest": {
+    "author": "NavoPath",
+    "version": "2.0.0",
+    "apiVersion": 2,
+    "minAppVersion": "1.7.0-beta.153",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "license": "MIT",
+    "kind": "plugin",
+    "id": "daily-overview",
+    "name": "Daily Overview",
+    "description": "A live, read-only overview of today's tasks, overdue work and saved calendar events.",
+    "main": "main.js",
+    "permissions": [
+      "workspace.today.read",
+      "ui.workspace",
+      "ui.command",
+      "ui.toast"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "function k(t){return(i,d)=>t.language===\"zh\"?i:d}function P(t,i,d){let n=k(t),e=i.ownerDocument,c=e.createElement(\"section\"),s=e.createElement(\"div\");s.style.display=\"flex\",s.style.justifyContent=\"space-between\",s.style.alignItems=\"baseline\",s.style.gap=\"var(--space-3)\";let C=e.createElement(\"h2\"),m=e.createElement(\"button\");m.type=\"button\",m.className=\"ui-button ui-button--ghost\",m.textContent=n(\"\\u5237\\u65B0\",\"Refresh\"),s.append(C,m);let g=e.createElement(\"p\");g.setAttribute(\"role\",\"status\");let E=e.createElement(\"div\");c.append(s,g,E),i.append(c);let p=new AbortController,D=()=>!p.signal.aborted&&!t.signal.aborted,y=0,v=\"\";function f(a,o,h){let r=e.createElement(\"section\"),w=e.createElement(\"h3\");if(w.textContent=a+\" (\"+o.length+\")\",r.append(w),o.length){let l=e.createElement(\"ul\");l.className=\"ui-divided-list\";for(let N of o){let b=e.createElement(\"li\");b.textContent=N,b.style.overflowWrap=\"anywhere\",l.append(b)}r.append(l)}else{let l=e.createElement(\"p\");l.className=\"df-empty-state\",l.dataset.compact=\"true\",l.textContent=h,r.append(l)}return r}let T=a=>[a.title,a.projectTitle,a.dueDate].filter(Boolean).join(\" \\xB7 \");async function O(){let a=++y;try{let o=await t.dailyOverview.read();if(!D()||a!==y)return;v=o.date,C.textContent=new Date(v+\"T12:00:00\").toLocaleDateString(t.language,{weekday:\"long\",year:\"numeric\",month:\"long\",day:\"numeric\"});let h=o.calendar.map(r=>(r.startTime||n(\"\\u5168\\u5929\",\"All day\"))+(r.endTime?\"\\u2013\"+r.endTime:\"\")+\" \\xB7 \"+r.title);E.replaceChildren(f(n(\"\\u4ECA\\u5929\\u7684\\u4EFB\\u52A1\",\"Today's tasks\"),o.today.map(T),n(\"\\u4ECA\\u5929\\u6CA1\\u6709\\u4EFB\\u52A1\\u3002\",\"No tasks for today.\")),f(n(\"\\u903E\\u671F\\u4EFB\\u52A1\",\"Overdue tasks\"),o.overdue.map(T),n(\"\\u6CA1\\u6709\\u903E\\u671F\\u4EFB\\u52A1\\u3002\",\"No overdue tasks.\")),f(n(\"\\u65E5\\u5386\\u5B89\\u6392\",\"Calendar\"),h,n(\"\\u4ECA\\u5929\\u6CA1\\u6709\\u65E5\\u5386\\u4E8B\\u4EF6\\u3002\",\"No calendar events today.\"))),g.textContent=\"\"}catch{D()&&a===y&&(g.textContent=n(\"\\u6682\\u65F6\\u65E0\\u6CD5\\u8BFB\\u53D6\\u6BCF\\u65E5\\u6982\\u89C8\\u3002\",\"Could not load Daily Overview.\"))}}let u=()=>{O()};m.addEventListener(\"click\",u,{signal:p.signal});let S=t.dailyOverview.subscribe(u);d.add(u);let V=e.defaultView?.setInterval(()=>{let a=new Date;[a.getFullYear(),String(a.getMonth()+1).padStart(2,\"0\"),String(a.getDate()).padStart(2,\"0\")].join(\"-\")!==v&&u()},6e4);return u(),async()=>{p.abort(),V!==void 0&&e.defaultView?.clearInterval(V),d.delete(u),c.remove(),await S()}}var $={onload(t){let i=k(t),d=new Set;t.ui.registerWorkspacePage({id:\"today\",name:i(\"\\u6BCF\\u65E5\\u6982\\u89C8\",\"Daily Overview\"),mount:n=>P(t,n,d)}),t.ui.registerCommand({id:\"summary\",name:i(\"\\u5237\\u65B0\\u4ECA\\u65E5\\u6982\\u89C8\\u6458\\u8981\",\"Refresh daily summary\"),async run(){let{today:n,overdue:e,calendar:c}=await t.dailyOverview.read();t.ui.toast(i(`\\u4ECA\\u65E5 ${n.length} \\u9879 \\xB7 \\u903E\\u671F ${e.length} \\u9879 \\xB7 \\u65E5\\u5386 ${c.length} \\u9879`,`${n.length} today \\xB7 ${e.length} overdue \\xB7 ${c.length} calendar`)),d.forEach(s=>s())}})}},j=$;export{j as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n"
+    }
+  }
+}
