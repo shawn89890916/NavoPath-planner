@@ -1,0 +1,38 @@
+{
+  "manifest": {
+    "author": "NavoPath",
+    "version": "2.0.0",
+    "apiVersion": 2,
+    "minAppVersion": "1.7.0-beta.152",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "license": "MIT",
+    "kind": "plugin",
+    "id": "quick-capture",
+    "name": "Quick Capture",
+    "description": "Capture ideas as real tasks in current day candidates with an optional default project.",
+    "main": "main.js",
+    "permissions": [
+      "projects.read",
+      "settings.read",
+      "settings.write",
+      "tasks.write",
+      "ui.workspace",
+      "ui.settings"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "var k=\"defaultProjectId\";function A(n,b,c){let u=b.ownerDocument,o=(t,e)=>n.language===\"zh\"?t:e,d=c?u.createElement(\"div\"):u.createElement(\"form\");d.style.display=\"grid\",d.style.gap=\"var(--space-3)\";let g=u.createElement(\"label\");g.style.display=\"grid\",g.style.gap=\"var(--space-2)\",g.textContent=c?o(\"\\u9ED8\\u8BA4\\u9879\\u76EE\",\"Default project\"):o(\"\\u9879\\u76EE\",\"Project\");let r=u.createElement(\"select\");r.className=\"ui-input\",r.disabled=!0,g.append(r);let i=u.createElement(\"div\");i.setAttribute(\"role\",\"status\");let s=u.createElement(\"input\"),y=u.createElement(\"button\"),h=new AbortController,a=()=>!h.signal.aborted&&!n.signal.aborted,E=[],C=\"\",j=!1,p=!1,w=0,f;function x(){let t=[[\"\",o(\"\\u4E0D\\u5173\\u8054\\u9879\\u76EE\",\"No project\")],...E.map(({id:e,title:l})=>[e,l])];r.replaceChildren(...t.map(([e,l])=>{let m=u.createElement(\"option\");return m.value=e,m.textContent=l,m})),r.value=E.some(e=>e.id===C)?C:\"\"}function v(){r.disabled=p||!j,y.disabled=p||!j,d.setAttribute(\"aria-busy\",String(p))}async function P(){let t=++w;try{let e=await n.projects.listActive();if(!a()||t!==w)return;E=e,x()}catch{a()&&t===w&&(i.textContent=o(\"\\u6682\\u65F6\\u65E0\\u6CD5\\u8BFB\\u53D6\\u9879\\u76EE\\u3002\",\"Could not load projects.\"))}}async function L(){try{let t=await n.settings.read(k);if(!a())return;C=typeof t==\"string\"?t:\"\"}catch{a()&&(i.textContent=o(\"\\u6682\\u65F6\\u65E0\\u6CD5\\u8BFB\\u53D6\\u9ED8\\u8BA4\\u9879\\u76EE\\u3002\",\"Could not load the default project.\"))}await P(),a()&&(j=!0,v())}async function V(){if(!a()||p||!j)return;let t=r.value;p=!0,v(),i.textContent=\"\";try{await n.settings.write(k,t),C=t}catch{a()&&(i.textContent=o(\"\\u9ED8\\u8BA4\\u9879\\u76EE\\u4FDD\\u5B58\\u5931\\u8D25\\u3002\",\"Could not save the default project.\"))}finally{a()&&(x(),p=!1,v())}}async function D(t){if(t.preventDefault(),!a()||p||!j)return;let e=s.value.trim();if(!e||e.length>500){i.textContent=o(\"\\u8BF7\\u8F93\\u5165 1\\u2013500 \\u4E2A\\u5B57\\u7B26\\u7684\\u4EFB\\u52A1\\u540D\\u79F0\\u3002\",\"Enter a task title of 1\\u2013500 characters.\");return}let l=r.value;(!f||f.title!==e||f.projectId!==l)&&(f={title:e,projectId:l,operationId:crypto.randomUUID()}),p=!0,v(),i.textContent=\"\";try{let m=await n.tasks.execute({kind:\"create\",placement:\"today-candidate\",title:e,...l?{projectId:l}:{},operationId:f.operationId});if(!a())return;if(\"message\"in m){if(m.status===\"conflict\"&&(f=void 0),l&&!(await n.projects.listActive()).some(z=>z.id===l)){await P(),a()&&(i.textContent=o(\"\\u9879\\u76EE\\u5DF2\\u5F52\\u6863\\u6216\\u5220\\u9664\\uFF0C\\u8BF7\\u91CD\\u65B0\\u9009\\u62E9\\u3002\",\"This project was archived or removed. Choose another project.\"));return}throw Error(m.message)}f=void 0,s.value.trim()===e&&(s.value=\"\"),i.textContent=o(\"\\u5DF2\\u52A0\\u5165\\u4ECA\\u5929\\u7684\\u5019\\u9009\\u4EFB\\u52A1\\u3002\",\"Added to today's candidates.\"),s.focus()}catch{a()&&(i.textContent=o(\"\\u4FDD\\u5B58\\u5931\\u8D25\\uFF0C\\u8BF7\\u91CD\\u8BD5\\u3002\",\"Could not save. Please try again.\"))}finally{a()&&(p=!1,v())}}let I={signal:h.signal};if(c)r.addEventListener(\"change\",()=>{V()},I);else{let t=u.createElement(\"label\");t.style.display=\"grid\",t.style.gap=\"var(--space-2)\",t.textContent=o(\"\\u4EFB\\u52A1\\u540D\\u79F0\",\"Task title\"),s.className=\"ui-input\",s.required=!0,s.maxLength=500,s.autocomplete=\"off\",t.append(s),y.type=\"submit\",y.className=\"ui-button ui-button--primary\",y.style.justifySelf=\"start\",y.textContent=o(\"\\u52A0\\u5165\\u4ECA\\u5929\\u7684\\u5019\\u9009\\u4EFB\\u52A1\",\"Add to today's candidates\"),d.append(t,g,y),d.addEventListener(\"submit\",e=>{D(e)},I),r.addEventListener(\"change\",()=>{C=r.value},I)}c&&d.append(g),d.append(i),b.append(d),v();let N=n.projects.subscribe(()=>{P()});return L(),c||s.focus(),async()=>{h.abort(),d.remove(),await N()}}var M={onload(n){let b=n.language===\"zh\"?\"\\u5FEB\\u901F\\u6536\\u96C6\":\"Quick Capture\";n.ui.registerWorkspacePage({id:\"capture\",name:b,mount:c=>A(n,c,!1)}),n.ui.registerSettingsPage({id:\"settings\",name:b,mount:c=>A(n,c,!0)})}},O=M;export{O as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n"
+    }
+  }
+}
