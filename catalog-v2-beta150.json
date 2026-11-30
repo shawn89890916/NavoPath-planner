@@ -38,5 +38,37 @@
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/reading-2.1.1-2597431f2355924cb85da284f945fb532dda75db2b86c46e863359068bff4b69.navopackage.json",
       "sha256": "2597431f2355924cb85da284f945fb532dda75db2b86c46e863359068bff4b69"
     }
+  ],
+  "packagesBeta152": [
+    {
+      "manifest": {
+        "author": "NavoPath",
+        "version": "2.0.0",
+        "apiVersion": 2,
+        "minAppVersion": "1.7.0-beta.152",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "plugin",
+        "id": "quick-capture",
+        "name": "Quick Capture",
+        "description": "Capture ideas as real tasks in current day candidates with an optional default project.",
+        "main": "main.js",
+        "permissions": [
+          "projects.read",
+          "settings.read",
+          "settings.write",
+          "tasks.write",
+          "ui.workspace",
+          "ui.settings"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/quick-capture-2.0.0-ebd9b33c5a6e206697cfc1ef42284c7319bf0634540313b28bdbc70cea79b90c.navopackage.json",
+      "sha256": "ebd9b33c5a6e206697cfc1ef42284c7319bf0634540313b28bdbc70cea79b90c"
+    }
   ]
 }
