@@ -23,7 +23,7 @@ function validText(value: unknown, length: number): value is string {
   return typeof value === "string" && !!value.trim() && value.length <= length;
 }
 export function validPluginEntityId(value: unknown): value is string {
-  return typeof value === "string" && !!value.trim() && value.length <= 200 && !/[\x00-\x1f]/.test(value);
+  return typeof value === "string" && !!value.trim() && value.length <= 256 && !/[\x00-\x1f]/.test(value);
 }
 async function digestKey(parts: string[]) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));

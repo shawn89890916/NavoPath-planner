@@ -2,7 +2,7 @@ import type { PluginContextV2 } from "../../integrations/navopath-plugin-api/v2"
 import type { ReadingController } from "./main";
 import type { ReadingBook } from "./model";
 import { createWeReadClient, type WeReadClient, type WeReadPeriod } from "./wereadProtocol";
-import { applyWeReadProgress, importWeRead, matchingBooks, recentLinkedItems, sourceKey, sourceMatches, syncWeReadShelf } from "./wereadSync";
+import { applyWeReadProgress, importWeRead, matchingBooks, recentLinkedItems, sourceKey, sourceMatches, sourceUsesProfile, syncWeReadShelf } from "./wereadSync";
 
 type Tr = (zh: string, en: string) => string;
 
@@ -53,7 +53,8 @@ function createView(ctx: PluginContextV2, container: HTMLElement, tr: Tr) {
   return { element, active, setStatus, controls, results, button, run, dispose: () => root.remove() };
 }
 
-export function mountWeReadSettings(ctx: PluginContextV2, tr: Tr, container: HTMLElement) {
+export function mountWeReadSettings(ctx: PluginContextV2, controller: ReadingController, container: HTMLElement, wake?: () => void) {
+  const tr = controller.tr;
   const view = createView(ctx, container, tr);
   const { element, active, controls, results, button, setStatus } = view;
   if (!ctx.connections.weread.available) {
@@ -72,13 +73,18 @@ export function mountWeReadSettings(ctx: PluginContextV2, tr: Tr, container: HTM
   input.className = "ui-input";
   input.autocomplete = "off";
   input.maxLength = 516;
-  function showConnection(connected: boolean) {
+  let connected = false;
+  function showConnection(value: boolean) {
+    connected = value;
+    refreshPreferences();
     setStatus(connected ? tr("已连接微信读书", "WeRead connected") : tr("尚未连接微信读书", "WeRead disconnected"));
   }
   button(fields, tr("连接或更换密钥", "Connect or replace key"), async () => {
     const credential = input.value.trim();
     input.value = "";
     const { counts, upgrade } = await client.connect(credential);
+    showConnection(true);
+    wake?.();
     if (!active()) return;
     setStatus(tr("已连接 · ", "Connected · ") + counts.books + tr(" 本书 · ", " books · ") +
       counts.audiobooks + tr(" 本有声书", " audiobooks") + (upgrade ? tr(" · 有协议更新可用", " · Protocol update available") : ""));
@@ -90,9 +96,59 @@ export function mountWeReadSettings(ctx: PluginContextV2, tr: Tr, container: HTM
   });
   button(fields, tr("断开连接", "Disconnect"), async () => {
     await client.disconnect();
+    wake?.();
     if (active()) results.replaceChildren();
     showConnection(false);
   });
+  const preferences = element("div", fields);
+  function toggle(labelText: string) {
+    const label = element("label", preferences, labelText);
+    const input = element("input", label);
+    input.type = "checkbox";
+    return input;
+  }
+  const autoImport = toggle(tr("自动导入公开新书", "Automatically import new public books"));
+  const autoRecord = toggle(tr("自动记录阅读时长", "Automatically record reading time"));
+  function refreshPreferences() {
+    const settings = controller.library?.wereadPreferences;
+    autoImport.checked = settings?.autoImport === true;
+    autoRecord.checked = settings?.autoRecord !== false;
+    autoImport.disabled = autoRecord.disabled = !connected || !controller.ready();
+  }
+  const off = controller.subscribe(refreshPreferences);
+  refreshPreferences();
+  function changeSetting(name: "autoImport" | "autoRecord", checked: boolean) {
+    view.run(async () => {
+      try {
+        const before = controller.library;
+        if (!before || !controller.ready()) throw new Error("library");
+        const identity = await client.status();
+        if (!identity.connectionId || !identity.accountId) throw new Error("not-connected");
+        const profile = { connectionId: identity.connectionId, accountId: identity.accountId };
+        const shelf = name === "autoImport" && checked ? await client.shelf() : undefined;
+        if (shelf && !sourceUsesProfile(shelf, profile)) throw new Error("account-changed");
+        if (!active()) return;
+        await controller.mutate(value => {
+          const previous = value.wereadPreferences;
+          const same = previous && sourceUsesProfile(previous, profile);
+          const settings = same ? previous : { autoImport: false };
+          return {
+            ...value,
+            wereadPreferences: {
+              ...settings,
+              ...profile,
+              ...(shelf ? { seenKeys: shelf.items.map(sourceKey).sort() } : {}),
+              [name]: checked,
+            },
+          };
+        }, before);
+        wake?.();
+        setStatus(tr("微信读书设置已保存。", "WeRead settings saved."));
+      } finally { refreshPreferences(); }
+    });
+  }
+  autoImport.onchange = () => changeSetting("autoImport", autoImport.checked);
+  autoRecord.onchange = () => changeSetting("autoRecord", autoRecord.checked);
   const periodLabel = element("label", fields, tr("阅读统计时段", "Reading statistics period"));
   const period = element("select", periodLabel);
   period.className = "ui-input";
@@ -111,7 +167,7 @@ export function mountWeReadSettings(ctx: PluginContextV2, tr: Tr, container: HTM
     showConnection(true);
   });
   view.run(async () => showConnection((await client.status()).connected));
-  return () => { input.value = ""; view.dispose(); };
+  return () => { off(); input.value = ""; view.dispose(); };
 }
 
 export async function refreshWeReadBook(c: ReadingController, client: WeReadClient, book: ReadingBook) {

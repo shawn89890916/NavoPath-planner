@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -58,6 +58,18 @@ export interface V2ActivityFact {
   /** Optional engagement-weighted duration; never used in place of actual minutes. */
   readonly weightedMinutes?: number;
 }
+export interface V2CounterActivity {
+  readonly provider: "weread";
+  readonly entityId: string;
+  readonly taskId: string;
+  readonly streamId: string;
+  readonly fromSeconds: number;
+  readonly toSeconds: number;
+  readonly startAt: string;
+  readonly endAt: string;
+}
+export type V2CounterActivityResult = "recorded" | "duplicate" | "conflict" | "invalid" | "unavailable";
+
 export interface V2ActivityFacts {
   readonly planned: readonly V2ActivityFact[];
   readonly actual: readonly V2ActivityFact[];
@@ -137,11 +149,19 @@ export interface PluginContextV2 {
     resolveEntityLinks(taskIds: readonly string[], entityIds: readonly string[]): Promise<readonly V2EntityTaskLink[]>;
     execute(command: V2TaskCommand): Promise<V2TaskResult>;
   };
-  readonly activity: { query(query: V2ActivityQuery): Promise<V2ActivityFacts> };
+  readonly activity: {
+    query(query: V2ActivityQuery): Promise<V2ActivityFacts>;
+    /** Only the current workspace's clock owner may run background recording. */
+    ownsBackground(): boolean;
+    recordCounter(command: V2CounterActivity): Promise<V2CounterActivityResult>;
+  };
   readonly storage: {
     read(key: string): Promise<V2StorageRead>;
     /** Read-only snapshot of this plugin's legacy namespace. No cached offline fallback. */
     readLegacy(key: string): Promise<V2Json>;
+    /** Private to this device, account and plugin. Use the credential service for secrets. */
+    readDevice(key: string): Promise<V2Json>;
+    writeDevice(key: string, value: V2Json): Promise<void>;
     write(key: string, command: V2StorageWrite): Promise<V2StorageResult>;
     subscribe(key: string, listener: () => void): V2Dispose;
   };

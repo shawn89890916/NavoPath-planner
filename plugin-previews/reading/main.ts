@@ -2,6 +2,7 @@ import type { PluginModuleV2, PluginContextV2, V2ActivityFacts, V2StorageRead, V
 import { createBook, updateBook, decodeReadingLibrary, groupReadingBooks, totals, sameReadingValue, legacyFingerprint, undoReadingBookChange, type ReadingLibrary, type ReadingBook, type ReadingStatus, type ReadingProgress } from "./model";
 import { createWeReadClient } from "./wereadProtocol";
 import { mountWeReadSettings, mountWeReadShelf, refreshWeReadBook } from "./wereadViews";
+import { startReadingBackground } from "./wereadBackground";
 const KEY = "library-v2";
 export function createReadingController(ctx: PluginContextV2) {
   const tr = (zh:string,en:string) => ctx.language === "zh" ? zh : en;
@@ -37,9 +38,12 @@ export function createReadingController(ctx: PluginContextV2) {
   async function mutate(fn:(value:ReadingLibrary)=>ReadingLibrary, expected?:ReadingLibrary) {
     if(!ready() || !library || (snapshot.status!=="value" && snapshot.status!=="absent")) throw Error(tr("书库暂不可编辑","Library is not writable"));
     if(expected && !sameReadingValue(expected,library)) throw Error(tr("书库已更新，请重新编辑","Library changed; reopen the editor"));
-    const expectedHash=fingerprint, next={...fn(library),legacyFingerprint:expectedHash}, expectedRevision=snapshot.revision; busy=true; notify();
+    const updated = fn(library);
+
+    const expectedHash=fingerprint, next={...updated,legacyFingerprint:expectedHash}, expectedRevision=snapshot.revision; busy=true; notify();
     try {
       await checkLegacy(expectedHash);
+      if (updated === library) return library;
       const result=await ctx.storage.write(KEY,{kind:"set",expectedRevision,operationId:crypto.randomUUID(),value:next as unknown as V2Json});
       await refresh();
       if(result.status==="conflict" || result.status==="unavailable") throw Error(tr("写入冲突或不可用","Write conflict or unavailable"));
@@ -112,13 +116,32 @@ export function createReadingController(ctx: PluginContextV2) {
       pendingTaskOps.delete(bookId); notify();
     } finally {runningTasks.delete(bookId);}
   }
+  async function ensureCounterTask(bookId: string, streamId: string, current: () => boolean) {
+    if (!ready() || !current()) throw Error("Reading unavailable");
+    const before = library!;
+    const book = before.books.find(item => item.id === bookId);
+    if (!book) throw Error("Book unavailable");
+    const existingId = before.taskLinks.find(link => link.bookId === bookId)?.taskId;
+    if (existingId && (await ctx.tasks.list({ ids: [existingId], includeCompleted: true })).length) return existingId;
+    const [linked] = await ctx.tasks.list({ entityIds: [bookId], includeCompleted: true });
+    if (linked) return linked.id;
+    await checkLegacy(fingerprint);
+    if (!current() || !ready() || !sameReadingValue(library, before)) throw Error("Reading changed");
+    const result = await ctx.tasks.execute({
+      kind: "create", operationId: "reading-counter-" + streamId, entityId: bookId,
+      title: (tr("阅读 ", "Read ") + book.title).slice(0, 240), estimateMinutes: 30,
+    });
+    if ("message" in result) throw Error(result.message);
+    notify();
+    return result.task.id;
+  }
   async function summarize(facts:V2ActivityFacts) {
     const value=library; if(!value) return new Map<string,{planned:number;actual:number;weighted:number;hasWeighted:boolean}>();
     return totals(value,facts,await links([...facts.planned,...facts.actual].map(f=>f.taskId),value));
   }
   ctx.register(ctx.storage.subscribe(KEY,()=>{void refresh();}));
   ctx.register(()=>{generation++;listeners.clear();pendingTaskOps.clear();runningTasks.clear();});
-  return {tr,refresh,subscribe,mutate,migrateLegacy,resolveConflict,undoBook,createTask,membership,summarize,ready,get library(){return library},get legacy(){return legacy},get legacyChanged(){return legacyChanged},get conflict(){return snapshot.status==="conflict"?snapshot:undefined},get busy(){return busy},get state(){return snapshot.status},get error(){return error}};
+  return {tr,refresh,subscribe,mutate,migrateLegacy,resolveConflict,undoBook,createTask,ensureCounterTask,membership,summarize,ready,get library(){return library},get legacy(){return legacy},get legacyChanged(){return legacyChanged},get conflict(){return snapshot.status==="conflict"?snapshot:undefined},get busy(){return busy},get state(){return snapshot.status},get error(){return error}};
 }
 export type ReadingController=ReturnType<typeof createReadingController>;
 function mountShelf(ctx:PluginContextV2,c:ReadingController,container:HTMLElement) {
@@ -213,8 +236,9 @@ function mountShelf(ctx:PluginContextV2,c:ReadingController,container:HTMLElemen
 }
 const plugin:PluginModuleV2={onload(ctx){
   const c=createReadingController(ctx),tr=c.tr;
+  const background=startReadingBackground(ctx,c);
   ctx.ui.registerWorkspacePage({id:"books",name:tr("阅读","Reading"),mount:container=>mountShelf(ctx,c,container)});
-  if(ctx.capabilities.includes("ui.settings"))ctx.ui.registerSettingsPage({id:"weread",name:tr("微信读书","WeRead"),mount:container=>mountWeReadSettings(ctx,c.tr,container)});
+  if(ctx.capabilities.includes("ui.settings"))ctx.ui.registerSettingsPage({id:"weread",name:tr("微信读书","WeRead"),mount:container=>mountWeReadSettings(ctx,c,container,background?.connectionChanged)});
   ctx.ui.registerTaskGroup({id:"reading",name:tr("阅读","Reading"),resolve:ids=>c.membership(ids),subscribe:c.subscribe,actions:[{id:"create",label:tr("添加阅读任务","Add reading task"),input:"select"}],choices:()=>c.ready()?(c.library?.books??[]).filter(b=>b.status!=="finished").map(b=>({value:b.id,label:b.title})):[],invoke:async(id,value)=>{if(id==="create"&&value)await c.createTask(value);}});
   ctx.metrics.registerProvider({id:"reading",name:tr("阅读","Reading"),subscribe:c.subscribe,query:async facts=>{
     const rows=await c.summarize(facts);let planned=0,actual=0,weighted=0,hasWeighted=false;

@@ -1,13 +1,10 @@
 import type { Language, PlannerData, Task } from "../types";
-import type { AnalyticsOperationLink } from "../metrics/activityEvents";
 import type { ReadingSession } from "./wereadActivity";
 import type { ReadingLibrary } from "./model";
 import type { TaskOperation } from "../components/TaskOperationHistory";
-import { captureTaskUndo } from "../utils/taskUndo";
-import { recentTaskOperations, updateSavedTaskOperations } from "../utils/taskOperationHistory";
-import { uid } from "../utils/ids";
 import { t } from "../i18n";
-import { recordExternalActivity, undoExternalActivity } from "../utils/externalActivity";
+import { undoExternalActivity } from "../utils/externalActivity";
+import { commitExternalCounter, type ExternalActivityHistoryHost } from "../utils/externalActivityHistory";
 import { prepareReadingTask } from "./model";
 
 export interface ReadingTaskHost {
@@ -59,20 +56,12 @@ export async function undoReadingActivity(operation: TaskOperation, host: Readin
 }
 
 
-export interface ReadingActivityHost {
-  getWorkspaceKey(): string;
-  getData(): PlannerData | null;
+export interface ReadingActivityHost extends ExternalActivityHistoryHost {
   getLibrary(): Promise<ReadingLibrary>;
   readingEnabled: boolean;
   ownsTimerClock: boolean;
   productDemo: boolean;
   ensureReadingTask(bookId: string, notify: boolean): Promise<Task>;
-  workspaceNow(): Date;
-  saveData(data: PlannerData, source?: "plugin", operationId?: string, link?: AnalyticsOperationLink): Promise<unknown>;
-  setTaskOperations(entries: TaskOperation[]): void;
-  showUndoToast(message: string, actionLabel: string, onUndo: () => void): void;
-  undoTaskOperation(operation: TaskOperation): void;
-  lang: Language;
 }
 
 /** Host-owned commit path; the module is loaded only when a new Reading session is recorded. */
@@ -91,36 +80,9 @@ export async function recordWeReadActivity(session: ReadingSession, host: Readin
   const latest = host.getData();
   if (!latest || scope !== host.getWorkspaceKey() || !latest.tasks.some(item => item.id === task.id)) throw new Error("Workspace changed");
   const startAt = new Date(session.startAt).toISOString(), endAt = new Date(session.endAt).toISOString();
-  const streamId = session.streamId;
-  const now = host.workspaceNow().toISOString();
-  const result = recordExternalActivity(latest, { taskId:task.id, provider:"weread", streamId,
-    fromSeconds:session.fromSeconds, toSeconds:session.toSeconds, startAt, endAt, estimated:true }, now);
-  if (result.status === "conflict") { console.warn("[reading] overlapping activity was skipped"); return; }
-  if (result.status === "invalid") throw new Error("Invalid WeRead activity interval");
-  const entry = "entry" in result ? result.entry : undefined;
-  if (!entry) return;
-  const previousOperations = await updateSavedTaskOperations(scope, entries => entries, Date.parse(now));
-  const previousOperation = previousOperations.find(item => item.externalActivity?.id === entry.id);
-  if (previousOperation?.undone) return;
-  const operation: TaskOperation = previousOperation
-    ? { ...previousOperation, externalActivity:entry, titles:[book.title] }
-    : { id:uid("operation"), workspaceKey:scope, at:now, kind:"reading", titles:[book.title],
-        undo:captureTaskUndo(latest,result.data), externalActivity:entry };
-  const nextOperations = previousOperation
-    ? previousOperations.map(item => item.id === previousOperation.id ? operation : item)
-    : [operation, ...previousOperations];
-  const savedOperations = recentTaskOperations(nextOperations, Date.parse(now));
-  await updateSavedTaskOperations(scope, () => savedOperations, Date.parse(now));
-  try {
-    if (result.status === "recorded") {
-      if (host.getData() !== latest || scope !== host.getWorkspaceKey()) throw new Error("Workspace changed");
-      await host.saveData(result.data, "plugin", previousOperation ? undefined : operation.id, { coreOperationId: operation.id });
-    }
-  } catch (error) {
-    await updateSavedTaskOperations(scope, () => previousOperations, Date.parse(now));
-    throw error;
-  }
-  if (scope === host.getWorkspaceKey()) host.setTaskOperations(savedOperations);
-  if (!previousOperation) host.showUndoToast(host.lang === "zh" ? "已记录微信读书阅读时间" : "WeRead reading time recorded",
-    t(host.lang,"toast.undo"), () => host.undoTaskOperation(operation));
+  const result = await commitExternalCounter({ taskId: task.id, provider: "weread", streamId: session.streamId,
+    fromSeconds: session.fromSeconds, toSeconds: session.toSeconds, startAt, endAt, estimated: true },
+    book.title, host);
+  if (result === "conflict") console.warn("[reading] overlapping activity was skipped");
+  if (result === "invalid") throw new Error("Invalid WeRead activity interval");
 }

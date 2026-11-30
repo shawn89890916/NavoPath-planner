@@ -25,7 +25,7 @@ async function runServer() {
         res.setHeader("Content-Type", "text/html");
         res.end(`<!doctype html><html><body>Isolated Metrics storage test<script type="module">
           const phase=new URL(location.href).searchParams.get("phase");
-          window.metricsResult=((phase==="exerciseUi"||phase==="exerciseMetricsBenchmark")?import("/scripts/metrics-ui-browser.mjs"):phase==="exerciseConnections"?import("/scripts/connections-ui-browser.mjs"):phase==="exerciseMotion"?import("/scripts/stability-motion-browser.mjs"):phase==="exerciseSettings"?import("/scripts/settings-ui-browser.mjs"):phase==="exerciseIntent"?import("/scripts/intent-ui-browser.mjs"):phase==="exerciseDragProjection"?import("/scripts/drag-projection-browser.mjs"):phase==="exerciseSideWorkspace"?import("/scripts/side-workspace-browser.mjs"):phase==="exercisePluginV2"?import("/scripts/plugin-v2-browser.mjs"):import("/scripts/metrics-storage-browser.mjs")).then(tests=>tests[phase]()).then(value=>({value}),error=>({error:String(error?.stack||error)}));
+          window.metricsResult=((phase==="exerciseUi"||phase==="exerciseMetricsBenchmark")?import("/scripts/metrics-ui-browser.mjs"):phase==="exerciseConnections"?import("/scripts/connections-ui-browser.mjs"):phase==="exerciseMotion"?import("/scripts/stability-motion-browser.mjs"):phase==="exerciseSettings"?import("/scripts/settings-ui-browser.mjs"):phase==="exerciseIntent"?import("/scripts/intent-ui-browser.mjs"):phase==="exerciseDragProjection"?import("/scripts/drag-projection-browser.mjs"):phase==="exerciseSideWorkspace"?import("/scripts/side-workspace-browser.mjs"):(phase==="exercisePluginV2"||phase==="exerciseReadingClock")?import("/scripts/plugin-v2-browser.mjs"):import("/scripts/metrics-storage-browser.mjs")).then(tests=>tests[phase]()).then(value=>({value}),error=>({error:String(error?.stack||error)}));
         </script></body></html>`);
       });
     } }]
@@ -255,6 +255,8 @@ async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptio
   const { ipcMain, safeStorage } = require("electron");
   const { createWeReadConnection } = require("../electron/weread-connection.cjs");
   const fixtureKey = "wrk-fixture-r3";
+  let progressReads = 0, publishedNewBooks = false;
+  let sample = { progress: 42, readingTime: 1800, recordReadingTime: 9, updateTime: 220 };
   const connection = createWeReadConnection({
     directory: path.join(profile, "weread-fixture"), safeStorage,
     async fetchImpl(gateway, options) {
@@ -264,13 +266,18 @@ async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptio
       if (request.api_name === "/shelf/sync") return new Response(JSON.stringify({
         books: [
           { bookId: "fixture-book", title: "Fixture WeRead book", author: "Reader", readUpdateTime: 200, secret: 0 },
-          { bookId: "private-book", title: "Fixture private book", secret: 1 },
+                    { bookId: "private-book", title: "Fixture private book", secret: 1 },
+          ...(publishedNewBooks ? [
+            { bookId: "new-public", title: "Fixture newly published book", secret: 0 },
+            { bookId: "new-private", title: "Fixture newly private book", secret: 1 },
+          ] : []),
         ],
         albums: [], upgrade_info: { message: fixtureKey }, fakeToken: fixtureKey,
       }));
-      if (request.api_name === "/book/getprogress" && request.bookId === "fixture-book") return new Response(JSON.stringify({
-        bookId: "fixture-book", book: { progress: 42, readingTime: 1800, recordReadingTime: 9, updateTime: 220 },
-      }));
+      if (request.api_name === "/book/getprogress" && request.bookId === "fixture-book") {
+        progressReads++;
+        return new Response(JSON.stringify({ bookId: "fixture-book", book: sample }));
+      }
       if (request.api_name === "/readdata/detail" && request.mode === "weekly") return new Response(JSON.stringify({
         totalReadTime: 1800, baseTime: 100, readTimes: { "100": 1800 }, readDays: 1,
       }));
@@ -284,9 +291,31 @@ async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptio
     'contextBridge.exposeInMainWorld("desktopApi", {',
     '  isDesktop: () => true,',
     '  readingWeReadV2: (scope, command) => ipcRenderer.invoke("reading:weread-v2", scope, command),',
+    '  readingFixture: action => ipcRenderer.invoke("fixture:reading", action),',
     '});',
   ].join("\n"));
   const pluginWindow = new BrowserWindow({ ...windowOptions, webPreferences: { ...windowOptions.webPreferences, preload } });
+  let clockWindow;
+  ipcMain.handle("fixture:reading", async (event, action) => {
+    if (event.sender !== pluginWindow.webContents) throw Error("Unexpected fixture sender");
+    if (action === "open-clock-window") {
+      clockWindow = new BrowserWindow(windowOptions);
+      await clockWindow.loadURL(url + "?phase=exerciseReadingClock");
+      const result = await clockWindow.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Clock fixture missing');})()");
+      if (!result?.value || result.error) throw Error(result?.error || "Clock window did not acquire ownership");
+    } else if (action === "close-clock-window") {
+      clockWindow?.destroy();
+      clockWindow = undefined;
+    } else if (action === "baseline") {
+      progressReads = 0;
+      sample = { ...sample, updateTime: Math.floor(Date.now() / 1000) };
+    } else if (action === "increment") {
+      sample = { ...sample, progress: 43, readingTime: 1801, updateTime: Math.floor(Date.now() / 1000) };
+    } else if (action === "new-books") {
+      publishedNewBooks = true;
+    } else if (action !== "reads") throw Error("Unknown Reading fixture action");
+    return progressReads;
+  });
   ipcMain.handle("reading:weread-v2", (event, scope, command) => {
     if (event.sender !== pluginWindow.webContents || scope !== "preview") return { ok: false, code: "account" };
     return connection.runPlugin(scope, command);
@@ -294,10 +323,12 @@ async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptio
   try {
     await pluginWindow.loadURL(url+"?phase=exercisePluginV2&plugin-runtime-v2=1");
     const plugin=await pluginWindow.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await Promise.race([window.metricsResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Plugin fixture timed out')),30000))]);await new Promise(r=>setTimeout(r,20));}throw Error('Plugin fixture missing');})()");
-    if(!plugin || plugin.error || !plugin.value?.weRead)throw Error(plugin?.error || "Plugin V2 WeRead fixture failed");
+    if(!plugin || plugin.error || !plugin.value?.weRead || !plugin.value?.readingBackground)throw Error(plugin?.error || "Plugin V2 WeRead fixture failed");
     console.log("Plugin V2 Chromium: "+JSON.stringify(plugin.value));
   } finally {
     ipcMain.removeHandler("reading:weread-v2");
+    ipcMain.removeHandler("fixture:reading");
+    clockWindow?.destroy();
     pluginWindow.destroy();
   }
 }

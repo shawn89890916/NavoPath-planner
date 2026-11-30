@@ -3411,6 +3411,13 @@ if (cached?.data && cached?.settings) {
           save: (next, kind) => saveTaskOperation(next, kind, { source: "plugin" }),
         });
       },
+      counterActivity: {
+        ownsBackground: () => timerOwnerRef.current?.isOwner() === true,
+        record: async (command, active) => {
+          const { commitExternalCounter } = await import("./utils/externalActivityHistory");
+          return commitExternalCounter({ ...command, estimated: true }, undefined, activityHistoryHost(active));
+        },
+      },
       getSettings: () => settingsRef.current!, saveSettings: patch => saveSettings(patch),
       getAccountId: () => authStateRef.current?.user?.id || null,
       toast: message => showToast(message),
@@ -9324,18 +9331,20 @@ if (cached?.data && cached?.settings) {
   }
   async function createReadingTask(bookId: string) { await ensureReadingTask(bookId, true); }
 
+  function activityHistoryHost(isCurrent: () => boolean): import("./utils/externalActivityHistory").ExternalActivityHistoryHost {
+    return {
+      getWorkspaceKey: () => loadedWorkspaceKeyRef.current, getData: () => dataRef.current,
+      isCurrent, workspaceNow, saveData,
+      setTaskOperations: entries => { taskOperationsRef.current = entries; setTaskOperations(entries); },
+      showUndoToast, undoTaskOperation, lang: settingsRef.current?.language ?? lang,
+    };
+  }
   async function recordWeReadActivity(session: ReadingSession): Promise<void> {
     const { recordWeReadActivity } = await import("./reading/readingActivityHost");
+    const isCurrent = () => timerOwnerRef.current?.isOwner() === true && nativeFeatureActive(extensionService.getSnapshot(), "reading");
     await recordWeReadActivity(session, {
-      getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
-      getData: () => dataRef.current,
-      getLibrary: () => reading.mutate(value => value),
-      readingEnabled, ownsTimerClock, productDemo: !!productDemo,
-      ensureReadingTask,
-      workspaceNow,
-      saveData,
-      setTaskOperations: entries => { taskOperationsRef.current = entries; setTaskOperations(entries); },
-      showUndoToast, undoTaskOperation, lang,
+      ...activityHistoryHost(isCurrent), getLibrary: () => reading.mutate(value => value),
+      readingEnabled, ownsTimerClock, productDemo: !!productDemo, ensureReadingTask,
     });
   }
   const candidatesEmpty = ordinaryCandidates.length === 0 && !hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length;

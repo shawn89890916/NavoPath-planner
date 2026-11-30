@@ -2,6 +2,11 @@ import { ExtensionService } from "../src/extensions/serviceCore.ts";
 import { defaultExtensionPreferences, sha256 } from "../src/extensions/packages.ts";
 import { executePluginTask } from "../src/extensions/pluginTaskCommands.ts";
 import { cachePut, cacheGet } from "../src/extensions/cache.ts";
+import { commitExternalCounter } from "../src/utils/externalActivityHistory.ts";
+import { undoReadingActivity } from "../src/reading/readingActivityHost.ts";
+import { updateSavedTaskOperations } from "../src/utils/taskOperationHistory.ts";
+import { queryPluginActivity } from "../src/metrics/pluginActivityFacts.ts";
+import { createTimerOwner } from "../src/extensions/timerOwner.ts";
 import { PLUGIN_RELEASE_CATALOG_URL } from "../src/extensions/previewCatalogV2.ts";
 
 const assert=(value,message)=>{if(!value)throw Error(message);};
@@ -10,6 +15,17 @@ const key="official:reading", legacyKey="account:preview:value:official:reading:
 const now="2026-11-28T09:00:00.000Z";
 const book={id:"old-book",title:"Existing book",author:"",status:"reading",progress:{unit:"percent",current:20},createdAt:now,updatedAt:now};
 const legacy={version:1,books:[book],taskLinks:[]};
+const scope = "reading-counter-fixture";
+
+function makeFixtureClock() {
+  return createTimerOwner({ accountId: scope, onOwnershipChange() {}, onAction() {}, onSnapshot() {} });
+}
+
+export async function exerciseReadingClock() {
+  const clock = makeFixtureClock();
+  await wait(() => clock.isOwner(), "Clock browser window did not acquire the device lease");
+  return { ownsClock: true };
+}
 export async function exercisePluginV2(){
   const fixture=await (await fetch("/__plugin_v2_fixture")).json();
   const entry=fixture.catalog.packages[0];
@@ -32,8 +48,40 @@ export async function exercisePluginV2(){
   };
   let settings={language:"en",dayStartTime:"00:00",extensions:{...defaultExtensionPreferences(),autoCheckUpdates:false,migratedLegacy:true,migratedPlanningViews:true,migratedShelfViews:true,migratedNativeFeatures:true,migratedDesktopWidget:true,migratedCloudDriveSync:true},extensionConfigs:{}};
   let data={version:1,importedSeedVersion:"",generatedAt:"",goals:[],projects:[],tasks:[],longTasks:[],events:[],notes:[],drafts:[],chat:[],aiMemories:[],timeEntries:[]};
-  let account=null;
+  let account=null, clockOwner, failCounter = false, failedAttempts = 0, undo, history = [];
+
+  const pendingKey = 'account:preview:v2-device:' + JSON.stringify([key, "weread-observed-sessions"]);
+  const fixtureDriver = {
+    getWorkspaceKey: () => scope,
+    getData: () => data,
+    workspaceNow: () => new Date(),
+    saveData: async next => {
+      if (failCounter) { failedAttempts++; throw Error("Simulated interrupted Core save"); }
+      data = next;
+    },
+    setTaskOperations: entries => { history = entries; },
+    showUndoToast: (_message, _action, event) => { undo = event; },
+    undoTaskOperation: operation => undoReadingActivity(operation, {
+      getWorkspaceKey: () => scope,
+      getData: () => data,
+      saveData: async next => {
+        data = { ...next, sync: { deleted: { ...next.sync?.deleted, ["timeEntries:" + operation.externalActivity.id]: new Date().toISOString() } } };
+      },
+      preserveTimelineViewport: () => {},
+      markUndone: (_scope, id) => updateSavedTaskOperations(scope, entries => entries.map(entry => entry.id === id ? { ...entry, undone: true } : entry), Date.now()),
+      showToast: () => {},
+      lang: "en",
+    }),
+    lang: "en",
+  };
   const host={getData:()=>data,saveData:async next=>{data=next;},getSettings:()=>settings,saveSettings:async patch=>{settings={...settings,...patch};},toast:()=>{},getAccountId:()=>account,internal:{},
+    counterActivity: {
+      ownsBackground: () => clockOwner?.isOwner() === true,
+      async record(command, isCurrent) {
+
+        return commitExternalCounter({ ...command, estimated: true }, undefined, { ...fixtureDriver, isCurrent });
+      },
+    },
     executePluginTask:(owner,command,active)=>executePluginTask(owner,command,{active,current:()=>data,now:()=>now,today:()=>"2026-11-28",save:async next=>{data=next;}})};
   const service=new ExtensionService(),container=document.createElement("div");
   document.body.append(container);
@@ -43,7 +91,7 @@ export async function exercisePluginV2(){
   const connectorSettings=()=>snap().settingsPages.find(page=>page.owner===key);
   const metrics=()=>snap().metricsProviders?.find(v=>v.owner===key);
   const button=text=>[...container.querySelectorAll("button")].find(b=>b.textContent===text&&!b.disabled);
-  let cleanup;
+  let cleanup, readingBackground = false;
   async function mount(){cleanup=await view().mount(container);}
   async function unmount(){await cleanup?.();cleanup=undefined;}
   async function packageVersion(version,broken=false){
@@ -103,8 +151,69 @@ export async function exercisePluginV2(){
 
         (await wait(() => find(settings, "View WeRead statistics"), "Statistics action missing")).click();
         await wait(() => settings.textContent.includes("WeRead total 30 min"), "WeRead duration not shown in Settings");
-        (await wait(() => find(settings, "Disconnect"), "Disconnect action missing")).click();
-        await wait(() => settings.textContent.includes("WeRead disconnected"), "Disconnect did not clear the connection");
+        if (window.desktopApi.readingFixture) {
+          await window.desktopApi.readingFixture("open-clock-window");
+          clockOwner = makeFixtureClock();
+          await window.desktopApi.readingFixture("baseline");
+          window.dispatchEvent(new Event("online"));
+          await new Promise(resolve => setTimeout(resolve, 200));
+          assert(await window.desktopApi.readingFixture("reads") === 0, "A non-owner issued a background network request");
+          await window.desktopApi.readingFixture("close-clock-window");
+          await wait(() => clockOwner.isOwner(), "Fixture clock handoff did not finish");
+
+          const auto = [...settings.querySelectorAll("label")].find(node => node.textContent === "Automatically import new public books")?.querySelector("input");
+          await wait(() => auto && !auto.matches(":disabled"), "Auto-import preference missing");
+          auto.click();
+          await wait(() => settings.textContent.includes("WeRead settings saved."), "Auto-import preference did not persist");
+          await wait(async () => (await window.desktopApi.readingFixture("reads")) > 0, "Background baseline did not run");
+          await new Promise(resolve => setTimeout(resolve, 2200));
+          failCounter = true;
+          await window.desktopApi.readingFixture("increment");
+          window.dispatchEvent(new Event("online"));
+          await wait(async () => failedAttempts > 0 &&
+            (await updateSavedTaskOperations(scope, entries => entries, Date.now())).length === 0,
+            "Interrupted save did not roll back its history entry");
+          assert(Array.isArray(await cacheGet(pendingKey)) && data.timeEntries.length === 0, "Interrupted counter was not durably staged");
+
+          await dispose?.();
+          await unmount();
+          await service.toggle(key, false);
+          await window.desktopApi.readingFixture("new-books");
+          failCounter = false;
+          await service.toggle(key, true);
+          await wait(() => data.timeEntries.length === 1, "Plugin activation did not replay its staged activity");
+          const timeEntry = data.timeEntries[0];
+          assert(timeEntry.external?.fromSeconds === 1800 && timeEntry.external?.toSeconds === 1801 && history[0]?.externalActivity?.id === timeEntry.id,
+            "Core did not retain the Reading interval and undo operation");
+          await wait(async () => (await group().choices("create")).some(row => row.label === "Fixture newly published book"), "New public book was not auto-imported");
+          assert((await group().choices("create")).every(row => !row.label.includes("private book")), "Auto-import included a private book");
+          const facts = queryPluginActivity(data, { range: "all" }, 0, false);
+          assert((await metrics().query(facts)).some(row => row.label === "Actual reading" && row.value === 1 / 60), "Metrics missed the recorded Reading time");
+          assert((await cacheGet(pendingKey)) === null, "The staged interval was not acknowledged after commit");
+
+          await commitExternalCounter({
+            taskId: timeEntry.taskId, startAt: timeEntry.startAt, endAt: timeEntry.endAt, ...timeEntry.external,
+          }, undefined, { ...fixtureDriver, isCurrent: () => true });
+          assert(data.timeEntries.length === 1 && history.length === 1, "Replay duplicated the Reading interval or history");
+          await undo?.();
+          assert(data.timeEntries.length === 0, "The Activity History undo did not remove the Reading interval");
+          const replay = await commitExternalCounter({
+            taskId: timeEntry.taskId, startAt: timeEntry.startAt, endAt: timeEntry.endAt, ...timeEntry.external,
+          }, undefined, { ...fixtureDriver, isCurrent: () => true });
+          assert(replay === "duplicate" && data.timeEntries.length === 0, "Replay restored an undone Reading interval");
+
+          clockOwner.dispose();
+          clockOwner = undefined;
+          await mount();
+          const offAfter = await connectorSettings().mount(settings);
+          (await wait(() => find(settings, "Disconnect"), "Disconnect action missing")).click();
+          await wait(() => settings.textContent.includes("WeRead disconnected"), "Disconnect did not clear the connection");
+          await offAfter?.();
+          readingBackground = true;
+        } else {
+          (await wait(() => find(settings, "Disconnect"), "Disconnect action missing")).click();
+          await wait(() => settings.textContent.includes("WeRead disconnected"), "Disconnect did not clear the connection");
+        }
         (await wait(() => find(container, "Preview WeRead import"), "Preview action missing after disconnect")).click();
         await wait(() => container.textContent.includes("Connect WeRead in the plugin settings first."), "Disconnected connector remains callable");
         weRead = true;
@@ -126,12 +235,12 @@ export async function exercisePluginV2(){
     assert(!view()&&!group()&&!metrics()&&!container.children.length,"Disable leaked contributions or mounted DOM");
     cleanup=undefined;
     await service.toggle(key,true);await wait(async()=> (await group().choices("create")).some(o=>o.value===newChoice.value),"Re-enable lost data");
-    await service.uninstall(key);assert(!view()&&!snap().preferences.installed[key]&&data.tasks.length===1,"Uninstall lost core task or leaked contribution");
+    await service.uninstall(key);assert(!view()&&!snap().preferences.installed[key]&&data.tasks.some(task=>task.id===taskId),"Uninstall lost core task or leaked contribution");
     catalog=fixture.catalog;await service.refreshCatalog();await service.install(snap().catalog.find(e=>e.manifest.id==="reading"));await service.toggle(key,true);
     await wait(async()=> (await group().choices("create")).some(o=>o.value===newChoice.value),"Reinstall lost data");
     assert((await group().resolve([taskId]))[0]===taskId,"Reinstall lost task association");
     await service.configure(null);
     assert(!view()&&!group()&&!metrics(),"Workspace shutdown leaked contributions");
-    return {actualBundle:true,weRead,legacyImport:true,bookEdit:true,coreTask:true,metrics:true,update:true,failedUpdateRecovery:true,rollback:true,disable:true,uninstall:true,reinstall:true};
-  }finally{await unmount();await service.configure(null);container.remove();window.fetch=nativeFetch;}
+    return {actualBundle:true,weRead,readingBackground,legacyImport:true,bookEdit:true,coreTask:true,metrics:true,update:true,failedUpdateRecovery:true,rollback:true,disable:true,uninstall:true,reinstall:true};
+  }finally{clockOwner?.dispose();await unmount();await service.configure(null);container.remove();window.fetch=nativeFetch;}
 }

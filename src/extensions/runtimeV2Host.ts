@@ -58,6 +58,7 @@ export async function loadV2Preview(
     supported: new Set(v2PreviewCapabilities.filter(capability =>
       (capability !== "tasks.write" || !!bridge.host.executePluginTask) &&
       (capability !== "metrics.provider" || !!bridge.registerMetricsProvider) &&
+      (capability !== "activity.recordCounter" || (bridge.key === "official:reading" && !!bridge.host.counterActivity)) &&
       (!capability.startsWith("storage.") || !!bridge.storage) &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
@@ -75,11 +76,31 @@ export async function loadV2Preview(
       execute: bridge.host.executePluginTask ? (command, signal) => bridge.host.executePluginTask!(bridge.key, command, () => !signal.aborted && bridge.isCurrent()) : undefined },
     storage: bridge.storage,
     weread: bridge.weread,
-    activity: { async query(query, signal) {
-      const [{ queryPluginActivity }, { parseDayStartMinutes }] = await Promise.all([import("../metrics/pluginActivityFacts"), import("../metrics/timeAllocation")]);
-      if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
-      return queryPluginActivity(bridge.host.getData(), query, parseDayStartMinutes(bridge.host.getSettings().dayStartTime), bridge.engagementEnabled?.() ?? false);
-    } },
+    activity: {
+      ownsBackground: () => bridge.host.counterActivity?.ownsBackground() === true,
+      async recordCounter(command, signal) {
+        const driver = bridge.host.counterActivity;
+        const active = () => !signal.aborted && bridge.isCurrent() && driver?.ownsBackground() === true;
+        if (!driver || !active()) return "unavailable";
+        if (!command || command.provider !== "weread" || !validPluginEntityId(command.entityId) ||
+            typeof command.taskId !== "string" || command.taskId.length > 200) return "invalid";
+        const { taskId, entityId } = command;
+        const entityKeys = await pluginEntityKeys(bridge.key, [entityId]);
+        if (linkedPluginEntity(taskId, entityKeys) !== entityId) {
+          // Compatibility for the existing V1 task associations during account cutover.
+          const legacy = await bridge.storage?.readLegacy?.("library-v1", signal);
+          if (!legacy || typeof legacy !== "object" || Array.isArray(legacy) || !Array.isArray(legacy.taskLinks) ||
+              !legacy.taskLinks.some(link => link && typeof link === "object" && !Array.isArray(link) &&
+                link.taskId === taskId && link.bookId === entityId)) return "invalid";
+        }
+        return active() ? driver.record(command, active) : "unavailable";
+      },
+      async query(query, signal) {
+        const [{ queryPluginActivity }, { parseDayStartMinutes }] = await Promise.all([import("../metrics/pluginActivityFacts"), import("../metrics/timeAllocation")]);
+        if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+        return queryPluginActivity(bridge.host.getData(), query, parseDayStartMinutes(bridge.host.getSettings().dayStartTime), bridge.engagementEnabled?.() ?? false);
+      },
+    },
     contribute(kind, id, value) {
       if (kind === "metrics.provider") return bridge.registerMetricsProvider!({ ...(value as V2MetricsProvider), id, owner: bridge.key });
       if (kind === "ui.tasksGroup") return bridge.registerTaskGroup({ ...(value as V2TaskGroup), id, owner: bridge.key });

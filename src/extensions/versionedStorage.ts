@@ -102,6 +102,21 @@ export function createVersionedStorage(options: {
   }
   return {
     read, subscribe,
+    async readDevice(key, signal) {
+      check(signal);
+      const value = await cacheGet<V2Json>("account:" + account + ":v2-device:" + JSON.stringify([owner, key]));
+      check(signal);
+      return value;
+    },
+    async writeDevice(key, input, signal) {
+      check(signal);
+      const value = json(input);
+      if (new TextEncoder().encode(JSON.stringify(value)).byteLength > 900_000) throw invalid();
+      await cacheUpdate<V2Json>("account:" + account + ":v2-device:" + JSON.stringify([owner, key]), () => {
+        check(signal);
+        return value;
+      });
+    },
     async write(key, input, signal) {
       check(signal);
       const command = normalizeStorageCommand(input);

@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -19,10 +19,16 @@ export interface V2HostAdapter {
     resolveEntityLinks?(taskIds: readonly string[], entityIds: readonly string[], signal: AbortSignal): Promise<readonly V2EntityTaskLink[]>;
     execute?(command: V2TaskCommand, signal: AbortSignal): Promise<V2TaskResult>;
   };
-  activity?: { query(query: V2ActivityQuery, signal: AbortSignal): Promise<V2ActivityFacts> };
+  activity?: {
+    query(query: V2ActivityQuery, signal: AbortSignal): Promise<V2ActivityFacts>;
+    ownsBackground?(): boolean;
+    recordCounter?(command: V2CounterActivity, signal: AbortSignal): Promise<V2CounterActivityResult>;
+  };
   storage?: {
     read(key: string, signal: AbortSignal): Promise<V2StorageRead>;
     readLegacy?(key: string, signal: AbortSignal): Promise<V2Json>;
+    readDevice?(key: string, signal: AbortSignal): Promise<V2Json>;
+    writeDevice?(key: string, value: V2Json, signal: AbortSignal): Promise<void>;
     write(key: string, command: V2StorageWrite, signal: AbortSignal): Promise<V2StorageResult>;
     subscribe(key: string, listener: () => void): V2Dispose;
   };
@@ -38,7 +44,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function storageKey(key: string) {
@@ -60,11 +66,12 @@ export function negotiateV2(manifest: V2ManifestContract, host: V2HostAdapter): 
     const adapter = capability === "tasks.read" ? host.tasks?.list
       : capability === "tasks.write" ? host.tasks?.execute
       : capability === "activity.read" ? host.activity?.query
+      : capability === "activity.recordCounter" ? host.activity?.recordCounter
       : capability === "storage.read" ? host.storage?.read
       : capability === "storage.write" ? host.storage?.write
       : capability === "connections.weread" ? host.weread?.request
       : capability === "ui.toast" ? host.toast : host.contribute;
-    if (!adapter || (capability === "storage.read" && !host.storage?.subscribe)) {
+    if (!adapter || (capability === "activity.recordCounter" && !host.activity?.ownsBackground) || (capability === "storage.read" && !host.storage?.subscribe)) {
       throw new V2ContractError("UNSUPPORTED_CAPABILITY", capability);
     }
   }
@@ -203,12 +210,26 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     }),
     activity: Object.freeze({
       query: (query: V2ActivityQuery) => call("activity.read", () => host.activity!.query(structuredClone(query), controller.signal)),
+      ownsBackground: () => !controller.signal.aborted && host.isCurrent() &&
+        granted.includes("activity.recordCounter") && host.activity?.ownsBackground?.() === true,
+      recordCounter: (command: V2CounterActivity) => call("activity.recordCounter", async () => {
+        if (!host.activity?.ownsBackground?.()) return "unavailable";
+        return host.activity.recordCounter!(structuredClone(command), controller.signal);
+      }),
     }),
     storage: Object.freeze({
       read: (key: string) => call("storage.read", () => host.storage!.read(storageKey(key), controller.signal)),
       readLegacy: (key: string) => call("storage.read", () => {
         if (!host.storage?.readLegacy) throw new V2ContractError("UNSUPPORTED_CAPABILITY", "storage.readLegacy");
         return host.storage.readLegacy(storageKey(key), controller.signal);
+      }),
+      readDevice: (key: string) => call("storage.read", () => {
+        if (!host.storage?.readDevice) throw new V2ContractError("UNSUPPORTED_CAPABILITY", "storage.readDevice");
+        return host.storage.readDevice(storageKey(key), controller.signal);
+      }),
+      writeDevice: (key: string, value: V2Json) => call("storage.write", () => {
+        if (!host.storage?.writeDevice) throw new V2ContractError("UNSUPPORTED_CAPABILITY", "storage.writeDevice");
+        return host.storage.writeDevice(storageKey(key), structuredClone(value), controller.signal);
       }),
       write: (key: string, command: V2StorageWrite) => call("storage.write", () => host.storage!.write(storageKey(key), structuredClone(command), controller.signal)),
       subscribe: (key: string, listener: () => void) => {

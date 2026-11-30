@@ -6,6 +6,13 @@ export const sourceKey=identity;
 function withoutUndefined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T;
 }
+export function sourceUsesProfile(
+  source: { accountId?: string; connectionId: string },
+  profile: { accountId: string; connectionId: string },
+) {
+  return source.accountId ? source.accountId === profile.accountId : source.connectionId === profile.connectionId;
+}
+
 export function sourceMatches(book:ReadingBook,connectionId:string,item:WeReadItem){
   const source=book.weread;
   if(!source||source.externalId!==item.id||source.kind!==item.kind)return false;
@@ -68,7 +75,7 @@ export function syncWeReadShelf(library:ReadingLibrary,connectionId:string,accou
   });
   let next=changed?{...library,books}:library;
   const preferences=library.wereadPreferences;
-  const sameAccount=!!preferences&&(preferences.accountId?preferences.accountId===accountId:preferences.connectionId===connectionId);
+  const sameAccount=!!preferences&&sourceUsesProfile(preferences,{accountId,connectionId});
   if(sameAccount&&preferences&&preferences.accountId!==accountId)next={...next,wereadPreferences:{...preferences,accountId}};
   if(sameAccount&&preferences?.autoImport){
     const seen=new Set(preferences.seenKeys??items.map(identity));
