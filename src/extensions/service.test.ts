@@ -567,6 +567,35 @@ describe("protocol 2 preview service routing", () => {
     expect(vi.mocked(fetch).mock.calls.some(args=>String(args[0]).includes("catalog-v2.json"))).toBe(false);
     await expect(current.install(entry)).rejects.toThrow("verified official catalog");
   });
+  it("opens the Runtime 2 catalog with a local preference and revokes the active plugin when turned off", async () => {
+    vi.stubGlobal("location", new URL("https://navopath.test/app"));
+    const { entry, bytes } = await previewEntry();
+    const f = fixture();
+    await current.configure(f.host);
+    serve(entry, bytes);
+    expect(current.getSnapshot().runtimeV2Preview).toBe(false);
+    await current.refreshCatalog();
+    expect(current.getSnapshot().catalog).not.toContainEqual(expect.objectContaining({ sha256: entry.sha256 }));
+    await current.setRuntimeV2Preview(true);
+    await current.refreshCatalog();
+    const key = "official:v2-sample";
+    await current.install(current.getSnapshot().catalog.find(candidate => candidate.sha256 === entry.sha256)!);
+    await current.toggle(key, true);
+    const bridge = mocks.loadV2.mock.calls.at(-1)?.[1];
+    expect(bridge.isCurrent()).toBe(true);
+    await current.configure(null);
+    await current.configure(f.host);
+    expect(current.getSnapshot().runtimeV2Preview).toBe(true);
+    const restored = mocks.loadV2.mock.calls.at(-1)?.[1];
+    expect(restored.isCurrent()).toBe(true);
+    await current.setRuntimeV2Preview(false);
+    expect(restored.isCurrent()).toBe(false);
+    expect(current.getSnapshot().preferences.installed[key].enabled).toBe(true);
+    expect(current.getSnapshot().catalog).not.toContainEqual(expect.objectContaining({ sha256: entry.sha256 }));
+    await current.configure(fixture("signed-in").host);
+    expect(current.getSnapshot().runtimeV2Preview).toBeUndefined();
+    await expect(current.setRuntimeV2Preview(true)).rejects.toThrow("requires a local workspace");
+  });
   it("accepts an approved separate catalog only in the opted-in local workspace",async()=>{
     vi.stubGlobal("location",new URL("https://navopath.test/app?plugin-runtime-v2=1"));
     const {entry,bytes}=await previewEntry();

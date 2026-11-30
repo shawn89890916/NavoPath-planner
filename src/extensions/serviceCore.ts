@@ -14,6 +14,7 @@ const toolPageMigrations = new Set(["list", "weather", "pomodoro", "schedule-tem
 const OFFICIAL_RAW = "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/";
 const OFFICIAL_MIRROR = "https://navopath.com/extensions/";
 const SYNC_PLUGIN_ID = "super-productivity-sync";
+const RUNTIME_V2_PREVIEW_KEY = "account:preview:plugin-runtime-v2";
 // Only exact hashes of previously published official packages are eligible for
 // cross-source adoption. Manifest author/repository strings alone are not proof.
 const trustedSyncHashes = new Set([
@@ -54,6 +55,9 @@ export class ExtensionService {
   constructor() {
     if (typeof window !== "undefined") {
       window.addEventListener("online", () => { void this.flushQueue(); void this.restorePackages(); });
+      window.addEventListener("storage", (event: StorageEvent) => {
+        if (event.key === RUNTIME_V2_PREVIEW_KEY) void this.syncRuntimeV2Preview().catch(() => {});
+      });
       window.addEventListener("keydown", e => {
         if ((e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable=true]")) return;
         const key = [e.ctrlKey || e.metaKey ? "mod" : "", e.altKey ? "alt" : "", e.shiftKey ? "shift" : "", e.key.toLowerCase()].filter(Boolean).join("+");
@@ -74,7 +78,39 @@ export class ExtensionService {
   isReady = () => this.ready;
   private setSnapshot(patch: Partial<ExtensionSnapshot>) { this.snapshot = { ...this.snapshot, ...patch }; for (const listener of this.listeners) listener(); }
   private scope() { return `account:${this.account}:`; }
-  private allowsV2Preview() { return this.account === "preview" && typeof location !== "undefined" && new URLSearchParams(location.search).get("plugin-runtime-v2") === "1"; }
+  private allowsV2Preview() {
+    if (this.account !== "preview") return false;
+    try {
+      const value = localStorage.getItem(RUNTIME_V2_PREVIEW_KEY);
+      if (value !== null) return value === "on";
+    } catch { /* The explicit preview URL remains usable in ephemeral sessions. */ }
+    return typeof location !== "undefined" && new URLSearchParams(location.search).get("plugin-runtime-v2") === "1";
+  }
+  private async syncRuntimeV2Preview() {
+    if (this.account !== "preview") return;
+    const enabled = this.allowsV2Preview();
+    if (this.snapshot.runtimeV2Preview === enabled) return;
+    const generation = this.generation, hadCatalog = this.snapshot.catalog.length > 0;
+    this.lastCheck = 0;
+    for (const key of this.failed) {
+      if (this.snapshot.preferences.installed[key]?.manifest.apiVersion === 2) this.failed.delete(key);
+    }
+    this.setSnapshot({
+      runtimeV2Preview: enabled,
+      ...(!enabled ? {
+        catalog: this.snapshot.catalog.filter(entry => entry.manifest.apiVersion !== 2),
+        updates: Object.fromEntries(Object.entries(this.snapshot.updates).filter(([, entry]) => entry.manifest.apiVersion !== 2)),
+      } : {}),
+    });
+    this.reconcileTail = this.reconcileTail.catch(() => {}).then(() => this.reconcile(generation));
+    await this.reconcileTail;
+    if (hadCatalog && generation === this.generation && enabled === this.allowsV2Preview()) await this.refreshCatalogImpl();
+  }
+  setRuntimeV2Preview = (enabled: boolean) => this.operation(async () => {
+    if (this.account !== "preview") throw new Error("Runtime 2 preview requires a local workspace");
+    localStorage.setItem(RUNTIME_V2_PREVIEW_KEY, enabled ? "on" : "off");
+    await this.syncRuntimeV2Preview();
+  });
   private ensureHost() { if (!this.host) throw new Error("Open a workspace first / 请先打开工作区"); return this.host; }
   async configure(host: ExtensionHost | null): Promise<void> {
     const account = host ? host.getAccountId() || "preview" : "";
@@ -89,7 +125,8 @@ export class ExtensionService {
       this.host = host;
       let safeMode = false;
       try { safeMode = new URLSearchParams(location.search).has("safe-mode") || localStorage.getItem(this.scope() + "safe-mode") === "true" || localStorage.getItem(this.scope() + "booting") === "true"; } catch { /* ephemeral sessions */ }
-      this.setSnapshot({ preferences: normalizeExtensionPreferences(host?.getSettings().extensions), safeMode, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, error: "" });
+      this.setSnapshot({ preferences: normalizeExtensionPreferences(host?.getSettings().extensions), safeMode,
+        runtimeV2Preview: account === "preview" ? this.allowsV2Preview() : undefined, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, error: "" });
       if (generation !== this.generation) return;
       if (account && account !== "preview") this.unbindStorage = subscribeExtensionValues((owner, key, value) => {
         if (owner.startsWith("v2:")) {
@@ -249,13 +286,15 @@ export class ExtensionService {
   }
   private refreshCatalogImpl(): Promise<void> {
     const generation = this.generation, sources = this.snapshot.preferences.sources;
-    const signature = `${generation}:${this.allowsV2Preview()}:${JSON.stringify(sources)}`;
+    const allowV2 = this.allowsV2Preview();
+    const signature = `${generation}:${allowV2}:${JSON.stringify(sources)}`;
     if (this.catalogRequest?.signature === signature) return this.catalogRequest.promise;
     const request = { signature, promise: Promise.resolve().then(async () => {
       const catalog: CatalogEntry[] = [], errors: string[] = [];
       const results = await Promise.allSettled(sources.map(s => this.readCatalog(s.url, s.id)));
       results.forEach((result, index) => { if (result.status === "fulfilled") { catalog.push(...result.value.entries); if (result.value.warning) errors.push(result.value.warning); } else errors.push(`${sources[index].name}: ${errorText(result.reason)}`); });
-      if (generation === this.generation && JSON.stringify(sources) === JSON.stringify(this.snapshot.preferences.sources)) this.setSnapshot({ catalog, error: errors.join("\n") });
+      if (generation === this.generation && allowV2 === this.allowsV2Preview() &&
+          JSON.stringify(sources) === JSON.stringify(this.snapshot.preferences.sources)) this.setSnapshot({ catalog, error: errors.join("\n") });
     }).finally(() => {
       if (this.catalogRequest === request) { this.catalogRequest = undefined; this.setSnapshot({ catalogLoading: false }); }
     }) };
@@ -307,8 +346,11 @@ export class ExtensionService {
     if (expectedKind && pkg.manifest.kind !== expectedKind) throw new Error(expectedKind === "theme" ? "请在插件页导入插件 / Import plugins from Plugins" : "请在外观页导入主题 / Import themes from Appearance");
     if (sourceId === "official" && retiredCoreIds.has(pkg.manifest.id)) throw new Error("This feature is built in / 此功能已内置");
     const key = `${sourceId}:${pkg.manifest.id}`, previous = this.snapshot.preferences.installed[key];
-    if (previous && previous.manifest.apiVersion !== pkg.manifest.apiVersion &&
-      !(expectedHash && this.allowsV2Preview() && canMigrateCompatibleTool(sourceId, pkg.manifest.id))) throw new Error("Cross-protocol migration is not yet available / 暂不支持跨协议迁移");
+    if (previous && previous.manifest.apiVersion !== pkg.manifest.apiVersion) {
+      const allowed = expectedHash && canMigrateCompatibleTool(sourceId, pkg.manifest.id) &&
+        (pkg.manifest.apiVersion === 2 ? this.allowsV2Preview() : previous.previous?.sha256 === expectedHash);
+      if (!allowed) throw new Error("Cross-protocol migration is not yet available / 暂不支持跨协议迁移");
+    }
     const incompatibility = compatibility(pkg.manifest, platform());
     if (incompatibility) throw new Error(incompatibility);
     if (account !== this.account) throw new Error("Account changed during installation");

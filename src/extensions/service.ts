@@ -34,6 +34,7 @@ export const extensionService = {
   getActiveThemeDescriptor: () => implementation?.getActiveThemeDescriptor(),
   saveConfig: async (key: string, patch: Record<string, unknown>) => (await engine()).saveConfig(key, patch),
   setSafeMode: async (enabled: boolean) => (await engine()).setSafeMode(enabled),
+  setRuntimeV2Preview: async (enabled: boolean) => (await engine()).setRuntimeV2Preview(enabled),
   setPreference: async (patch: Partial<ExtensionPreferences>) => (await engine()).setPreference(patch),
   setCompactPlacement: async (key: string, placement: CompactPluginPlacement, replaceKey?: string) => (await engine()).setCompactPlacement(key, placement, replaceKey),
   refreshCatalog: async () => (await engine()).refreshCatalog(),

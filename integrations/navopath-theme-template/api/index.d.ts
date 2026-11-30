@@ -20,6 +20,7 @@ export interface ExtensionUpdateBatch {
 export interface ExtensionSnapshot {
   preferences: ExtensionPreferences; catalog: CatalogEntry[]; updates: Record<string, CatalogEntry>;
   status: Record<string, string>; busy: boolean; error: string; safeMode: boolean;
+  runtimeV2Preview?: boolean;
   nativeFeatures?: string[];
   taskGroups?: ExtensionTaskGroup[];
   metricsProviders?: (V2MetricsProvider & { owner: string })[];

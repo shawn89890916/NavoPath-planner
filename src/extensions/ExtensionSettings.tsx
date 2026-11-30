@@ -256,6 +256,13 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       {inlineTarget && !installed.some(item => item.key === inlineTarget) && <p className="df-extension-note">{text("请先安装对应插件。", "Install the corresponding plugin to configure it.")}</p>}
       <SettingDisclosure title={text(plugin ? "插件管理偏好" : "主题管理偏好", plugin ? "Plugin management preferences" : "Theme management preferences")}>
         {plugin && <SettingRow title={text("受限模式", "Restricted mode")} description={text("开启后暂停插件，保留安装与配置。", "Pause plugins while keeping installations and settings.")} control={<SettingToggle checked={safeMode} ariaLabel={text("受限模式", "Restricted mode")} onChange={next => void run(() => extensionService.setSafeMode(next))} />} />}
+        {plugin && snapshot.runtimeV2Preview !== undefined && <SettingRow
+          title={text("Runtime 2 本地预览", "Local Runtime 2 preview")}
+          description={text("在本地工作区显示并运行兼容的 Runtime 2 插件。", "Show and run compatible Runtime 2 plugins in the local workspace.")}
+          control={<SettingToggle checked={snapshot.runtimeV2Preview} disabled={busy || safeMode}
+            ariaLabel={text("Runtime 2 本地预览", "Local Runtime 2 preview")}
+            onChange={enabled => void run(() => extensionService.setRuntimeV2Preview(enabled))} />}
+        />}
         <SettingRow title={text("自动检查更新", "Check updates automatically")} control={<SettingToggle checked={preferences.autoCheckUpdates} disabled={busy} ariaLabel={text("自动检查更新", "Check updates automatically")} onChange={(autoCheckUpdates) => void run(() => extensionService.setPreference({ autoCheckUpdates }))} />} />
         <SettingRow title={text("自动安装更新", "Install updates automatically")} control={<SettingToggle checked={preferences.autoUpdate} disabled={busy} ariaLabel={text("自动安装更新", "Install updates automatically")} onChange={(autoUpdate) => void run(() => extensionService.setPreference({ autoUpdate }))} />} />
         <SettingRow title={text("扩展来源", "Extension sources")} description={text(`${preferences.sources.length} 个市场源`, `${preferences.sources.length} catalog sources`)} control={<SettingActionButton onClick={() => navigate("sources")}>{text("管理来源", "Manage sources")}</SettingActionButton>} />

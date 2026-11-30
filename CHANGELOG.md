@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+### 1.7.0 Beta 154
+
+#### 改进
+
+- 可在插件管理偏好中开启 Runtime 2 本地预览，安装并运行兼容的插件。
+
 ### 1.7.0 Beta 153
 
 #### 改进
@@ -1467,6 +1473,12 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 1.7.0 Beta 154
+
+#### Improvements
+
+- Enable the local Runtime 2 preview in plugin management preferences to install and run compatible plugins.
 
 ### 1.7.0 Beta 153
 
