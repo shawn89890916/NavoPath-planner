@@ -1,5 +1,7 @@
 import type { PluginModuleV2, PluginContextV2, V2ActivityFacts, V2StorageRead, V2Json } from "../../integrations/navopath-plugin-api/v2";
 import { createBook, updateBook, decodeReadingLibrary, groupReadingBooks, totals, sameReadingValue, legacyFingerprint, undoReadingBookChange, type ReadingLibrary, type ReadingBook, type ReadingStatus, type ReadingProgress } from "./model";
+import { createWeReadClient } from "./wereadProtocol";
+import { mountWeReadSettings, mountWeReadShelf, refreshWeReadBook } from "./wereadViews";
 const KEY = "library-v2";
 export function createReadingController(ctx: PluginContextV2) {
   const tr = (zh:string,en:string) => ctx.language === "zh" ? zh : en;
@@ -118,12 +120,15 @@ export function createReadingController(ctx: PluginContextV2) {
   ctx.register(()=>{generation++;listeners.clear();pendingTaskOps.clear();runningTasks.clear();});
   return {tr,refresh,subscribe,mutate,migrateLegacy,resolveConflict,undoBook,createTask,membership,summarize,ready,get library(){return library},get legacy(){return legacy},get legacyChanged(){return legacyChanged},get conflict(){return snapshot.status==="conflict"?snapshot:undefined},get busy(){return busy},get state(){return snapshot.status},get error(){return error}};
 }
-type Controller=ReturnType<typeof createReadingController>;
-function mountShelf(ctx:PluginContextV2,c:Controller,container:HTMLElement) {
+export type ReadingController=ReturnType<typeof createReadingController>;
+function mountShelf(ctx:PluginContextV2,c:ReadingController,container:HTMLElement) {
   const doc=container.ownerDocument,root=doc.createElement("div");container.append(root);
   let disposed=false, editing=false, statsRun=0;
   let undo:{before?:ReadingBook;after:ReadingBook}|undefined;
   const tr=c.tr;
+  const weRead=ctx.connections.weread?.available ? createWeReadClient(ctx.connections.weread) : undefined;
+  const connector=doc.createElement("section");
+  const unmountConnector=weRead && mountWeReadShelf(ctx,c,weRead,connector);
   function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string,parent:HTMLElement=root) {
     const node=doc.createElement(tag); if(text!==undefined) node.textContent=text;parent.append(node);return node;
   }
@@ -182,12 +187,18 @@ function mountShelf(ctx:PluginContextV2,c:Controller,container:HTMLElement) {
     button(tr("添加书籍","Add book"),()=>editor()).disabled=!c.ready();
     if(undo)button(tr("撤销上次书籍修改","Undo last book change"),()=>{const change=undo;if(change)void c.undoBook(change.before,change.after).then(()=>{undo=undefined;render();}).catch(report);}).disabled=!c.ready();
     if(!c.library)return;
+    if(weRead)root.append(connector);
     const groups=groupReadingBooks(c.library),metrics=new Map<string,HTMLElement>();
     for(const [key,label] of [["to-read",tr("准备读","To read")],["reading",tr("正在读","Reading")],["finished",tr("已读完","Finished")]] as const){
       el("h3",label);for(const book of groups[key]){
         const row=el("section");row.style.padding="12px 0";row.style.borderBottom="1px solid var(--rule, currentColor)";
         el("strong",book.title,row);el("p",book.author,row);el("p",book.progress.current+(book.progress.unit==="percent"?"%":book.progress.total?"/"+book.progress.total:"")+" "+(book.progress.unit==="percent"?"":book.progress.unit),row);
         const m=el("p",tr("读取统计…","Loading statistics…"),row);metrics.set(book.id,m);
+        if(book.weread?.seconds !== undefined)el("p",tr("微信读书 ","WeRead ")+Math.round(book.weread.seconds/60)+tr(" 分钟"," min"),row);
+        if(weRead && book.weread?.kind==="book"){
+          const refresh=button(tr("刷新微信读书进度","Refresh WeRead progress"),()=>{refresh.disabled=true;void refreshWeReadBook(c,weRead,book).catch(report).finally(()=>{refresh.disabled=!c.ready();});},row);
+          refresh.disabled=!c.ready();
+        }
         button(tr("编辑","Edit"),()=>editor(book),row).disabled=!c.ready();
         if(book.status!=="finished")button(tr("添加阅读任务","Add reading task"),()=>{void c.createTask(book.id).catch(report);},row).disabled=!c.ready();
       }
@@ -198,11 +209,12 @@ function mountShelf(ctx:PluginContextV2,c:Controller,container:HTMLElement) {
     }).catch(()=>{if(run===statsRun&&!disposed)for(const node of metrics.values())node.textContent=tr("统计暂不可用","Statistics unavailable");});
   }
   const unsubscribe=c.subscribe(render);const onFocus=()=>{void c.refresh();};doc.defaultView?.addEventListener("focus",onFocus);render();void c.refresh();
-  return ()=>{disposed=true;doc.defaultView?.removeEventListener("focus",onFocus);unsubscribe();root.remove();};
+  return ()=>{disposed=true;doc.defaultView?.removeEventListener("focus",onFocus);unsubscribe();unmountConnector?.();root.remove();};
 }
 const plugin:PluginModuleV2={onload(ctx){
   const c=createReadingController(ctx),tr=c.tr;
   ctx.ui.registerWorkspacePage({id:"books",name:tr("阅读","Reading"),mount:container=>mountShelf(ctx,c,container)});
+  if(ctx.capabilities.includes("ui.settings"))ctx.ui.registerSettingsPage({id:"weread",name:tr("微信读书","WeRead"),mount:container=>mountWeReadSettings(ctx,c.tr,container)});
   ctx.ui.registerTaskGroup({id:"reading",name:tr("阅读","Reading"),resolve:ids=>c.membership(ids),subscribe:c.subscribe,actions:[{id:"create",label:tr("添加阅读任务","Add reading task"),input:"select"}],choices:()=>c.ready()?(c.library?.books??[]).filter(b=>b.status!=="finished").map(b=>({value:b.id,label:b.title})):[],invoke:async(id,value)=>{if(id==="create"&&value)await c.createTask(value);}});
   ctx.metrics.registerProvider({id:"reading",name:tr("阅读","Reading"),subscribe:c.subscribe,query:async facts=>{
     const rows=await c.summarize(facts);let planned=0,actual=0,weighted=0,hasWeighted=false;

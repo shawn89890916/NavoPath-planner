@@ -125,38 +125,7 @@ export function readingTotals(
   return { plannedMinutes, actualMinutes, weightedMinutes: engagementEnabled ? weightedMinutes : null, sessions };
 }
 
-/** Reject corrupted or unsupported persisted data, rather than overwriting it. */
-export function decodeReadingLibrary(value: unknown): ReadingLibrary {
-  if (value === null) return emptyReadingLibrary();
-  if (typeof value !== "object" || !value || Array.isArray(value)) throw new Error("Invalid reading library");
-  const library = value as ReadingLibrary;
-  if (library.version !== 1 || !Array.isArray(library.books) || !Array.isArray(library.taskLinks)) throw new Error("Unsupported reading library");
-  const ids = new Set<string>(), tasks = new Set<string>(), sources=new Set<string>();
-  for (const book of library.books) {
-    if (!book || typeof book.id !== "string" || !book.id.trim() || ids.has(book.id) ||
-      typeof book.title !== "string" || !book.title.trim() || typeof book.author !== "string" ||
-      !["to-read", "reading", "finished"].includes(book.status) ||
-      !book.progress || typeof book.createdAt !== "string" || typeof book.updatedAt !== "string") throw new Error("Invalid reading book");
-    validateProgress(book.progress);
-    if(book.weread){
-      const w=book.weread;
-      if(typeof w.connectionId!=="string"||!w.connectionId||typeof w.externalId!=="string"||!w.externalId||!["book","audio"].includes(w.kind)||typeof w.managed!=="boolean"||typeof w.checkedAt!=="string"||
-        (w.accountId!==undefined&&(typeof w.accountId!=="string"||!/^[0-9a-f]{40}$/i.test(w.accountId)))||
-        (w.streamId!==undefined&&(typeof w.streamId!=="string"||!/^[0-9a-f]{40}$/i.test(w.streamId)))||
-        (w.percent!==undefined&&(!Number.isInteger(w.percent)||w.percent<0||w.percent>100))||(w.seconds!==undefined&&(!Number.isSafeInteger(w.seconds)||w.seconds<0)))throw new Error("Invalid WeRead source");
-      const source=JSON.stringify(w.streamId?["stream",w.streamId]:[w.accountId??w.connectionId,w.kind,w.externalId]);if(sources.has(source))throw new Error("Duplicate WeRead source");sources.add(source);
-    }
-    ids.add(book.id);
-  }
-  for (const link of library.taskLinks) {
-    if (!link || typeof link.taskId !== "string" || !link.taskId.trim() || tasks.has(link.taskId) || !ids.has(link.bookId)) throw new Error("Invalid reading task link");
-    tasks.add(link.taskId);
-  }
-  if(library.wereadPreferences){
-    const p=library.wereadPreferences;if(typeof p.connectionId!=="string"||typeof p.autoImport!=="boolean"||(p.accountId!==undefined&&(typeof p.accountId!=="string"||!/^[0-9a-f]{40}$/i.test(p.accountId)))||(p.autoRecord!==undefined&&typeof p.autoRecord!=="boolean")||(p.seenKeys!==undefined&&(!Array.isArray(p.seenKeys)||p.seenKeys.some(key=>typeof key!=="string"))))throw Error("Invalid WeRead preferences");
-  }
-  return library;
-}
+export { decodeReadingLibrary } from "../../plugin-previews/reading/model";
 
 /** Undo a book edit only if that exact saved state still exists.
  * Never remove a book with linked tasks or revert an unrelated book.

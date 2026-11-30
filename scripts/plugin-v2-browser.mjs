@@ -40,6 +40,7 @@ export async function exercisePluginV2(){
   const snap=()=>service.getSnapshot();
   const view=()=>snap().views.find(v=>v.owner===key);
   const group=()=>snap().taskGroups?.find(v=>v.owner===key);
+  const connectorSettings=()=>snap().settingsPages.find(page=>page.owner===key);
   const metrics=()=>snap().metricsProviders?.find(v=>v.owner===key);
   const button=text=>[...container.querySelectorAll("button")].find(b=>b.textContent===text&&!b.disabled);
   let cleanup;
@@ -75,6 +76,40 @@ export async function exercisePluginV2(){
     const taskId=data.tasks[0].id;
     const actual=[{id:"record",taskId,start:now,end:"2026-11-28T09:30:00.000Z",minutes:30,weightedMinutes:24}];
     assert((await metrics().query({planned:[],actual})).some(r=>r.label==="Actual reading"&&r.value===30),"Metrics contribution did not attribute time");
+    let weRead = false;
+    if (window.desktopApi?.readingWeReadV2) {
+      const settings = document.createElement("div");
+      document.body.append(settings);
+      const dispose = await connectorSettings().mount(settings);
+      try {
+        const find = (root, text) => [...root.querySelectorAll("button")].find(node => node.textContent === text && !node.matches(":disabled"));
+        const keyInput = settings.querySelector('input[type="password"]');
+        keyInput.value = "wrk-fixture-r3";
+        const connect = await wait(() => find(settings, "Connect or replace key"), "Connection settings never became ready");
+        connect.click();
+        await wait(() => settings.textContent.includes("Protocol update available"), "Connection failed or upgrade blocked it");
+        assert(keyInput.value === "" && !settings.textContent.includes("wrk-fixture-r3"), "Settings retained the credential");
+
+        (await wait(() => find(container, "Preview WeRead import"), "Shelf import action missing")).click();
+        await wait(() => container.textContent.includes("Fixture private book") && container.textContent.includes("· Private"), "Private WeRead row missing in explicit import");
+        const choice = [...container.querySelectorAll("label")].find(node => node.textContent.includes("Fixture WeRead book"));
+        choice.querySelector('input[type="checkbox"]').checked = true;
+        (await wait(() => find(container, "Import selected books"), "WeRead import selection missing")).click();
+        const imported = await wait(async () => (await group().choices("create")).find(row => row.label === "Fixture WeRead book"), "WeRead import did not persist");
+        assert((await group().choices("create")).every(row => row.label !== "Fixture private book"), "Private book imported without selection");
+        (await wait(() => find(container, "Sync WeRead progress"), "WeRead sync action missing")).click();
+        await wait(() => container.textContent.includes("42%") && container.textContent.includes("WeRead 30 min"), "WeRead progress or duration missing");
+        assert(imported.value.startsWith("weread:"), "WeRead book identity was not assigned");
+
+        (await wait(() => find(settings, "View WeRead statistics"), "Statistics action missing")).click();
+        await wait(() => settings.textContent.includes("WeRead total 30 min"), "WeRead duration not shown in Settings");
+        (await wait(() => find(settings, "Disconnect"), "Disconnect action missing")).click();
+        await wait(() => settings.textContent.includes("WeRead disconnected"), "Disconnect did not clear the connection");
+        (await wait(() => find(container, "Preview WeRead import"), "Preview action missing after disconnect")).click();
+        await wait(() => container.textContent.includes("Connect WeRead in the plugin settings first."), "Disconnected connector remains callable");
+        weRead = true;
+      } finally { await dispose?.(); settings.remove(); }
+    }
     await unmount();
     // A synthetic later manifest packages the same built code. Exercise actual update and rollback mechanics.
     await packageVersion(nextVersion);await service.checkUpdates();
@@ -97,6 +132,6 @@ export async function exercisePluginV2(){
     assert((await group().resolve([taskId]))[0]===taskId,"Reinstall lost task association");
     await service.configure(null);
     assert(!view()&&!group()&&!metrics(),"Workspace shutdown leaked contributions");
-    return {actualBundle:true,legacyImport:true,bookEdit:true,coreTask:true,metrics:true,update:true,failedUpdateRecovery:true,rollback:true,disable:true,uninstall:true,reinstall:true};
+    return {actualBundle:true,weRead,legacyImport:true,bookEdit:true,coreTask:true,metrics:true,update:true,failedUpdateRecovery:true,rollback:true,disable:true,uninstall:true,reinstall:true};
   }finally{await unmount();await service.configure(null);container.remove();window.fetch=nativeFetch;}
 }

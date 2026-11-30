@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider";
+  | "metrics.provider" | "connections.weread";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -111,6 +111,18 @@ export interface V2ContributionMap {
   "metrics.provider": V2MetricsProvider;
 }
 export type V2ContributionKind = keyof V2ContributionMap;
+export type V2WeReadRequest =
+  | { readonly kind: "status" | "disconnect" }
+  | { readonly kind: "connect"; readonly version: string; readonly credential: string }
+  | { readonly kind: "shelf" | "test"; readonly version: string }
+  | { readonly kind: "progress"; readonly version: string; readonly bookId: string }
+  | { readonly kind: "statistics"; readonly version: string;
+      readonly mode: "weekly" | "monthly" | "annually" | "overall"; readonly baseTime: number };
+export type V2WeReadReply =
+  | { readonly ok: true; readonly connected: boolean; readonly connectionId?: string;
+      readonly accountId?: string; readonly checkedAt?: string; readonly payload?: V2Json }
+  | { readonly ok: false; readonly code: string };
+
 export interface PluginContextV2 {
   readonly apiVersion: 2;
   readonly id: string;
@@ -139,6 +151,13 @@ export interface PluginContextV2 {
     registerPlanningView(page: V2Page): V2Dispose;
     registerSettingsPage(page: V2Page): V2Dispose;
     toast(message: string): void;
+  };
+  readonly connections: {
+    readonly weread: {
+      /** Availability varies with the host platform. Credentials are device-local. */
+      readonly available: boolean;
+      request(command: V2WeReadRequest): Promise<V2WeReadReply>;
+    };
   };
   readonly metrics: { registerProvider(provider: V2MetricsProvider): V2Dispose };
 }

@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -26,6 +26,10 @@ export interface V2HostAdapter {
     write(key: string, command: V2StorageWrite, signal: AbortSignal): Promise<V2StorageResult>;
     subscribe(key: string, listener: () => void): V2Dispose;
   };
+  weread?: {
+    readonly available: boolean;
+    request(command: V2WeReadRequest, signal: AbortSignal): Promise<V2WeReadReply>;
+  };
   contribute?<K extends V2ContributionKind>(kind: K, stableId: string, value: V2ContributionMap[K]): V2Dispose;
   toast?(message: string): void;
 }
@@ -34,7 +38,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function storageKey(key: string) {
@@ -58,6 +62,7 @@ export function negotiateV2(manifest: V2ManifestContract, host: V2HostAdapter): 
       : capability === "activity.read" ? host.activity?.query
       : capability === "storage.read" ? host.storage?.read
       : capability === "storage.write" ? host.storage?.write
+      : capability === "connections.weread" ? host.weread?.request
       : capability === "ui.toast" ? host.toast : host.contribute;
     if (!adapter || (capability === "storage.read" && !host.storage?.subscribe)) {
       throw new V2ContractError("UNSUPPORTED_CAPABILITY", capability);
@@ -219,6 +224,13 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       registerPlanningView: (page: V2Page) => contribute("ui.planning", page),
       registerSettingsPage: (page: V2Page) => contribute("ui.settings", page),
       toast: (message: string) => { check("ui.toast"); host.toast!(message); },
+    }),
+    connections: Object.freeze({
+      weread: Object.freeze({
+        available: granted.includes("connections.weread") && host.weread?.available === true,
+        request: (command: V2WeReadRequest) => call("connections.weread", () =>
+          host.weread!.request(structuredClone(command), controller.signal)),
+      }),
     }),
     metrics: Object.freeze({ registerProvider: (provider: V2MetricsProvider) => contribute("metrics.provider", provider) }),
   });

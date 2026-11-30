@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("desktopApi", {
+  readingWeReadV2: (scope, command) => ipcRenderer.invoke("reading:weread-v2", scope, command),
   readingWeRead: (scope, action, candidate) => ipcRenderer.invoke("reading:weread", scope, action, candidate),
   authStorage: {
     getItem: (key) => ipcRenderer.invoke("auth-storage:get", key),

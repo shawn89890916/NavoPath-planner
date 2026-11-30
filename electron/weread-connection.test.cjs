@@ -138,3 +138,37 @@ test("gateway rejects redirects and cancels responses above its streamed size li
   assert.deepEqual(await oversized(key, "/shelf/sync", "1.0.6"), { ok: false, code: "response" });
   assert.equal(cancelled, true);
 });
+
+
+test("the plugin uses local encrypted credentials and receives only its WeRead read fields", async t => {
+  const requests = [];
+  const { directory, service } = fixture(t, async (_url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (options.headers.Authorization !== "Bearer " + key) return response({ errcode: 9, upgrade_info: { credential: key } });
+    return response({
+      books: [{ bookId: "book", title: "Useful title", author: key, raw: "private raw field" }],
+      albums: [], mp: { secret: key }, upgrade_info: { credential: key },
+    });
+  });
+  const version = "1.0.7";
+  const connected = await service.runPlugin(account, { kind: "connect", version, credential: key });
+  assert.equal(connected.connected, true);
+  assert.deepEqual(connected.payload.books, [{}]);
+  assert.equal(connected.payload.hasArticles, true);
+  assert.equal(connected.payload.upgrade_info, true);
+  assert.doesNotMatch(JSON.stringify(connected), /Useful title|wrk-example|private raw field/);
+  assert.equal((await service.runPlugin(other, { kind: "shelf", version })).code, "not-connected");
+  const shelf = await service.runPlugin(account, { kind: "shelf", version });
+  assert.deepEqual(shelf.payload.books, [{ bookId: "book", title: "Useful title" }]);
+  assert.equal(shelf.connectionId, connected.connectionId);
+  assert.deepEqual(requests, Array.from({ length: 2 }, () => ({ api_name: "/shelf/sync", skill_version: version })));
+
+  const bad = await service.runPlugin(account, { kind: "connect", version, credential: "wrk-wrong-key" });
+  assert.deepEqual(bad, { ok: true, connected: false, payload: { errcode: 9, upgrade_info: true } });
+  assert.equal((await service.runPlugin(account, { kind: "status" })).connectionId, connected.connectionId);
+  assert.equal((await service.run(account, "status")).connected, true);
+  for (const name of fs.readdirSync(directory)) assert.ok(!fs.readFileSync(path.join(directory, name)).includes(key));
+  await service.runPlugin(account, { kind: "disconnect" });
+  assert.equal((await service.run(account, "status")).connected, false);
+});

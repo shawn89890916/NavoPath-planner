@@ -99,6 +99,26 @@ describe("protocol 2 production preview bridge", () => {
     await expect(loadV2Preview(f.pkg, f.bridge, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
     expect(importer).not.toHaveBeenCalled();
   });
+  it("grants the WeRead connector only to active approved Reading", async () => {
+    const f = fixture();
+    f.pkg.manifest.permissions = ["connections.weread"];
+    const request = vi.fn(async () => ({ ok: true as const, connected: false }));
+    const weread = { available: true, request };
+    const importer = vi.fn();
+    await expect(loadV2Preview(f.pkg, { ...f.bridge, weread }, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
+    expect(importer).not.toHaveBeenCalled();
+
+    f.pkg.manifest.id = "reading";
+    let ctx!: PluginContextV2;
+    const loaded = await loadV2Preview(f.pkg, { ...f.bridge, key: "official:reading", weread }, async () => ({
+      default: { onload(context) { ctx = context; } },
+    }));
+    expect(ctx.connections.weread.available).toBe(true);
+    await expect(ctx.connections.weread.request({ kind: "status" })).resolves.toEqual({ ok: true, connected: false });
+    await loaded.dispose();
+    await expect(ctx.connections.weread.request({ kind: "status" })).rejects.toMatchObject({ code: "INACTIVE" });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
   it("delegates approved commands to the core adapter with activation-scoped ownership", async () => {
     const f = fixture();
     f.pkg.manifest.permissions = ["tasks.write"];

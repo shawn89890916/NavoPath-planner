@@ -10,6 +10,12 @@
 - Runtime 2.0 本地预览可通过独立插件市场安装、更新及回滚 Reading，无需随桌面版一起更新。
 - 统计历史补记倒计时和番茄钟的暂停、继续动作，番茄钟保留关联的执行记录。
 
+### 1.7.0 Beta 150 · 本地预览
+
+#### 新增
+
+- Runtime 2.0 阅读插件支持在插件设置中连接微信读书并查看统计，在书架预览导入与同步阅读进度。
+
 ## 2026-11-29
 
 ### 1.7.0 Beta 148
@@ -1442,6 +1448,12 @@
 - Load Super Productivity batch undo on demand to reduce the code loaded at desktop startup.
 - Runtime 2.0 local previews can install, update, and roll back Reading through the independent catalog without updating the desktop app.
 - Metrics history records countdown and Pomodoro pauses and resumes, and preserves the linked execution for Pomodoro sessions.
+
+### 1.7.0 Beta 150 · Local preview
+
+#### Added
+
+- The Runtime 2.0 Reading plugin can connect to WeRead and show statistics in plugin settings, with import previews and progress sync in the reading shelf.
 
 ## 2026-11-29
 

@@ -2,6 +2,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {createHash,randomUUID}=require("node:crypto");
 const {createWeReadGateway,isWeReadBookId}=require("./weread-gateway.cjs");
+const {methods,projectPayload,shelfShape}=require("./weread-plugin-response.cjs");
 const validKey=key=>typeof key==="string"&&/^wrk-[A-Za-z0-9_-]{4,512}$/.test(key);
 const fail=code=>({ok:false,code});
 const obj=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -110,11 +111,15 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     return {ok:true,connected:true,checkedAt:now(),connectionId:credential.id,statistics:{period,base,totalSeconds:total,days,readDays:seconds(data.readDays)}};
 
   }
-  async function run(scope,action,candidate){
+  async function withScope(scope,handler){
     let filePath;try{filePath=file(scope);}catch{return fail("account");}
     if(locks.has(filePath))return fail("busy");
     locks.add(filePath);
-    try{
+    try{return await handler(filePath);}
+    catch{return fail("storage");}finally{locks.delete(filePath);}
+  }
+  function run(scope,action,candidate){
+    return withScope(scope,async filePath=>{
       if(action==="disconnect"){fs.rmSync(filePath,{force:true});fs.rmSync(filePath+".identity",{force:true});return {ok:true,connected:false};}
       if(action==="status")return {ok:true,connected:fs.existsSync(filePath)};
       if(!secure())return fail("storage");
@@ -135,8 +140,43 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
         return result.ok?{...result,connectionId:active.id}:result;
       }
       return fail("action");
-    }catch{return fail("storage");}finally{locks.delete(filePath);}
+    });
   }
-  return {run};
+  function runPlugin(scope,command){
+    return withScope(scope,async filePath=>{
+      if(!obj(command))return fail("format");
+      const {kind,version}=command;
+      if(kind==="status"){
+        if(!fs.existsSync(filePath))return {ok:true,connected:false};
+        const active=credential(filePath,read(filePath));
+        return {ok:true,connected:true,accountId:active.accountId,connectionId:active.id};
+      }
+      if(kind==="disconnect"){
+        fs.rmSync(filePath,{force:true});fs.rmSync(filePath+".identity",{force:true});
+        return {ok:true,connected:false};
+      }
+      const route=methods.get(kind);
+      if(!route)return fail("action");
+      if(!secure())return fail("storage");
+      const connecting=kind==="connect";
+      const candidate=command.credential;
+      const key=connecting?(typeof candidate==="string"?candidate.trim():""):read(filePath);
+      if(connecting&&!validKey(key))return fail("format");
+      if(!key)return fail("not-connected");
+      const result=await gateway(key,route,version,command);
+      if(!result.ok)return result;
+      const {data}=result;
+      const payload=projectPayload(data,kind,key);
+      if(connecting){
+        if((data.errcode!==undefined&&data.errcode!==0)||!shelfShape(data)){
+          return {ok:true,connected:false,payload};
+        }
+        save(filePath,key);
+      }
+      const active=credential(filePath,key);
+      return {ok:true,connected:true,accountId:active.accountId,connectionId:active.id,checkedAt:now(),payload};
+    });
+  }
+  return {run,runPlugin};
 }
 module.exports={createWeReadConnection};

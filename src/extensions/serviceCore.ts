@@ -454,8 +454,22 @@ export class ExtensionService {
       return value as import("./sdkV2").V2Json;
     };
     if (!isCurrent()) throw new Error("Extension account changed");
+    type WeReadRequest = import("./sdkV2").V2WeReadRequest;
+    type WeReadReply = import("./sdkV2").V2WeReadReply;
+    const weReadApi = (window.desktopApi as {
+      readingWeReadV2?: (scope: string, command: WeReadRequest) => Promise<WeReadReply>;
+    } | undefined)?.readingWeReadV2;
     return loadV2Preview(pkg, {
       key, host, platform: platform(), isCurrent, storage, engagementEnabled: () => this.snapshot.nativeFeatures?.includes("engagement") === true,
+      weread: key === "official:reading" ? {
+        available: typeof weReadApi === "function",
+        async request(command, signal) {
+          if (!isCurrent() || signal.aborted) throw new Error("Reading is inactive");
+          if (typeof weReadApi !== "function") return { ok: false, code: "desktop-only" };
+          try { return await weReadApi(account, command); }
+          catch { return { ok: false, code: "unavailable" }; }
+        },
+      } : undefined,
       registerTaskGroup: (group: ExtensionTaskGroup) => {
         if (!isCurrent()) throw new Error("Extension account changed");
         const groups = this.snapshot.taskGroups ?? [];

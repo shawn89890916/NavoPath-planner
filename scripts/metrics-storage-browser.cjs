@@ -58,7 +58,9 @@ async function runRenderer() {
   const windowOptions = { show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } };
   const win = new BrowserWindow(windowOptions);
   try {
-    if (process.env.NAVOPATH_METRICS_BENCHMARK === "1") {
+    if (process.env.NAVOPATH_READING_CONNECTOR_ONLY === "1") {
+      await exerciseReadingConnector(BrowserWindow, profile, url, windowOptions);
+    } else if (process.env.NAVOPATH_METRICS_BENCHMARK === "1") {
       await exerciseMetricsBenchmark(win, app, url);
     } else if (process.env.NAVOPATH_INTENT_ONLY === "1") {
       for (const [width,height] of [[1280,900],[420,840]]) {
@@ -79,10 +81,7 @@ async function runRenderer() {
         console.log("Side workspace Chromium: "+JSON.stringify(result.value));
       }
       win.setContentSize(420,840);
-      await win.loadURL(url+"?phase=exercisePluginV2&plugin-runtime-v2=1");
-      const plugin=await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await Promise.race([window.metricsResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Plugin fixture timed out')),30000))]);await new Promise(r=>setTimeout(r,20));}throw Error('Plugin fixture missing');})()");
-      if(!plugin || plugin.error)throw Error(plugin?.error || "Plugin V2 fixture failed");
-      console.log("Plugin V2 Chromium: "+JSON.stringify(plugin.value));
+      await exerciseReadingConnector(BrowserWindow, profile, url, windowOptions);
     } else {
     for (const phase of ["seedInterrupted", "recoverAndExercise", "recoverPurge"]) {
       await win.loadURL(url+"?phase="+phase);
@@ -250,4 +249,55 @@ async function exerciseMetricsBenchmark(win, app, url) {
     stats[name] = { p50: sorted[Math.ceil(sorted.length * .5)-1], p95: sorted[Math.ceil(sorted.length * .95)-1] };
   }
   console.log("Metrics IndexedDB benchmark: "+JSON.stringify({ electron: process.versions.electron, samples: samples.length, events: samples[0].count, peakRendererWorkingSetKiB, ...stats }));
+}
+
+async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptions) {
+  const { ipcMain, safeStorage } = require("electron");
+  const { createWeReadConnection } = require("../electron/weread-connection.cjs");
+  const fixtureKey = "wrk-fixture-r3";
+  const connection = createWeReadConnection({
+    directory: path.join(profile, "weread-fixture"), safeStorage,
+    async fetchImpl(gateway, options) {
+      if (gateway !== "https://i.weread.qq.com/api/agent/gateway" || options.headers.Authorization !== "Bearer " + fixtureKey) return new Response(null, { status: 401 });
+      const request = JSON.parse(options.body);
+      if (request.skill_version !== "1.0.6") return new Response(JSON.stringify({ errcode: 1 }));
+      if (request.api_name === "/shelf/sync") return new Response(JSON.stringify({
+        books: [
+          { bookId: "fixture-book", title: "Fixture WeRead book", author: "Reader", readUpdateTime: 200, secret: 0 },
+          { bookId: "private-book", title: "Fixture private book", secret: 1 },
+        ],
+        albums: [], upgrade_info: { message: fixtureKey }, fakeToken: fixtureKey,
+      }));
+      if (request.api_name === "/book/getprogress" && request.bookId === "fixture-book") return new Response(JSON.stringify({
+        bookId: "fixture-book", book: { progress: 42, readingTime: 1800, recordReadingTime: 9, updateTime: 220 },
+      }));
+      if (request.api_name === "/readdata/detail" && request.mode === "weekly") return new Response(JSON.stringify({
+        totalReadTime: 1800, baseTime: 100, readTimes: { "100": 1800 }, readDays: 1,
+      }));
+      return new Response(JSON.stringify({ errcode: 1 }));
+    },
+  });
+  // Keep the catalog fixture on the renderer's existing mocked transport.
+  const preload = path.join(profile, "weread-preload.cjs");
+  await fs.writeFile(preload, [
+    'const { contextBridge, ipcRenderer } = require("electron");',
+    'contextBridge.exposeInMainWorld("desktopApi", {',
+    '  isDesktop: () => true,',
+    '  readingWeReadV2: (scope, command) => ipcRenderer.invoke("reading:weread-v2", scope, command),',
+    '});',
+  ].join("\n"));
+  const pluginWindow = new BrowserWindow({ ...windowOptions, webPreferences: { ...windowOptions.webPreferences, preload } });
+  ipcMain.handle("reading:weread-v2", (event, scope, command) => {
+    if (event.sender !== pluginWindow.webContents || scope !== "preview") return { ok: false, code: "account" };
+    return connection.runPlugin(scope, command);
+  });
+  try {
+    await pluginWindow.loadURL(url+"?phase=exercisePluginV2&plugin-runtime-v2=1");
+    const plugin=await pluginWindow.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await Promise.race([window.metricsResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Plugin fixture timed out')),30000))]);await new Promise(r=>setTimeout(r,20));}throw Error('Plugin fixture missing');})()");
+    if(!plugin || plugin.error || !plugin.value?.weRead)throw Error(plugin?.error || "Plugin V2 WeRead fixture failed");
+    console.log("Plugin V2 Chromium: "+JSON.stringify(plugin.value));
+  } finally {
+    ipcMain.removeHandler("reading:weread-v2");
+    pluginWindow.destroy();
+  }
 }
