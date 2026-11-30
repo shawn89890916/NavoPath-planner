@@ -1,5 +1,5 @@
 import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
-import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider } from "./sdkV2";
+import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
 import { createResourceUrls } from "./runtime";
 import { v2PreviewCapabilities, validV2PreviewPermissions } from "./v2PreviewPolicy";
@@ -13,7 +13,9 @@ export interface V2PreviewBridge {
   registerMetricsProvider?(provider: V2MetricsProvider & { owner: string }): Dispose;
   storage?: V2HostAdapter["storage"];
   settings?: V2HostAdapter["settings"];
+  subscribeWorkspace?(listener: () => void): Dispose;
   subscribeProjects?(listener: () => void): Dispose;
+  registerCommand?(command: V2Command): Dispose;
   weread?: V2HostAdapter["weread"];
   engagementEnabled?(): boolean;
   register(kind: "views" | "settingsPages", contribution: ExtensionContribution): Dispose;
@@ -64,6 +66,8 @@ export async function loadV2Preview(
       (!capability.startsWith("storage.") || !!bridge.storage) &&
       (!capability.startsWith("settings.") || !!bridge.settings) &&
       (capability !== "projects.read" || !!bridge.subscribeProjects) &&
+      (capability !== "workspace.today.read" || !!bridge.subscribeWorkspace) &&
+      (capability !== "ui.command" || !!bridge.registerCommand) &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
     tasks: { list: query => listTasks(bridge, query),
@@ -78,6 +82,14 @@ export async function loadV2Preview(
         });
       },
       execute: bridge.host.executePluginTask ? (command, signal) => bridge.host.executePluginTask!(bridge.key, command, () => !signal.aborted && bridge.isCurrent()) : undefined },
+    dailyOverview: bridge.subscribeWorkspace && {
+      async read() {
+        const { readDailyOverviewSnapshot } = await import("./dailyOverviewSnapshot");
+        if (!bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+        return readDailyOverviewSnapshot(bridge.host.getData());
+      },
+      subscribe: bridge.subscribeWorkspace,
+    },
     projects: bridge.subscribeProjects && {
       listActive: () => bridge.host.getData().projects.filter(project => !project.completed)
         .map(({ id, title }) => ({ id, title })),
@@ -112,6 +124,7 @@ export async function loadV2Preview(
       },
     },
     contribute(kind, id, value) {
+      if (kind === "ui.command") return bridge.registerCommand!(value as V2Command);
       if (kind === "metrics.provider") return bridge.registerMetricsProvider!({ ...(value as V2MetricsProvider), id, owner: bridge.key });
       if (kind === "ui.tasksGroup") return bridge.registerTaskGroup({ ...(value as V2TaskGroup), id, owner: bridge.key });
       if (kind !== "ui.workspace" && kind !== "ui.planning" && kind !== "ui.settings") {

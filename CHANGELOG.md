@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+### 1.7.0 Beta 153
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新的每日概览，自动刷新今天与逾期的任务和日历安排。
+
 ### 1.7.0 Beta 152
 
 #### 改进
@@ -1461,6 +1467,12 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 1.7.0 Beta 153
+
+#### Improvements
+
+- Local Runtime 2 preview supports independently updated Daily Overview, which refreshes today's tasks, overdue work and saved calendar events.
 
 ### 1.7.0 Beta 152
 

@@ -1,0 +1,24 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0",
+  "apiVersion": 2,
+  "minAppVersion": "1.7.0-beta.153",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "daily-overview",
+  "name": "Daily Overview",
+  "description": "A live, read-only overview of today's tasks, overdue work and saved calendar events.",
+  "main": "main.js",
+  "permissions": [
+    "workspace.today.read",
+    "ui.workspace",
+    "ui.command",
+    "ui.toast"
+  ]
+}

@@ -78,28 +78,40 @@ test("stages an actual selected plugin and changes the catalog only after digest
   }
 });
 
-test("promotes Quick Capture into the Beta 152 field without altering older catalog entries", async () => {
+test("publishes upgraded tools in separate fields for each compatible host", async () => {
   const dir = await mkdtemp(join(tmpdir(), "navopath-quick-capture-release-"));
   const candidate = join(dir, "candidate.json");
   const legacy = join(dir, "catalog-v2.json");
   const beta150 = join(dir, "catalog-v2-beta150.json");
-  let asset;
+  let quickAsset, dailyAsset;
   try {
     await writeFile(legacy, JSON.stringify(empty));
     await writeFile(beta150, JSON.stringify(empty));
-    asset = await stagePluginRelease("quick-capture", dir, candidate, "plugin-v2/quick-capture/v2.0.0");
-    const bytes = await readFile(join(dir, asset));
+    quickAsset = await stagePluginRelease("quick-capture", dir, candidate, "plugin-v2/quick-capture/v2.0.0");
+    const bytes = await readFile(join(dir, quickAsset));
     await promotePluginRelease(dir, candidate, async () => new Response(bytes));
     const published = JSON.parse(await readFile(beta150, "utf8"));
     assert.equal(published.packagesBeta152[0].manifest.id, "quick-capture");
     assert.equal(published.packagesBeta152[0].manifest.minAppVersion, "1.7.0-beta.152");
     assert.deepEqual(JSON.parse(await readFile(legacy, "utf8")), empty);
     assert.deepEqual(published.packages, []);
+
+    dailyAsset = await stagePluginRelease("daily-overview", dir, candidate, "plugin-v2/daily-overview/v2.0.0");
+    const dailyBytes = await readFile(join(dir, dailyAsset));
+    await promotePluginRelease(dir, candidate, async () => new Response(dailyBytes));
+    const withDaily = JSON.parse(await readFile(beta150, "utf8"));
+    assert.equal(withDaily.packagesBeta153[0].manifest.id, "daily-overview");
+    assert.equal(withDaily.packagesBeta153[0].manifest.minAppVersion, "1.7.0-beta.153");
+    assert.deepEqual(withDaily.packagesBeta152, published.packagesBeta152);
+    assert.deepEqual(withDaily.packages, []);
   } finally {
     for (const path of [candidate, legacy, beta150]) await rm(path, { force: true });
-    if (asset) {
+    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"]]) {
+      if (!asset) continue;
       await rm(join(dir, asset), { force: true });
-      await rm(join(dir, "release-notes", "quick-capture-2.0.0.md"), { force: true });
+      await rm(join(dir, "release-notes", note), { force: true });
+    }
+    if (quickAsset || dailyAsset) {
       await rmdir(join(dir, "packages-v2"));
       await rmdir(join(dir, "release-notes"));
     }

@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -18,6 +18,10 @@ export interface V2HostAdapter {
     list?(query: V2TaskQuery | undefined, signal: AbortSignal): Promise<readonly V2Task[]>;
     resolveEntityLinks?(taskIds: readonly string[], entityIds: readonly string[], signal: AbortSignal): Promise<readonly V2EntityTaskLink[]>;
     execute?(command: V2TaskCommand, signal: AbortSignal): Promise<V2TaskResult>;
+  };
+  dailyOverview?: {
+    read(): Promise<V2DailyOverviewSnapshot>;
+    subscribe(listener: () => void): V2Dispose;
   };
   projects?: {
     listActive(): readonly V2ProjectOption[];
@@ -52,7 +56,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function storageKey(key: string) {
@@ -79,6 +83,7 @@ export function negotiateV2(manifest: V2ManifestContract, host: V2HostAdapter): 
     if (!host.granted.has(capability)) throw new V2ContractError("PERMISSION_DENIED", capability);
     const adapter = capability === "tasks.read" ? host.tasks?.list
       : capability === "tasks.write" ? host.tasks?.execute
+      : capability === "workspace.today.read" ? host.dailyOverview?.read
       : capability === "projects.read" ? host.projects?.listActive
       : capability === "settings.read" ? host.settings?.read
       : capability === "settings.write" ? host.settings?.write
@@ -88,7 +93,7 @@ export function negotiateV2(manifest: V2ManifestContract, host: V2HostAdapter): 
       : capability === "storage.write" ? host.storage?.write
       : capability === "connections.weread" ? host.weread?.request
       : capability === "ui.toast" ? host.toast : host.contribute;
-    if (!adapter || (capability === "projects.read" && !host.projects?.subscribe) || (capability === "activity.recordCounter" && !host.activity?.ownsBackground) || (capability === "storage.read" && !host.storage?.subscribe)) {
+    if (!adapter || (capability === "workspace.today.read" && !host.dailyOverview?.subscribe) || (capability === "projects.read" && !host.projects?.subscribe) || (capability === "activity.recordCounter" && !host.activity?.ownsBackground) || (capability === "storage.read" && !host.storage?.subscribe)) {
       throw new V2ContractError("UNSUPPORTED_CAPABILITY", capability);
     }
   }
@@ -187,6 +192,9 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     if (!validId(value.id) || typeof value.name !== "string" || !value.name.trim() || value.name.length > 200) {
       throw new V2ContractError("INVALID_INPUT", "Invalid contribution");
     }
+    if (kind === "ui.command" && typeof (value as V2Command).run !== "function") {
+      throw new V2ContractError("INVALID_INPUT", "Invalid plugin command");
+    }
     const stableId = host.owner + ":" + kind + ":" + value.id;
     if (contributionKeys.has(stableId)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", stableId);
     const pageCleanups = new Set<V2Dispose>();
@@ -196,7 +204,10 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       if (!active()) throw new V2ContractError("INACTIVE", "Plugin contribution ended");
       check(kind);
     };
-    const wrapped = (kind === "ui.tasksGroup" ? wrapGroup(value as V2TaskGroup, ensure, active, pageCleanups)
+    const wrapped = (kind === "ui.command" ? {
+      id: value.id, name: value.name,
+      async run() { ensure(); await (value as V2Command).run(); ensure(); },
+    } : kind === "ui.tasksGroup" ? wrapGroup(value as V2TaskGroup, ensure, active, pageCleanups)
       : kind === "metrics.provider" ? wrapMetrics(value as V2MetricsProvider, ensure, active, pageCleanups)
       : wrapPage(value as V2Page, ensure, active, pageCleanups)) as V2ContributionMap[K];
     contributionKeys.add(stableId);
@@ -224,6 +235,15 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
         return host.tasks.resolveEntityLinks(structuredClone(taskIds), structuredClone(entityIds), controller.signal);
       }),
       execute: (command: V2TaskCommand) => call("tasks.write", () => host.tasks!.execute!(structuredClone(command), controller.signal)),
+    }),
+    dailyOverview: Object.freeze({
+      read: () => call("workspace.today.read", () => host.dailyOverview!.read()),
+      subscribe: (listener: () => void) => {
+        check("workspace.today.read");
+        return track(host.dailyOverview!.subscribe(() => {
+          if (!controller.signal.aborted && host.isCurrent()) listener();
+        }));
+      },
     }),
     projects: Object.freeze({
       listActive: () => call("projects.read", async () => host.projects!.listActive()),
@@ -270,6 +290,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       },
     }),
     ui: Object.freeze({
+      registerCommand: (command: V2Command) => contribute("ui.command", command),
       registerTaskGroup: (group: V2TaskGroup) => contribute("ui.tasksGroup", group),
       registerWorkspacePage: (page: V2Page) => contribute("ui.workspace", page),
       registerPlanningView: (page: V2Page) => contribute("ui.planning", page),

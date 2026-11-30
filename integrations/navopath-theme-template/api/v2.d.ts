@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -95,6 +95,14 @@ export type V2StorageResult =
   | { readonly status: "conflict"; readonly current: V2StorageRead }
   | { readonly status: "unavailable" };
 
+export interface V2DailyTask { readonly id: string; readonly title: string; readonly projectTitle?: string; readonly dueDate?: string }
+export interface V2DailyEvent { readonly id: string; readonly title: string; readonly startTime?: string; readonly endTime?: string }
+export interface V2DailyOverviewSnapshot {
+  readonly date: string;
+  readonly today: readonly V2DailyTask[];
+  readonly overdue: readonly V2DailyTask[];
+  readonly calendar: readonly V2DailyEvent[];
+}
 export interface V2ContributionBase { readonly id: string; readonly name: string }
 export interface V2TaskGroupAction { readonly id: string; readonly label: string; readonly input?: "select" }
 export interface V2SelectOption { readonly value: string; readonly label: string }
@@ -118,7 +126,9 @@ export interface V2MetricsProvider extends V2ContributionBase {
   /** Invalidate when plugin-private data changes. The host owns subscription lifetime. */
   subscribe?(invalidate: () => void): V2Dispose;
 }
+export interface V2Command extends V2ContributionBase { run(): void | Promise<void> }
 export interface V2ContributionMap {
+  "ui.command": V2Command;
   "ui.tasksGroup": V2TaskGroup;
   "ui.workspace": V2Page;
   "ui.planning": V2Page;
@@ -152,6 +162,11 @@ export interface PluginContextV2 {
     resolveEntityLinks(taskIds: readonly string[], entityIds: readonly string[]): Promise<readonly V2EntityTaskLink[]>;
     execute(command: V2TaskCommand): Promise<V2TaskResult>;
   };
+  readonly dailyOverview: {
+    /** Today's unfinished and overdue tasks plus saved calendar entries, without workspace details. */
+    read(): Promise<V2DailyOverviewSnapshot>;
+    subscribe(listener: () => void): V2Dispose;
+  };
   readonly projects: {
     listActive(): Promise<readonly V2ProjectOption[]>;
     subscribe(listener: () => void): V2Dispose;
@@ -179,6 +194,7 @@ export interface PluginContextV2 {
   };
   readonly ui: {
     registerTaskGroup(group: V2TaskGroup): V2Dispose;
+    registerCommand(command: V2Command): V2Dispose;
     registerWorkspacePage(page: V2Page): V2Dispose;
     registerPlanningView(page: V2Page): V2Dispose;
     registerSettingsPage(page: V2Page): V2Dispose;
