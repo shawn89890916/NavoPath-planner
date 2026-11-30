@@ -103,6 +103,8 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const [pending, setPending] = useState("");
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [fallbackSettingsKey, setFallbackSettingsKey] = useState<string | null>(null);
+  const readingTarget = snapshot.readingAccount === "eligible" ? "v2" : snapshot.readingAccount === "migrated" ? "v1" : undefined;
+  const readingConfirmation = readingTarget ? "reading-protocol-" + readingTarget : undefined;
   const fileInput = useRef<HTMLInputElement>(null);
   const installed = Object.values(preferences.installed).filter((item) => item.manifest.kind === kind);
   const mcpPlugins = installed.flatMap((item) => {
@@ -218,6 +220,30 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       </div>
       {plugin && safeMode && <SettingRow title={text("受限模式已开启", "Restricted mode is on")} description={text("所有插件已暂停，安装与配置仍保留。", "Plugins are paused; installations and settings are preserved.")} control={<SettingActionButton onClick={() => void run(() => extensionService.setSafeMode(false))}>{text("退出受限模式", "Resume plugins")}</SettingActionButton>} />}
       {!plugin && <SettingRow title={text("当前主题", "Current theme")} control={<SettingSelect value={preferences.activeTheme ?? ""} disabled={busy} ariaLabel={text("当前主题", "Current theme")} options={[{ value: "", label: text("NavoPath 默认", "NavoPath default") }, ...installed.map((item) => ({ value: item.key, label: item.manifest.name }))]} onChange={(key) => void run(() => extensionService.selectTheme(key || null), text("正在切换主题…", "Applying theme…"))} />} />}
+      {plugin && view === "installed" && readingTarget && <SettingRow layout="actions"
+        title={text("Reading 账户预览", "Reading account preview")}
+        description={readingTarget === "v2"
+          ? text("将当前书库切换到 V2，并保留 V1 快照。旧客户端将无法修改书库。", "Move this library to V2 and retain the V1 snapshot. Older clients will lose write access.")
+          : text("将已同步的 V2 书库还原至 V1，并保留 V2 的只读副本。", "Restore the synced V2 library to V1 and retain a read-only V2 copy.")}
+        control={confirmation === readingConfirmation ? <>
+          <SettingActionButton disabled={busy} onClick={() => void run(async () => {
+            await extensionService.setReadingAccountProtocol(readingTarget);
+            setConfirmation(null);
+          }, text("正在切换书库…", "Switching library…"))}>{readingTarget === "v2" ? text("确认迁移", "Confirm migration") : text("确认还原", "Confirm restore")}</SettingActionButton>
+          <SettingActionButton onClick={() => setConfirmation(null)}>{text("取消", "Cancel")}</SettingActionButton>
+        </> : <SettingActionButton disabled={busy || safeMode} onClick={() => setConfirmation(readingConfirmation ?? null)}>
+          {readingTarget === "v2" ? text("迁移到 V2", "Move to V2") : text("恢复 V1 书库", "Restore V1 library")}
+        </SettingActionButton>}
+      />}
+      {plugin && view === "installed" && snapshot.readingRecovery && <SettingRow layout="actions"
+        title={text("Reading V2 本机修改", "Local Reading V2 edits")}
+        description={text("书库已恢复到 V1。本机尚未同步的 V2 修改可导出。", "The library is on V1. You can export the unsynced V2 changes on this device.")}
+        control={<SettingActionButton disabled={busy} onClick={() => void run(async () => {
+          const { downloadText } = await import("../dataExport");
+          const recovery = await extensionService.readReadingRecovery();
+          downloadText(JSON.stringify(recovery, null, 2), "application/json", "navopath-reading-v2-local-edits.json");
+        })}>{text("导出本机修改", "Export local edits")}</SettingActionButton>}
+      />}
       {(updateCount > 0 || batch) && updateControls(false)}
       <SettingSection variant="grouped" title={text(plugin ? "已安装插件" : "已安装主题", plugin ? "Installed plugins" : "Installed themes")}>
         {installed.length > 0 && search}

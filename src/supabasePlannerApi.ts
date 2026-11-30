@@ -160,7 +160,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
     global: { fetch: cloudFetch },
   });
-  configureExtensionTransport(supabase);
+  configureExtensionTransport(supabase, supabaseUrl);
   let recoveryVerified = false;
   let cachedUser: User | null | undefined;
   // Consent uses the direct Auth URL because the same-origin proxy does not

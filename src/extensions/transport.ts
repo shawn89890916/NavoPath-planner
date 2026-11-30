@@ -5,19 +5,29 @@ const BUCKET = "extension-packages";
 const TABLE = "navopath_extension_values";
 const MAX_BYTES = 20 * 1024 * 1024;
 let client: SupabaseClient | null = null;
+let localEndpoint = false;
 const subscriptions = new Set<() => void>();
 
 // Use the owning planner client, including its desktop session storage and
 // same-origin cloud proxy. No independent auth session is created here.
-export function configureExtensionTransport(value: SupabaseClient | null) {
+export function configureExtensionTransport(value: SupabaseClient | null, endpoint?: string) {
   if (client !== value) for (const dispose of subscriptions) dispose();
   client = value;
+  localEndpoint = false;
+  if (value && endpoint) {
+    const url = new URL(endpoint);
+    localEndpoint = (url.protocol === "http:" || url.protocol === "https:") &&
+      (url.hostname === "127.0.0.1" || url.hostname === "[::1]");
+  }
+}
+export function hasLocalExtensionEndpoint() {
+  return localEndpoint;
 }
 function configuredClient() {
   if (!client) throw new Error("Extension cloud storage is unavailable");
   return client;
 }
-async function authenticatedClient(expectedUserId?: string) {
+export async function authenticatedClient(expectedUserId?: string) {
   const current = configuredClient();
   const { data, error } = await current.auth.getUser();
   if (error || !data.user) throw new Error("Sign in to use extension cloud storage");
@@ -122,7 +132,10 @@ export const versionedBackend: VersionedBackend = {
       ? current.from(TABLE).insert({ user_id: userId, extension_key: owner, key, value })
       : current.from(TABLE).update({ value }).eq("user_id", userId).eq("extension_key", owner).eq("key", key).eq("revision", command.expectedRevision);
     const { data, error } = await query.select("revision,value").maybeSingle();
-    if (error && error.code !== "23505") throw new Error("Versioned storage write failed: " + error.message);
+    // If this Reading account changed protocol while offline, report the
+    // authoritative row so the outbox can retain the edit as a conflict.
+    const readingCutoverConflict = owner === "v2:official:reading" && key === "library-v2" && error?.code === "PT409";
+    if (error && error.code !== "23505" && !readingCutoverConflict) throw new Error("Versioned storage write failed: " + error.message);
     await authenticatedClient(account);
     return data ?? versionedBackend.read(owner, key, account);
   },

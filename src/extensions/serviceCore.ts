@@ -3,10 +3,11 @@ import type { CatalogEntry, Dispose, ExtensionContribution, ExtensionTaskGroup, 
 import { compatibility, compareVersions, defaultExtensionPreferences, isRecord, MAX_PACKAGE_BYTES, normalizeExtensionPreferences, readExtensionResponse, readPackage, publicHttps, sha256 } from "./packages";
 import { cacheDelete, cacheEntries, cacheGet, cachePut } from "./cache";
 import { emitPluginEvent, subscribePluginEvent, loadPlugin, type LoadedPlugin } from "./runtime";
-import { fetchExtensionBytes, getExtensionValue, getPrivatePackage, putPrivatePackage, removeExtensionValue, setExtensionValue, subscribeExtensionValues, versionedBackend } from "./transport";
+import { fetchExtensionBytes, getExtensionValue, getPrivatePackage, hasLocalExtensionEndpoint, putPrivatePackage, removeExtensionValue, setExtensionValue, subscribeExtensionValues, versionedBackend } from "./transport";
 import { applyExtensionTheme } from "./theme";
 import { getAppHeaderPlugins, moveCompactPlugin } from "./compactDock";
 import type { CompactPluginPlacement } from "./model";
+import type { ReadingAccount, ReadingInstallation, ReadingPackagePin } from "./readingAccount";
 
 type PendingValue = { owner: string; key: string; value: unknown; remove: boolean; id: string };
 const retiredCoreIds = new Set(["tree", "activity-history"]);
@@ -14,6 +15,7 @@ const toolPageMigrations = new Set(["list", "weather", "pomodoro", "schedule-tem
 const OFFICIAL_RAW = "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/";
 const OFFICIAL_MIRROR = "https://navopath.com/extensions/";
 const SYNC_PLUGIN_ID = "super-productivity-sync";
+const READING_KEY = "official:reading";
 // Only exact hashes of previously published official packages are eligible for
 // cross-source adoption. Manifest author/repository strings alone are not proof.
 const trustedSyncHashes = new Set([
@@ -27,6 +29,10 @@ const canUseOfficialUpdate = (item: InstalledExtension, entry: CatalogEntry) =>
     item.manifest.id === SYNC_PLUGIN_ID && trustedSyncHashes.has(item.sha256)));
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 const platform = (): ExtensionPlatform => window.desktopApi?.isDesktop?.() ? "desktop" : /^(capacitor|ionic):/.test(location.protocol) || !!(window as any).Capacitor?.isNativePlatform?.() ? "mobile" : "web";
+export type ExtensionServiceSnapshot = ExtensionSnapshot & {
+  readingAccount?: ReadingAccount["mode"];
+  readingRecovery?: boolean;
+};
 export class ExtensionService {
   private host: ExtensionHost | null = null;
   private account = "";
@@ -42,23 +48,27 @@ export class ExtensionService {
   private unbindStorage: Dispose = () => {};
   private ready = false;
   private bridgeDiscoveryChecked = false;
+  private readingAccount?: ReadingAccount;
+  private readingItem?: InstalledExtension;
+  private readingRequest?: Promise<void>;
   private lastCheck = 0;
   private catalogRequest?: { signature: string; promise: Promise<void> };
   private updateRequest?: Promise<void>;
   private batchRequest?: Promise<void>;
-  private snapshot: ExtensionSnapshot = { preferences: defaultExtensionPreferences(), catalog: [], updates: {}, status: {}, busy: false, error: "", safeMode: false, settingsPages: [], views: [], launcherStatus: {} };
+  private snapshot: ExtensionServiceSnapshot = { preferences: defaultExtensionPreferences(), catalog: [], updates: {}, status: {}, busy: false, error: "", safeMode: false, settingsPages: [], views: [], launcherStatus: {} };
   constructor() {
     if (typeof window !== "undefined") {
-      window.addEventListener("online", () => { void this.flushQueue(); void this.restorePackages(); });
+      window.addEventListener("online", () => { void this.flushQueue(); void this.restorePackages(); void this.refreshReadingWhenActive(); });
       window.addEventListener("keydown", e => {
         if ((e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable=true]")) return;
         const key = [e.ctrlKey || e.metaKey ? "mod" : "", e.altKey ? "alt" : "", e.shiftKey ? "shift" : "", e.key.toLowerCase()].filter(Boolean).join("+");
         for (const command of this.commands.values()) if (command.shortcut?.toLowerCase() === key) { e.preventDefault(); void Promise.resolve(command.run()).catch(error => this.setSnapshot({ error: errorText(error) })); break; }
       });
-      window.addEventListener("focus", () => { void this.flushQueue(); if (this.snapshot.preferences.autoCheckUpdates && Date.now() - this.lastCheck > 86400_000) void this.checkUpdates().catch(() => {}); });
+      window.addEventListener("focus", () => { void this.flushQueue(); void this.refreshReadingWhenActive(); if (this.snapshot.preferences.autoCheckUpdates && Date.now() - this.lastCheck > 86400_000) void this.checkUpdates().catch(() => {}); });
       window.setInterval?.(() => {
         if (!this.host || document.visibilityState === "hidden") return;
         void this.flushQueue();
+        void this.refreshReadingWhenActive();
         if (this.failed.size && navigator.onLine) void this.restorePackages();
         if (this.snapshot.preferences.autoCheckUpdates && Date.now() - this.lastCheck > 86400_000) void this.checkUpdates().catch(() => {});
       }, 30_000);
@@ -68,15 +78,134 @@ export class ExtensionService {
   getSnapshot = () => this.snapshot;
   getPluginIcon = (key: string) => this.loaded.get(key)?.plugin.iconUrl;
   isReady = () => this.ready;
-  private setSnapshot(patch: Partial<ExtensionSnapshot>) { this.snapshot = { ...this.snapshot, ...patch }; for (const listener of this.listeners) listener(); }
+  private setSnapshot(patch: Partial<ExtensionServiceSnapshot>) { this.snapshot = { ...this.snapshot, ...patch }; for (const listener of this.listeners) listener(); }
   private scope() { return `account:${this.account}:`; }
   private allowsV2Preview() { return this.account === "preview" && typeof location !== "undefined" && new URLSearchParams(location.search).get("plugin-runtime-v2") === "1"; }
+  private readingLabEnabled() {
+    return Boolean(this.account && this.account !== "preview" && typeof location !== "undefined"
+      && new URLSearchParams(location.search).get("plugin-runtime-v2-account-lab") === "1" && hasLocalExtensionEndpoint());
+  }
+  private managesReading() {
+    return this.readingLabEnabled() && (!this.readingAccount || this.readingAccount.mode === "migrated");
+  }
+  private allowsV2(id: string) {
+    return this.allowsV2Preview() || (id === "reading" && this.readingLabEnabled() && this.readingAccount?.mode === "migrated");
+  }
+  private withReadingProjection(prefs: ExtensionPreferences): ExtensionPreferences {
+    if (!this.managesReading()) return prefs;
+    const installed = { ...prefs.installed }, removed = { ...prefs.removed };
+    delete installed[READING_KEY];
+    delete removed[READING_KEY];
+    if (this.readingItem) installed[READING_KEY] = this.readingItem;
+    return { ...prefs, installed, removed };
+  }
+  private legacyPreferences(prefs: ExtensionPreferences): ExtensionPreferences {
+    if (!this.managesReading()) return prefs;
+    const original = normalizeExtensionPreferences(this.ensureHost().getSettings().extensions);
+    const installed = { ...prefs.installed }, removed = { ...prefs.removed };
+    delete installed[READING_KEY];
+    delete removed[READING_KEY];
+    if (original.installed[READING_KEY]?.manifest.apiVersion === 1) installed[READING_KEY] = original.installed[READING_KEY];
+    if (original.removed[READING_KEY]) removed[READING_KEY] = original.removed[READING_KEY];
+    return { ...prefs, installed, removed };
+  }
+  private async refreshReadingWhenActive() {
+    if (!this.host || !this.readingLabEnabled()) return;
+    try { await this.refreshManagedReading(); } catch (error) { this.setSnapshot({ error: errorText(error) }); }
+  }
+  private refreshManagedReading(): Promise<void> {
+    if (!this.readingLabEnabled()) return Promise.resolve();
+    if (this.readingRequest) return this.readingRequest;
+    const account = this.account, generation = this.generation, scope = this.scope();
+    const current = () => account === this.account && generation === this.generation && this.readingLabEnabled() && !!this.host;
+    const request = (async () => {
+      const { readReadingAccount, resolveReadingInstallation } = await import("./readingAccount");
+      let state: ReadingAccount;
+      try {
+        state = await readReadingAccount(account);
+        if (!current()) return;
+        await cachePut(scope + "reading-account", state);
+      } catch (error) {
+        if (!current() || this.readingAccount) return;
+        const cached = await cacheGet<ReadingAccount>(scope + "reading-account");
+        if (!cached) throw error;
+        state = cached;
+      }
+      if (!current()) return;
+      const recovery = state.mode === "rolled_back" &&
+        Boolean(await (await import("./versionedStorage")).getVersionedStorageDraft(account, READING_KEY, "library-v2"));
+      if (!current()) return;
+      const sameState = JSON.stringify(state) === JSON.stringify(this.readingAccount) && recovery === Boolean(this.snapshot.readingRecovery);
+      const prior = this.readingItem;
+      if (sameState && (state.mode !== "migrated" || state.installation === "uninstalled" || (prior && (!state.previous || prior.previous)))) return;
+      let item: InstalledExtension | undefined;
+      let failure: string | undefined;
+      try { item = await resolveReadingInstallation(scope, state, prior, url => this.download(url)); }
+      catch (error) { failure = errorText(error); }
+      if (!current()) return;
+      this.readingAccount = state;
+      this.readingItem = item;
+      if (prior?.sha256 !== item?.sha256 || prior?.enabled !== item?.enabled) this.failed.delete(READING_KEY);
+      this.setSnapshot({
+        preferences: this.withReadingProjection(normalizeExtensionPreferences(this.ensureHost().getSettings().extensions)),
+        readingAccount: state.mode, readingRecovery: recovery,
+        ...(failure ? { error: failure } : {}),
+      });
+      this.reconcileTail = this.reconcileTail.catch(() => {}).then(() => this.reconcile(generation));
+      await this.reconcileTail;
+    })().finally(() => { if (this.readingRequest === request) this.readingRequest = undefined; });
+    this.readingRequest = request;
+    return request;
+  }
+  private async changeReadingInstallation(installation: ReadingInstallation, pin: ReadingPackagePin | null) {
+    const account = this.account, generation = this.generation;
+    const state = this.readingAccount;
+    if (!this.readingLabEnabled() || state?.mode !== "migrated") throw new Error("Reading account is not migrated");
+    const { resolveReadingInstallation, writeReadingInstallation } = await import("./readingAccount");
+    const current = () => account === this.account && generation === this.generation && this.readingLabEnabled();
+    if (!current()) throw new Error("Reading account changed");
+    if (pin && pin.sha256 !== state.package?.sha256) {
+      // Verify the fixed public source before advancing the shared account pin.
+      await resolveReadingInstallation(this.scope(), { ...state, installation, package: pin }, this.readingItem, url => this.download(url));
+    }
+    if (!current()) throw new Error("Reading account changed");
+    const accepted = await writeReadingInstallation(account, state.revision, installation, pin);
+    if (!current()) throw new Error("Reading account changed");
+    await this.readingRequest?.catch(() => {});
+    await this.refreshManagedReading();
+    if (!accepted) throw new Error("Reading changed on another device. Check the current installation.");
+  }
+  setReadingAccountProtocol = (target: "v1" | "v2") => this.operation(async () => {
+    const account = this.account, generation = this.generation;
+    if (!this.readingLabEnabled() || this.snapshot.safeMode || (target === "v2" ? this.readingAccount?.mode !== "eligible" : this.readingAccount?.mode !== "migrated")) {
+      throw new Error("Reading cannot change protocol from this account state");
+    }
+    const { migrateReadingLibrary, restoreReadingLibrary } = await import("./readingAccount");
+    if (generation !== this.generation || !this.readingLabEnabled()) throw new Error("Reading account changed");
+    try { await (target === "v2" ? migrateReadingLibrary(account) : restoreReadingLibrary(account)); }
+    finally {
+      if (generation === this.generation && this.readingLabEnabled()) {
+        await this.readingRequest?.catch(() => {});
+        await this.refreshReadingWhenActive();
+      }
+    }
+  });
+  readReadingRecovery = async () => {
+    const account = this.account, generation = this.generation;
+    const isCurrent = () => this.readingLabEnabled() && this.readingAccount?.mode === "rolled_back" && generation === this.generation;
+    if (!isCurrent()) throw Error("Reading recovery is unavailable");
+    const { getVersionedStorageDraft } = await import("./versionedStorage");
+    const command = await getVersionedStorageDraft(account, READING_KEY, "library-v2");
+    if (!isCurrent() || !command) throw Error("No local Reading edit is available");
+    return { version: 1, plugin: "reading", key: "library-v2", command };
+  };
   private ensureHost() { if (!this.host) throw new Error("Open a workspace first / 请先打开工作区"); return this.host; }
   async configure(host: ExtensionHost | null): Promise<void> {
     const account = host ? host.getAccountId() || "preview" : "";
     if (account !== this.account) {
       const generation = ++this.generation;
       this.ready = false; this.bridgeDiscoveryChecked = false; this.account = account;
+      this.readingAccount = undefined; this.readingItem = undefined; this.readingRequest = undefined;
       this.catalogRequest = undefined; this.updateRequest = undefined; this.batchRequest = undefined; this.lastCheck = 0;
       for (const { plugin } of this.loaded.values()) await plugin.dispose(); this.loaded.clear();
       await this.themeCleanup(); this.themeSignature = "";
@@ -85,7 +214,7 @@ export class ExtensionService {
       this.host = host;
       let safeMode = false;
       try { safeMode = new URLSearchParams(location.search).has("safe-mode") || localStorage.getItem(this.scope() + "safe-mode") === "true" || localStorage.getItem(this.scope() + "booting") === "true"; } catch { /* ephemeral sessions */ }
-      this.setSnapshot({ preferences: normalizeExtensionPreferences(host?.getSettings().extensions), safeMode, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, error: "" });
+      this.setSnapshot({ preferences: this.withReadingProjection(normalizeExtensionPreferences(host?.getSettings().extensions)), safeMode, readingAccount: undefined, readingRecovery: undefined, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, error: "" });
       if (generation !== this.generation) return;
       if (account && account !== "preview") this.unbindStorage = subscribeExtensionValues((owner, key, value) => {
         if (owner.startsWith("v2:")) {
@@ -98,7 +227,9 @@ export class ExtensionService {
     }
     this.host = host;
     if (!host) return;
-    const preferences = normalizeExtensionPreferences(host.getSettings().extensions);
+    await this.refreshReadingWhenActive();
+    if (this.host !== host) return;
+    const preferences = this.withReadingProjection(normalizeExtensionPreferences(host.getSettings().extensions));
     if (JSON.stringify(preferences) !== JSON.stringify(this.snapshot.preferences)) this.setSnapshot({ preferences });
     const generation = this.generation;
     this.reconcileTail = this.reconcileTail.catch(() => {}).then(() => this.reconcile(generation));
@@ -107,8 +238,8 @@ export class ExtensionService {
   }
   private async savePreferences(next: ExtensionPreferences) {
     const host = this.ensureHost(); next.updatedAt = new Date().toISOString();
-    this.setSnapshot({ preferences: normalizeExtensionPreferences(next) });
-    await host.saveSettings({ extensions: this.snapshot.preferences });
+    this.setSnapshot({ preferences: this.withReadingProjection(normalizeExtensionPreferences(next)) });
+    await host.saveSettings({ extensions: this.legacyPreferences(this.snapshot.preferences) });
     const generation = this.generation;
     this.reconcileTail = this.reconcileTail.catch(() => {}).then(() => this.reconcile(generation));
     await this.reconcileTail;
@@ -203,7 +334,11 @@ export class ExtensionService {
         else if (compareVersions(bundled.manifest.version, current.manifest.version) > 0) entries[index] = { ...bundled, sourceId };
       }
     }
-    if (sourceId === "official" && this.allowsV2Preview()) {
+    if (sourceId === "official" && this.managesReading()) {
+      const index = entries.findIndex(item => item.manifest.id === "reading");
+      if (index >= 0) entries.splice(index, 1);
+    }
+    if (sourceId === "official" && this.allowsV2("reading")) {
       try {
         const { PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL, readV2PreviewCatalog } = await import("./previewCatalogV2");
         const read = async (source: string) => {
@@ -213,7 +348,7 @@ export class ExtensionService {
         };
         const preview = await read(PLUGIN_RELEASE_CATALOG_URL).catch(() => read(PREVIEW_CATALOG_URL));
         for (const entry of preview) {
-          if (retiredCoreIds.has(entry.manifest.id) || this.snapshot.preferences.installed["official:" + entry.manifest.id]?.manifest.apiVersion === 1) continue;
+          if (!this.allowsV2(entry.manifest.id) || retiredCoreIds.has(entry.manifest.id) || this.snapshot.preferences.installed["official:" + entry.manifest.id]?.manifest.apiVersion === 1) continue;
           const index = entries.findIndex(item => item.manifest.id === entry.manifest.id);
           if (index < 0) entries.push(entry); else entries[index] = entry;
         }
@@ -223,7 +358,7 @@ export class ExtensionService {
   }
   private refreshCatalogImpl(): Promise<void> {
     const generation = this.generation, sources = this.snapshot.preferences.sources;
-    const signature = `${generation}:${this.allowsV2Preview()}:${JSON.stringify(sources)}`;
+    const signature = `${generation}:${this.allowsV2Preview()}:${this.readingAccount?.mode}:${JSON.stringify(sources)}`;
     if (this.catalogRequest?.signature === signature) return this.catalogRequest.promise;
     const request = { signature, promise: Promise.resolve().then(async () => {
       const catalog: CatalogEntry[] = [], errors: string[] = [];
@@ -277,7 +412,7 @@ export class ExtensionService {
   private async installBytes(bytes: Uint8Array, sourceId: string, downloadUrl?: string, expectedHash?: string, expectedKind?: ExtensionKind) {
     const account = this.account, pkg = await readPackage(bytes), hash = await sha256(bytes);
     if (expectedHash && hash !== expectedHash) throw new Error("Package integrity check failed");
-    if (pkg.manifest.apiVersion === 2 && (sourceId !== "official" || !expectedHash || !this.allowsV2Preview())) throw new Error("Protocol 2 preview is restricted to the approved catalog in an opted-in local workspace / V2 预览仅支持本地预览工作区审核目录");
+    if (pkg.manifest.apiVersion === 2 && (sourceId !== "official" || !expectedHash || !this.allowsV2(pkg.manifest.id))) throw new Error("Protocol 2 preview is restricted to the approved catalog in an opted-in local workspace / V2 预览仅支持本地预览工作区审核目录");
     if (expectedKind && pkg.manifest.kind !== expectedKind) throw new Error(expectedKind === "theme" ? "请在插件页导入插件 / Import plugins from Plugins" : "请在外观页导入主题 / Import themes from Appearance");
     if (sourceId === "official" && retiredCoreIds.has(pkg.manifest.id)) throw new Error("This feature is built in / 此功能已内置");
     const key = `${sourceId}:${pkg.manifest.id}`, previous = this.snapshot.preferences.installed[key];
@@ -285,6 +420,11 @@ export class ExtensionService {
     const incompatibility = compatibility(pkg.manifest, platform());
     if (incompatibility) throw new Error(incompatibility);
     if (account !== this.account) throw new Error("Account changed during installation");
+    if (key === READING_KEY && this.managesReading()) {
+      if (pkg.manifest.apiVersion !== 2) throw new Error("Use the Reading V2 catalog for this account");
+      await this.changeReadingInstallation(previous?.enabled ? "enabled" : "disabled", { version: pkg.manifest.version, sha256: hash });
+      return;
+    }
     await this.publishPackage(hash, bytes);
     if (account !== this.account) throw new Error("Account changed during installation");
     const now = new Date().toISOString();
@@ -300,7 +440,7 @@ export class ExtensionService {
     await this.savePreferences({ ...this.snapshot.preferences, removed, installed: { ...this.snapshot.preferences.installed, [key]: installed } });
   }
   install = (entry: CatalogEntry) => this.operation(async () => {
-    if (entry.manifest.apiVersion === 2 && (!this.allowsV2Preview() || entry.sourceId !== "official" || !this.snapshot.catalog.some(candidate => candidate.sourceId === "official" && candidate.manifest.id === entry.manifest.id && candidate.sha256 === entry.sha256))) throw new Error("Protocol 2 preview requires a verified official catalog entry");
+    if (entry.manifest.apiVersion === 2 && (!this.allowsV2(entry.manifest.id) || entry.sourceId !== "official" || !this.snapshot.catalog.some(candidate => candidate.sourceId === "official" && candidate.manifest.id === entry.manifest.id && candidate.sha256 === entry.sha256))) throw new Error("Protocol 2 preview requires a verified official catalog entry");
     const bytes = await this.packageBytes(entry); const pkg = await readPackage(bytes);
     if (pkg.manifest.apiVersion !== entry.manifest.apiVersion || pkg.manifest.id !== entry.manifest.id || pkg.manifest.version !== entry.manifest.version || pkg.manifest.kind !== entry.manifest.kind) throw new Error("Catalog manifest does not match package");
     await this.installBytes(bytes, entry.sourceId, entry.downloadUrl, entry.sha256);
@@ -324,10 +464,18 @@ export class ExtensionService {
   });
   toggle = (key: string, enabled: boolean) => this.operation(async () => {
     const item = this.snapshot.preferences.installed[key]; if (!item) return;
+    if (key === READING_KEY && this.managesReading()) {
+      await this.changeReadingInstallation(enabled ? "enabled" : "disabled", { version: item.manifest.version, sha256: item.sha256 });
+      return;
+    }
     if (enabled) this.failed.delete(key);
     await this.savePreferences({ ...this.snapshot.preferences, installed: { ...this.snapshot.preferences.installed, [key]: { ...item, enabled, updatedAt: new Date().toISOString() } } });
   });
   uninstall = (key: string) => this.operation(async () => {
+    if (key === READING_KEY && this.managesReading()) {
+      await this.changeReadingInstallation("uninstalled", null);
+      return;
+    }
     await this.unload(key);
     const installed = { ...this.snapshot.preferences.installed }; delete installed[key];
     await this.savePreferences({ ...this.snapshot.preferences, installed, activeTheme: this.snapshot.preferences.activeTheme === key ? null : this.snapshot.preferences.activeTheme, removed: { ...this.snapshot.preferences.removed, [key]: new Date().toISOString() } });
@@ -430,9 +578,10 @@ export class ExtensionService {
   }
   private async loadInstalledPlugin(pkg: ExtensionPackage, key: string): Promise<Pick<LoadedPlugin, "iconUrl" | "dispose" | "configChanged">> {
     if (pkg.manifest.apiVersion !== 2) return loadPlugin(pkg, this.bridge(key));
-    if (!this.allowsV2Preview()) throw new Error("Protocol 2 requires an opted-in local preview workspace");
+    if (!this.allowsV2(pkg.manifest.id)) throw new Error("Protocol 2 requires an opted-in local preview workspace");
     const generation = this.generation, account = this.account, host = this.ensureHost();
-    const isCurrent = () => this.allowsV2Preview() && generation === this.generation && account === this.account && !!this.host && (host.getAccountId() || "preview") === account && !this.snapshot.safeMode && this.snapshot.preferences.installed[key]?.enabled === true;
+    const isCurrent = () => this.allowsV2(pkg.manifest.id) && generation === this.generation && account === this.account && !!this.host && (host.getAccountId() || "preview") === account && !this.snapshot.safeMode && this.snapshot.preferences.installed[key]?.enabled === true
+      && (!this.managesReading() || key !== READING_KEY || this.readingItem?.manifest.version === pkg.manifest.version);
     const { loadV2Preview } = await import("./runtimeV2Host");
     if (!isCurrent()) throw new Error("Extension account changed");
     const storage = pkg.manifest.permissions?.some(permission => permission === "storage.read" || permission === "storage.write")
@@ -771,19 +920,19 @@ export class ExtensionService {
     // An explicit install/uninstall or fresher account settings arriving during
     // migration win; the already queued reconciliation retries the migration.
     if (this.snapshot.preferences !== preferences) { this.bridgeDiscoveryChecked = false; return; }
-    next.updatedAt = new Date().toISOString(); this.setSnapshot({ preferences: next }); await host.saveSettings({ extensions: next });
+    next.updatedAt = new Date().toISOString(); this.setSnapshot({ preferences: next }); await host.saveSettings({ extensions: this.legacyPreferences(next) });
   }
   private async reconcile(generation: number) {
     if (!this.host || generation !== this.generation) return;
     await this.migrateLegacy();
     if (generation !== this.generation) return;
     const prefs = this.snapshot.preferences, statuses: Record<string,string> = {};
-    for (const [key, active] of this.loaded) if (this.snapshot.safeMode || !prefs.installed[key]?.enabled || prefs.installed[key]?.sha256 !== active.hash || (prefs.installed[key]?.manifest.apiVersion === 2 && !this.allowsV2Preview())) await this.unload(key);
+    for (const [key, active] of this.loaded) if (this.snapshot.safeMode || !prefs.installed[key]?.enabled || prefs.installed[key]?.sha256 !== active.hash || (prefs.installed[key]?.manifest.apiVersion === 2 && !this.allowsV2(prefs.installed[key].manifest.id))) await this.unload(key);
     try { localStorage.setItem(this.scope() + "booting", "true"); } catch { /* recovery remains available via URL */ }
     try {
       for (const item of Object.values(prefs.installed)) {
         if (generation !== this.generation) return;
-        if (item.manifest.apiVersion === 2 && !this.allowsV2Preview()) { statuses[item.key] = "V2 local preview only / V2 仅本地预览"; continue; }
+        if (item.manifest.apiVersion === 2 && !this.allowsV2(item.manifest.id)) { statuses[item.key] = "V2 local preview only / V2 仅本地预览"; continue; }
         const incompatible = compatibility(item.manifest, platform());
         if (incompatible) { statuses[item.key] = incompatible; continue; }
         if (this.snapshot.safeMode) { statuses[item.key] = "受限模式 / Restricted mode"; continue; }

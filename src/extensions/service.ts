@@ -1,5 +1,5 @@
-import type { ExtensionService } from "./serviceCore";
-import type { CatalogEntry, CompactPluginPlacement, ExtensionHost, ExtensionKind, ExtensionPreferences, ExtensionSnapshot } from "./types";
+import type { ExtensionService, ExtensionServiceSnapshot } from "./serviceCore";
+import type { CatalogEntry, CompactPluginPlacement, ExtensionHost, ExtensionKind, ExtensionPreferences } from "./types";
 import { defaultExtensionPreferences } from "./packages";
 
 // Keep executable loading, cloud transport and package management off the
@@ -8,7 +8,7 @@ let implementation: ExtensionService | undefined;
 let pending: Promise<ExtensionService> | undefined;
 let configureRevision = 0;
 const listeners = new Set<() => void>();
-let snapshot: ExtensionSnapshot = { preferences: defaultExtensionPreferences(), catalog: [], updates: {}, status: {}, busy: false, error: "", safeMode: false, settingsPages: [], views: [], launcherStatus: {} };
+let snapshot: ExtensionServiceSnapshot = { preferences: defaultExtensionPreferences(), catalog: [], updates: {}, status: {}, busy: false, error: "", safeMode: false, settingsPages: [], views: [], launcherStatus: {} };
 export async function engine() {
   return implementation ?? (pending ??= import("./serviceCore").then(({ ExtensionService }) => {
     implementation = new ExtensionService();
@@ -29,6 +29,8 @@ export const extensionService = {
     if (revision === configureRevision) await current.configure(host);
   },
   getConfig: (key: string) => implementation?.getConfig(key) ?? {},
+  setReadingAccountProtocol: async (target: "v1" | "v2") => (await engine()).setReadingAccountProtocol(target),
+  readReadingRecovery: async () => (await engine()).readReadingRecovery(),
   readReadingLibrary: async (account: string) => (await engine()).readReadingLibrary(account),
   writeReadingLibrary: async (account: string, value: unknown) => (await engine()).writeReadingLibrary(account, value),
   getActiveThemeDescriptor: () => implementation?.getActiveThemeDescriptor(),
