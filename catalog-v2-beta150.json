@@ -70,5 +70,35 @@
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/quick-capture-2.0.0-ebd9b33c5a6e206697cfc1ef42284c7319bf0634540313b28bdbc70cea79b90c.navopackage.json",
       "sha256": "ebd9b33c5a6e206697cfc1ef42284c7319bf0634540313b28bdbc70cea79b90c"
     }
+  ],
+  "packagesBeta153": [
+    {
+      "manifest": {
+        "author": "NavoPath",
+        "version": "2.0.0",
+        "apiVersion": 2,
+        "minAppVersion": "1.7.0-beta.153",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "plugin",
+        "id": "daily-overview",
+        "name": "Daily Overview",
+        "description": "A live, read-only overview of today's tasks, overdue work and saved calendar events.",
+        "main": "main.js",
+        "permissions": [
+          "workspace.today.read",
+          "ui.workspace",
+          "ui.command",
+          "ui.toast"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/daily-overview-2.0.0-e2e4ac10f887926bca81b9aa6a281d724f3fbe90182e3ce8816a909f9aa68294.navopackage.json",
+      "sha256": "e2e4ac10f887926bca81b9aa6a281d724f3fbe90182e3ce8816a909f9aa68294"
+    }
   ]
 }
