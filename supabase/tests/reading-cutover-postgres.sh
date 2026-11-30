@@ -189,17 +189,38 @@ if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   # Each RPC is a separate HTTP request acting as an independently refreshed client.
   installation="$api/rpc/reading_v2_installation"
   set_installation="$api/rpc/set_reading_v2_installation"
-  test "$(request "$installation")" = '[{"installation":"uninstalled","revision":0}]'
-  enabled='{"p_operation":"30000000-0000-4000-8000-000000000001","p_expected_revision":0,"p_installation":"enabled"}'
+  hash_a=$(printf '%064d' 1)
+  hash_b=$(printf '%064d' 2)
+  package_a=$(printf '{"sha256":"%s","version":"2.0.0"}' "$hash_a")
+  package_b=$(printf '{"sha256":"%s","version":"2.0.1"}' "$hash_b")
+  install_payload() {
+    printf '{"p_operation":"30000000-0000-4000-8000-00000000000%s","p_expected_revision":%s,"p_installation":"%s","p_package":%s}' "$1" "$2" "$3" "$4"
+  }
+  install_state() {
+    request "$installation" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin), separators=(",",":"), sort_keys=True))'
+  }
+  test "$(install_state)" = '[{"installation":"uninstalled","package":null,"previous_package":null,"revision":0}]'
+  unknown_reference=$(printf '{"p_operation":"30000000-0000-4000-8000-000000000009","p_expected_revision":0,"p_installation":"enabled","p_package":{"sha256":"%s","version":"2.0.0","downloadUrl":"https://example.com/package"}}' "$hash_a")
+  status=$(curl -sS -o bad-reference.log -w '%{http_code}' -X POST "$set_installation" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary "$unknown_reference")
+  test "$status" = 400
+  grep -Fq 'Invalid Reading package reference' bad-reference.log
+  enabled=$(install_payload 1 0 enabled "$package_a")
   test "$(request -X POST "$set_installation" --data-binary "$enabled")" = '"committed"'
   test "$(request -X POST "$set_installation" --data-binary "$enabled")" = '"committed"'
-  test "$(request "$installation")" = '[{"installation":"enabled","revision":1}]'
-  disabled='{"p_operation":"30000000-0000-4000-8000-000000000002","p_expected_revision":1,"p_installation":"disabled"}'
+  wrong_reuse=$(install_payload 1 1 enabled "$package_b")
+  test "$(request -X POST "$set_installation" --data-binary "$wrong_reuse")" = '"conflict"'
+  disabled=$(install_payload 2 1 disabled "$package_a")
   test "$(request -X POST "$set_installation" --data-binary "$disabled")" = '"committed"'
-  removed='{"p_operation":"30000000-0000-4000-8000-000000000003","p_expected_revision":2,"p_installation":"uninstalled"}'
+  updated_package=$(install_payload 3 2 disabled "$package_b")
+  test "$(request -X POST "$set_installation" --data-binary "$updated_package")" = '"committed"'
+  test "$(install_state)" = "[{\"installation\":\"disabled\",\"package\":$package_b,\"previous_package\":$package_a,\"revision\":3}]"
+  restored_package=$(install_payload 4 3 disabled "$package_a")
+  test "$(request -X POST "$set_installation" --data-binary "$restored_package")" = '"committed"'
+  test "$(install_state)" = "[{\"installation\":\"disabled\",\"package\":$package_a,\"previous_package\":$package_b,\"revision\":4}]"
+  removed=$(install_payload 5 4 uninstalled null)
   test "$(request -X POST "$set_installation" --data-binary "$removed")" = '"committed"'
   test "$(request -X POST "$set_installation" --data-binary "$enabled")" = '"conflict"'
-  test "$(request "$installation")" = '[{"installation":"uninstalled","revision":3}]'
+  test "$(install_state)" = '[{"installation":"uninstalled","package":null,"previous_package":null,"revision":5}]'
   v2="$api/navopath_extension_values?key=eq.library-v2&revision=eq.1&select=revision"
   command=$(printf '{"value":{"version":2,"command":{"expectedRevision":"1","operationId":"test-http-write","kind":"set","value":%s}}}' "$updated")
   test "$(request -X PATCH -H 'Prefer: return=representation' "$v2" --data-binary "$command")" = '[{"revision":2}]'
@@ -215,5 +236,5 @@ if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   status=$(curl -sS -o offline.log -w '%{http_code}' -X PATCH "$v2" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary "$command")
   test "$status" = 409
   grep -Fq 'Reading V2 is read-only' offline.log
-  printf '%s\n' 'PostgREST JWT/RPC, legacy HTTP rejection, rollback and blocked V2 replay passed'
+  printf '%s\n' 'PostgREST JWT/RPC, package update and rollback, blocked V2 replay passed'
 fi

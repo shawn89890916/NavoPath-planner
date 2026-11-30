@@ -9,7 +9,9 @@ create table navopath_private.reading_cutover (
   original_v1 jsonb,
   installation text not null default 'uninstalled' check (installation in ('uninstalled', 'disabled', 'enabled')),
   installation_revision bigint not null default 0,
-  installation_operation_id uuid
+  installation_operation_id uuid,
+  installed_package jsonb,
+  previous_package jsonb
 );
 revoke all on navopath_private.reading_cutover from public, anon, authenticated;
 
@@ -215,16 +217,16 @@ grant execute on function public.rollback_reading_v2(uuid,bigint) to authenticat
 
 -- Versioned account preferences stay outside the legacy installed map.
 create function public.reading_v2_installation()
-returns table(installation text, revision bigint)
+returns table(installation text, revision bigint, package jsonb, previous_package jsonb)
 language sql stable security definer set search_path = '' as $$
-  select c.installation, c.installation_revision
+  select c.installation, c.installation_revision, c.installed_package, c.previous_package
   from navopath_private.reading_cutover c
   where c.user_id = (select auth.uid()) and c.operation_id is not null and c.rollback_operation_id is null;
 $$;
 revoke all on function public.reading_v2_installation() from public, anon;
 grant execute on function public.reading_v2_installation() to authenticated;
 
-create function public.set_reading_v2_installation(p_operation uuid, p_expected_revision bigint, p_installation text)
+create function public.set_reading_v2_installation(p_operation uuid, p_expected_revision bigint, p_installation text, p_package jsonb)
 returns text language plpgsql security definer set search_path = '' as $$
 declare
   caller uuid := auth.uid();
@@ -235,22 +237,42 @@ begin
     or p_installation is null or p_installation not in ('uninstalled', 'disabled', 'enabled') then
     raise exception 'Invalid Reading installation parameters' using errcode = '22023';
   end if;
+  if p_installation = 'uninstalled' then
+    if p_package is not null then
+      raise exception 'An uninstalled Reading account cannot hold an active package' using errcode = '22023';
+    end if;
+  elsif pg_catalog.jsonb_typeof(p_package) is distinct from 'object'
+      or pg_catalog.jsonb_typeof(p_package->'version') is distinct from 'string'
+      or pg_catalog.jsonb_typeof(p_package->'sha256') is distinct from 'string'
+      or coalesce(p_package->>'version', '') !~ '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+      or coalesce(p_package->>'sha256', '') !~ '^[0-9a-f]{64}$'
+      or p_package - 'version' - 'sha256' <> '{}'::jsonb then
+    raise exception 'Invalid Reading package reference' using errcode = '22023';
+  end if;
 
   perform navopath_private.lock_reading(caller);
   select * into previous from navopath_private.reading_cutover where user_id = caller;
   if previous.operation_id is null or previous.rollback_operation_id is not null then return 'not_migrated'; end if;
   if previous.installation_operation_id = p_operation then
-    if previous.installation = p_installation then return 'committed'; end if;
+    if previous.installation = p_installation and previous.installed_package is not distinct from p_package then return 'committed'; end if;
     return 'conflict';
   end if;
   if previous.installation_revision <> p_expected_revision then return 'conflict'; end if;
   update navopath_private.reading_cutover
-  set installation = p_installation, installation_revision = previous.installation_revision + 1, installation_operation_id = p_operation
+  set installation = p_installation,
+      installation_revision = previous.installation_revision + 1,
+      installation_operation_id = p_operation,
+      installed_package = p_package,
+      previous_package = case
+        when p_installation = 'uninstalled' then null
+        when p_package is distinct from previous.installed_package then previous.installed_package
+        else previous.previous_package
+      end
   where user_id = caller;
   return 'committed';
 end;
 $$;
-revoke all on function public.set_reading_v2_installation(uuid,bigint,text) from public, anon;
-grant execute on function public.set_reading_v2_installation(uuid,bigint,text) to authenticated;
+revoke all on function public.set_reading_v2_installation(uuid,bigint,text,jsonb) from public, anon;
+grant execute on function public.set_reading_v2_installation(uuid,bigint,text,jsonb) to authenticated;
 
 notify pgrst, 'reload schema';
