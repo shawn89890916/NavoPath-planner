@@ -8,7 +8,7 @@ import { updateSavedTaskOperations } from "../src/utils/taskOperationHistory.ts"
 import { queryPluginActivity } from "../src/metrics/pluginActivityFacts.ts";
 import { createTimerOwner } from "../src/extensions/timerOwner.ts";
 import { forceLocalPreviewMode } from "../src/browserFallback.ts";
-import { PLUGIN_RELEASE_CATALOG_URL } from "../src/extensions/previewCatalogV2.ts";
+import { EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL } from "../src/extensions/previewCatalogV2.ts";
 
 const assert=(value,message)=>{if(!value)throw Error(message);};
 const wait=async(fn,message)=>{for(let i=0;i<200;i++){const result=await fn();if(result)return result;await new Promise(r=>setTimeout(r,25));}throw Error(message);};
@@ -44,7 +44,8 @@ export async function exercisePluginV2(){
   // Only the test's isolated loopback artifact simulates the remote official endpoint.
   window.fetch=async(input,options)=>{
     const url=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url,location.href);
-    if(url.origin+url.pathname===PLUGIN_RELEASE_CATALOG_URL)return new Response(JSON.stringify(catalog));
+    if(url.origin+url.pathname===EXTENDED_PLUGIN_RELEASE_CATALOG_URL)return new Response(JSON.stringify(catalog));
+    if(url.origin+url.pathname===PLUGIN_RELEASE_CATALOG_URL)return new Response(JSON.stringify({version:2,packages:[]}));
     if(packages.has(url.href))return new Response(packages.get(url.href));
     if(url.origin==="https://navopath.com"&&url.pathname==="/extensions/catalog.json")return new Response(JSON.stringify({version:1,packages:[]}));
     if(url.origin===location.origin)return nativeFetch(input,options);

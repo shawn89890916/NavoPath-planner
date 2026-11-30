@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareVersions } from "../src/extensions/packages.ts";
-import { PLUGIN_RELEASE_CATALOG_URL, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
+import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
 import { buildPreviewCatalog, MAX_PREVIEW_PACKAGE_BYTES } from "./build-plugin-preview.mjs";
 
 const base = new URL("./", PLUGIN_RELEASE_CATALOG_URL).href;
@@ -34,6 +34,15 @@ export function mergePluginRelease(currentCatalog, candidateCatalog) {
   return { ...empty, packages };
 }
 
+function releaseCatalogFile(manifest) {
+  const legacy = !manifest.permissions?.some(permission => permission === "connections.weread" || permission === "activity.recordCounter");
+  if (legacy) return "catalog-v2.json";
+  if (compareVersions(manifest.minAppVersion, EXTENDED_PLUGIN_MIN_APP) < 0) {
+    throw Error("The plugin requests capabilities that require a newer NavoPath host");
+  }
+  return new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1);
+}
+
 async function readCatalog(file) {
   try { return JSON.parse(await readFile(file, "utf8")); }
   catch (error) { if (error.code !== "ENOENT") throw error; return empty; }
@@ -51,7 +60,7 @@ export async function stagePluginRelease(id, dir, candidatePath, releaseTag) {
   const { catalog, artifacts } = await buildPreviewCatalog(base, [id]);
   const actual = catalog.packages[0].manifest;
   if (releaseTag !== "plugin-v2/" + actual.id + "/v" + actual.version) throw Error("Release tag and manifest do not match");
-  mergePluginRelease(await readCatalog(resolve(dir, "catalog-v2.json")), catalog);
+  mergePluginRelease(await readCatalog(resolve(dir, releaseCatalogFile(actual))), catalog);
   const [{ filename, data }] = artifacts;
   const changelog = await readFile(new URL("../plugin-previews/" + id + "/CHANGELOG.md", import.meta.url), "utf8");
   const notes = changelog.split(/^## /m).find(section => section.split(/\r?\n/, 1)[0] === actual.version);
@@ -75,10 +84,12 @@ export async function verifyPublishedPlugin(entry, download = fetch) {
 
 export async function promotePluginRelease(dir, candidatePath, download = fetch) {
   const candidate = JSON.parse(await readFile(candidatePath, "utf8"));
-  const target = resolve(dir, "catalog-v2.json");
+  const [entry] = entries(candidate);
+  if (!entry || candidate.packages.length !== 1) throw Error("Release requires exactly one plugin");
+  const target = resolve(dir, releaseCatalogFile(entry.manifest));
   const current = await readCatalog(target);
   const merged = mergePluginRelease(current, candidate);
-  await verifyPublishedPlugin(entries(candidate)[0], download);
+  await verifyPublishedPlugin(entry, download);
   if (merged === current) return;
   const pending = target + "." + process.pid;
   await writeFile(pending, JSON.stringify(merged, null, 2) + "\n", { flag: "wx" });

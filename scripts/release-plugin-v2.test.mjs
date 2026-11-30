@@ -36,10 +36,12 @@ test("keeps V2 release entries isolated from the legacy catalog and preserves ot
 test("stages an actual selected plugin and changes the catalog only after digest verification", async () => {
   const dir = await mkdtemp(join(tmpdir(), "navopath-plugin-release-"));
   const candidatePath = join(dir, "candidate.json");
-  const livePath = join(dir, "catalog-v2.json");
+  const legacyPath = join(dir, "catalog-v2.json");
+  const livePath = join(dir, "catalog-v2-beta150.json");
+  const legacy = catalog("2.0.1", "old host package");
   let asset, notes;
   try {
-    await writeFile(livePath, JSON.stringify(empty));
+    await writeFile(legacyPath, JSON.stringify(legacy));
     await assert.rejects(stagePluginRelease("reading", dir, candidatePath, "plugin-v2/reading/v0.0.0"), /tag and manifest/);
     const readingManifest = JSON.parse(await readFile(new URL("../plugin-previews/reading/manifest.json", import.meta.url), "utf8"));
     const version = readingManifest.version;
@@ -48,20 +50,22 @@ test("stages an actual selected plugin and changes the catalog only after digest
     assert.match(asset, /^packages-v2\/reading-/);
     notes = join(dir, "release-notes", "reading-" + version + ".md");
     assert.match(await readFile(notes, "utf8"), /### 中文[\s\S]+### English/);
-    assert.deepEqual(JSON.parse(await readFile(livePath, "utf8")), empty);
+    await assert.rejects(readFile(livePath, "utf8"), { code: "ENOENT" });
     await assert.rejects(promotePluginRelease(dir, candidatePath, async () => new Response("corrupted")), /SHA-256/);
-    assert.deepEqual(JSON.parse(await readFile(livePath, "utf8")), empty);
+    await assert.rejects(readFile(livePath, "utf8"), { code: "ENOENT" });
     const good = await readFile(join(dir, asset));
     await promotePluginRelease(dir, candidatePath, async url => {
       assert.equal(url, candidate.packages[0].downloadUrl);
       return new Response(good);
     });
     const released = JSON.parse(await readFile(livePath, "utf8"));
+    assert.deepEqual(JSON.parse(await readFile(legacyPath, "utf8")), legacy);
     assert.equal(released.packages[0].manifest.version, version);
     assert.equal(released.packages[0].sha256, candidate.packages[0].sha256);
   } finally {
     await rm(candidatePath, { force: true });
     await rm(livePath, { force: true });
+    await rm(legacyPath, { force: true });
     if (asset) {
       await rm(join(dir, asset), { force: true });
       await rmdir(join(dir, "packages-v2"));

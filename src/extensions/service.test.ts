@@ -490,6 +490,36 @@ describe("protocol 2 preview service routing", () => {
     await current.configure(null);
     for(const [key] of await cacheEntries("account:preview:"))await cacheDelete(key);
   });
+  it("selects the newest compatible preview from the separate host catalogs", async () => {
+    vi.stubGlobal("location", new URL("https://navopath.test/app?plugin-runtime-v2=1"));
+    const { EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL } = await import("./previewCatalogV2");
+    const { entry } = await previewEntry();
+    function hosted(version: string, minAppVersion: string, url: string) {
+      return {
+        sha256: entry.sha256,
+        manifest: { ...entry.manifest, version, minAppVersion },
+        downloadUrl: new URL("packages-v2/v2-sample-" + version + "-" + entry.sha256 + ".navopackage.json", url).href,
+      };
+    }
+    let minAppVersion = "1.7.0-beta.150";
+    vi.stubGlobal("fetch", vi.fn(async (address: string) => {
+      const url = new URL(address);
+      if (url.pathname === new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname) {
+        return Response.json({ version: 2, packages: [hosted("2.1.0", minAppVersion, EXTENDED_PLUGIN_RELEASE_CATALOG_URL)] });
+      }
+      if (url.pathname === new URL(PLUGIN_RELEASE_CATALOG_URL).pathname) {
+        return Response.json({ version: 2, packages: [hosted("2.0.1", "1.7.0-beta.142", PLUGIN_RELEASE_CATALOG_URL)] });
+      }
+      return Response.json({ version: 1, packages: [] });
+    }));
+    await current.configure(fixture().host);
+    await current.refreshCatalog();
+    const version = () => current.getSnapshot().catalog.find(item => item.manifest.id === "v2-sample")?.manifest.version;
+    expect(version()).toBe("2.1.0");
+    minAppVersion = "9.0.0";
+    await current.refreshCatalog();
+    expect(version()).toBe("2.0.1");
+  });
   it("never replaces an existing V1 plugin in an opted-in preview",async()=>{
     vi.stubGlobal("location",new URL("https://navopath.test/app?plugin-runtime-v2=1"));
     const bundled=getBundledExtension("reading")!,key="official:reading";

@@ -205,14 +205,29 @@ export class ExtensionService {
     }
     if (sourceId === "official" && this.allowsV2Preview()) {
       try {
-        const { PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL, readV2PreviewCatalog } = await import("./previewCatalogV2");
+        const { EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL, readV2PreviewCatalog } = await import("./previewCatalogV2");
         const read = async (source: string) => {
           const address = new URL(source);
           address.searchParams.set("_nvp", String(Date.now()));
           return readV2PreviewCatalog(JSON.parse(new TextDecoder().decode(await this.download(address.href, true))), source);
         };
-        const preview = await read(PLUGIN_RELEASE_CATALOG_URL).catch(() => read(PREVIEW_CATALOG_URL));
-        for (const entry of preview) {
+        const catalogs = await Promise.allSettled([
+          read(PLUGIN_RELEASE_CATALOG_URL).catch(() => read(PREVIEW_CATALOG_URL)),
+          read(EXTENDED_PLUGIN_RELEASE_CATALOG_URL),
+        ]);
+        if (catalogs.every(result => result.status === "rejected")) throw Error("No official V2 catalog is available");
+        const preview = new Map<string, CatalogEntry>();
+        for (const result of catalogs) {
+          if (result.status !== "fulfilled") continue;
+          for (const entry of result.value) {
+            if (compatibility(entry.manifest, platform())) continue;
+            const previous = preview.get(entry.manifest.id);
+            if (!previous || compareVersions(entry.manifest.version, previous.manifest.version) > 0) {
+              preview.set(entry.manifest.id, entry);
+            }
+          }
+        }
+        for (const entry of preview.values()) {
           if (retiredCoreIds.has(entry.manifest.id) || this.snapshot.preferences.installed["official:" + entry.manifest.id]?.manifest.apiVersion === 1) continue;
           const index = entries.findIndex(item => item.manifest.id === entry.manifest.id);
           if (index < 0) entries.push(entry); else entries[index] = entry;

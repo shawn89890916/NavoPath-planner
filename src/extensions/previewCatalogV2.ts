@@ -4,8 +4,10 @@ import type { CatalogEntry } from "./types";
 /** Independent, official, content-addressed preview catalog. Not a sandbox. */
 export const PREVIEW_CATALOG_URL = "https://navopath.com/extensions-preview/catalog-v2.json";
 export const PLUGIN_RELEASE_CATALOG_URL = "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/catalog-v2.json";
+export const EXTENDED_PLUGIN_RELEASE_CATALOG_URL = new URL("catalog-v2-beta150.json", PLUGIN_RELEASE_CATALOG_URL).href;
+export const EXTENDED_PLUGIN_MIN_APP = "1.7.0-beta.150";
 export function readV2PreviewCatalog(raw: unknown, catalogUrl = PREVIEW_CATALOG_URL): CatalogEntry[] {
-  if (catalogUrl !== PREVIEW_CATALOG_URL && catalogUrl !== PLUGIN_RELEASE_CATALOG_URL) throw Error("Untrusted protocol 2 catalog");
+  if (catalogUrl !== PREVIEW_CATALOG_URL && catalogUrl !== PLUGIN_RELEASE_CATALOG_URL && catalogUrl !== EXTENDED_PLUGIN_RELEASE_CATALOG_URL) throw Error("Untrusted protocol 2 catalog");
   if(!isRecord(raw)||raw.version!==2||!Array.isArray(raw.packages)||raw.packages.length>100)throw Error("Invalid protocol 2 catalog");
   const ids=new Set<string>();
   return raw.packages.map(entry=>{
