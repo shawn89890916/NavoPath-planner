@@ -275,4 +275,16 @@ $$;
 revoke all on function public.set_reading_v2_installation(uuid,bigint,text,jsonb) from public, anon;
 grant execute on function public.set_reading_v2_installation(uuid,bigint,text,jsonb) to authenticated;
 
+-- One statement reads the cutover state and package preferences from the
+-- same account snapshot.
+create function public.reading_v2_account()
+returns table(mode text, installation text, revision bigint, package jsonb, previous_package jsonb)
+language sql stable security definer set search_path = '' as $$
+  select s.mode, i.installation, i.revision, i.package, i.previous_package
+  from public.reading_v2_cutover_state() s(mode)
+  left join public.reading_v2_installation() i on s.mode = 'migrated';
+$$;
+revoke all on function public.reading_v2_account() from public, anon;
+grant execute on function public.reading_v2_account() to authenticated;
+
 notify pgrst, 'reload schema';

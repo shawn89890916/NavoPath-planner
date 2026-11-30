@@ -5,19 +5,29 @@ const BUCKET = "extension-packages";
 const TABLE = "navopath_extension_values";
 const MAX_BYTES = 20 * 1024 * 1024;
 let client: SupabaseClient | null = null;
+let localEndpoint = false;
 const subscriptions = new Set<() => void>();
 
 // Use the owning planner client, including its desktop session storage and
 // same-origin cloud proxy. No independent auth session is created here.
-export function configureExtensionTransport(value: SupabaseClient | null) {
+export function configureExtensionTransport(value: SupabaseClient | null, endpoint?: string) {
   if (client !== value) for (const dispose of subscriptions) dispose();
   client = value;
+  localEndpoint = false;
+  if (value && endpoint) {
+    const url = new URL(endpoint);
+    localEndpoint = (url.protocol === "http:" || url.protocol === "https:") &&
+      (url.hostname === "127.0.0.1" || url.hostname === "[::1]");
+  }
+}
+export function hasLocalExtensionEndpoint() {
+  return localEndpoint;
 }
 function configuredClient() {
   if (!client) throw new Error("Extension cloud storage is unavailable");
   return client;
 }
-async function authenticatedClient(expectedUserId?: string) {
+export async function authenticatedClient(expectedUserId?: string) {
   const current = configuredClient();
   const { data, error } = await current.auth.getUser();
   if (error || !data.user) throw new Error("Sign in to use extension cloud storage");

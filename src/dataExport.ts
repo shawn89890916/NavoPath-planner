@@ -254,7 +254,7 @@ export function parseTasksCsv(content: string, projects: Project[], now = new Da
   return tasks;
 }
 
-function downloadText(content: string, type: string, filename: string) {
+export function downloadText(content: string, type: string, filename: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const anchor = document.createElement("a");
   anchor.href = url;

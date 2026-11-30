@@ -12,6 +12,7 @@ else
 fi
 "$bin/pg_ctl" -D "$root/data" -l "$root/server.log" -o "-c listen_addresses='' -k $PGHOST -p $PGPORT" -w start >/dev/null
 cleanup() {
+  if [[ -n ${desktop_fixture:-} ]]; then rm -f -- "$desktop_fixture"; fi
   if [[ -n ${api_pid:-} ]]; then kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; fi
   "$bin/pg_ctl" -D "$root/data" -m fast -w stop >/dev/null
   if [[ "$root" == /tmp/navopath-reading-pg.* ]]; then rm -rf -- "$root"; fi
@@ -237,4 +238,15 @@ if [[ -n ${NAVOPATH_POSTGREST_BIN:-} ]]; then
   test "$status" = 409
   grep -Fq 'Reading V2 is read-only' offline.log
   printf '%s\n' 'PostgREST JWT/RPC, package update and rollback, blocked V2 replay passed'
+
+  if [[ -n ${NAVOPATH_READING_WIN_NODE:-} && -d ${NAVOPATH_READING_WIN_BRIDGE:-} ]]; then
+    lab_account=00000000-0000-4000-8000-000000000004
+    lab_library='{"books":[],"taskLinks":[],"version":1}'
+    read_db -c "insert into auth.users values ('$lab_account'); insert into navopath_private.reading_cutover(user_id) values ('$lab_account'); insert into public.navopath_extension_values (user_id,extension_key,key,value) values ('$lab_account','official:reading','library-v1','$lab_library');"
+    payload=$(printf '{"role":"authenticated","sub":"%s"}' "$lab_account" | base64url)
+    signature=$(printf '%s' "$header.$payload" | openssl dgst -sha256 -hmac "$PGRST_JWT_SECRET" -binary | base64url)
+    desktop_fixture=$(mktemp "$NAVOPATH_READING_WIN_BRIDGE/reading-desktop.XXXXXXXX")
+    printf '{"api":"%s","account":"%s","token":"%s"}' "$api" "$lab_account" "$header.$payload.$signature" > "$desktop_fixture"
+    "$NAVOPATH_READING_WIN_NODE" "$(wslpath -w "$here/../../scripts/reading-account-desktop.cjs")" "$(wslpath -w "$desktop_fixture")"
+  fi
 fi
