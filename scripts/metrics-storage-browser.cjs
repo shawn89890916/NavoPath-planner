@@ -278,6 +278,9 @@ async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptio
         books: [
           { bookId: "fixture-book", title: "Fixture WeRead book", author: "Reader", readUpdateTime: 200, secret: 0 },
           { bookId: "private-book", title: "Fixture private book", secret: 1 },
+          ...Array.from({ length: 62 }, (_, index) => ({
+            bookId: "extra-" + (index + 1), title: "Fixture additional book " + (index + 1), secret: 0,
+          })),
           ...(publishedNewBooks ? [
             { bookId: "new-public", title: "Fixture newly published book", secret: 0 },
             { bookId: "new-private", title: "Fixture newly private book", secret: 1 },

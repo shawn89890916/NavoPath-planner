@@ -23,6 +23,10 @@
 - Runtime 2.0 阅读插件可连接微信读书、查看统计、预览导入和同步进度。可自动导入公开新书，以及在活动历史和统计中记录阅读时长。保存中断后会重试已观测到的时长，记录可以撤销。
 - 插件市场按宿主版本提供兼容的插件目录，旧桌面版本仍可安装自己支持的 Reading 版本。
 
+### Reading 2.1.1
+
+- 微信读书导入预览支持搜索与分批显示，筛选时保留已勾选的书籍。
+
 ## 2026-11-29
 
 ### 1.7.0 Beta 148
@@ -1468,6 +1472,10 @@
 
 - The Runtime 2.0 Reading plugin can connect to WeRead, show statistics, preview imports, and sync progress. It can automatically import new public books and record reading time in Activity History and Metrics. Observed reading time can be retried after an interrupted save, and records support undo.
 - The plugin marketplace offers catalogs by host compatibility, so older desktop versions can still install their supported Reading version.
+
+### Reading 2.1.1
+
+- The WeRead import preview supports search and paging while preserving selected books.
 
 ## 2026-11-29
 

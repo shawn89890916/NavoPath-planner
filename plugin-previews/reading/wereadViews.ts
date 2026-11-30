@@ -1,7 +1,7 @@
 import type { PluginContextV2 } from "../../integrations/navopath-plugin-api/v2";
 import type { ReadingController } from "./main";
 import type { ReadingBook } from "./model";
-import { createWeReadClient, type WeReadClient, type WeReadPeriod } from "./wereadProtocol";
+import { createWeReadClient, type WeReadClient, type WeReadItem, type WeReadPeriod } from "./wereadProtocol";
 import { applyWeReadProgress, importWeRead, matchingBooks, recentLinkedItems, sourceKey, sourceMatches, sourceUsesProfile, syncWeReadShelf } from "./wereadSync";
 
 type Tr = (zh: string, en: string) => string;
@@ -189,22 +189,50 @@ export function mountWeReadShelf(ctx: PluginContextV2, c: ReadingController, cli
     if (!before || !c.ready()) throw new Error("library");
     results.replaceChildren();
     const choices = element("fieldset", results);
-    const selection = shelf.items.filter(item => !before.books.some(book => sourceMatches(book, shelf.connectionId, item))).map(item => {
-      const row = element("div", choices), label = element("label", row);
-      const check = element("input", label);
-      check.type = "checkbox";
-      label.append(" " + item.title + (item.author ? " · " + item.author : "") + (item.private ? tr(" · 私密", " · Private") : ""));
-      const selectLabel = element("label", row, tr("导入目标", "Import target"));
-      const select = element("select", selectLabel);
-      select.className = "ui-input";
-      element("option", select, tr("新建书籍", "Create book")).value = "";
-      for (const book of matchingBooks(before, item)) element("option", select, book.title + (book.author ? " · " + book.author : "")).value = book.id;
-      return { item, check, select };
-    });
+    const available = shelf.items.filter(item => !before.books.some(book => sourceMatches(book, shelf.connectionId, item)));
     setStatus(shelf.items.length + tr(" 项微信读书内容", " WeRead items") + (shelf.upgrade ? tr(" · 有协议更新可用", " · Protocol update available") : ""));
-    if (!selection.length) return;
+    if (!available.length) return;
+    const search = element("input", element("label", choices, tr("搜索书名或作者", "Search title or author")));
+    search.className = "ui-input";
+    search.type = "search";
+    const rows = element("div", choices);
+    const more = element("button", choices, tr("显示更多", "Show more"));
+    more.type = "button";
+    more.className = "ui-button ui-button--secondary";
+    const selection = new Map<string, { item: WeReadItem; localId?: string }>();
+    const pageSize = 60;
+    let limit = pageSize;
+    function renderChoices() {
+      rows.replaceChildren();
+      const query = search.value.trim().toLocaleLowerCase();
+      const matches = available.filter(item => (item.title + " " + item.author).toLocaleLowerCase().includes(query));
+      if (!matches.length) element("p", rows, tr("没有匹配的书籍。", "No matching books."));
+      for (const item of matches.slice(0, limit)) {
+        const key = sourceKey(item);
+        const row = element("div", rows), label = element("label", row);
+        const check = element("input", label);
+        check.type = "checkbox";
+        check.checked = selection.has(key);
+        label.append(" " + item.title + (item.author ? " · " + item.author : "") + (item.private ? tr(" · 私密", " · Private") : ""));
+        const selectLabel = element("label", row, tr("导入目标", "Import target"));
+        const select = element("select", selectLabel);
+        select.className = "ui-input";
+        element("option", select, tr("新建书籍", "Create book")).value = "";
+        for (const book of matchingBooks(before!, item)) element("option", select, book.title + (book.author ? " · " + book.author : "")).value = book.id;
+        select.value = selection.get(key)?.localId ?? "";
+        const setSelection = () => {
+          if (check.checked) selection.set(key, { item, localId: select.value || undefined });
+          else selection.delete(key);
+        };
+        check.onchange = select.onchange = setSelection;
+      }
+      more.hidden = matches.length <= limit;
+    }
+    search.oninput = () => { limit = pageSize; renderChoices(); };
+    more.onclick = () => { limit += pageSize; renderChoices(); };
+    renderChoices();
     button(choices, tr("导入选中的书籍", "Import selected books"), async () => {
-      const picked = selection.filter(entry => entry.check.checked).map(({ item, select }) => ({ item, localId: select.value || undefined }));
+      const picked = [...selection.values()];
       if (!picked.length) { setStatus(tr("请先选择书籍。", "Select books to import.")); return; }
       const latest = await client.shelf();
       if (!active()) return;

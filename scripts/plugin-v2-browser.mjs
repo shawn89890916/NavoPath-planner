@@ -181,7 +181,25 @@ export async function exercisePluginV2(){
         (await wait(() => find(container, "Preview WeRead import"), "Shelf import action missing")).click();
         await wait(() => container.textContent.includes("Fixture private book") && container.textContent.includes("· Private"), "Private WeRead row missing in explicit import");
         const choice = [...container.querySelectorAll("label")].find(node => node.textContent.includes("Fixture WeRead book"));
-        choice.querySelector('input[type="checkbox"]').checked = true;
+        const check = choice.querySelector('input[type="checkbox"]');
+        check.checked = true;
+        check.dispatchEvent(new Event("change"));
+        const search = container.querySelector('input[type="search"]');
+        if (search) {
+          const finalTitle = "Fixture additional book 62";
+          assert(!container.textContent.includes(finalTitle), "The import preview rendered the entire library");
+          const showMore = [...container.querySelectorAll("button")].find(node => node.textContent === "Show more" && !node.hidden);
+          assert(showMore, "Large WeRead shelves need a paging action");
+          showMore.click();
+          assert(container.textContent.includes(finalTitle), "WeRead paging did not expand the results");
+          search.value = "private";
+          search.dispatchEvent(new Event("input"));
+          assert(![...container.querySelectorAll("label")].some(node => node.textContent.includes("Fixture WeRead book")), "WeRead search did not filter the preview");
+          search.value = "";
+          search.dispatchEvent(new Event("input"));
+          const restored = [...container.querySelectorAll("label")].find(node => node.textContent.includes("Fixture WeRead book"));
+          assert(restored.querySelector('input[type="checkbox"]').checked, "WeRead search lost an explicit selection");
+        }
         (await wait(() => find(container, "Import selected books"), "WeRead import selection missing")).click();
         const imported = await wait(async () => (await group().choices("create")).find(row => row.label === "Fixture WeRead book"), "WeRead import did not persist");
         assert((await group().choices("create")).every(row => row.label !== "Fixture private book"), "Private book imported without selection");
