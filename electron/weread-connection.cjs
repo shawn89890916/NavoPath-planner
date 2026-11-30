@@ -1,8 +1,7 @@
 const fs=require("node:fs");
 const path=require("node:path");
 const {createHash,randomUUID}=require("node:crypto");
-const GATEWAY="https://i.weread.qq.com/api/agent/gateway";
-const MAX_BYTES=8*1024*1024;
+const {createWeReadGateway,isWeReadBookId}=require("./weread-gateway.cjs");
 const validKey=key=>typeof key==="string"&&/^wrk-[A-Za-z0-9_-]{4,512}$/.test(key);
 const fail=code=>({ok:false,code});
 const obj=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -37,25 +36,14 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     }catch{}
     const id=randomUUID();save(idPath,JSON.stringify({check,id}));return {key,id,accountId:check.slice(0,40)};
   }
-  async function request(key,api,params={}){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-    try{
-      const response=await fetchImpl(GATEWAY,{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({api_name:api,skill_version:"1.0.6",...params}),redirect:"error",signal:controller.signal});
-      if(response.status===401||response.status===403)return fail("auth");
-      if(response.status===429)return fail("rate-limit");
-      if(!response.ok||!response.body)return fail("network");
-      if(Number(response.headers.get("content-length"))>MAX_BYTES)return fail("response");
-      const reader=response.body.getReader();let total=0;const chunks=[];
-      try{while(true){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX_BYTES){await reader.cancel();return fail("response");}chunks.push(Buffer.from(value));}}
-      finally{reader.releaseLock();}
-      let data;try{data=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{return fail("response");}
-      if(!obj(data))return fail("response");
-      const upgradeNotice=Boolean(data.upgrade_info);
-      if(data.errcode!==undefined&&data.errcode!==0)return fail("api");
-      return {ok:true,data,upgradeNotice};
-    }catch{return fail("network");}finally{clearTimeout(timer);}
+  const gateway=createWeReadGateway(fetchImpl);
+  async function request(key,api,params){
+    const result=await gateway(key,api,"1.0.6",params);
+    if(!result.ok)return result;
+    const {data}=result;
+    if(data.errcode!==undefined&&data.errcode!==0)return fail("api");
+    return {ok:true,data,upgradeNotice:Boolean(data.upgrade_info)};
   }
-  const idOk=value=>typeof value==="string"&&value.length>0&&value.length<=160;
   const str=(value,max=240)=>typeof value==="string"?value.trim().slice(0,max):"";
   const seconds=value=>Number.isSafeInteger(value)&&value>=0?value:undefined;
   const streamFingerprint=(accountId,bookId)=>createHash("sha256").update("navopath-weread-stream-v1:").update(accountId).update(":").update(bookId).digest("hex").slice(0,40);
@@ -72,7 +60,7 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
       const source=kind==="book"?raw:raw?.albumInfo,extra=kind==="book"?raw:raw?.albumInfoExtra;
       const id=kind==="book"?source?.bookId:source?.albumId;
       const title=str(kind==="book"?source?.title:source?.name);
-      if(!idOk(id)||!title||seen.has(kind+":"+id))return;
+      if(!isWeReadBookId(id)||!title||seen.has(kind+":"+id))return;
       seen.add(kind+":"+id);
       items.push({id,kind,title,author:str(kind==="book"?source?.author:source?.authorName),accountId,
         ...(kind==="book"?{streamId:streamFingerprint(accountId,id)}:{}),
@@ -96,7 +84,7 @@ function createWeReadConnection({directory,safeStorage,fetchImpl=fetch,now=()=>n
     return {ok:true,connected:true,checkedAt:now(),accountId,counts,upgradeNotice:result.upgradeNotice,...(includeShelf?{shelf:shelfItems(result.data,accountId)}:{})};
   }
   async function progress(credential,bookId){
-    if(!idOk(bookId))return fail("format");
+    if(!isWeReadBookId(bookId))return fail("format");
     const result=await request(credential.key,"/book/getprogress",{bookId});
     if(!result.ok)return result;
     const data=result.data,book=data.book;

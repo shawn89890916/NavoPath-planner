@@ -103,3 +103,38 @@ test("uses a stable non-secret stream fingerprint across devices with the same A
  const another=await a.run(account,"progress","another-book");assert.notEqual(one.progress.streamId,another.progress.streamId);
  assert.doesNotMatch(JSON.stringify(one),new RegExp(key));
 });
+
+
+test("gateway accepts only fixed read routes and schema-defined parameters", async () => {
+  const { createWeReadGateway } = require("./weread-gateway.cjs");
+  const calls = [];
+  const request = createWeReadGateway(async (url, options) => {
+    calls.push(JSON.parse(options.body));
+    assert.equal(url, "https://i.weread.qq.com/api/agent/gateway");
+    assert.equal(options.redirect, "error");
+    assert.ok(options.signal instanceof AbortSignal);
+    return response({ bookId: "book" });
+  });
+
+  assert.deepEqual(await request(key, "/shelf/mutate", "1.0.6"), { ok: false, code: "format" });
+  assert.deepEqual(await request(key, "/book/getprogress", "1.0.6", null), { ok: false, code: "format" });
+  assert.deepEqual(await request(key, "/readdata/detail", "1.0.6", { mode: "custom", baseTime: 0 }), { ok: false, code: "format" });
+  assert.equal(calls.length, 0);
+  const result = await request(key, "/book/getprogress", "1.0.7", { bookId: "book", api_name: "/shelf/mutate", skill_version: "wrong" });
+  assert.deepEqual(calls, [{ api_name: "/book/getprogress", skill_version: "1.0.7", bookId: "book" }]);
+  assert.deepEqual(result, { ok: true, data: { bookId: "book" } });
+});
+
+test("gateway rejects redirects and cancels responses above its streamed size limit", async () => {
+  const { createWeReadGateway } = require("./weread-gateway.cjs");
+  const redirected = createWeReadGateway(async () => Response.redirect("https://weread.qq.com/", 307));
+  assert.deepEqual(await redirected(key, "/shelf/sync", "1.0.6"), { ok: false, code: "network" });
+
+  let cancelled = false;
+  const oversized = createWeReadGateway(async () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(8 * 1024 * 1024 + 1)); },
+    cancel() { cancelled = true; },
+  })));
+  assert.deepEqual(await oversized(key, "/shelf/sync", "1.0.6"), { ok: false, code: "response" });
+  assert.equal(cancelled, true);
+});
