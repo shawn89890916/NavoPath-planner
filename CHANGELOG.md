@@ -10,6 +10,12 @@
 - Runtime 2.0 本地预览可通过独立插件市场安装、更新及回滚 Reading，无需随桌面版一起更新。
 - 统计历史补记倒计时和番茄钟的暂停、继续动作，番茄钟保留关联的执行记录。
 
+### 待发布的本地预览
+
+#### 新增
+
+- 阅读本地预览支持在设置中迁移和恢复账户书架，并在另一端已恢复旧书架时导出本机待同步修改。
+
 ## 2026-11-29
 
 ### 1.7.0 Beta 148
@@ -1442,6 +1448,12 @@
 - Load Super Productivity batch undo on demand to reduce the code loaded at desktop startup.
 - Runtime 2.0 local previews can install, update, and roll back Reading through the independent catalog without updating the desktop app.
 - Metrics history records countdown and Pomodoro pauses and resumes, and preserves the linked execution for Pomodoro sessions.
+
+### Unreleased local preview
+
+#### Added
+
+- The Reading local preview can migrate and restore an account library from Settings and export pending local edits after another device restores the legacy library.
 
 ## 2026-11-29
 
