@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-01
+
+### 1.7.0 Beta 152
+
+#### 改进
+
+- 本地 Runtime 2 预览支持新版快速收集。保留现有默认项目，创建的任务可在活动历史中撤销。
+
 ## 2026-11-30
 
 ### 1.7.0 Beta 151
@@ -1451,6 +1459,14 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
+
+## 2026-12-01
+
+### 1.7.0 Beta 152
+
+#### Improvements
+
+- Local Runtime 2 preview supports the new Quick Capture release. It keeps your default project and lets you undo captured tasks from Activity History.
 
 ## 2026-11-30
 

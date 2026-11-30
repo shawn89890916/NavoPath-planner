@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -18,6 +18,14 @@ export interface V2HostAdapter {
     list?(query: V2TaskQuery | undefined, signal: AbortSignal): Promise<readonly V2Task[]>;
     resolveEntityLinks?(taskIds: readonly string[], entityIds: readonly string[], signal: AbortSignal): Promise<readonly V2EntityTaskLink[]>;
     execute?(command: V2TaskCommand, signal: AbortSignal): Promise<V2TaskResult>;
+  };
+  projects?: {
+    listActive(): readonly V2ProjectOption[];
+    subscribe(listener: () => void): V2Dispose;
+  };
+  settings?: {
+    read(key: string): V2Json;
+    write(key: string, value: V2Json): Promise<void>;
   };
   activity?: {
     query(query: V2ActivityQuery, signal: AbortSignal): Promise<V2ActivityFacts>;
@@ -43,13 +51,19 @@ export class V2ContractError extends Error {
   constructor(readonly code: V2ErrorCode, message: string) { super(message); this.name = "V2ContractError"; }
 }
 const capabilities = new Set<V2Capability>([
-  "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write",
+  "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
   "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function storageKey(key: string) {
   if (typeof key !== "string" || !key || key.length > 200 || /[\x00-\x1f]/.test(key)) {
     throw new V2ContractError("INVALID_INPUT", "Invalid storage key");
+  }
+  return key;
+}
+function settingsKey(key: string) {
+  if (!validId(key) || key === "constructor" || key === "prototype") {
+    throw new V2ContractError("INVALID_INPUT", "Invalid settings key");
   }
   return key;
 }
@@ -65,13 +79,16 @@ export function negotiateV2(manifest: V2ManifestContract, host: V2HostAdapter): 
     if (!host.granted.has(capability)) throw new V2ContractError("PERMISSION_DENIED", capability);
     const adapter = capability === "tasks.read" ? host.tasks?.list
       : capability === "tasks.write" ? host.tasks?.execute
+      : capability === "projects.read" ? host.projects?.listActive
+      : capability === "settings.read" ? host.settings?.read
+      : capability === "settings.write" ? host.settings?.write
       : capability === "activity.read" ? host.activity?.query
       : capability === "activity.recordCounter" ? host.activity?.recordCounter
       : capability === "storage.read" ? host.storage?.read
       : capability === "storage.write" ? host.storage?.write
       : capability === "connections.weread" ? host.weread?.request
       : capability === "ui.toast" ? host.toast : host.contribute;
-    if (!adapter || (capability === "activity.recordCounter" && !host.activity?.ownsBackground) || (capability === "storage.read" && !host.storage?.subscribe)) {
+    if (!adapter || (capability === "projects.read" && !host.projects?.subscribe) || (capability === "activity.recordCounter" && !host.activity?.ownsBackground) || (capability === "storage.read" && !host.storage?.subscribe)) {
       throw new V2ContractError("UNSUPPORTED_CAPABILITY", capability);
     }
   }
@@ -207,6 +224,19 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
         return host.tasks.resolveEntityLinks(structuredClone(taskIds), structuredClone(entityIds), controller.signal);
       }),
       execute: (command: V2TaskCommand) => call("tasks.write", () => host.tasks!.execute!(structuredClone(command), controller.signal)),
+    }),
+    projects: Object.freeze({
+      listActive: () => call("projects.read", async () => host.projects!.listActive()),
+      subscribe: (listener: () => void) => {
+        check("projects.read");
+        return track(host.projects!.subscribe(() => {
+          if (!controller.signal.aborted && host.isCurrent()) listener();
+        }));
+      },
+    }),
+    settings: Object.freeze({
+      read: (key: string) => call("settings.read", async () => host.settings!.read(settingsKey(key))),
+      write: (key: string, value: V2Json) => call("settings.write", () => host.settings!.write(settingsKey(key), structuredClone(value))),
     }),
     activity: Object.freeze({
       query: (query: V2ActivityQuery) => call("activity.read", () => host.activity!.query(structuredClone(query), controller.signal)),

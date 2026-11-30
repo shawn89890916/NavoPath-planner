@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlannerData, Task } from "../types";
 import { executePluginTask, pluginEntityKeys, linkedPluginEntity } from "./pluginTaskCommands";
-import { captureTaskUndo } from "../utils/taskUndo";
+import { captureTaskUndo, undoTaskChanges } from "../utils/taskUndo";
 import { withDeletionTombstones } from "../syncMerge";
 
 const stamp = "2026-11-28T09:00:00.000Z";
@@ -25,6 +25,27 @@ describe("core plugin task command adapter", () => {
     expect(f.save.mock.calls[0][1]).toBe("create");
     await executePluginTask("official:other", create, f.host);
     expect(f.data.tasks).toHaveLength(2);
+  });
+  it("captures a 500-character task in today's candidates with its project's category and no estimate", async () => {
+    const f = fixture();
+    const project = { id: "active", title: "Active", category: "exam" as const, completed: false, notes: "", createdAt: stamp, updatedAt: stamp };
+    f.data = { ...f.data, projects: [project, { ...project, id: "archived", completed: true }] };
+    const command = { kind: "create", operationId: "capture", title: "x".repeat(500), projectId: project.id, placement: "today-candidate" } as const;
+    const owner = "official:quick-capture";
+    await expect(executePluginTask(owner, { ...command, projectId: "archived" }, f.host)).resolves.toMatchObject({ status: "conflict" });
+    await expect(executePluginTask(owner, { ...command, title: command.title + "x" }, f.host)).resolves.toMatchObject({ status: "conflict" });
+    const before = f.data;
+    const created = await executePluginTask(owner, command, f.host);
+    expect(created.status).toBe("accepted");
+    expect(f.data.tasks[0]).toMatchObject({
+      title: command.title, category: "exam", projectId: project.id, estimatedHours: undefined,
+      executionLane: "candidate", workflowStatus: "backlog", plannedForDate: "2026-11-28",
+    });
+    const undo = captureTaskUndo(before, f.data);
+    expect(undo.added).toHaveLength(1);
+    expect(undoTaskChanges(f.data, undo).tasks).toEqual([]);
+    expect(await executePluginTask(owner, command, f.host)).toEqual(created);
+    expect(f.save).toHaveBeenCalledTimes(1);
   });
   it("prevents recreation of a deleted deterministic task and invalid project or malformed entity links", async () => {
     const f = fixture();

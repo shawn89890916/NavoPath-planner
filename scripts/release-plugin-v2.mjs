@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareVersions } from "../src/extensions/packages.ts";
-import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
+import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
 import { buildPreviewCatalog, MAX_PREVIEW_PACKAGE_BYTES } from "./build-plugin-preview.mjs";
 
 const base = new URL("./", PLUGIN_RELEASE_CATALOG_URL).href;
@@ -31,16 +31,25 @@ export function mergePluginRelease(currentCatalog, candidateCatalog) {
   }
   const packages = [...current.filter(entry => entry.manifest.id !== id), next];
   packages.sort((a, b) => a.manifest.id.localeCompare(b.manifest.id));
-  return { ...empty, packages };
+  return { ...currentCatalog, ...empty, packages };
 }
 
 function releaseCatalogFile(manifest) {
+  if (manifest.permissions?.some(permission => permission === "projects.read" || permission.startsWith("settings."))) {
+    if (compareVersions(manifest.minAppVersion, PROJECT_SETTINGS_MIN_APP) < 0) {
+      throw Error("The plugin requests capabilities that require NavoPath Beta 152 or later");
+    }
+    return { file: new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1), field: "packagesBeta152" };
+  }
   const legacy = !manifest.permissions?.some(permission => permission === "connections.weread" || permission === "activity.recordCounter");
-  if (legacy) return "catalog-v2.json";
+  if (legacy) return { file: "catalog-v2.json", field: "packages" };
   if (compareVersions(manifest.minAppVersion, EXTENDED_PLUGIN_MIN_APP) < 0) {
     throw Error("The plugin requests capabilities that require a newer NavoPath host");
   }
-  return new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1);
+  return { file: new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1), field: "packages" };
+}
+function releaseEntries(catalog, field) {
+  return field === "packages" ? catalog : { ...catalog, packages: catalog[field] ?? [] };
 }
 
 async function readCatalog(file) {
@@ -60,7 +69,8 @@ export async function stagePluginRelease(id, dir, candidatePath, releaseTag) {
   const { catalog, artifacts } = await buildPreviewCatalog(base, [id]);
   const actual = catalog.packages[0].manifest;
   if (releaseTag !== "plugin-v2/" + actual.id + "/v" + actual.version) throw Error("Release tag and manifest do not match");
-  mergePluginRelease(await readCatalog(resolve(dir, releaseCatalogFile(actual))), catalog);
+  const { file, field } = releaseCatalogFile(actual);
+  mergePluginRelease(releaseEntries(await readCatalog(resolve(dir, file)), field), catalog);
   const [{ filename, data }] = artifacts;
   const changelog = await readFile(new URL("../plugin-previews/" + id + "/CHANGELOG.md", import.meta.url), "utf8");
   const notes = changelog.split(/^## /m).find(section => section.split(/\r?\n/, 1)[0] === actual.version);
@@ -86,13 +96,16 @@ export async function promotePluginRelease(dir, candidatePath, download = fetch)
   const candidate = JSON.parse(await readFile(candidatePath, "utf8"));
   const [entry] = entries(candidate);
   if (!entry || candidate.packages.length !== 1) throw Error("Release requires exactly one plugin");
-  const target = resolve(dir, releaseCatalogFile(entry.manifest));
+  const { file, field } = releaseCatalogFile(entry.manifest);
+  const target = resolve(dir, file);
   const current = await readCatalog(target);
-  const merged = mergePluginRelease(current, candidate);
+  const selected = releaseEntries(current, field);
+  const merged = mergePluginRelease(selected, candidate);
   await verifyPublishedPlugin(entry, download);
-  if (merged === current) return;
+  if (merged === selected) return;
+  const next = field === "packages" ? merged : { ...current, [field]: merged.packages };
   const pending = target + "." + process.pid;
-  await writeFile(pending, JSON.stringify(merged, null, 2) + "\n", { flag: "wx" });
+  await writeFile(pending, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
   await rename(pending, target);
 }
 

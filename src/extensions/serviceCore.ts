@@ -21,8 +21,11 @@ const trustedSyncHashes = new Set([
   "0faed8855de1529929b5bc5e4dedf6f7b0cb8473396dc92159a6d9e06ead60e5",
   "9dfc5a9fa767994eab19d32c43e2539b8efb1400eceb31a74af6a75657676fed",
 ]);
+// Quick Capture shares its account-scoped settings across package versions.
+const canMigrateQuickCapture = (sourceId: string, id: string) => sourceId === "official" && id === "quick-capture";
 const canUseOfficialUpdate = (item: InstalledExtension, entry: CatalogEntry) =>
-  item.manifest.apiVersion === entry.manifest.apiVersion && (entry.sourceId === item.sourceId ||
+  (item.manifest.apiVersion === entry.manifest.apiVersion ||
+    (entry.manifest.apiVersion === 2 && canMigrateQuickCapture(item.sourceId, item.manifest.id) && entry.sourceId === "official")) && (entry.sourceId === item.sourceId ||
   (entry.sourceId === "official" && (item.sourceId === "imported" || item.sourceId.startsWith("direct-")) &&
     item.manifest.id === SYNC_PLUGIN_ID && trustedSyncHashes.has(item.sha256)));
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -205,11 +208,17 @@ export class ExtensionService {
     }
     if (sourceId === "official" && this.allowsV2Preview()) {
       try {
-        const { EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL, readV2PreviewCatalog } = await import("./previewCatalogV2");
+        const { EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL, readV2PreviewCatalog, readV2ProjectSettingsCatalog } = await import("./previewCatalogV2");
         const read = async (source: string) => {
           const address = new URL(source);
           address.searchParams.set("_nvp", String(Date.now()));
-          return readV2PreviewCatalog(JSON.parse(new TextDecoder().decode(await this.download(address.href, true))), source);
+          const raw = JSON.parse(new TextDecoder().decode(await this.download(address.href, true)));
+          const entries = readV2PreviewCatalog(raw, source);
+          if (source === EXTENDED_PLUGIN_RELEASE_CATALOG_URL) {
+            try { entries.push(...readV2ProjectSettingsCatalog(raw)); }
+            catch { /* The earlier host's packages remain available. */ }
+          }
+          return entries;
         };
         const catalogs = await Promise.allSettled([
           read(PLUGIN_RELEASE_CATALOG_URL).catch(() => read(PREVIEW_CATALOG_URL)),
@@ -228,7 +237,9 @@ export class ExtensionService {
           }
         }
         for (const entry of preview.values()) {
-          if (retiredCoreIds.has(entry.manifest.id) || this.snapshot.preferences.installed["official:" + entry.manifest.id]?.manifest.apiVersion === 1) continue;
+          if (retiredCoreIds.has(entry.manifest.id) ||
+              (this.snapshot.preferences.installed["official:" + entry.manifest.id]?.manifest.apiVersion === 1 &&
+              !canMigrateQuickCapture("official", entry.manifest.id))) continue;
           const index = entries.findIndex(item => item.manifest.id === entry.manifest.id);
           if (index < 0) entries.push(entry); else entries[index] = entry;
         }
@@ -296,7 +307,8 @@ export class ExtensionService {
     if (expectedKind && pkg.manifest.kind !== expectedKind) throw new Error(expectedKind === "theme" ? "请在插件页导入插件 / Import plugins from Plugins" : "请在外观页导入主题 / Import themes from Appearance");
     if (sourceId === "official" && retiredCoreIds.has(pkg.manifest.id)) throw new Error("This feature is built in / 此功能已内置");
     const key = `${sourceId}:${pkg.manifest.id}`, previous = this.snapshot.preferences.installed[key];
-    if (previous && previous.manifest.apiVersion !== pkg.manifest.apiVersion) throw new Error("Cross-protocol migration is not yet available / 暂不支持跨协议迁移");
+    if (previous && previous.manifest.apiVersion !== pkg.manifest.apiVersion &&
+      !(expectedHash && this.allowsV2Preview() && canMigrateQuickCapture(sourceId, pkg.manifest.id))) throw new Error("Cross-protocol migration is not yet available / 暂不支持跨协议迁移");
     const incompatibility = compatibility(pkg.manifest, platform());
     if (incompatibility) throw new Error(incompatibility);
     if (account !== this.account) throw new Error("Account changed during installation");
@@ -475,7 +487,27 @@ export class ExtensionService {
       readingWeReadV2?: (scope: string, command: WeReadRequest) => Promise<WeReadReply>;
     } | undefined)?.readingWeReadV2;
     return loadV2Preview(pkg, {
-      key, host, platform: platform(), isCurrent, storage, engagementEnabled: () => this.snapshot.nativeFeatures?.includes("engagement") === true,
+      key, host, platform: platform(), isCurrent, storage,
+      settings: {
+        read: (name) => {
+          if (!isCurrent()) throw new Error("Extension account changed");
+          const config = this.getConfig(key);
+          return Object.hasOwn(config, name) ? config[name] as import("./sdkV2").V2Json : null;
+        },
+        write: async (name, value) => {
+          if (!isCurrent()) throw new Error("Extension account changed");
+          await this.saveConfig(key, { [name]: value });
+        },
+      },
+      subscribeProjects: (listener) => {
+        let projects = host.getData().projects;
+        return subscribePluginEvent("data:changed", () => {
+          if (!isCurrent()) return;
+          const next = host.getData().projects;
+          if (next !== projects) { projects = next; listener(); }
+        });
+      },
+      engagementEnabled: () => this.snapshot.nativeFeatures?.includes("engagement") === true,
       weread: key === "official:reading" ? {
         available: typeof weReadApi === "function",
         async request(command, signal) {

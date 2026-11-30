@@ -45,7 +45,8 @@ export async function executePluginTask(owner: string, command: V2TaskCommand, h
   if (!host.active()) return unavailable("Plugin activation ended");
   if (!command || !validText(command.operationId, 128)) return conflict("Invalid operation ID");
   if (command.kind === "create") {
-    if (!validText(command.title, 240) || (command.entityId !== undefined && !validPluginEntityId(command.entityId)) ||
+    const capture = command.placement === "today-candidate";
+    if ((command.placement !== undefined && !capture) || !validText(command.title, capture ? 500 : 240) || (command.entityId !== undefined && !validPluginEntityId(command.entityId)) ||
       (command.projectId !== undefined && !validText(command.projectId, 200)) ||
       (command.estimateMinutes !== undefined && (!Number.isFinite(command.estimateMinutes) || command.estimateMinutes <= 0 || command.estimateMinutes > 1440))) return conflict("Invalid task creation or entity link");
     const operation = "plugin-task-" + await digestKey([owner, command.operationId]);
@@ -56,11 +57,13 @@ export async function executePluginTask(owner: string, command: V2TaskCommand, h
     const existing = current.tasks.find(task => sameOperation(task.id));
     if (existing) return existing.id === id ? accepted(existing, command.entityId) : conflict("Operation already belongs to a different entity");
     if (Object.keys(current.sync?.deleted ?? {}).some(key => key.startsWith("tasks:") && sameOperation(key.slice(6)))) return conflict("This operation's task was deleted");
-    if (command.projectId && !current.projects.some(project => project.id === command.projectId && !project.completed)) return conflict("Project unavailable");
+    const project = command.projectId && current.projects.find(item => item.id === command.projectId && !item.completed);
+    if (command.projectId && !project) return conflict("Project unavailable");
     const now = host.now();
-    const task: Task = { id, title: command.title.trim(), category: "personal", priority: null,
+    const task: Task = { id, title: command.title.trim(), category: capture && project ? project.category : "personal", priority: null,
       notes: "", dueDate: "", goalId: "", projectId: command.projectId, completed: false,
-      estimatedHours: (command.estimateMinutes ?? 30) / 60, plannedForDate: host.today(),
+      estimatedHours: capture && command.estimateMinutes === undefined ? undefined : (command.estimateMinutes ?? 30) / 60,
+      ...(capture ? { workflowStatus: "backlog" as const } : {}), plannedForDate: host.today(),
       executionLane: "candidate", order: Date.parse(now), createdAt: now, updatedAt: now };
     await host.save({ ...current, tasks: [...current.tasks, task] }, "create");
     return accepted(task, command.entityId);

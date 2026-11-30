@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ load: vi.fn(), loadV2: vi.fn(), put: vi.fn(), get: vi.fn(), setValue: vi.fn(), getValue: vi.fn(), removeValue: vi.fn(), theme: vi.fn() }));
-vi.mock("./runtime", () => ({ emitPluginEvent: vi.fn(), loadPlugin: mocks.load }));
+vi.mock("./runtime", () => ({ emitPluginEvent: vi.fn(), subscribePluginEvent: () => () => {}, loadPlugin: mocks.load }));
 vi.mock("./runtimeV2Host", () => ({ loadV2Preview: mocks.loadV2 }));
 vi.mock("./theme", () => ({ applyExtensionTheme: mocks.theme }));
 vi.mock("./transport", () => ({ fetchExtensionBytes: vi.fn(() => Promise.reject(new Error("offline"))), getPrivatePackage: mocks.get, putPrivatePackage: mocks.put, getExtensionValue: mocks.getValue, setExtensionValue: mocks.setValue, removeExtensionValue: mocks.removeValue, subscribeExtensionValues: () => () => {} }));
@@ -532,6 +532,31 @@ describe("protocol 2 preview service routing", () => {
     await expect(current.install(entry)).rejects.toThrow("verified official catalog");
     expect(current.getSnapshot().preferences.installed[key].manifest.apiVersion).toBe(1);
     expect(mocks.loadV2).not.toHaveBeenCalled();
+  });
+  it("updates and rolls back Quick Capture with its installed state and default project", async () => {
+    vi.stubGlobal("location", new URL("https://navopath.test/app?plugin-runtime-v2=1"));
+    const bundled = getBundledExtension("quick-capture")!;
+    const key = "official:quick-capture", installedAt = "2026-11-24T00:00:00Z";
+    const { entry, bytes } = await previewEntry("quick-capture");
+    const f = fixture("preview", {
+      ...defaultExtensionPreferences(),
+      installed: { [key]: { ...bundled, key, sourceId: "official", enabled: true, installedAt } },
+    });
+    await f.host.saveSettings({ extensionConfigs: { [key]: { defaultProjectId: "existing" } } });
+    const legacyPackage = readFileSync(new URL("quick-capture.navopackage.json", bundledDirectory));
+    await cachePut("account:preview:package:" + bundled.sha256, new Uint8Array(legacyPackage));
+    await current.configure(f.host);
+    serve(entry, bytes, [{ ...bundled, sourceId: "official" }]);
+    await current.checkUpdates();
+    expect(current.getSnapshot().updates[key]?.sha256).toBe(entry.sha256);
+    await current.update(key);
+    expect(current.getSnapshot().preferences.installed[key]).toMatchObject({ sha256: entry.sha256, enabled: true, installedAt });
+    const settings = mocks.loadV2.mock.calls.at(-1)?.[1].settings;
+    expect(await settings.read("defaultProjectId")).toBe("existing");
+    await settings.write("defaultProjectId", "new-project");
+    await current.rollback(key);
+    expect(current.getSnapshot().preferences.installed[key]).toMatchObject({ sha256: bundled.sha256, enabled: true, installedAt });
+    expect(current.getConfig(key).defaultProjectId).toBe("new-project");
   });
   it("does not request the preview catalog or install V2 on signed-in accounts",async()=>{
     vi.stubGlobal("location",new URL("https://navopath.test/app?plugin-runtime-v2=1"));

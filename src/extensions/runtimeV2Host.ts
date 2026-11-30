@@ -12,6 +12,8 @@ export interface V2PreviewBridge {
   registerTaskGroup(group: ExtensionTaskGroup): Dispose;
   registerMetricsProvider?(provider: V2MetricsProvider & { owner: string }): Dispose;
   storage?: V2HostAdapter["storage"];
+  settings?: V2HostAdapter["settings"];
+  subscribeProjects?(listener: () => void): Dispose;
   weread?: V2HostAdapter["weread"];
   engagementEnabled?(): boolean;
   register(kind: "views" | "settingsPages", contribution: ExtensionContribution): Dispose;
@@ -60,6 +62,8 @@ export async function loadV2Preview(
       (capability !== "metrics.provider" || !!bridge.registerMetricsProvider) &&
       (capability !== "activity.recordCounter" || (bridge.key === "official:reading" && !!bridge.host.counterActivity)) &&
       (!capability.startsWith("storage.") || !!bridge.storage) &&
+      (!capability.startsWith("settings.") || !!bridge.settings) &&
+      (capability !== "projects.read" || !!bridge.subscribeProjects) &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
     tasks: { list: query => listTasks(bridge, query),
@@ -74,6 +78,12 @@ export async function loadV2Preview(
         });
       },
       execute: bridge.host.executePluginTask ? (command, signal) => bridge.host.executePluginTask!(bridge.key, command, () => !signal.aborted && bridge.isCurrent()) : undefined },
+    projects: bridge.subscribeProjects && {
+      listActive: () => bridge.host.getData().projects.filter(project => !project.completed)
+        .map(({ id, title }) => ({ id, title })),
+      subscribe: bridge.subscribeProjects,
+    },
+    settings: bridge.settings,
     storage: bridge.storage,
     weread: bridge.weread,
     activity: {

@@ -7,7 +7,7 @@ export type V2Dispose = () => void | Promise<void>;
 export type V2Json = null | boolean | number | string | V2Json[] | { [key: string]: V2Json };
 export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
-  | "storage.read" | "storage.write"
+  | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
   | "metrics.provider" | "connections.weread" | "activity.recordCounter";
 
@@ -28,6 +28,7 @@ export interface V2Task {
   /** Returned for the calling plugin's entity-filtered query or linked creation only. */
   readonly entityId?: string;
 }
+export interface V2ProjectOption { readonly id: string; readonly title: string }
 export interface V2TaskQuery {
   readonly ids?: readonly string[];
   readonly includeCompleted?: boolean;
@@ -37,7 +38,9 @@ export interface V2TaskQuery {
 export interface V2EntityTaskLink { readonly taskId: string; readonly entityId: string }
 export type V2TaskCommand =
   | { readonly kind: "create"; readonly operationId: string; readonly title: string;
-      readonly projectId?: string; readonly estimateMinutes?: number; readonly entityId?: string }
+      readonly projectId?: string; readonly estimateMinutes?: number; readonly entityId?: string;
+      /** A captured task goes into today's candidates with no implicit estimate. */
+      readonly placement?: "today-candidate" }
   | { readonly kind: "complete"; readonly operationId: string; readonly taskId: string; readonly completed: boolean; readonly expectedUpdatedAt?: string }
   | { readonly kind: "rename"; readonly operationId: string; readonly taskId: string; readonly title: string; readonly expectedUpdatedAt?: string };
 export type V2TaskResult =
@@ -148,6 +151,15 @@ export interface PluginContextV2 {
     /** Resolve supplied task IDs, including those retained in historical facts after deletion. */
     resolveEntityLinks(taskIds: readonly string[], entityIds: readonly string[]): Promise<readonly V2EntityTaskLink[]>;
     execute(command: V2TaskCommand): Promise<V2TaskResult>;
+  };
+  readonly projects: {
+    listActive(): Promise<readonly V2ProjectOption[]>;
+    subscribe(listener: () => void): V2Dispose;
+  };
+  /** Account-scoped settings shared with the same plugin's earlier packages. */
+  readonly settings: {
+    read(key: string): Promise<V2Json>;
+    write(key: string, value: V2Json): Promise<void>;
   };
   readonly activity: {
     query(query: V2ActivityQuery): Promise<V2ActivityFacts>;

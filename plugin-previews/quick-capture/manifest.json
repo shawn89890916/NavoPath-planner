@@ -1,0 +1,26 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0",
+  "apiVersion": 2,
+  "minAppVersion": "1.7.0-beta.152",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "quick-capture",
+  "name": "Quick Capture",
+  "description": "Capture ideas as real tasks in current day candidates with an optional default project.",
+  "main": "main.js",
+  "permissions": [
+    "projects.read",
+    "settings.read",
+    "settings.write",
+    "tasks.write",
+    "ui.workspace",
+    "ui.settings"
+  ]
+}

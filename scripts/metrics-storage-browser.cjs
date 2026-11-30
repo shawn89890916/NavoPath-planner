@@ -12,7 +12,10 @@ async function runServer() {
   const { createServer } = await import("vite");
   const { buildPreviewCatalog } = await import("./build-plugin-preview.mjs");
   const { PLUGIN_RELEASE_CATALOG_URL } = await import("../src/extensions/previewCatalogV2.ts");
-  const preview = await buildPreviewCatalog(new URL(".", PLUGIN_RELEASE_CATALOG_URL).href, ["reading"]);
+  const pluginBase = new URL(".", PLUGIN_RELEASE_CATALOG_URL).href;
+  const preview = await buildPreviewCatalog(pluginBase, ["reading"]);
+  const quickCapture = process.env.NAVOPATH_QUICK_CAPTURE_ONLY === "1" || process.env.NAVOPATH_INTENT_ONLY === "1"
+    ? await buildPreviewCatalog(pluginBase, ["quick-capture"]) : null;
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "navopath-metrics-test-"));
   const server = await createServer({
     root: path.resolve(__dirname, ".."), configFile: false, logLevel: "error",
@@ -21,11 +24,14 @@ async function runServer() {
       server.middlewares.use("/__plugin_v2_fixture", (_req,res)=>{
         res.setHeader("Content-Type","application/json");res.end(JSON.stringify(preview));
       });
+      server.middlewares.use("/__quick_capture_fixture", (_req, res) => {
+        res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(quickCapture));
+      });
       server.middlewares.use("/__metrics_test", (_req, res) => {
         res.setHeader("Content-Type", "text/html");
         res.end(`<!doctype html><html><body>Isolated Metrics storage test<script type="module">
           const phase=new URL(location.href).searchParams.get("phase");
-          window.metricsResult=((phase==="exerciseUi"||phase==="exerciseMetricsBenchmark")?import("/scripts/metrics-ui-browser.mjs"):phase==="exerciseConnections"?import("/scripts/connections-ui-browser.mjs"):phase==="exerciseMotion"?import("/scripts/stability-motion-browser.mjs"):phase==="exerciseSettings"?import("/scripts/settings-ui-browser.mjs"):phase==="exerciseIntent"?import("/scripts/intent-ui-browser.mjs"):phase==="exerciseDragProjection"?import("/scripts/drag-projection-browser.mjs"):phase==="exerciseSideWorkspace"?import("/scripts/side-workspace-browser.mjs"):(phase==="exercisePluginV2"||phase==="exerciseReadingClock")?import("/scripts/plugin-v2-browser.mjs"):import("/scripts/metrics-storage-browser.mjs")).then(tests=>tests[phase]()).then(value=>({value}),error=>({error:String(error?.stack||error)}));
+          window.metricsResult=(phase==="exerciseQuickCapture"?import("/scripts/quick-capture-browser.mjs"):(phase==="exerciseUi"||phase==="exerciseMetricsBenchmark")?import("/scripts/metrics-ui-browser.mjs"):phase==="exerciseConnections"?import("/scripts/connections-ui-browser.mjs"):phase==="exerciseMotion"?import("/scripts/stability-motion-browser.mjs"):phase==="exerciseSettings"?import("/scripts/settings-ui-browser.mjs"):phase==="exerciseIntent"?import("/scripts/intent-ui-browser.mjs"):phase==="exerciseDragProjection"?import("/scripts/drag-projection-browser.mjs"):phase==="exerciseSideWorkspace"?import("/scripts/side-workspace-browser.mjs"):(phase==="exercisePluginV2"||phase==="exerciseReadingClock")?import("/scripts/plugin-v2-browser.mjs"):import("/scripts/metrics-storage-browser.mjs")).then(tests=>tests[phase]()).then(value=>({value}),error=>({error:String(error?.stack||error)}));
         </script></body></html>`);
       });
     } }]
@@ -68,7 +74,10 @@ async function runRenderer() {
       await exerciseReadingConnector(BrowserWindow, profile, url, windowOptions, process.env.NAVOPATH_READING_RESTART_PHASE);
     } else if (process.env.NAVOPATH_METRICS_BENCHMARK === "1") {
       await exerciseMetricsBenchmark(win, app, url);
+    } else if (process.env.NAVOPATH_QUICK_CAPTURE_ONLY === "1") {
+      await exerciseQuickCapture(win, url);
     } else if (process.env.NAVOPATH_INTENT_ONLY === "1") {
+      await exerciseQuickCapture(win, url);
       for (const [width,height] of [[1280,900],[420,840]]) {
         win.setContentSize(width,height);
         for (const phase of ["exerciseDragProjection","exerciseIntent"]) {
@@ -258,6 +267,16 @@ async function exerciseMetricsBenchmark(win, app, url) {
     stats[name] = { p50: sorted[Math.ceil(sorted.length * .5)-1], p95: sorted[Math.ceil(sorted.length * .95)-1] };
   }
   console.log("Metrics IndexedDB benchmark: "+JSON.stringify({ electron: process.versions.electron, samples: samples.length, events: samples[0].count, peakRendererWorkingSetKiB, ...stats }));
+}
+
+async function exerciseQuickCapture(win, url) {
+  for (const [width, height] of [[1280, 900], [420, 840]]) {
+    win.setContentSize(width, height);
+    await win.loadURL(url + "?phase=exerciseQuickCapture&plugin-runtime-v2=1");
+    const result = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Quick Capture fixture missing');})()");
+    if (!result?.value?.cleanup || result.error) throw Error(result?.error || "Quick Capture failed");
+    console.log("Quick Capture Chromium: " + JSON.stringify(result.value));
+  }
 }
 
 async function exerciseReadingConnector(BrowserWindow, profile, url, windowOptions, restart = "") {
