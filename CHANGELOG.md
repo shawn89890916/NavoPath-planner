@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 8
+
+#### 改进
+
+- 恢复预发行版原有标志，NavoPath Brand V1.0 将随 2.0 正式版启用。
+
 ### 2.0.0 Beta 7
 
 #### 改进
@@ -1525,6 +1531,12 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 2.0.0 Beta 8
+
+#### Improvements
+
+- Restored the existing prerelease artwork. NavoPath Brand V1.0 will launch with stable 2.0.
 
 ### 2.0.0 Beta 7
 

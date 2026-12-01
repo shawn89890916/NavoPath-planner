@@ -38,7 +38,7 @@ export function installProductDemo(feature: ProductFeature) {
   installWorkspaceDemoRuntime({
     feature, date: DEMO_DATE, language, storage,
     story: fullscreen && feature !== "ai" ? createElement(ProductStorySlot, { feature }) : undefined,
-    navigation: fullscreen ? () => createElement(ProductNavigation, { feature, lang: language }) : undefined,
+    navigation: fullscreen ? icon => createElement(ProductNavigation, { feature, lang: language, icon }) : undefined,
     revealSchedule: fullscreen && feature === "ai" ? async () => {
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
