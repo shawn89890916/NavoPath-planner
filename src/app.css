@@ -7473,6 +7473,72 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   font-size: 13px;
   font-weight: 600;
   color: var(--text-muted); border-bottom: 1px solid var(--paper-rule); font-family: var(--paper-mono); text-transform: uppercase; letter-spacing: .08em; }
+#root .df-app .df-project-group-toggle,
+.df-project-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: 600 13px/1.25 var(--paper-sans);
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+#root .df-app .df-project-group-toggle:hover:not(:disabled),
+#root .df-app .df-project-group-toggle:active:not(:disabled) {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+#root .df-app .df-project-group-toggle > span,
+.df-project-group-toggle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--text-main);
+  font: 600 13px/1.25 var(--paper-sans);
+}
+.df-project-group-toggle svg {
+  flex: none;
+  color: var(--text-muted);
+}
+#root .df-app .df-group-inline-action,
+.df-group-inline-action {
+  flex: none;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font: 600 12px/1.2 var(--paper-sans);
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--motion-fast) var(--motion-ease), background-color var(--motion-fast) var(--motion-ease);
+}
+#root .df-app .df-group-inline-action:hover:not(:disabled),
+#root .df-app .df-group-inline-action:focus-visible {
+  border: 0;
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+#root .df-app .df-group-inline-action:active:not(:disabled) {
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+#root .df-app .df-group-inline-action:disabled {
+  opacity: .5;
+  cursor: default;
+}
 .df-duration-pill {
   border: 0; background: transparent; box-shadow: none;
   color: var(--mode-primary-strong);
@@ -14517,6 +14583,11 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   font-weight: 700;
 }
 .df-app .df-task-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--task-title-color);
 }
 .df-app .df-task-group-count {
@@ -15233,11 +15304,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.df-app .df-habit-card-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 .df-app .df-habit-overview {
   position: relative;

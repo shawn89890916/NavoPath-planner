@@ -2,6 +2,15 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 7
+
+#### 改进
+
+- 统一阅读与习惯分组标题样式：为两项分组补充与项目分组一致的色点、文字字重及右侧折叠小箭头，支持随时收起习惯列表并消除收起后的视觉差异；同时将习惯任务块的勾选框调小并与任务卡片保持一致比例。
+- 重构阅读书架与快速添加阅读任务的选书控件，移除杂乱的边框描边与易被时间轴裁切的按钮样式，改为无描边纸面卡片与轻量化选书条。
+- 升级任务负一屏的空间层次体验：消除时间轴顶部多出的空白区域，让滚动至任务顶栏的任务块柔和渐隐而不是生硬截断；并将时间轴与底栏整体联结为上下对称圆角与悬浮留白的完整前景卡片。
+- 为 Windows 桌面端补齐应用身份标识与窗口图标绑定，使任务栏与标题栏统一显示最新版品牌图标。
+
 ### 2.0.0 Beta 6
 
 #### 改进
@@ -1516,6 +1525,15 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 2.0.0 Beta 7
+
+#### Improvements
+
+- Unified Reading and Habits group headers with matching project color dots, typography, and right-aligned collapse chevrons, made Habits collapsible, and refined Habit task checkboxes to match compact task card proportions.
+- Redesigned the Reading Shelf cards and quick reading-task book composer without heavy border strokes or clipped edges, matching the clean paper card aesthetic.
+- Elevated the Tasks side workspace with unified floating foreground sheet geometry across the Timeline and bottom dock, symmetrical rounded corners, removal of the extra top gap above All-day, and a soft top scroll fade beneath the Tasks header.
+- Configured the Windows application identity (`AppUserModelId`) and explicit window icon details so the Windows taskbar displays the latest brand icon consistently.
 
 ### 2.0.0 Beta 6
 

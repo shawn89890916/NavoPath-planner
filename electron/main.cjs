@@ -59,7 +59,9 @@ function getAutoUpdater() {
   return _autoUpdater;
 }
 
+const WINDOWS_APP_USER_MODEL_ID = "com.local.admission.goal.calendar";
 app.setName("NavoPath");
+if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 const renderingPreferencesPath = path.join(app.getPath("userData"), "rendering-preferences.json");
 if (process.platform === "win32" && readLowMemoryMode(renderingPreferencesPath)) {
   app.disableHardwareAcceleration();
@@ -278,6 +280,22 @@ function createWindow({ showWhenReady = true } = {}) {
       backgroundThrottling: false
     }
   });
+  if (process.platform === "win32") {
+    if (iconPath && fs.existsSync(iconPath)) {
+      const winIcon = nativeImage.createFromPath(iconPath);
+      if (iconPath.endsWith(".ico")) win.setIcon(iconPath);
+      else if (!winIcon.isEmpty()) win.setIcon(winIcon);
+      else win.setIcon(iconPath);
+    }
+    if (typeof win.setAppDetails === "function") {
+      win.setAppDetails({
+        appId: WINDOWS_APP_USER_MODEL_ID,
+        ...(iconPath && fs.existsSync(iconPath) ? { appIconPath: iconPath, appIconIndex: 0 } : {}),
+        relaunchDisplayName: "NavoPath",
+        relaunchCommand: process.execPath,
+      });
+    }
+  }
   primaryWindowRegistry.set(win);
   dockWindowService.restore(win, "main");
   const trayIdle = trackTrayIdle(win);
