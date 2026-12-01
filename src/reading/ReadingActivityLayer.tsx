@@ -38,19 +38,21 @@ export default function ReadingActivityLayer({entries,tasks,library,visibleDates
     const title=titleByTask.get(entry.taskId)||taskTitles.get(entry.taskId)||(lang==="zh"?"阅读":"Reading");
     const minutes=Math.max(1,Math.round(entry.durationMinutes));
     const label=lang==="zh"?`微信读书 · ${title} · ${minutes} 分钟（估算）`:`WeRead · ${title} · ${minutes} min (estimated)`;
+    const meta=lang==="zh"?`微信读书 · ${minutes}m`:`WeRead · ${minutes}m`;
     return segments.flatMap(({day,start,end})=>{
       if(end<=start||start<rangeStart||end>rangeEnd)return [];
       const date=new Date(start),column=columnForDate?.(day);
       if(columnForDate && (column===undefined || column<0 || columnWidth===undefined || columnWidth<=0))return [];
       const columnStyle=column===undefined?{}:{left:column*columnWidth!+columnGutter,width:columnWidth!-columnGutter*2,right:"auto"};
-      return [{entry,top:topFor(day,localTime(date)),height:Math.max(8,(end-start)/60_000*pixelsPerMinute),label,columnStyle}];
+      return [{entry,top:topFor(day,localTime(date)),height:Math.max(8,(end-start)/60_000*pixelsPerMinute),label,title,meta,columnStyle}];
     });
   });
   if(!blocks.length)return null;
   return <div className="df-reading-activity-layer" aria-label={lang==="zh"?"实际阅读记录":"Actual reading activity"}>
-    {blocks.map(({entry,top,height,label,columnStyle})=><div key={entry.id} className="df-reading-activity-block" data-activity-source="weread"
+    {blocks.map(({entry,top,height,label,title,meta,columnStyle})=><div key={entry.id} className="df-reading-activity-block" data-activity-source="weread"
       role="img" aria-label={label} title={label} style={{top,height,...columnStyle}}>
-      <span>{label}</span>
+      <span className="df-reading-activity-title">{title}</span>
+      <span className="df-reading-activity-meta">{meta}</span>
     </div>)}
   </div>;
 }

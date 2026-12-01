@@ -130,10 +130,11 @@
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-ai-plan-title-icon svg { width: 16px; height: 16px; }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group {
-    border: 1px solid var(--paper-rule);
+    border: 0;
     border-radius: var(--radius-card);
     background: var(--surface-main);
-    padding: 4px;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--text-main) 4%, transparent);
+    padding: 6px 5px 5px;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group-header {
     min-height: 36px; padding: 0 2px; gap: 4px; border-bottom: 0;
@@ -172,7 +173,25 @@
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-block-check::before { width: 34px; height: 36px; }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-task-block-title {
-    font-size: 13px; line-height: 1.38; white-space: normal; overflow: visible; overflow-wrap: anywhere; word-break: normal;
+    font-size: 13px; line-height: 1.38; white-space: normal; overflow: visible; overflow-wrap: break-word; word-break: normal;
+  }
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-candidate-row {
+    grid-template-columns: clamp(24px, calc(var(--side-workspace-width) / 7), 32px) minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    row-gap: 2px;
+    align-items: start;
+  }
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-task-checkbox-wrap {
+    grid-column: 1; grid-row: 1; height: 26px;
+  }
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-candidate-main {
+    grid-column: 2 / -1; grid-row: 1; min-width: 0; padding-top: 2px;
+  }
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-task-block-duration {
+    grid-column: 2; grid-row: 2; justify-self: start; min-height: 20px; font-size: 11px;
+  }
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-task-actions {
+    grid-column: 3; grid-row: 2; justify-self: end;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-task-actions { flex-wrap: nowrap; min-width: 24px; }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-tree-icon-button { width: var(--shelf-control-size); min-width: var(--shelf-control-size); height: 36px; min-height: 36px; }
@@ -182,6 +201,13 @@
   }
   #root .df-app.mode-execute[data-phone-execution] .df-candidate-panel.is-mobile-candidates .df-candidate-list {
     flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+    gap: 8px; padding-bottom: 14px;
+  }
+  #root .df-app[data-phone-execution] .df-drawer-backdrop { z-index: 1002; }
+  #root .df-app[data-phone-execution] .df-drawer { z-index: 1003; }
+  #root .df-app[data-phone-execution] .df-task-detail.df-drawer.df-mobile-quick-add-sheet {
+    bottom: var(--mobile-viewport-bottom, 0px);
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
   }
   .df-mobile-floating-actions[data-side-workspace] .df-mobile-candidates-trigger {
     left: min(calc(16px + var(--side-workspace-offset)), calc(100vw - 64px)); right: auto;

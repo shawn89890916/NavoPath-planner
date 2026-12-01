@@ -2645,7 +2645,6 @@ if (cached?.data && cached?.settings) {
   }
 
   function openQuickTaskAdd(projectId?: string, fromProjectTree = false) {
-    if (candidateDrawerOpen) closeCandidateDrawer();
     setQuickTitle("");
     setMobileQuickAddKind("task");
     setMobileQuickAddDate(null);
@@ -2657,11 +2656,12 @@ if (cached?.data && cached?.settings) {
 
   useEffect(() => {
     if (mobileExecution) setCompactExecuteView("schedule");
-    if ((!mobileExecution && !mobilePlacementRef.current?.guided) || drawerOpen || quickAddOpen || aiOpen || utilityPanel || commandOpen || notificationCenterOpen || scheduleTemplateOpen) {
+    const detailDrawerOpen = drawerOpen && (!compactLayout || !mobileTaskSummary);
+    if ((!mobileExecution && !mobilePlacementRef.current?.guided) || detailDrawerOpen || aiOpen || utilityPanel || commandOpen || notificationCenterOpen || scheduleTemplateOpen) {
       if (mobilePlacementRef.current) cancelMobilePlacement(false);
       if (candidateDrawerOpen) setCandidateDrawerOpen(false);
     }
-  }, [mobileExecution, drawerOpen, quickAddOpen, aiOpen, utilityPanel, commandOpen, notificationCenterOpen, scheduleTemplateOpen]);
+  }, [mobileExecution, compactLayout, drawerOpen, mobileTaskSummary, aiOpen, utilityPanel, commandOpen, notificationCenterOpen, scheduleTemplateOpen]);
 
   useEffect(() => {
     if (!mobilePlacement) return;
@@ -10835,7 +10835,7 @@ if (cached?.data && cached?.settings) {
         onAdd={() => openQuickTaskAdd()}
       /></div>, document.body)}
 
-      {drawerOpen && !(compactLayout && mobileTaskSummary) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
+      {drawerOpen && (!(compactLayout && mobileTaskSummary) || candidateDrawerOpen) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
       {drawerOpen && <EditDrawer engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={saveData} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} />}
       {!productAiPresentation && aiPanel && workspaceChatPanel && <div className="df-utility-backdrop" data-workspace-backdrop data-motion-closing={aiPresence.closing || undefined} onMouseDown={closeWorkspaceChat} />}
       {!productAiPresentation && aiPanel}

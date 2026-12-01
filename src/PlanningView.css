@@ -1597,7 +1597,8 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   #root .df-app .df-planning .df-project-tasks{padding-left:8px;margin:5px 0 0;gap:5px}
   #root .df-app .df-planning .df-category-branch { margin-bottom: 12px; }
   #root .df-app .df-planning.compact-layout .df-category-branch {
-    padding: 4px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--surface-main);
+    padding: 5px; border: 0; border-radius: var(--radius-card); background: var(--surface-main);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--text-main) 4%, transparent);
   }
   #root .df-app .df-planning.compact-layout .df-plan-project-node {
     min-height: 36px; height: auto; padding: 0 2px; gap: 4px; border: 0; background: transparent; box-shadow: none;
@@ -1612,7 +1613,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   #root .df-app .df-planning.compact-layout .df-project-tasks { margin: 4px 0 0; padding-left: 0; }
   #root .df-app .df-planning.compact-layout .df-tree-svg { display: none; }
   #root .df-app .df-planning.compact-layout .df-task-card .df-task-block-title {
-    white-space: normal; overflow: visible; overflow-wrap: anywhere; word-break: normal;
+    white-space: normal; overflow: visible; overflow-wrap: break-word; word-break: normal;
   }
   #root .df-app .df-planning.compact-layout .df-task-card .df-task-actions { flex-wrap: nowrap; }
   #root .df-app .df-planning .df-task-branch{margin-top:4px}
