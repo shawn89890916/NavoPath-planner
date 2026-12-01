@@ -18019,7 +18019,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
     overflow: visible;
     -webkit-line-clamp: unset;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     word-break: normal;
   }
   #root .df-app.mode-execute .df-time-block .df-block-check {
@@ -18415,7 +18415,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
     overflow: hidden;
     text-overflow: clip;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     word-break: normal;
   }
   #root .df-app.mode-execute .df-project-group-dot {
@@ -20149,10 +20149,11 @@ body[data-navopath-base-theme="light"],
     min-width: 36px;
   }
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group {
-    border: 1px solid var(--paper-rule);
+    border: 0;
     border-radius: var(--radius-card);
     background: var(--surface-main);
-    padding: 4px;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--text-main) 4%, transparent);
+    padding: 5px;
   }
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header {
     min-height: 36px;
@@ -20315,25 +20316,46 @@ body[data-navopath-base-theme="light"],
 }
 .df-reading-activity-block {
   position: absolute;
-  left: 4px;
-  right: 4px;
+  left: 8px;
+  right: 0;
   box-sizing: border-box;
-  min-height: 8px;
-  padding: 2px 7px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px 5px 14px;
   overflow: hidden;
-  border: 1px dashed color-mix(in srgb, var(--accent-active) 42%, var(--border-subtle));
-  border-inline-start: 3px solid color-mix(in srgb, var(--accent-active) 76%, var(--border-subtle));
+  border: 1px solid color-mix(in srgb, var(--accent-active) 55%, var(--paper-rule-strong));
+  border-inline-start: 3px solid var(--accent-active);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--accent-active) 6%, transparent);
+  background: var(--surface-main);
+  color: var(--text-main);
+  font-family: var(--df-font-task);
   pointer-events: none;
+  corner-shape: var(--corner-shape, squircle);
 }
-.df-reading-activity-block span {
-  display: block;
+.df-app.theme-dark .df-reading-activity-block {
+  background: var(--surface-raised);
+  border-color: color-mix(in srgb, var(--accent-active) 34%, var(--paper-rule-strong));
+  border-inline-start-color: var(--accent-active);
+}
+.df-reading-activity-title {
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1.25;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.df-reading-activity-meta {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
 }

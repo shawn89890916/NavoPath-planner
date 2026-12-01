@@ -2,6 +2,15 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 4
+
+#### 改进
+
+- 优化 Windows 桌面端多尺寸透明应用图标，提升标题栏与任务栏小图标对比度与边缘清晰度。
+- 移除项目分组外框描边，并优化负一屏布局、英文单词断行及逾期任务卡排版，避免标题被日期标签挤压换行。
+- 时间轴中的阅读记录升级为清晰的卡片样式展示，方便直观对照图书名称与阅读时长。
+- 在展开的任务负一屏中新建任务或打开任务详情短栏时，直接在当前视图上方弹出，不再退回时间轴界面。
+
 ### 2.0.0 Beta 3
 
 #### 新增
@@ -1491,6 +1500,15 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 2.0.0 Beta 4
+
+#### Improvements
+
+- Refined Windows desktop multi-size transparent application icons for crisper title bar and taskbar legibility.
+- Removed outer strokes from project groups and improved side-workspace layout, word-boundary wrapping, and overdue task card rows so dates no longer squeeze task titles.
+- Upgraded reading sessions on the timeline into legible task-card blocks showing the book title and reading duration clearly.
+- Opening quick-add or task summary sheets from the open Tasks drawer now presents directly above Tasks without sliding back to the timeline.
 
 ### 2.0.0 Beta 3
 

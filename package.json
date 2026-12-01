@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.0.0-beta.3",
+  "version": "2.0.0-beta.4",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -249,6 +249,7 @@
       "!electron/**/*.test.cjs",
       "!**/*.js.map",
       "!**/*.mjs.map",
+      "build/icon.ico",
       "package.json"
     ],
     "directories": {
