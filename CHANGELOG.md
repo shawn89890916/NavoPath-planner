@@ -6,6 +6,7 @@
 
 #### 改进
 
+- 恢复预发行版原有品牌标志。正式标志将在 2.0 正式版启用。
 - 本地 Runtime 2 预览支持独立更新的列表视图，保留原有筛选和拖动排序。
 
 ### 2.0.0 Beta 1
@@ -1485,6 +1486,7 @@
 
 #### Improved
 
+- Restored the existing prerelease artwork. The new artwork will launch with stable 2.0.
 - The local Runtime 2 preview supports independent List updates and keeps the existing filtering and drag reordering.
 
 ### 2.0.0 Beta 1
