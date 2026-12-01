@@ -32,7 +32,7 @@
   #root .df-app[data-phone-execution] .df-compact-date-display { justify-self: start; }
   /* The timeline retains its actual width and scroll container while its surface overlaps the side workspace. */
   :is(.df-app[data-phone-execution], .df-mobile-floating-actions[data-side-workspace], .df-mobile-dock--viewport[data-side-workspace]) {
-    --side-workspace-peek: clamp(56px, 16vw, 76px);
+    --side-workspace-peek: 110px;
     --side-workspace-width: min(400px, calc(100vw - var(--side-workspace-peek)));
     --side-workspace-offset: var(--side-workspace-drag-x, 0px);
     --side-workspace-motion: 280ms cubic-bezier(.22, .9, .24, 1);
