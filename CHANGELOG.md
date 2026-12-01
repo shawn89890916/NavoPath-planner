@@ -2,6 +2,15 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 6
+
+#### 改进
+
+- 移除待办面板与分栏中项目、阅读书架及习惯分组的底色外框，保留纯粹的任务卡片样式，并在任务负一屏展开时让任务卡片右侧直接滑入前景时间轴下方形成真实的层叠遮挡效果。
+- 统一时间轴在负一屏开启与关闭时的顶部对齐和样式表现，为展开时的时间轴区域上下边缘添加细腻圆角，并修复任务勾选完成时的动画回弹问题。
+- 将时间轴上的微信读书阅读记录升级为 15 分钟标准时段任务块，通过投入度比例精确表示阅读时长，并自动合并相近时段且防止记录重叠。
+- 修复 Windows 桌面端可执行文件、桌面快捷方式及系统托盘的品牌图标嵌入与读取，确保桌面图标和后台托盘统一显示最新图标。
+
 ### 2.0.0 Beta 5
 
 #### 改进
@@ -1507,6 +1516,15 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 2.0.0 Beta 6
+
+#### Improvements
+
+- Removed background container boxes around project, reading shelf, and habit groups, and allowed task cards to tuck directly beneath the overlapping Timeline panel when the Tasks drawer is open.
+- Unified Timeline header alignment across open and closed drawer states, added subtle top and bottom corner rounding to the expanded Timeline panel, and eliminated visual rebound when completing tasks.
+- Upgraded WeRead activity on the Timeline to standard 15-minute TaskBlocks with engagement percentages matching actual reading minutes, merging nearby sessions and preventing overlap.
+- Fixed Windows executable, desktop shortcut, and tray icon embedding and loading so the latest brand icon appears consistently across desktop surfaces.
 
 ### 2.0.0 Beta 5
 

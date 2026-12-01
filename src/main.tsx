@@ -4344,8 +4344,25 @@ if (cached?.data && cached?.settings) {
     else void saveTaskOperation(next, (record ? record.executionStatus === "completed" : owner.completed) ? "reopen" : "complete");
   }
 
+  useEffect(() => {
+    if (!completingTaskIds.size) return;
+    const visibleIds = new Set(visibleCandidates.map((task) => task.id));
+    setCompletingTaskIds((current) => {
+      if (!current.size) return current;
+      let changed = false;
+      const next = new Set(current);
+      for (const id of current) {
+        if (showCompletedCandidates || !visibleIds.has(id)) {
+          next.delete(id);
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }, [completingTaskIds, visibleCandidates, showCompletedCandidates]);
+
   function toggleCandidateTaskDone(task: Task) {
-    if (task.completed || isEventDisplayTask(task)) {
+    if (task.completed || showCompletedCandidates || isEventDisplayTask(task)) {
       toggleTaskDone(task.id);
       return;
     }
@@ -4356,11 +4373,6 @@ if (cached?.data && cached?.settings) {
     const handle = scheduleMotionCommit(() => {
       completionHandlesRef.current.delete(task.id);
       toggleTaskDone(task.id);
-      setCompletingTaskIds((current) => {
-        const next = new Set(current);
-        next.delete(task.id);
-        return next;
-      });
     }, MOTION.complete);
     if (completionHandlesRef.current.has(task.id)) completionHandlesRef.current.set(task.id, handle);
   }
@@ -10377,7 +10389,7 @@ if (cached?.data && cached?.settings) {
                                     renderScheduledBlock(task, isPreview, { position: "absolute", left, width, top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
                                   );
                                 })}
-                                {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                                {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} projects={projects} library={reading.library}
                                   visibleDates={continuousTimelineEnabled ? continuousTimelineDates : threeDates}
                                   pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
                                   columnForDate={date => continuousTimelineEnabled
@@ -10732,7 +10744,7 @@ if (cached?.data && cached?.settings) {
                             hourHeight={timelineHourHeight}
                           />
                         ))}
-                        <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                        <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} projects={projects} library={reading.library}
                           visibleDates={continuousTimelineEnabled ? continuousTimelineDates : [timelineDate]}
                           pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
                           topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>
