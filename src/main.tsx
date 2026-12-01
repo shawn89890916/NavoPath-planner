@@ -9971,6 +9971,13 @@ if (cached?.data && cached?.settings) {
                   habitDailyStates={habitDailyStates}
                   today={today}
                   lang={lang}
+                  collapsed={collapsedCandidateProjects.has("__habits__")}
+                  onToggleCollapse={() => setCollapsedCandidateProjects((previous) => {
+                    const next = new Set(previous);
+                    if (next.has("__habits__")) next.delete("__habits__");
+                    else next.add("__habits__");
+                    return next;
+                  })}
                   onToggle={toggleHabitDaily}
                   onPointerDragStart={beginHabitDrag}
                   onFocusScheduled={focusHabitSchedule}
@@ -11250,6 +11257,8 @@ function HabitCandidateCard(props: {
   habitDailyStates: HabitDailyState[];
   today: string;
   lang: Language;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onToggle: (habitId: string, completed: boolean) => void;
   onPointerDragStart: (event: React.PointerEvent, habit: Habit) => void;
   onFocusScheduled: (recordId: string) => void;
@@ -11268,15 +11277,32 @@ function HabitCandidateCard(props: {
     <TaskGroup
       className="df-habit-candidate-card"
       title={(
-        <span className="df-habit-card-title">
-          <strong>{props.lang === "zh" ? "习惯" : "Habits"}</strong>
-        </span>
+        <>
+          <span className="df-project-group-dot" style={{ background: "var(--accent-active)" }} />
+          <button
+            type="button"
+            className="df-project-group-name df-project-group-toggle"
+            aria-expanded={!props.collapsed}
+            onClick={(event) => { event.stopPropagation(); props.onToggleCollapse?.(); }}
+          >
+            <span>{props.lang === "zh" ? "习惯" : "Habits"}</span>
+            <UiChevronDownIcon size={14} style={{ transform: props.collapsed ? "rotate(-90deg)" : undefined }} />
+          </button>
+        </>
       )}
-      count={`${completed}/${active.length}`}
-      onClick={() => { if (!props.isClickSuppressed?.()) props.onOpenOverview(); }}
-      aria-label={props.lang === "zh" ? "习惯" : "Habits"}
+      count={(
+        <button
+          type="button"
+          className="df-group-inline-action"
+          onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onOpenOverview(); }}
+          aria-label={props.lang === "zh" ? "打开习惯概览" : "Open habits overview"}
+        >
+          {`${completed}/${active.length}`}
+        </button>
+      )}
+      ariaLabel={props.lang === "zh" ? "习惯" : "Habits"}
     >
-      {active.map((habit) => {
+      {!props.collapsed && active.map((habit) => {
         const state = props.habitDailyStates.find((item) => item.habitId === habit.id && item.date === props.today);
         const inDateRange = isHabitWithinDateRange(habit, props.today);
         const isDone = inDateRange && Boolean(state?.completed);

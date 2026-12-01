@@ -1,19 +1,76 @@
 /* Reading is an optional, lazily loaded shelf; core TaskBlock geometry is untouched. */
-.reading-shelf { display: grid; gap: 16px; padding: 12px; min-width: 0; }
-.reading-heading, .reading-book-header, .reading-actions, .reading-composer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reading-shelf { display: grid; gap: 14px; padding: 12px; min-width: 0; }
+.reading-heading, .reading-book-header, .reading-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .reading-heading, .reading-book-header { justify-content: space-between; }
 .reading-heading h2, .reading-muted { margin: 0; }
 .reading-muted { font-size: .82em; color: var(--text-muted, inherit); overflow-wrap: anywhere; }
-.reading-book { display: grid; gap: 6px; padding: 10px 4px; min-width: 0; }
-.reading-book + .reading-book { border-top: 1px solid var(--paper-rule); }
+.reading-shelf .reading-shelf-group { border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
+.reading-shelf .reading-shelf-group > .df-task-group-header { padding: 0 2px; margin-bottom: 6px; min-height: 32px; }
+.reading-shelf .reading-shelf-group > .df-task-group-list { gap: 8px; }
+#root .df-app .reading-shelf .ui-input,
+#root .df-app .reading-shelf .ui-button--secondary {
+  border: 0;
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  box-shadow: none;
+}
+.reading-book {
+  display: grid; gap: 6px; padding: 12px 14px; min-width: 0;
+  border: 0; border-radius: var(--radius-card); background: var(--surface-main);
+  corner-shape: var(--corner-shape, squircle);
+}
 .reading-book-title { appearance: none; background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; overflow-wrap: anywhere; min-width: 0; }
-.reading-book progress { width: 100%; height: 5px; accent-color: var(--accent-active); }
+.reading-book progress {
+  width: 100%; height: 4px; border: 0; border-radius: 99px; overflow: hidden;
+  accent-color: var(--navo-sage, var(--accent-active));
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
 .reading-actions { justify-content: flex-end; }
-.reading-editor { display: grid; gap: 10px; }
+.reading-editor {
+  display: grid; gap: 10px; padding: 12px 14px; border: 0; border-radius: var(--radius-card);
+  background: var(--surface-main); corner-shape: var(--corner-shape, squircle);
+}
 .reading-editor label { display: grid; gap: 4px; font-size: .85em; }
-.reading-editor .ui-input, .reading-composer .ui-input { min-width: 0; width: 100%; }
-.reading-composer { padding: 4px; }
-.reading-composer .ui-input { flex: 1 1 120px; width: auto; }
+.reading-editor .ui-input { min-width: 0; width: 100%; }
+
+.reading-composer {
+  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+  padding: 4px 10px; border: 0; border-radius: var(--radius-card);
+  background: var(--surface-main); corner-shape: var(--corner-shape, squircle);
+}
+.reading-composer-picker {
+  position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 0;
+}
+.reading-composer-select {
+  appearance: none; -webkit-appearance: none; width: 100%; min-width: 0;
+  min-height: 34px; padding: 4px 20px 4px 2px; border: 0; background: transparent;
+  color: var(--text-main); font: 500 13px/1.3 var(--df-font-task);
+  text-overflow: ellipsis; overflow: hidden; white-space: nowrap; cursor: pointer;
+}
+.reading-composer-select:focus { outline: none; }
+.reading-composer-picker:focus-within {
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-active) 35%, transparent);
+}
+.reading-composer-chevron {
+  position: absolute; right: 4px; color: var(--text-muted); pointer-events: none;
+}
+#root .df-app .reading-composer-submit,
+.reading-composer-submit {
+  flex: none; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-control);
+  background: transparent; color: var(--accent-active); font: 600 12px/1 var(--paper-sans);
+  white-space: nowrap; cursor: pointer; transition: background-color var(--motion-fast) var(--motion-ease);
+}
+#root .df-app .reading-composer-submit:hover:not(:disabled),
+#root .df-app .reading-composer-submit:focus-visible {
+  border: 0;
+  background: color-mix(in srgb, var(--accent-active) 10%, transparent);
+}
+#root .df-app .reading-composer-submit:active:not(:disabled) {
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--accent-active) 14%, transparent);
+}
+.reading-composer-submit:disabled { opacity: .45; cursor: default; }
 .reading-composer .reading-muted { flex-basis: 100%; }
 
 .reading-sync,.reading-import,.reading-week { display:grid; gap:8px; min-width:0; }
