@@ -2,6 +2,17 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 3
+
+#### 新增
+
+- 补充网页端 PWA 清单与 192px 品牌图标，并在设置的「关于」面板中展示正式品牌图标。
+
+#### 改进
+
+- 精简窄屏、Dock 与竖屏下的任务工作区顶栏：保留视图切换、规划、搜索与更多单行四入口，并将次要工具整合到更多菜单中，极窄窗口与窄分栏下也不会折行或遮挡。
+- 重构紧凑任务卡片与项目分组体验：移除任务卡冗余更多按钮，保留独立时长与快速安排控件并支持长标题自然换行；项目分组支持单行折叠展开与右上角「+」快捷创建任务，拖入时间轴时自动露出更大排程区域并支持悬停自动展开已折叠项目。
+
 ### 2.0.0 Beta 2
 
 #### 改进
@@ -1481,9 +1492,20 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 3
+
+#### Additions
+
+- Added the web PWA manifest metadata and 192px brand icon, and surfaced the official brand mark inside the Settings About panel.
+
+#### Improvements
+
+- Streamlined the compact, Dock, and portrait Tasks header into a single horizontal row featuring View Switcher, Plan, Search, and More, keeping secondary controls accessible inside the More menu without wrapping on ultra-narrow or split widths.
+- Refined compact task cards and collapsible project groups: removed the redundant per-task More button while keeping dedicated Duration and Schedule actions side by side with natural title wrapping; project groups now collapse to a compact single row, provide a quick-add button that opens and focuses task creation for that project, reveal extra timeline space during drag, and auto-expand collapsed drop targets on hover.
+
 ### 2.0.0 Beta 2
 
-#### Improved
+#### Improvements
 
 - The local Runtime 2 preview supports independent List updates and keeps the existing filtering and drag reordering.
 

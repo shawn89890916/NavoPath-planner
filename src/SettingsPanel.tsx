@@ -27,7 +27,7 @@ import { nativeFeatureActive } from "./extensions/nativeFeatures";
 import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "./utils/shortcuts";
 import { exportDataAsJson, exportTasksAsCsv, isImportFileSizeAllowed, parsePlannerBackupJson, parseTasksCsv } from "./dataExport";
 import { preparePlannerDataRestore } from "./syncMerge";
-import { ProjectColorPicker, MobileSheetDismissHandle } from "./WorkspacePresentation";
+import { ProjectColorPicker, MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
 import { SettingSection, SettingRow, SettingToggle, SettingSelect, SettingNumberInput, SettingSlider, SettingTextInput, SettingColorInput, SettingActionButton, SettingDisclosure, SettingDescription } from "./components/SettingsControls";
@@ -1306,6 +1306,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               </div>
         ) : (
           <div className="df-utility-body">
+            <ProductIcon compact />
             <strong>NavoPath {formatVersionLabel(APP_VERSION)}</strong>
             <small>{t(lang, "settings.lastUpdated")}</small>
             <Suspense fallback={null}><DesktopUpdateControl lang={lang} /></Suspense>

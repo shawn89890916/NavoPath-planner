@@ -37,7 +37,7 @@ export default function MobileExecutionControls({ lang, count, title, time, noSl
     panel?.querySelector<HTMLButtonElement>(".df-shelf-title-button")?.focus({ preventScroll: true });
     const key = (event: KeyboardEvent) => {
       if (event.target instanceof Element && event.target.closest("details[open]")) return;
-      if (document.querySelector(".df-shelf-view-menu, .df-project-filter-anchor [aria-expanded=true]")) return;
+      if (document.querySelector(".df-shelf-view-menu, .df-shelf-more-menu, .df-project-filter-anchor [aria-expanded=true]")) return;
       if (document.body.classList.contains("df-timeline-pointer-drag") || document.documentElement.hasAttribute("data-side-workspace-gesture")) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); onClose(); }
     };

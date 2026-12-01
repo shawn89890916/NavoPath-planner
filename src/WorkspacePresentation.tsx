@@ -18,7 +18,7 @@ import { countSubtasks, countDoneSubtasks } from "./utils/treeOrder";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockPriority, TaskBlockRow, TaskCheckbox, TaskSubtaskShelf, type TaskBlockDragState } from "./components/TaskBlock";
 import { Button, CloseButton, IconButton, Input } from "./components/UiPrimitives";
 import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
-import { UiCalendarCheckIcon, UiCalendarClockIcon, UiCheckIcon, UiDockSidebarIcon, UiFlagIcon, UiFolderInputIcon, UiReturnIcon, UiTrashIcon } from "./components/UiIcons";
+import { UiCalendarCheckIcon, UiCalendarClockIcon, UiCheckIcon, UiDockSidebarIcon, UiFlagIcon, UiReturnIcon } from "./components/UiIcons";
 import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { projectColorInk } from "./utils/presentationColor";
 
@@ -403,6 +403,16 @@ export function candidateQuickScheduleOptions(focusDate: string, lang: Language,
   });
 }
 
+export function CandidateDurationMenu({ open, anchorRef, onClose, lang, minutes, draft, onDraft, onCommit }: {
+  open: boolean; anchorRef: React.RefObject<HTMLButtonElement | null>; onClose: () => void; lang: Language;
+  minutes: number; draft: string; onDraft: (value: string) => void; onCommit: (minutes: number) => void;
+}) {
+  return <AnchoredNarrowMenu open={open} anchorRef={anchorRef} onClose={onClose} placement="below" label={t(lang, "taskCard.adjustDuration")} className="df-candidate-duration-menu">
+    <label><span>{lang === "zh" ? "分钟" : "Minutes"}</span><input type="number" min={SLOT_MINUTES} max={1440} step={SLOT_MINUTES} value={draft} onChange={(event) => onDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onCommit(Number(draft)); }} /></label>
+    {DURATION_OPTIONS.map((value) => <button key={value} type="button" className={minutes === value ? "active" : ""} onClick={() => onCommit(value)}>{formatMinutes(value)}</button>)}
+  </AnchoredNarrowMenu>;
+}
+
 export function TaskCard({
   demo = false,
   task,
@@ -416,7 +426,7 @@ export function TaskCard({
   onReturnFromPlacementLocation,
   onQuickDuration,
   onProjectChange,
-  onDelete,
+  onDelete: _onDelete,
   onToggleDone,
   onClick,
   onPointerDragStart,
@@ -430,7 +440,7 @@ export function TaskCard({
   onScheduleDate,
   onSaveDueDate,
   onSaveRecurrence,
-  onMetaUpdate,
+  onMetaUpdate: _onMetaUpdate,
   onMarkUnfinished,
   onUnschedule,
   onToggleSubtask,
@@ -439,6 +449,7 @@ export function TaskCard({
   lang,
 }: {
   demo?: boolean;
+  compact?: boolean;
   task: Task;
   projects: Project[];
   focusDate: string;
@@ -474,21 +485,15 @@ export function TaskCard({
 }) {
   const compact = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches;
   const cardRef = useRef<HTMLElement>(null);
-  const [stackedActions, setStackedActions] = useState(false);
-  const [openPanel, setOpenPanel] = useState<"more" | null>(null);
   const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [schedulePanelOpen, setSchedulePanelOpen] = useState(false);
-  const [popoverOpen, setPopoverOpen] = useState<"duration" | "deadline" | null>(null);
-  const [morePopover, setMorePopover] = useState<"priority" | "project" | "schedule-more" | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState<"duration" | "deadline" | "schedule-more" | null>(null);
   const [repeatOpen, setRepeatOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [dismissedProjectId, setDismissedProjectId] = useState<string | null>(null);
   const [draftDueDate, setDraftDueDate] = useState(task.dueDate || focusDate);
   const [durationDraft, setDurationDraft] = useState(String(Math.round((task.estimatedHours || 0.5) * 60)));
   const durationTriggerRef = useRef<HTMLButtonElement>(null);
   const deadlineTriggerRef = useRef<HTMLButtonElement>(null);
-  const priorityTriggerRef = useRef<HTMLButtonElement>(null);
-  const projectTriggerRef = useRef<HTMLButtonElement>(null);
   const scheduleMoreTriggerRef = useRef<HTMLButtonElement>(null);
   const schedulePanelRef = useRef<HTMLDivElement>(null);
   const placementHoverTimerRef = useRef<number | null>(null);
@@ -513,38 +518,6 @@ export function TaskCard({
   const isOverdueCandidate = overdue > 0 || Boolean(returnedSchedule);
   const hasSubtasks = (task.subtasks || []).length > 0;
   const displayTitle = task.title.trimStart();
-  useLayoutEffect(() => {
-    const row = cardRef.current?.querySelector<HTMLElement>(".df-candidate-row");
-    const title = row?.querySelector<HTMLElement>(".df-task-block-title");
-    if (!row || !title) return;
-    if (isEvent) { setStackedActions(false); return; }
-    const narrow = window.matchMedia("(max-width: 980px)");
-    const context = document.createElement("canvas").getContext("2d");
-    let disposed = false;
-    const measure = () => {
-      if (disposed || !context || !row.clientWidth) return;
-      const titleStyle = getComputedStyle(title);
-      context.font = titleStyle.font;
-      const spacing = parseFloat(titleStyle.letterSpacing) || 0;
-      const textWidth = context.measureText(displayTitle).width + spacing * Math.max(0, displayTitle.length - 1);
-      const actions = row.querySelector<HTMLElement>(".df-task-actions");
-      // Measure the horizontal controls independently of their current direction,
-      // so widening the title for a stacked row cannot flip it back and forth.
-      const actionWidth = actions ? Array.from(actions.children).reduce((width, child) => width + child.getBoundingClientRect().width, 0) : 0;
-      const checkWidth = row.querySelector(".df-task-checkbox-wrap")?.getBoundingClientRect().width || 0;
-      const durationWidth = row.querySelector(".df-task-block-duration")?.getBoundingClientRect().width || 0;
-      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const inlineTitleWidth = row.clientWidth - checkWidth - durationWidth - actionWidth - 3 * gap;
-      setStackedActions(narrow.matches && (actions?.children.length || 0) >= 2 && textWidth > inlineTitleWidth + 1);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    narrow.addEventListener("change", measure);
-    void document.fonts.ready.then(measure);
-    return () => { disposed = true; observer.disconnect(); narrow.removeEventListener("change", measure); };
-  }, [displayTitle, isEvent, isPlacementArmed, isOverdueCandidate, scheduleSummary?.label]);
-  const isMoreOpen = openPanel === "more";
   const recurrenceChoices = recurrenceOptions(lang);
   const relativeScheduleOptions = candidateRelativeScheduleOptions(focusDate, lang);
   const overdueDisplayTime = returnedSchedule
@@ -562,8 +535,7 @@ export function TaskCard({
   useEffect(() => {
     setDraftDueDate(task.dueDate || focusDate);
     setDurationDraft(String(Math.round((task.estimatedHours || 0.5) * 60)));
-    setMorePopover(null);
-    setDeleteConfirm(false);
+    setPopoverOpen(null);
     setRecurrenceDraft({
       mode: task.recurrence?.mode || "flexible",
       frequency: task.recurrence?.frequency || "weekly",
@@ -592,13 +564,6 @@ export function TaskCard({
     return () => window.cancelAnimationFrame(frame);
   }, [schedulePanelOpen]);
 
-  useEffect(() => {
-    if (!deleteConfirm) return;
-    const timer = window.setTimeout(() => setDeleteConfirm(false), 4000);
-    return () => window.clearTimeout(timer);
-  }, [deleteConfirm]);
-
-  const stop = (event: React.MouseEvent) => event.stopPropagation();
   const previewPlacement = () => {
     if (onGuidedSchedule) return;
     if (placementHoverTimerRef.current !== null) window.clearTimeout(placementHoverTimerRef.current);
@@ -625,12 +590,12 @@ export function TaskCard({
     }
     onLocatePlacement?.({ date: placementPreview.date, startTime: placementPreview.startTime, label: `${placementPreview.date} ${placementPreview.startTime}` });
   }}>{isPlacementLocated ? (lang === "zh" ? "返回" : "Back") : (lang === "zh" ? "定位" : "Locate")}</button>;
+
   useEffect(() => cancelQueuedPlacementPreview, []);
   const toggleSchedulePanel = (event: React.MouseEvent) => {
     event.stopPropagation();
     cancelQueuedPlacementPreview();
     setPopoverOpen(null);
-    setMorePopover(null);
     if (onGuidedSchedule) {
       onGuidedSchedule();
       return;
@@ -655,17 +620,24 @@ export function TaskCard({
         ref={cardRef}
         as="article"
         checked={task.completed && !isEvent}
-        selected={Boolean(openPanel || schedulePanelOpen || isPlacementArmed)}
+        selected={Boolean(schedulePanelOpen || isPlacementArmed)}
         dragState={dragState}
         projectColor={cardAccentColor}
-        className={`${isOverdueCandidate && !isEvent ? "overdue" : ""} ${task.completed && !isEvent ? "completed" : ""} ${openPanel || schedulePanelOpen ? "expanded" : ""} ${isMoreOpen ? "more-open" : ""} ${isPlacementArmed ? "placement-armed" : ""} ${isEvent ? "is-event" : ""}`}
-        dataAttrs={{ "placement-card": task.id, kind: isEvent ? "event" : "task", "candidate-layout": stackedActions ? "stacked" : "inline" }}
+        className={`${isOverdueCandidate && !isEvent ? "overdue" : ""} ${task.completed && !isEvent ? "completed" : ""} ${schedulePanelOpen ? "expanded" : ""} ${isPlacementArmed ? "placement-armed" : ""} ${isEvent ? "is-event" : ""}`}
+        dataAttrs={{ "placement-card": task.id, kind: isEvent ? "event" : "task", "candidate-layout": "inline" }}
         onPointerDown={isEvent ? undefined : onPointerDragStart}
         onMouseLeave={isOverdueCandidate && !isEvent ? () => {
           cancelQueuedPlacementPreview();
           if (isPlacementArmed && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview();
         } : undefined}
         onClick={onClick}
+        tabIndex={isEvent ? undefined : 0}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            onClick();
+          }
+        }}
         title={demo ? undefined : compact ? (lang === "zh" ? "长按后拖到时间轴排程" : "Long press, then drag to schedule") : t(lang, "taskCard.dragHint")}
         rowClassName={scheduleSummary ? "df-candidate-summary-row" : undefined}
         row={<>
@@ -703,9 +675,8 @@ export function TaskCard({
             {isOverdueCandidate && !scheduleSummary && isPlacementArmed && <div className="df-candidate-schedule-actions" onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview();
             }}>{renderPlacementLocateAction()}</div>}
-            {!demo && !isPlacementArmed && <button className={`df-icon-button ${isMoreOpen ? "icon-collapse" : "icon-expand"}`} title={isMoreOpen ? t(lang, "taskCard.collapseMore") : t(lang, "taskCard.expandMore")} aria-label={isMoreOpen ? t(lang, "taskCard.collapseMore") : t(lang, "taskCard.expandMore")} aria-expanded={isMoreOpen} onClick={(event) => { event.stopPropagation(); setPopoverOpen(null); setMorePopover(null); setSchedulePanelOpen(false); setOpenPanel((current) => current === "more" ? null : "more"); }}><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{isMoreOpen ? <path d="M5 12l5-5 5 5" /> : <path d="M5 8l5 5 5-5" />}</svg></button>}
           </TaskActions>}
-          {suggestedProject && <span className="df-ai-project-suggestion" onPointerDown={(event) => event.stopPropagation()} onClick={stop}>
+          {suggestedProject && <span className="df-ai-project-suggestion" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
             <button type="button" className="df-ai-project-suggestion-accept" title={lang === "zh" ? `建议归入「${suggestedProject.title}」` : `Suggested project: ${suggestedProject.title}`} onClick={() => onProjectChange(suggestedProject.id)}>↗ {suggestedProject.title}</button>
             <CloseButton label={lang === "zh" ? "关闭项目建议" : "Dismiss project suggestion"} onClick={() => { setDismissedProjectId(suggestedProject.id); window.requestAnimationFrame(() => durationTriggerRef.current?.focus()); }} />
           </span>}
@@ -722,35 +693,26 @@ export function TaskCard({
 
         {!isEvent && onToggleSubtask && hasSubtasks && subtasksOpen && <div className="df-candidate-subtasks">{(task.subtasks || []).map((subtask) => <CandidateSubtaskItem key={subtask.id} subtask={subtask} lang={lang} onToggleSubtask={onToggleSubtask} onSubtaskDragStart={onSubtaskDragStart} />)}</div>}
 
-        {schedulePanelOpen && (isOverdueCandidate ? <div ref={schedulePanelRef} className="df-candidate-schedule-panel is-overdue-actions" onClick={stop}>
+        {schedulePanelOpen && (isOverdueCandidate ? <div ref={schedulePanelRef} className="df-candidate-schedule-panel is-overdue-actions" onClick={(event) => event.stopPropagation()}>
           <button type="button" className="df-candidate-schedule-primary" disabled={!scheduleFocusTarget} onClick={() => scheduleFocusTarget && onFocusSchedule?.(scheduleFocusTarget)}><span aria-hidden="true">→</span><span>{lang === "zh" ? "显示到时间轴" : "Show in schedule"}</span></button>
           <div className="df-candidate-schedule-tools">
             <button type="button" onClick={() => { onMarkUnfinished(); setSchedulePanelOpen(false); onCancelPlacementPreview(); }}><UiCalendarCheckIcon size={16} /><span>{term(lang, "incomplete")}</span></button>
             <button type="button" onClick={() => { onUnschedule(); setSchedulePanelOpen(false); onCancelPlacementPreview(); }}><UiCalendarClockIcon size={16} /><span>{term(lang, "unschedule")}</span></button>
           </div>
           <div className="df-candidate-schedule-choices">{quickScheduleOptions.map((option) => <button key={option.date} type="button" onClick={() => { onScheduleDate(option.date); setSchedulePanelOpen(false); }}><span>{option.label}</span></button>)}</div>
-          <button ref={scheduleMoreTriggerRef} type="button" className="df-candidate-schedule-more" title={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-label={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-expanded={morePopover === "schedule-more"} onClick={() => setMorePopover((current) => current === "schedule-more" ? null : "schedule-more")}><span aria-hidden="true">•••</span></button>
-        </div> : <div ref={schedulePanelRef} className="df-candidate-schedule-panel" onClick={stop}>
+          <button ref={scheduleMoreTriggerRef} type="button" className="df-candidate-schedule-more" title={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-label={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-expanded={popoverOpen === "schedule-more"} onClick={() => setPopoverOpen((current) => current === "schedule-more" ? null : "schedule-more")}><span aria-hidden="true">•••</span></button>
+        </div> : <div ref={schedulePanelRef} className="df-candidate-schedule-panel" onClick={(event) => event.stopPropagation()}>
           {isPlacementArmed && placementPreview && <button type="button" className="df-candidate-schedule-primary" onClick={() => { onConfirmPlacementPreview(); setSchedulePanelOpen(false); }}><UiCalendarCheckIcon size={17} /><span>{lang === "zh" ? `安排到 ${formatCandidateDate(placementPreview.date, lang)} ${placementPreview.startTime}` : `Schedule at ${formatCandidateDate(placementPreview.date, lang)} ${placementPreview.startTime}`}</span></button>}
           {!demo && <div className="df-candidate-schedule-tools">
             <button ref={deadlineTriggerRef} type="button" aria-expanded={popoverOpen === "deadline"} onClick={() => setPopoverOpen((current) => current === "deadline" ? null : "deadline")}><UiFlagIcon size={15} /><span>{lang === "zh" ? "截止日期" : "Due date"}</span></button>
             <button type="button" onClick={() => setRepeatOpen(true)}><UiReturnIcon size={15} /><span>{t(lang, "drawer.setRepeat")}</span></button>
           </div>}
           {placementChoices.length > 0 && <div className="df-candidate-schedule-choices">{placementChoices.slice(0, 4).map((choice) => <button key={`${choice.date}-${choice.startTime}`} type="button" onClick={() => { onConfirmPlacementChoice(choice); setSchedulePanelOpen(false); }}><span>{formatCandidateDate(choice.date, lang)}</span><strong>{choice.startTime}</strong></button>)}</div>}
-          <button ref={scheduleMoreTriggerRef} type="button" className="df-candidate-schedule-more" title={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-label={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-expanded={morePopover === "schedule-more"} onClick={() => setMorePopover((current) => current === "schedule-more" ? null : "schedule-more")}><span aria-hidden="true">•••</span></button>
+          <button ref={scheduleMoreTriggerRef} type="button" className="df-candidate-schedule-more" title={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-label={lang === "zh" ? "更多安排日期" : "More schedule dates"} aria-expanded={popoverOpen === "schedule-more"} onClick={() => setPopoverOpen((current) => current === "schedule-more" ? null : "schedule-more")}><span aria-hidden="true">•••</span></button>
         </div>)}
-
-        {isMoreOpen && <div className="df-candidate-more-toolbar" onClick={stop}>
-          <button ref={priorityTriggerRef} type="button" title={lang === "zh" ? "设置优先级" : "Set priority"} aria-expanded={morePopover === "priority"} onClick={() => setMorePopover((current) => current === "priority" ? null : "priority")}><UiFlagIcon size={18} /><span>{lang === "zh" ? "优先级" : "Priority"}</span></button>
-          <button ref={projectTriggerRef} type="button" title={t(lang, "drawer.assignProject")} aria-expanded={morePopover === "project"} onClick={() => setMorePopover((current) => current === "project" ? null : "project")}><UiFolderInputIcon size={18} /><span>{lang === "zh" ? "项目" : "Project"}</span></button>
-          <button type="button" className={`danger-lite${deleteConfirm ? " is-confirming" : ""}`} title={deleteConfirm ? (lang === "zh" ? "再次点击确认删除" : "Click again to delete") : t(lang, "taskCard.delete")} onClick={() => { if (deleteConfirm) onDelete(); else setDeleteConfirm(true); }}><UiTrashIcon size={18} /><span>{deleteConfirm ? (lang === "zh" ? "确认删除" : "Confirm") : t(lang, "taskCard.delete")}</span></button>
-        </div>}
       </CandidateTaskCard>
 
-      <AnchoredNarrowMenu open={popoverOpen === "duration"} anchorRef={durationTriggerRef} onClose={() => setPopoverOpen(null)} placement="below" label={t(lang, "taskCard.adjustDuration")} className="df-candidate-duration-menu">
-        <label><span>{lang === "zh" ? "分钟" : "Minutes"}</span><input type="number" min={SLOT_MINUTES} max={1440} step={SLOT_MINUTES} value={durationDraft} onChange={(event) => setDurationDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") commitDuration(Number(durationDraft)); }} /></label>
-        {DURATION_OPTIONS.map((minutes) => <button key={minutes} type="button" className={Math.round((task.estimatedHours || 0.5) * 60) === minutes ? "active" : ""} onClick={() => commitDuration(minutes)}>{formatMinutes(minutes)}</button>)}
-      </AnchoredNarrowMenu>
+      <CandidateDurationMenu open={popoverOpen === "duration"} anchorRef={durationTriggerRef} onClose={() => setPopoverOpen(null)} lang={lang} minutes={Math.round((task.estimatedHours || 0.5) * 60)} draft={durationDraft} onDraft={setDurationDraft} onCommit={commitDuration} />
 
       <AnchoredNarrowMenu open={popoverOpen === "deadline"} anchorRef={deadlineTriggerRef} onClose={() => setPopoverOpen(null)} label={lang === "zh" ? "设置截止日期" : "Set due date"} className="df-candidate-deadline-menu">
         <label><input type="date" value={draftDueDate} onChange={(event) => setDraftDueDate(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { onSaveDueDate(draftDueDate); setPopoverOpen(null); } }} /></label>
@@ -758,20 +720,8 @@ export function TaskCard({
         <button type="button" onClick={() => { onSaveDueDate(""); setPopoverOpen(null); }}>{lang === "zh" ? "清除截止日期" : "Clear due date"}</button>
       </AnchoredNarrowMenu>
 
-      <AnchoredNarrowMenu open={morePopover === "schedule-more"} anchorRef={scheduleMoreTriggerRef} onClose={() => setMorePopover(null)} label={lang === "zh" ? "更多安排日期" : "More schedule dates"}>
-        {relativeScheduleOptions.map((option) => <button key={option.date} type="button" onClick={() => { onScheduleDate(option.date); setMorePopover(null); setSchedulePanelOpen(false); }}><UiCalendarClockIcon size={15} /><span>{option.label}</span></button>)}
-      </AnchoredNarrowMenu>
-
-      <AnchoredNarrowMenu open={morePopover === "priority"} anchorRef={priorityTriggerRef} onClose={() => setMorePopover(null)} label={lang === "zh" ? "设置优先级" : "Set priority"}>
-        {(["high", "medium", "low", null] as const).map((priority) => {
-          const iconClass = priority === "high" ? "df-priority-high" : priority === "medium" ? "df-priority-medium" : priority === "low" ? "df-priority-low" : "df-priority-none";
-          return <button key={priority || "none"} type="button" className={task.priority === priority ? "active" : ""} onClick={() => { onMetaUpdate?.({ priority }); setMorePopover(null); }}><UiFlagIcon className={iconClass} size={16} /><span>{priority === "high" ? (lang === "zh" ? "高" : "High") : priority === "medium" ? (lang === "zh" ? "中" : "Medium") : priority === "low" ? (lang === "zh" ? "低" : "Low") : (lang === "zh" ? "无" : "None")}</span></button>;
-        })}
-      </AnchoredNarrowMenu>
-
-      <AnchoredNarrowMenu open={morePopover === "project"} anchorRef={projectTriggerRef} onClose={() => setMorePopover(null)} label={t(lang, "drawer.assignProject")}>
-        <button type="button" className={!task.projectId ? "active" : ""} onClick={() => { onProjectChange(""); setMorePopover(null); }}>{t(lang, "taskCard.unassigned")}</button>
-        {projects.map((project) => <button key={project.id} type="button" className={String(project.id) === String(task.projectId || "") ? "active" : ""} onClick={() => { onProjectChange(project.id); setMorePopover(null); }}><span className="df-menu-project-dot" style={{ background: projectColorInk(project.color || DEFAULT_PROJECT_COLOR) }} /># {project.title}</button>)}
+      <AnchoredNarrowMenu open={popoverOpen === "schedule-more"} anchorRef={scheduleMoreTriggerRef} onClose={() => setPopoverOpen(null)} label={lang === "zh" ? "更多安排日期" : "More schedule dates"}>
+        {relativeScheduleOptions.map((option) => <button key={option.date} type="button" onClick={() => { onScheduleDate(option.date); setPopoverOpen(null); setSchedulePanelOpen(false); }}><UiCalendarClockIcon size={15} /><span>{option.label}</span></button>)}
       </AnchoredNarrowMenu>
 
       {repeatOpen && createPortal(
