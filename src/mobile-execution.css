@@ -30,21 +30,18 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
   #root .df-app[data-phone-execution] .df-compact-date-display { justify-self: start; }
-  /* The timeline retains its actual width and scroll container while its surface moves. */
+  /* The timeline retains its actual width and scroll container while its surface overlaps the side workspace. */
   :is(.df-app[data-phone-execution], .df-mobile-floating-actions[data-side-workspace], .df-mobile-dock--viewport[data-side-workspace]) {
-    --side-workspace-width: min(max(68vw, 200px), calc(100vw - 112px));
+    --side-workspace-peek: 110px;
+    --side-workspace-width: min(400px, calc(100vw - var(--side-workspace-peek)));
     --side-workspace-offset: var(--side-workspace-drag-x, 0px);
+    --side-workspace-motion: 280ms cubic-bezier(.22, .9, .24, 1);
   }
   :is(.df-app[data-phone-execution], .df-mobile-floating-actions[data-side-workspace], .df-mobile-dock--viewport[data-side-workspace])[data-side-workspace-open] {
     --side-workspace-offset: var(--side-workspace-drag-x, var(--side-workspace-width));
   }
   html[data-side-workspace-drag-expanded] :is(.df-app[data-phone-execution], .df-mobile-floating-actions[data-side-workspace], .df-mobile-dock--viewport[data-side-workspace])[data-side-workspace-open] {
-    --side-workspace-offset: max(0px, calc(var(--side-workspace-width) - min(88px, 20vw)));
-  }
-  html[data-side-workspace-drag-active] #root .df-app[data-phone-execution] .df-execute > :is(.df-candidate-panel, .df-timeline-panel, .df-compact-execute-controls, .df-mobile-date-picker),
-  html[data-side-workspace-drag-active] .df-mobile-dock--viewport[data-side-workspace],
-  html[data-side-workspace-drag-active] .df-mobile-candidates-trigger {
-    transition: none;
+    --side-workspace-offset: min(52px, 14vw);
   }
   #root .df-app[data-phone-execution] > .df-execute {
     position: relative; overflow: hidden; background: var(--bg-app);
@@ -52,7 +49,7 @@
   #root .df-app[data-phone-execution] .df-execute > :is(.df-timeline-panel, .df-compact-execute-controls, .df-mobile-date-picker),
   .df-mobile-dock--viewport[data-side-workspace] {
     translate: var(--side-workspace-offset) 0;
-    transition: translate var(--motion-layout) var(--motion-ease-settle);
+    transition: translate var(--side-workspace-motion), box-shadow var(--side-workspace-motion);
   }
   #root .df-app[data-phone-execution] .df-execute > .df-timeline-panel {
     position: relative;
@@ -67,8 +64,17 @@
     z-index: 16;
   }
   #root .df-app[data-phone-execution][data-side-workspace-open] .df-execute > .df-timeline-panel {
-    border-radius: var(--radius-card) 0 0 var(--radius-card);
-    box-shadow: inset 1px 0 var(--paper-rule), -6px 0 18px color-mix(in srgb, var(--text-main) 9%, transparent);
+    border-radius: var(--radius-card) 0 0 0;
+    box-shadow:
+      -1px 0 0 color-mix(in srgb, var(--paper-rule-strong) 82%, transparent),
+      -4px 0 12px color-mix(in srgb, var(--text-main) 8%, transparent),
+      -14px 0 32px color-mix(in srgb, var(--text-main) 14%, transparent);
+  }
+  .df-mobile-dock--viewport[data-side-workspace][data-side-workspace-open] {
+    box-shadow:
+      -1px 0 0 color-mix(in srgb, var(--paper-rule-strong) 82%, transparent),
+      -4px 0 12px color-mix(in srgb, var(--text-main) 8%, transparent),
+      -14px 0 32px color-mix(in srgb, var(--text-main) 14%, transparent);
   }
   #root .df-app[data-phone-execution] .df-timeline-panel:has(.df-timeline-daily) {
     width: 100%;
@@ -92,13 +98,27 @@
     --action-menu-max-height: calc(100dvh - 130px - env(safe-area-inset-bottom));
     width: var(--side-workspace-width); min-width: 0; margin: 0; box-sizing: border-box;
     --shelf-control-size: clamp(24px, calc((var(--side-workspace-width) - 68px) / 3), 40px);
-    flex-direction: column; padding: 0 clamp(2px, calc((var(--side-workspace-width) - 128px) / 12), 8px) calc(8px + env(safe-area-inset-bottom));
+    flex-direction: column; padding: 0 clamp(4px, calc((var(--side-workspace-width) - 120px) / 10), 10px) calc(8px + env(safe-area-inset-bottom));
     border: 0; border-radius: 0;
     background: var(--bg-app); color: var(--text-main); overflow: hidden;
     animation: none;
-    translate: calc(var(--side-workspace-offset) - var(--side-workspace-width)) 0;
+    translate: calc((var(--side-workspace-offset) - var(--side-workspace-width)) * 0.28) 0;
     visibility: hidden; pointer-events: none;
-    transition: translate var(--motion-layout) var(--motion-ease-settle), visibility 0s var(--motion-layout);
+    transition: translate var(--side-workspace-motion), opacity var(--side-workspace-motion), visibility 0s var(--side-workspace-motion);
+  }
+  #root .df-app[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates::after {
+    content: "";
+    position: absolute; top: 0; right: 0; bottom: 0; width: 22px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-main) 8%, transparent));
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--side-workspace-motion);
+  }
+  #root .df-app[data-phone-execution][data-side-workspace-open] .df-execute > .df-candidate-panel.is-mobile-candidates::after {
+    opacity: 1;
+  }
+  html[data-side-workspace-drag-expanded] #root .df-app[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates {
+    opacity: 0.72;
   }
   #root .df-app[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates.compact-active {
     visibility: visible; pointer-events: auto; transition-delay: 0s;
@@ -211,7 +231,11 @@
   }
   .df-mobile-floating-actions[data-side-workspace] .df-mobile-candidates-trigger {
     left: min(calc(16px + var(--side-workspace-offset)), calc(100vw - 64px)); right: auto;
-    transition: left var(--motion-layout) var(--motion-ease-settle), background-color 150ms ease, border-color 150ms ease;
+    transition: left var(--side-workspace-motion), opacity 160ms ease, background-color 150ms ease, border-color 150ms ease;
+  }
+  html[data-side-workspace-drag-active] .df-mobile-floating-actions[data-side-workspace] .df-mobile-candidates-trigger {
+    opacity: 0;
+    pointer-events: none;
   }
   .df-mobile-execution-controls[data-placing] {
     position: fixed;

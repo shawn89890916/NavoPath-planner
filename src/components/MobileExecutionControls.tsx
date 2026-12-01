@@ -34,7 +34,9 @@ export default function MobileExecutionControls({ lang, count, title, time, noSl
     const panel = panelRef.current;
     const list = panel?.querySelector<HTMLElement>(".df-candidate-list");
     if (list) list.scrollTop = scrollRef.current;
-    panel?.querySelector<HTMLButtonElement>(".df-shelf-title-button")?.focus({ preventScroll: true });
+    const keyboardOpened = Boolean(triggerRef.current?.matches(":focus-visible"));
+    if (keyboardOpened) panel?.querySelector<HTMLButtonElement>(".df-shelf-title-button")?.focus({ preventScroll: true });
+    else triggerRef.current?.blur();
     const key = (event: KeyboardEvent) => {
       if (event.target instanceof Element && event.target.closest("details[open]")) return;
       if (document.querySelector(".df-shelf-view-menu, .df-shelf-more-menu, .df-project-filter-anchor [aria-expanded=true], .df-drawer-backdrop, .df-drawer, .df-mobile-short-sheet, .df-modal-backdrop")) return;

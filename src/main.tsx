@@ -861,10 +861,12 @@ function App() {
       return;
     }
     html.setAttribute("data-side-workspace-drag-active", "");
+    const timeline = document.querySelector<HTMLElement>(".df-app[data-phone-execution] .df-execute > .df-timeline-panel");
+    const timelineLeft = timeline ? timeline.getBoundingClientRect().left : panel.getBoundingClientRect().right;
     const expanded = html.hasAttribute("data-side-workspace-drag-expanded");
     if (expanded) {
-      if (point.x < panel.getBoundingClientRect().right - 12) html.removeAttribute("data-side-workspace-drag-expanded");
-    } else if (document.elementFromPoint(point.x, point.y)?.closest(".df-timeline-panel")) {
+      if (point.x < Math.max(24, timelineLeft - 14)) html.removeAttribute("data-side-workspace-drag-expanded");
+    } else if (point.x >= timelineLeft - 6 || document.elementFromPoint(point.x, point.y)?.closest(".df-timeline-panel, .df-compact-execute-controls")) {
       html.setAttribute("data-side-workspace-drag-expanded", "");
     }
   }
@@ -9932,7 +9934,7 @@ if (cached?.data && cached?.settings) {
             )}
             {(schedulePreviews.length > 0 || scheduleUnscheduled.length > 0) && (
               <div className="df-ai-plan-feedback" role="status">
-                {schedulePreviews.length > 0 && <><span className="df-ai-plan-summary">{t(lang, "timeline.previewPlan").replace("X", String(schedulePreviews.length))}</span>{compactLayout && <div className="df-ai-plan-mobile-preview">{schedulePreviews.slice(0, 4).map((preview) => <button key={preview.id} type="button" onClick={() => { setCompactExecuteView("schedule"); setPendingTimelineFocus({ date: preview.scheduledDate, startTime: preview.scheduledStart, source: "autoschedule" }); }}><strong>{preview.title}</strong><small>{preview.scheduledDate} · {preview.scheduledStart}–{preview.scheduledEnd}</small></button>)}</div>}</>}
+                {schedulePreviews.length > 0 && <><span className="df-ai-plan-summary">{t(lang, "timeline.previewPlan").replace("X", String(schedulePreviews.length))}</span>{compactLayout && <div className="df-ai-plan-mobile-preview">{schedulePreviews.slice(0, 4).map((preview) => <button key={preview.id} type="button" onClick={() => { if (mobileExecution) closeCandidateDrawer(); setCompactExecuteView("schedule"); setPendingTimelineFocus({ date: preview.scheduledDate, startTime: preview.scheduledStart, source: "autoschedule" }); }}><strong>{preview.title}</strong><small>{preview.scheduledDate} · {preview.scheduledStart}–{preview.scheduledEnd}</small></button>)}</div>}</>}
                 {scheduleUnscheduled.length > 0 && <details className="df-ai-plan-unscheduled">
                   <summary>{lang === "zh" ? `${scheduleUnscheduled.length} 项暂未安排` : `${scheduleUnscheduled.length} not scheduled`}</summary>
                   {scheduleUnscheduled.map((item) => <div key={item.taskId} className="df-ai-plan-unscheduled-item">
@@ -10475,7 +10477,7 @@ if (cached?.data && cached?.settings) {
                     onSelectDate={setSelectedDate} onOpenDate={openTimelineDay} onMoveTask={moveTaskToMonthDate}
                     onReturnTask={(task, point) => {
                       if (!isEventDisplayTask(task) &&
-                        document.elementFromPoint(point.x, point.y)?.closest(".df-candidate-panel")) returnTimelineTaskToCandidates(task.id);
+                        document.elementFromPoint(point.x, point.y)?.closest(".df-candidate-panel, .df-mobile-candidates-trigger")) returnTimelineTaskToCandidates(task.id);
                     }}
                     onEditTask={(task) => { if (!suppressBlockClickRef.current) openTaskEdit(task); }}
                     onAddTask={(date) => {
