@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 2
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新的列表视图，保留原有筛选和拖动排序。
+
 ### 2.0.0 Beta 1
 
 #### 改进
@@ -1474,6 +1480,12 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 2.0.0 Beta 2
+
+#### Improved
+
+- The local Runtime 2 preview supports independent List updates and keeps the existing filtering and drag reordering.
 
 ### 2.0.0 Beta 1
 
