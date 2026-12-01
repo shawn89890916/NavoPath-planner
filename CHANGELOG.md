@@ -1,11 +1,5 @@
 # NavoPath 更新日志
 
-## 2026-12-01
-
-### 改进
-
-- 官网与 Web 应用采用 NavoPath Brand V1.0 正式字标和图标。
-
 ## 2026-11-27
 
 ### 修复
@@ -992,12 +986,6 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
-
-## 2026-12-01
-
-### Improved
-
-- The website and web app use the approved NavoPath Brand V1.0 wordmark and icon.
 
 ## 2026-11-27
 

@@ -1,6 +1,6 @@
 # NavoPath Brand 1.0
 
-Approved 2026-12-01. Archive only; existing application and website icon paths remain unchanged.
+Approved 2026-12-01. Reserved for the stable NavoPath 2.0 launch. The production website and prereleases use the existing product artwork until that launch.
 
 - `navopath-icon-transparent.svg`: approved standalone N mark.
 - `navopath-wordmark-transparent.svg`: approved English combination wordmark.
