@@ -10399,9 +10399,10 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   #root .df-app .df-workspace-guide-action.ui-button { min-height: 24px; min-width: auto; }
 }
 
-/* Browser comment fixes: planning rows, dark logo, and app-native dialogs. */
-.df-app.theme-dark .dayflow-icon img {
-  filter: invert(1) contrast(.96);
+/* Display the transparent Brand V1.0 mark on its approved warm paper. */
+.df-app.theme-dark :is(.dayflow-icon, .df-placement-preview-icon) {
+  background-color: #F8F7F3;
+  border-radius: var(--radius-control);
 }
 .df-dialog-overlay {
   position: fixed;
@@ -19950,15 +19951,13 @@ html.product-demo-fullscreen #root .df-app[data-product-revealing="true"] .df-ti
   .df-product-ai-intro h1 { font-size: 22px; }
   .df-product-ai-intro p { font-size: 13px; line-height: 1.5; }
 }
+html.product-demo-fullscreen .df-header .df-brand img { display: block; width: 108px; height: auto; }
 @media (max-width: 640px) {
   html.product-demo-fullscreen #root .df-app { --product-header-height: 102px; }
   html.product-demo-fullscreen #root .df-header-inner { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 48px 40px; padding: 6px 16px; gap: 0; }
   html.product-demo-fullscreen #root .df-header .df-tabs-center { position: static; transform: none; grid-column: 1 / -1; grid-row: 2; justify-self: center; display: flex; }
   html.product-demo-fullscreen #root .df-header-right { justify-self: end; gap: 8px; }
-  html.product-demo-fullscreen #root .df-header .df-brand strong { display: none; }
-}
-@media (max-width: 760px) {
-  html.product-demo-fullscreen #root .df-header .df-brand strong { display: none; }
+  html.product-demo-fullscreen .df-header .df-brand img { width: 30px; }
 }
 
 /* Base palette stays below community theme CSS and explicit user choices. */

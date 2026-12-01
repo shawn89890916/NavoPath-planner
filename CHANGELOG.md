@@ -2,10 +2,11 @@
 
 ## 2026-12-01
 
-### 1.7.0 Beta 154
+### 2.0.0 Beta 1
 
 #### 改进
 
+- 应用图标和启动页采用 NavoPath Brand V1.0 正式素材。
 - 可在插件管理偏好中开启 Runtime 2 本地预览，安装并运行兼容的插件。
 
 ### 1.7.0 Beta 153
@@ -1474,10 +1475,11 @@
 
 ## 2026-12-01
 
-### 1.7.0 Beta 154
+### 2.0.0 Beta 1
 
 #### Improvements
 
+- The app icon and startup screen use approved NavoPath Brand V1.0 artwork.
 - Enable the local Runtime 2 preview in plugin management preferences to install and run compatible plugins.
 
 ### 1.7.0 Beta 153

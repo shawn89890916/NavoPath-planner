@@ -77,3 +77,13 @@ test("Beta opt-in also accepts a newer stable release through its latest.yml man
   assert.ok(h.requests.includes("/owner/repo/releases/download/v1.5.2/beta.yml"));
   assert.ok(h.requests.includes("/owner/repo/releases/download/v1.5.2/latest.yml"));
 });
+
+test("Beta opt-in can upgrade from 1.7 to the first 2.0 prerelease", async () => {
+  const h = githubHarness("1.7.0-beta.153", "1.6.3", ["v2.0.0-beta.1", "v1.7.0-beta.153", "v1.6.3"]);
+  await h.service.check();
+  assert.equal(h.service.getState().status, "current");
+  await h.service.setAcceptBetaUpdates(true);
+  await h.service.check();
+  assert.equal(h.service.getState().availableVersion, "2.0.0-beta.1");
+  assert.ok(h.requests.includes("/owner/repo/releases/download/v2.0.0-beta.1/beta.yml"));
+});
