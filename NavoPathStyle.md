@@ -30,6 +30,7 @@ NavoPath is not:
 
 ## Brand And Theme
 
+- Use the approved standalone N and English combination wordmark in `assets/brand/v1.0/`. Maintain the original outlines, aspect ratios, transparent exterior and assigned palette. Use the approved inverse asset on dark brand surfaces. See the [Notion Brand V1.0 specification](https://app.notion.com/p/4293b677169a81849f22eabfbe2b0f53).
 - Core palette: brown `#584D3D`, sage `#7EA172`, coral `#D7816A`, aubergine `#0F0326`, and neutral paper `#F8F7F3`.
 - Light mode uses charcoal `#27231E` as the primary text and ink color. It is not a large filled accent.
 - Dark mode uses a graphite interface with softened white text and a fixed muted-stone interaction accent.
