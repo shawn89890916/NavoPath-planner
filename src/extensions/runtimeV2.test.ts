@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { V2Capability, V2ContributionKind, V2ContributionMap, V2TaskGroup, V2TaskListView } from "./sdkV2";
+import type { V2Capability, V2ContributionKind, V2ContributionMap, V2TaskGroup, V2TaskListView, V2TaskBoardView } from "./sdkV2";
 import { activateV2, createV2Session, type V2HostAdapter } from "./runtimeV2";
 import samplePlugin from "../../integrations/navopath-plugin-template/examples/protocol-v2";
 
@@ -92,6 +92,26 @@ describe("protocol 2 contract (mock host; not production negotiation)", () => {
     await session.close();
     expect(f.registry.size).toBe(0);
     expect(() => list.arrange(items)).toThrow("Plugin contribution ended");
+  });
+  it("registers a frozen task board and rejects duplicate or mismatched destinations", async () => {
+    const f = mockHost("ui.taskBoard");
+    const session = createV2Session(f.manifest, f.host);
+    const groups = [
+      { id: "backlog", label: { en: "Tasks", zh: "任务" }, target: { kind: "workflow" as const, completed: false } },
+      { id: "done", label: { en: "Done", zh: "已完成" }, target: { kind: "workflow" as const, completed: true } },
+    ];
+    const board = { id: "board", name: "Kanban", layout: "kanban" as const, groups };
+    for (const invalid of [[groups[0]], [groups[0], groups[0]], [groups[0], {...groups[1], id: "todo"}]]) {
+      expect(() => session.context.ui.registerTaskBoard({ ...board, groups: invalid })).toThrow("allowed destination");
+    }
+    session.context.ui.registerTaskBoard(board);
+    const contribution = f.registry.get("official:sample:ui.taskBoard:board") as V2TaskBoardView;
+    expect(contribution.groups).toEqual(groups);
+    expect(Object.isFrozen(contribution.groups[0].target)).toBe(true);
+    groups[0].label.en = "Changed";
+    expect(contribution.groups[0].label.en).toBe("Tasks");
+    await session.close();
+    expect(f.registry.size).toBe(0);
   });
   it("releases membership subscriptions when a group is removed", async () => {
     const f = mockHost("ui.tasksGroup");

@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -56,9 +56,37 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
+function validateTaskBoard(board: V2TaskBoardView): V2TaskBoardView {
+  const invalid = () => new V2ContractError("INVALID_INPUT", "Task board groups must cover each allowed destination once");
+  const { layout, groups } = board;
+  if ((layout !== "kanban" && layout !== "matrix") || !Array.isArray(groups) ||
+      groups.length !== (layout === "kanban" ? 2 : 4)) throw invalid();
+  const ids = new Set<string>();
+  const copy = Array.from(groups, group => {
+    if (!group || ids.has(group.id) ||
+        typeof group.label?.en !== "string" || typeof group.label?.zh !== "string" ||
+        !group.label.en.trim() || !group.label.zh.trim() ||
+        group.label.en.length > 100 || group.label.zh.length > 100) throw invalid();
+    const { target } = group;
+    let declaredTarget: V2TaskBoardTarget;
+    let id: string;
+    if (layout === "kanban" && target?.kind === "workflow" && typeof target.completed === "boolean") {
+      id = target.completed ? "done" : "backlog";
+      declaredTarget = { kind: "workflow", completed: target.completed };
+    } else if (layout === "matrix" && target?.kind === "priority" &&
+        typeof target.important === "boolean" && typeof target.urgent === "boolean") {
+      id = "q" + (1 + Number(!target.important) * 2 + Number(!target.urgent));
+      declaredTarget = { kind: "priority", important: target.important, urgent: target.urgent };
+    } else throw invalid();
+    if (group.id !== id) throw invalid();
+    ids.add(id);
+    return Object.freeze({ id, label: Object.freeze({ en: group.label.en, zh: group.label.zh }), target: Object.freeze(declaredTarget) });
+  });
+  return Object.freeze({ id: board.id, name: board.name, layout, groups: Object.freeze(copy) });
+}
 function storageKey(key: string) {
   if (typeof key !== "string" || !key || key.length > 200 || /[\x00-\x1f]/.test(key)) {
     throw new V2ContractError("INVALID_INPUT", "Invalid storage key");
@@ -207,7 +235,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       if (!active()) throw new V2ContractError("INACTIVE", "Plugin contribution ended");
       check(kind);
     };
-    const wrapped = (kind === "ui.taskList" ? {
+    const wrapped = (kind === "ui.taskBoard" ? validateTaskBoard(value as V2TaskBoardView) : kind === "ui.taskList" ? {
       id: value.id, name: value.name,
       arrange(items: Parameters<V2TaskListView["arrange"]>[0]) {
         ensure();
@@ -308,6 +336,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     ui: Object.freeze({
       registerCommand: (command: V2Command) => contribute("ui.command", command),
       registerTaskList: (view: V2TaskListView) => contribute("ui.taskList", view),
+      registerTaskBoard: (view: V2TaskBoardView) => contribute("ui.taskBoard", view),
       registerTaskGroup: (group: V2TaskGroup) => contribute("ui.tasksGroup", group),
       registerWorkspacePage: (page: V2Page) => contribute("ui.workspace", page),
       registerPlanningView: (page: V2Page) => contribute("ui.planning", page),

@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 3
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新的看板和四象限，保留任务分组、跨组拖拽和保存行为。
+
 ### 2.0.0 Beta 2
 
 #### 改进
@@ -1481,6 +1487,12 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 2.0.0 Beta 3
+
+#### Improved
+
+- The local Runtime 2 preview supports independent Kanban and Matrix updates and keeps task grouping, drag-and-drop and saving.
 
 ### 2.0.0 Beta 2
 

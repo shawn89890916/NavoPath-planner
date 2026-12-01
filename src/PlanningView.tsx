@@ -29,13 +29,24 @@ import type { MetricCompletionFilter, MetricDisplayMetric, MetricGroupBy, Metric
 import type { MetricsQuery } from "./metrics/savedViews";
 const MetricsInsights=React.lazy(()=>import("./metrics/MetricsInsights").then(m=>({default:m.MetricsInsights})));
 import type { NativePlanningViewMode } from "./extensions/types";
-import type { V2TaskListView } from "./extensions/sdkV2";
+import type { V2TaskListView, V2TaskBoardGroup, V2TaskBoardView } from "./extensions/sdkV2";
 import { CandidateSubtaskItem, CandidateTaskCard, categories, formatDuration, isEventDisplayTask } from "./WorkspacePresentation";
 
 type TreeNodeKind = "project" | "task" | "subtask";
 type TreeDragNode = { kind: TreeNodeKind; id: string };
 type DropPosition = "before" | "inside" | "after";
 type TreeDropTarget = TreeDragNode & { position: DropPosition; element: HTMLElement };
+
+const nativeKanbanGroups: readonly V2TaskBoardGroup[] = [
+  { id: "backlog", label: { zh: "任务", en: "Tasks" }, target: { kind: "workflow", completed: false } },
+  { id: "done", label: { zh: "已完成", en: "Done" }, target: { kind: "workflow", completed: true } },
+];
+const nativeMatrixGroups: readonly V2TaskBoardGroup[] = [
+  { id: "q1", label: { zh: "立即处理", en: "Focus now" }, target: { kind: "priority", important: true, urgent: true } },
+  { id: "q2", label: { zh: "安排时间", en: "Plan" }, target: { kind: "priority", important: true, urgent: false } },
+  { id: "q3", label: { zh: "尽快处理", en: "Handle soon" }, target: { kind: "priority", important: false, urgent: true } },
+  { id: "q4", label: { zh: "稍后处理", en: "Later" }, target: { kind: "priority", important: false, urgent: false } },
+];
 
 const DEFAULT_PROJECT_COLOR = "var(--accent-active)";
 const DRAG_START_THRESHOLD_PX = 5;
@@ -640,6 +651,7 @@ export default function PlanningView(props: {
   referenceDate?: string;
   viewMode: NativePlanningViewMode;
   taskList?: V2TaskListView;
+  taskBoard?: V2TaskBoardView;
   filterAnchor?: HTMLElement | null;
   onScheduleTask?: (task: Task) => void;
   onScheduleSubtask?: (task: Task, subtaskId: string) => void;
@@ -1049,10 +1061,13 @@ export default function PlanningView(props: {
   }, [orderPlanningTasks, props]);
 
   const kanbanStatus = (task: Task) => normalizeWorkflowStatus(task) === "done" ? "done" : "backlog";
-  const matrixQuadrant = (task: Task) => task.importance === "high"
-    ? task.urgency === "high" ? "q1" : "q2"
-    : task.urgency === "high" ? "q3" : "q4";
-  const planningContainer = (task: Task) => viewMode === "list" ? "list" : viewMode === "kanban" ? kanbanStatus(task) : matrixQuadrant(task);
+  const taskBoardGroups = props.taskBoard?.groups ?? (viewMode === "kanban" ? nativeKanbanGroups : nativeMatrixGroups);
+  const planningContainer = (task: Task) => {
+    if (viewMode === "list") return "list";
+    return taskBoardGroups.find(({ target }) => target.kind === "workflow"
+      ? target.completed === (kanbanStatus(task) === "done")
+      : target.important === (task.importance === "high") && target.urgent === (task.urgency === "high"))?.id;
+  };
 
   const beginPlanningDrag = (event: React.PointerEvent, task: Task) => {
     if (event.button !== 0 || isEventDisplayTask(task)) return;
@@ -1166,19 +1181,17 @@ export default function PlanningView(props: {
           return;
         }
         const drop = getDropTarget(pointerEvent.clientX, pointerEvent.clientY);
-        if (drop?.container === sourceContainer) {
+        if (drop && drop.container === sourceContainer) {
           const sequence = viewFilteredTasks.filter((item) => !isEventDisplayTask(item) && planningContainer(item) === sourceContainer);
           const targetId = drop.taskId || orderPlanningTasks(sequence).filter((item) => item.id !== task.id).at(-1)?.id;
           if (targetId) { rememberDragLanding(task.id, "planning"); reorderPlanningTasks(task.id, targetId, drop.position === "before" ? "before" : "after", sequence); }
         } else if (drop && viewMode !== "list") {
-          rememberDragLanding(task.id, "planning");
-          if (viewMode === "kanban") {
-            props.onTaskUpdate(task.id, workflowStatusForPatch(drop.container === "done" ? "done" : "backlog"));
-          } else {
-            props.onTaskUpdate(task.id, {
-              importance: drop.container === "q1" || drop.container === "q2" ? "high" : "low",
-              urgency: drop.container === "q1" || drop.container === "q3" ? "high" : "low",
-            });
+          const target = taskBoardGroups.find(group => group.id === drop.container)?.target;
+          if (target) {
+            rememberDragLanding(task.id, "planning");
+            props.onTaskUpdate(task.id, target.kind === "workflow"
+              ? workflowStatusForPatch(target.completed ? "done" : "backlog")
+              : { importance: target.important ? "high" : "low", urgency: target.urgent ? "high" : "low" });
           }
         }
       }
@@ -2001,21 +2014,14 @@ export default function PlanningView(props: {
           {(viewMode === "kanban" || viewMode === "eisenhower") && (() => {
             const zh = props.lang === "zh";
             const kanban = viewMode === "kanban";
-            const groups = kanban
-              ? [{ key: "backlog", label: zh ? "任务" : "Tasks" }, ...(props.showCompleted ? [{ key: "done", label: zh ? "已完成" : "Done" }] : [])]
-              : [
-                  { key: "q1", label: zh ? "立即处理" : "Focus now" },
-                  { key: "q2", label: zh ? "安排时间" : "Plan" },
-                  { key: "q3", label: zh ? "尽快处理" : "Handle soon" },
-                  { key: "q4", label: zh ? "稍后处理" : "Later" },
-                ];
+            const groups = taskBoardGroups.filter(({ target }) => target.kind !== "workflow" || !target.completed || props.showCompleted);
             return <div className={kanban ? "df-kanban-board" : "df-eisenhower-grid"}>
-              {groups.map(({ key, label }) => {
+              {groups.map(({ id: key, label }) => {
                 const cards = orderPlanningTasks(viewFilteredTasks.filter((task) => planningContainer(task) === key));
                 const hours = cards.reduce((sum, task) => sum + (task.estimatedHours || 0), 0);
                 return <div key={key} className={kanban ? "df-kanban-column" : "df-eisenhower-quadrant"} data-planning-group={key}>
                   <div className={kanban ? "df-kanban-column-header" : "df-eisenhower-quadrant-header"}>
-                    <span>{label}</span><small>{cards.length}</small>
+                    <span>{label[props.lang]}</span><small>{cards.length}</small>
                     {hours > 0 && <em className="df-kanban-column-duration">{formatDuration(hours)}</em>}
                   </div>
                   <div className={kanban ? "df-kanban-card-list" : "df-eisenhower-task-list"}>
