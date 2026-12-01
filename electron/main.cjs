@@ -234,13 +234,23 @@ function showMainWindow() {
 }
 
 function resolveDesktopIconPath({ preferIco = process.platform === "win32" } = {}) {
-  const icoPath = app.isPackaged
-    ? path.join(app.getAppPath(), "build", "icon.ico")
-    : path.join(__dirname, "..", "build", "icon.ico");
-  if (preferIco && fs.existsSync(icoPath)) return icoPath;
-  return app.isPackaged
-    ? path.join(app.getAppPath(), "dist", "navopath-icon.png")
-    : path.join(__dirname, "..", "public", "navopath-icon.png");
+  const icoCandidates = app.isPackaged
+    ? [
+        path.join(process.resourcesPath || "", "icon.ico"),
+        path.join(app.getAppPath(), "build", "icon.ico"),
+      ]
+    : [path.join(__dirname, "..", "build", "icon.ico")];
+  if (preferIco) {
+    const existingIco = icoCandidates.find((candidate) => candidate && fs.existsSync(candidate));
+    if (existingIco) return existingIco;
+  }
+  const pngCandidates = app.isPackaged
+    ? [
+        path.join(process.resourcesPath || "", "navopath-icon.png"),
+        path.join(app.getAppPath(), "dist", "navopath-icon.png"),
+      ]
+    : [path.join(__dirname, "..", "public", "navopath-icon.png")];
+  return pngCandidates.find((candidate) => candidate && fs.existsSync(candidate)) || pngCandidates[pngCandidates.length - 1];
 }
 
 function createWindow({ showWhenReady = true } = {}) {
@@ -333,12 +343,16 @@ function createTray() {
   let iconPath = resolveDesktopIconPath();
   let trayIcon;
   try {
-    trayIcon = nativeImage.createFromPath(iconPath);
-    if (trayIcon.isEmpty()) {
+    const loaded = nativeImage.createFromPath(iconPath);
+    if (!loaded.isEmpty()) {
+      trayIcon = process.platform === "win32" && iconPath.endsWith(".ico") && fs.existsSync(iconPath)
+        ? iconPath
+        : loaded;
+    } else {
       iconPath = resolveDesktopIconPath({ preferIco: false });
-      trayIcon = nativeImage.createFromPath(iconPath);
+      const pngImage = nativeImage.createFromPath(iconPath);
+      trayIcon = !pngImage.isEmpty() ? pngImage : nativeImage.createEmpty();
     }
-    if (trayIcon.isEmpty()) trayIcon = nativeImage.createEmpty();
   } catch {
     trayIcon = nativeImage.createEmpty();
   }

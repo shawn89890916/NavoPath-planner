@@ -64,7 +64,9 @@
     z-index: 16;
   }
   #root .df-app[data-phone-execution][data-side-workspace-open] .df-execute > .df-timeline-panel {
-    border-radius: var(--radius-card) 0 0 0;
+    border-radius: clamp(0px, var(--radius-card), 14px) 0 0 clamp(0px, var(--radius-card), 14px);
+    overflow: hidden;
+    corner-shape: var(--corner-shape, squircle);
     box-shadow:
       -1px 0 0 color-mix(in srgb, var(--paper-rule-strong) 82%, transparent),
       -4px 0 12px color-mix(in srgb, var(--text-main) 8%, transparent),
@@ -80,10 +82,6 @@
     width: 100%;
     max-width: 100%;
   }
-  #root .df-app[data-phone-execution] .df-timeline-panel:has(.df-timeline-daily) .df-timeline-allday {
-    width: min(500px, calc(100% - 32px));
-    left: -4px;
-  }
   #root .df-app[data-phone-execution] .df-timeline-daily .df-timeline-canvas {
     width: calc(100% - 9px);
   }
@@ -98,7 +96,7 @@
     --action-menu-max-height: calc(100dvh - 130px - env(safe-area-inset-bottom));
     width: var(--side-workspace-width); min-width: 0; margin: 0; box-sizing: border-box;
     --shelf-control-size: clamp(24px, calc((var(--side-workspace-width) - 68px) / 3), 40px);
-    flex-direction: column; padding: 0 clamp(4px, calc((var(--side-workspace-width) - 120px) / 10), 10px) calc(8px + env(safe-area-inset-bottom));
+    flex-direction: column; padding: 0 0 calc(8px + env(safe-area-inset-bottom)) clamp(4px, calc((var(--side-workspace-width) - 120px) / 10), 8px);
     border: 0; border-radius: 0;
     background: var(--bg-app); color: var(--text-main); overflow: hidden;
     animation: none;
@@ -108,8 +106,8 @@
   }
   #root .df-app[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates::after {
     content: "";
-    position: absolute; top: 0; right: 0; bottom: 0; width: 22px;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-main) 8%, transparent));
+    position: absolute; top: 0; right: 0; bottom: 0; width: 14px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-main) 5%, transparent));
     pointer-events: none;
     opacity: 0;
     transition: opacity var(--side-workspace-motion);
@@ -121,7 +119,7 @@
     opacity: 0.72;
   }
   #root .df-app[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates.compact-active {
-    visibility: visible; pointer-events: auto; transition-delay: 0s;
+    visibility: visible; pointer-events: auto; transition-delay: 0s; overflow: visible;
   }
   html[data-side-workspace-gesture] #root .df-app[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates {
     visibility: visible;
@@ -133,7 +131,7 @@
   }
   #root .df-app.mode-execute[data-phone-execution] .df-candidate-panel.is-mobile-candidates > .df-panel-title {
     position: relative; inset: auto; height: 48px; min-height: 48px;
-    padding: 0 2px; width: auto; display: flex; flex-direction: row;
+    padding: 0 8px 0 2px; width: auto; display: flex; flex-direction: row;
     align-items: center; justify-content: space-between; gap: 2px; flex-shrink: 0;
   }
   #root .df-app.mode-execute[data-phone-execution] .df-candidate-panel.is-mobile-candidates > .df-panel-title h2 {
@@ -151,13 +149,13 @@
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-ai-plan-title-icon svg { width: 16px; height: 16px; }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group {
     border: 0;
-    border-radius: var(--radius-card);
-    background: var(--surface-main);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--text-main) 4%, transparent);
-    padding: 6px 5px 5px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group-header {
-    min-height: 36px; padding: 0 2px; gap: 4px; border-bottom: 0;
+    min-height: 36px; padding: 0 22px 0 2px; gap: 4px; border-bottom: 0;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group-toggle {
     display: flex; align-items: center; gap: 4px; padding: 0; border: 0;
@@ -171,17 +169,22 @@
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group-action.ui-icon-button {
     width: 34px; min-width: 34px; height: 36px; min-height: 36px;
   }
-  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-group {
-    padding: 4px; border-radius: var(--radius-card); background: var(--surface-main);
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-group,
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-habit-candidate-card {
+    border: 0; padding: 0; border-radius: 0; background: transparent; box-shadow: none;
   }
-  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-group-header {
-    min-height: 36px; margin-bottom: 0; padding: 0 2px; gap: 4px;
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-group-header,
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-habit-candidate-card > header {
+    min-height: 36px; margin-bottom: 0; padding: 0 22px 0 2px; gap: 4px;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-group-title > .ui-button {
     min-height: 36px; padding: 0; border: 0; justify-content: flex-start; min-width: 0;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-group-list:not(:empty) {
     margin-top: 4px;
+  }
+  #root .df-app[data-phone-execution] .is-mobile-candidates :is(.df-task-card, .df-habit-candidate-row) {
+    padding-right: 22px;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-candidate-row {
     grid-template-columns: clamp(24px, calc(var(--side-workspace-width) / 7), 32px) minmax(0, 1fr) auto auto;
@@ -220,8 +223,8 @@
     container-type: inline-size;
   }
   #root .df-app.mode-execute[data-phone-execution] .df-candidate-panel.is-mobile-candidates .df-candidate-list {
-    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
-    gap: 8px; padding-bottom: 14px;
+    flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; touch-action: pan-y;
+    gap: 8px; width: calc(100% + 14px); margin-right: -14px; padding: 0 0 14px; box-sizing: border-box;
   }
   #root .df-app[data-phone-execution] .df-drawer-backdrop { z-index: 1002; }
   #root .df-app[data-phone-execution] .df-drawer { z-index: 1003; }
@@ -253,9 +256,9 @@
     background: var(--surface-main);
   }
   @container (max-width: 245px) {
-    #root .df-app.mode-execute .df-candidate-panel .df-project-group { padding: 3px; }
+    #root .df-app.mode-execute .df-candidate-panel .df-project-group { padding: 0; }
     #root .df-app.mode-execute .df-candidate-panel .df-project-group-action.ui-icon-button { width: 28px; min-width: 28px; height: 32px; min-height: 32px; }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card { padding: 5px 6px 4px 8px; }
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card { padding: 5px 22px 4px 8px; }
     #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-candidate-row {
       grid-template-columns: 24px auto minmax(0, 1fr);
       grid-template-rows: auto auto;
