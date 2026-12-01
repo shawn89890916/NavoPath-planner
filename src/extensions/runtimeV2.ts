@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -56,7 +56,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function storageKey(key: string) {
@@ -195,6 +195,9 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     if (kind === "ui.command" && typeof (value as V2Command).run !== "function") {
       throw new V2ContractError("INVALID_INPUT", "Invalid plugin command");
     }
+    if (kind === "ui.taskList" && typeof (value as V2TaskListView).arrange !== "function") {
+      throw new V2ContractError("INVALID_INPUT", "Invalid task list");
+    }
     const stableId = host.owner + ":" + kind + ":" + value.id;
     if (contributionKeys.has(stableId)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", stableId);
     const pageCleanups = new Set<V2Dispose>();
@@ -204,7 +207,20 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       if (!active()) throw new V2ContractError("INACTIVE", "Plugin contribution ended");
       check(kind);
     };
-    const wrapped = (kind === "ui.command" ? {
+    const wrapped = (kind === "ui.taskList" ? {
+      id: value.id, name: value.name,
+      arrange(items: Parameters<V2TaskListView["arrange"]>[0]) {
+        ensure();
+        const original = items.map(item => item.id);
+        const rows = (value as V2TaskListView).arrange(structuredClone(items));
+        const expected = new Set(original);
+        if (!Array.isArray(rows) || rows.length !== items.length || !rows.every(id => expected.delete(id)) || expected.size !== 0) {
+          throw new V2ContractError("INVALID_INPUT", "Task list must return each eligible row once");
+        }
+        ensure();
+        return [...rows];
+      },
+    } : kind === "ui.command" ? {
       id: value.id, name: value.name,
       async run() { ensure(); await (value as V2Command).run(); ensure(); },
     } : kind === "ui.tasksGroup" ? wrapGroup(value as V2TaskGroup, ensure, active, pageCleanups)
@@ -291,6 +307,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     }),
     ui: Object.freeze({
       registerCommand: (command: V2Command) => contribute("ui.command", command),
+      registerTaskList: (view: V2TaskListView) => contribute("ui.taskList", view),
       registerTaskGroup: (group: V2TaskGroup) => contribute("ui.tasksGroup", group),
       registerWorkspacePage: (page: V2Page) => contribute("ui.workspace", page),
       registerPlanningView: (page: V2Page) => contribute("ui.planning", page),

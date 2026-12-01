@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareVersions } from "../src/extensions/packages.ts";
-import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
+import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, TASK_LIST_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
 import { buildPreviewCatalog, MAX_PREVIEW_PACKAGE_BYTES } from "./build-plugin-preview.mjs";
 
 const base = new URL("./", PLUGIN_RELEASE_CATALOG_URL).href;
@@ -36,6 +36,12 @@ export function mergePluginRelease(currentCatalog, candidateCatalog) {
 
 function releaseCatalogFile(manifest) {
   const extendedFile = new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1);
+  if (manifest.permissions?.includes("ui.taskList")) {
+    if (manifest.id !== "list" || compareVersions(manifest.minAppVersion, TASK_LIST_MIN_APP) < 0) {
+      throw Error("Task list contributions require the official List package and NavoPath 2.0.0 Beta 2 or later");
+    }
+    return { file: extendedFile, field: "packagesV2Beta2" };
+  }
   if (manifest.permissions?.some(permission => permission === "workspace.today.read" || permission === "ui.command")) {
     if (compareVersions(manifest.minAppVersion, DAILY_OVERVIEW_MIN_APP) < 0) {
       throw Error("The plugin requests capabilities that require NavoPath Beta 153 or later");

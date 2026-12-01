@@ -9916,7 +9916,7 @@ if (cached?.data && cached?.settings) {
                   {shelfView.owner === "official:reading" && readingEnabled
                       ? <ReadingShelfLazy account={readingAccount} library={reading.library} busy={reading.busy} error={reading.error} lang={lang} onCreateTask={createReadingTask} mutate={reading.mutate} tasks={tasks} entries={data.timeEntries || []} engagementEnabled={engagementEnabled} showUndoToast={showUndoToast} showToast={showToast} />
                       : shelfView.nativeMode && shelfView.nativeMode !== "activity-history"
-                      ? <PlanningViewLazy {...planningViewProps} {...scheduleViewProps} viewMode={shelfView.nativeMode} tasks={visibleCandidates} showCompleted={showCompletedCandidates} />
+                      ? <PlanningViewLazy {...planningViewProps} {...scheduleViewProps} viewMode={shelfView.nativeMode} taskList={shelfView.taskList} tasks={visibleCandidates} showCompleted={showCompletedCandidates} />
                       : <ExtensionMount contribution={shelfView} lang={lang} />}
                 </Suspense>
               </div>

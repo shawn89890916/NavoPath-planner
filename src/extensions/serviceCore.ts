@@ -24,7 +24,7 @@ const trustedSyncHashes = new Set([
 ]);
 // These packages preserve their identity and account-scoped preferences across protocols.
 const canMigrateCompatibleTool = (sourceId: string, id: string) =>
-  sourceId === "official" && (id === "quick-capture" || id === "daily-overview");
+  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list");
 const canUseOfficialUpdate = (item: InstalledExtension, entry: CatalogEntry) =>
   (item.manifest.apiVersion === entry.manifest.apiVersion ||
     (entry.manifest.apiVersion === 2 && canMigrateCompatibleTool(item.sourceId, item.manifest.id) && entry.sourceId === "official")) && (entry.sourceId === item.sourceId ||

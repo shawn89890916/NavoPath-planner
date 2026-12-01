@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -127,8 +127,18 @@ export interface V2MetricsProvider extends V2ContributionBase {
   subscribe?(invalidate: () => void): V2Dispose;
 }
 export interface V2Command extends V2ContributionBase { run(): void | Promise<void> }
+export interface V2TaskListItem {
+  readonly id: string;
+  readonly order?: number;
+  readonly createdAt: string;
+}
+export interface V2TaskListView extends V2ContributionBase {
+  /** Reorder the eligible rows. The host owns task cards, interaction and persistence. */
+  arrange(items: readonly V2TaskListItem[]): readonly string[];
+}
 export interface V2ContributionMap {
   "ui.command": V2Command;
+  "ui.taskList": V2TaskListView;
   "ui.tasksGroup": V2TaskGroup;
   "ui.workspace": V2Page;
   "ui.planning": V2Page;
@@ -195,6 +205,7 @@ export interface PluginContextV2 {
   readonly ui: {
     registerTaskGroup(group: V2TaskGroup): V2Dispose;
     registerCommand(command: V2Command): V2Dispose;
+    registerTaskList(view: V2TaskListView): V2Dispose;
     registerWorkspacePage(page: V2Page): V2Dispose;
     registerPlanningView(page: V2Page): V2Dispose;
     registerSettingsPage(page: V2Page): V2Dispose;

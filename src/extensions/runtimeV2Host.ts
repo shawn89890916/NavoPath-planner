@@ -1,5 +1,5 @@
 import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
-import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command } from "./sdkV2";
+import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
 import { createResourceUrls } from "./runtime";
 import { v2PreviewCapabilities, validV2PreviewPermissions } from "./v2PreviewPolicy";
@@ -68,6 +68,7 @@ export async function loadV2Preview(
       (capability !== "projects.read" || !!bridge.subscribeProjects) &&
       (capability !== "workspace.today.read" || !!bridge.subscribeWorkspace) &&
       (capability !== "ui.command" || !!bridge.registerCommand) &&
+      (capability !== "ui.taskList" || bridge.key === "official:list") &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
     tasks: { list: query => listTasks(bridge, query),
@@ -124,6 +125,16 @@ export async function loadV2Preview(
       },
     },
     contribute(kind, id, value) {
+      if (kind === "ui.taskList") {
+        const taskList = value as V2TaskListView;
+        if (registered.has(kind)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", "Only one task list per plugin");
+        const off = bridge.register("views", {
+          id, owner: bridge.key, name: taskList.name, taskList, planningView: true, nativeMode: "list", mount() {},
+          ...(pkg.manifest.icon ? { iconUrl: resources.get(pkg.manifest.icon) } : {}),
+        });
+        registered.add(kind);
+        return async () => { try { await off(); } finally { registered.delete(kind); } };
+      }
       if (kind === "ui.command") return bridge.registerCommand!(value as V2Command);
       if (kind === "metrics.provider") return bridge.registerMetricsProvider!({ ...(value as V2MetricsProvider), id, owner: bridge.key });
       if (kind === "ui.tasksGroup") return bridge.registerTaskGroup({ ...(value as V2TaskGroup), id, owner: bridge.key });

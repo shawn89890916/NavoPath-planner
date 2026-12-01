@@ -29,6 +29,7 @@ import type { MetricCompletionFilter, MetricDisplayMetric, MetricGroupBy, Metric
 import type { MetricsQuery } from "./metrics/savedViews";
 const MetricsInsights=React.lazy(()=>import("./metrics/MetricsInsights").then(m=>({default:m.MetricsInsights})));
 import type { NativePlanningViewMode } from "./extensions/types";
+import type { V2TaskListView } from "./extensions/sdkV2";
 import { CandidateSubtaskItem, CandidateTaskCard, categories, formatDuration, isEventDisplayTask } from "./WorkspacePresentation";
 
 type TreeNodeKind = "project" | "task" | "subtask";
@@ -638,6 +639,7 @@ export default function PlanningView(props: {
   lang: Language;
   referenceDate?: string;
   viewMode: NativePlanningViewMode;
+  taskList?: V2TaskListView;
   filterAnchor?: HTMLElement | null;
   onScheduleTask?: (task: Task) => void;
   onScheduleSubtask?: (task: Task, subtaskId: string) => void;
@@ -949,8 +951,17 @@ export default function PlanningView(props: {
     });
   }, [safeTasks, filterProjects, filterWorkflows, filterImportances, filterUrgencies, filterDueDate, filterScheduled, viewMode, includeCompleted, props.focusTaskId]);
   const orderPlanningTasks = useCallback((items: Task[]) => {
+    if (props.taskList) {
+      const tasksById = new Map(items.map(task => [task.id, task]));
+      try {
+        return props.taskList.arrange(items.map(({ id, order, createdAt }) => ({ id, order, createdAt })))
+          .map(id => tasksById.get(id)!);
+      } catch {
+        // Keep the list usable if a plugin is revoked or its ordering fails.
+      }
+    }
     return [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
-  }, []);
+  }, [props.taskList]);
 
   const visibleProjects = useMemo(
     () => safeProjects
@@ -1015,7 +1026,7 @@ export default function PlanningView(props: {
     if (!dragId || dragId === targetTaskId) {
       return;
     }
-    const ordered = [...sequence].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
+    const ordered = orderPlanningTasks(sequence);
     const dragged = ordered.find((t) => t.id === dragId);
     if (!dragged) return;
     const without = ordered.filter((t) => t.id !== dragId);
@@ -1035,7 +1046,7 @@ export default function PlanningView(props: {
           : task
       )),
     });
-  }, [props]);
+  }, [orderPlanningTasks, props]);
 
   const kanbanStatus = (task: Task) => normalizeWorkflowStatus(task) === "done" ? "done" : "backlog";
   const matrixQuadrant = (task: Task) => task.importance === "high"
@@ -1705,6 +1716,21 @@ export default function PlanningView(props: {
     </>;
   };
 
+  function renderPlanningTask(task: Task) {
+    return <PlanningCandidateCard key={task.id} as="div" task={task} lang={props.lang}
+      projectColor={isEventDisplayTask(task) ? categories[task.category]?.color : projectColor(task.projectId)}
+      dragState={planningDragTask?.task.id === task.id ? "source-placeholder" : undefined}
+      dataAttrs={{ "planning-task-id": task.id, kind: isEventDisplayTask(task) ? "event" : undefined }}
+      onPointerDown={event => beginPlanningDrag(event, task)} onClick={() => openTaskFromPlanning(task)}
+      onToggle={() => props.onTaskUpdate(task.id, workflowStatusForPatch(kanbanStatus(task) === "done" ? "backlog" : "done"))}
+      meta={<span className="df-shelf-task-meta">
+        <span>{projectName(task.projectId)}</span>{task.dueDate && <time dateTime={task.dueDate}>{task.dueDate.slice(5)}</time>}
+      </span>}
+      actions={<TaskActions>{scheduleButton(task)}</TaskActions>}>
+      {scheduleSubtasks(task)}
+    </PlanningCandidateCard>;
+  }
+
   const projectFilters = (<>
               {(viewMode === "tree" || viewMode === "list") && (
               <div className="df-filter-popover-anchor">
@@ -1993,18 +2019,7 @@ export default function PlanningView(props: {
                     {hours > 0 && <em className="df-kanban-column-duration">{formatDuration(hours)}</em>}
                   </div>
                   <div className={kanban ? "df-kanban-card-list" : "df-eisenhower-task-list"}>
-                    {cards.map((task) => <PlanningCandidateCard key={task.id} as="div" task={task} lang={props.lang}
-                      projectColor={isEventDisplayTask(task) ? categories[task.category]?.color : projectColor(task.projectId)}
-                      dragState={planningDragTask?.task.id === task.id ? "source-placeholder" : undefined}
-                      dataAttrs={{ "planning-task-id": task.id, kind: isEventDisplayTask(task) ? "event" : undefined }}
-                      onPointerDown={(event) => beginPlanningDrag(event, task)} onClick={() => openTaskFromPlanning(task)}
-                      onToggle={() => props.onTaskUpdate(task.id, workflowStatusForPatch(kanbanStatus(task) === "done" ? "backlog" : "done"))}
-                      meta={<span className="df-shelf-task-meta">
-                        <span>{projectName(task.projectId)}</span>{task.dueDate && <time dateTime={task.dueDate}>{task.dueDate.slice(5)}</time>}
-                      </span>}
-                      actions={<TaskActions>{scheduleButton(task)}</TaskActions>}>
-                      {scheduleSubtasks(task)}
-                    </PlanningCandidateCard>)}
+                    {cards.map(renderPlanningTask)}
                     {props.demo && cards.length === 0 && <div className="df-eisenhower-empty">{zh ? "暂无任务" : "No tasks"}</div>}
                   </div>
                 </div>;
@@ -2013,16 +2028,7 @@ export default function PlanningView(props: {
           })()}
 
           {viewMode === "list" && <div className="df-kanban-card-list" data-planning-group="list">
-            {orderPlanningTasks(viewFilteredTasks).map(task => <PlanningCandidateCard key={task.id} as="div" task={task} lang={props.lang}
-              projectColor={isEventDisplayTask(task) ? categories[task.category]?.color : projectColor(task.projectId)}
-              dragState={planningDragTask?.task.id === task.id ? "source-placeholder" : undefined}
-              dataAttrs={{ "planning-task-id": task.id, kind: isEventDisplayTask(task) ? "event" : undefined }}
-              onPointerDown={event => beginPlanningDrag(event, task)} onClick={() => openTaskFromPlanning(task)}
-              onToggle={() => props.onTaskUpdate(task.id, workflowStatusForPatch(kanbanStatus(task) === "done" ? "backlog" : "done"))}
-              meta={<span className="df-shelf-task-meta"><span>{projectName(task.projectId)}</span>{task.dueDate && <time dateTime={task.dueDate}>{task.dueDate.slice(5)}</time>}</span>}
-              actions={<TaskActions>{scheduleButton(task)}</TaskActions>}>
-              {scheduleSubtasks(task)}
-            </PlanningCandidateCard>)}
+            {orderPlanningTasks(viewFilteredTasks).map(renderPlanningTask)}
           </div>}
 
           {viewMode === "tree" && (

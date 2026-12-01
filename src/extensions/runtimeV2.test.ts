@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { V2Capability, V2ContributionKind, V2ContributionMap, V2TaskGroup } from "./sdkV2";
+import type { V2Capability, V2ContributionKind, V2ContributionMap, V2TaskGroup, V2TaskListView } from "./sdkV2";
 import { activateV2, createV2Session, type V2HostAdapter } from "./runtimeV2";
 import samplePlugin from "../../integrations/navopath-plugin-template/examples/protocol-v2";
 
@@ -74,6 +74,24 @@ describe("protocol 2 contract (mock host; not production negotiation)", () => {
     await plugin.dispose();
     expect(f.registry.size).toBe(0);
     await expect(registered.resolve(["task"])).rejects.toMatchObject({ code: "INACTIVE" });
+  });
+  it("validates task order contributions and revokes them on unload", async () => {
+    const f = mockHost("ui.taskList");
+    const session = createV2Session(f.manifest, f.host);
+    const items = [{ id: "later", createdAt: "2026-12-01", order: 20 }, { id: "earlier", createdAt: "2026-12-01", order: 10 }];
+    const order = vi.fn((_items: Parameters<V2TaskListView["arrange"]>[0]) => ["earlier", "later"]);
+    session.context.ui.registerTaskList({ id: "list", name: "List", arrange: order });
+    const list = f.registry.get("official:sample:ui.taskList:list") as V2TaskListView;
+    expect(list.arrange(items)).toEqual(["earlier", "later"]);
+    expect(order.mock.calls[0]).toEqual([items]);
+    expect(order.mock.calls[0][0]).not.toBe(items);
+    for (const invalid of [["later"], ["later", "later"], ["unknown", "earlier"], new Array<string>(2)]) {
+      order.mockReturnValueOnce(invalid);
+      expect(() => list.arrange(items)).toThrow("each eligible row once");
+    }
+    await session.close();
+    expect(f.registry.size).toBe(0);
+    expect(() => list.arrange(items)).toThrow("Plugin contribution ended");
   });
   it("releases membership subscriptions when a group is removed", async () => {
     const f = mockHost("ui.tasksGroup");
