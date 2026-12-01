@@ -100,5 +100,32 @@
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/daily-overview-2.0.0-e2e4ac10f887926bca81b9aa6a281d724f3fbe90182e3ce8816a909f9aa68294.navopackage.json",
       "sha256": "e2e4ac10f887926bca81b9aa6a281d724f3fbe90182e3ce8816a909f9aa68294"
     }
+  ],
+  "packagesV2Beta2": [
+    {
+      "manifest": {
+        "id": "list",
+        "name": "List",
+        "description": "Review, filter and reorder tasks in a compact list.",
+        "author": "NavoPath",
+        "version": "2.0.0",
+        "kind": "plugin",
+        "apiVersion": 2,
+        "minAppVersion": "2.0.0-beta.2",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "main": "main.js",
+        "license": "MIT",
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "permissions": [
+          "ui.taskList"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/list-2.0.0-97788247ad13ae0395edc418bb1416620719030601ed13e20b63c57f9f114f23.navopackage.json",
+      "sha256": "97788247ad13ae0395edc418bb1416620719030601ed13e20b63c57f9f114f23"
+    }
   ]
 }
