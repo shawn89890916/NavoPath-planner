@@ -41,16 +41,13 @@ export function ReadingTaskGroup(props: Props & { count: number; onOpenLibrary?:
   const zh = props.lang === "zh";
   return <TaskGroup
     className="df-reading-candidate-group"
-    title={<>
-      <span className="df-project-group-dot" style={{ background: "var(--navo-sage)" }} />
-      <button type="button" className="df-project-group-name df-project-group-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-        <span>{zh ? "阅读" : "Reading"}</span>
-        <UiChevronDownIcon size={14} style={{ transform: !expanded ? "rotate(-90deg)" : undefined }} />
-      </button>
-    </>}
+    dotColor="var(--navo-sage)"
+    title={zh ? "阅读" : "Reading"}
+    expanded={expanded}
+    onToggleExpand={() => setExpanded(value => !value)}
     count={<button type="button" className="df-group-inline-action" disabled={!props.onOpenLibrary} onClick={props.onOpenLibrary}>{zh ? "书架" : "Library"} · {props.count}</button>}
   >
-    {expanded && <>{props.children}<ReadingTaskComposer {...props} /></>}
+    {props.children}<ReadingTaskComposer {...props} />
   </TaskGroup>;
 }
 
@@ -122,7 +119,7 @@ export default function ReadingShelf({ account, library, busy, error, lang, onCr
       });
     }} />}
     {failed && <p role="alert" className="reading-muted">{zh ? "操作失败，请重试。" : "Action failed. Try again."}</p>}
-    {(["reading","to-read","finished"] as ReadingStatus[]).map(status => <TaskGroup key={status} className="reading-shelf-group" title={<><span className="df-project-group-dot" style={{ background: status === "reading" ? "var(--navo-sage)" : status === "to-read" ? "var(--accent-active)" : "var(--text-muted)" }} /><button type="button" className="df-project-group-name df-project-group-toggle" aria-expanded={!collapsed.includes(status)} onClick={()=>setCollapsed(old=>old.includes(status)?old.filter(v=>v!==status):[...old,status])}><span>{statusNames[status][zh ? 0 : 1]}</span><UiChevronDownIcon size={14} style={{ transform: collapsed.includes(status) ? "rotate(-90deg)" : undefined }} /></button></>} count={groups[status].length}>
+    {(["reading","to-read","finished"] as ReadingStatus[]).map(status => <TaskGroup key={status} className="reading-shelf-group" dotColor={status === "reading" ? "var(--navo-sage)" : status === "to-read" ? "var(--accent-active)" : "var(--text-muted)"} title={statusNames[status][zh ? 0 : 1]} expanded={!collapsed.includes(status)} onToggleExpand={()=>setCollapsed(old=>old.includes(status)?old.filter(v=>v!==status):[...old,status])} count={groups[status].length}>
       {!collapsed.includes(status)&&groups[status].length === 0 && <p className="reading-muted">{zh ? "暂无书籍" : "No books"}</p>}
       {!collapsed.includes(status)&&groups[status].map(item => {
         const totals = detail===item.id?readingTotals(library, item.id, tasks, entries, engagementEnabled):null;
