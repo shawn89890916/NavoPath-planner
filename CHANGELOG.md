@@ -2,6 +2,13 @@
 
 ## 2026-12-01
 
+### 2.0.0 Beta 5
+
+#### 改进
+
+- 增强任务负一屏展开时时间轴前景的覆盖层次与缩窄默认露边，为任务列表保留更宽阔的操作空间，并在拖动任务排程时以更顺滑的过渡动画展开时间轴。
+- 修复负一屏打开后左侧向右边缘以外的左滑关闭手势失效、点击展开时标题栏出现残留聚焦框，以及月视图/AI 规划预览跳转时的负一屏联动问题。
+
 ### 2.0.0 Beta 4
 
 #### 改进
@@ -1500,6 +1507,13 @@
 # NavoPath Changelog
 
 ## 2026-12-01
+
+### 2.0.0 Beta 5
+
+#### Improvements
+
+- Strengthened the foreground Timeline overlap depth and narrowed its default exposed edge when the Tasks drawer opens, and smoothed the transition animation when dragging a task onto the timeline to expand the scheduling area.
+- Fixed left-swipe dismissal from the exposed timeline edge, eliminated unintended focus rings on the Tasks title when opening by pointer or touch, and ensured AI schedule preview jumps and Month-view return drops coordinate smoothly with the side workspace.
 
 ### 2.0.0 Beta 4
 
