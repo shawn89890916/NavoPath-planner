@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient, type User } from "@supabase/supabase
 import { createAuthSessionStorage } from "./authSessionStorage";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { configureExtensionTransport, purgePrivatePackages } from "./extensions/transport";
+import { configureProactiveAssistantClient } from "./proactiveAssistant";
 import type { AiAction, CalendarFeedTokenMetadata, ExternalCalendarOccurrence, ExternalCalendarSource, McpTokenMetadata, PlannerApi, PlannerData, Settings } from "./types";
 import { fallbackData, normalizeData } from "./browserFallback";
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
@@ -159,6 +160,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     global: { fetch: cloudFetch },
   });
   configureExtensionTransport(supabase);
+  configureProactiveAssistantClient(supabase);
   let recoveryVerified = false;
   let cachedUser: User | null | undefined;
   // Consent uses the direct Auth URL because the same-origin proxy does not
