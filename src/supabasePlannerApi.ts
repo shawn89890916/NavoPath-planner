@@ -352,6 +352,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     }
   }
 
+  // A revision-only preflight avoids downloading the full workspace when another device has not changed it.
   async function resolveCurrentProfileForWrite(user: User): Promise<ScopedProfile> {
     if (profileCache?.userId === user.id && profileCache.revision > 0) {
       const { data: revRow, error: revError } = await retryTransientRequest(() => supabase
