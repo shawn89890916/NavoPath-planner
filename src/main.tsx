@@ -7633,15 +7633,18 @@ if (cached?.data && cached?.settings) {
         setProactiveNotifications((items) => items.filter((item) => item.id !== notification.id));
       }
     };
-    const refresh = async () => {
+    let lastRefreshAt = 0;
+    const refresh = async (includeReviews = false) => {
+      lastRefreshAt = Date.now();
       const [items, reviews] = await Promise.all([
         listProactiveNotifications().catch(() => [] as ProactiveNotification[]),
-        listDailyReviewNotifications().catch(() => [] as ProactiveNotification[]),
+        includeReviews ? listDailyReviewNotifications().catch(() => [] as ProactiveNotification[]) : Promise.resolve([] as ProactiveNotification[]),
       ]);
       if (!active || !isAiActive()) return;
       items.forEach((item) => seenProactiveNotificationIdsRef.current.add(item.id));
       setProactiveNotifications(items);
       for (const review of reviews) await hydrateReview(review, false);
+      for (const item of items) if (item.kind === "daily_review") await hydrateReview(item, false);
     };
     const receive = (notification: ProactiveNotification) => {
       if (!active || !isAiActive() || seenProactiveNotificationIdsRef.current.has(notification.id)) return;
@@ -7652,12 +7655,19 @@ if (cached?.data && cached?.settings) {
       if (notification.kind === "daily_review") void hydrateReview(notification, false);
       if (notification.kind === "unfinished_tasks" && !aiBusyRef.current && !aiInputRef.current.trim()) setUnfinishedNotification(notification);
     };
-    void refresh();
+    void refresh(true);
     const unsubscribe = subscribeToProactiveNotifications(receive);
-    const interval = window.setInterval(() => void refresh(), 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastRefreshAt >= 60_000) void refresh(false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh(false);
+    }, 10 * 60_000);
     return () => {
       active = false;
       unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(interval);
     };
   }, [authState?.mode, authState?.user?.id, lang, aiEnabled]);

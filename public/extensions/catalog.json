@@ -700,7 +700,7 @@
         "name": "Super Productivity Sync",
         "description": "Sync projects and tasks between NavoPath and Super Productivity through your NavoPath account.",
         "author": "NavoPath",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "kind": "plugin",
         "apiVersion": 1,
         "minAppVersion": "1.7.0-beta.91",
@@ -714,7 +714,7 @@
         "license": "MIT"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/super-productivity-sync.navopackage.json",
-      "sha256": "161c01ac157426c2a64c3d990d2fab62845877c77ad8cc8a2882ec16ec679371"
+      "sha256": "4550bfaab79066ab82b2a266cf6ee8c2b4ebc66383916caa34f93a1b9b38b1e3"
     },
     {
       "manifest": {

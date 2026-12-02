@@ -19,8 +19,10 @@ export function useReadingLibrary(enabled: boolean, account: string) {
     setBusy(false);
     lock.current = false;
     if (!enabled) return;
+    let lastReadAt = 0;
     const read = async () => {
       const current = ++revision;
+      lastReadAt = Date.now();
       try {
         const model = await import("./model");
         const library = model.decodeReadingLibrary(await extensionService.readReadingLibrary(account));
@@ -32,8 +34,10 @@ export function useReadingLibrary(enabled: boolean, account: string) {
     const off = subscribePluginEvent("storage:official:reading", payload => {
       if ((payload as { key?: string } | null)?.key === "library-v1") void read();
     });
-    // Refresh on focus for offline edits and cross-device updates.
-    const onFocus = () => { void read(); };
+    // Refresh on focus (throttled) for offline edits and cross-device updates when Realtime is delayed.
+    const onFocus = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastReadAt >= 2 * 60_000) void read();
+    };
     window.addEventListener("focus", onFocus);
     void read();
     return () => { scope.current = { enabled: false, account }; ++epoch.current; window.removeEventListener("focus", onFocus); void off(); };

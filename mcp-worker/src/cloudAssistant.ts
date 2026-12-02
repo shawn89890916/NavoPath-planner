@@ -778,17 +778,31 @@ function settingClock(settings: Json, primary: string, fallback: string) {
   return value;
 }
 
-async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string) {
-  const [profile, settingsRows] = await Promise.all([
-    getCloudProfile(env, userId),
-    dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(userId)}&limit=1`),
+async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string, preloadedSettings?: Json) {
+  const [profileRows, settingsRows] = await Promise.all([
+    dbJson<Array<{ tasks?: Json[]; settings?: Json; revision?: number }>>(
+      env,
+      `dayflow_profiles?select=revision,settings,tasks:data-%3Etasks&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+    ),
+    preloadedSettings
+      ? Promise.resolve([preloadedSettings])
+      : dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(userId)}&limit=1`),
   ]);
+  const profileRow = profileRows[0];
+  if (!profileRow) throw new Error("Workspace not found");
+  const profile = {
+    data: { tasks: Array.isArray(profileRow.tasks) ? profileRow.tasks : [] },
+    settings: profileRow.settings || {},
+    revision: Number(profileRow.revision || 0),
+  };
   const assistantSettings = settingsRows[0] || {};
   if (!navoAiPluginEnabled(profile.settings) || assistantSettings.enabled !== true || profile.settings.proactiveAssistantEnabled === false) return { skipped: "disabled" };
-  await deliverDueNotifications(env, userId);
   const now = new Date();
   const local = shanghaiDateTime(now.toISOString());
   if (!local) return { skipped: "invalid_clock" };
+  if (local.minutes >= 8 * 60 + 30 && local.minutes < 19 * 60) {
+    await deliverDueNotifications(env, userId);
+  }
   const startTime = settingClock(profile.settings, "scheduleDayStartTime", settingClock(profile.settings, "aiStartBriefTime", String(assistantSettings.morning_time || "08:30").slice(0, 5)));
   const endTime = settingClock(profile.settings, "dayEndTime", settingClock(profile.settings, "aiEndBriefTime", String(assistantSettings.evening_time || "20:30").slice(0, 5)));
   const result = { startReminders: 0, unfinished: 0, queued: [] as string[] };
@@ -888,7 +902,8 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
     const context = { trigger: message.trigger, timezone: "Asia/Shanghai", language: profile.settings.language === "zh" ? "zh" : "en", workspace: plannerSnapshot, weather, events: eventContext, workspaceSnapshot: fileSnapshot.slice(-40).map((file) => ({ ...file, excerpt: cleanText(file.excerpt, 800) })), persistentState: { preferences: { ...(assistantSettings.preferences || {}), autoAdjust: profile.settings.proactiveAssistantAutoAdjust !== false }, behaviorProfile, lastScanSummary: stateRows[0]?.last_scan_summary || "", eventCursor: stateRows[0]?.event_cursor || 0, recentActivity: activityRows } };
     await updateJob(env, job.job_id, { model_called: true });
     const decision = await callDecisionModel(env, context);
-    if (!navoAiPluginEnabled((await getCloudProfile(env, message.userId)).settings)) {
+    const latestSettingsRows = await dbJson<Array<{ settings?: Json }>>(env, `dayflow_profiles?select=settings&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`);
+    if (!navoAiPluginEnabled(latestSettingsRows[0]?.settings ?? profile.settings)) {
       if (events.length) await serviceDb(env, `navopath_workspace_events?id=in.(${events.map((event) => event.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ status: "processed", processed_at: isoNow(), failure_reason: "AI plugin disabled" }) });
       await updateJob(env, job.job_id, { status: "completed", result: { skipped: "disabled" }, finished_at: isoNow() });
       return { skipped: "disabled" };
@@ -930,8 +945,11 @@ export async function scheduleCloudRuns(env: CloudAssistantEnv, trigger: "mornin
 
 /** Run minute-level deterministic checks without spending Queue operations. */
 export async function processNotificationTicks(env: CloudAssistantEnv, date = shanghaiDate()) {
-  const rows = await dbJson<Array<{ user_id: string }>>(env, "navopath_cloud_assistant_settings?select=user_id&enabled=eq.true");
-  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date)));
+  const rows = await dbJson<Array<{ user_id: string } & Json>>(
+    env,
+    "navopath_cloud_assistant_settings?select=user_id,enabled,email_enabled,morning_time,evening_time,quiet_after,quiet_until,preferences&enabled=eq.true",
+  );
+  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date, row)));
   const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failed.length) throw new Error(`${failed.length} notification tick(s) failed`);
   return rows.length;

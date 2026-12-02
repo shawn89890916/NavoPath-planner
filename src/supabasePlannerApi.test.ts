@@ -131,8 +131,9 @@ describe("createSupabasePlannerApi", () => {
     const current = { ...profileRow(user.id, "Cloud", 2), settings: { language: "en", displayName: "New name", avatarDataUrl: "data:image/png;base64,AAAA" } };
     const maybeSingle = vi.fn()
       .mockResolvedValueOnce({ data: stale, error: null })
+      .mockResolvedValueOnce({ data: { revision: 2 }, error: null })
       .mockResolvedValueOnce({ data: current, error: null });
-    const rpc = vi.fn(async (_name, args) => ({ data: [{ data: args.next_data, settings: args.next_settings, revision: 3 }], error: null }));
+    const rpc = vi.fn(async (_name, args) => ({ data: [{ revision: 3 }], error: null }));
     createClientMock.mockReturnValue({
       auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { user } }, error: null }), onAuthStateChange: vi.fn() },
       from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })) })) })),
@@ -142,9 +143,71 @@ describe("createSupabasePlannerApi", () => {
     const api = createSupabasePlannerApi("https://supabase.test", "anon");
     await api.getBootstrap?.();
     const saved = await api.saveSettings({ theme: "dark" });
-    expect(maybeSingle).toHaveBeenCalledTimes(2);
+    expect(maybeSingle).toHaveBeenCalledTimes(3);
     expect(saved).toMatchObject({ theme: "dark", displayName: "New name", avatarDataUrl: current.settings.avatarDataUrl });
     expect(rpc.mock.calls[0][1].expected_revision).toBe(2);
+  });
+
+  it("skips downloading full profile JSON when cached revision matches and uses ack RPC", async () => {
+    const user = { id: "user_1", email: "user@example.com" };
+    const initial = profileRow(user.id, "Cloud", 4);
+    const maybeSingle = vi.fn()
+      .mockResolvedValueOnce({ data: initial, error: null })
+      .mockResolvedValueOnce({ data: { revision: 4 }, error: null });
+    const select = vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })) }));
+    const rpc = vi.fn(async () => ({ data: [{ revision: 5 }], error: null }));
+    createClientMock.mockReturnValue({
+      auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { user } }, error: null }), onAuthStateChange: vi.fn() },
+      from: vi.fn(() => ({ select })),
+      rpc,
+    });
+    const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+    const api = createSupabasePlannerApi("https://supabase.test", "anon");
+    await api.getBootstrap?.();
+    const saved = await api.saveSettings({ theme: "dark" });
+    expect(select).toHaveBeenNthCalledWith(1, "data, settings, revision");
+    expect(select).toHaveBeenNthCalledWith(2, "revision");
+    expect(maybeSingle).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledWith("save_dayflow_profile_ack", expect.objectContaining({ expected_revision: 4 }));
+    expect(saved.theme).toBe("dark");
+    expect(api.getKnownRemoteRevision?.()).toBe(5);
+  });
+
+  it("falls back to save_dayflow_profile when save_dayflow_profile_ack is unavailable", async () => {
+    const user = { id: "user_1", email: "user@example.com" };
+    const initial = profileRow(user.id, "Cloud", 2);
+    const maybeSingle = vi.fn()
+      .mockResolvedValueOnce({ data: initial, error: null })
+      .mockResolvedValueOnce({ data: { revision: 2 }, error: null });
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "Could not find the function public.save_dayflow_profile_ack" } })
+      .mockImplementationOnce(async (_name, args) => ({ data: [{ data: args.next_data, settings: args.next_settings, revision: 3 }], error: null }));
+    createClientMock.mockReturnValue({
+      auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { user } }, error: null }), onAuthStateChange: vi.fn() },
+      from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })) })) })),
+      rpc,
+    });
+    const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+    const api = createSupabasePlannerApi("https://supabase.test", "anon");
+    await api.getBootstrap?.();
+    const saved = await api.saveSettings({ theme: "dark" });
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["save_dayflow_profile_ack", "save_dayflow_profile"]);
+    expect(saved.theme).toBe("dark");
+    expect(api.getKnownRemoteRevision?.()).toBe(3);
+  });
+
+  it("allows knownStateRevision query parameter in requestSuperProductivitySync", async () => {
+    const user = { id: "user_1", email: "user@example.com" };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ pairId: "pair-1", stateRevision: 7, unchanged: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    createClientMock.mockReturnValue({
+      auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { user, access_token: "tok" } }, error: null }), onAuthStateChange: vi.fn() },
+    });
+    const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+    const api = createSupabasePlannerApi("https://supabase.test", "anon");
+    const result = await api.requestSuperProductivitySync?.("/state?knownStateRevision=7");
+    expect(result).toEqual({ pairId: "pair-1", stateRevision: 7, unchanged: true });
+    await expect(api.requestSuperProductivitySync?.("/state?bad=1")).rejects.toThrow("Invalid synchronization endpoint");
   });
 
   it("reapplies only the edited fields after a settings revision conflict", async () => {

@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 9
+
+#### 改进
+
+- 优化 Super Productivity 双向同步插件与配套端（1.1.2）及云端同步服务：调整周期轮询至 60 秒并结合版本号校验跳过无变更的重复全量同步，同时保留任务变更后的即时响应，大幅降低后台网络流量消耗。
+- 优化云端工作区保存、云盘同步桥、主动提醒通知及阅读书库的后台同步策略：跳过无变更的重复全量拉取与历史通知轮询，并复用已登录会话消除无效未授权请求。
+
 ### 2.0.0 Beta 8
 
 #### 改进
@@ -1533,6 +1540,13 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 9
+
+#### Improvements
+
+- Optimized Super Productivity two-way sync plugins (1.1.2) and cloud sync handling by switching periodic polling to 60 seconds and skipping redundant full-snapshot transfers via lightweight revision checks while keeping immediate sync on task changes.
+- Reduced background cloud bandwidth across workspace saves, the folder sync bridge, proactive notifications, and the Reading library by skipping unchanged full-payload downloads, removing repeated daily-review history polling, and reusing the active sign-in session.
 
 ### 2.0.0 Beta 8
 

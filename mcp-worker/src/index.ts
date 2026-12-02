@@ -12,6 +12,7 @@ import { listPluginMcpCapabilities, readPluginSettings, writePluginSettings } fr
 import { createScheduleTemplate, listScheduleTemplates, templateId, templateSlots, templateTitle, updateScheduleTemplate } from "./scheduleTemplates";
 import { validatePluginPreferences } from "./extensions";
 import { applySyncSnapshot, buildActions, confirmInitialSync, createInitialPreview, emptySyncState, normalizeSyncSnapshot, resolveSyncConflict, restoreSyncEntity, type SyncSide, type SyncState } from "./superProductivitySync";
+import { checkSyncBridgeRevision, lookupSpSyncState, parseKnownRevision, saveProfileAsServiceAck, saveSpSyncState, shouldTouchLastUsedAt } from "./syncHttp";
 import {
   batchUpdateTasks,
   confirmChange,
@@ -73,37 +74,43 @@ async function authenticate(request: Request, env: Env) {
   if (!token?.startsWith("nvp_")) return null;
   let query: Response;
   try {
-    query = await db(env, `navopath_mcp_tokens?select=id,user_id&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
+    query = await db(env, `navopath_mcp_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   } catch {
     return tokenLookupUnavailable;
   }
   if (!query.ok) return tokenLookupUnavailable;
-  const match = (await query.json() as Array<{ id: string; user_id: string }>)[0];
+  const match = (await query.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
   if (!match) return null;
-  void db(env, `navopath_mcp_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) });
+  if (shouldTouchLastUsedAt(match.last_used_at)) {
+    void db(env, `navopath_mcp_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) });
+  }
   return { userId: match.user_id, token };
 }
 
 async function authenticateCalendarToken(token: string, env: Env, ctx: ExecutionContext) {
   if (!/^nvc_[a-f0-9]{64}$/.test(token)) return null;
-  const query = await db(env, `navopath_calendar_tokens?select=id,user_id&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
+  const query = await db(env, `navopath_calendar_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   if (!query.ok) return null;
-  const match = (await query.json() as Array<{ id: string; user_id: string }>)[0];
+  const match = (await query.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
   if (!match) return null;
-  ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  if (shouldTouchLastUsedAt(match.last_used_at)) {
+    ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  }
   return match.user_id;
 }
 
-type CalendarHistoryRow = { id: string; user_id: string; token_hash: string };
+type CalendarHistoryRow = { id: string; user_id: string; token_hash: string; last_used_at?: string | null };
 
 async function authenticateCalendarHistoryToken(token: string, env: Env, ctx: ExecutionContext) {
   const parsed = parseHistoryToken(token);
   if (!parsed) return null;
-  const query = await db(env, `navopath_calendar_tokens?select=id,user_id,token_hash&id=eq.${parsed.id}&revoked_at=is.null&limit=1`);
+  const query = await db(env, `navopath_calendar_tokens?select=id,user_id,token_hash,last_used_at&id=eq.${parsed.id}&revoked_at=is.null&limit=1`);
   if (!query.ok) return null;
   const [row] = await query.json() as CalendarHistoryRow[];
   if (!row || !await verifyHistoryToken(token, row.token_hash, env.SUPABASE_SERVICE_ROLE_KEY)) return null;
-  ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  if (shouldTouchLastUsedAt(row.last_used_at)) {
+    ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  }
   return row.user_id;
 }
 
@@ -122,11 +129,13 @@ async function calendarHistoryLinkApi(request: Request, env: Env) {
 
 async function authenticateSuperProductivityToken(token: string, env: Env, ctx: ExecutionContext) {
   if (!/^nvs_[a-f0-9]{64}$/.test(token)) return null;
-  const response = await db(env, `navopath_sp_sync_tokens?select=id,user_id&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
+  const response = await db(env, `navopath_sp_sync_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   if (!response.ok) return null;
-  const match = (await response.json() as Array<{ id: string; user_id: string }>)[0];
+  const match = (await response.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
   if (!match) return null;
-  ctx.waitUntil(db(env, `navopath_sp_sync_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  if (shouldTouchLastUsedAt(match.last_used_at)) {
+    ctx.waitUntil(db(env, `navopath_sp_sync_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  }
   return { userId: match.user_id, tokenId: match.id };
 }
 
@@ -176,23 +185,31 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
     const result = await db(env, "rpc/revoke_navopath_sp_sync_pair", { method: "POST", body: JSON.stringify({ target_user_id: auth.userId, target_pair_id: pairId }) });
     return result.ok ? syncResponse({ disconnected: true }) : syncResponse({ error: "Could not revoke the connection" }, 400);
   }
-  const stateResponse = await db(env, `navopath_sp_sync_state?select=pair_id,state,revision&user_id=eq.${auth.userId}&limit=1`);
-  if (!stateResponse.ok) return syncResponse({ error: "Synchronization service temporarily unavailable" }, 503);
-  const rows = await stateResponse.json() as Array<{ pair_id: string; state: SyncState; revision: number }>;
-  const row = rows[0];
-  if (!stateResponse.ok || !row || (pairId && row.pair_id !== pairId) || (isSyncToken && row.pair_id !== pairId)) return syncResponse({ error: "Connection not found" }, 404);
-  let state = row.state || emptySyncState();
+  if (url.pathname.endsWith("/state") && request.method === "GET") {
+    const side = (url.searchParams.get("platform") || (isSyncToken ? "superproductivity" : "navopath")) as SyncSide;
+    if ((isSyncToken ? side !== "superproductivity" : side !== "navopath")) return syncResponse({ error: "Invalid sync side" }, 403);
+  }
+  const isStateGet = url.pathname.endsWith("/state") && request.method === "GET";
+  const knownStateRevision = isStateGet ? parseKnownRevision(url.searchParams.get("knownStateRevision")) : null;
+  const lookup = await lookupSpSyncState((path, init) => db(env, path, init), auth.userId, pairId, isSyncToken, knownStateRevision);
+  if (lookup.kind === "unavailable") return syncResponse({ error: "Synchronization service temporarily unavailable" }, 503);
+  if (lookup.kind === "not_found") return syncResponse({ error: "Connection not found" }, 404);
+  if (lookup.kind === "unchanged") {
+    return syncResponse({ pairId: lookup.pairId, stateRevision: lookup.stateRevision, unchanged: true });
+  }
+  const row = { pair_id: lookup.pairId, revision: lookup.stateRevision };
+  let state = lookup.state || emptySyncState();
+  let stateRevision = lookup.stateRevision;
   const save = async (next: SyncState) => {
-    const result = await db(env, "rpc/save_navopath_sp_sync_state", { method: "POST", body: JSON.stringify({ target_user_id: auth.userId, expected_revision: row.revision, next_state: next }) });
-    const saved = await result.json().catch(() => []);
-    if (!result.ok || !Array.isArray(saved) || !saved[0]) throw new Error("Connection changed concurrently; retry");
-    state = saved[0].state;
+    stateRevision = await saveSpSyncState((path, init) => db(env, path, init), auth.userId, row.revision, next);
+    row.revision = stateRevision;
+    state = next;
   };
   try {
     if (url.pathname.endsWith("/pause") && request.method === "POST") {
       if (isSyncToken || !pairId || row.pair_id !== pairId) return syncResponse({ error: "Only the NavoPath account can pause this connection" }, 403);
       if (state.status !== "paused") { state.status = "paused"; if (body.reason === "history-feedback") state.pauseReason = "history-feedback"; state.baseRevision++; await save(state); }
-      return syncResponse({ pairId: row.pair_id, status: state.status, pauseReason: state.pauseReason, revision: state.baseRevision });
+      return syncResponse({ pairId: row.pair_id, status: state.status, pauseReason: state.pauseReason, revision: state.baseRevision, stateRevision });
     }
     if (state.status === "paused" && request.method === "POST") return syncResponse({ error: state.pauseReason === "history-feedback" ? "Read-only calendar history detected. Sync paused for data repair." : "Sync paused after undo. Disconnect and pair again to resume." }, 409);
     if (url.pathname.endsWith("/snapshot") && request.method === "POST") {
@@ -202,7 +219,7 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
       state = result.state;
       if (state.status === "waiting" && state.latest.navopath && state.latest.superproductivity) state.status = "preview";
       await save(state);
-      return syncResponse({ pairId: row.pair_id, status: state.status, pauseReason: state.pauseReason, assignments: result.assignments, actions: state.status === "active" ? result.actions : [], preview: state.status === "preview" ? createInitialPreview(state) : undefined, conflicts: state.conflicts, revision: state.baseRevision });
+      return syncResponse({ pairId: row.pair_id, status: state.status, pauseReason: state.pauseReason, assignments: result.assignments, actions: state.status === "active" ? result.actions : [], preview: state.status === "preview" ? createInitialPreview(state) : undefined, conflicts: state.conflicts, revision: state.baseRevision, stateRevision });
     }
     if (url.pathname.endsWith("/confirm") && request.method === "POST") {
       if (state.status !== "preview" || !Array.isArray(body.matches) || body.matches.length > 10_000) return syncResponse({ error: "Initial import is not ready" }, 409);
@@ -212,24 +229,24 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
       if (mode !== "merge" && (body.confirmOverwrite !== true || body.expectedRevision !== state.baseRevision)) return syncResponse({ error: "Review and confirm the overwrite preview first" }, 409);
       confirmInitialSync(state, body.matches, mode);
       await save(state);
-      return syncResponse({ status: state.status, conflicts: state.conflicts, revision: state.baseRevision });
+      return syncResponse({ status: state.status, conflicts: state.conflicts, revision: state.baseRevision, stateRevision });
     }
     if (url.pathname.endsWith("/resolve") && request.method === "POST") {
       if (!["navopath", "superproductivity"].includes(body.chosen)) return syncResponse({ error: "Invalid conflict resolution" }, 400);
       resolveSyncConflict(state, String(body.conflictId || ""), body.chosen);
       await save(state);
-      return syncResponse({ status: state.status, conflicts: state.conflicts, revision: state.baseRevision });
+      return syncResponse({ status: state.status, conflicts: state.conflicts, revision: state.baseRevision, stateRevision });
     }
     if (url.pathname.endsWith("/restore") && request.method === "POST") {
       const side: SyncSide = isSyncToken ? "superproductivity" : "navopath";
       restoreSyncEntity(state, side, String(body.syncId || ""), String(body.localId || ""));
       await save(state);
-      return syncResponse({ status: state.status, conflicts: state.conflicts, revision: state.baseRevision });
+      return syncResponse({ status: state.status, conflicts: state.conflicts, revision: state.baseRevision, stateRevision });
     }
     if (url.pathname.endsWith("/state") && request.method === "GET") {
       const side = (url.searchParams.get("platform") || (isSyncToken ? "superproductivity" : "navopath")) as SyncSide;
       if ((isSyncToken ? side !== "superproductivity" : side !== "navopath")) return syncResponse({ error: "Invalid sync side" }, 403);
-      return syncResponse({ pairId: row.pair_id, status: state.status, pauseReason: state.pauseReason, actions: state.status === "active" ? buildActions(state, side) : [], preview: state.status === "preview" ? createInitialPreview(state) : undefined, conflicts: state.conflicts, revision: state.baseRevision });
+      return syncResponse({ pairId: row.pair_id, status: state.status, pauseReason: state.pauseReason, actions: state.status === "active" ? buildActions(state, side) : [], preview: state.status === "preview" ? createInitialPreview(state) : undefined, conflicts: state.conflicts, revision: state.baseRevision, stateRevision });
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Synchronization failed";
@@ -246,13 +263,7 @@ async function getProfile(env: Env, userId: string): Promise<Profile> {
 }
 
 async function saveProfile(env: Env, userId: string, profile: Profile, patch: Partial<Profile>) {
-  const response = await db(env, "rpc/save_dayflow_profile_as_service", {
-    method: "POST",
-    body: JSON.stringify({ target_user_id: userId, expected_revision: profile.revision, next_data: patch.data || profile.data, next_settings: patch.settings || profile.settings }),
-  });
-  const rows = await response.json() as Profile[] | { message?: string };
-  if (!response.ok || !Array.isArray(rows) || !rows[0]) throw new Error(!Array.isArray(rows) && rows.message ? rows.message : "Workspace changed concurrently; retry");
-  return rows[0];
+  return saveProfileAsServiceAck((path, init) => db(env, path, init), userId, profile, patch);
 }
 
 const snapshot = (profile: Profile, userId: string) => ({
@@ -686,6 +697,13 @@ export default {
       if (!auth) return new Response(JSON.stringify({ error: "Invalid or revoked bearer token" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
       try {
         if (request.method === "GET") {
+          const knownRevision = parseKnownRevision(url.searchParams.get("knownRevision"));
+          if (knownRevision !== null) {
+            const check = await checkSyncBridgeRevision((path, init) => db(env, path, init), auth.userId, knownRevision);
+            if (check.unchanged) {
+              return new Response(JSON.stringify(check), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+            }
+          }
           const profile = await getProfile(env, auth.userId);
           if (!cloudDriveSyncAllowed(profile.settings)) throw new Error("SYNC_BRIDGE_DISABLED");
           return new Response(JSON.stringify(snapshot(profile, auth.userId)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
