@@ -190,38 +190,21 @@
 }
 
 .navopath-class-timetable-opacity {
-  display: grid;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--paper-rule, var(--border-soft));
-}
-
-.navopath-class-timetable-opacity-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.navopath-class-timetable-opacity-head label {
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--paper-rule, var(--border-soft));
   color: var(--text-main);
   font-size: 13px;
   font-weight: 600;
 }
-
-.navopath-class-timetable-opacity-head output {
-  color: var(--text-muted);
-  font: 600 12px/1.2 var(--paper-mono, monospace);
-}
-
 .navopath-class-timetable-opacity input[type="range"] {
-  width: 100%;
+  flex: 1;
+  min-width: 72px;
   accent-color: var(--accent-active);
 }
-
-.navopath-class-timetable-opacity-help {
-  margin: 0;
+.navopath-class-timetable-opacity output {
   color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
+  font: 600 12px/1.2 var(--paper-mono, monospace);
 }
