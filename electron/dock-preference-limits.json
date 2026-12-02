@@ -1,0 +1,6 @@
+{
+  "handleWidth": { "min": 2, "max": 24 },
+  "handleHeight": { "min": 32, "max": 8192 },
+  "position": { "min": 0, "max": 100 },
+  "panelHeight": { "min": 50, "max": 100 }
+}

@@ -1,4 +1,4 @@
-import React, { useState, type ReactNode } from "react";
+import React, { useId, useState, type ReactNode } from "react";
 import { Button, Input } from "./UiPrimitives";
 import { UiChevronDownIcon } from "./UiIcons";
 import "./SettingsControls.css";
@@ -194,6 +194,7 @@ export function SettingNumberInput({
   ariaLabel,
   suffix,
   commitOnBlur = false,
+  invalidValueMessage,
 }: {
   value: number;
   onChange: (next: number) => void;
@@ -204,9 +205,23 @@ export function SettingNumberInput({
   ariaLabel?: string;
   suffix?: ReactNode;
   commitOnBlur?: boolean;
+  invalidValueMessage?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  return (
+  const [invalid, setInvalid] = useState(false);
+  const errorId = useId();
+  function commit(input: HTMLInputElement) {
+    if (draft === null) return;
+    const next = input.valueAsNumber;
+    if (invalidValueMessage && (!Number.isFinite(next) || !input.validity.valid)) {
+      setInvalid(true);
+      return;
+    }
+    setDraft(null);
+    setInvalid(false);
+    if (Number.isFinite(next) && next !== value) onChange(next);
+  }
+  const field = (
     <span className="df-settings-number-wrap">
       <Input
         type="number"
@@ -216,27 +231,40 @@ export function SettingNumberInput({
         max={max}
         step={step}
         aria-label={ariaLabel}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errorId : undefined}
         disabled={disabled}
         onChange={(e) => {
           if (commitOnBlur) {
             setDraft(e.currentTarget.value);
+            if (invalid && Number.isFinite(e.currentTarget.valueAsNumber) && e.currentTarget.validity.valid) setInvalid(false);
             return;
           }
           const n = Number(e.currentTarget.value);
           if (!Number.isNaN(n)) onChange(n);
         }}
-        onBlur={commitOnBlur ? (event) => {
-          const next = event.currentTarget.valueAsNumber;
-          setDraft(null);
-          if (Number.isFinite(next) && next !== value) onChange(next);
-        } : undefined}
+        onBlur={commitOnBlur ? (event) => commit(event.currentTarget) : undefined}
         onKeyDown={commitOnBlur ? (event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (invalidValueMessage) commit(event.currentTarget);
+            else event.currentTarget.blur();
+          } else if (event.key === "Escape" && invalidValueMessage && draft !== null) {
+            event.stopPropagation();
+            setDraft(null);
+            setInvalid(false);
+          }
         } : undefined}
       />
       {suffix ? <span className="df-settings-number-suffix" aria-hidden="true">{suffix}</span> : null}
     </span>
   );
+  return invalidValueMessage ? (
+    <span className="df-settings-number-feedback">
+      {field}
+      {invalid && <span id={errorId} className="df-settings-number-error" role="alert">{invalidValueMessage}</span>}
+    </span>
+  ) : field;
 }
 
 export function SettingTextInput({

@@ -2,11 +2,18 @@
 
 ## 2026-12-02
 
-### 2.0.0 Beta 12
+### 2.0.0 Beta 13
 
 #### 改进
 
 - 本地 Runtime 2 预览支持独立更新看板和四象限，保留任务分组、跨组拖拽和保存行为。
+
+### 2.0.0 Beta 12
+
+#### 修复
+
+- 调整贴边栏小条长度或展开窗口高度后，从小条任何位置打开的窗口都能保持展开，鼠标移开后仍会自动收起。
+- 贴边栏数字设置显示允许范围，按回车或离开输入框时保存。超出范围会显示提示并保留输入，方便修改。
 
 ### 2.0.0 Beta 11
 
@@ -1560,11 +1567,18 @@
 
 ## 2026-12-02
 
-### 2.0.0 Beta 12
+### 2.0.0 Beta 13
 
 #### Improvements
 
 - The local Runtime 2 preview supports independent Kanban and Matrix updates and preserves task grouping, drag-and-drop, and saving.
+
+### 2.0.0 Beta 12
+
+#### Fixes
+
+- After resizing the Dock tab or panel, opening from anywhere along the tab keeps the panel open until you move the pointer away.
+- Dock number settings show the allowed range and save when you press Enter or leave the field. Out-of-range entries are kept so you can correct them with the inline guidance.
 
 ### 2.0.0 Beta 11
 

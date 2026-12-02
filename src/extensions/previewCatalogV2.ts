@@ -9,7 +9,7 @@ export const EXTENDED_PLUGIN_MIN_APP = "1.7.0-beta.150";
 export const PROJECT_SETTINGS_MIN_APP = "1.7.0-beta.152";
 export const DAILY_OVERVIEW_MIN_APP = "1.7.0-beta.153";
 export const TASK_LIST_MIN_APP = "2.0.0-beta.2";
-export const TASK_BOARDS_MIN_APP = "2.0.0-beta.12";
+export const TASK_BOARDS_MIN_APP = "2.0.0-beta.13";
 /** Separate field so older hosts can continue reading the compatible packages array. */
 export function readV2CompatibilityCatalogs(raw: unknown): CatalogEntry[] {
   if (!isRecord(raw) || raw.version !== 2) return [];
@@ -17,7 +17,7 @@ export function readV2CompatibilityCatalogs(raw: unknown): CatalogEntry[] {
     ["packagesBeta152", PROJECT_SETTINGS_MIN_APP],
     ["packagesBeta153", DAILY_OVERVIEW_MIN_APP],
     ["packagesV2Beta2", TASK_LIST_MIN_APP],
-    ["packagesV2Beta12", TASK_BOARDS_MIN_APP],
+    ["packagesV2Beta13", TASK_BOARDS_MIN_APP],
   ] as const;
   return variants.flatMap(([field, minApp]) => {
     if (raw[field] === undefined) return [];

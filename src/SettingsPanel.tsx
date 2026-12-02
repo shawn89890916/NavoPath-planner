@@ -967,7 +967,8 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               </SettingSection>}
 
             {settingsTarget.category === "general" && isDesktopRuntime && <>
-            {window.desktopApi?.dockWindow && <SettingSection anchor="desktop-window-settings" title={lang === "zh" ? "贴边栏" : "Dock"}>
+            {window.desktopApi?.dockWindow && <SettingSection anchor="desktop-window-settings" title={lang === "zh" ? "贴边栏" : "Dock"}
+              description={lang === "zh" ? "按回车或离开输入框，保存输入的数字。" : "Press Enter or leave the field to save the number."}>
               <Suspense fallback={null}><DesktopDockSettings lang={lang} /></Suspense>
             </SettingSection>}
             <SettingSection variant="grouped" anchor="portrait-window" title={lang === "zh" ? "竖屏小窗" : "Portrait window"}>

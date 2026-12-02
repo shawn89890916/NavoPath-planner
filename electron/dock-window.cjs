@@ -1,18 +1,22 @@
 const { DEFAULT_COMPACT_WIDTH } = require("./compact-window.cjs");
+const DOCK_PREFERENCE_LIMITS = require("./dock-preference-limits.json");
 
 const DEFAULT_DOCK_PREFERENCES = { activation: "hover", handleWidth: 3, handleHeight: 64, position: 65, panelHeight: 100 };
 const DOCK_HANDLE_HIT_WIDTH = 24;
 
 function normalizeDockPreferences(value = {}) {
   if (!value || typeof value !== "object") value = {};
-  const number = (key, min, max) => typeof value[key] === "number" && Number.isFinite(value[key])
-    ? Math.round(Math.max(min, Math.min(max, value[key]))) : DEFAULT_DOCK_PREFERENCES[key];
+  const number = (key) => {
+    const { min, max } = DOCK_PREFERENCE_LIMITS[key];
+    return typeof value[key] === "number" && Number.isFinite(value[key])
+      ? Math.round(Math.max(min, Math.min(max, value[key]))) : DEFAULT_DOCK_PREFERENCES[key];
+  };
   return {
     activation: value.activation === "click" ? "click" : "hover",
-    handleWidth: number("handleWidth", 2, 24),
-    handleHeight: number("handleHeight", 32, 8192),
-    position: number("position", 0, 100),
-    panelHeight: number("panelHeight", 50, 100),
+    handleWidth: number("handleWidth"),
+    handleHeight: number("handleHeight"),
+    position: number("position"),
+    panelHeight: number("panelHeight"),
   };
 }
 
@@ -132,12 +136,13 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
       const right = state.side === "right" ? monitor.x + monitor.width : bounds.x + bounds.width;
       const inside = point.x >= left && point.x < right
         && point.y >= bounds.y && point.y < bounds.y + bounds.height;
+      // A tall tab can extend beyond the panel. Let the pointer move along it to reach the panel.
       if (!win.isVisible()) {
         if (nearEdge && preferences.activation === "hover") {
           state.hoverSince ??= now();
           if (now() - state.hoverSince >= 200) reveal(win, state);
         } else state.hoverSince = null;
-      } else if (win.isVisible() && !inside) {
+      } else if (!inside && !nearEdge) {
         state.leaveSince ??= now();
         if (now() - state.leaveSince >= 300) collapse(win, state);
       } else state.leaveSince = null;
