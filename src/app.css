@@ -13968,35 +13968,50 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 /* Candidate — default density. */
 .df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
 }
 .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="candidate"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="planning"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
 }
 .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="planning"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
+}
+/* Compact candidate/planning rows keep one task on one visual line. */
+.df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] :is(.df-task-block-title, .df-candidate-title),
+.df-app .df-task-block[data-task-appearance][data-task-variant="planning"] :is(.df-task-block-title, .df-candidate-title),
+.navo-demo-app .df-task-block[data-task-appearance][data-task-variant="candidate"] :is(.df-task-block-title, .df-candidate-title),
+.navo-demo-app .df-task-block[data-task-appearance][data-task-variant="planning"] :is(.df-task-block-title, .df-candidate-title) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-wrap: nowrap;
 }
 /* Scheduled — content top-left aligned, height can stretch by time duration.
    Actions may hide until hover/selected; checkbox stays near top-left. */
