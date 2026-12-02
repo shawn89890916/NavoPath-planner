@@ -4214,12 +4214,12 @@ body:has(:active)::-webkit-scrollbar-thumb {
   corner-shape: var(--corner-shape, squircle);
 }
 .df-quick-add-submit:hover {
-  box-shadow: 0 6px 18px rgba(139, 92, 246, 0.28);
-  transform: translateY(-1px);
+  box-shadow: none;
+  transform: none;
 }
 .df-quick-add-submit:active {
-  box-shadow: inset 0 1px 2px rgba(139, 92, 246, 0.2);
-  transform: translateY(0);
+  box-shadow: none;
+  transform: translateY(1px);
 }
 .df-quick-schedule input {
   font-family: var(--df-font-task);
@@ -14546,7 +14546,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
  * ============================================================ */
 /* ============================================================
  * TaskGroup — neutral container for grouped/habit tasks.
- * Keeps child blocks visually subordinate.
+ * Group headers provide hierarchy; child TaskBlocks own the surface.
  * ============================================================ */
 .df-app .df-task-group {
   display: block;
@@ -18613,7 +18613,11 @@ body.df-unified-dragging .df-unified-drag-overlay {
   display: none;
 }
 #root .df-app.mode-execute .df-habit-candidate-card {
-  background: var(--surface-card);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 #root .df-app.mode-execute .df-habit-candidate-card .df-task-block[data-task-appearance] {
   background: var(--task-bg);
@@ -18622,6 +18626,8 @@ body.df-unified-dragging .df-unified-drag-overlay {
   background: var(--paper-note);
   color: var(--accent-active);
   border: 1px solid var(--paper-rule-strong);
+  box-shadow: none;
+  transform: none;
   opacity: 1;
 }
 /* Browser review follow-up: keep compact controls in the viewport and let the

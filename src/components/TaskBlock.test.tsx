@@ -79,6 +79,8 @@ describe("TaskBlock shared component contract", () => {
     expect(markup).toContain('class="df-task-group-list"');
     expect(css).toMatch(/\.df-app \.df-task-group\s*\{[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*background:\s*transparent;/s);
     expect(css).toMatch(/\.df-app \.df-task-block\[data-task-appearance\]\[data-task-variant="candidate"\]\s*\{[^}]*--task-min-height:\s*48px;/s);
+    expect(css).toMatch(/#root \.df-app\.mode-execute \.df-habit-candidate-card\s*\{[^}]*background:\s*transparent;/s);
+    expect(css).toMatch(/\.df-quick-add-submit:not\(:disabled\):hover\s*\{[^}]*transform:\s*none;/s);
     expect(css).toContain('--radius-detail: calc(var(--radius-card) / 4);');
     expect(css).toMatch(/\.df-task-card \.df-block-check\s*\{[^}]*border-radius:\s*var\(--radius-detail\);/s);
   });
