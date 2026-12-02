@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import dockPreferenceLimits from "../../electron/dock-preference-limits.json";
 import type { DesktopDockPreferences, Language } from "../types";
 import { IconButton } from "./UiPrimitives";
 import { UiDockLeftIcon, UiDockRightIcon, UiInfoIcon } from "./UiIcons";
@@ -84,39 +85,59 @@ export function isPointInDockSafeArea(
 export function DesktopDockSettings({ lang }: { lang: Language }) {
   const api = window.desktopApi?.dockWindow;
   const [preferences, setPreferences] = useState<DesktopDockPreferences | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<Partial<DesktopDockPreferences>>({});
   const [error, setError] = useState("");
+  const saveQueue = useRef(Promise.resolve());
   useEffect(() => {
     let active = true;
     void api?.getPreferences().then((value) => { if (active) setPreferences(value); })
       .catch(() => { if (active) setError(lang === "zh" ? "无法读取贴边栏设置。" : "Could not read Dock settings."); });
     return () => { active = false; };
   }, [api, lang]);
-  async function save(patch: Partial<DesktopDockPreferences>) {
-    if (!api || busy) return;
-    setBusy(true);
+  function save(patch: Partial<DesktopDockPreferences>) {
+    if (!api) return;
     setError("");
-    try { setPreferences(await api.setPreferences(patch)); }
-    catch { setError(lang === "zh" ? "无法保存贴边栏设置，请重试。" : "Could not save Dock settings. Please try again."); }
-    finally { setBusy(false); }
+    setPending((current) => ({ ...current, ...patch }));
+    const operation = saveQueue.current.then(async () => {
+      try {
+        setPreferences(await api.setPreferences(patch));
+      } catch {
+        setError(lang === "zh" ? "无法保存贴边栏设置，请重试。" : "Could not save Dock settings. Please try again.");
+      } finally {
+        if (saveQueue.current === operation) setPending({});
+      }
+    });
+    saveQueue.current = operation;
+  }
+  function numberRow(key: keyof typeof dockPreferenceLimits, title: string, suffix: string, detail?: string) {
+    if (!preferences) return null;
+    const { min, max } = dockPreferenceLimits[key];
+    const range = suffix === "%" ? `${min}–${max}%` : `${min}–${max} ${suffix}`;
+    const description = lang === "zh" ? `范围 ${range}。` : `Range ${range}.`;
+    return <SettingRow title={title} description={detail ? `${description} ${detail}` : description}
+      control={<SettingNumberInput value={pending[key] ?? preferences[key]} min={min} max={max} step={1} suffix={suffix}
+        ariaLabel={title} commitOnBlur
+        invalidValueMessage={lang === "zh" ? `请输入 ${range} 范围内的整数。` : `Enter a whole number between ${min} and ${max}.`}
+        onChange={(value) => save({ [key]: value })} />} />;
   }
   if (!api) return null;
   return <>
     <SettingRow title={lang === "zh" ? "贴边栏触发方式" : "Dock activation"}
       description={lang === "zh" ? "从左上角 N 图标选择贴边方向；收起时可悬停或点击边缘小条展开，点击 Dock 窗口中的 N 图标即可恢复。" : "Choose a screen edge from the top-left N icon. Hover or click the edge tab to reopen; click N in the docked window to restore it."}
-      control={<SettingSelect value={preferences?.activation || "hover"} disabled={!preferences || busy}
+      control={<SettingSelect value={pending.activation ?? preferences?.activation ?? "hover"} disabled={!preferences}
         ariaLabel={lang === "zh" ? "贴边栏触发方式" : "Dock activation"}
-        onChange={(activation) => void save({ activation })} options={[
+        onChange={(activation) => save({ activation })} options={[
           { value: "hover", label: lang === "zh" ? "悬停打开" : "Open on hover" },
           { value: "click", label: lang === "zh" ? "点击打开" : "Open on click" },
         ]} />} />
-    {preferences && <>
-      <SettingRow title={lang === "zh" ? "小条长度" : "Tab height"} description={lang === "zh" ? "最长可覆盖整条屏幕边缘，超出屏幕的长度会自动适配。" : "Can cover the full screen edge; lengths beyond the screen are fitted automatically."} control={<SettingNumberInput value={preferences.handleHeight} min={32} max={8192} step={8} suffix="px" disabled={busy} ariaLabel={lang === "zh" ? "小条长度" : "Tab height"} onChange={(handleHeight) => void save({ handleHeight })} />} />
-      <SettingRow title={lang === "zh" ? "小条位置" : "Tab position"} description={lang === "zh" ? "0% 为顶部，100% 为底部。" : "0% is the top; 100% is the bottom."} control={<SettingNumberInput value={preferences.position} min={0} max={100} step={5} suffix="%" disabled={busy} ariaLabel={lang === "zh" ? "小条位置" : "Tab position"} onChange={(position) => void save({ position })} />} />
-      <SettingRow title={lang === "zh" ? "展开窗口高度" : "Expanded panel height"} control={<SettingNumberInput value={preferences.panelHeight} min={50} max={100} step={5} suffix="%" disabled={busy} ariaLabel={lang === "zh" ? "展开窗口高度" : "Expanded panel height"} onChange={(panelHeight) => void save({ panelHeight })} />} />
-    </>}
+    {numberRow("handleHeight", lang === "zh" ? "小条长度" : "Tab height", "px",
+      lang === "zh" ? "显示长度最长为当前屏幕的可用高度。" : "The visible tab fits within the screen’s usable height.")}
+    {numberRow("position", lang === "zh" ? "小条位置" : "Tab position", "%",
+      lang === "zh" ? "0% 为顶部，100% 为底部。" : "0% is the top. 100% is the bottom.")}
+    {numberRow("panelHeight", lang === "zh" ? "展开窗口高度" : "Expanded panel height", "%")}
     {preferences && <SettingDisclosure title={lang === "zh" ? "高级设置" : "Advanced Settings"}>
-      <SettingRow title={lang === "zh" ? "小条伸出宽度" : "Visible tab width"} description={lang === "zh" ? "调整屏幕边缘小条露出的宽度；小条不易看见时可适当增大，悬停和点击区域保持至少 24px。" : "Adjust how far the edge tab is visible. Increase this if it is hard to find; the hover and click area remains at least 24px."} control={<SettingNumberInput value={preferences.handleWidth} min={2} max={24} step={1} suffix="px" disabled={busy} ariaLabel={lang === "zh" ? "小条伸出宽度" : "Visible tab width"} onChange={(handleWidth) => void save({ handleWidth })} />} />
+      {numberRow("handleWidth", lang === "zh" ? "小条伸出宽度" : "Visible tab width", "px",
+        lang === "zh" ? "悬停和点击区域宽 24 px。" : "The hover and click area is 24 px wide.")}
     </SettingDisclosure>}
     {error && <SettingDescription>{error}</SettingDescription>}
   </>;

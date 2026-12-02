@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 12
+
+#### 修复
+
+- 调整贴边栏小条长度或展开窗口高度后，从小条任何位置打开的窗口都能保持展开，鼠标移开后仍会自动收起。
+- 贴边栏数字设置显示允许范围，按回车或离开输入框时保存。超出范围会显示提示并保留输入，方便修改。
+
 ### 2.0.0 Beta 11
 
 #### 改进
@@ -1553,6 +1560,13 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 12
+
+#### Fixes
+
+- After resizing the Dock tab or panel, opening from anywhere along the tab keeps the panel open until you move the pointer away.
+- Dock number settings show the allowed range and save when you press Enter or leave the field. Out-of-range entries are kept so you can correct them with the inline guidance.
 
 ### 2.0.0 Beta 11
 

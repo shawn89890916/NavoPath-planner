@@ -114,6 +114,9 @@
 #root .df-app :is(.df-settings-select, .df-settings-input, .df-settings-number):disabled { opacity: .5; cursor: not-allowed; }
 .df-settings-select option { color: var(--text-main); background: var(--surface-card); }
 .df-settings-number-wrap { position: relative; width: 100%; max-width: 220px; min-width: 0; }
+.df-settings-number-feedback { display: grid; gap: var(--space-1); width: 100%; max-width: 220px; min-width: 0; }
+.df-settings-number-error { color: var(--danger-ink); font: 400 12px/1.45 var(--paper-sans); overflow-wrap: anywhere; }
+#root .df-app .df-settings-number[aria-invalid="true"] { border-color: var(--danger-ink); }
 #root .df-app .df-settings-number-wrap:has(.df-settings-number-suffix) .df-settings-number { padding-inline-end: 4em; }
 .df-settings-number-suffix { flex: none; font-variant-numeric: tabular-nums; color: var(--text-muted); font: 500 11px/1 var(--paper-mono); }
 .df-settings-number-wrap > .df-settings-number-suffix {

@@ -2,6 +2,7 @@ import React from "react";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
 import {SettingSection,SettingRow,SettingToggle,SettingSelect,SettingTextInput,SettingColorInput,SettingNumberInput,SettingSlider,SettingActionButton,SettingDisclosure} from "../src/components/SettingsControls.tsx";
+import {DesktopDockSettings} from "../src/components/DesktopDockControls.tsx";
 import ReadingSettings from "../src/reading/ReadingSettings.tsx";
 import ReadingShelf from "../src/reading/ReadingShelf.tsx";
 import {engine} from "../src/extensions/service.ts";
@@ -75,6 +76,54 @@ export async function exerciseSettings(){
     disclosure.open=true;
     cases++;
   }
+  const wait=async(fn,message)=>{for(let i=0;i<100;i++){const value=fn();if(value)return value;await new Promise(r=>setTimeout(r,20));}throw Error(message);};
+  const desktopApi=window.desktopApi;
+  const dockWrites=[];
+  let dockPreferences={activation:"hover",handleHeight:64,handleWidth:3,position:65,panelHeight:100};
+  window.desktopApi={dockWindow:{
+    getPreferences:async()=>dockPreferences,
+    setPreferences:async(patch)=>{
+      dockWrites.push(patch);
+      dockPreferences={...dockPreferences,...patch};
+      return dockPreferences;
+    },
+  }};
+  try{
+    flushSync(()=>root.render(h("div",{id:"settings-fixture",className:"df-app df-settings-surface mode-execute"},
+      h("main",{className:"fixture-pane df-settings-content"},h(SettingSection,{title:"Dock"},h(DesktopDockSettings,{lang:"en"}))))));
+    const height=await wait(()=>document.querySelector('[aria-label="Tab height"]'),"Dock settings did not load");
+    const panel=document.querySelector('[aria-label="Expanded panel height"]');
+    const nativeSet=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
+    const type=(input,value)=>flushSync(()=>{
+      input.focus();
+      nativeSet.call(input,value);
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    const key=(input,key)=>flushSync(()=>input.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true})));
+    // Chromium fixtures use a hidden BrowserWindow, where blur() may omit focusout.
+    const leave=(input)=>flushSync(()=>input.dispatchEvent(new FocusEvent("focusout",{bubbles:true})));
+    assert(height.closest(".df-settings-row").textContent.includes("32–8192 px"),"Allowed Dock range missing");
+    type(height,"9999");
+    key(height,"Enter");
+    assert(height.value==="9999"&&document.activeElement===height,"Invalid entry moved focus or changed the draft");
+    assert(height.getAttribute("aria-invalid")==="true"&&document.getElementById(height.getAttribute("aria-describedby"))?.textContent.includes("8192"),"Accessible range error missing");
+    assert(dockWrites.length===0,"Out-of-range Dock entry was written");
+    for(const el of document.querySelectorAll(".df-settings-row,.df-settings-row-control"))assert(el.scrollWidth<=el.clientWidth+1,"Dock settings overflow at "+innerWidth);
+    type(height,"900");
+    assert(dockWrites.length===0&&!height.hasAttribute("aria-invalid"),"Dock correction was saved while typing or left a stale error");
+    key(height,"Enter");
+    assert(height.value==="900","A valid Dock entry briefly reverted while saving");
+    type(panel,"75");
+    leave(panel);
+    await wait(()=>dockWrites.length===2,"Consecutive Dock edits did not both save");
+    assert(dockWrites[0].handleHeight===900&&dockWrites[1].panelHeight===75,"Dock settings saved incorrect values");
+    type(panel,"");
+    leave(panel);
+    assert(panel.value===""&&panel.getAttribute("aria-invalid")==="true","Clearing a Dock input should prompt for a value");
+    flushSync(()=>panel.focus());
+    key(panel,"Escape");
+    assert(panel.value==="75"&&!panel.hasAttribute("aria-invalid")&&dockWrites.length===2,"Escape did not restore the saved Dock value");
+  }finally{window.desktopApi=desktopApi;}
   // Exercise the actual Reading settings component using a local IPC-contract fixture.
   let connected=false, failTest=false, upgradeNotice=true;const calls=[];
   const connection=async(action,candidate)=>{
@@ -86,7 +135,6 @@ export async function exerciseSettings(){
     return {ok:true,connected,checkedAt:"2026-11-28T00:00:00Z",counts:{books:2,audiobooks:1,articles:1},upgradeNotice};
   };
   const desktopAvailable=()=>true;
-  const wait=async(fn,message)=>{for(let i=0;i<100;i++){const value=fn();if(value)return value;await new Promise(r=>setTimeout(r,20));}throw Error(message);};
   const click=label=>{const button=[...document.querySelectorAll("button")].find(b=>b.textContent===label&&!b.disabled);assert(button,"Missing action "+label);button.click();};
   const mount=(lang,active,available=desktopAvailable)=>flushSync(()=>root.render(h("div",{id:"settings-fixture",className:"df-app df-settings-surface mode-execute"},h("main",{className:"fixture-pane df-settings-content"},h("div",{className:"df-settings-content-column"},h(ReadingSettings,{lang,active,connection,desktopAvailable:available}))))));
   mount("en",true);await wait(()=>document.querySelector('input[type=password]:not(:disabled)'),"Reading connection not initialized");
@@ -161,5 +209,5 @@ export async function exerciseSettings(){
     click("View statistics");await wait(()=>document.body.textContent.includes("30 min")&&document.querySelector(".reading-stat-row"),"External statistics missing");
     for(const el of document.querySelectorAll(".reading-shelf,.reading-sync,.reading-book,.reading-week"))assert(el.scrollWidth<=el.clientWidth+2,"Reading shelf overflow at "+innerWidth);
   }finally{core.readingWeRead=original;window.desktopApi=oldDesktop;}
-  root.unmount();style.remove();document.documentElement.style.removeProperty("--workspace-corner-radius");return {width:innerWidth,cases,sharedRadius:true,fieldAlignment:true,pluginSwitchAlignment:true,sectionHierarchy:true,readingConnection:true,readingImport:true};
+  root.unmount();style.remove();document.documentElement.style.removeProperty("--workspace-corner-radius");return {width:innerWidth,cases,sharedRadius:true,fieldAlignment:true,pluginSwitchAlignment:true,sectionHierarchy:true,dockNumberValidation:true,readingConnection:true,readingImport:true};
 }

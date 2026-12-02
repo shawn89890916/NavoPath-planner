@@ -445,6 +445,35 @@ test("advanced tab width clamps, persists, and updates the handle painting geome
   assert.equal(setup(undefined, saved()).preferences().handleWidth, 12);
 });
 
+test("a resized Dock stays open when triggered from the part of the tab beyond the panel", () => {
+  for (const side of ["left", "right"]) {
+    for (const activation of ["hover", "click"]) {
+      const { win, set, preferences, tick, handleAction } = setup();
+      set(side);
+      preferences({ activation, handleHeight: 8192, panelHeight: 50, position: 100 });
+      const edge = { x: side === "left" ? -1600 : -1, y: 100 };
+      assert.ok(edge.y < win.bounds.y);
+      tick(edge);
+      if (activation === "click") {
+        handleAction("press");
+        handleAction("release");
+      } else {
+        tick(edge, 250);
+      }
+      assert.equal(win.visible, true);
+      tick(edge);
+      tick(edge, 400);
+      assert.equal(win.visible, true);
+      tick({ x: edge.x, y: 650 });
+      tick({ x: side === "left" ? -1500 : -100, y: 650 });
+      assert.equal(win.visible, true);
+      tick({ x: -800, y: 650 });
+      tick({ x: -800, y: 650 }, 300);
+      assert.equal(win.visible, false);
+    }
+  }
+});
+
 
 test("opening Dock reapplies its edge after Windows restores stale window bounds", () => {
   const { win, set, handleAction } = setup();
