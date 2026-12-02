@@ -2,6 +2,12 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 24
+
+#### 改进
+
+- 将 Tasks 与 Planning 中的候选任务块压缩为更紧凑的单行布局：缩短垂直留白与任务间距，长标题在行内省略显示，同时保留独立任务块、勾选框、时长与操作入口。
+
 ### Desktop · 2.0.0 Beta 23
 
 #### 改进
@@ -1651,6 +1657,12 @@
 # NavoPath Changelog
 
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 24
+
+#### Improved
+
+- Compact candidate task blocks in Tasks and Planning into denser single-line rows with less vertical padding and spacing. Long titles truncate within the row while task surfaces, checkboxes, durations, and actions remain available.
 
 ### Desktop · 2.0.0 Beta 23
 
