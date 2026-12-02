@@ -2,14 +2,13 @@
 
 ## Product changelog
 
-Every agent turn that changes user-visible behavior must update `CHANGELOG.md` before delivery.
+Every agent turn that changes user-visible behavior across any NavoPath component must update root `CHANGELOG.md` before delivery, following [`docs/changelog-standard.md`](docs/changelog-standard.md) (NavoPath Changelog Standard 1.0) and [`docs/terminology.md`](docs/terminology.md).
 
-- Add or refine the entry for the current local date.
-- Keep Chinese and English sections semantically mirrored.
-- Record only important user-visible additions, improvements, and fixes.
-- Merge overlapping bullets from the same day instead of appending implementation details.
-- Do not mention exploration, commands, filenames, internal refactors, or intermediate failures.
-- Run `node scripts/changelog-maintain.mjs` after editing and `node scripts/changelog-maintain.mjs --check` before delivery.
+- **Single canonical source**: Root `CHANGELOG.md` is the sole human- and agent-maintained changelog source for `Desktop`, `Web`, `Cloud`, `Plugin`, `Theme`, and `Integration`. Never add new entries to `plugin-previews/<id>/CHANGELOG.md` (read-only historical archive) or hand-edit generated release notes (`plugin-v2-catalog/release-notes/*` or GitHub Release bodies).
+- **Structure & bilingual mirroring**: Place entries under `# NavoPath 更新日志` and `# NavoPath Changelog` using `## YYYY-MM-DD` (`Asia/Shanghai` date), `### <Component>[ · <Version>]`, and fixed H4 categories (`新增 / Added`, `改进 / Improved`, `修复 / Fixed`, `安全与兼容性 / Security & Compatibility`, `弃用与迁移 / Deprecations & Migration`; omit empty categories, forbid synonym headings). Mirror Chinese and English 1:1 in date, component/version, category, and meaning.
+- **Component & version rules**: Use `Desktop · X.Y.Z` or `Desktop · X.Y.Z Beta N` (matching `package.json` / tag `v...`), `Plugin · <id> · <version>`, `Theme · <id> · <version>`, `Integration · <id>[ · <version>]` (matching `manifest.json` / `package.json`), and versionless `Web` or `Cloud` for continuous web/backend deployments. Never fabricate versions for versionless deployments.
+- **User-visible writing**: Describe user-facing behavior, impact, and required actions. Merge overlapping bullets on the same date and component. Never mention filenames, symbols, commands, tests, exploration, internal refactors, CI intermediate failures, or unverified behavior. Purely internal work with no user-visible change does not need a `CHANGELOG.md` entry.
+- **History protection & validation**: Preserve existing entries before today (historical revisions require a documented source and explicit review; never guess unknown dates or versions). Run `node scripts/changelog-maintain.mjs` after editing and `node scripts/changelog-maintain.mjs --check` before delivery. Desktop and Runtime 2 plugin release notes are generated from `CHANGELOG.md`; missing or mismatched entries block release.
 
 Visual and interaction work must follow `NavoPathStyle.md`.
 
