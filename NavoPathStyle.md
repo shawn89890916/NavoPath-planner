@@ -186,9 +186,9 @@ manager.
 
 ### Candidate Task List
 
-The candidate list is a task sheet, not a stack of cards.
+The candidate list is a compact task sheet with individually bounded task blocks, not a stack of large cards.
 
-Candidate tasks must read as quiet list rows on paper.
+Candidate tasks remain individually recognizable task blocks on paper, using subtle borders and compact row geometry.
 
 Use:
 
@@ -203,7 +203,7 @@ Use:
 Avoid:
 
 - thick colored card borders
-- stacked rounded cards
+- nested group-card and task-block surfaces
 - large filled task containers
 - saturated project outlines
 - colored shadows
@@ -220,6 +220,12 @@ Project color may appear only as:
 
 Candidate rows should remain visually quieter than scheduled timeline items.
 The candidate list is a staging area, not the primary execution surface.
+
+Task groups provide hierarchy, not another surface: keep group headers on the paper plane and let each task block own its single subtle border and background. Never wrap task blocks in a second bordered or filled group card.
+
+Task checkboxes inherit `--radius-detail`, derived as one quarter of the shared workspace/card radius. Do not hard-code checkbox corner values. Group headers, task titles, duration metadata, scheduling actions, and inline add controls must share stable alignment.
+
+Reading selection and its Add Reading action use the same control height and baseline. The bottom quick-add input, project picker, and submit action follow the same control geometry; use 38px desktop controls and at least 44px for coarse-pointer targets.
 
 Action menus use one quiet panel outline and the shared row divider. Core
 header actions use the shared icon
@@ -462,7 +468,7 @@ paper, ink, and annotation principles.
 - Lavender or purple-tinted structural surfaces; new light-mode UI must inherit neutral paper surfaces from `--timeline-paper` or `--surface-main`.
 - Emoji used as substitute icons.
 - Thick colored outlines on candidate task rows.
-- Stacked card-heavy candidate lists.
+- Nested group-card and task-block stacks.
 - Large saturated schedule blocks.
 - Project color used as the main structural border.
 - Dashboard-style task widgets.
@@ -483,7 +489,7 @@ Before adding or changing a control:
 5. Verify desktop and mobile target sizes.
 6. Check dark/light themes, Execute/Planning accents, and reduced motion.
 7. Confirm project color is used as annotation, not structure.
-8. Confirm candidate tasks read as quiet rows, not stacked cards.
+8. Confirm candidate tasks remain distinct compact blocks without nested group surfaces.
 9. Confirm scheduled blocks read as annotated time regions, not dashboard widgets.
 10. Confirm the interface feels like clean paper software, not a literal notebook or generic SaaS dashboard.
 
@@ -504,7 +510,7 @@ visual values.
 
 ### Border Semantics
 
-- Page sections and ordinary task cards are borderless by default.
+- Group containers remain borderless. Candidate task blocks may use one subtle outline and paper surface; avoid wrapping them in a second group surface.
 - Inputs, popovers, and modals may use a subtle or default border to express structure.
 - Contiguous menu options and rows on a shared surface are borderless. Use one
   `1px` line in `--border-subtle` per boundary, with no extra line above the first

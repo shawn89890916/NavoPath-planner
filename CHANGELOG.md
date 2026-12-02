@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### Desktop · 2.0.0 Beta 22
+
+#### 改进
+
+- 优化 Tasks 任务区的紧凑布局：保留独立任务块、缩短任务行并取消分组外层卡片，减少重复边框与背景层；统一勾选框圆角和任务信息对齐。
+- 统一阅读快速添加与底部任务创建控件的尺寸和对齐，保留选书、时长、安排及任务创建入口，并保持时间轴任务块样式不变。
+
 ### Desktop · 2.0.0 Beta 21
 
 #### 修复
@@ -1626,6 +1633,13 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### Desktop · 2.0.0 Beta 22
+
+#### Improved
+
+- Refined the Tasks workspace with compact, individually bounded task blocks, flatter group headings, and fewer nested surfaces; aligned checkbox corners and task metadata.
+- Unified the sizing and alignment of the reading composer and bottom quick-add controls while preserving book selection, duration, scheduling, task creation, and the existing timeline task-block appearance.
 
 ### Desktop · 2.0.0 Beta 21
 

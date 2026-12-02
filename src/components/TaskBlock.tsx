@@ -272,8 +272,8 @@ export function TaskBlockAccent({ position = "bottom" }: { position?: "bottom" |
 }
 
 /**
- * TaskGroup — neutral container for grouped items (habits, project groups, etc.).
- * Keeps child task blocks visually subordinate and avoids conflicting borders.
+ * TaskGroup — flat semantic grouping for related tasks.
+ * The header provides hierarchy; each child TaskBlock owns its single surface.
  */
 export function TaskGroup({
   children,
