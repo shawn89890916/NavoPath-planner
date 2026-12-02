@@ -95,7 +95,7 @@ import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheck
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
 import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showProactiveSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
-import { templateApplication, type TemplatePeriod } from "./utils/scheduleTemplates";
+import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
 import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSettings, resolveBootstrap, type BootstrapCache } from "./syncBootstrap";
 
@@ -4452,40 +4452,24 @@ if (cached?.data && cached?.settings) {
     void saveTaskOperation({ ...current, tasks: current.tasks.filter((task) => task.id !== taskId) }, "delete");
   }
 
-  function getTemplateApplication(date: string, periods: TemplatePeriod[], currentTasks = tasks) {
-    return templateApplication(periods, date, (day) => {
-      const dateRange = new Set([addDays(day, -1), day]);
-      const recurrence = expandRecurrenceOccurrences(dateRange, currentTasks).tasks.map((task) => ({ ...task, timelineRecords: undefined }));
-      const external = expandExternalCalendarOccurrences(new Set([day])).tasks.map((task) =>
-        task.scheduledStart ? task : { ...task, scheduledStart: "00:00", scheduledEnd: "00:00" });
-      return scheduledTaskIntervalsOnDate([...currentTasks, ...recurrence, ...external], day);
-    }, lang === "zh" ? "模板时间段" : "Template block");
+  function getTemplateIntervals(day: string, currentTasks = tasks) {
+    const dateRange = new Set([addDays(day, -1), day]);
+    const recurrence = expandRecurrenceOccurrences(dateRange, currentTasks).tasks.map((task) => ({ ...task, timelineRecords: undefined }));
+    const external = expandExternalCalendarOccurrences(new Set([day])).tasks.map((task) =>
+      task.scheduledStart ? task : { ...task, scheduledStart: "00:00", scheduledEnd: "00:00" });
+    return scheduledTaskIntervalsOnDate([...currentTasks, ...recurrence, ...external], day);
   }
 
   async function applyTemplateToDate(date: string, periods: TemplatePeriod[]) {
-    const snapshot = dataRef.current;
-    if (!snapshot || date < todayIso()) return;
-
-    const { available, skipped } = getTemplateApplication(date, periods, snapshot.tasks);
-    if (available.length === 0) return;
-    const createdTasks = available.map(({ title, startMinutes, durationMinutes }) => {
-      const task = makeTask({
-        ...defaultForm("task"),
-        title,
-        dueDate: addDays(date, 1),
-        estimatedHours: durationMinutes / 60,
-      });
-      return {
-        ...task,
-        estimatedHours: durationMinutes / 60,
-        plannedForDate: date,
-        executionLane: undefined,
-        timelineRecords: [createScheduledRecord(task, date, minutesToTime(startMinutes), durationMinutes, { preserveTime: true })],
-      };
-    });
-
     const panel = workspacePanelRef.current;
     const workspace = loadedWorkspaceKeyRef.current;
+    const { prepareTemplateSchedule } = await import("./utils/scheduleTemplates");
+    const snapshot = dataRef.current;
+    if (!snapshot || date < todayIso() || workspacePanelRef.current !== panel || loadedWorkspaceKeyRef.current !== workspace) return;
+    const { tasks: createdTasks, notice } = prepareTemplateSchedule(date, periods, day => getTemplateIntervals(day, snapshot.tasks), lang,
+      (title, dueDate, duration) => makeTask({ ...defaultForm("task"), title, dueDate, estimatedHours: duration / 60 }),
+      createScheduledRecord);
+    if (!createdTasks.length) return;
     try {
       await saveTaskOperation({ ...snapshot, tasks: [...snapshot.tasks, ...createdTasks] }, "schedule");
     } catch {
@@ -4496,10 +4480,7 @@ if (cached?.data && cached?.settings) {
     setScheduleTemplateOpen(false);
     const firstRecord = createdTasks[0].timelineRecords[0];
     locateTaskOnTimeline(date, firstRecord.scheduledStart, firstRecord.id);
-    const added = createdTasks.length;
-    showToast(lang === "zh"
-      ? (skipped.size ? "已添加 " + added + " 个时间块，跳过 " + skipped.size + " 个冲突时间块" : "已添加 " + added + " 个模板时间块")
-      : (skipped.size ? "Added " + added + " blocks and skipped " + skipped.size + " conflicting blocks" : "Added " + added + " template blocks"));
+    showToast(notice);
   }
 
   function batchUpdateTasks(updates: { taskId: string; patch: Partial<Task> }[]) {
@@ -11049,7 +11030,7 @@ if (cached?.data && cached?.settings) {
                 await saveData({ ...current, scheduleTemplates: next });
                 return true;
               }}
-              getApplication={getTemplateApplication}
+              getIntervals={getTemplateIntervals}
               onApply={applyTemplateToDate}
               confirmDelete={(name) => dialog.confirm(lang === "zh" ? "删除「" + name + "」？" : "Delete “" + name + "”?", {
                 confirmLabel: lang === "zh" ? "删除" : "Delete",

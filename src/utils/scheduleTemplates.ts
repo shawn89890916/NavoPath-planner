@@ -1,5 +1,5 @@
 import { addDays, minutesToTime, timeToMinutes } from "../timelineGeometry";
-import type { ScheduleTemplate } from "../types";
+import type { Language, ScheduleTemplate, Task, TimelineRecord } from "../types";
 import { clockTimeSpanMinutes } from "./timelineRecords";
 
 export const TEMPLATE_DAY_MINUTES = 24 * 60;
@@ -50,6 +50,34 @@ export function templateApplication(
   }
 
   return { available, skipped };
+}
+
+export function prepareTemplateSchedule(
+  date: string,
+  periods: TemplatePeriod[],
+  getIntervals: (date: string) => TemplateInterval[],
+  lang: Language,
+  createTask: (title: string, dueDate: string, durationMinutes: number) => Task,
+  createRecord: (task: Task, date: string, start: string, durationMinutes: number, options: { preserveTime: boolean }) => TimelineRecord,
+) {
+  const zh = lang === "zh";
+  const { available, skipped } = templateApplication(periods, date, getIntervals, zh ? "模板时间段" : "Template block");
+  const due = addDays(date, 1);
+  const tasks = available.map(({ title, startMinutes, durationMinutes }) => {
+    const task = createTask(title, due, durationMinutes);
+    return {
+      ...task,
+      estimatedHours: durationMinutes / 60,
+      plannedForDate: date,
+      executionLane: undefined,
+      timelineRecords: [createRecord(task, date, minutesToTime(startMinutes), durationMinutes, { preserveTime: true })],
+    };
+  });
+  const added = tasks.length;
+  const notice = zh
+    ? (skipped.size ? "已添加 " + added + " 个时间块，跳过 " + skipped.size + " 个冲突时间块" : "已添加 " + added + " 个模板时间块")
+    : (skipped.size ? "Added " + added + " blocks and skipped " + skipped.size + " conflicting blocks" : "Added " + added + " template blocks");
+  return { tasks, notice };
 }
 
 export function saveTemplatePeriods(periods: TemplatePeriod[], fallbackTitle: (position: number) => string) {

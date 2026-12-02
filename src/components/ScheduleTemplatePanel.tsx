@@ -6,7 +6,7 @@ import { clockTimeSpanMinutes } from "../utils/timelineRecords";
 import { uid } from "../utils/ids";
 import { TaskDragLayer } from "../unifiedDrag";
 import { usePointerReorder } from "../usePointerReorder";
-import { readTemplatePeriods, saveTemplatePeriods, TEMPLATE_DAY_MINUTES, templatePeriodEnd, type TemplatePeriod, type templateApplication } from "../utils/scheduleTemplates";
+import { readTemplatePeriods, saveTemplatePeriods, TEMPLATE_DAY_MINUTES, templatePeriodEnd, type TemplatePeriod, type TemplateInterval, templateApplication } from "../utils/scheduleTemplates";
 import { DateQuickPicker } from "./DateQuickPicker";
 import { DailyTimelineGrid, TimelineCanvas, TimelineEventBlock } from "./ExecutionSharedLayout";
 import { EmptyState } from "./EmptyState";
@@ -29,7 +29,7 @@ type Props = {
   customTemplates: ScheduleTemplate[];
   editor: V2TimelinePresets;
   onEdit: (edit: V2TimelinePresetEdit) => Promise<boolean>;
-  getApplication: (date: string, periods: TemplatePeriod[]) => ReturnType<typeof templateApplication>;
+  getIntervals: (date: string) => TemplateInterval[];
   onApply: (date: string, periods: TemplatePeriod[]) => void;
   confirmDelete: (name: string) => Promise<boolean | null>;
 };
@@ -78,7 +78,7 @@ function TemplatePeriodEditor({ period, existing, lang, container, onClose, onSa
   </Modal>;
 }
 
-export default function ScheduleTemplatePanel({ active, lang, today, weekStartsOn, slotHeight, customTemplates, editor, onEdit, getApplication, onApply, confirmDelete }: Props) {
+export default function ScheduleTemplatePanel({ active, lang, today, weekStartsOn, slotHeight, customTemplates, editor, onEdit, getIntervals, onApply, confirmDelete }: Props) {
   const zh = lang === "zh";
   const templates = useMemo(() => editor.resolve(customTemplates, lang), [customTemplates, editor, lang]);
   const [selection, setSelection] = useState(() => customSelection(templates[0]));
@@ -104,7 +104,7 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
   const wasOpen = useRef(active);
   const builtIn = editor.isBuiltIn(selection.key);
   const date = selectedDate < today ? today : selectedDate;
-  const { available, skipped } = getApplication(date, selection.periods);
+  const { available, skipped } = templateApplication(selection.periods, date, getIntervals, zh ? "模板时间段" : "Template block");
   const pixelsPerMinute = slotHeight / SLOT_MINUTES;
   const hourHeight = 60 * pixelsPerMinute;
   const dateLabel = date === today ? (zh ? "今天" : "Today") : new Intl.DateTimeFormat(zh ? "zh-CN" : "en-US", {

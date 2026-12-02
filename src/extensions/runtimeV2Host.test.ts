@@ -85,8 +85,7 @@ describe("protocol 2 production preview bridge", () => {
     expect(importer).not.toHaveBeenCalled();
 
     f.pkg.manifest.id = "schedule-templates";
-    f.bridge.key = "official:schedule-templates";
-    const loaded = await loadV2Preview(f.pkg, f.bridge, importer);
+    const loaded = await loadV2Preview(f.pkg, { ...f.bridge, key: "official:schedule-templates" }, importer);
     const editor = f.views.get("official:schedule-templates:ui.timelinePresets:schedule-templates")!.timelinePresets!;
     const stamp = "2026-12-02T00:00:00Z";
     const custom = { id: "old-profile", title: "Old profile", slots: [], createdAt: stamp, updatedAt: stamp };
