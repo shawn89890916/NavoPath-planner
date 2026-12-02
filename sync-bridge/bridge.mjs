@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { homedir, hostname, platform, userInfo } from "node:os";
@@ -133,7 +133,7 @@ async function setup(args) {
     deviceName: (input.name || hostname()).slice(0, 100),
     folder,
     endpoint: endpoint.origin,
-    intervalSeconds: 30,
+    intervalSeconds: 120,
   };
   await mkdir(CONFIG_DIR, { recursive: true, mode: 0o700 });
   await writeFile(CONFIG_PATH, JSON.stringify(config, null, 2), { mode: 0o600 });
@@ -199,25 +199,40 @@ async function assertNoConflictCopies(folder) {
   if (conflict) throw new Error(`Cloud storage created a conflict copy (${conflict}). Resolve it before sync continues.`);
 }
 
+function snapshotHash(value) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
 async function writeSnapshot(file, snapshot) {
   const existing = await readLocalSnapshot(file);
-  const content = JSON.stringify({ version: 1, accountId: snapshot.accountId, updatedAt: snapshot.updatedAt, data: snapshot.data, settings: snapshot.settings }, null, 2);
-  if (existing && JSON.stringify(existing) === JSON.stringify(JSON.parse(content))) return;
+  const normalized = { version: 1, accountId: snapshot.accountId, updatedAt: snapshot.updatedAt, data: snapshot.data, settings: snapshot.settings };
+  const content = JSON.stringify(normalized, null, 2);
+  if (existing && JSON.stringify(existing) === JSON.stringify(JSON.parse(content))) return snapshotHash(existing);
   if (existing) await copyFile(file, join(CONFIG_DIR, "sync-bridge-previous.json"));
   const temporary = `${file}.${randomUUID()}.tmp`;
   await writeFile(temporary, content, { mode: 0o600 });
   await rename(temporary, file);
+  return snapshotHash(JSON.parse(content));
 }
 
-export async function syncOnce(config, token) {
+export async function syncOnce(config, token, bridgeState = {}) {
   const file = join(config.folder, FILE_NAME);
   await assertNoConflictCopies(config.folder);
   const local = await readLocalSnapshot(file);
+  const localHash = local ? snapshotHash(local) : null;
+  if (local && bridgeState.revision != null && localHash === bridgeState.localHash) {
+    const check = await request(config, token, `/api/sync/snapshot?knownRevision=${encodeURIComponent(String(bridgeState.revision))}`);
+    if (check?.unchanged) {
+      if (typeof check.revision === "number") bridgeState.revision = check.revision;
+      return new Date().toISOString();
+    }
+  }
   const remote = local
     ? await request(config, token, "/api/sync/snapshot", "POST", local)
     : await request(config, token, "/api/sync/snapshot");
   const snapshot = validateSnapshot(remote);
-  await writeSnapshot(file, snapshot);
+  if (typeof remote?.revision === "number") bridgeState.revision = remote.revision;
+  bridgeState.localHash = await writeSnapshot(file, snapshot);
   return new Date().toISOString();
 }
 
@@ -240,20 +255,36 @@ async function run() {
   if (!config.folder || !config.endpoint || !token) throw new Error("Bridge setup is incomplete.");
   let failures = 0;
   let lastSuccessAt = null;
-  try { lastSuccessAt = JSON.parse(await readFile(STATE_PATH, "utf8")).lastSuccessAt || null; } catch { /* First run. */ }
+  let lastReportedStatus = "";
+  let lastReportAt = 0;
+  const bridgeState = { revision: null, localHash: null };
+  try {
+    const savedState = JSON.parse(await readFile(STATE_PATH, "utf8"));
+    lastSuccessAt = savedState.lastSuccessAt || null;
+    if (typeof savedState.revision === "number") bridgeState.revision = savedState.revision;
+    if (typeof savedState.localHash === "string") bridgeState.localHash = savedState.localHash;
+  } catch { /* First run. */ }
   while (true) {
     try {
-      lastSuccessAt = await syncOnce(config, token);
-      await writeFile(STATE_PATH, JSON.stringify({ lastSuccessAt }), { mode: 0o600 });
+      lastSuccessAt = await syncOnce(config, token, bridgeState);
+      await writeFile(STATE_PATH, JSON.stringify({ lastSuccessAt, revision: bridgeState.revision, localHash: bridgeState.localHash }), { mode: 0o600 });
       failures = 0;
-      await report(config, token, "running", lastSuccessAt, null);
+      if (lastReportedStatus !== "running" || Date.now() - lastReportAt >= 90_000) {
+        await report(config, token, "running", lastSuccessAt, null);
+        lastReportedStatus = "running";
+        lastReportAt = Date.now();
+      }
     } catch (error) {
       failures += 1;
       const message = error instanceof Error ? error.message : String(error);
       process.stderr.write(`${new Date().toISOString()} ${message}\n`);
-      await report(config, token, "error", lastSuccessAt, message);
+      const nextStatus = message === "SYNC_BRIDGE_DISABLED" ? "stopped" : "error";
+      await report(config, token, nextStatus, lastSuccessAt, message);
+      lastReportedStatus = nextStatus;
+      lastReportAt = Date.now();
     }
-    const delay = Math.min(600_000, config.intervalSeconds * 1000 * 2 ** Math.min(failures, 5));
+    const intervalMs = Math.max(60_000, Number(config.intervalSeconds || 120) * 1000);
+    const delay = Math.min(600_000, intervalMs * 2 ** Math.min(failures, 5));
     await new Promise((resolveDelay) => setTimeout(resolveDelay, delay));
   }
 }

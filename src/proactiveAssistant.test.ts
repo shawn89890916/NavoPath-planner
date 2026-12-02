@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { applyUnfinishedTaskDecisions, ensureDailyReviewConversation, recordGapActivity } from "./proactiveAssistant";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyUnfinishedTaskDecisions, configureProactiveAssistantClient, ensureDailyReviewConversation, listDailyReviewNotifications, listProactiveNotifications, recordGapActivity } from "./proactiveAssistant";
 import type { PlannerData, Task } from "./types";
 
 const task: Task = { id: "task-1", title: "Physics", dueDate: "2026-08-31", category: "personal", priority: "medium", notes: "", goalId: "", completed: false, estimatedHours: 1, order: 0, subtasks: [], createdAt: "1", updatedAt: "1" };
@@ -48,5 +48,35 @@ describe("proactive daily review and unfinished task actions", () => {
     expect(result.data.tasks.find((item) => item.id === "task-2")?.timelineRecords?.[0].executionStatus).toBe("returned_unfinished");
     expect(result.data.tasks.find((item) => item.id === "task-3")?.completed).toBe(true);
     expect(result.data.tasks.find((item) => item.id === "task-3")?.timelineRecords?.[0].executionStatus).toBe("completed");
+  });
+});
+
+describe("proactive notification auth guard", () => {
+  afterEach(() => configureProactiveAssistantClient(null));
+
+  it("skips notification queries when there is no active session", async () => {
+    const from = vi.fn();
+    configureProactiveAssistantClient({
+      auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }) },
+      from,
+    } as any);
+    await expect(listProactiveNotifications()).resolves.toEqual([]);
+    await expect(listDailyReviewNotifications()).resolves.toEqual([]);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("queries notifications through the shared client when a valid session exists", async () => {
+    const limit = vi.fn().mockResolvedValue({ data: [{ id: "n1", kind: "summary", title: "Hi", body: "Body", created_at: "2026-12-02T00:00:00Z" }], error: null });
+    const order = vi.fn(() => ({ limit }));
+    const is = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ is }));
+    const from = vi.fn(() => ({ select }));
+    configureProactiveAssistantClient({
+      auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "jwt" } }, error: null }) },
+      from,
+    } as any);
+    const items = await listProactiveNotifications();
+    expect(items).toHaveLength(1);
+    expect(from).toHaveBeenCalledWith("navopath_notifications");
   });
 });

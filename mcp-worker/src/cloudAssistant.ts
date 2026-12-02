@@ -768,58 +768,53 @@ function settingClock(settings: Json, primary: string, fallback: string) {
   return value;
 }
 
-async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string) {
-  const [profile, settingsRows] = await Promise.all([
-    getCloudProfile(env, userId),
-    dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(userId)}&limit=1`),
+export function isQuietTime(minutes: number, quietAfter: string, quietUntil: string): boolean {
+  const toMinutes = (value: string) => {
+    const [hours, mins] = value.split(":").map(Number);
+    return hours * 60 + mins;
+  };
+  const start = toMinutes(quietAfter);
+  const end = toMinutes(quietUntil);
+  if (start === end) return false;
+  return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
+}
+
+async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string, preloadedSettings?: Json) {
+  const [profileRows, settingsRows] = await Promise.all([
+    dbJson<Array<{ tasks?: Json[]; settings?: Json; revision?: number }>>(env, "dayflow_profiles?select=revision,settings,tasks:data-%3Etasks&user_id=eq." + encodeURIComponent(userId) + "&limit=1"),
+    preloadedSettings ? Promise.resolve([preloadedSettings]) : dbJson<Json[]>(env, "navopath_cloud_assistant_settings?select=enabled,morning_time,evening_time,quiet_after,quiet_until,preferences&user_id=eq." + encodeURIComponent(userId) + "&limit=1"),
   ]);
+  const profileRow = profileRows[0];
+  if (!profileRow) throw new Error("Workspace not found");
+  const profile: Profile = { data: { tasks: Array.isArray(profileRow.tasks) ? profileRow.tasks : [] }, settings: profileRow.settings || {}, revision: Number(profileRow.revision) || 0 };
   const assistantSettings = settingsRows[0] || {};
   if (assistantSettings.enabled !== true || profile.settings.proactiveAssistantEnabled === false) return { skipped: "disabled" };
-  await deliverDueNotifications(env, userId);
   const now = new Date();
   const local = shanghaiDateTime(now.toISOString());
   if (!local) return { skipped: "invalid_clock" };
+  const quietAfter = settingClock(assistantSettings, "quiet_after", "19:00");
+  const quietUntil = settingClock(assistantSettings, "quiet_until", "08:30");
+  if (!isQuietTime(local.minutes, quietAfter, quietUntil)) await deliverDueNotifications(env, userId);
   const startTime = settingClock(profile.settings, "scheduleDayStartTime", settingClock(profile.settings, "aiStartBriefTime", String(assistantSettings.morning_time || "08:30").slice(0, 5)));
   const endTime = settingClock(profile.settings, "dayEndTime", settingClock(profile.settings, "aiEndBriefTime", String(assistantSettings.evening_time || "20:30").slice(0, 5)));
+  const currentTime = String(Math.floor(local.minutes / 60)).padStart(2, "0") + ":" + String(local.minutes % 60).padStart(2, "0");
   const result = { startReminders: 0, unfinished: 0, queued: [] as string[] };
   const starts = findUpcomingTaskStarts(profile.data, now);
   await Promise.all(starts.map((item) => sendNotification(env, userId, {
-    kind: "task_start",
-    title: "任务即将开始",
-    body: `${item.startTime}–${item.endTime}：${item.title}`,
-    urgency: "normal",
-    allow_during_quiet: true,
-    idempotency_key: `task-start:${item.date}:${item.recordId}`,
+    kind: "task_start", title: "任务即将开始", body: item.startTime + "–" + item.endTime + "：" + item.title,
+    urgency: "normal", allow_during_quiet: true, idempotency_key: "task-start:" + item.date + ":" + item.recordId,
     metadata: { action: "task_start", taskId: item.taskId, recordId: item.recordId, date: item.date, startTime: item.startTime, endTime: item.endTime },
   })));
   result.startReminders = starts.length;
-
-  if (local.minutes % 30 === 0) {
-    await env.ASSISTANT_QUEUE.send({ userId, trigger: "gap_check", scheduledDate: date });
-    result.queued.push("gap_check");
-  }
-  if (`${String(Math.floor(local.minutes / 60)).padStart(2, "0")}:${String(local.minutes % 60).padStart(2, "0")}` === startTime && profile.settings.aiBriefsEnabled !== false) {
-    await env.ASSISTANT_QUEUE.send({ userId, trigger: "morning", scheduledDate: date });
-    result.queued.push("morning");
-  }
-  if (`${String(Math.floor(local.minutes / 60)).padStart(2, "0")}:${String(local.minutes % 60).padStart(2, "0")}` === endTime) {
+  if (local.minutes % 30 === 0) { await env.ASSISTANT_QUEUE.send({ userId, trigger: "gap_check", scheduledDate: date }); result.queued.push("gap_check"); }
+  if (currentTime === startTime && profile.settings.aiBriefsEnabled !== false) { await env.ASSISTANT_QUEUE.send({ userId, trigger: "morning", scheduledDate: date }); result.queued.push("morning"); }
+  if (currentTime === endTime) {
     const unfinished = findUnfinishedTasks(profile.data, date, now);
     if (unfinished.length) {
-      await sendNotification(env, userId, {
-        kind: "unfinished_tasks",
-        title: "今天还有任务未完成",
-        body: `有 ${unfinished.length} 个时间轴任务未完成，请确认下一步安排。`,
-        urgency: "normal",
-        allow_during_quiet: true,
-        idempotency_key: `unfinished:${date}`,
-        metadata: { action: "unfinished_tasks", date, items: unfinished },
-      });
+      await sendNotification(env, userId, { kind: "unfinished_tasks", title: "今天还有任务未完成", body: "有 " + unfinished.length + " 个时间轴任务未完成，请确认下一步安排。", urgency: "normal", allow_during_quiet: true, idempotency_key: "unfinished:" + date, metadata: { action: "unfinished_tasks", date, items: unfinished } });
       result.unfinished = unfinished.length;
     }
-    if (profile.settings.aiBriefsEnabled !== false) {
-      await env.ASSISTANT_QUEUE.send({ userId, trigger: "evening", scheduledDate: date });
-      result.queued.push("evening");
-    }
+    if (profile.settings.aiBriefsEnabled !== false) { await env.ASSISTANT_QUEUE.send({ userId, trigger: "evening", scheduledDate: date }); result.queued.push("evening"); }
   }
   return result;
 }
@@ -876,6 +871,14 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
     const context = { trigger: message.trigger, timezone: "Asia/Shanghai", language: profile.settings.language === "zh" ? "zh" : "en", workspace: plannerSnapshot, weather, events: eventContext, workspaceSnapshot: fileSnapshot.slice(-40).map((file) => ({ ...file, excerpt: cleanText(file.excerpt, 800) })), persistentState: { preferences: { ...(assistantSettings.preferences || {}), autoAdjust: profile.settings.proactiveAssistantAutoAdjust !== false }, behaviorProfile, lastScanSummary: stateRows[0]?.last_scan_summary || "", eventCursor: stateRows[0]?.event_cursor || 0, recentActivity: activityRows } };
     await updateJob(env, job.job_id, { model_called: true });
     const decision = await callDecisionModel(env, context);
+    if (message.trigger !== "workspace_event") {
+      // Re-check only settings after the model call; avoid reloading the full workspace JSON.
+      const latestSettingsRows = await dbJson<Array<{ settings?: Json }>>(env, "dayflow_profiles?select=settings&user_id=eq." + encodeURIComponent(message.userId) + "&limit=1");
+      if (!latestSettingsRows[0] || latestSettingsRows[0].settings?.proactiveAssistantEnabled === false) {
+        await updateJob(env, job.job_id, { status: "completed", result: { skipped: "disabled" }, finished_at: isoNow() });
+        return { skipped: "disabled" };
+      }
+    }
     const applied = await batchUpdateTasks(env, message.userId, { operations: message.trigger === "evening" || profile.settings.proactiveAssistantAutoAdjust === false ? [] : decision.operations, dryRun: false, commit: true, idempotencyKey: key, source: message.trigger === "workspace_event" ? "workspace_event" : "cloud_assistant", summary: decision.summary, reason: decision.reason });
     const scheduledSummary = message.trigger === "morning" || message.trigger === "evening"
       ? await sendNotification(env, message.userId, {
@@ -913,9 +916,9 @@ export async function scheduleCloudRuns(env: CloudAssistantEnv, trigger: "mornin
 
 /** Run minute-level deterministic checks without spending Queue operations. */
 export async function processNotificationTicks(env: CloudAssistantEnv, date = shanghaiDate()) {
-  const rows = await dbJson<Array<{ user_id: string }>>(env, "navopath_cloud_assistant_settings?select=user_id&enabled=eq.true");
-  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date)));
+  const rows = await dbJson<Array<{ user_id: string } & Json>>(env, "navopath_cloud_assistant_settings?select=user_id,enabled,email_enabled,morning_time,evening_time,quiet_after,quiet_until,preferences&enabled=eq.true");
+  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date, row)));
   const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
-  if (failed.length) throw new Error(`${failed.length} notification tick(s) failed`);
+  if (failed.length) throw new Error(failed.length + " notification tick(s) failed");
   return rows.length;
 }

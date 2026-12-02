@@ -17,18 +17,25 @@ function useConnectionStatus(anchor?: string) {
   useEffect(() => {
     const api = window.plannerApi;
     let closed = false, running = false;
-    const readPair = async () => {
+    let knownStateRevision: number | null = null;
+    const readPair = async (force = false) => {
       if (running || closed || document.hidden) return;
       running = true;
       try {
         const auth = await api.getAuthState?.();
         if (closed) return;
         if (!auth?.user || auth.mode !== "cloud" || !api.requestSuperProductivitySync) {
+          knownStateRevision = null;
           setPair({ kind: "unavailable", conflicts: 0 }); return;
         }
-        const state = await api.requestSuperProductivitySync(auth.user.id, "/state");
-        if (!closed) setPair(readSpPairState(state));
+        const path = !force && knownStateRevision !== null
+          ? `/state?knownStateRevision=${encodeURIComponent(String(knownStateRevision))}`
+          : "/state";
+        const state = await api.requestSuperProductivitySync(auth.user.id, path) as { stateRevision?: number; unchanged?: boolean };
+        if (typeof state?.stateRevision === "number") knownStateRevision = state.stateRevision;
+        if (!closed && !state?.unchanged) setPair(readSpPairState(state));
       } catch (caught) {
+        knownStateRevision = null;
         if (!closed) setPair({ kind: caught instanceof Error && caught.message === "Connection not found" ? "unpaired" : "unknown", conflicts: 0 });
       } finally { running = false; }
     };
@@ -43,9 +50,9 @@ function useConnectionStatus(anchor?: string) {
       setExternal(results[1].status === "fulfilled" ? results[1].value as number | null : null);
       setShared(results[2].status === "fulfilled" ? results[2].value as boolean | null : null);
     };
-    void readPair(); void readMetadata();
-    const timer = window.setInterval(() => void readPair(), 15_000);
-    const changed = () => { void readMetadata(); void readPair(); };
+    void readPair(true); void readMetadata();
+    const timer = window.setInterval(() => void readPair(), 60_000);
+    const changed = () => { knownStateRevision = null; void readMetadata(); void readPair(true); };
     window.addEventListener("navopath:external-calendar-changed", changed);
     return () => { closed = true; window.clearInterval(timer); window.removeEventListener("navopath:external-calendar-changed", changed); };
   }, [anchor, refreshKey]);

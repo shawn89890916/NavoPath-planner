@@ -29,7 +29,7 @@ const plugin: PluginModule = { onload(ctx: PluginContext) {
   {
     let links: LinkStore = { projects: {}, tasks: {}, tombstones: {} };
     let lastPersisted = "";
-    let pairId = ""; let pairingCode = ""; let status = ""; let busy = false; let lastError = ""; let running = false; let lastSuccess = ""; let lastApplied = 0; let lastSnapshot = "";
+    let pairId = ""; let pairingCode = ""; let status = ""; let busy = false; let lastError = ""; let running = false; let lastSuccess = ""; let lastApplied = 0; let lastSnapshot = ""; let lastStateRevision: number | null = null; let lastStatus = "";
     const api = ctx.integrations?.superProductivity as (NonNullable<NonNullable<PluginContext["integrations"]>["superProductivity"]> & { commitBatch?: (pairId: string, before: Pick<PlannerData, "tasks" | "projects">, after: Pick<PlannerData, "tasks" | "projects">) => Promise<void> }) | undefined;
     const zh = String(ctx.app.getSettings().language || ctx.language).startsWith("zh");
     const t = (cn: string, en: string) => zh ? cn : en;
@@ -134,7 +134,13 @@ const plugin: PluginModule = { onload(ctx: PluginContext) {
       const serialized = JSON.stringify(value);
       if (serialized !== lastPersisted) { await ctx.storage.set(STORAGE, value); lastPersisted = serialized; }
     };
-    const getState = async () => api!.request(`/state${pairId ? `?pairId=${encodeURIComponent(pairId)}` : ""}`);
+    const getState = async (force = false) => {
+      const params = new URLSearchParams();
+      if (pairId) params.set("pairId", pairId);
+      if (!force && lastStateRevision !== null) params.set("knownStateRevision", String(lastStateRevision));
+      const query = params.toString();
+      return api!.request(`/state${query ? `?${query}` : ""}`);
+    };
     const discoverConnection = async () => { try { displayState(await api.request("/state")); } catch { /* No connection exists until a pairing code is redeemed. */ } };
     const finishRestore = async (syncId: string, saved: LinkStore["tombstones"][string]) => {
       let id = saved.restoreId;
@@ -382,11 +388,29 @@ const plugin: PluginModule = { onload(ctx: PluginContext) {
       await persist();
       if (failures.length) throw new Error(failures.join("; "));
     };
-    const sync = async () => {
+    const sync = async (force = false) => {
       if (busy || !running) return; busy = true; lastError = ""; renderStatus();
       try {
         if (!pairId) { await discoverConnection(); if (!pairId) return; }
-        const state = await getState(); displayState(state);
+        const state = await getState(force);
+        if (state.unchanged) {
+          if (lastStatus === "paused") return;
+          for (const [id,saved] of Object.entries(links.tombstones)) {
+            if (saved.restoreId) await finishRestore(id,saved);
+            else if (saved.restoring) throw new Error(t("恢复中断，需要手动检查。", "Interrupted restore needs manual review."));
+          }
+          const outgoing = snapshot();
+          const outgoingJson = JSON.stringify(outgoing);
+          if (!force && lastSnapshot && outgoingJson === lastSnapshot) return;
+          const result = await api.request("/snapshot", "POST", { pairId, platform: "navopath", snapshot: outgoing });
+          if (result.stateRevision != null) lastStateRevision = Number(result.stateRevision);
+          if (result.status) lastStatus = result.status;
+          ensureMappings(result.assignments || []); await apply(result.actions || []); lastSnapshot = JSON.stringify(snapshot()); lastApplied = (result.actions || []).length; lastSuccess = new Date().toLocaleTimeString(); displayState(result);
+          return;
+        }
+        if (state.stateRevision != null) lastStateRevision = Number(state.stateRevision);
+        if (state.status) lastStatus = state.status;
+        displayState(state);
         if (state.status === "paused") return;
         if (ctx.tasks.list().some(task => isReadOnlyHistoryNote(task.notes))) {
           await api.request("/pause", "POST", { pairId, reason: "history-feedback" });
@@ -398,48 +422,67 @@ const plugin: PluginModule = { onload(ctx: PluginContext) {
         }
         if (state.status === "preview") {
           const outgoing = snapshot();
-          if (JSON.stringify(outgoing) !== lastSnapshot) { const result = await api.request("/snapshot", "POST", { pairId, platform: "navopath", snapshot: outgoing }); lastSnapshot = JSON.stringify(outgoing); displayState(result); }
+          const outgoingJson = JSON.stringify(outgoing);
+          if (outgoingJson !== lastSnapshot) {
+            const result = await api.request("/snapshot", "POST", { pairId, platform: "navopath", snapshot: outgoing });
+            if (result.stateRevision != null) lastStateRevision = Number(result.stateRevision);
+            if (result.status) lastStatus = result.status;
+            lastSnapshot = outgoingJson; displayState(result);
+          }
           return;
         }
         if (state.status !== "active") {
           const initial = await api.request("/snapshot", "POST", { pairId, platform: "navopath", snapshot: snapshot() });
+          if (initial.stateRevision != null) lastStateRevision = Number(initial.stateRevision);
+          if (initial.status) lastStatus = initial.status;
           ensureMappings(initial.assignments || []); displayState(initial); return;
         }
-        const outgoing = snapshot(); lastSnapshot = JSON.stringify(outgoing);
+        const outgoing = snapshot();
+        const outgoingJson = JSON.stringify(outgoing);
+        const hasPendingActions = Array.isArray(state.actions) && state.actions.length > 0;
+        if (!force && lastSnapshot && outgoingJson === lastSnapshot && !hasPendingActions) return;
         const result = await api.request("/snapshot", "POST", { pairId, platform: "navopath", snapshot: outgoing });
+        if (result.stateRevision != null) lastStateRevision = Number(result.stateRevision);
+        if (result.status) lastStatus = result.status;
         ensureMappings(result.assignments || []); await apply(result.actions || []); lastSnapshot = JSON.stringify(snapshot()); lastApplied = (result.actions || []).length; lastSuccess = new Date().toLocaleTimeString(); displayState(result);
       } catch (error) { lastError = error instanceof Error ? error.message : String(error); }
       finally { busy = false; renderStatus(); }
     };
     connect.onclick = () => void api.createPairingCode().then(({ code: value, expiresAt }) => { pairingCode = value; code.textContent = `${value} · ${new Date(expiresAt).toLocaleTimeString()}`; code.hidden = false; copy.hidden = false; codeRow.hidden = false; lastError = ""; renderStatus(); }).catch(error => { lastError = String(error); renderStatus(); });
     copy.onclick = () => { if (pairingCode) void navigator.clipboard?.writeText(pairingCode); };
-    refresh.onclick = () => void sync();
-    confirm.onclick = () => {
+    refresh.onclick = () => void sync(true);
+    confirm.onclick = () => void (() => {
       if (busy || !previewView) return;
       const matches = previewView.matches();
       const mode = previewView.mode(), overwrite = mode !== "merge";
       if (!window.confirm(overwrite ? t("确认覆盖？目标端未匹配任务和项目将被删除（可在最近删除中恢复）。\n", "Confirm overwrite? Unmatched target records will be deleted (recoverable in Recently deleted).\n") + previewView.confirmationText() : t("确认双向合并？独有记录会复制到另一端。", "Confirm merge? Unique records will be copied to the other app."))) return;
       busy = true; lastError = ""; renderStatus();
-      void getState().then(state => {
+      void getState(true).then(state => {
         if (state.status !== "preview" || JSON.stringify(state.preview) !== previewKey) { displayState(state); throw new Error(t("预览已改变，请重新检查后确认。", "Preview changed. Review it before confirming.")); }
         return api.request("/confirm", "POST", { pairId: state.pairId, matches, mode, confirmOverwrite: overwrite, expectedRevision: state.revision });
-      }).then(displayState).catch(error => { lastError = String(error); renderStatus(); }).finally(() => { busy = false; renderStatus(); if (status === "active") void sync(); });
+      }).then(displayState).catch(error => { lastError = String(error); renderStatus(); }).finally(() => { busy = false; renderStatus(); if (status === "active") void sync(true); });
+    })();
+    disconnect.onclick = () => void api.request("/revoke", "POST", { pairId }).then(() => { pairId = ""; pairingCode = ""; status = "waiting"; lastStateRevision = null; lastStatus = ""; lastSnapshot = ""; pairing.hidden = false; codeRow.hidden = true; connect.textContent = t("生成配对码", "Create pairing code"); code.hidden = copy.hidden = true; refresh.hidden = confirm.hidden = disconnect.hidden = true; previewView = undefined; previewKey = ""; details.replaceChildren(); links = { projects: {}, tasks: {}, tombstones: {} }; void persist(); renderStatus(); }).catch(error => { lastError = String(error); renderStatus(); });
+    void ctx.storage.get<{ links?: LinkStore; pairId?: string } & Partial<LinkStore>>(STORAGE).then(saved => { if (saved) { const stored = saved.links || saved; if (stored.projects && stored.tasks && stored.tombstones) links = { projects: stored.projects, tasks: stored.tasks, tombstones: stored.tombstones }; pairId = saved.pairId || ""; } running = true; void sync(true); }).catch(error => { lastError = String(error); renderStatus(); });
+    const timer = window.setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) void sync(false);
+    }, 60_000);
+    const onVisible = () => {
+      if (typeof document !== "undefined" && !document.hidden && running && pairId) void sync(false);
     };
-    disconnect.onclick = () => void api.request("/revoke", "POST", { pairId }).then(() => { pairId = ""; pairingCode = ""; status = "waiting"; pairing.hidden = false; codeRow.hidden = true; connect.textContent = t("生成配对码", "Create pairing code"); code.hidden = copy.hidden = true; refresh.hidden = confirm.hidden = disconnect.hidden = true; previewView = undefined; previewKey = ""; details.replaceChildren(); links = { projects: {}, tasks: {}, tombstones: {} }; void persist(); renderStatus(); }).catch(error => { lastError = String(error); renderStatus(); });
-    void ctx.storage.get<{ links?: LinkStore; pairId?: string } & Partial<LinkStore>>(STORAGE).then(saved => { if (saved) { const stored = saved.links || saved; if (stored.projects && stored.tasks && stored.tombstones) links = { projects: stored.projects, tasks: stored.tasks, tombstones: stored.tombstones }; pairId = saved.pairId || ""; } running = true; void sync(); }).catch(error => { lastError = String(error); renderStatus(); });
-    const timer = window.setInterval(() => { void sync(); }, 15_000);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
     let debounce: ReturnType<typeof setTimeout> | undefined;
     const offData = ctx.events.on("data:changed", () => {
       if (!running || !pairId || status !== "active") return;
       if (debounce) clearTimeout(debounce);
-      debounce = setTimeout(() => { if (!busy && JSON.stringify(snapshot()) !== lastSnapshot) void sync(); }, 500);
+      debounce = setTimeout(() => { if (!busy && JSON.stringify(snapshot()) !== lastSnapshot) void sync(false); }, 500);
     });
     const offPage = registerPage("Super Productivity Sync", (mount) => {
       mount.append(container);
       renderStatus();
       return () => { container.remove(); };
     });
-    return () => { running = false; clearInterval(timer); if (debounce) clearTimeout(debounce); offData(); offPage(); surface.dispose(); container.remove(); };
+    return () => { running = false; clearInterval(timer); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible); if (debounce) clearTimeout(debounce); offData(); offPage(); surface.dispose(); container.remove(); };
   }
 } };
 
