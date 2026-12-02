@@ -38,9 +38,9 @@ function releaseCatalogFile(manifest) {
   const extendedFile = new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1);
   if (manifest.permissions?.includes("ui.taskBoard")) {
     if (!["kanban", "matrix"].includes(manifest.id) || compareVersions(manifest.minAppVersion, TASK_BOARDS_MIN_APP) < 0) {
-      throw Error("Task board contributions require the official Kanban or Matrix package and NavoPath 2.0.0 Beta 3 or later");
+      throw Error("Task board contributions require the official Kanban or Matrix package and NavoPath 2.0.0 Beta 12 or later");
     }
-    return { file: extendedFile, field: "packagesV2Beta3" };
+    return { file: extendedFile, field: "packagesV2Beta12" };
   }
   if (manifest.permissions?.includes("ui.taskList")) {
     if (manifest.id !== "list" || compareVersions(manifest.minAppVersion, TASK_LIST_MIN_APP) < 0) {

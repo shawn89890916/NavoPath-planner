@@ -20,9 +20,15 @@ export default function MetricsExecution(p:Props){
   const accuracy=useMemo(()=>accuracySummary(comparisons),[comparisons]);
   const comparisonScale=useMemo(()=>comparisons.reduce((max,x)=>Math.max(max,x.initial,x.final,x.tracked),1),[comparisons]);
   const scatter=useMemo(()=>comparisons.length<=500?comparisons:Array.from({length:500},(_,i)=>comparisons[Math.floor(i*comparisons.length/500)]),[comparisons]);
-  const taskTitles=useMemo(()=>new Map(p.data.tasks.map(x=>[x.id,x.title])),[p.data.tasks]);
   const page=Math.min(detailPage,Math.max(0,Math.ceil(comparisons.length/50)-1));
   const detailRows=comparisons.slice(page*50,page*50+50);
+  const taskTitles=useMemo(()=>{
+    const needed=new Set(detailRows.map(x=>x.taskId));
+    const map=new Map<string,string>();
+    if(!needed.size)return map;
+    for(const x of p.data.tasks){if(needed.has(x.id)){map.set(x.id,x.title);if(map.size===needed.size)break;}}
+    return map;
+  },[p.data.tasks,detailRows]);
   return <><div className="df-metric-insight-stats">{stat(t("独立执行","Executions"),String(result.executionCount))}{stat(t("完成执行","Completed"),String(result.statuses.completed))}{stat(t("完成比例","Completed share"),result.executionCount?percent(result.statuses.completed/result.executionCount*100):"—")}</div>
         {([["scheduled",t("已安排","Scheduled")],["completed",t("完成","Completed")],["returned_unfinished",t("返回规划","Returned")],["skipped",t("跳过","Skipped")]] as const).map(([id,label])=><div className="df-metric-insight-row" key={id}><span>{label}</span><progress max={Math.max(1,result.executionCount)} value={result.statuses[id]||0}/><strong>{result.statuses[id]||0}</strong></div>)}
         <p>{t("取消执行（单独计数）","Cancelled executions (separate count)")}: {result.statuses.cancelled}. {t("取消不进入完成比例分母。","Cancelled records are excluded from the completion-share denominator.")}</p>

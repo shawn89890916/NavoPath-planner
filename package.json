@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.0.0-beta.3",
+  "version": "2.0.0-beta.12",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -249,15 +249,26 @@
       "!electron/**/*.test.cjs",
       "!**/*.js.map",
       "!**/*.mjs.map",
+      "build/icon.ico",
       "package.json"
     ],
     "directories": {
       "output": "D:/navopath-build"
     },
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "public/navopath-icon.png",
+        "to": "navopath-icon.png"
+      }
+    ],
     "win": {
       "icon": "build/icon.ico",
       "executableName": "NavoPath",
-      "signAndEditExecutable": false,
+      "signExecutable": false,
       "forceCodeSigning": false,
       "target": [
         "nsis",

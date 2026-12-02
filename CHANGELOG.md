@@ -1,18 +1,90 @@
 # NavoPath 更新日志
 
-## 2026-12-01
+## 2026-12-02
 
-### 2.0.0 Beta 3
+### 2.0.0 Beta 12
 
 #### 改进
 
-- 本地 Runtime 2 预览支持独立更新的看板和四象限，保留任务分组、跨组拖拽和保存行为。
+- 本地 Runtime 2 预览支持独立更新看板和四象限，保留任务分组、跨组拖拽和保存行为。
+
+### 2.0.0 Beta 11
+
+#### 改进
+
+- 恢复桌面预发行版原有图标和字标，NavoPath Brand V1.0 将随 2.0 正式版启用。
+- 缩短打开包含大量本地历史的「执行」统计时的等待时间，继续识别旧客户端写入并显示完整历史。
+
+### 2.0.0 Beta 10
+
+#### 改进
+
+- 优化本地执行统计历史的读取与聚合流程：确保旧客户端写入兼容校验完成后再交付投影数据，并在损坏或不一致时自动回退并重建索引，同时缩短打开「执行」分析视图及大量历史数据时的等待时间。
+
+### 2.0.0 Beta 9
+
+#### 改进
+
+- 优化 Super Productivity 双向同步插件与配套端（1.1.2）及云端同步服务：调整周期轮询至 60 秒并结合版本号校验跳过无变更的重复全量同步，同时保留任务变更后的即时响应，大幅降低后台网络流量消耗。
+- 优化云端工作区保存、云盘同步桥、主动提醒通知及阅读书库的后台同步策略：跳过无变更的重复全量拉取与历史通知轮询，并复用已登录会话消除无效未授权请求。
+
+### 2.0.0 Beta 8
+
+#### 改进
+
+- 为左上角 N 图标的贴边方向菜单补充基于指针轨迹的三角安全热区，从 N 图标斜向移入「右侧」选项时菜单不再中途关闭，同时保持右侧扩展栏图标的正常悬停与点击；并移除未贴边时遮挡「左侧」选项的原生悬浮提示。
+
+## 2026-12-01
+
+### 2.0.0 Beta 7
+
+#### 改进
+
+- 统一阅读与习惯分组标题样式：为两项分组补充与项目分组一致的色点、文字字重及右侧折叠小箭头，支持随时收起习惯列表并消除收起后的视觉差异；同时将习惯任务块的勾选框调小并与任务卡片保持一致比例。
+- 重构阅读书架与快速添加阅读任务的选书控件，移除杂乱的边框描边与易被时间轴裁切的按钮样式，改为无描边纸面卡片与轻量化选书条。
+- 升级任务负一屏的空间层次体验：消除时间轴顶部多出的空白区域，让滚动至任务顶栏的任务块柔和渐隐而不是生硬截断；并将时间轴与底栏整体联结为上下对称圆角与悬浮留白的完整前景卡片。
+- 为 Windows 桌面端补齐应用身份标识与窗口图标绑定，使任务栏与标题栏统一显示最新版品牌图标。
+
+### 2.0.0 Beta 6
+
+#### 改进
+
+- 移除待办面板与分栏中项目、阅读书架及习惯分组的底色外框，保留纯粹的任务卡片样式，并在任务负一屏展开时让任务卡片右侧直接滑入前景时间轴下方形成真实的层叠遮挡效果。
+- 统一时间轴在负一屏开启与关闭时的顶部对齐和样式表现，为展开时的时间轴区域上下边缘添加细腻圆角，并修复任务勾选完成时的动画回弹问题。
+- 将时间轴上的微信读书阅读记录升级为 15 分钟标准时段任务块，通过投入度比例精确表示阅读时长，并自动合并相近时段且防止记录重叠。
+- 修复 Windows 桌面端可执行文件、桌面快捷方式及系统托盘的品牌图标嵌入与读取，确保桌面图标和后台托盘统一显示最新图标。
+
+### 2.0.0 Beta 5
+
+#### 改进
+
+- 增强任务负一屏展开时时间轴前景的覆盖层次与缩窄默认露边，为任务列表保留更宽阔的操作空间，并在拖动任务排程时以更顺滑的过渡动画展开时间轴。
+- 修复负一屏打开后左侧向右边缘以外的左滑关闭手势失效、点击展开时标题栏出现残留聚焦框，以及月视图/AI 规划预览跳转时的负一屏联动问题。
+
+### 2.0.0 Beta 4
+
+#### 改进
+
+- 优化 Windows 桌面端多尺寸透明应用图标，提升标题栏与任务栏小图标对比度与边缘清晰度。
+- 移除项目分组外框描边，并优化负一屏布局、英文单词断行及逾期任务卡排版，避免标题被日期标签挤压换行。
+- 时间轴中的阅读记录升级为清晰的卡片样式展示，方便直观对照图书名称与阅读时长。
+- 在展开的任务负一屏中新建任务或打开任务详情短栏时，直接在当前视图上方弹出，不再退回时间轴界面。
+
+### 2.0.0 Beta 3
+
+#### 新增
+
+- 补充网页端 PWA 清单与 192px 品牌图标，并在设置的「关于」面板中展示正式品牌图标。
+
+#### 改进
+
+- 精简窄屏、Dock 与竖屏下的任务工作区顶栏：保留视图切换、规划、搜索与更多单行四入口，并将次要工具整合到更多菜单中，极窄窗口与窄分栏下也不会折行或遮挡。
+- 重构紧凑任务卡片与项目分组体验：移除任务卡冗余更多按钮，保留独立时长与快速安排控件并支持长标题自然换行；项目分组支持单行折叠展开与右上角「+」快捷创建任务，拖入时间轴时自动露出更大排程区域并支持悬停自动展开已折叠项目。
 
 ### 2.0.0 Beta 2
 
 #### 改进
 
-- 恢复预发行版原有品牌标志。正式标志将在 2.0 正式版启用。
 - 本地 Runtime 2 预览支持独立更新的列表视图，保留原有筛选和拖动排序。
 
 ### 2.0.0 Beta 1
@@ -1486,19 +1558,91 @@
 
 # NavoPath Changelog
 
+## 2026-12-02
+
+### 2.0.0 Beta 12
+
+#### Improvements
+
+- The local Runtime 2 preview supports independent Kanban and Matrix updates and preserves task grouping, drag-and-drop, and saving.
+
+### 2.0.0 Beta 11
+
+#### Improvements
+
+- Restored the existing desktop prerelease icon and wordmark. NavoPath Brand V1.0 will launch with stable 2.0.
+- Reduced the wait when opening Execution with large local histories, including histories updated by older clients.
+
+### 2.0.0 Beta 10
+
+#### Improvements
+
+- Improved local execution analytics loading and aggregation: deferred projection delivery until legacy-client compatibility validation succeeds in the same snapshot, added automatic fallback and rebuild on inconsistent or damaged projections, and reduced waiting time when opening the Execution view with large histories.
+
+### 2.0.0 Beta 9
+
+#### Improvements
+
+- Optimized Super Productivity two-way sync plugins (1.1.2) and cloud sync handling by switching periodic polling to 60 seconds and skipping redundant full-snapshot transfers via lightweight revision checks while keeping immediate sync on task changes.
+- Reduced background cloud bandwidth across workspace saves, the folder sync bridge, proactive notifications, and the Reading library by skipping unchanged full-payload downloads, removing repeated daily-review history polling, and reusing the active sign-in session.
+
+### 2.0.0 Beta 8
+
+#### Improvements
+
+- Added a pointer-tracked safe triangle corridor between the top-left N button and the Dock side menu so diagonal movement toward the Right option stays open without blocking adjacent header extension icons, and removed the native tooltip that covered the Left option while undocked.
+
 ## 2026-12-01
+
+### 2.0.0 Beta 7
+
+#### Improvements
+
+- Unified Reading and Habits group headers with matching project color dots, typography, and right-aligned collapse chevrons, made Habits collapsible, and refined Habit task checkboxes to match compact task card proportions.
+- Redesigned the Reading Shelf cards and quick reading-task book composer without heavy border strokes or clipped edges, matching the clean paper card aesthetic.
+- Elevated the Tasks side workspace with unified floating foreground sheet geometry across the Timeline and bottom dock, symmetrical rounded corners, removal of the extra top gap above All-day, and a soft top scroll fade beneath the Tasks header.
+- Configured the Windows application identity (`AppUserModelId`) and explicit window icon details so the Windows taskbar displays the latest brand icon consistently.
+
+### 2.0.0 Beta 6
+
+#### Improvements
+
+- Removed background container boxes around project, reading shelf, and habit groups, and allowed task cards to tuck directly beneath the overlapping Timeline panel when the Tasks drawer is open.
+- Unified Timeline header alignment across open and closed drawer states, added subtle top and bottom corner rounding to the expanded Timeline panel, and eliminated visual rebound when completing tasks.
+- Upgraded WeRead activity on the Timeline to standard 15-minute TaskBlocks with engagement percentages matching actual reading minutes, merging nearby sessions and preventing overlap.
+- Fixed Windows executable, desktop shortcut, and tray icon embedding and loading so the latest brand icon appears consistently across desktop surfaces.
+
+### 2.0.0 Beta 5
+
+#### Improvements
+
+- Strengthened the foreground Timeline overlap depth and narrowed its default exposed edge when the Tasks drawer opens, and smoothed the transition animation when dragging a task onto the timeline to expand the scheduling area.
+- Fixed left-swipe dismissal from the exposed timeline edge, eliminated unintended focus rings on the Tasks title when opening by pointer or touch, and ensured AI schedule preview jumps and Month-view return drops coordinate smoothly with the side workspace.
+
+### 2.0.0 Beta 4
+
+#### Improvements
+
+- Refined Windows desktop multi-size transparent application icons for crisper title bar and taskbar legibility.
+- Removed outer strokes from project groups and improved side-workspace layout, word-boundary wrapping, and overdue task card rows so dates no longer squeeze task titles.
+- Upgraded reading sessions on the timeline into legible task-card blocks showing the book title and reading duration clearly.
+- Opening quick-add or task summary sheets from the open Tasks drawer now presents directly above Tasks without sliding back to the timeline.
 
 ### 2.0.0 Beta 3
 
-#### Improved
+#### Additions
 
-- The local Runtime 2 preview supports independent Kanban and Matrix updates and keeps task grouping, drag-and-drop and saving.
+- Added the web PWA manifest metadata and 192px brand icon, and surfaced the official brand mark inside the Settings About panel.
+
+#### Improvements
+
+- Streamlined the compact, Dock, and portrait Tasks header into a single horizontal row featuring View Switcher, Plan, Search, and More, keeping secondary controls accessible inside the More menu without wrapping on ultra-narrow or split widths.
+- Refined compact task cards and collapsible project groups: removed the redundant per-task More button while keeping dedicated Duration and Schedule actions side by side with natural title wrapping; project groups now collapse to a compact single row, provide a quick-add button that opens and focuses task creation for that project, reveal extra timeline space during drag, and auto-expand collapsed drop targets on hover.
 
 ### 2.0.0 Beta 2
 
-#### Improved
+#### Improvements
 
-- Restored the existing prerelease artwork. The new artwork will launch with stable 2.0.
 - The local Runtime 2 preview supports independent List updates and keeps the existing filtering and drag reordering.
 
 ### 2.0.0 Beta 1

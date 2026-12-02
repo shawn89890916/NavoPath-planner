@@ -121,9 +121,9 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
       const bytes = await readFile(join(dir, asset));
       await promotePluginRelease(dir, candidate, async () => new Response(bytes));
     }
-    const { packagesV2Beta3, ...validOnOlderHosts } = JSON.parse(await readFile(beta150, "utf8"));
-    assert.deepEqual(packagesV2Beta3.map(entry => entry.manifest.id), ["kanban", "matrix"]);
-    assert.ok(packagesV2Beta3.every(entry => entry.manifest.minAppVersion === "2.0.0-beta.3"));
+    const { packagesV2Beta12, ...validOnOlderHosts } = JSON.parse(await readFile(beta150, "utf8"));
+    assert.deepEqual(packagesV2Beta12.map(entry => entry.manifest.id), ["kanban", "matrix"]);
+    assert.ok(packagesV2Beta12.every(entry => entry.manifest.minAppVersion === "2.0.0-beta.12"));
     assert.deepEqual(validOnOlderHosts, withList);
   } finally {
     for (const path of [candidate, legacy, beta150]) await rm(path, { force: true });

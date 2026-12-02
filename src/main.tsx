@@ -390,7 +390,7 @@ const ReadingTaskGroupLazy = lazy(() => import("./reading/ReadingShelf").then(mo
 const LandingPageLazy = lazy(() => import("./LandingPage"));
 const OAuthConsentPageLazy = lazy(() => import("./OAuthConsentPage"));
 
-const HabitDetailBodyLazy = lazy(() => import("./components/HabitDetailBody"));
+const HabitPanelLazy = lazy(() => import("./components/HabitPanel"));
 const LOCAL_BOOTSTRAP_PREFIX = "navopath-bootstrap";
 
 function getExecutionLane(task: Task): ExecutionLane | undefined {
@@ -814,6 +814,8 @@ function App() {
   const pausedSyncPairsRef = useRef(new Set<string>());
   taskOperationsRef.current = taskOperations;
   const [shelfMenuOpen, setShelfMenuOpen] = useState(false);
+  const [shelfMoreOpen, setShelfMoreOpen] = useState(false);
+  const shelfMoreRef = useRef<HTMLButtonElement>(null);
   const [onboardingSettings, setOnboardingSettings] = useState<OnboardingSettingsTopic>();
   const planningSessionRef = useRef<PlanningViewSession | null>(null);
   const [projectFilterAnchor, setProjectFilterAnchor] = useState<HTMLSpanElement | null>(null);
@@ -843,6 +845,31 @@ function App() {
   mobileExecutionRef.current = mobileExecution;
   const [candidateDrawerOpen, setCandidateDrawerOpen] = useState(false);
   const candidatePanelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setShelfMoreOpen(false);
+  }, [candidateDrawerOpen, compactLayout, shelfViewId]);
+  useEffect(() => () => {
+    document.documentElement.removeAttribute("data-side-workspace-drag-expanded");
+    document.documentElement.removeAttribute("data-side-workspace-drag-active");
+  }, [mobileExecution, candidateDrawerOpen]);
+  function updateSideWorkspaceDragExposure(point: { x: number; y: number } | null) {
+    const html = document.documentElement;
+    const panel = candidatePanelRef.current;
+    if (!point || !mobileExecution || !candidateDrawerOpen || !panel) {
+      html.removeAttribute("data-side-workspace-drag-expanded");
+      html.removeAttribute("data-side-workspace-drag-active");
+      return;
+    }
+    html.setAttribute("data-side-workspace-drag-active", "");
+    const timeline = document.querySelector<HTMLElement>(".df-app[data-phone-execution] .df-execute > .df-timeline-panel");
+    const timelineLeft = timeline ? timeline.getBoundingClientRect().left : panel.getBoundingClientRect().right;
+    const expanded = html.hasAttribute("data-side-workspace-drag-expanded");
+    if (expanded) {
+      if (point.x < Math.max(24, timelineLeft - 14)) html.removeAttribute("data-side-workspace-drag-expanded");
+    } else if (point.x >= timelineLeft - 6 || document.elementFromPoint(point.x, point.y)?.closest(".df-timeline-panel, .df-compact-execute-controls")) {
+      html.setAttribute("data-side-workspace-drag-expanded", "");
+    }
+  }
   const candidateTriggerRef = useRef<HTMLButtonElement>(null);
   const candidateScrollRef = useRef(0);
   const mobileTapRef = useRef({ x: 0, y: 0, moved: false });
@@ -1076,6 +1103,7 @@ function App() {
   const quickAddButtonRef = useRef<HTMLButtonElement>(null);
   const compactQuickInputRef = useRef<HTMLInputElement>(null);
   const [candidatePanelCollapsed, setCandidatePanelCollapsed] = useState(false);
+  const [collapsedCandidateProjects, setCollapsedCandidateProjects] = useState<Set<string>>(() => new Set());
   const [candidatePanelWidth, setCandidatePanelWidth] = useState<number | null>(null);
   const [simpleView, setSimpleView] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -1394,7 +1422,7 @@ function App() {
     if (!quickAddOpen) return;
     const closeCompactLayer = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if ((event.target as HTMLElement | null)?.closest(".df-dialog")) return;
+      if (event.target instanceof Element && event.target.closest(".df-dialog")) return;
       void closeMobileQuickAdd();
     };
     document.addEventListener("keydown", closeCompactLayer);
@@ -2619,7 +2647,6 @@ if (cached?.data && cached?.settings) {
   }
 
   function openQuickTaskAdd(projectId?: string, fromProjectTree = false) {
-    if (candidateDrawerOpen) closeCandidateDrawer();
     setQuickTitle("");
     setMobileQuickAddKind("task");
     setMobileQuickAddDate(null);
@@ -2631,11 +2658,12 @@ if (cached?.data && cached?.settings) {
 
   useEffect(() => {
     if (mobileExecution) setCompactExecuteView("schedule");
-    if ((!mobileExecution && !mobilePlacementRef.current?.guided) || drawerOpen || quickAddOpen || aiOpen || utilityPanel || commandOpen || notificationCenterOpen || scheduleTemplateOpen) {
+    const detailDrawerOpen = drawerOpen && (!compactLayout || !mobileTaskSummary);
+    if ((!mobileExecution && !mobilePlacementRef.current?.guided) || detailDrawerOpen || aiOpen || utilityPanel || commandOpen || notificationCenterOpen || scheduleTemplateOpen) {
       if (mobilePlacementRef.current) cancelMobilePlacement(false);
       if (candidateDrawerOpen) setCandidateDrawerOpen(false);
     }
-  }, [mobileExecution, drawerOpen, quickAddOpen, aiOpen, utilityPanel, commandOpen, notificationCenterOpen, scheduleTemplateOpen]);
+  }, [mobileExecution, compactLayout, drawerOpen, mobileTaskSummary, aiOpen, utilityPanel, commandOpen, notificationCenterOpen, scheduleTemplateOpen]);
 
   useEffect(() => {
     if (!mobilePlacement) return;
@@ -2680,7 +2708,7 @@ if (cached?.data && cached?.settings) {
     if (!drawerOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if ((event.target as HTMLElement | null)?.closest(".df-dialog")) return;
+      if (event.target instanceof Element && event.target.closest(".df-dialog")) return;
       if (drawerSaveConfirmRef.current) return;
       event.preventDefault();
       event.stopPropagation();
@@ -4316,8 +4344,17 @@ if (cached?.data && cached?.settings) {
     else void saveTaskOperation(next, (record ? record.executionStatus === "completed" : owner.completed) ? "reopen" : "complete");
   }
 
+  useEffect(() => {
+    if (!completingTaskIds.size) return;
+    const visibleIds = new Set(visibleCandidates.map((task) => task.id));
+    setCompletingTaskIds((current) => {
+      const next = new Set([...current].filter((id) => !showCompletedCandidates && visibleIds.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [completingTaskIds, visibleCandidates, showCompletedCandidates]);
+
   function toggleCandidateTaskDone(task: Task) {
-    if (task.completed || isEventDisplayTask(task)) {
+    if (task.completed || showCompletedCandidates || isEventDisplayTask(task)) {
       toggleTaskDone(task.id);
       return;
     }
@@ -4328,11 +4365,6 @@ if (cached?.data && cached?.settings) {
     const handle = scheduleMotionCommit(() => {
       completionHandlesRef.current.delete(task.id);
       toggleTaskDone(task.id);
-      setCompletingTaskIds((current) => {
-        const next = new Set(current);
-        next.delete(task.id);
-        return next;
-      });
     }, MOTION.complete);
     if (completionHandlesRef.current.has(task.id)) completionHandlesRef.current.set(task.id, handle);
   }
@@ -6317,6 +6349,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function previewShelfTimelineDrop(owner: Task, point: { x: number; y: number } | null, subtaskId?: string) {
+    updateSideWorkspaceDragExposure(point);
     const snapshot = dataRef.current;
     const task = point && snapshot ? shelfTask(snapshot, owner.id,
       subtaskId ? { id: subtaskId, draftTaskId: `shelf-preview:${subtaskId}` } : undefined) : undefined;
@@ -7600,15 +7633,18 @@ if (cached?.data && cached?.settings) {
         setProactiveNotifications((items) => items.filter((item) => item.id !== notification.id));
       }
     };
-    const refresh = async () => {
+    let lastRefreshAt = 0;
+    const refresh = async (includeReviews = false) => {
+      lastRefreshAt = Date.now();
       const [items, reviews] = await Promise.all([
         listProactiveNotifications().catch(() => [] as ProactiveNotification[]),
-        listDailyReviewNotifications().catch(() => [] as ProactiveNotification[]),
+        includeReviews ? listDailyReviewNotifications().catch(() => [] as ProactiveNotification[]) : Promise.resolve([] as ProactiveNotification[]),
       ]);
       if (!active || !isAiActive()) return;
       items.forEach((item) => seenProactiveNotificationIdsRef.current.add(item.id));
       setProactiveNotifications(items);
       for (const review of reviews) await hydrateReview(review, false);
+      for (const item of items) if (item.kind === "daily_review") await hydrateReview(item, false);
     };
     const receive = (notification: ProactiveNotification) => {
       if (!active || !isAiActive() || seenProactiveNotificationIdsRef.current.has(notification.id)) return;
@@ -7619,12 +7655,19 @@ if (cached?.data && cached?.settings) {
       if (notification.kind === "daily_review") void hydrateReview(notification, false);
       if (notification.kind === "unfinished_tasks" && !aiBusyRef.current && !aiInputRef.current.trim()) setUnfinishedNotification(notification);
     };
-    void refresh();
+    void refresh(true);
     const unsubscribe = subscribeToProactiveNotifications(receive);
-    const interval = window.setInterval(() => void refresh(), 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastRefreshAt >= 60_000) void refresh(false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh(false);
+    }, 10 * 60_000);
     return () => {
       active = false;
       unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(interval);
     };
   }, [authState?.mode, authState?.user?.id, lang, aiEnabled]);
@@ -7985,6 +8028,14 @@ if (cached?.data && cached?.settings) {
     let dropTime = "";
     let candidateTarget: CandidateDropTarget = null;
     let projection: ReturnType<typeof createDragProjection> | undefined;
+    let hoveredCollapsedProjectId = "";
+    let expandTimer: number | undefined;
+    const tempExpandedProjects = new Set<string>();
+    let committedProjectDrop = false;
+    const clearProjectExpandTimer = () => {
+      if (expandTimer !== undefined) { window.clearTimeout(expandTimer); expandTimer = undefined; }
+      hoveredCollapsedProjectId = "";
+    };
     const setCandidateReorderTarget = (nextTarget: CandidateDropTarget) => {
       const previousTarget = candidateTarget;
       const sameTaskTarget = previousTarget?.kind === "task" && nextTarget?.kind === "task"
@@ -8008,6 +8059,15 @@ if (cached?.data && cached?.settings) {
       else if (control?.classList.contains("df-compact-date-picker-trigger")) setMobileDatePickerOpen(true);
     };
     const cleanup = () => {
+      clearProjectExpandTimer();
+      if (!committedProjectDrop && tempExpandedProjects.size > 0) {
+        setCollapsedCandidateProjects((previous) => {
+          const next = new Set(previous);
+          tempExpandedProjects.forEach((id) => next.add(id));
+          return next;
+        });
+      }
+      updateSideWorkspaceDragExposure(null);
       projection?.close();
       window.removeEventListener("blur", cleanup);
       window.removeEventListener("pointermove", move);
@@ -8039,6 +8099,7 @@ if (cached?.data && cached?.settings) {
       setMonthDropDate(monthDate);
       const candidateRow = source === "candidate" && options.allowCandidateReorder !== false ? pointedElement?.closest<HTMLElement>("[data-candidate-task-id]") : null;
       if (candidateRow) {
+        clearProjectExpandTimer();
         const targetTaskId = candidateRow.dataset.candidateTaskId || "";
         const targetTask = dataRef.current?.tasks.find((item) => item.id === targetTaskId);
         if (targetTask && targetTaskId !== task.id && targetTask.completed === task.completed
@@ -8070,7 +8131,27 @@ if (cached?.data && cached?.settings) {
         ? pointedElement?.closest<HTMLElement>("[data-candidate-project-id]")
         : null;
       if (candidateProjectGroup) {
-        const projectId = candidateProjectGroup.dataset.candidateProjectId || null;
+        const rawProjectId = candidateProjectGroup.dataset.candidateProjectId || "";
+        const projectId = rawProjectId || null;
+        const gid = rawProjectId || "__unassigned__";
+        if (collapsedCandidateProjects.has(gid)) {
+          if (hoveredCollapsedProjectId !== gid) {
+            clearProjectExpandTimer();
+            hoveredCollapsedProjectId = gid;
+            expandTimer = window.setTimeout(() => {
+              expandTimer = undefined;
+              tempExpandedProjects.add(gid);
+              setCollapsedCandidateProjects((previous) => {
+                if (!previous.has(gid)) return previous;
+                const next = new Set(previous);
+                next.delete(gid);
+                return next;
+              });
+            }, 450);
+          }
+        } else {
+          clearProjectExpandTimer();
+        }
         if (projectId === (task.projectId || null)) {
           setCandidateReorderTarget(null);
         } else {
@@ -8084,8 +8165,9 @@ if (cached?.data && cached?.settings) {
         dragTargetDateRef.current = "";
         return;
       }
+      clearProjectExpandTimer();
       setCandidateReorderTarget(null);
-      const candidatePanel = source === "allDay" ? pointedElement?.closest<HTMLElement>(".df-candidate-panel") : null;
+      const candidatePanel = source === "allDay" ? pointedElement?.closest<HTMLElement>(".df-candidate-panel, .df-mobile-candidates-trigger") : null;
       setCandidateDropActive(Boolean(candidatePanel));
       if (candidatePanel) {
         setAllDayDragOver(false);
@@ -8175,6 +8257,7 @@ if (cached?.data && cached?.settings) {
         }
       }
       pointerEvent.preventDefault();
+      if (source === "candidate") updateSideWorkspaceDragExposure({ x: pointerEvent.clientX, y: pointerEvent.clientY });
       setDragOverlayPointer({ x: pointerEvent.clientX, y: pointerEvent.clientY });
       autoScrollAtDragEdge(pointerEvent.clientX, pointerEvent.clientY, [
         document.elementFromPoint(pointerEvent.clientX, pointerEvent.clientY)?.closest<HTMLElement>(".df-candidate-list"),
@@ -8207,18 +8290,20 @@ if (cached?.data && cached?.settings) {
         updateTarget(pointerEvent);
         const pointedElement = document.elementFromPoint(pointerEvent.clientX, pointerEvent.clientY);
         if (candidateTarget?.kind === "task") {
+          committedProjectDrop = true;
           rememberDragLanding(task.id, "candidate");
           reorderTodayCandidate(task.id, candidateTarget.taskId, candidateTarget.position);
           cleanup();
           return;
         }
         if (candidateTarget?.kind === "project") {
+          committedProjectDrop = true;
           rememberDragLanding(task.id, "candidate");
           moveTodayCandidateToProjectGroup(task.id, candidateTarget.projectId || undefined);
           cleanup();
           return;
         }
-        const candidatePanel = source === "allDay" ? pointedElement?.closest<HTMLElement>(".df-candidate-panel") : null;
+        const candidatePanel = source === "allDay" ? pointedElement?.closest<HTMLElement>(".df-candidate-panel, .df-mobile-candidates-trigger") : null;
         const allDayCell = pointedElement?.closest<HTMLElement>("[data-all-day-date]");
         const monthDate = monthDateAtPointer({ x: pointerEvent.clientX, y: pointerEvent.clientY });
         if (monthDate || allDayCell) {
@@ -9307,7 +9392,7 @@ if (cached?.data && cached?.settings) {
                     toggleCandidateTaskDone(task);
                   }}
                 >
-                  {<TaskCard demo={Boolean(productDemo)} task={task} scheduleButtonRef={guidePlanButtonVisible && onboardingTask?.id === task.id ? onboardingPlanButtonRef : undefined} onGuidedSchedule={onboardingTask?.id === task.id ? scheduleGuidedTask : undefined} onFocusSchedule={focusCandidateSchedule} projects={projects} focusDate={today} placementPreview={placementPreview} placementChoices={placementChoices.filter((choice) => choice.taskId === task.id)} isPlacementLocated={locatedPlacementTaskId === task.id} onLocatePlacement={(schedule) => locateCandidatePlacement(task.id, schedule)} onReturnFromPlacementLocation={() => returnFromCandidatePlacement(task.id)} onQuickDuration={(minutes) => updateTask(task.id, { estimatedHours: minutes / 60 })} onProjectChange={(projectId) => updateTask(task.id, { projectId: projectId || undefined })} onDelete={() => deleteTaskById(task.id)} onMobileSchedule={mobileExecution ? () => startMobilePlacement(task.id) : undefined} onStartPlacementPreview={() => { if (!mobileExecution) startPlacementPreview(task.id); }} onCancelPlacementPreview={() => { if (!mobilePlacementRef.current) cancelPlacementPreview(); }} onConfirmPlacementPreview={() => confirmPlacementPreview(task.id)} onConfirmPlacementChoice={confirmPlacementChoice} onScheduleDate={(date) => scheduleCandidateOnDate(task.id, date)} onSaveDueDate={(date) => updateTask(task.id, { dueDate: date, dueDateSource: date ? "manual" : undefined })} onSaveRecurrence={(recurrence) => saveTaskRecurrence(task.id, recurrence)} onClick={() => openTaskEdit(task)} onPointerDragStart={(event) => beginShelfDrag(event, task, "candidate")} onToggleDone={() => toggleTaskDone(task.id)} onToggleSubtask={(subtaskId) => updateTask(task.id, { subtasks: toggleSubtaskInTree(task.subtasks || [], subtaskId) })} onSubtaskDragStart={(event, subtaskId) => beginCandidateSubtaskDrag(event, task, subtaskId)} onMarkUnfinished={() => markCandidateUnfinished(task.id)} onUnschedule={() => unscheduleTask(task.id)} onMetaUpdate={(patch) => updateTask(task.id, patch)} dragState={drag?.source === "candidate" && drag.taskId === task.id ? "source-placeholder" : undefined} lang={lang} />}
+                  {<TaskCard compact={compactLayout} demo={Boolean(productDemo)} task={task} scheduleButtonRef={guidePlanButtonVisible && onboardingTask?.id === task.id ? onboardingPlanButtonRef : undefined} onGuidedSchedule={onboardingTask?.id === task.id ? scheduleGuidedTask : undefined} onFocusSchedule={focusCandidateSchedule} projects={projects} focusDate={today} placementPreview={placementPreview} placementChoices={placementChoices.filter((choice) => choice.taskId === task.id)} isPlacementLocated={locatedPlacementTaskId === task.id} onLocatePlacement={(schedule) => locateCandidatePlacement(task.id, schedule)} onReturnFromPlacementLocation={() => returnFromCandidatePlacement(task.id)} onQuickDuration={(minutes) => updateTask(task.id, { estimatedHours: minutes / 60 })} onProjectChange={(projectId) => updateTask(task.id, { projectId: projectId || undefined })} onDelete={() => deleteTaskById(task.id)} onMobileSchedule={mobileExecution ? () => startMobilePlacement(task.id) : undefined} onStartPlacementPreview={() => { if (!mobileExecution) startPlacementPreview(task.id); }} onCancelPlacementPreview={() => { if (!mobilePlacementRef.current) cancelPlacementPreview(); }} onConfirmPlacementPreview={() => confirmPlacementPreview(task.id)} onConfirmPlacementChoice={confirmPlacementChoice} onScheduleDate={(date) => scheduleCandidateOnDate(task.id, date)} onSaveDueDate={(date) => updateTask(task.id, { dueDate: date, dueDateSource: date ? "manual" : undefined })} onSaveRecurrence={(recurrence) => saveTaskRecurrence(task.id, recurrence)} onClick={() => openTaskEdit(task)} onPointerDragStart={(event) => beginShelfDrag(event, task, "candidate")} onToggleDone={() => toggleTaskDone(task.id)} onToggleSubtask={(subtaskId) => updateTask(task.id, { subtasks: toggleSubtaskInTree(task.subtasks || [], subtaskId) })} onSubtaskDragStart={(event, subtaskId) => beginCandidateSubtaskDrag(event, task, subtaskId)} onMarkUnfinished={() => markCandidateUnfinished(task.id)} onUnschedule={() => unscheduleTask(task.id)} onMetaUpdate={(patch) => updateTask(task.id, patch)} dragState={drag?.source === "candidate" && drag.taskId === task.id ? "source-placeholder" : undefined} lang={lang} />}
                 </div>; };
   const shelfTitle = term(lang, "todayCandidates");
   const readingTaskIds = new Set(reading.library?.taskLinks.map(link => link.taskId) ?? []);
@@ -9348,6 +9433,17 @@ if (cached?.data && cached?.settings) {
     });
   }
   const candidatesEmpty = ordinaryCandidates.length === 0 && !hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length;
+  const groupCandidates = (candidates: readonly Task[]) => {
+    const candidatesByProject = new Map<string, Task[]>();
+    projects.forEach((project) => candidatesByProject.set(String(project.id), []));
+    candidatesByProject.set("__unassigned__", []);
+    candidates.forEach((task) => {
+      const gid = task.projectId || "__unassigned__";
+      if (!candidatesByProject.has(gid)) candidatesByProject.set(gid, []);
+      candidatesByProject.get(gid)!.push(task);
+    });
+    return [...candidatesByProject].filter(([, tasks]) => tasks.length > 0);
+  };
   const renderOrdinaryCandidates = (candidates: readonly Task[]) => (candidates.length === 0 && candidatesEmpty ? (
                 productDemo ? (
                   <div className="df-empty"><div className="blob-accent" /><strong>{productAiPresentation && demoHasSchedule ? (lang === "zh" ? "今天，已经安排好了。" : "Your day is arranged.") : t(lang, "candidate.demoEmptyTitle")}</strong></div>
@@ -9360,19 +9456,12 @@ if (cached?.data && cached?.settings) {
                 )
               ) : groupByProject ? (
                 (() => {
-                  const candidatesByProject = new Map<string, Task[]>();
-                  projects.forEach((project) => candidatesByProject.set(String(project.id), []));
-                  candidatesByProject.set("__unassigned__", []);
-                  candidates.forEach((task) => {
-                    const gid = task.projectId || "__unassigned__";
-                    if (!candidatesByProject.has(gid)) candidatesByProject.set(gid, []);
-                    candidatesByProject.get(gid)!.push(task);
-                  });
-                  const groups = [...candidatesByProject].filter(([, tasks]) => tasks.length > 0);
+                  const groups = groupCandidates(candidates);
                   return groups.map(([gid, tasks]) => {
                     const project = gid === "__unassigned__" ? null : projects.find(p => String(p.id) === String(gid));
                     const projectColor = project?.color || "var(--accent-active)";
                     const projectTitle = project?.title || t(lang, "candidate.unassigned");
+                    const collapsed = compactLayout && collapsedCandidateProjects.has(gid);
                     return (
                       <div
                         key={gid}
@@ -9381,15 +9470,15 @@ if (cached?.data && cached?.settings) {
                       >
                         <div className="df-project-group-header">
                           <span className="df-project-group-dot" style={{ background: projectColorInk(projectColor) }} />
-                          <span className="df-project-group-name">{projectTitle}</span>
+                          {compactLayout ? <button type="button" className="df-project-group-name df-project-group-toggle" aria-expanded={!collapsed} onClick={() => setCollapsedCandidateProjects((previous) => { const next = new Set(previous); if (next.has(gid)) next.delete(gid); else next.add(gid); return next; })}><span>{projectTitle}</span><UiChevronDownIcon size={14} style={{ transform: collapsed ? "rotate(-90deg)" : undefined }} /></button> : <span className="df-project-group-name">{projectTitle}</span>}
                           {!productAiPresentation && <span className="df-project-group-actions">
-                            <IconButton
+                            {!compactLayout && <IconButton
                               className="df-project-group-action"
                               icon={<UiCalendarCheckIcon size={16} />}
                               label={lang === "zh" ? `智能安排「${projectTitle}」的全部任务` : `Schedule all tasks in “${projectTitle}”`}
                               disabled={autoScheduleState === "generating" || autoScheduleState === "committing"}
                               onClick={() => void planMyDay(undefined, tasks)}
-                            />
+                            />}
                             <IconButton
                               className="df-project-group-action"
                               icon={<UiPlusIcon size={17} />}
@@ -9398,7 +9487,7 @@ if (cached?.data && cached?.settings) {
                             />
                           </span>}
                         </div>
-                        {tasks.map(renderCandidateTask)}
+                        {!collapsed && tasks.map(renderCandidateTask)}
                       </div>
                     );
                   });
@@ -9793,14 +9882,13 @@ if (cached?.data && cached?.settings) {
                 </button>
               }
               actions={<>
-                {mobileExecution && <><IconButton icon={<UiSearchIcon size={17} />} label={lang === "zh" ? "搜索任务" : "Search tasks"} onClick={() => { setCommandQuery(""); setCommandOpen(true); }} /><IconButton icon={<UiPlusIcon size={17} />} label={t(lang, "fab.add")} onClick={() => openQuickTaskAdd()} /></>}
-                {shelfTreeOpen ? <>
+                {!compactLayout && shelfTreeOpen ? <>
                   <span ref={setProjectFilterAnchor} className="df-project-filter-anchor" />
                   {!productDemo && <IconButton icon={<UiPlusIcon size={17} />} label={lang === "zh" ? "新建项目" : "New project"} onClick={() => openAdd("project")} />}
                 </> : <>
-                {!shelfView && <IconButton className={`df-icon-action df-candidate-header-icon${groupByProject ? " active" : ""}`} icon={<UiFolderInputIcon size={17} />} label={lang === "zh" ? "按项目分类" : "Group by project"} aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)} />}
-                <IconButton className={`df-icon-action df-candidate-header-icon${showCompletedCandidates ? " active" : ""}`} icon={<UiListChecksIcon size={17} />} label={t(lang, "candidate.showCompleted")} aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)} />
-                {aiEnabled && (
+                {!compactLayout && !shelfView && <IconButton className={`df-icon-action df-candidate-header-icon${groupByProject ? " active" : ""}`} icon={<UiFolderInputIcon size={17} />} label={lang === "zh" ? "按项目分类" : "Group by project"} aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)} />}
+                {!compactLayout && <IconButton className={`df-icon-action df-candidate-header-icon${showCompletedCandidates ? " active" : ""}`} icon={<UiListChecksIcon size={17} />} label={t(lang, "candidate.showCompleted")} aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)} />}
+                {((compactLayout && !productDemo) || aiEnabled) && (
                   <span className="df-ai-plan-title-tools">
                     <IconButton
                       className={`df-ai-plan-title-icon${productAiPresentation && !demoHasSchedule && !demoPresetBusy ? " needs-demo-plan" : ""} ${autoScheduleState === "generating" || autoScheduleState === "committing" || (productAiPresentation && demoPresetBusy) ? "thinking" : ""}`}
@@ -9810,9 +9898,9 @@ if (cached?.data && cached?.settings) {
                       disabled={autoScheduleState === "generating" || autoScheduleState === "committing" || drawerOpen || (productAiPresentation && (demoPresetBusy || !demoTodayTasks.some(task => !task.scheduledStart && !task.timelineRecords?.some(record => record.executionStatus === "scheduled"))))}
                       onClick={() => { setAiPlanMenuOpen(false); if (productAiPresentation) void runProductDemoPreset(); else void planMyDay(); }}
                     />
-                    {schedulePreviews.length > 0 && autoScheduleState === "preview" && <>
+                    {!compactLayout && schedulePreviews.length > 0 && autoScheduleState === "preview" && <>
                       <IconButton className="df-icon-action df-ai-plan-confirm ui-icon-button--borderless" icon={<UiCheckIcon />} label={t(lang, "timeline.adoptAll")} onClick={acceptAllPreviews} />
-            <CloseButton className="df-ai-plan-cancel" onClick={() => cancelAutoSchedule()} label={t(lang, "timeline.cancelPreview")} />
+                      <CloseButton className="df-ai-plan-cancel" onClick={() => cancelAutoSchedule()} label={t(lang, "timeline.cancelPreview")} />
                     </>}
                     {aiPlanMenuOpen && <span className="df-ai-plan-menu df-ai-plan-menu-visible open" onClick={(event) => event.stopPropagation()}>
                       <CloseButton label={t(lang, "form.close")} onClick={() => setAiPlanMenuOpen(false)} />
@@ -9826,16 +9914,26 @@ if (cached?.data && cached?.settings) {
                     </span>}
                   </span>
                 )}
-                {(!productDemo || canCollapseCandidatePanel) && <ActionDisclosure label={lang === "zh" ? "更多候选操作" : "More task options"}>
-                  {!productDemo && <Button variant="ghost" aria-pressed={showScheduledCandidates} onClick={() => setShowScheduledCandidates((show) => !show)}>
-                    {lang === "zh" ? "显示已安排" : "Show scheduled"}
-                  </Button>}
-                  {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setCandidatePanelCollapsed(true); setFullscreen(false); }}>{t(lang, "candidate.collapse")}</Button>}
-                </ActionDisclosure>}
+                {compactLayout && !productDemo && <IconButton className="df-candidate-header-icon" icon={<UiSearchIcon size={17} />} label={lang === "zh" ? "搜索任务" : "Search tasks"} onClick={() => { setCommandQuery(""); setCommandOpen(true); }} />}
+                {(!productDemo || canCollapseCandidatePanel) && <IconButton ref={shelfMoreRef} className="df-candidate-header-icon" icon={<UiMoreIcon size={17} />} label={lang === "zh" ? "更多候选操作" : "More task options"} aria-expanded={shelfMoreOpen} onClick={() => setShelfMoreOpen((open) => !open)} />}
                 </>}
               </>
             }
             />
+            <AnchoredNarrowMenu open={shelfMoreOpen} anchorRef={shelfMoreRef} placement="below" focusOnOpen label={lang === "zh" ? "更多候选操作" : "More task options"} onClose={() => setShelfMoreOpen(false)} className="df-shelf-more-menu">
+              {compactLayout && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openQuickTaskAdd(); }}>{t(lang, "fab.add")}</Button>}
+              {compactLayout && shelfTreeOpen && <span ref={setProjectFilterAnchor} className="df-project-filter-anchor" />}
+              {compactLayout && shelfTreeOpen && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openAdd("project"); }}>{lang === "zh" ? "新建项目" : "New project"}</Button>}
+              {compactLayout && !shelfView && <Button variant="ghost" aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)}>{lang === "zh" ? "按项目分类" : "Group by project"}</Button>}
+              {compactLayout && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)}>{t(lang, "candidate.showCompleted")}</Button>}
+              {!productDemo && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showScheduledCandidates} onClick={() => setShowScheduledCandidates((show) => !show)}>{lang === "zh" ? "显示已安排" : "Show scheduled"}</Button>}
+              {compactLayout && schedulePreviews.length > 0 && autoScheduleState === "preview" && <>
+                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); acceptAllPreviews(); }}>{t(lang, "timeline.adoptAll")}</Button>
+                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); cancelAutoSchedule(); }}>{t(lang, "timeline.cancelPreview")}</Button>
+              </>}
+              {compactLayout && groupByProject && !shelfView && groupCandidates(ordinaryCandidates).map(([id, tasks]) => <Button key={id} variant="ghost" disabled={autoScheduleState === "generating" || autoScheduleState === "committing"} onClick={() => { setShelfMoreOpen(false); void planMyDay(undefined, tasks); }}>{lang === "zh" ? "规划" : "Plan"} · {projects.find((project) => project.id === id)?.title || t(lang, "candidate.unassigned")}</Button>)}
+              {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setCandidatePanelCollapsed(true); setFullscreen(false); }}>{t(lang, "candidate.collapse")}</Button>}
+            </AnchoredNarrowMenu>
             <AnchoredNarrowMenu open={shelfMenuOpen} anchorRef={shelfTitleRef} placement="below" focusOnOpen label={switchViewsLabel} onClose={() => setShelfMenuOpen(false)} className="df-shelf-view-menu" intentPreload={planningViewPromise ? undefined : preloadPlanningView}>
               {tourStep === "views" && <p className="df-shelf-view-guide" role="status">{lang === "zh" ? "选一个视图试试看。" : "Pick a view to try."}</p>}
               <Button variant="ghost" aria-pressed={!shelfView} onClick={() => selectShelfView("")}><UiListChecksIcon size={16} />{shelfTitle}</Button>
@@ -9850,7 +9948,7 @@ if (cached?.data && cached?.settings) {
             )}
             {(schedulePreviews.length > 0 || scheduleUnscheduled.length > 0) && (
               <div className="df-ai-plan-feedback" role="status">
-                {schedulePreviews.length > 0 && <><span className="df-ai-plan-summary">{t(lang, "timeline.previewPlan").replace("X", String(schedulePreviews.length))}</span>{compactLayout && <div className="df-ai-plan-mobile-preview">{schedulePreviews.slice(0, 4).map((preview) => <button key={preview.id} type="button" onClick={() => { setCompactExecuteView("schedule"); setPendingTimelineFocus({ date: preview.scheduledDate, startTime: preview.scheduledStart, source: "autoschedule" }); }}><strong>{preview.title}</strong><small>{preview.scheduledDate} · {preview.scheduledStart}–{preview.scheduledEnd}</small></button>)}</div>}</>}
+                {schedulePreviews.length > 0 && <><span className="df-ai-plan-summary">{t(lang, "timeline.previewPlan").replace("X", String(schedulePreviews.length))}</span>{compactLayout && <div className="df-ai-plan-mobile-preview">{schedulePreviews.slice(0, 4).map((preview) => <button key={preview.id} type="button" onClick={() => { if (mobileExecution) closeCandidateDrawer(); setCompactExecuteView("schedule"); setPendingTimelineFocus({ date: preview.scheduledDate, startTime: preview.scheduledStart, source: "autoschedule" }); }}><strong>{preview.title}</strong><small>{preview.scheduledDate} · {preview.scheduledStart}–{preview.scheduledEnd}</small></button>)}</div>}</>}
                 {scheduleUnscheduled.length > 0 && <details className="df-ai-plan-unscheduled">
                   <summary>{lang === "zh" ? `${scheduleUnscheduled.length} 项暂未安排` : `${scheduleUnscheduled.length} not scheduled`}</summary>
                   {scheduleUnscheduled.map((item) => <div key={item.taskId} className="df-ai-plan-unscheduled-item">
@@ -10293,7 +10391,7 @@ if (cached?.data && cached?.settings) {
                                     renderScheduledBlock(task, isPreview, { position: "absolute", left, width, top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
                                   );
                                 })}
-                                {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                                {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} projects={projects} library={reading.library}
                                   visibleDates={continuousTimelineEnabled ? continuousTimelineDates : threeDates}
                                   pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
                                   columnForDate={date => continuousTimelineEnabled
@@ -10393,7 +10491,7 @@ if (cached?.data && cached?.settings) {
                     onSelectDate={setSelectedDate} onOpenDate={openTimelineDay} onMoveTask={moveTaskToMonthDate}
                     onReturnTask={(task, point) => {
                       if (!isEventDisplayTask(task) &&
-                        document.elementFromPoint(point.x, point.y)?.closest(".df-candidate-panel")) returnTimelineTaskToCandidates(task.id);
+                        document.elementFromPoint(point.x, point.y)?.closest(".df-candidate-panel, .df-mobile-candidates-trigger")) returnTimelineTaskToCandidates(task.id);
                     }}
                     onEditTask={(task) => { if (!suppressBlockClickRef.current) openTaskEdit(task); }}
                     onAddTask={(date) => {
@@ -10648,7 +10746,7 @@ if (cached?.data && cached?.settings) {
                             hourHeight={timelineHourHeight}
                           />
                         ))}
-                        <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} library={reading.library}
+                        <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} projects={projects} library={reading.library}
                           visibleDates={continuousTimelineEnabled ? continuousTimelineDates : [timelineDate]}
                           pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
                           topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>
@@ -10753,8 +10851,8 @@ if (cached?.data && cached?.settings) {
         onAdd={() => openQuickTaskAdd()}
       /></div>, document.body)}
 
-      {drawerOpen && !(compactLayout && mobileTaskSummary) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
-      {drawerOpen && <EditDrawer engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={saveData} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} />}
+      {drawerOpen && (!(compactLayout && mobileTaskSummary) || candidateDrawerOpen) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
+      {drawerOpen && <EditDrawer engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={saveData} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} />}
       {!productAiPresentation && aiPanel && workspaceChatPanel && <div className="df-utility-backdrop" data-workspace-backdrop data-motion-closing={aiPresence.closing || undefined} onMouseDown={closeWorkspaceChat} />}
       {!productAiPresentation && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
@@ -10782,7 +10880,7 @@ if (cached?.data && cached?.settings) {
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
         </Suspense> : <div className="df-extension-page-content"><ExtensionMount contribution={activeExtensionPanel} lang={lang} /></div>}
       </RightUtilityPanel>}
-      {habitPanel && data && habitsEnabled && <HabitPanel mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} />}
+      {habitPanel && data && habitsEnabled && <Suspense fallback={null}><HabitPanelLazy mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} /></Suspense>}
       {focusOverlayMode && (
         <RightUtilityPanel workspace label={focusProvider?.label[lang] || (lang === "zh" ? "专注" : "Focus")} closeLabel={t(lang, "settings.close")} className="df-focus-utility" onClose={() => setFocusOverlayMode(null)}>
           <FocusTimerPanel
@@ -11162,6 +11260,8 @@ function HabitCandidateCard(props: {
   isClickSuppressed?: () => boolean;
   draggedHabitId: string | null;
 }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const zh = props.lang === "zh";
   const active = props.habits
     .filter((habit) => !habit.archived)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -11171,14 +11271,21 @@ function HabitCandidateCard(props: {
   return (
     <TaskGroup
       className="df-habit-candidate-card"
-      title={(
-        <span className="df-habit-card-title">
-          <strong>{props.lang === "zh" ? "习惯" : "Habits"}</strong>
-        </span>
+      dotColor="var(--accent-active)"
+      title={zh ? "习惯" : "Habits"}
+      expanded={!collapsed}
+      onToggleExpand={() => setCollapsed((value) => !value)}
+      count={(
+        <button
+          type="button"
+          className="df-group-inline-action"
+          onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onOpenOverview(); }}
+          aria-label={zh ? "习惯概览" : "Habits overview"}
+        >
+          {`${completed}/${active.length}`}
+        </button>
       )}
-      count={`${completed}/${active.length}`}
-      onClick={() => { if (!props.isClickSuppressed?.()) props.onOpenOverview(); }}
-      aria-label={props.lang === "zh" ? "习惯" : "Habits"}
+      ariaLabel={zh ? "习惯" : "Habits"}
     >
       {active.map((habit) => {
         const state = props.habitDailyStates.find((item) => item.habitId === habit.id && item.date === props.today);
@@ -11229,212 +11336,6 @@ function HabitCandidateCard(props: {
         );
       })}
     </TaskGroup>
-  );
-}
-
-function HabitPanel(props: {
-  mode: "overview" | "detail";
-  habitId: string | null;
-  draft: Habit | null;
-  data: PlannerData;
-  today: string;
-  lang: Language;
-  onClose: () => void;
-  onEditHabit: (habitId: string) => void;
-  onBack: () => void;
-  onSave: (habitId: string, patch: Partial<Habit>) => void;
-  onArchive: (habitId: string, archived: boolean) => void;
-  onToggleDay: (habitId: string, date: string, completed: boolean) => void;
-  onDeleteHabit: (habitId: string) => void;
-  onCreateHabit: () => void;
-  onConvertTo: (habit: Habit, targetType: "task" | "project") => void;
-}) {
-  const editorRef = useRef<{ save: () => void }>(null);
-  const metrics = buildHabitMetrics(props.data, props.today);
-  const zh = props.lang === "zh";
-  const weekdays = weekdayLabels(props.lang);
-  const archivedHabits = (props.data.habits || [])
-    .filter((habit) => habit.archived)
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
-  const detailHabit = props.mode === "detail" && props.habitId
-    ? (props.data.habits || []).find((h) => h.id === props.habitId) || (props.draft?.id === props.habitId ? props.draft : null)
-    : null;
-  const creating = Boolean(detailHabit && props.draft?.id === detailHabit.id && !props.data.habits?.some((habit) => habit.id === detailHabit.id));
-  const close = () => {
-    if (!creating) editorRef.current?.save();
-    props.onClose();
-  };
-
-  return (
-    <>
-      <div className="df-utility-backdrop" onMouseDown={close} />
-      <aside className="df-utility-panel df-habit-panel">
-        <div className="df-utility-head">
-          <h2>{creating ? (zh ? "创建习惯" : "Create Habit") : props.mode === "detail" && detailHabit ? (zh ? "编辑习惯" : "Edit Habit") : (zh ? "习惯总览" : "Habits Overview")}</h2>
-          <CloseButton label={zh ? "关闭" : "Close"} onClick={close} />
-        </div>
-        <div className="df-utility-body">
-          {props.mode === "overview" ? (
-            <HabitOverviewBody metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
-          ) : detailHabit ? (
-            <Suspense fallback={<p className="df-habit-empty">{zh ? "正在打开习惯…" : "Opening habit…"}</p>}><HabitDetailBodyLazy key={detailHabit.id} ref={editorRef} habit={detailHabit} creating={creating} projects={props.data.projects} dailyStates={props.data.habitDailyStates || []} today={props.today} zh={zh} weekdays={weekdays} onSave={(patch) => props.onSave(detailHabit.id, patch)} onToggleDay={(date, completed) => props.onToggleDay(detailHabit.id, date, completed)} onDelete={() => props.onDeleteHabit(detailHabit.id)} onBack={() => { editorRef.current?.save(); props.onBack(); }} onConvertTo={(targetType) => { editorRef.current?.save(); props.onConvertTo(detailHabit, targetType); }} /></Suspense>
-          ) : (
-            <p className="df-habit-empty">{zh ? "未找到该习惯。" : "Habit not found."}</p>
-          )}
-        </div>
-      </aside>
-    </>
-  );
-}
-
-function HabitOverviewBody(props: {
-  metrics: HabitMetrics;
-  archivedHabits: Habit[];
-  dailyStates: HabitDailyState[];
-  zh: boolean;
-  today: string;
-  onEditHabit: (habitId: string) => void;
-  onArchive: (habitId: string, archived: boolean) => void;
-  onToggleDay: (habitId: string, date: string, completed: boolean) => void;
-  onCreateHabit: () => void;
-}) {
-  const { metrics, zh } = props;
-  const [weekOffset, setWeekOffset] = useState(0);
-  const [listOpen, setListOpen] = useState(false);
-  const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const [datePickerMonth, setDatePickerMonth] = useState(props.today.slice(0, 7));
-  const baseDay = addDays(props.today, weekOffset * 7);
-  const baseDate = new Date(`${baseDay}T00:00:00`);
-  const mondayOffset = (baseDate.getDay() + 6) % 7;
-  const weekStart = addDays(baseDay, -mondayOffset);
-  const weekDays = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
-  const fmt = (iso: string) => iso.slice(5).replace("-", "/");
-  const weekRange = `${fmt(weekDays[0])} - ${fmt(weekDays[6])}`;
-  const selectDate = (date: string) => {
-    const dateWeekStart = addDays(date, -((new Date(`${date}T00:00:00`).getDay() + 6) % 7));
-    const todayWeekStart = addDays(props.today, -((new Date(`${props.today}T00:00:00`).getDay() + 6) % 7));
-    const offset = Math.round((Date.parse(`${dateWeekStart}T00:00:00Z`) - Date.parse(`${todayWeekStart}T00:00:00Z`)) / 604800000);
-    setWeekOffset(offset);
-    setDatePickerOpen(false);
-  };
-  const weekdayShort = (iso: string) => {
-    const d = new Date(`${iso}T00:00:00`);
-    return zh
-      ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][d.getDay()]
-      : d.toLocaleDateString("en-US", { weekday: "short" });
-  };
-  const dayNum = (iso: string) => iso.slice(8);
-  return (
-    <>
-      <section className="df-habit-overview" aria-label={zh ? "习惯周视图" : "Habit week view"}>
-        <header className="df-habit-overview-toolbar">
-          <div className="df-habit-overview-range">
-            <button type="button" className="df-habit-overview-range-trigger" aria-expanded={datePickerOpen} onClick={() => { setDatePickerMonth(weekDays[0].slice(0, 7)); setDatePickerOpen((open) => !open); }}>{weekRange}<span className="df-date-title-chevron" aria-hidden="true">⌄</span></button>
-            <span>{zh ? `${metrics.todayCompleted}/${metrics.todayDue} 今日完成` : `${metrics.todayCompleted}/${metrics.todayDue} complete today`}</span>
-          </div>
-          <div className="df-habit-overview-actions">
-            <button type="button" className="df-habit-nav" aria-label={zh ? "上一周" : "Previous week"} onClick={() => setWeekOffset((value) => value - 1)}>‹</button>
-            <button type="button" className="df-habit-nav" onClick={() => setWeekOffset(0)}>{zh ? "今天" : "Today"}</button>
-            <button type="button" className="df-habit-nav" aria-label={zh ? "下一周" : "Next week"} onClick={() => setWeekOffset((value) => value + 1)}>›</button>
-            <button type="button" className="df-habit-overview-add" onClick={props.onCreateHabit}>{zh ? "+ 新增习惯" : "+ New habit"}</button>
-          </div>
-        </header>
-
-        {<DateQuickPicker open={datePickerOpen} month={datePickerMonth} selectedDate={weekDays[0]} today={props.today} weekStartsOn={1} lang={zh ? "zh" : "en"} onMonthChange={setDatePickerMonth} onSelect={selectDate} />}
-
-        <div className="df-habit-overview-table" role="grid">
-          <div className="df-habit-overview-thead" role="row">
-            <span className="df-habit-overview-th-label" role="columnheader">{zh ? "习惯" : "Habit"}</span>
-            {weekDays.map((day) => (
-              <span
-                key={day}
-                className={`df-habit-overview-th-day${day === props.today ? " is-today" : ""}`}
-                role="columnheader"
-              >
-                <b>{weekdayShort(day)}</b>
-                <small>{dayNum(day)}</small>
-              </span>
-            ))}
-          </div>
-
-          {metrics.perHabit.length === 0 ? (
-            <EmptyState announce title={zh ? "还没有启用习惯" : "No active habits yet"}>
-              <Button variant="primary" onClick={props.onCreateHabit}>{zh ? "新增习惯" : "New habit"}</Button>
-            </EmptyState>
-          ) : metrics.perHabit.map((item) => (
-            <div key={item.habit.id} className="df-habit-overview-trow" role="row">
-              <button type="button" className="df-habit-overview-name" onClick={() => props.onEditHabit(item.habit.id)}>
-                <span className="df-habit-overview-name-text">{item.habit.title}</span>
-                <small className="df-habit-overview-duration">{item.habit.defaultDurationMinutes || 15}m</small>
-              </button>
-              {weekDays.map((day) => {
-                const state = props.dailyStates.find((entry) => entry.habitId === item.habit.id && entry.date === day);
-                const due = isHabitDueOnDate(item.habit, day);
-                const completed = due && Boolean(state?.completed);
-                const planned = due && Boolean(state?.timelineRecordId);
-                return (
-                  <button
-                    type="button"
-                    key={`${item.habit.id}-${day}`}
-                    className={`df-habit-overview-cell${day === props.today ? " is-today" : ""}${completed ? " is-done" : ""}${planned ? " is-planned" : ""}${due ? " is-due" : ""}`}
-                    aria-pressed={completed}
-                    aria-label={`${!due ? (zh ? "无需检查" : "Not scheduled") : completed ? (zh ? "取消完成" : "Mark incomplete") : (zh ? "完成" : "Mark complete")} ${item.habit.title} ${day}`}
-                    disabled={!due}
-                    onClick={() => props.onToggleDay(item.habit.id, day, !completed)}
-                  >
-                    <span className="df-habit-overview-dot" aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="df-habit-overview-archived">
-        <button type="button" className="df-habit-overview-archived-toggle" aria-expanded={listOpen} onClick={() => setListOpen((open) => !open)}>
-          <span>{zh ? "已禁用的习惯" : "Disabled Habits"}</span>
-          <small>{props.archivedHabits.length}</small>
-          <i aria-hidden="true" className="df-habit-overview-chevron">{listOpen ? "▾" : "▸"}</i>
-        </button>
-        {listOpen && (
-          props.archivedHabits.length === 0 ? (
-            <EmptyState compact title={zh ? "暂无已禁用习惯" : "No disabled habits"} />
-          ) : (
-            <ul className="df-habit-overview-archived-list">
-              {props.archivedHabits.map((habit) => (
-                <li key={habit.id} className="df-habit-overview-archived-row">
-                  <button type="button" className="df-habit-overview-archived-name" onClick={() => props.onEditHabit(habit.id)} title={zh ? "查看 / 编辑" : "View / Edit"}>
-                    <span className="df-habit-overview-archived-title">{habit.title}</span>
-                    <small>{habit.defaultDurationMinutes || 15}m</small>
-                  </button>
-                  <div className="df-habit-overview-archived-tools">
-                    <button
-                      type="button"
-                      className="df-habit-overview-tool"
-                      onClick={() => props.onEditHabit(habit.id)}
-                      title={zh ? "编辑" : "Edit"}
-                      aria-label={zh ? "编辑" : "Edit"}
-                    >
-                      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M11 2.5l2.5 2.5L5 13.5H2.5V11z"/><path d="M9.5 4l2.5 2.5"/></svg>
-                    </button>
-                    <button
-                      type="button"
-                      className="df-habit-overview-tool"
-                      onClick={() => props.onArchive(habit.id, false)}
-                      title={zh ? "恢复启用" : "Restore"}
-                      aria-label={zh ? "恢复启用" : "Restore"}
-                    >
-                      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8a5 5 0 1 1 1.5 3.5"/><path d="M3 4v4h4"/></svg>
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )
-        )}
-      </section>
-    </>
   );
 }
 
@@ -11967,7 +11868,7 @@ function NowLine({ extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT, highl
 
 function EditDrawer(props: {
   engagementEnabled?: boolean;
-  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
+  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
   onEditSchedule: (taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) => string | undefined; weekStartsOn: 0 | 1;
   editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onReplanOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
@@ -12581,6 +12482,7 @@ function EditDrawer(props: {
           <Button className="df-editor-action" variant="primary" onClick={props.onSave}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
           {props.project && <EditorRemove onClick={props.onDelete}>{t(props.lang, "drawer.remove")}</EditorRemove>}
           <ActionDisclosure label={props.lang === "zh" ? "更多" : "More"}>
+            {props.project && !props.project.completed && <Button variant="ghost" onClick={() => props.onCompleteProject(props.project!.id)}>{zh ? "完成项目" : "Complete project"}</Button>}
             <EditorConversion targets={["task", "habit"]} lang={props.lang} onConvert={props.setType} />
           </ActionDisclosure>
         </EditorActionRow>

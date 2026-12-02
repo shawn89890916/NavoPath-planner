@@ -34,9 +34,10 @@ export function useSideWorkspaceGesture({ enabled, open, panelRef, onOpen, onClo
       const target = event.target;
       if (!(target instanceof Element) || target.closest("button, input, select, textarea, a, [contenteditable], .df-task-block, .df-time-block, .df-drawer")) return;
       if (document.body.classList.contains("df-timeline-pointer-drag") || document.querySelector(".df-app.is-dragging, .df-app[data-mobile-placing], .df-app.is-mobile-sheet-open")) return;
-      if (event.clientX - rail!.getBoundingClientRect().left > 28) return;
       const width = panelRef.current?.offsetWidth || 0;
       if (width <= 0) return;
+      const railLeft = rail!.getBoundingClientRect().left;
+      if (open ? event.clientX < railLeft + width - 28 : event.clientX - railLeft > 28) return;
       active = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0, width, dragging: false };
       rail!.setPointerCapture(event.pointerId);
       event.stopPropagation();

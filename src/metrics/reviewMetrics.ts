@@ -18,12 +18,19 @@ export function matchedPeriods(range:MetricDateRange,now:Date){
   return {current:{...range,end:new Date(start+duration)},previous:{...range,preset:"custom" as const,start:previousStart,end:new Date(previousStart.getTime()+duration)},partial:start+duration<end};
 }
 export function accuracySummary(rows:{initial:number;final?:number;tracked:number;estimate:number|null}[]){
-  function summary(pairs:{base:number;actual:number}[]){
-    const valid=pairs.filter(x=>Number.isFinite(x.base)&&x.base>0&&Number.isFinite(x.actual)&&x.actual>=0);
-    if(!valid.length)return {count:0,bias:null,mae:null,relativeError:null};
-    return {count:valid.length,bias:valid.reduce((n,x)=>n+x.actual-x.base,0)/valid.length,mae:valid.reduce((n,x)=>n+Math.abs(x.actual-x.base),0)/valid.length,relativeError:valid.reduce((n,x)=>n+Math.abs(x.actual-x.base)/x.base,0)/valid.length*100};
+  const make=()=>({count:0,bias:0,mae:0,rel:0});
+  const add=(acc:ReturnType<typeof make>,base:number|undefined|null,actual:number)=>{
+    if(typeof base!=="number"||!Number.isFinite(base)||base<=0)return;
+    acc.count++;const diff=actual-base,abs=Math.abs(diff);
+    acc.bias+=diff;acc.mae+=abs;acc.rel+=abs/base;
+  };
+  const finish=(acc:ReturnType<typeof make>)=>acc.count?{count:acc.count,bias:acc.bias/acc.count,mae:acc.mae/acc.count,relativeError:acc.rel/acc.count*100}:{count:0,bias:null,mae:null,relativeError:null};
+  const schedule=make(),final=make(),estimate=make();
+  for(const x of rows){
+    if(!Number.isFinite(x.tracked)||x.tracked<0)continue;
+    add(schedule,x.initial,x.tracked);add(final,x.final,x.tracked);add(estimate,x.estimate,x.tracked);
   }
-  return {schedule:summary(rows.map(x=>({base:x.initial,actual:x.tracked}))),final:summary(rows.flatMap(x=>x.final===undefined?[]:[{base:x.final,actual:x.tracked}])),estimate:summary(rows.flatMap(x=>x.estimate===null?[]:[{base:x.estimate,actual:x.tracked}]))};
+  return {schedule:finish(schedule),final:finish(final),estimate:finish(estimate)};
 }
 export function currentProjectProgress(data:PlannerData,projects:string[],habitMode:MetricHabitMode){
   const filter=new Set(projects),groups=new Map<string,{id:string;title:string;total:number;completed:number;estimated:number;estimatedCompleted:number;estimateCount:number}>();

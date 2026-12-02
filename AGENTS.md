@@ -96,10 +96,11 @@ release gate.
 
 - `NavoPathStyle.md` is the visual source of truth. Do not replace its palette,
   theme-variable rules, or editorial interaction language with generic defaults.
-- The application icon must keep a transparent outer canvas, a white front-facing
-  `N`, and black extrusion/shadow. Never ship a white/colored background or a black
-  front face. Keep `public/navopath-icon.png`, `build/icon.ico`, and the editable
-  source in sync, and verify alpha transparency before publishing.
+- Keep the existing NavoPath artwork in production and desktop prereleases
+  until the stable 2.0 launch. The approved Brand V1.0 masters are archived in
+  `assets/brand/v1.0/` for that launch.
+- Keep the current transparent application PNG and Windows ICO in sync with
+  `assets/navopath-icon.svg`, and verify transparency before publishing.
 - Desktop releases must include `latest.yml`, `NavoPath-Setup.exe`, its `.blockmap`,
   and `NavoPath-Portable.exe` under a real semver tag. Do not publish updater assets
   to an `untagged-*` URL, overwrite an existing version, or change the GitHub
@@ -128,6 +129,6 @@ After every conversation that changes files in this repository, finish the turn 
 
 Do not create empty commits when the worktree is clean. Never hide build, commit, or push failures; report them before delivery. Do not stage unrelated user changes silently.
 
-## Desktop Beta handoff (owner decision, 2026-11-26)
+## Desktop Beta release (owner decision, 2026-11-26; updated 2026-12-01)
 
-For every NavoPath change, prepare the next desktop Beta so the owner only needs to open the Desktop Release workflow, select `desktop-beta`, and click Run workflow. Do not stop at an isolated PR. Check the latest published Beta and current desktop-beta SHA before integrating; preserve existing functionality when main and desktop-beta diverge. Integrate authorized changes, resolve conflicts, bump the unused Beta version in package.json and package-lock.json, update mirrored changelog, and push the tested candidate to desktop-beta. If local verification is unavailable, disclose this and require the release workflow to pass the relevant gates before publishing. Never bypass a failed check or claim an unverified release is published. Coordinate compatible backend deployments when required; stable releases remain separately approved.
+For every NavoPath change, always publish a new desktop Beta after preparing, integrating, and verifying the candidate on `desktop-beta` (unless the user explicitly asks not to release yet). Do not stop at an isolated PR or unpushed candidate. Check the latest published Beta and current `desktop-beta` SHA before integrating; preserve existing functionality when `main` and `desktop-beta` diverge. Integrate authorized changes, resolve conflicts, bump the unused Beta version in `package.json` and `package-lock.json`, update mirrored `CHANGELOG.md`, push to `desktop-beta`, and trigger the `Desktop Release` workflow (`gh workflow run desktop-release.yml --ref desktop-beta`), following it to completion until the prerelease assets are verified. Never bypass a failed check or claim an unverified release is published. Coordinate compatible backend deployments when required; stable releases remain separately approved.

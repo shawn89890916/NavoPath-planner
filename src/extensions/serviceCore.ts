@@ -59,7 +59,7 @@ export class ExtensionService {
         if (event.key === RUNTIME_V2_PREVIEW_KEY) void this.syncRuntimeV2Preview().catch(() => {});
       });
       window.addEventListener("keydown", e => {
-        if ((e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable=true]")) return;
+        if (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]")) return;
         const key = [e.ctrlKey || e.metaKey ? "mod" : "", e.altKey ? "alt" : "", e.shiftKey ? "shift" : "", e.key.toLowerCase()].filter(Boolean).join("+");
         for (const command of this.commands.values()) if (command.shortcut?.toLowerCase() === key) { e.preventDefault(); void Promise.resolve(command.run()).catch(error => this.setSnapshot({ error: errorText(error) })); break; }
       });

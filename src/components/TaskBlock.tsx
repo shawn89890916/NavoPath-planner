@@ -280,6 +280,9 @@ export function TaskGroup({
   className,
   title,
   count,
+  dotColor,
+  expanded,
+  onToggleExpand,
   onClick,
   ariaLabel,
 }: {
@@ -287,6 +290,9 @@ export function TaskGroup({
   className?: string;
   title?: ReactNode;
   count?: ReactNode;
+  dotColor?: string;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
   onClick?: React.MouseEventHandler<HTMLElement>;
   ariaLabel?: string;
 }) {
@@ -294,11 +300,29 @@ export function TaskGroup({
     <section className={["df-task-group", className || ""].filter(Boolean).join(" ")} onClick={onClick} aria-label={ariaLabel}>
       {(title != null || count != null) && (
         <header className="df-task-group-header">
-          {title != null ? <span className="df-task-group-title">{title}</span> : null}
+          {title != null ? (
+            <span className="df-task-group-title">
+              {dotColor && <span className="df-project-group-dot" style={{ background: dotColor }} />}
+              {onToggleExpand ? (
+                <button
+                  type="button"
+                  className="df-project-group-name df-project-group-toggle"
+                  aria-expanded={expanded}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggleExpand();
+                  }}
+                >
+                  <span>{title}</span>
+                  <UiChevronDownIcon size={14} style={{ transform: expanded ? undefined : "rotate(-90deg)" }} />
+                </button>
+              ) : title}
+            </span>
+          ) : null}
           {count != null ? <span className="df-task-group-count">{count}</span> : null}
         </header>
       )}
-      <div className="df-task-group-list">{children}</div>
+      {expanded !== false && <div className="df-task-group-list">{children}</div>}
     </section>
   );
 }

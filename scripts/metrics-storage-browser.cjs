@@ -1,5 +1,6 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs/promises");
+const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 
@@ -19,9 +20,17 @@ async function runServer() {
   const dailyOverview = process.env.NAVOPATH_DAILY_OVERVIEW_ONLY === "1" || process.env.NAVOPATH_INTENT_ONLY === "1"
     ? await buildPreviewCatalog(pluginBase, ["daily-overview"]) : null;
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "navopath-metrics-test-"));
+  const freePort = await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
   const server = await createServer({
     root: path.resolve(__dirname, ".."), configFile: false, logLevel: "error",
-    server: { host: "127.0.0.1", port: 0, strictPort: true, hmr: false },
+    server: { host: "127.0.0.1", port: freePort, strictPort: true, hmr: false },
     plugins: [{ name: "isolated-metrics-test", configureServer(server) {
       server.middlewares.use("/__plugin_v2_fixture", (_req,res)=>{
         res.setHeader("Content-Type","application/json");res.end(JSON.stringify(preview));
@@ -53,7 +62,7 @@ async function runServer() {
       const child = spawn(require("electron"), [__filename], {
         env: { ...process.env, NAVOPATH_METRICS_TEST_PROFILE: phase ? restartProfile : profile, NAVOPATH_METRICS_TEST_URL: "http://127.0.0.1:"+port+"/__metrics_test",
           NAVOPATH_READING_RESTART_PHASE: phase },
-        stdio: "inherit", windowsHide: true
+        stdio: "inherit", windowsHide: process.env.NAVOPATH_METRICS_SHOW !== "1"
       });
       const timeout = setTimeout(() => child.kill(), process.env.NAVOPATH_METRICS_BENCHMARK === "1" ? 900000 : process.env.NAVOPATH_INTENT_ONLY === "1" ? 240000 : 120000);
       child.once("error", error => { clearTimeout(timeout); reject(error); });
@@ -72,7 +81,7 @@ async function runRenderer() {
   app.setPath("userData", profile);
   app.commandLine.appendSwitch("disable-gpu");
   await app.whenReady();
-  const windowOptions = { show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } };
+  const windowOptions = { show: process.env.NAVOPATH_METRICS_SHOW === "1", webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } };
   const win = new BrowserWindow(windowOptions);
   try {
     if (process.env.NAVOPATH_READING_RESTART_PHASE || process.env.NAVOPATH_READING_CONNECTOR_ONLY === "1") {
@@ -257,10 +266,11 @@ async function exerciseMetricsBenchmark(win, app, url) {
     peakRendererWorkingSetKiB = Math.max(peakRendererWorkingSetKiB, renderer?.memory.workingSetSize || 0);
   };
   const timer = setInterval(measure, 200);
+  const sampleCount = Math.max(1, Number(process.env.NAVOPATH_METRICS_SAMPLES || 5));
   try {
-    for (let sample = 0; sample < 5; sample++) {
+    for (let sample = 0; sample < sampleCount; sample++) {
       const compare = process.env.NAVOPATH_METRICS_COMPARE_SCAN === "1" ? "&compareScan="+sample : "";
-      await win.loadURL(url+"?phase=exerciseMetricsBenchmark"+compare);
+      await win.loadURL(url+"?phase=exerciseMetricsBenchmark&productOrder="+sample+compare);
       const result = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Metrics benchmark missing');})()");
       if (!result?.value || result.error) throw Error(result?.error || "Metrics benchmark failed");
       samples.push(result.value);
@@ -268,7 +278,7 @@ async function exerciseMetricsBenchmark(win, app, url) {
     }
   } finally { clearInterval(timer); }
   const stats = {};
-  const measurements = ["appendMs", "scanAggregateMs", "projectionBuildMs", "projectedQueryMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"];
+  const measurements = ["appendMs", "scanAggregateMs", "projectionBuildMs", "projectionReadMs", "projectionAggregateMs", "projectedQueryMs", "productQueryMs", "domVisibleMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"];
   if (samples[0].cursorScanAggregateMs !== undefined) measurements.push("cursorScanAggregateMs");
   for (const name of measurements) {
     const sorted = samples.map(sample => sample[name]).sort((a,b) => a-b);

@@ -59,7 +59,9 @@ function getAutoUpdater() {
   return _autoUpdater;
 }
 
+const WINDOWS_APP_USER_MODEL_ID = "com.local.admission.goal.calendar";
 app.setName("NavoPath");
+if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 const renderingPreferencesPath = path.join(app.getPath("userData"), "rendering-preferences.json");
 if (process.platform === "win32" && readLowMemoryMode(renderingPreferencesPath)) {
   app.disableHardwareAcceleration();
@@ -233,12 +235,30 @@ function showMainWindow() {
   return (win && dockWindowService.show(win) ? win : primaryWindowRegistry.show()) || createWindow();
 }
 
+function resolveDesktopIconPath({ preferIco = process.platform === "win32" } = {}) {
+  const icoCandidates = app.isPackaged
+    ? [
+        path.join(process.resourcesPath || "", "icon.ico"),
+        path.join(app.getAppPath(), "build", "icon.ico"),
+      ]
+    : [path.join(__dirname, "..", "build", "icon.ico")];
+  if (preferIco) {
+    const existingIco = icoCandidates.find((candidate) => candidate && fs.existsSync(candidate));
+    if (existingIco) return existingIco;
+  }
+  const pngCandidates = app.isPackaged
+    ? [
+        path.join(process.resourcesPath || "", "navopath-icon.png"),
+        path.join(app.getAppPath(), "dist", "navopath-icon.png"),
+      ]
+    : [path.join(__dirname, "..", "public", "navopath-icon.png")];
+  return pngCandidates.find((candidate) => candidate && fs.existsSync(candidate)) || pngCandidates[pngCandidates.length - 1];
+}
+
 function createWindow({ showWhenReady = true } = {}) {
   const existingWin = primaryWindowRegistry.get();
   if (existingWin) return existingWin;
-  const iconPath = app.isPackaged
-    ? path.join(app.getAppPath(), "dist", "navopath-icon.png")
-    : path.join(__dirname, "..", "public", "navopath-icon.png");
+  const iconPath = resolveDesktopIconPath();
 
   const useLocalFile = app.isPackaged || (fs.existsSync(localIndexPath) && !process.env.VITE_DEV_SERVER_URL);
 
@@ -260,6 +280,22 @@ function createWindow({ showWhenReady = true } = {}) {
       backgroundThrottling: false
     }
   });
+  if (process.platform === "win32") {
+    if (iconPath && fs.existsSync(iconPath)) {
+      const winIcon = nativeImage.createFromPath(iconPath);
+      if (iconPath.endsWith(".ico")) win.setIcon(iconPath);
+      else if (!winIcon.isEmpty()) win.setIcon(winIcon);
+      else win.setIcon(iconPath);
+    }
+    if (typeof win.setAppDetails === "function") {
+      win.setAppDetails({
+        appId: WINDOWS_APP_USER_MODEL_ID,
+        ...(iconPath && fs.existsSync(iconPath) ? { appIconPath: iconPath, appIconIndex: 0 } : {}),
+        relaunchDisplayName: "NavoPath",
+        relaunchCommand: process.execPath,
+      });
+    }
+  }
   primaryWindowRegistry.set(win);
   dockWindowService.restore(win, "main");
   const trayIdle = trackTrayIdle(win);
@@ -322,13 +358,19 @@ app.whenReady().then(() => {
 });
 
 function createTray() {
-  const iconPath = app.isPackaged
-    ? path.join(app.getAppPath(), "dist", "navopath-icon.png")
-    : path.join(__dirname, "..", "public", "navopath-icon.png");
+  let iconPath = resolveDesktopIconPath();
   let trayIcon;
   try {
-    trayIcon = nativeImage.createFromPath(iconPath);
-    if (trayIcon.isEmpty()) trayIcon = nativeImage.createEmpty();
+    const loaded = nativeImage.createFromPath(iconPath);
+    if (!loaded.isEmpty()) {
+      trayIcon = process.platform === "win32" && iconPath.endsWith(".ico") && fs.existsSync(iconPath)
+        ? iconPath
+        : loaded;
+    } else {
+      iconPath = resolveDesktopIconPath({ preferIco: false });
+      const pngImage = nativeImage.createFromPath(iconPath);
+      trayIcon = !pngImage.isEmpty() ? pngImage : nativeImage.createEmpty();
+    }
   } catch {
     trayIcon = nativeImage.createEmpty();
   }
@@ -455,9 +497,7 @@ handleTrusted("backup:readLatest", (event) => {
 // ============================================================
 // Desktop widget window (always-on-top mini panel)
 // ============================================================
-const widgetIconPath = app.isPackaged
-  ? path.join(app.getAppPath(), "dist", "navopath-icon.png")
-  : path.join(__dirname, "..", "public", "navopath-icon.png");
+const widgetIconPath = resolveDesktopIconPath();
 let compactWindowService = null;
 function isApplicationWindowEvent(event) {
   const win = windowFromEvent(BrowserWindow, event);

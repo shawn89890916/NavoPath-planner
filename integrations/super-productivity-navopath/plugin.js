@@ -36,7 +36,7 @@
     const $ = id => root.getElementById(id);
     let local = { pairId: '', links: { tasks: {}, projects: {} }, tombstones: {}, pendingDeletes: {}, pendingHierarchy: {} };
     let previewMode = 'merge';
-    let token = null, busy = false, preview = null, stopped = false, previewKey = "", previewRevision = null, lastSuccess = "", lastApplied = 0;
+    let token = null, busy = false, preview = null, stopped = false, previewKey = "", previewRevision = null, lastSuccess = "", lastApplied = 0, lastStateRevision = null, lastStatus = "";
     const setStatus = (text, error = false) => { $('status').textContent = text; $('status').className = error ? 'error' : ''; };
     const requiredMethods = ['request', 'persistDataSynced', 'loadSyncedData', 'getAllProjects', 'getAllTags', 'getTasks', 'addTask', 'updateTask', 'deleteTask', 'addProject', 'updateProject', 'batchUpdateForProject', 'addTag', 'getSecret', 'setSecret', 'deleteSecret'];
     const missingMethods = !API ? ['PluginAPI'] : requiredMethods.filter(method => typeof API[method] !== 'function');
@@ -452,33 +452,64 @@
       try { await work(); if (token && local.pairId) setStatus(preview ? 'Connected · review first import' : lastSuccess ? `Last sync ${lastSuccess} · ${lastApplied} changes applied` : 'Waiting for the other app'); } catch (error) { setStatus(error?.message || String(error), true); }
       finally { busy = false; $('status').setAttribute('aria-busy','false'); $('sync').textContent = 'Sync now'; $('confirm').textContent = 'Confirm and start syncing'; $('connect').disabled = $('sync').disabled = $('confirm').disabled = $('disconnect').disabled = false; }
     }
-    async function runSync() {
+    async function runSync(force = false) {
       if (!token || !local.pairId || stopped) return;
-      const state = await request(`state?pairId=${encodeURIComponent(local.pairId)}`); await renderState(state);
+      const stateQuery = `state?pairId=${encodeURIComponent(local.pairId)}${!force && lastStateRevision != null ? `&knownStateRevision=${encodeURIComponent(String(lastStateRevision))}` : ''}`;
+      const state = await request(stateQuery);
+      if (state.unchanged) {
+        if (lastStatus === 'paused') return;
+        await reconcileDeletes();
+        await reconcileHierarchy();
+        for (const [id,entry] of Object.entries(local.tombstones)) if (entry.restoreId) await finishRestore(id,entry); else if (entry.restoring) throw new Error('Interrupted restore needs manual review');
+        const outgoing = await snapshot();
+        const outgoingJson = JSON.stringify(outgoing);
+        const hasPendingLocalOps = Object.keys(local.pendingDeletes || {}).length > 0 || Object.keys(local.pendingHierarchy || {}).length > 0;
+        if (!force && lastSnapshot && outgoingJson === lastSnapshot && !hasPendingLocalOps) return;
+        lastSnapshot = outgoingJson;
+        const result = await request('snapshot', 'POST', { pairId: local.pairId, platform: 'superproductivity', snapshot: outgoing });
+        if (result.stateRevision != null) lastStateRevision = result.stateRevision;
+        if (result.status) lastStatus = result.status;
+        setAssignments(result.assignments || []); await applyActions(result.actions || []); await persist(); lastSnapshot = JSON.stringify(await snapshot()); if (result.status === 'active') { lastApplied = (result.actions || []).length; lastSuccess = new Date().toLocaleTimeString(); } await renderState(result);
+        return;
+      }
+      if (state.stateRevision != null) lastStateRevision = state.stateRevision;
+      if (state.status) lastStatus = state.status;
+      await renderState(state);
       if (state.status === 'paused') throw new Error(state.pauseReason === 'history-feedback' ? 'Sync paused: read-only calendar feedback detected. Repair affected records first.' : 'Sync paused. Reconnect from NavoPath after review.');
       await reconcileDeletes();
       await reconcileHierarchy();
       for (const [id,entry] of Object.entries(local.tombstones)) if (entry.restoreId) await finishRestore(id,entry); else if (entry.restoring) throw new Error('Interrupted restore needs manual review');
       if (state.status === 'preview') {
         const outgoing = await snapshot();
-        if (JSON.stringify(outgoing) !== lastSnapshot) {
+        const outgoingJson = JSON.stringify(outgoing);
+        if (outgoingJson !== lastSnapshot) {
           const result = await request('snapshot','POST',{pairId:local.pairId,platform:'superproductivity',snapshot:outgoing});
-          lastSnapshot = JSON.stringify(outgoing); await renderState(result);
+          if (result.stateRevision != null) lastStateRevision = result.stateRevision;
+          if (result.status) lastStatus = result.status;
+          lastSnapshot = outgoingJson; await renderState(result);
         }
         return;
       }
-      const outgoing = await snapshot(); lastSnapshot = JSON.stringify(outgoing);
+      const outgoing = await snapshot();
+      const outgoingJson = JSON.stringify(outgoing);
+      const hasPendingActions = Array.isArray(state.actions) && state.actions.length > 0;
+      const hasPendingLocalOps = Object.keys(local.pendingDeletes || {}).length > 0 || Object.keys(local.pendingHierarchy || {}).length > 0;
+      if (!force && state.status === 'active' && lastSnapshot && outgoingJson === lastSnapshot && !hasPendingActions && !hasPendingLocalOps) return;
+      lastSnapshot = outgoingJson;
       const result = await request('snapshot', 'POST', { pairId: local.pairId, platform: 'superproductivity', snapshot: outgoing });
+      if (result.stateRevision != null) lastStateRevision = result.stateRevision;
+      if (result.status) lastStatus = result.status;
       setAssignments(result.assignments || []); await applyActions(result.actions || []); await persist(); lastSnapshot = JSON.stringify(await snapshot()); if (result.status === 'active') { lastApplied = (result.actions || []).length; lastSuccess = new Date().toLocaleTimeString(); } await renderState(result);
     }
     $('connect').onclick = () => void withBusy(async () => {
       const code = $('code').value.trim(); if (!code) throw new Error('Paste a pairing code first');
       const result = await request('exchange', 'POST', { code }, null);
-      if (local.pairId && local.pairId !== result.pairId) local = {pairId:'', links:{tasks:{},projects:{}}, tombstones:{}, pendingDeletes:{},pendingHierarchy:{}};
+      if (local.pairId && local.pairId !== result.pairId) { local = {pairId:'', links:{tasks:{},projects:{}}, tombstones:{}, pendingDeletes:{},pendingHierarchy:{}}; lastSnapshot = ''; }
+      lastStateRevision = null; lastStatus = '';
       local.pairId = result.pairId; await writeToken(result.token); token = result.token; await persist();
-      $('code').value = ''; await runSync();
+      $('code').value = ''; await runSync(true);
     });
-    $('sync').onclick = () => void withBusy(runSync);
+    $('sync').onclick = () => void withBusy(() => runSync(true));
     $('confirm').onclick = () => void withBusy(async () => {
       const matches = [...root.querySelectorAll('#preview input[type=checkbox]:checked')].map(input => ({ kind: input.dataset.kind, navopathId: input.dataset.left, superproductivityId: input.dataset.right, preferredSide: input.parentElement.querySelector('select').value }));
       const state = await request(`state?pairId=${encodeURIComponent(local.pairId)}`);
@@ -489,10 +520,10 @@
         const result = await API.openDialog({title:'Confirm overwrite',content:$('preview-summary').textContent,buttons:[{label:'Cancel'},{label:'Overwrite',color:'warn',raised:true}]});
         if (result !== 'Overwrite') return;
       }
-      await renderState(await request('confirm', 'POST', { pairId: local.pairId, matches, mode, confirmOverwrite: overwrite, expectedRevision: state.revision })); await runSync();
+      await renderState(await request('confirm', 'POST', { pairId: local.pairId, matches, mode, confirmOverwrite: overwrite, expectedRevision: state.revision })); await runSync(true);
     });
     $('disconnect').onclick = () => void withBusy(async () => {
-      await clearToken(); token = null; lastSuccess = ''; lastSnapshot = ''; preview = null; previewKey = '';
+      await clearToken(); token = null; lastSuccess = ''; lastSnapshot = ''; lastStateRevision = null; lastStatus = ''; preview = null; previewKey = '';
       // Forget this device only; other devices may use the same synced task links.
       $('preview').hidden = $('conflicts').hidden = $('deleted').hidden = true;
       $('pairing').hidden = false; $('sync').hidden = $('disconnect').hidden = true; setStatus('Disconnected on this device');
@@ -502,9 +533,9 @@
       try {
         const stored = await API.loadSyncedData(STORE); if (stored) { local = { ...local, ...JSON.parse(stored) }; persisted = JSON.stringify(local); }
         token = await readToken(); $('pairing').hidden = Boolean(token && local.pairId); $('sync').hidden = !(token && local.pairId); $('disconnect').hidden = !(token && local.pairId);
-        if (token && local.pairId) await withBusy(runSync); else if (local.pairId) setStatus('This device needs its own pairing code');
+        if (token && local.pairId) await withBusy(() => runSync(true)); else if (local.pairId) setStatus('This device needs its own pairing code');
       } catch (error) { setStatus(error?.message || String(error), true); }
-      timer = setInterval(() => { if (!busy && token && local.pairId) void withBusy(runSync); }, 15_000);
+      timer = setInterval(() => { if (!busy && token && local.pairId) void withBusy(() => runSync(false)); }, 60_000);
     }
     // Local task/project events accelerate the next snapshot; the periodic poll
     // also picks up remote changes and works with the UI closed.
