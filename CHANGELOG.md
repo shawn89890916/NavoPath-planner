@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 16
+
+#### 修复
+
+- 修复 Dock 方向菜单在鼠标离开窗口时将非 DOM 事件目标传入节点检测而导致的渲染器崩溃。
+- 将贴边小条默认可见宽度调至 8px、原生命中区域扩至 36px，并取消上下淡出遮罩；仅在 Dock 模式下让紧凑顶栏与工作区左边缘对齐，普通竖屏布局保持原有间距。
+
 ### 2.0.0 Beta 15
 
 #### 修复
@@ -15,11 +22,6 @@
 
 - 今日待安排任务清空后，空状态按钮直接打开新任务添加入口；即使时间轴已有安排，也不再引导用户跳转到同一工作区中已可见的时间轴。
 - 新建任务默认保持优先级未设置；AI 创建、子任务转独立任务及补记活动等入口也遵循这一默认值，避免新任务被自动标记为中优先级。
-
-#### 修复
-
-- 修复 Dock 方向菜单在鼠标离开窗口时将非 DOM 事件目标传入节点检测而导致的渲染器崩溃。
-- 将贴边小条默认可见宽度调至 8px、原生命中区域扩至 36px，并取消上下淡出遮罩；Dock 模式下让紧凑顶栏与工作区左边缘对齐。
 
 ### 2.0.0 Beta 13
 
@@ -1586,6 +1588,13 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 16
+
+#### Fixes
+
+- Fixed a Dock direction menu crash by validating pointer event targets before passing them to DOM node checks, including when the pointer leaves the app window.
+- Increased the Dock tab's default visible width to 8px and native hit area to 36px, removed the vertical fade mask, and aligned the compact Dock toolbar with the workspace's left edge in Dock mode without changing ordinary portrait spacing.
+
 ### 2.0.0 Beta 15
 
 #### Fixes
@@ -1599,11 +1608,6 @@
 
 - When today's candidate list is empty, the empty-state action opens task creation directly, even if the timeline already contains scheduled work; it no longer sends users to the timeline already visible in the unified workspace.
 - New tasks start with priority unset. AI-created tasks, promoted subtasks, and manually logged activities follow the same default instead of being automatically marked Medium.
-
-#### Fixes
-
-- Fixed a Dock menu crash by validating pointer event targets before passing them to DOM node checks, including when the pointer leaves the app window.
-- Increased the Dock tab's default visible width to 8px and native hit area to 36px, removed the vertical fade mask, and aligned the compact Dock toolbar with the workspace's left edge.
 
 ### 2.0.0 Beta 13
 
