@@ -714,7 +714,18 @@ export default {
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
       if (!auth) return new Response(JSON.stringify({ error: "Invalid or revoked bearer token" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
       try {
-        if (request.method === "GET") return new Response(JSON.stringify(snapshot(await getProfile(env, auth.userId), auth.userId)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+        if (request.method === "GET") {
+          const knownRevision = parseKnownRevision(url.searchParams.get("knownRevision"));
+          if (knownRevision !== null) {
+            const check = await checkSyncBridgeRevision((path, init) => db(env, path, init), auth.userId, knownRevision);
+            if (check.unchanged) {
+              return new Response(JSON.stringify(check), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+            }
+          }
+          const profile = await getProfile(env, auth.userId);
+          if (!cloudDriveSyncAllowed(profile.settings)) throw new Error("SYNC_BRIDGE_DISABLED");
+          return new Response(JSON.stringify(snapshot(profile, auth.userId)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+        }
         const maxBytes = syncSnapshot ? 20 * 1024 * 1024 : 4_096;
         if (Number(request.headers.get("content-length") || 0) > maxBytes) return new Response(JSON.stringify({ error: "Payload too large" }), { status: 413, headers: { "content-type": "application/json" } });
         const raw = await request.text();
