@@ -3,6 +3,15 @@ import { mergeWorkspaceData, SYNC_COLLECTIONS } from "../../shared/workspaceMerg
 type Json = Record<string, any>;
 export type SyncProfile = { data: Json; settings: Json; revision: number; updated_at?: string };
 
+/** Legacy bridges remain compatible until the account explicitly migrates. */
+export function cloudDriveSyncAllowed(settings: Json): boolean {
+  const extensions = settings?.extensions;
+  const key = "official:cloud-drive-sync";
+  if (extensions?.installed?.[key]) return extensions.installed[key].enabled === true;
+  if (extensions?.removed?.[key] || extensions?.migratedCloudDriveSync) return false;
+  return true;
+}
+
 export function combineSyncSnapshot(profile: SyncProfile, input: Json, accountId: string, mergedAt: string) {
   if (input.version !== 1 || input.accountId !== accountId || !input.data || !Array.isArray(input.data.tasks)
     || !Array.isArray(input.data.projects) || !input.settings || typeof input.settings !== "object"
