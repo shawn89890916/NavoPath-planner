@@ -1,6 +1,4 @@
 name: Community extensions
-permissions:
-  contents: write
 on:
   pull_request:
     paths: ['community-plugins/**', 'public/extensions/**', 'scripts/build-extensions.mjs', 'scripts/check-plugin-v2-boundary.mjs', 'scripts/plugin-v2-boundary.test.mjs', 'integrations/navopath-plugin-api/**', 'integrations/navopath-plugin-template/**', 'src/extensions/**', 'integrations/navopath-*-template/**', 'integrations/super-productivity-navopath/**', 'mcp-worker/src/superProductivitySync*', 'src/supabasePlannerApi.ts']
@@ -20,25 +18,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node scripts/build-extensions.mjs
       - run: node scripts/build-extensions.mjs --check
-      - name: Commit generated extension package to PR branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/extensions/packages/class-timetable.navopackage.json public/extensions/catalog.json electron/official-extension-ids.json
-          if git diff --cached --quiet; then
-            echo "Generated extension package is already up to date."
-            exit 0
-          fi
-          git commit -m "chore(extensions): regenerate class timetable package"
-          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch origin "${GITHUB_HEAD_REF}"
-          git rebase "origin/${GITHUB_HEAD_REF}"
-          git push origin "HEAD:${GITHUB_HEAD_REF}"
       - run: node --test scripts/plugin-v2-boundary.test.mjs
       - run: npx vitest run src/extensions src/widget/widgetTimer.test.ts
       - run: npm ci --prefix mcp-worker
