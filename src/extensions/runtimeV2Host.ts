@@ -1,7 +1,8 @@
 import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
-import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets } from "./sdkV2";
+import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets, V2TimerMode } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
 import { createResourceUrls } from "./runtime";
+import { registerV2Timer, type V2TimerBridge } from "./runtimeV2Timer";
 import { v2PreviewCapabilities, validV2PreviewPermissions } from "./v2PreviewPolicy";
 
 export interface V2PreviewBridge {
@@ -11,6 +12,7 @@ export interface V2PreviewBridge {
   isCurrent(): boolean;
   registerTaskGroup(group: ExtensionTaskGroup): Dispose;
   registerMetricsProvider?(provider: V2MetricsProvider & { owner: string }): Dispose;
+  timer?: V2TimerBridge;
   storage?: V2HostAdapter["storage"];
   settings?: V2HostAdapter["settings"];
   subscribeWorkspace?(listener: () => void): Dispose;
@@ -71,6 +73,7 @@ export async function loadV2Preview(
       (capability !== "ui.command" || !!bridge.registerCommand) &&
       (capability !== "ui.taskList" || bridge.key === "official:list") &&
       (capability !== "ui.taskBoard" || boardLayout !== undefined) &&
+      (capability !== "timer.mode" || (bridge.key === "official:pomodoro" && !!bridge.timer)) &&
       (capability !== "ui.timelinePresets" || bridge.key === "official:schedule-templates") &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
@@ -141,6 +144,7 @@ export async function loadV2Preview(
         registered.add(kind);
         return async () => { try { await off(); } finally { registered.delete(kind); } };
       }
+      if (kind === "timer.mode") return registerV2Timer(value as V2TimerMode, id, bridge);
       if (kind === "ui.timelinePresets") {
         if (registered.has(kind)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", "Only one timeline preset editor per plugin");
         const off = bridge.register("views", {

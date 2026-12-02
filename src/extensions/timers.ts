@@ -16,13 +16,14 @@ export interface TimerModeProvider {
 
 const modes = new Map<string, TimerModeProvider>();
 const listeners = new Set<() => void>();
-const removing = new Set<(id: string) => void>();
+const removing = new Set<(id: string, canSettle: boolean) => void>();
+export const timerModeReplacement: { id?: string; release?: () => void } = {};
 const launchers = new Set<(id: string, owner?: string) => void>();
 let revision = 0;
 export const getTimerMode = (id: string) => modes.get(id);
 export const getTimerModeRevision = () => revision;
 export const subscribeTimerModes = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
-export const onTimerModeRemoving = (listener: (id: string) => void) => { removing.add(listener); return () => { removing.delete(listener); }; };
+export const onTimerModeRemoving = (listener: (id: string, canSettle: boolean) => void) => { removing.add(listener); return () => { removing.delete(listener); }; };
 /** Opens the host's existing timer controls without starting or duplicating a clock. */
 export function openTimerMode(id: string, owner?: string): void {
   if (!modes.has(id)) throw new Error("Timer mode is not enabled");
@@ -30,16 +31,24 @@ export function openTimerMode(id: string, owner?: string): void {
   launchers.forEach((listener) => owner ? listener(id, owner) : listener(id));
 }
 export const onTimerModeOpening = (listener: (id: string, owner?: string) => void) => { launchers.add(listener); return () => { launchers.delete(listener); }; };
-export function registerTimerMode(provider: TimerModeProvider): () => void {
-  if (!provider?.id || ["stopwatch", "countdown"].includes(provider.id) || modes.has(provider.id)) throw new Error("Invalid or duplicate timer mode");
+export function registerTimerMode(provider: TimerModeProvider, canSettle = () => true): () => void {
+  const replacing = provider?.id === timerModeReplacement.id && timerModeReplacement.release;
+  if (!provider?.id || ["stopwatch", "countdown"].includes(provider.id) ||
+      (modes.has(provider.id) && !replacing)) throw new Error("Invalid or duplicate timer mode");
   for (const method of ["normalizePreferences", "createRuntime", "normalizeRuntime", "advance", "workMilliseconds"] as const) {
     if (typeof provider[method] !== "function") throw new Error(`Timer mode requires ${method}`);
   }
+  if (replacing) timerModeReplacement.release = undefined;
   modes.set(provider.id, provider); revision++; listeners.forEach((listener) => listener());
+  function remove() {
+    if (modes.get(provider.id) !== provider) return;
+    try { removing.forEach((listener) => listener(provider.id, canSettle())); }
+    finally { modes.delete(provider.id); revision++; listeners.forEach((listener) => listener()); }
+  }
   return () => {
     if (modes.get(provider.id) !== provider) return;
-    removing.forEach((listener) => listener(provider.id));
-    modes.delete(provider.id); revision++; listeners.forEach((listener) => listener());
+    if (timerModeReplacement.id === provider.id) timerModeReplacement.release = remove;
+    else remove();
   };
 }
 export function getTimerModes() {

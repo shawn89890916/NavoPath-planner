@@ -24,6 +24,7 @@ export function advanceTaskElapsedSeconds(baseSeconds: number, startedAt: number
 export type StoredTaskTimer = {
   taskId: string;
   elapsedSeconds: number;
+  recordId?: string;
 };
 
 export function normalizeStoredTaskTimer(value: unknown): StoredTaskTimer | null {
@@ -32,7 +33,8 @@ export function normalizeStoredTaskTimer(value: unknown): StoredTaskTimer | null
   if (typeof stored.taskId !== "string" || !stored.taskId.trim()) return null;
   const roundedElapsed = typeof stored.elapsed === "number" ? Math.floor(stored.elapsed) : -1;
   const elapsedSeconds = Number.isSafeInteger(roundedElapsed) && roundedElapsed >= 0 ? roundedElapsed : 0;
-  return { taskId: stored.taskId, elapsedSeconds };
+  const recordId = typeof stored.recordId === "string" && stored.recordId ? stored.recordId : undefined;
+  return { taskId: stored.taskId, elapsedSeconds, ...(recordId && { recordId }) };
 }
 
 export type StopwatchTaskTimerAction = {

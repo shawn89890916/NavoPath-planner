@@ -11,7 +11,7 @@ export type NativePlanningViewMode = "tree" | "list" | "kanban" | "eisenhower" |
 export type NativeShelfViewMode = NativePlanningViewMode | "activity-history";
 export type NativeToolPage = "pomodoro" | "schedule-templates";
 export interface PluginLauncherStatus { label: string; weather?: "sun" | "cloud" | "fog" | "rain" | "snow" | "storm" | "unknown"; active?: boolean }
-export interface ExtensionContribution { id: string; owner: string; name: string; mount: Mount; iconUrl?: string; planningView?: boolean; taskList?: V2TaskListView; taskBoard?: V2TaskBoardView; timelinePresets?: V2TimelinePresets; nativeMode?: NativeShelfViewMode; nativeTool?: "pomodoro" }
+export interface ExtensionContribution { id: string; owner: string; name: string; mount: Mount; iconUrl?: string; planningView?: boolean; taskList?: V2TaskListView; taskBoard?: V2TaskBoardView; timelinePresets?: V2TimelinePresets; nativeMode?: NativeShelfViewMode; timerMode?: string }
 export interface ExtensionTaskGroup extends V2TaskGroup { owner: string }
 export interface ExtensionUpdateBatch {
   kind: ExtensionKind; total: number; processed: number; updated: number; skipped: number;

@@ -1,3 +1,4 @@
+import { replaceTimerModeDuring } from "./timerModeReplacement";
 import { nativeFeatureIds } from "./nativeFeatures";
 import type { CatalogEntry, Dispose, ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionKind, ExtensionUpdateBatch, ExtensionPackage, ExtensionPlatform, ExtensionPreferences, ExtensionSnapshot, InstalledExtension, Mount, NativeShelfViewMode, PluginLauncherStatus } from "./types";
 import { compatibility, compareVersions, defaultExtensionPreferences, isRecord, MAX_PACKAGE_BYTES, normalizeExtensionPreferences, readExtensionResponse, readPackage, publicHttps, sha256 } from "./packages";
@@ -24,7 +25,7 @@ const trustedSyncHashes = new Set([
 ]);
 // These packages preserve their identity and account-scoped preferences across protocols.
 const canMigrateCompatibleTool = (sourceId: string, id: string) =>
-  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates");
+  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates" || id === "pomodoro");
 const canUseOfficialUpdate = (item: InstalledExtension, entry: CatalogEntry) =>
   (item.manifest.apiVersion === entry.manifest.apiVersion ||
     (entry.manifest.apiVersion === 2 && canMigrateCompatibleTool(item.sourceId, item.manifest.id) && entry.sourceId === "official")) && (entry.sourceId === item.sourceId ||
@@ -360,9 +361,13 @@ export class ExtensionService {
     const installed: InstalledExtension = { key, sourceId, manifest: pkg.manifest, sha256: hash, downloadUrl, enabled: previous?.enabled ?? false, installedAt: previous?.installedAt || now, updatedAt: now, previous: previous && previous.sha256 !== hash ? { manifest: previous.manifest, sha256: previous.sha256, downloadUrl: previous.downloadUrl } : previous?.previous };
     // First load is part of the install transaction. Failed updates keep the old descriptor.
     if (previous?.enabled && pkg.manifest.kind === "plugin" && !this.snapshot.safeMode) {
-      await this.unload(key);
-      try { const plugin = await this.loadInstalledPlugin(pkg, key); this.loaded.set(key, { hash, plugin, config: JSON.stringify(this.getConfig(key)) }); }
-      catch (error) { if (previous) await this.activate(previous); throw error; }
+      const replace = async () => {
+        await this.unload(key);
+        try { const plugin = await this.loadInstalledPlugin(pkg, key); this.loaded.set(key, { hash, plugin, config: JSON.stringify(this.getConfig(key)) }); }
+        catch (error) { await this.activate(previous); throw error; }
+      };
+      if (key === "official:pomodoro") await replaceTimerModeDuring(pkg.manifest.id, replace);
+      else await replace();
     }
     const removed = { ...this.snapshot.preferences.removed }; delete removed[key];
     this.failed.delete(key);
@@ -501,7 +506,8 @@ export class ExtensionService {
     if (pkg.manifest.apiVersion !== 2) return loadPlugin(pkg, this.bridge(key));
     if (!this.allowsV2Preview()) throw new Error("Protocol 2 requires an opted-in local preview workspace");
     const generation = this.generation, account = this.account, host = this.ensureHost();
-    const isCurrent = () => this.allowsV2Preview() && generation === this.generation && account === this.account && !!this.host && (host.getAccountId() || "preview") === account && !this.snapshot.safeMode && this.snapshot.preferences.installed[key]?.enabled === true;
+    const sameWorkspace = () => generation === this.generation && account === this.account && !!this.host && (host.getAccountId() || "preview") === account;
+    const isCurrent = () => sameWorkspace() && this.allowsV2Preview() && !this.snapshot.safeMode && this.snapshot.preferences.installed[key]?.enabled === true;
     const { loadV2Preview } = await import("./runtimeV2Host");
     if (!isCurrent()) throw new Error("Extension account changed");
     const storage = pkg.manifest.permissions?.some(permission => permission === "storage.read" || permission === "storage.write")
@@ -530,6 +536,11 @@ export class ExtensionService {
     } | undefined)?.readingWeReadV2;
     return loadV2Preview(pkg, {
       key, host, platform: platform(), isCurrent, storage,
+      timer: key === "official:pomodoro" ? {
+        canSettle: sameWorkspace,
+        readConfig: () => sameWorkspace() ? this.getConfig(key) : {},
+        setLauncherStatus: (status) => { if (sameWorkspace()) this.setLauncherStatus(key, status); },
+      } : undefined,
       settings: {
         read: (name) => {
           if (!isCurrent()) throw new Error("Extension account changed");
@@ -539,6 +550,10 @@ export class ExtensionService {
         write: async (name, value) => {
           if (!isCurrent()) throw new Error("Extension account changed");
           await this.saveConfig(key, { [name]: value });
+        },
+        update: async (patch) => {
+          if (!isCurrent()) throw new Error("Extension account changed");
+          await this.saveConfig(key, patch);
         },
       },
       subscribeWorkspace: listener => subscribePluginEvent("data:changed", () => { if (isCurrent()) listener(); }),
@@ -598,22 +613,18 @@ export class ExtensionService {
       getAccountId: () => { guard(); return host.getAccountId(); }, toast: message => { guard(); host.toast(message); }, internal: host.internal,
       superProductivity: host.superProductivity ? { createPairingCode: () => { guard(); return host.superProductivity!.createPairingCode(); }, request: (path, method, body) => { guard(); return host.superProductivity!.request(path, method, body); }, commitBatch: key === "official:super-productivity-sync" && host.superProductivity.commitBatch ? (pairId, before, after) => { guard(); return host.superProductivity!.commitBatch!(pairId, before, after); } : undefined } : undefined,
     };
-    return { host: scopedHost, key, platform: platform(), config: () => { guard(); return this.getConfig(key); }, saveConfig: async (patch: Record<string, unknown>) => { guard(); await this.saveConfig(key, patch); },
+    return { host: scopedHost, key, platform: platform(),
+      canSettleTimer: () => generation === this.generation && account === this.account && (host.getAccountId() || "preview") === account,
+      config: () => { guard(); return this.getConfig(key); }, saveConfig: async (patch: Record<string, unknown>) => { guard(); await this.saveConfig(key, patch); },
       getValue: async <T>(name: string): Promise<T | null> => { guard(); return this.getValue(key, name) as Promise<T | null>; },
       setValue: async (name: string, value: unknown) => { guard(); await this.writeValue(key, name, value, false); },
       removeValue: async (name: string) => { guard(); await this.writeValue(key, name, null, true); },
-      contribute: (kind: "settingsPages" | "views", name: string, mount: Mount, options?: Pick<ExtensionContribution, "iconUrl" | "planningView" | "nativeMode" | "nativeTool" | "timelinePresets">): Dispose => {
+      contribute: (kind: "settingsPages" | "views", name: string, mount: Mount, options?: Pick<ExtensionContribution, "iconUrl" | "planningView" | "nativeMode" | "timerMode" | "timelinePresets">): Dispose => {
         guard(); const contribution: ExtensionContribution = { id: crypto.randomUUID(), owner: key, name, mount, ...options };
         return this.registerContribution(kind, contribution);
       }, executeCommand: this.executeCommand,
       setLauncherStatus: (status?: PluginLauncherStatus) => {
-        if (generation !== this.generation) return;
-        const previous = this.snapshot.launcherStatus[key];
-        if (previous?.label === status?.label && previous?.weather === status?.weather && previous?.active === status?.active) return;
-        const launcherStatus = { ...this.snapshot.launcherStatus };
-        if (status) launcherStatus[key] = status;
-        else delete launcherStatus[key];
-        this.setSnapshot({ launcherStatus });
+        if (generation === this.generation) this.setLauncherStatus(key, status);
       },
       registerNativeFeature: (id: string): Dispose => {
         guard();
@@ -639,6 +650,14 @@ export class ExtensionService {
         return this.registerCommand(id, name, run, shortcut);
       },
     };
+  }
+  private setLauncherStatus(key: string, status?: PluginLauncherStatus) {
+    const previous = this.snapshot.launcherStatus[key];
+    if (previous?.label === status?.label && previous?.weather === status?.weather && previous?.active === status?.active) return;
+    const launcherStatus = { ...this.snapshot.launcherStatus };
+    if (status) launcherStatus[key] = status;
+    else delete launcherStatus[key];
+    this.setSnapshot({ launcherStatus });
   }
   private registerCommand(id: string, name: string, run: () => void | Promise<void>, shortcut?: string): Dispose {
     if (this.commands.has(id)) throw new Error("Duplicate plugin command");

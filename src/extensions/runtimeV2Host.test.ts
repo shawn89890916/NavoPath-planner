@@ -4,6 +4,9 @@ import type { ExtensionPackage, ExtensionContribution, ExtensionTaskGroup, Exten
 import type { PluginContextV2, V2MetricsProvider } from "./sdkV2";
 import { pluginEntityKeys } from "./pluginTaskCommands";
 import scheduleTemplates from "../../plugin-previews/schedule-templates/main";
+import pomodoro from "../../plugin-previews/pomodoro/main";
+import { getTimerMode, onTimerModeRemoving } from "./timers";
+import { emitPluginEvent } from "./runtime";
 
 function fixture() {
   const tasks = [
@@ -99,6 +102,47 @@ describe("protocol 2 production preview bridge", () => {
     await loaded.dispose();
     expect(f.views.size).toBe(0);
     expect(() => editor.resolve(saved, "en")).toThrow("Plugin contribution ended");
+  });
+  it("retains live Pomodoro settings and permits final settlement even after the preview is disabled", async () => {
+    const f = fixture();
+    f.pkg.manifest.permissions = ["timer.mode", "settings.read", "settings.write", "ui.settings", "ui.toast"];
+    let config = { focusMinutes: 8, rounds: 3 };
+    const setLauncherStatus = vi.fn(), update = vi.fn(async patch => { config = { ...config, ...patch }; });
+    const settings = { read: () => null, write: async () => {}, update };
+    let context!: PluginContextV2;
+    const importer = vi.fn(async () => ({ default: {
+      onload(ctx: PluginContextV2) { context = ctx; pomodoro.onload(ctx); },
+    } }));
+    const timer = { canSettle: () => true, readConfig: () => config, setLauncherStatus };
+    await expect(loadV2Preview(f.pkg, { ...f.bridge, timer, settings }, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
+    expect(importer).not.toHaveBeenCalled();
+
+    f.pkg.manifest.id = "pomodoro";
+    const loaded = await loadV2Preview(f.pkg, { ...f.bridge, key: "official:pomodoro", timer, settings }, importer);
+    let settlement: number | undefined;
+    const prefs = { mode: "pomodoro", countdownSeconds: 1500 };
+    const settle = onTimerModeRemoving((id, allowed) => {
+      const clock = getTimerMode(id);
+      if (allowed && clock) settlement = clock.workMilliseconds(clock.createRuntime(1, prefs), prefs, 1, 2001);
+    });
+    try {
+      const clock = getTimerMode("pomodoro")!;
+      expect(clock.normalizePreferences(prefs)).toMatchObject({ focusMinutes: 8, longBreakEvery: 3 });
+      await context.settings.update({ focusMinutes: 12, autoStartNextPhase: false });
+      expect(update).toHaveBeenCalledExactlyOnceWith({ focusMinutes: 12, autoStartNextPhase: false });
+      expect(clock.createRuntime(1, prefs).phaseEndsAt).toBe(12 * 60_000 + 1);
+      expect([...f.views.values()].map(view => view.timerMode)).toEqual(["pomodoro"]);
+      expect(f.settings.size).toBe(1);
+      emitPluginEvent("timer:changed", { mode: "pomodoro", phase: "break", running: true, displaySeconds: 120 });
+      expect(setLauncherStatus).toHaveBeenLastCalledWith({ label: "Pomodoro · Break 2:00", active: true });
+      f.invalidate();
+      await loaded.dispose();
+      expect(settlement).toBe(2000);
+      expect(getTimerMode("pomodoro")).toBeUndefined();
+      expect(f.views.size + f.settings.size).toBe(0);
+      expect(setLauncherStatus).toHaveBeenLastCalledWith();
+      await expect(context.settings.update({ focusMinutes: 1 })).rejects.toMatchObject({ code: "INACTIVE" });
+    } finally { settle(); await loaded.dispose(); }
   });
   it("lists only linked tasks for the caller's requested entities", async () => {
     const f = fixture();

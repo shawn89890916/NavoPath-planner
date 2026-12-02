@@ -1,5 +1,23 @@
 # NavoPath 更新日志
 
+## 2026-12-03
+
+### Desktop · 2.0.0 Beta 23
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新番茄钟，更新和回退时保留正在计时的会话。
+
+#### 修复
+
+- 恢复计时会话时保留原时间块关联。停用番茄钟会保存已累计的专注用时。
+
+### Plugin · pomodoro · 2.0.0
+
+#### 改进
+
+- 番茄钟可独立更新，保留现有任务关联、专注阶段、休息时长与设置。运行需要 NavoPath 2.0.0 Beta 23 或更高版本，并开启本地 Runtime 2 预览。
+
 ## 2026-12-02
 
 ### Desktop · 2.0.0 Beta 22
@@ -1631,6 +1649,24 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
+
+## 2026-12-03
+
+### Desktop · 2.0.0 Beta 23
+
+#### Improved
+
+- The local Runtime 2 preview supports independent Pomodoro updates and keeps active timer sessions when updating or rolling back.
+
+#### Fixed
+
+- Restoring a timer session keeps its original time-block link. Disabling Pomodoro saves the focus time already recorded by the timer.
+
+### Plugin · pomodoro · 2.0.0
+
+#### Improved
+
+- Pomodoro can update independently while preserving task links, focus phases, break durations, and settings. Requires NavoPath 2.0.0 Beta 23 or later and the local Runtime 2 preview.
 
 ## 2026-12-02
 

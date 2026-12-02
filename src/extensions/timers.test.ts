@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { provider } from "../../community-plugins/pomodoro/main";
-import { getTimerMode, onTimerModeOpening, openTimerMode, registerTimerMode } from "./timers";
+import { getTimerMode, onTimerModeOpening, onTimerModeRemoving, openTimerMode, registerTimerMode } from "./timers";
+import { replaceTimerModeDuring } from "./timerModeReplacement";
 
 describe("public timer launcher", () => {
   it("opens the registered host controls without creating or advancing a timer", () => {
@@ -22,4 +23,30 @@ describe("public timer launcher", () => {
     try { expect(() => openTimerMode("pomodoro")).toThrow("not available in this window"); }
     finally { remove(); }
   });
+});
+
+it("keeps the clock registered during an in-place timer update and settles only on removal", async () => {
+  const key = "pomodoro";
+  const canSettle = vi.fn(() => true);
+  const removed = vi.fn();
+  const off = onTimerModeRemoving(removed);
+  const old = registerTimerMode(provider, canSettle);
+  const next = { ...provider };
+  let cleanup: (() => void) | undefined;
+  try {
+    await replaceTimerModeDuring(key, async () => {
+      old();
+      expect(getTimerMode(key)).toBe(provider);
+      expect(removed).not.toHaveBeenCalled();
+      cleanup = registerTimerMode(next, canSettle);
+    });
+    expect(getTimerMode(key)).toBe(next);
+    expect(removed).not.toHaveBeenCalled();
+    await expect(replaceTimerModeDuring(key, async () => {
+      cleanup!();
+      throw Error("Activation failed");
+    })).rejects.toThrow("Activation failed");
+    expect(removed).toHaveBeenCalledExactlyOnceWith(key, true);
+    expect(getTimerMode(key)).toBeUndefined();
+  } finally { off(); cleanup?.(); old(); }
 });

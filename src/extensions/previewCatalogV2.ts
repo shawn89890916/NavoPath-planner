@@ -11,6 +11,7 @@ export const DAILY_OVERVIEW_MIN_APP = "1.7.0-beta.153";
 export const TASK_LIST_MIN_APP = "2.0.0-beta.2";
 export const TASK_BOARDS_MIN_APP = "2.0.0-beta.19";
 export const TIMELINE_PRESETS_MIN_APP = "2.0.0-beta.20";
+export const TIMER_MODE_MIN_APP = "2.0.0-beta.23";
 /** Separate field so older hosts can continue reading the compatible packages array. */
 export function readV2CompatibilityCatalogs(raw: unknown): CatalogEntry[] {
   if (!isRecord(raw) || raw.version !== 2) return [];
@@ -20,6 +21,7 @@ export function readV2CompatibilityCatalogs(raw: unknown): CatalogEntry[] {
     ["packagesV2Beta2", TASK_LIST_MIN_APP],
     ["packagesV2Beta19", TASK_BOARDS_MIN_APP],
     ["packagesV2Beta20", TIMELINE_PRESETS_MIN_APP],
+    ["packagesV2Beta23", TIMER_MODE_MIN_APP],
   ] as const;
   return variants.flatMap(([field, minApp]) => {
     if (raw[field] === undefined) return [];

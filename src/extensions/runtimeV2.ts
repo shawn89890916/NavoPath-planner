@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -30,6 +30,7 @@ export interface V2HostAdapter {
   settings?: {
     read(key: string): V2Json;
     write(key: string, value: V2Json): Promise<void>;
+    update?(patch: Record<string, V2Json>): Promise<void>;
   };
   activity?: {
     query(query: V2ActivityQuery, signal: AbortSignal): Promise<V2ActivityFacts>;
@@ -56,7 +57,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function validateTaskBoard(board: V2TaskBoardView): V2TaskBoardView {
@@ -239,7 +240,9 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       if (!active()) throw new V2ContractError("INACTIVE", "Plugin contribution ended");
       check(kind);
     };
-    const wrapped = (presets ? {
+    // Timer callbacks are called by the host registry. They remain callable for
+    // the synchronous settlement of an in-flight clock during removal.
+    const wrapped = (kind === "timer.mode" ? value as V2TimerMode : presets ? {
       id: presets.id, name: presets.name,
       resolve(saved: V2TimelinePreset[], language: PluginContextV2["language"]) {
         ensure();
@@ -316,6 +319,12 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     settings: Object.freeze({
       read: (key: string) => call("settings.read", async () => host.settings!.read(settingsKey(key))),
       write: (key: string, value: V2Json) => call("settings.write", () => host.settings!.write(settingsKey(key), structuredClone(value))),
+      update: (patch: Record<string, V2Json>) => call("settings.write", () => {
+        if (!host.settings?.update) throw new V2ContractError("UNSUPPORTED_CAPABILITY", "settings.update");
+        if (!patch || Array.isArray(patch) || typeof patch !== "object") throw new V2ContractError("INVALID_INPUT", "Invalid settings patch");
+        for (const key of Object.keys(patch)) settingsKey(key);
+        return host.settings.update(structuredClone(patch));
+      }),
     }),
     activity: Object.freeze({
       query: (query: V2ActivityQuery) => call("activity.read", () => host.activity!.query(structuredClone(query), controller.signal)),
@@ -348,6 +357,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
         }));
       },
     }),
+    timers: Object.freeze({ registerMode: (mode: V2TimerMode) => contribute("timer.mode", mode) }),
     ui: Object.freeze({
       registerCommand: (command: V2Command) => contribute("ui.command", command),
       registerTaskList: (view: V2TaskListView) => contribute("ui.taskList", view),

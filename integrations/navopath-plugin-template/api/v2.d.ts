@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets" | "timer.mode";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -166,7 +166,44 @@ export interface V2TimelinePresets extends V2ContributionBase {
   isBuiltIn(id: string): boolean;
   edit(saved: V2TimelinePreset[], edit: V2TimelinePresetEdit): V2TimelinePreset[] | null;
 }
+export type V2TimerPreferences = { mode: string; countdownSeconds: number; [key: string]: V2Json | undefined };
+export interface V2TimerState {
+  mode: string;
+  phase: string;
+  running: boolean;
+  round: number;
+  phaseStartedAt: number;
+  phaseEndsAt?: number;
+  pausedAt?: number;
+  [key: string]: V2Json | undefined;
+}
+export interface V2TimerDisplay {
+  mode: string;
+  phase: string;
+  running: boolean;
+  displaySeconds: number;
+}
+export interface V2TimerTick {
+  runtime: V2TimerState;
+  displaySeconds: number;
+  transitions: string[];
+  countsAsWork: boolean;
+}
+/** A synchronous timer engine. The host owns the clock, task links, and time entries. */
+export interface V2TimerMode extends V2ContributionBase {
+  readonly label: Record<PluginContextV2["language"], string>;
+  readonly description?: Record<PluginContextV2["language"], string>;
+  normalizePreferences(value: Partial<V2TimerPreferences>): V2TimerPreferences;
+  createRuntime(now: number, preferences: V2TimerPreferences): V2TimerState;
+  normalizeRuntime(value: Partial<V2TimerState> | null | undefined, preferences: V2TimerPreferences, now: number): V2TimerState;
+  advance(runtime: V2TimerState, preferences: V2TimerPreferences, now: number): V2TimerTick;
+  workMilliseconds(runtime: V2TimerState, preferences: V2TimerPreferences, from: number, now: number): number;
+  createDeadlineRuntime?(startAt: number, endAt: number, preferences: V2TimerPreferences): V2TimerState;
+  notification?(transition: string, language: PluginContextV2["language"]): { title: string; body: string } | undefined;
+  launcherStatus?(display: V2TimerDisplay, language: PluginContextV2["language"]): { label: string; active?: boolean };
+}
 export interface V2ContributionMap {
+  "timer.mode": V2TimerMode;
   "ui.command": V2Command;
   "ui.taskList": V2TaskListView;
   "ui.taskBoard": V2TaskBoardView;
@@ -217,6 +254,7 @@ export interface PluginContextV2 {
   readonly settings: {
     read(key: string): Promise<V2Json>;
     write(key: string, value: V2Json): Promise<void>;
+    update(patch: Record<string, V2Json>): Promise<void>;
   };
   readonly activity: {
     query(query: V2ActivityQuery): Promise<V2ActivityFacts>;
@@ -234,6 +272,7 @@ export interface PluginContextV2 {
     write(key: string, command: V2StorageWrite): Promise<V2StorageResult>;
     subscribe(key: string, listener: () => void): V2Dispose;
   };
+  readonly timers: { registerMode(mode: V2TimerMode): V2Dispose };
   readonly ui: {
     registerTaskGroup(group: V2TaskGroup): V2Dispose;
     registerCommand(command: V2Command): V2Dispose;

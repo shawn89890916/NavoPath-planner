@@ -1,0 +1,25 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0",
+  "apiVersion": 2,
+  "minAppVersion": "2.0.0-beta.23",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "pomodoro",
+  "name": "Pomodoro",
+  "description": "Deadline-aligned focus cycles, short and long breaks, and accurate work accounting.",
+  "main": "main.js",
+  "permissions": [
+    "timer.mode",
+    "settings.read",
+    "settings.write",
+    "ui.settings",
+    "ui.toast"
+  ]
+}

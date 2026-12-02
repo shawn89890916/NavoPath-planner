@@ -25,6 +25,8 @@ describe("generic timer host", () => {
   it("restores malformed task storage and advances from wall-clock time", () => {
     expect(normalizeStoredTaskTimer({ taskId: "one", elapsed: 12.9 })).toEqual({ taskId: "one", elapsedSeconds: 12 });
     expect(normalizeStoredTaskTimer({ taskId: "one", elapsed: -1 })).toEqual({ taskId: "one", elapsedSeconds: 0 });
+    expect(normalizeStoredTaskTimer({ taskId: "one", elapsed: 12, recordId: "record" })).toEqual({ taskId: "one", elapsedSeconds: 12, recordId: "record" });
+    expect(normalizeStoredTaskTimer({ taskId: "one", elapsed: 12, recordId: {} })).toEqual({ taskId: "one", elapsedSeconds: 12 });
     expect(normalizeStoredTaskTimer({ taskId: " " })).toBeNull();
     expect(advanceTaskElapsedSeconds(12, 1000, 6750)).toBe(17);
     const runtime = createWidgetTimerRuntime("stopwatch", 0);

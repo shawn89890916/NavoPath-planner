@@ -1,0 +1,8 @@
+.navopath-pomodoro { display: grid; gap: 16px; color: var(--text-main); }
+.navopath-pomodoro label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.navopath-pomodoro input, .navopath-pomodoro select, .navopath-pomodoro button { font: inherit; color: inherit; background: var(--surface-main); border: 1px solid var(--border-soft); border-radius: 4px; padding: 8px; min-height: 34px; }
+.navopath-pomodoro input:focus-visible, .navopath-pomodoro select:focus-visible, .navopath-pomodoro button:focus-visible { outline: 2px solid var(--accent-active); outline-offset: 2px; }
+@media (pointer: coarse) { .navopath-pomodoro input, .navopath-pomodoro select, .navopath-pomodoro button { min-height: 44px; } }
+
+.navopath-pomodoro input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; padding: 0; flex: 0 0 auto; accent-color: var(--accent-active); }
+.navopath-pomodoro label > input:not([type="checkbox"]), .navopath-pomodoro label > select { width: min(220px, 55%); }

@@ -14,7 +14,7 @@ export async function buildPluginPreview(id) {
   const dir=resolve(root,"plugin-previews",id);
   const manifest=validateManifest(JSON.parse(await readFile(resolve(dir,"manifest.json"),"utf8")));
   if(manifest.apiVersion!==2 || manifest.id!==id || manifest.kind!=="plugin")throw Error("Invalid preview manifest");
-  const result=await build({entryPoints:[resolve(dir,"main.ts")],bundle:true,format:"esm",platform:"browser",target:"es2022",minify:true,legalComments:"none",write:false,metafile:true});
+  const result=await build({entryPoints:[resolve(dir,"main.ts")],bundle:true,format:"esm",platform:"browser",target:"es2022",minify:true,legalComments:"none",loader:{".css":"text"},write:false,metafile:true});
   for(const input of Object.keys(result.metafile.inputs)){
     const rel=relative(dir,resolve(root,input));
     if(!rel || isAbsolute(rel) || rel===".." || rel.startsWith(".."+sep))throw Error("Unexpected bundled runtime dependency: "+input);

@@ -3,8 +3,9 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareVersions } from "../src/extensions/packages.ts";
-import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, TASK_LIST_MIN_APP, TASK_BOARDS_MIN_APP, TIMELINE_PRESETS_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
+import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, TASK_LIST_MIN_APP, TASK_BOARDS_MIN_APP, TIMELINE_PRESETS_MIN_APP, TIMER_MODE_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
 import { buildPreviewCatalog, MAX_PREVIEW_PACKAGE_BYTES } from "./build-plugin-preview.mjs";
+import { canonicalReleaseNotes } from "./changelog-release-notes.mjs";
 
 const base = new URL("./", PLUGIN_RELEASE_CATALOG_URL).href;
 const empty = { version: 2, name: "NavoPath Plugin Runtime 2", packages: [] };
@@ -36,6 +37,12 @@ export function mergePluginRelease(currentCatalog, candidateCatalog) {
 
 function releaseCatalogFile(manifest) {
   const extendedFile = new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1);
+  if (manifest.permissions?.includes("timer.mode")) {
+    if (manifest.id !== "pomodoro" || compareVersions(manifest.minAppVersion, TIMER_MODE_MIN_APP) < 0) {
+      throw Error("Timer mode requires the official Pomodoro package and a compatible NavoPath host");
+    }
+    return { file: extendedFile, field: "packagesV2Beta23" };
+  }
   if (manifest.permissions?.includes("ui.timelinePresets")) {
     if (manifest.id !== "schedule-templates" || compareVersions(manifest.minAppVersion, TIMELINE_PRESETS_MIN_APP) < 0) {
       throw Error("Timeline presets require the official Schedule Templates package and a compatible NavoPath host");
@@ -97,11 +104,17 @@ export async function stagePluginRelease(id, dir, candidatePath, releaseTag) {
   const { file, field } = releaseCatalogFile(actual);
   mergePluginRelease(releaseEntries(await readCatalog(resolve(dir, file)), field), catalog);
   const [{ filename, data }] = artifacts;
-  const changelog = await readFile(new URL("../plugin-previews/" + id + "/CHANGELOG.md", import.meta.url), "utf8");
-  const notes = changelog.split(/^## /m).find(section => section.split(/\r?\n/, 1)[0] === actual.version);
-  if (!notes || !/^### 中文$/m.test(notes) || !/^### English$/m.test(notes)) throw Error("A bilingual changelog entry is required for this version");
+  let notes = await canonicalReleaseNotes("Plugin · " + id + " · " + actual.version);
+  if (notes) notes = "## " + actual.version + "\n\n" + notes;
+  else {
+    // Existing releases retain the original immutable notes until their archives are migrated.
+    const changelog = await readFile(new URL("../plugin-previews/" + id + "/CHANGELOG.md", import.meta.url), "utf8");
+    const historical = changelog.split(/^## /m).find(section => section.split(/\r?\n/, 1)[0] === actual.version);
+    if (!historical || !/^### 中文$/m.test(historical) || !/^### English$/m.test(historical)) throw Error("A bilingual changelog entry is required for this version");
+    notes = "## " + historical.trimEnd() + "\n";
+  }
   await writeImmutable(resolve(dir, filename), data);
-  await writeImmutable(resolve(dir, "release-notes", id + "-" + actual.version + ".md"), "## " + notes.trimEnd() + "\n");
+  await writeImmutable(resolve(dir, "release-notes", id + "-" + actual.version + ".md"), notes);
   await writeFile(candidatePath, JSON.stringify(catalog, null, 2) + "\n");
   return filename;
 }

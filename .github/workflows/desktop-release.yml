@@ -91,7 +91,10 @@ jobs:
 
           $isBeta = $version -match '-beta\.\d+$'
           $label = $version -replace '-beta\.', ' Beta '
-          $createFlags = @("--draft", "--title", "NavoPath $label")
+          $notesPath = Join-Path $env:RUNNER_TEMP 'navopath-desktop-release.md'
+          node scripts/changelog-release-notes.mjs desktop $notesPath
+          if ($LASTEXITCODE -ne 0) { throw "Desktop release notes could not be generated" }
+          $createFlags = @("--draft", "--title", "NavoPath $label", "--notes-file", $notesPath)
           if ($isBeta) { $createFlags += "--prerelease" }
           # Only explicit manual runs from desktop-beta may create a tag.
           if ($env:GITHUB_REF_TYPE -ne "tag") {
