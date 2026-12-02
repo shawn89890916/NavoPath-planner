@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 13
+
+#### 修复
+
+- 加深窄屏及靠边模式下任务负一屏的整体背景层次并保持文字对比度，同时让展开后时间轴顶部的 `N` 标识紧贴顶端边缘，消除上方多余空隙。
+
 ### 2.0.0 Beta 12
 
 #### 修复
@@ -1560,6 +1566,12 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 13
+
+#### Fixes
+
+- Deepened the overall recessed backdrop of the compact side task shelf while preserving label contrast, and aligned the foreground Timeline `N` mark flush with the top edge when the side workspace is open.
 
 ### 2.0.0 Beta 12
 

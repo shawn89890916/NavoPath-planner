@@ -43,21 +43,33 @@
   html[data-side-workspace-drag-expanded] :is(.df-app[data-phone-execution], .df-mobile-floating-actions[data-side-workspace], .df-mobile-dock--viewport[data-side-workspace])[data-side-workspace-open] {
     --side-workspace-offset: min(52px, 14vw);
   }
-  #root .df-app[data-phone-execution] > .df-execute {
+  #root .df-app[data-phone-execution] > .df-execute,
+  #root .df-app.mode-execute[data-phone-execution] > .df-execute {
     position: relative; overflow: hidden;
-    background: color-mix(in srgb, var(--bg-app) 94%, var(--text-main) 4%);
+    padding-top: 0;
+    background: color-mix(in srgb, var(--bg-app-soft) 84%, var(--text-main) 16%);
     transition: background-color var(--side-workspace-motion);
   }
-  #root .df-app.theme-dark[data-phone-execution] > .df-execute {
-    background: color-mix(in srgb, var(--bg-app) 92%, #000);
+  #root .df-app.mode-execute[data-phone-execution]:not(.theme-dark) > .df-execute {
+    background: color-mix(in srgb, var(--bg-app-soft) 84%, var(--text-main) 16%);
+  }
+  #root .df-app.theme-dark[data-phone-execution] > .df-execute,
+  #root .df-app.mode-execute.theme-dark[data-phone-execution] > .df-execute {
+    background: color-mix(in srgb, var(--bg-app) 25%, #000);
+  }
+  #root .df-app[data-phone-execution]:not(.theme-dark) .df-candidate-panel.is-mobile-candidates {
+    --text-muted: #554C42;
+    --text-faint: #5E5449;
+    --project-label-color: #3E372F;
+  }
+  #root .df-app[data-phone-execution]:not(.theme-dark) .df-candidate-panel.is-mobile-candidates :is(.df-task-card, .df-habit-candidate-row) {
+    --text-muted: #7B7062;
+    --text-faint: #A69D92;
   }
   #root .df-app[data-phone-execution] .df-execute > :is(.df-timeline-panel, .df-compact-execute-controls, .df-mobile-date-picker),
   .df-mobile-dock--viewport[data-side-workspace] {
     translate: var(--side-workspace-offset) 0;
     transition: translate var(--side-workspace-motion), margin var(--side-workspace-motion), border-radius var(--side-workspace-motion), box-shadow var(--side-workspace-motion), bottom var(--side-workspace-motion);
-  }
-  #root .df-app[data-phone-execution][data-side-workspace-open] .df-execute > .df-compact-execute-controls {
-    translate: var(--side-workspace-offset) 8px;
   }
   #root .df-app[data-phone-execution] .df-execute > .df-timeline-panel {
     position: relative;
@@ -69,7 +81,7 @@
     padding-top: 48px;
   }
   #root .df-app[data-phone-execution] .df-execute > .df-compact-execute-controls {
-    top: 2px;
+    top: 0;
     z-index: 15;
   }
   #root .df-app[data-phone-execution] .df-execute > .df-mobile-date-picker {
@@ -86,16 +98,20 @@
     transition: opacity var(--side-workspace-motion);
   }
   #root .df-app[data-phone-execution][data-side-workspace-open] .df-execute > .df-timeline-panel {
-    margin-top: 8px;
-    margin-bottom: 8px;
-    border-radius: clamp(0px, var(--radius-card), 20px) 0 0 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    border-radius: 0;
     overflow: hidden;
-    corner-shape: var(--corner-shape, squircle);
     box-shadow:
       -1px 0 0 color-mix(in srgb, var(--paper-rule-strong) 72%, transparent),
-      0 -1px 0 color-mix(in srgb, var(--paper-rule) 65%, transparent),
-      -8px 4px 22px color-mix(in srgb, var(--text-main) 10%, transparent),
-      -20px 8px 44px color-mix(in srgb, var(--text-main) 14%, transparent);
+      -8px 0 22px color-mix(in srgb, var(--text-main) 10%, transparent),
+      -20px 0 44px color-mix(in srgb, var(--text-main) 14%, transparent);
+  }
+  #root .df-app.theme-dark[data-phone-execution][data-side-workspace-open] .df-execute > .df-timeline-panel {
+    box-shadow:
+      -1px 0 0 color-mix(in srgb, var(--paper-rule-strong) 80%, transparent),
+      -8px 0 24px color-mix(in srgb, #000 55%, transparent),
+      -20px 0 44px color-mix(in srgb, #000 70%, transparent);
   }
   #root .df-app[data-phone-execution][data-side-workspace-open] .df-execute > .df-timeline-panel::after {
     opacity: 1;
@@ -104,14 +120,18 @@
     opacity: 0;
   }
   .df-mobile-dock--viewport[data-side-workspace][data-side-workspace-open] {
-    bottom: 8px;
-    border-radius: 0 0 0 clamp(0px, var(--radius-card), 20px);
-    corner-shape: var(--corner-shape, squircle);
+    bottom: 0;
+    border-radius: 0;
     box-shadow:
       -1px 0 0 color-mix(in srgb, var(--paper-rule-strong) 72%, transparent),
-      0 4px 16px color-mix(in srgb, var(--text-main) 8%, transparent),
-      -8px 8px 22px color-mix(in srgb, var(--text-main) 10%, transparent),
-      -20px 8px 44px color-mix(in srgb, var(--text-main) 14%, transparent);
+      -8px 0 22px color-mix(in srgb, var(--text-main) 10%, transparent),
+      -20px 0 44px color-mix(in srgb, var(--text-main) 14%, transparent);
+  }
+  .df-mobile-dock--viewport.theme-dark[data-side-workspace][data-side-workspace-open] {
+    box-shadow:
+      -1px 0 0 color-mix(in srgb, var(--paper-rule-strong) 80%, transparent),
+      -8px 0 24px color-mix(in srgb, #000 55%, transparent),
+      -20px 0 44px color-mix(in srgb, #000 70%, transparent);
   }
   #root .df-app[data-phone-execution] .df-timeline-panel:has(.df-timeline-daily) {
     width: 100%;
@@ -145,10 +165,13 @@
   #root .df-app[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates::after {
     content: "";
     position: absolute; top: 0; right: 0; bottom: 0; width: 14px;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-main) 5%, transparent));
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-main) 9%, transparent));
     pointer-events: none;
     opacity: 0;
     transition: opacity var(--side-workspace-motion);
+  }
+  #root .df-app.theme-dark[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates::after {
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, #000 32%, transparent));
   }
   #root .df-app[data-phone-execution][data-side-workspace-open] .df-execute > .df-candidate-panel.is-mobile-candidates::after {
     opacity: 1;
