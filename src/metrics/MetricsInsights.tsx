@@ -86,7 +86,13 @@ function ScopedMetricsInsights(props:Props) {
   },[requestKey,p.data,p.allocation.range]);
   const tabs: [View,string][]=[["overview",t("概览","Overview")],["allocation",t("分布","Allocation")],["time",t("时间","Time")],["execution",t("执行","Execution")],["engagement",t("投入度","Engagement")],["projects",t("项目","Projects")],["history",t("历史","History")]];
   const historyRows=historyState==="ready"&&view==="history"?events.slice(0,historyLimit):[];
-  const taskTitles=useMemo(()=>new Map(p.data.tasks.map(x=>[x.id,x.title])),[p.data.tasks]);
+  const taskTitles=useMemo(()=>{
+    const map=new Map<string,string>();
+    if(!historyRows.length)return map;
+    const needed=new Set(historyRows.map(x=>x.taskId||"").filter(Boolean));
+    for(const x of p.data.tasks){if(needed.has(x.id)){map.set(x.id,x.title);if(map.size===needed.size)break;}}
+    return map;
+  },[p.data.tasks,historyRows]);
   function persistViews(next:SavedMetricsView[]){if(!p.scope)return;try{writeSavedViews(p.scope,next);setSavedViews(next);setSaveViewError(false);}catch{setSaveViewError(true);}}
   function applySaved(saved:SavedMetricsView){setSelectedSaved(saved.id);setView(saved.view);setTimeChart(saved.chart);setGrain(saved.grain||"day");setViewName(saved.name);p.onApplyQuery(saved.query);}
   function saveCurrent(){if(!p.scope||!viewName.trim()||savedViews.length>=50)return;const saved={id:crypto.randomUUID(),name:viewName.trim().slice(0,80),view,chart:timeChart,grain,query:p.query};persistViews([...savedViews,saved]);setSelectedSaved(saved.id);}

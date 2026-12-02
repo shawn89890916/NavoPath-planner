@@ -1,7 +1,7 @@
 import { analyticsPreference, analyticsError, setAnalyticsEnabled, recoverAnalytics, readAnalyticsEvents, scanAnalyticsEvents, prepareExecutionProjection, queryObservedExecution, recordLocalAnalyticsChange, captureDailyPlan, readDailyPlans, clearAnalytics, subscribeAnalytics } from "../src/metrics/activityStore.ts";
 import { analyticsPreferenceKey, recordLocalAnalyticsChange as captureChange, recordTimerTransition as captureTimer } from "../src/metrics/activityBridge.ts";
 import { createObservedPlanAccumulator } from "../src/metrics/historyAnalysis.ts";
-import { readProjectionMetadata } from "../src/metrics/activityProjection.ts";
+import { readProjectionBlocks, readProjectionMetadata } from "../src/metrics/activityProjection.ts";
 import { makeTimerAnalyticsEvent } from "../src/metrics/activityEvents.ts";
 
 const A="metrics-test-account-a", B="metrics-test-account-b";
@@ -99,14 +99,21 @@ async function verifyDenseAnalyticsScan() {
       const make = makeAccumulator(projects);
       const raw = make();
       await scanAnalyticsEvents(scope, start, end, raw.add, { orderIndependent: true });
-      let usedProjection = false;
+      let accumulatorCalls = 0, usedProjection = false, usedRaw = false;
       const projected = await queryObservedExecution(scope, start, end, () => {
+        accumulatorCalls++;
         const accumulator = make();
         return {
-          add(event) { usedProjection ||= !("schemaVersion" in event); accumulator.add(event); },
+          add(event) {
+            if ("schemaVersion" in event) usedRaw = true;
+            else usedProjection = true;
+            accumulator.add(event);
+          },
           finish: accumulator.finish,
         };
       });
+      assert(accumulatorCalls === 1, "Execution query invoked accumulator factory more than once");
+      assert(!(usedProjection && usedRaw), "Execution query mixed projection and raw events");
       assert(usedProjection === expectProjection, "Execution query chose the wrong source");
       assert(JSON.stringify(projected) === JSON.stringify(raw.finish()), "Projection did not preserve observed execution semantics");
       assert(projected.eventCount === projectionCount, "Projection included an out-of-range or foreign event");
@@ -128,12 +135,40 @@ async function verifyDenseAnalyticsScan() {
     await assertEqual(expected + 1, [], false);
     await prepareExecutionProjection(scope);
     assert(await projectedCount() === expected + 2, "Projection was not rebuilt after an older writer appended");
+    await assertEqual(expected + 1, [], true);
+
+    // Undo compensation and duplicate replay while the projection is active.
+    const edited = { ...data, tasks: [{ ...task, estimatedHours: 2 }] };
+    const scopeGen = analyticsPreference(scope).generation;
+    await recordLocalAnalyticsChange(scope, data, edited, at, "client", "proj-core", scopeGen);
+    await recordLocalAnalyticsChange(scope, edited, data, "2026-11-26T09:02:00.000Z", "undo", "proj-undo", scopeGen, { reversesOperationId: "proj-core" });
+    await recordLocalAnalyticsChange(scope, data, edited, at, "client", "proj-core", scopeGen);
+    assert(await projectedCount() === expected + 4, "Projection did not stay idempotent across undo and duplicate replay");
+    const undoLinked = (await readAnalyticsEvents(scope, start, end, 50, [], { source: "undo" })).find(e => e.operationId === "proj-undo");
+    assert(undoLinked?.reversesEventId === "proj-core:task:t", "Active projection broke undo event linking");
+    await assertEqual(expected + 3, [], true);
+
+    // Corrupt projection chunk fallback and retry rebuild without leaking partial projection records.
+    await withEventsStore("readwrite", store => {
+      const blocks = readProjectionBlocks(store, scope);
+      blocks.onsuccess = () => {
+        const firstBlock = blocks.result[0];
+        if (firstBlock) store.put({ ...firstBlock, packed: "{corrupt" });
+      };
+    });
+    await assertEqual(expected + 3, [], false);
+    await prepareExecutionProjection(scope);
+    await assertEqual(expected + 3, [], true);
+
     assert((await queryObservedExecution(other, start, end, makeAccumulator())).eventCount === 1,
       "A second account received the first account's projection");
     await clearAnalytics(scope);
     assert(await projectedCount() === undefined, "Private projection survived a confirmed history purge");
     assert((await queryObservedExecution(other, start, end, makeAccumulator())).eventCount === 1,
       "History purge removed another account's events");
+    setAnalyticsEnabled(scope, true);
+    assert((await queryObservedExecution(scope, start, end, makeAccumulator())).eventCount === 0,
+      "Re-enabled scope retained cleared history");
   } finally {
     await clearAnalytics(scope);
     await clearAnalytics(other);

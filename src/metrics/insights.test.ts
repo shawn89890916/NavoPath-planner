@@ -93,10 +93,11 @@ describe("large observed history and conservative provenance",()=>{
  function timeEntry(taskId:string,recordId:string){return {id:JSON.stringify([taskId,recordId]),taskId,timelineRecordId:recordId,startAt:"2026-11-26T10:00:00Z",endAt:"2026-11-26T11:00:00Z",durationMinutes:50,source:"manual" as const,createdAt:"",updatedAt:""};}
  it("handles out-of-order history and record identifiers containing separators",()=>{
   const a=completedTask("a:b","c"),b=completedTask("a","b:c");
-  const d={...data,tasks:[a,b],timeEntries:[timeEntry(a.id,"c"),timeEntry(b.id,"b:c")]};
-  const es=[event(a.id,"c",2),event(b.id,"b:c",2),event(a.id,"c",0),event(b.id,"b:c",0),event(a.id,"c",1),event(b.id,"b:c",1)];
+  const c=completedTask("a\0b","c"),dTask=completedTask("a","b\0c");
+  const d={...data,tasks:[a,b,c,dTask],timeEntries:[timeEntry(a.id,"c"),timeEntry(b.id,"b:c"),timeEntry(c.id,"c"),timeEntry(dTask.id,"b\0c")]};
+  const es=[event(a.id,"c",2),event(b.id,"b:c",2),event(a.id,"c",0),event(b.id,"b:c",0),event(a.id,"c",1),event(b.id,"b:c",1),event(c.id,"c",0),event(c.id,"c",1),event(c.id,"c",2),event(dTask.id,"b\0c",0),event(dTask.id,"b\0c",2)];
   const r=buildObservedPlanHistory(es,d,range);
-  expect(r.movedExecutions).toBe(2);expect(r.comparisons).toHaveLength(2);expect(r.comparisons.every(x=>x.initial===60&&x.tracked===50&&x.estimate===45)).toBe(true);
+  expect(r.movedExecutions).toBe(3);expect(r.comparisons).toHaveLength(4);expect(r.comparisons.every(x=>x.initial===60&&x.tracked===50&&x.estimate===45)).toBe(true);
   expect(buildObservedPlanHistory([...es].reverse(),d,range)).toEqual(r);
  });
  it("does not count sync replay as local moves or complete a comparison across unknown provenance",()=>{

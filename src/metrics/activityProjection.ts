@@ -45,17 +45,38 @@ export function packExecutionEvent(event: ObservedPlanEvent): PackedEvent {
   ];
 }
 
+function decodeExecutionRow([id, occurredAt, taskId, entityId, projectId, entityType, action, source, estimateMinutes, before, after]: PackedEvent): ObservedPlanEvent {
+  return {
+    id, occurredAt, taskId: taskId ?? undefined, entityId, projectId: projectId ?? undefined, entityType, action, source,
+    estimateMinutes: estimateMinutes ?? undefined, before: unpackSnapshot(before), after: unpackSnapshot(after),
+  };
+}
+
+export type PackedExecutionBlock = PackedEvent[];
+
+export function parseExecutionBlock(packed: string): PackedExecutionBlock {
+  const rows = JSON.parse(packed) as PackedEvent[];
+  if (!Array.isArray(rows)) throw Error("Invalid execution projection block");
+  return rows;
+}
+
+export function visitParsedExecutionBlock(
+  rows: PackedExecutionBlock, from: string, until: string, visit: (event: ObservedPlanEvent) => void, signal?: AbortSignal,
+) {
+  for (let i = 0; i < rows.length; i++) {
+    if (signal?.aborted) return;
+    const row = rows[i];
+    if (!Array.isArray(row) || row.length < 11) throw Error("Invalid execution projection entry");
+    const occurredAt = row[1];
+    if (occurredAt < from || occurredAt >= until) continue;
+    visit(decodeExecutionRow(row));
+  }
+}
+
 export function visitExecutionBlock(
   packed: string, from: string, until: string, visit: (event: ObservedPlanEvent) => void, signal?: AbortSignal,
 ) {
-  for (const [id, occurredAt, taskId, entityId, projectId, entityType, action, source, estimateMinutes, before, after] of JSON.parse(packed) as PackedEvent[]) {
-    if (signal?.aborted) return;
-    if (occurredAt < from || occurredAt >= until) continue;
-    visit({
-      id, occurredAt, taskId: taskId ?? undefined, entityId, projectId: projectId ?? undefined, entityType, action, source,
-      estimateMinutes: estimateMinutes ?? undefined, before: unpackSnapshot(before), after: unpackSnapshot(after),
-    });
-  }
+  visitParsedExecutionBlock(parseExecutionBlock(packed), from, until, visit, signal);
 }
 
 export function readProjectionMetadata(store: IDBObjectStore, scope: string) {

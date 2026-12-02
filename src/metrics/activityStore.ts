@@ -3,8 +3,9 @@ import { diffAnalyticsEvents, makeTimerAnalyticsEvent, type AnalyticsEvent, type
 import { analyticsPreference, analyticsPreferenceKey as key, registerAnalyticsRecorder } from "./activityBridge";
 import type { ObservedPlanEvent } from "./historyAnalysis";
 import {
-  executionProjectionBlockSize, extendExecutionProjection, packExecutionEvent, readProjectionBlocks,
-  readProjectionMetadata, replaceExecutionProjection, visitExecutionBlock,
+  executionProjectionBlockSize, extendExecutionProjection, packExecutionEvent, parseExecutionBlock,
+  readProjectionBlocks, readProjectionMetadata, replaceExecutionProjection, visitParsedExecutionBlock,
+  type PackedExecutionBlock,
 } from "./activityProjection";
 export { analyticsPreference } from "./activityBridge";
 
@@ -298,7 +299,7 @@ async function readExecutionProjection(scope: string, from: string, until: strin
     if (signal?.aborted) return { rebuild: false };
     const tx = db.transaction(STORE, "readonly"), done = finished(tx), store = tx.objectStore(STORE);
     const metadata = readProjectionMetadata(store, scope);
-    let packed: string[] | undefined, rebuild = false;
+    let blocks: PackedExecutionBlock[] | undefined, rebuild = false;
     metadata.onsuccess = () => {
       if (signal?.aborted) return;
       const meta = metadata.result;
@@ -310,23 +311,57 @@ async function readExecutionProjection(scope: string, from: string, until: strin
       const queryStart = Date.parse(from), queryEnd = Date.parse(until);
       if (queryEnd <= first || queryStart > last ||
           Math.min(last, queryEnd) - Math.max(first, queryStart) < (last - first) / 2) return;
+
+      const expectedBlocks = Math.ceil(meta.events / executionProjectionBlockSize);
+      let parsed: PackedExecutionBlock[] | undefined;
+      let countDone = false;
+      let countMatched = false;
+      let blocksDone = false;
+      let invalidated = false;
+
+      function commitIfReady() {
+        if (invalidated || !countDone || !countMatched || !blocksDone || signal?.aborted) return;
+        blocks = parsed;
+      }
+
+      // Issue projection block read before raw-count validation on the same transaction snapshot so
+      // CPU JSON parsing overlaps with IndexedDB's raw-key count, while keeping parsed blocks internal
+      // until raw-count and chunk integrity checks both succeed.
+      const rows = readProjectionBlocks(store, scope);
+      rows.onsuccess = () => {
+        if (invalidated || signal?.aborted) return;
+        if (rows.result.length !== expectedBlocks) {
+          invalidated = true;
+          rebuild = true;
+          return;
+        }
+        try {
+          parsed = rows.result.map(row => parseExecutionBlock(row.packed));
+          blocksDone = true;
+          commitIfReady();
+        } catch {
+          invalidated = true;
+          rebuild = true;
+          parsed = undefined;
+        }
+      };
+
       rawHistoryCount(store, scope, meta.events, matches => {
-        if (signal?.aborted) return;
-        if (!matches) { rebuild = true; return; }
-        const rows = readProjectionBlocks(store, scope);
-        rows.onsuccess = () => {
-          if (rows.result.length !== Math.ceil(meta.events / executionProjectionBlockSize)) {
-            rebuild = true;
-            return;
-          }
-          packed = rows.result.map(row => row.packed);
-        };
+        countDone = true;
+        countMatched = matches;
+        if (!matches) {
+          invalidated = true;
+          rebuild = true;
+          parsed = undefined;
+          return;
+        }
+        commitIfReady();
       });
     };
     await done;
     const current = analyticsPreference(scope);
     if (current.generation !== preference.generation || current.purgePending || signal?.aborted) return { rebuild: false };
-    return { packed, rebuild };
+    return { blocks, rebuild };
   } finally { db.close(); }
 }
 
@@ -339,12 +374,14 @@ export async function queryObservedExecution<T>(
     return createAccumulator().finish();
   }
   const from = start.toISOString(), until = end.toISOString();
-  const projection = await readExecutionProjection(scope, from, until, signal).catch(() => ({ packed: undefined, rebuild: false }));
+  const projection = await readExecutionProjection(scope, from, until, signal).catch(() => ({ blocks: undefined, rebuild: false }));
   let rebuild = projection.rebuild;
-  if (projection.packed && !signal?.aborted) {
-    const accumulator = createAccumulator();
+  if (projection.blocks && !signal?.aborted) {
     try {
-      for (const block of projection.packed) visitExecutionBlock(block, from, until, accumulator.add, signal);
+      const accumulator = createAccumulator();
+      for (let i = 0; i < projection.blocks.length; i++) {
+        visitParsedExecutionBlock(projection.blocks[i], from, until, accumulator.add, signal);
+      }
       return accumulator.finish();
     } catch {
       rebuild = true;

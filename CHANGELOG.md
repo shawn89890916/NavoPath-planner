@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 10
+
+#### 改进
+
+- 优化本地执行统计历史的读取与聚合流程：确保旧客户端写入兼容校验完成后再交付投影数据，并在损坏或不一致时自动回退并重建索引，同时缩短打开「执行」分析视图及大量历史数据时的等待时间。
+
 ### 2.0.0 Beta 9
 
 #### 改进
@@ -1540,6 +1546,12 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 10
+
+#### Improvements
+
+- Improved local execution analytics loading and aggregation: deferred projection delivery until legacy-client compatibility validation succeeds in the same snapshot, added automatic fallback and rebuild on inconsistent or damaged projections, and reduced waiting time when opening the Execution view with large histories.
 
 ### 2.0.0 Beta 9
 
