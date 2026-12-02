@@ -2,6 +2,20 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 18
+
+#### 新增
+
+- 新增自动本地备份与恢复管理：桌面端与网页端在启动和保存时自动保留最近 10 份本地快照；在设置的「数据与备份」中可开关自动备份、查看本地快照历史、立即备份、打开桌面备份文件夹或一键恢复历史备份。
+
+#### 改进
+
+- 美化课表插件界面并支持课程列表查看、单条移除与一键清空；当时间轴上叠加了课程背景时，任务块保持半透明效果以便透过任务块查看下方课程信息。
+
+#### 修复
+
+- 修复主动助理通知无法清除的问题：支持批量将通知标记为已读，并在离线或网络异常时本地保留已清除记录，避免通知在刷新或重新打开应用后再次出现；同时默认显示单条通知的关闭按钮。
+
 ### 2.0.0 Beta 17
 
 #### 修复
@@ -1593,6 +1607,20 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 18
+
+#### Added
+
+- Added automatic local backups and snapshot recovery across desktop and web: keeps the 10 most recent local snapshots on launch and save, with controls in Settings > Data & Backup to toggle auto-backup, back up immediately, open the desktop backup folder, or restore a previous snapshot.
+
+#### Improvements
+
+- Redesigned the Class Timetable plugin page with course list management, single-item removal, and one-click clear; when class backgrounds are present on the timeline, scheduled task blocks stay gently translucent so underlying classes remain readable.
+
+#### Fixes
+
+- Fixed proactive assistant notifications failing to stay cleared: batched read updates, kept dismissed notifications suppressed locally across refreshes and restarts until synced, and made per-item dismiss buttons visible without requiring hover first.
 
 ### 2.0.0 Beta 17
 

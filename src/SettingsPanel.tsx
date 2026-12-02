@@ -42,6 +42,7 @@ const localStorage = getWorkspaceStorage();
 
 const AiProviderSettings = lazy(() => import("./components/AiProviderSettings"));
 const ReadingSettings = lazy(() => import("./reading/ReadingSettings"));
+const LocalAutoBackupControls = lazy(() => import("./components/LocalAutoBackupControls").then((module) => ({ default: module.LocalAutoBackupControls })));
 
 const ProactiveAssistantSettings = lazy(() => import("./components/ProactiveAssistantSettings").then((module) => ({ default: module.ProactiveAssistantSettings })));
 
@@ -1237,6 +1238,9 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               anchor="data-backup"
               title={lang === "zh" ? "数据与备份" : "Data & Backup"}
             >
+              <Suspense fallback={null}>
+                <LocalAutoBackupControls data={data} settings={settings} lang={lang} onSave={onSave} onSaveData={onSaveData} />
+              </Suspense>
               <SettingRow
                 title={lang === "zh" ? "导出为 JSON" : "Export as JSON"}
                 description={lang === "zh" ? "包含任务、项目、习惯、时间记录与设置的完整备份。" : "Full backup including tasks, projects, habits, time entries, and settings."}

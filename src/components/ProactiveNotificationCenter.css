@@ -11,10 +11,10 @@
 .df-proactive-center-list { display: grid; }
 .df-proactive-center-item { position: relative; display: grid; gap: 10px; padding: 15px 34px 15px 0; border-bottom: 1px solid var(--paper-rule); }
 .df-proactive-center-item:last-child { border-bottom: 0; }
-.df-proactive-center-item-dismiss { position: absolute; top: 9px; right: -8px; width: 32px; height: 32px; padding: 0; border: 0 !important; border-radius: 0 !important; color: var(--text-muted); opacity: 0; pointer-events: none; background: transparent !important; box-shadow: none !important; font-size: 19px; line-height: 1; cursor: pointer; }
+.df-proactive-center-item-dismiss { position: absolute; top: 9px; right: -8px; width: 32px; height: 32px; padding: 0; border: 0 !important; border-radius: 0 !important; color: var(--text-muted); opacity: .52; pointer-events: auto; background: transparent !important; box-shadow: none !important; font-size: 19px; line-height: 1; cursor: pointer; }
 .df-proactive-center-item:hover .df-proactive-center-item-dismiss,
-.df-proactive-center-item-dismiss:focus-visible { color: var(--text-muted); opacity: .62 !important; pointer-events: auto; }
-.df-proactive-center-item-dismiss:hover { opacity: .82 !important; }
+.df-proactive-center-item-dismiss:focus-visible { color: var(--text-muted); opacity: .78 !important; pointer-events: auto; }
+.df-proactive-center-item-dismiss:hover { opacity: .92 !important; }
 .df-proactive-center-close:hover { color: var(--text-muted); background: transparent !important; box-shadow: none !important; }
 .df-proactive-center-item-copy { display: grid; gap: 5px; }
 .df-proactive-center-item-copy p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; }

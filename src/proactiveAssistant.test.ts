@@ -1,5 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyUnfinishedTaskDecisions, configureProactiveAssistantClient, ensureDailyReviewConversation, listDailyReviewNotifications, listProactiveNotifications, recordGapActivity } from "./proactiveAssistant";
+import {
+  applyUnfinishedTaskDecisions,
+  clearPendingReadNotificationIds,
+  configureProactiveAssistantClient,
+  ensureDailyReviewConversation,
+  listDailyReviewNotifications,
+  listProactiveNotifications,
+  markProactiveNotificationRead,
+  markProactiveNotificationsRead,
+  readPendingReadNotificationIds,
+  recordGapActivity,
+  recordPendingReadNotificationIds,
+} from "./proactiveAssistant";
 import type { PlannerData, Task } from "./types";
 
 const task: Task = { id: "task-1", title: "Physics", dueDate: "2026-08-31", category: "personal", priority: "medium", notes: "", goalId: "", completed: false, estimatedHours: 1, order: 0, subtasks: [], createdAt: "1", updatedAt: "1" };
@@ -78,5 +90,48 @@ describe("proactive notification auth guard", () => {
     const items = await listProactiveNotifications();
     expect(items).toHaveLength(1);
     expect(from).toHaveBeenCalledWith("navopath_notifications");
+  });
+
+  it("batches read updates and refreshes near-expiry sessions before marking read", async () => {
+    const inFilter = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn(() => ({ in: inFilter }));
+    const from = vi.fn(() => ({ update }));
+    const refreshSession = vi.fn().mockResolvedValue({ data: { session: { access_token: "fresh-jwt" } }, error: null });
+    configureProactiveAssistantClient({
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: "stale-jwt", expires_at: Math.floor(Date.now() / 1000) + 5 } },
+          error: null,
+        }),
+        refreshSession,
+      },
+      from,
+    } as any);
+
+    await markProactiveNotificationsRead(["n1", "n2", "n1"]);
+    await markProactiveNotificationRead("n3");
+    expect(refreshSession).toHaveBeenCalledTimes(2);
+    expect(from).toHaveBeenCalledWith("navopath_notifications");
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ read_at: expect.any(String) }));
+    expect(inFilter).toHaveBeenNthCalledWith(1, "id", ["n1", "n2"]);
+    expect(inFilter).toHaveBeenNthCalledWith(2, "id", ["n3"]);
+  });
+
+  it("persists and clears pending-read notification ids per user", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+    });
+    try {
+      expect(recordPendingReadNotificationIds("user-1", ["n1", "n2", "n1"])).toEqual(["n1", "n2"]);
+      expect(readPendingReadNotificationIds("user-1")).toEqual(["n1", "n2"]);
+      expect(clearPendingReadNotificationIds("user-1", ["n1"])).toEqual(["n2"]);
+      expect(clearPendingReadNotificationIds("user-1", ["n2"])).toEqual([]);
+      expect(store.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

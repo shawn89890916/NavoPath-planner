@@ -36,6 +36,7 @@ const definitions = [
   ["ai-project", "autoAssignTaskProject", "basic"],
   ["ai-memory", "aiMemoryEnabled", "basic"],
   ["ai-reasoning", "reasoningMode", "advanced"],
+  ["auto-local-backup", "autoLocalBackupEnabled", "basic"],
 ] as const satisfies readonly (readonly [string, keyof Settings, PreferenceLevel])[];
 
 const defaults = getDefaultSettings();

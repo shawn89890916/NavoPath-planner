@@ -6,6 +6,10 @@ const { createCompactWindowService } = require("./compact-window.cjs");
 const { createDockWindowService } = require("./dock-window.cjs");
 const { createRendererPolicy, resolveDevAppUrl } = require("./renderer-security.cjs");
 const {
+  STAMPED_SNAPSHOT_INTERVAL_MS,
+  isSafeSnapshotFileName,
+  isStampedSnapshotFileName,
+  listSnapshotEntries,
   readSnapshotFile,
   serializeSnapshot,
   writeSnapshotFile,
@@ -462,21 +466,38 @@ handleTrusted("backup:writeSnapshot", (event, payload) => {
   try {
     const { dir } = getPaths();
     fs.mkdirSync(dir, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const stampedPath = path.join(dir, `navopath-snapshot-${stamp}.json`);
     const latestPath = path.join(dir, "navopath-snapshot-latest.json");
     const body = serializeSnapshot(payload, app.getVersion());
-    writeSnapshotFile(stampedPath, body);
     writeSnapshotFile(latestPath, body);
-    // Keep only the 10 most recent stamped snapshots (latest is preserved separately).
-    const snapshots = fs.readdirSync(dir)
-      .filter((name) => /^navopath-snapshot-\d{4}-\d{2}-\d{2}T.+\.json$/.test(name))
+
+    const existingStamped = fs.readdirSync(dir)
+      .filter((name) => isStampedSnapshotFileName(name))
       .sort()
       .reverse();
-    for (const stale of snapshots.slice(10)) {
-      try { fs.unlinkSync(path.join(dir, stale)); } catch { /* ignore */ }
+    let shouldWriteStamped = Boolean(payload && payload.forceStamped === true) || existingStamped.length === 0;
+    if (!shouldWriteStamped) {
+      try {
+        const newestStat = fs.statSync(path.join(dir, existingStamped[0]));
+        shouldWriteStamped = Date.now() - newestStat.mtimeMs >= STAMPED_SNAPSHOT_INTERVAL_MS;
+      } catch {
+        shouldWriteStamped = true;
+      }
     }
-    return { ok: true, path: latestPath, stampedPath };
+
+    let stampedPath;
+    if (shouldWriteStamped) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      stampedPath = path.join(dir, `navopath-snapshot-${stamp}.json`);
+      writeSnapshotFile(stampedPath, body);
+      const snapshots = fs.readdirSync(dir)
+        .filter((name) => isStampedSnapshotFileName(name))
+        .sort()
+        .reverse();
+      for (const stale of snapshots.slice(10)) {
+        try { fs.unlinkSync(path.join(dir, stale)); } catch { /* ignore */ }
+      }
+    }
+    return { ok: true, path: latestPath, ...(stampedPath ? { stampedPath } : {}) };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }
@@ -489,6 +510,42 @@ handleTrusted("backup:readLatest", (event) => {
     const latestPath = path.join(dir, "navopath-snapshot-latest.json");
     if (!fs.existsSync(latestPath)) return { ok: false, reason: "not-found" };
     return { ok: true, payload: readSnapshotFile(latestPath) };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+handleTrusted("backup:listSnapshots", (event) => {
+  if (!isPrimaryWindowEvent(event)) return { ok: false, error: "Only the main window can list recovery snapshots." };
+  try {
+    const { dir } = getPaths();
+    return { ok: true, directory: dir, snapshots: listSnapshotEntries(dir, 10) };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+handleTrusted("backup:readSnapshot", (event, fileName) => {
+  if (!isPrimaryWindowEvent(event)) return { ok: false, error: "Only the main window can read recovery snapshots." };
+  if (!isSafeSnapshotFileName(fileName)) return { ok: false, error: "Invalid snapshot filename." };
+  try {
+    const { dir } = getPaths();
+    const targetPath = path.join(dir, fileName);
+    if (!fs.existsSync(targetPath)) return { ok: false, reason: "not-found" };
+    return { ok: true, payload: readSnapshotFile(targetPath) };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+handleTrusted("backup:openDirectory", async (event) => {
+  if (!isPrimaryWindowEvent(event)) return { ok: false, error: "Only the main window can open the backup folder." };
+  try {
+    const { dir } = getPaths();
+    fs.mkdirSync(dir, { recursive: true });
+    const openError = await shell.openPath(dir);
+    if (openError) return { ok: false, error: openError };
+    return { ok: true, directory: dir };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }

@@ -30,6 +30,9 @@ contextBridge.exposeInMainWorld("desktopApi", {
   },
   writeSnapshot: (payload) => ipcRenderer.invoke("backup:writeSnapshot", payload),
   readLatestSnapshot: () => ipcRenderer.invoke("backup:readLatest"),
+  listSnapshots: () => ipcRenderer.invoke("backup:listSnapshots"),
+  readSnapshot: (fileName) => ipcRenderer.invoke("backup:readSnapshot", fileName),
+  openBackupDirectory: () => ipcRenderer.invoke("backup:openDirectory"),
   dockWindow: {
     getSide: () => ipcRenderer.invoke("dock-window:get-side"),
     setSide: (side) => ipcRenderer.invoke("dock-window:set-side", side),

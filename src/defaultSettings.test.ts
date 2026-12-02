@@ -24,6 +24,11 @@ describe("plugin settings normalization", () => {
     expect(normalizeSettings({ acceptBetaUpdates: true }).acceptBetaUpdates).toBe(true);
     expect(normalizeSettings({ acceptBetaUpdates: false }).acceptBetaUpdates).toBe(false);
   });
+  it("defaults automatic local backups on and preserves explicit opt-outs", () => {
+    expect(normalizeSettings({}).autoLocalBackupEnabled).toBe(true);
+    expect(normalizeSettings({ autoLocalBackupEnabled: "false" }).autoLocalBackupEnabled).toBe(true);
+    expect(normalizeSettings({ autoLocalBackupEnabled: false }).autoLocalBackupEnabled).toBe(false);
+  });
   it("preserves an extension timer mode and its opaque settings until its provider loads", () => {
     const normalized = normalizeSettings({ widgetTimerPreferences: { mode: "pomodoro", focusMinutes: 42, longBreakEvery: 3 } });
     expect(normalized.widgetTimerPreferences).toMatchObject({ mode: "pomodoro", focusMinutes: 42, longBreakEvery: 3 });

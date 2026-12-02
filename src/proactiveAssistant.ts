@@ -40,10 +40,65 @@ function cloudClient() {
   return client;
 }
 
+const PENDING_READ_STORAGE_PREFIX = "navopath.proactive-notifications.pending-read:";
+
+function notificationStorage() {
+  try { return typeof localStorage === "undefined" ? null : localStorage; }
+  catch { return null; }
+}
+
+function pendingReadKey(userId: string) {
+  return `${PENDING_READ_STORAGE_PREFIX}${userId}`;
+}
+
+export function readPendingReadNotificationIds(userId?: string | null): string[] {
+  if (!userId) return [];
+  const raw = notificationStorage()?.getItem(pendingReadKey(userId));
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? [...new Set(parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0))]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordPendingReadNotificationIds(userId: string | undefined | null, ids: string[]): string[] {
+  if (!userId) return [];
+  const next = [...new Set([...readPendingReadNotificationIds(userId), ...ids.map((id) => id.trim()).filter(Boolean)])];
+  try {
+    const store = notificationStorage();
+    if (!store) return next;
+    if (next.length === 0) store.removeItem(pendingReadKey(userId));
+    else store.setItem(pendingReadKey(userId), JSON.stringify(next.slice(-200)));
+  } catch { /* Keep dismissal active in memory even when storage is unavailable. */ }
+  return next;
+}
+
+export function clearPendingReadNotificationIds(userId: string | undefined | null, ids: string[]): string[] {
+  if (!userId) return [];
+  const cleared = new Set(ids.map((id) => id.trim()).filter(Boolean));
+  const next = readPendingReadNotificationIds(userId).filter((id) => !cleared.has(id));
+  try {
+    const store = notificationStorage();
+    if (!store) return next;
+    if (next.length === 0) store.removeItem(pendingReadKey(userId));
+    else store.setItem(pendingReadKey(userId), JSON.stringify(next));
+  } catch { /* Keep memory state intact when storage is unavailable. */ }
+  return next;
+}
+
 async function authenticatedSession(api: SupabaseClient) {
   if (typeof api.auth?.getSession === "function") {
     const { data, error } = await api.auth.getSession();
     if (error || !data.session?.access_token) return null;
+    const expiresAt = Number((data.session as { expires_at?: number }).expires_at || 0);
+    if (expiresAt > 0 && expiresAt * 1000 <= Date.now() + 30_000 && typeof api.auth.refreshSession === "function") {
+      const refreshed = await api.auth.refreshSession().catch(() => null);
+      if (refreshed?.data?.session?.access_token) return refreshed.data.session;
+    }
     return data.session;
   }
   return null;
@@ -112,11 +167,20 @@ export function showProactiveSystemNotification(notification: Pick<ProactiveNoti
   }
 }
 
-export async function markProactiveNotificationRead(id: string) {
+export async function markProactiveNotificationsRead(ids: string[]) {
+  const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  if (uniqueIds.length === 0) return;
   const api = cloudClient();
-  if (!api || !(await authenticatedSession(api))) return;
-  const { error } = await api.from("navopath_notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
+  if (!api || !(await authenticatedSession(api))) throw new Error("No active cloud session.");
+  const { error } = await api
+    .from("navopath_notifications")
+    .update({ read_at: new Date().toISOString() })
+    .in("id", uniqueIds);
   if (error) throw error;
+}
+
+export async function markProactiveNotificationRead(id: string) {
+  await markProactiveNotificationsRead([id]);
 }
 
 export async function readProactiveEmailEnabled() {

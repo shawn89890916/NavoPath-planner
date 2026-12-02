@@ -94,7 +94,7 @@ const INCOMPLETE_LABELS = {
 import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
-import { ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationRead, showProactiveSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
+import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showProactiveSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
 import { templateApplication, type TemplatePeriod } from "./utils/scheduleTemplates";
 
 import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSettings, resolveBootstrap, type BootstrapCache } from "./syncBootstrap";
@@ -1082,6 +1082,7 @@ function App() {
   const setNotificationCenterOpen = (open: boolean) => setWorkspacePanelOpen("notifications", open);
   const [unfinishedNotification, setUnfinishedNotification] = useState<ProactiveNotification | null>(null);
   const seenProactiveNotificationIdsRef = useRef(new Set<string>());
+  const dismissedProactiveNotificationIdsRef = useRef(new Set<string>());
   // Enhanced toast with optional undo action (5-second window)
   const [toastAction, setToastAction] = useState<{ label: string; onClick: () => void; undo?: boolean } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1601,6 +1602,7 @@ function App() {
   const remoteRevisionPollInFlightRef = useRef(false);
   const syncSchedulerRef = useRef<SyncScheduler | null>(null);
   const snapshotTimerRef = useRef<number | null>(null);
+  const webSnapshotTimerRef = useRef<number | null>(null);
   const [isManualSyncing, setIsManualSyncing] = useState(false);
   const extensionHostRef = useRef<ExtensionHost | null>(null);
   const activeExtensionPanel = activeExtensionPanelId === coreHistoryView.id ? coreHistoryView : extensionSnapshot.views.find((view) => view.id === activeExtensionPanelId && !view.planningView);
@@ -1988,6 +1990,8 @@ function App() {
     cloudBaselineReadyRef.current = false;
     if (snapshotTimerRef.current) window.clearTimeout(snapshotTimerRef.current);
     snapshotTimerRef.current = null;
+    if (webSnapshotTimerRef.current) window.clearTimeout(webSnapshotTimerRef.current);
+    webSnapshotTimerRef.current = null;
     setShelfViewId(productDemo?.feature === "planning" ? demoTreeView.id : "");
     setTaskOperations([]);
     dismissToast();
@@ -2030,7 +2034,19 @@ function App() {
   }
 
   function scheduleSnapshotWrite() {
+    if (typeof window !== "undefined" && !isCompactWindowRoute && !window.desktopApi?.writeSnapshot && settingsRef.current?.autoLocalBackupEnabled !== false) {
+      if (webSnapshotTimerRef.current) window.clearTimeout(webSnapshotTimerRef.current);
+      webSnapshotTimerRef.current = window.setTimeout(() => {
+        webSnapshotTimerRef.current = null;
+        void import("./localAutoBackup").then(({ writeLocalBackupSnapshot }) => writeLocalBackupSnapshot({
+          data: dataRef.current,
+          settings: settingsRef.current,
+          authUser: authStateRef.current?.user ?? null,
+        })).catch(() => undefined);
+      }, 1500);
+    }
     if (typeof window === "undefined" || isCompactWindowRoute || !window.desktopApi?.writeSnapshot) return;
+    if (settingsRef.current?.autoLocalBackupEnabled === false) return;
     if (snapshotTimerRef.current) window.clearTimeout(snapshotTimerRef.current);
     snapshotTimerRef.current = window.setTimeout(() => {
       snapshotTimerRef.current = null;
@@ -2175,15 +2191,24 @@ if (cached?.data && cached?.settings) {
     if ((shouldPushCachedData || shouldPersistHabitMigration) && nextData) void saveData(nextData);
     if (shouldPushCachedSettings) void saveSettings(nextSettings);
     // Persist a local JSON snapshot so users always have an offline backup.
-    if (!isCompactWindowRoute) {
-      try {
-        void window.desktopApi?.writeSnapshot?.({
+    if (nextSettings.autoLocalBackupEnabled !== false) {
+      if (!isCompactWindowRoute) {
+        try {
+          void window.desktopApi?.writeSnapshot?.({
+            data: nextData,
+            settings: nextSettings,
+            authUser: auth.user ?? null,
+          });
+        } catch (snapshotErr) {
+          console.warn("[loadInitial] snapshot write failed:", snapshotErr);
+        }
+      }
+      if (!isCompactWindowRoute && !window.desktopApi?.writeSnapshot) {
+        void import("./localAutoBackup").then(({ writeLocalBackupSnapshot }) => writeLocalBackupSnapshot({
           data: nextData,
           settings: nextSettings,
           authUser: auth.user ?? null,
-        });
-      } catch (snapshotErr) {
-        console.warn("[loadInitial] snapshot write failed:", snapshotErr);
+        })).catch(() => undefined);
       }
     }
     } catch (err) {
@@ -7609,12 +7634,27 @@ if (cached?.data && cached?.settings) {
   }, [authState?.mode, authState?.user?.id, authState?.user?.email]);
 
   useEffect(() => {
-    if (!aiEnabled || authState?.mode !== "cloud" || !authState.user) {
+    const cloudUserId = authState?.mode === "cloud" ? authState.user?.id : undefined;
+    if (!aiEnabled || !cloudUserId) {
       setProactiveNotifications([]);
       seenProactiveNotificationIdsRef.current.clear();
+      dismissedProactiveNotificationIdsRef.current.clear();
       return;
     }
+    dismissedProactiveNotificationIdsRef.current = new Set(readPendingReadNotificationIds(cloudUserId));
     let active = true;
+    const flushPendingReads = async () => {
+      const pending = readPendingReadNotificationIds(cloudUserId);
+      if (!pending.length) return;
+      try {
+        await markProactiveNotificationsRead(pending);
+        if (!active) return;
+        clearPendingReadNotificationIds(cloudUserId, pending);
+        pending.forEach((id) => dismissedProactiveNotificationIdsRef.current.delete(id));
+      } catch {
+        // Keep pending IDs locally suppressed until the server update succeeds.
+      }
+    };
     const hydrateReview = async (notification: ProactiveNotification, autoOpen: boolean) => {
       const current = dataRef.current;
       if (!active || !isAiActive() || !current || notification.kind !== "daily_review") return;
@@ -7630,25 +7670,31 @@ if (cached?.data && cached?.settings) {
       }
       if (shouldOpen) {
         setAiOpen(true);
-        await markProactiveNotificationRead(notification.id).catch(() => undefined);
-        setProactiveNotifications((items) => items.filter((item) => item.id !== notification.id));
+        dismissProactiveNotifications([notification]);
       }
     };
     let lastRefreshAt = 0;
     const refresh = async (includeReviews = false) => {
       lastRefreshAt = Date.now();
+      await flushPendingReads();
       const [items, reviews] = await Promise.all([
         listProactiveNotifications().catch(() => [] as ProactiveNotification[]),
         includeReviews ? listDailyReviewNotifications().catch(() => [] as ProactiveNotification[]) : Promise.resolve([] as ProactiveNotification[]),
       ]);
       if (!active || !isAiActive()) return;
-      items.forEach((item) => seenProactiveNotificationIdsRef.current.add(item.id));
-      setProactiveNotifications(items);
+      const suppressed = new Set([
+        ...dismissedProactiveNotificationIdsRef.current,
+        ...readPendingReadNotificationIds(cloudUserId),
+      ]);
+      const visibleItems = items.filter((item) => !suppressed.has(item.id));
+      visibleItems.forEach((item) => seenProactiveNotificationIdsRef.current.add(item.id));
+      setProactiveNotifications(visibleItems);
       for (const review of reviews) await hydrateReview(review, false);
-      for (const item of items) if (item.kind === "daily_review") await hydrateReview(item, false);
+      for (const item of visibleItems) if (item.kind === "daily_review") await hydrateReview(item, false);
     };
     const receive = (notification: ProactiveNotification) => {
       if (!active || !isAiActive() || seenProactiveNotificationIdsRef.current.has(notification.id)) return;
+      if (dismissedProactiveNotificationIdsRef.current.has(notification.id)) return;
       seenProactiveNotificationIdsRef.current.add(notification.id);
       setProactiveNotifications((items) => [notification, ...items.filter((item) => item.id !== notification.id)].slice(0, 50));
       showToast(lang === "zh" ? `Navo AI：${notification.title}` : `Navo AI: ${notification.title}`);
@@ -7661,7 +7707,11 @@ if (cached?.data && cached?.settings) {
     const onVisible = () => {
       if (document.visibilityState === "visible" && Date.now() - lastRefreshAt >= 60_000) void refresh(false);
     };
+    const onOnline = () => {
+      void flushPendingReads();
+    };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh(false);
     }, 10 * 60_000);
@@ -7669,6 +7719,7 @@ if (cached?.data && cached?.settings) {
       active = false;
       unsubscribe();
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
       window.clearInterval(interval);
     };
   }, [authState?.mode, authState?.user?.id, lang, aiEnabled]);
@@ -7719,8 +7770,7 @@ if (cached?.data && cached?.settings) {
       }
       setActiveAiConversationId(result.conversationId);
       setAiMessages(chatToSessionMessages(result.data.aiConversations?.find((conversation) => conversation.id === result.conversationId)?.messages || []));
-      await markProactiveNotificationRead(notification.id).catch(() => undefined);
-      setProactiveNotifications((items) => items.filter((item) => item.id !== notification.id));
+      dismissProactiveNotifications([notification]);
     } else {
       selectDailyReviewConversation();
     }
@@ -7740,9 +7790,26 @@ if (cached?.data && cached?.settings) {
     setAiOpen(true);
   }
 
+  function dismissProactiveNotifications(notifications: ProactiveNotification[]) {
+    const ids = [...new Set(notifications.map((item) => item.id).filter(Boolean))];
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const cloudUserId = authStateRef.current?.mode === "cloud" ? authStateRef.current.user?.id : undefined;
+    ids.forEach((id) => dismissedProactiveNotificationIdsRef.current.add(id));
+    recordPendingReadNotificationIds(cloudUserId, ids);
+    setProactiveNotifications((items) => items.filter((item) => !idSet.has(item.id)));
+    void markProactiveNotificationsRead(ids)
+      .then(() => {
+        clearPendingReadNotificationIds(cloudUserId, ids);
+        ids.forEach((id) => dismissedProactiveNotificationIdsRef.current.delete(id));
+      })
+      .catch(() => {
+        // Keep IDs in pending storage so refresh/reload never resurrects cleared notices.
+      });
+  }
+
   function dismissProactiveNotification(notification: ProactiveNotification) {
-    setProactiveNotifications((items) => items.filter((item) => item.id !== notification.id));
-    void markProactiveNotificationRead(notification.id).catch(() => undefined);
+    dismissProactiveNotifications([notification]);
   }
 
   function cancelAi() {
@@ -9770,6 +9837,7 @@ if (cached?.data && cached?.settings) {
         open={notificationCenterOpen}
         onClose={() => setNotificationCenterOpen(false)}
         onDismiss={dismissProactiveNotification}
+        onDismissAll={dismissProactiveNotifications}
         onOpenReview={(notification) => void openDailyReviewNotification(notification)}
         onOpenUnfinished={(notification) => { setNotificationCenterOpen(false); setUnfinishedNotification(notification); }}
         onSaveData={(next) => void saveData(next)}

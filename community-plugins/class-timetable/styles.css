@@ -1,0 +1,222 @@
+.navopath-class-timetable {
+  color: var(--text-main);
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.navopath-class-timetable-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--paper-rule, var(--border-soft));
+}
+
+.navopath-class-timetable-head h2 {
+  margin: 0;
+  font: 600 20px/1.25 var(--paper-display, var(--font-display, inherit));
+}
+
+.navopath-class-timetable-subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.navopath-class-timetable-count {
+  flex: none;
+  padding: 4px 9px;
+  border: 1px solid var(--paper-rule, var(--border-soft));
+  border-radius: var(--radius-control, 8px);
+  color: var(--text-muted);
+  font: 600 11px/1.2 var(--paper-mono, monospace);
+}
+
+.navopath-class-timetable-controls {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--paper-rule, var(--border-soft));
+  border-radius: var(--radius-card, 12px);
+  background: var(--surface-raised, var(--surface-main));
+}
+
+.navopath-class-timetable-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.navopath-class-timetable-file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--paper-rule-strong, var(--border-soft));
+  border-radius: var(--radius-control, 8px);
+  color: var(--text-main);
+  background: var(--surface-card, var(--surface-main));
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.navopath-class-timetable-file:hover {
+  border-color: var(--accent-active);
+}
+
+.navopath-class-timetable-file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.navopath-class-timetable-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-main);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.navopath-class-timetable-clear {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--paper-rule, var(--border-soft));
+  border-radius: var(--radius-control, 8px);
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.navopath-class-timetable-clear:hover {
+  color: var(--danger-ink, var(--text-main));
+  border-color: var(--danger-ink, var(--paper-rule-strong, var(--border-soft)));
+}
+
+.navopath-class-timetable-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font: 12px/1.5 var(--paper-mono, monospace);
+}
+
+.navopath-class-timetable-status {
+  margin: 0;
+  color: var(--accent-active);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.navopath-class-timetable-status:empty {
+  display: none;
+}
+
+.navopath-class-timetable-list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--paper-rule, var(--border-soft));
+}
+
+.navopath-class-timetable-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--paper-rule, var(--border-soft));
+  min-width: 0;
+}
+
+.navopath-class-timetable-item-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.navopath-class-timetable-item-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.navopath-class-timetable-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-muted);
+  font: 12px/1.4 var(--paper-mono, monospace);
+}
+
+.navopath-class-timetable-remove {
+  flex: none;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control, 8px);
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.navopath-class-timetable-remove:hover {
+  color: var(--text-main);
+  border-color: var(--paper-rule, var(--border-soft));
+}
+
+/* Refine course backgrounds and make overlapping timeline task blocks gently translucent so classes remain readable underneath. */
+#root .df-app .df-task-block.df-course-background {
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--course-color) 28%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--course-color) 66%, transparent);
+  background: color-mix(in srgb, var(--course-color) 16%, transparent);
+}
+
+#root .df-app.theme-dark .df-task-block.df-course-background {
+  border-color: color-mix(in srgb, var(--course-color) 32%, transparent);
+  border-left-color: color-mix(in srgb, var(--course-color) 72%, transparent);
+  background: color-mix(in srgb, var(--course-color) 23%, transparent);
+}
+
+#root .df-app .df-course-background .df-course-background-title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+#root .df-app .df-course-background-meta {
+  opacity: .86;
+}
+
+#root .df-app.mode-execute .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background) {
+  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) 72%, transparent);
+  background-color: var(--task-bg);
+  backdrop-filter: blur(1.5px);
+}
+
+#root .df-app.mode-execute.theme-dark .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background) {
+  --task-bg: color-mix(in srgb, var(--surface-card, #141414) 76%, transparent);
+  background-color: var(--task-bg);
+}
+
+#root .df-app.mode-execute .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background):is(:hover, :focus-within, .is-selected) {
+  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) 85%, transparent);
+  background-color: var(--task-bg);
+}
+
+#root .df-app.mode-execute.theme-dark .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background):is(:hover, :focus-within, .is-selected) {
+  --task-bg: color-mix(in srgb, var(--surface-card, #141414) 88%, transparent);
+  background-color: var(--task-bg);
+}

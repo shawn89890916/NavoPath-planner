@@ -71,6 +71,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("beta-updates", { category: "general" }, "接受 Beta 更新", "Accept Beta updates", "beta prerelease preview 测试 预览 更新"),
   entry("auto-launch", { category: "general" }, "开机启动", "Launch at startup", "desktop login 开机自启"),
   entry("data-backup", { category: "account-data" }, "数据与备份", "Data & Backup", "import export json csv 导入 导出"),
+  entry("auto-local-backup", { category: "account-data", anchor: "data-backup" }, "自动本地备份", "Automatic local backups", "snapshot restore auto backup local recovery 自动 备份 快照 恢复"),
   entry("clear-local-data", { category: "account-data" }, "清空本地数据", "Clear local data", "delete danger 删除 危险"),
   entry("delete-account", { category: "account-data" }, "删除账户", "Delete account", "danger sign out logout 危险 退出"),
 

@@ -21,6 +21,19 @@ describe("notification center", () => {
     act(() => tree.unmount());
   });
 
+  it("uses onDismissAll for batch clearing when provided", () => {
+    const notifications = [{ id: "one", title: "First" }, { id: "two", title: "Second" }] as ProactiveNotification[];
+    const onDismiss = vi.fn();
+    const onDismissAll = vi.fn();
+    let tree!: ReactTestRenderer;
+    act(() => { tree = create(<ProactiveNotificationCenter data={{ tasks: [] } as unknown as PlannerData} lang="en" notifications={notifications} open onClose={() => {}} onDismiss={onDismiss} onDismissAll={onDismissAll} onOpenReview={() => {}} onOpenUnfinished={() => {}} onSaveData={() => {}} />); });
+    const button = tree.root.findAllByType("button").find((item) => item.children.includes("Clear all"))!;
+    act(() => button.props.onClick());
+    expect(onDismissAll).toHaveBeenCalledWith(notifications);
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+  });
+
   it("disables clearing when there are no notifications", () => {
     let tree!: ReactTestRenderer;
     act(() => { tree = create(<ProactiveNotificationCenter data={{ tasks: [] } as unknown as PlannerData} lang="en" notifications={[]} open onClose={() => {}} onDismiss={() => {}} onOpenReview={() => {}} onOpenUnfinished={() => {}} onSaveData={() => {}} />); });

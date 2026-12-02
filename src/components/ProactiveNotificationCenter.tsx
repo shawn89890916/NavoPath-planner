@@ -13,6 +13,7 @@ export function ProactiveNotificationCenter({
   open,
   onClose,
   onDismiss,
+  onDismissAll,
   onOpenReview,
   onOpenUnfinished,
   onSaveData,
@@ -23,6 +24,7 @@ export function ProactiveNotificationCenter({
   open: boolean;
   onClose: () => void;
   onDismiss: (notification: ProactiveNotification) => void;
+  onDismissAll?: (notifications: ProactiveNotification[]) => void;
   onOpenReview: (notification?: ProactiveNotification) => void;
   onOpenUnfinished: (notification: ProactiveNotification) => void;
   onSaveData: (data: PlannerData) => void;
@@ -52,7 +54,7 @@ export function ProactiveNotificationCenter({
       <header className="df-proactive-center-head">
         <div><strong id="df-proactive-center-title">{lang === "zh" ? "主动助理" : "Proactive assistant"}</strong><small>{lang === "zh" ? `${notifications.length} 条待处理提醒` : `${notifications.length} pending message${notifications.length === 1 ? "" : "s"}`}</small></div>
         <span className="df-proactive-center-head-actions">
-          <Button variant="ghost" disabled={notifications.length === 0} onClick={() => notifications.forEach(onDismiss)}>{lang === "zh" ? "一键清除" : "Clear all"}</Button>
+          <Button variant="ghost" disabled={notifications.length === 0} onClick={() => (onDismissAll ? onDismissAll(notifications) : notifications.forEach(onDismiss))}>{lang === "zh" ? "一键清除" : "Clear all"}</Button>
           <CloseButton className="df-proactive-center-close" onClick={onClose} label={lang === "zh" ? "关闭通知中心" : "Close notifications"} />
         </span>
       </header>

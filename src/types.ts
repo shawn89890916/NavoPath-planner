@@ -516,6 +516,8 @@ export interface Settings {
   continuousCrossDayScroll?: boolean;
   /** Desktop Beta update opt-in; native device preference is authoritative. */
   acceptBetaUpdates?: boolean;
+  /** Automatically write rolling local recovery snapshots on launch and save. */
+  autoLocalBackupEnabled?: boolean;
   language: Language;
   planningView: "tree" | "matrix" | "split";
   planningSidebarCollapsed?: boolean;
@@ -848,8 +850,11 @@ declare global {
         stop: (key: string) => Promise<void>;
         openDirectory: () => Promise<void>;
       };
-      writeSnapshot?: (payload: { data?: PlannerData | null; settings?: Partial<Settings> | null; authUser?: { id?: string; email?: string } | null }) => Promise<{ ok: boolean; path?: string; stampedPath?: string; error?: string }>;
+      writeSnapshot?: (payload: { data?: PlannerData | null; settings?: Partial<Settings> | null; authUser?: { id?: string; email?: string } | null; forceStamped?: boolean }) => Promise<{ ok: boolean; path?: string; stampedPath?: string; error?: string }>;
       readLatestSnapshot?: () => Promise<{ ok: boolean; payload?: { exportedAt?: string; appVersion?: string; data?: PlannerData | null; settings?: Settings | null; authUser?: { id?: string; email?: string } | null }; reason?: string; error?: string }>;
+      listSnapshots?: () => Promise<{ ok: boolean; directory?: string; snapshots?: Array<{ fileName: string; exportedAt: string; appVersion: string; sizeBytes: number; taskCount: number; projectCount: number; isLatest: boolean }>; error?: string }>;
+      readSnapshot?: (fileName: string) => Promise<{ ok: boolean; payload?: { exportedAt?: string; appVersion?: string; data?: PlannerData | null; settings?: Settings | null; authUser?: { id?: string; email?: string } | null }; reason?: string; error?: string }>;
+      openBackupDirectory?: () => Promise<{ ok: boolean; directory?: string; error?: string }>;
       compactWindow?: {
         open: (options?: { alwaysOnTop?: boolean }) => Promise<boolean>;
         close: () => Promise<boolean>;

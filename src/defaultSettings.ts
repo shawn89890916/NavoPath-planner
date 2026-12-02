@@ -22,6 +22,7 @@ export const defaultSettings: Settings = {
   defaultTimelineView: "daily",
   continuousCrossDayScroll: true,
   acceptBetaUpdates: false,
+  autoLocalBackupEnabled: true,
   language: "en",
   planningView: "tree",
   planningSidebarCollapsed: false,
