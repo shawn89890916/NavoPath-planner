@@ -84,6 +84,7 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
   const legacy = join(dir, "catalog-v2.json");
   const beta150 = join(dir, "catalog-v2-beta150.json");
   let quickAsset, dailyAsset, listAsset;
+  const boardAssets = [];
   try {
     await writeFile(legacy, JSON.stringify(empty));
     await writeFile(beta150, JSON.stringify(empty));
@@ -113,9 +114,20 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
     assert.equal(withList.packagesV2Beta2[0].manifest.minAppVersion, "2.0.0-beta.2");
     const { packagesV2Beta2, ...olderFields } = withList;
     assert.deepEqual(olderFields, withDaily);
+
+    for (const id of ["kanban", "matrix"]) {
+      const asset = await stagePluginRelease(id, dir, candidate, "plugin-v2/" + id + "/v2.0.0");
+      boardAssets.push([asset, id + "-2.0.0.md"]);
+      const bytes = await readFile(join(dir, asset));
+      await promotePluginRelease(dir, candidate, async () => new Response(bytes));
+    }
+    const { packagesV2Beta19, ...validOnOlderHosts } = JSON.parse(await readFile(beta150, "utf8"));
+    assert.deepEqual(packagesV2Beta19.map(entry => entry.manifest.id), ["kanban", "matrix"]);
+    assert.ok(packagesV2Beta19.every(entry => entry.manifest.minAppVersion === "2.0.0-beta.19"));
+    assert.deepEqual(validOnOlderHosts, withList);
   } finally {
     for (const path of [candidate, legacy, beta150]) await rm(path, { force: true });
-    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"]]) {
+    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"], ...boardAssets]) {
       if (!asset) continue;
       await rm(join(dir, asset), { force: true });
       await rm(join(dir, "release-notes", note), { force: true });

@@ -96,11 +96,11 @@ release gate.
 
 - `NavoPathStyle.md` is the visual source of truth. Do not replace its palette,
   theme-variable rules, or editorial interaction language with generic defaults.
-- The application icon must keep a transparent outer canvas, a white front-facing
-  `N`, and dark extrusion from the approved Brand V1.0 standalone master in
-  `assets/brand/v1.0/`. Keep `public/navopath-icon.png` and `build/icon.ico` in sync
-  with the master, and verify alpha transparency before publishing. Apple touch
-  and iOS assets use the approved warm paper background.
+- Keep the existing NavoPath artwork in production and desktop prereleases
+  until the stable 2.0 launch. The approved Brand V1.0 masters are archived in
+  `assets/brand/v1.0/` for that launch.
+- Keep the current transparent application PNG and Windows ICO in sync with
+  `assets/navopath-icon.svg`, and verify transparency before publishing.
 - Desktop releases must include `latest.yml`, `NavoPath-Setup.exe`, its `.blockmap`,
   and `NavoPath-Portable.exe` under a real semver tag. Do not publish updater assets
   to an `untagged-*` URL, overwrite an existing version, or change the GitHub

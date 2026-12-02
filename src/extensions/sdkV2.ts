@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -136,9 +136,23 @@ export interface V2TaskListView extends V2ContributionBase {
   /** Reorder the eligible rows. The host owns task cards, interaction and persistence. */
   arrange(items: readonly V2TaskListItem[]): readonly string[];
 }
+export type V2TaskBoardTarget =
+  | { readonly kind: "workflow"; readonly completed: boolean }
+  | { readonly kind: "priority"; readonly important: boolean; readonly urgent: boolean };
+export interface V2TaskBoardGroup {
+  readonly id: string;
+  readonly label: { readonly en: string; readonly zh: string };
+  readonly target: V2TaskBoardTarget;
+}
+/** Each target both matches a task's current group and describes an allowed drop. */
+export interface V2TaskBoardView extends V2ContributionBase {
+  readonly layout: "kanban" | "matrix";
+  readonly groups: readonly V2TaskBoardGroup[];
+}
 export interface V2ContributionMap {
   "ui.command": V2Command;
   "ui.taskList": V2TaskListView;
+  "ui.taskBoard": V2TaskBoardView;
   "ui.tasksGroup": V2TaskGroup;
   "ui.workspace": V2Page;
   "ui.planning": V2Page;
@@ -206,6 +220,7 @@ export interface PluginContextV2 {
     registerTaskGroup(group: V2TaskGroup): V2Dispose;
     registerCommand(command: V2Command): V2Dispose;
     registerTaskList(view: V2TaskListView): V2Dispose;
+    registerTaskBoard(view: V2TaskBoardView): V2Dispose;
     registerWorkspacePage(page: V2Page): V2Dispose;
     registerPlanningView(page: V2Page): V2Dispose;
     registerSettingsPage(page: V2Page): V2Dispose;

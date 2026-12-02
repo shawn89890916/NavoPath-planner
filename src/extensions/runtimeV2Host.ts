@@ -1,5 +1,5 @@
 import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
-import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView } from "./sdkV2";
+import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
 import { createResourceUrls } from "./runtime";
 import { v2PreviewCapabilities, validV2PreviewPermissions } from "./v2PreviewPolicy";
@@ -57,6 +57,7 @@ export async function loadV2Preview(
   const manifest = { apiVersion: 2 as const, permissions };
   const resources = createResourceUrls(pkg);
   const registered = new Set<V2ContributionKind>();
+  const boardLayout = bridge.key === "official:kanban" ? "kanban" : bridge.key === "official:matrix" ? "matrix" : undefined;
   const adapter: V2HostAdapter = {
     owner: bridge.key, platform: bridge.platform, language: bridge.host.getSettings().language,
     supported: new Set(v2PreviewCapabilities.filter(capability =>
@@ -69,6 +70,7 @@ export async function loadV2Preview(
       (capability !== "workspace.today.read" || !!bridge.subscribeWorkspace) &&
       (capability !== "ui.command" || !!bridge.registerCommand) &&
       (capability !== "ui.taskList" || bridge.key === "official:list") &&
+      (capability !== "ui.taskBoard" || boardLayout !== undefined) &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
     tasks: { list: query => listTasks(bridge, query),
@@ -125,11 +127,14 @@ export async function loadV2Preview(
       },
     },
     contribute(kind, id, value) {
-      if (kind === "ui.taskList") {
-        const taskList = value as V2TaskListView;
-        if (registered.has(kind)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", "Only one task list per plugin");
+      if (kind === "ui.taskList" || kind === "ui.taskBoard") {
+        if (registered.has(kind)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", "Only one task view per plugin");
+        const taskList = kind === "ui.taskList" ? value as V2TaskListView : undefined;
+        const taskBoard = kind === "ui.taskBoard" ? value as V2TaskBoardView : undefined;
+        if (taskBoard && taskBoard.layout !== boardLayout) throw new V2ContractError("INVALID_INPUT", "Board layout must match the official plugin");
+        const nativeMode = taskBoard ? taskBoard.layout === "kanban" ? "kanban" : "eisenhower" : "list";
         const off = bridge.register("views", {
-          id, owner: bridge.key, name: taskList.name, taskList, planningView: true, nativeMode: "list", mount() {},
+          id, owner: bridge.key, name: value.name, taskList, taskBoard, planningView: true, nativeMode, mount() {},
           ...(pkg.manifest.icon ? { iconUrl: resources.get(pkg.manifest.icon) } : {}),
         });
         registered.add(kind);

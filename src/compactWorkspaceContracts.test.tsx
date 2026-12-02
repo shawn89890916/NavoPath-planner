@@ -107,26 +107,26 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     expect(match?.[0]).not.toContain("View timeline");
   });
 
-  it("integrates official NavoPath Brand V1.0 assets across web, desktop, and iOS", () => {
+  it("keeps Brand V1.0 in the archive and uses the existing artwork in prereleases", () => {
     const masterIcon = read("assets/brand/v1.0/navopath-icon-transparent.svg");
     const masterWordmark = read("assets/brand/v1.0/navopath-wordmark-transparent.svg");
     expect(masterIcon).toContain("#F8F7F3");
     expect(masterIcon).toContain("#242321");
     expect(masterWordmark).toContain('viewBox="0 0 1600 639"');
 
-    expect(existsSync(resolve(process.cwd(), "public/favicon.svg"))).toBe(true);
-    expect(existsSync(resolve(process.cwd(), "public/navopath-wordmark.svg"))).toBe(true);
+    expect(read("public/favicon.svg")).not.toBe(masterIcon);
+    expect(existsSync(resolve(process.cwd(), "public/navopath-wordmark.svg"))).toBe(false);
     expect(existsSync(resolve(process.cwd(), "public/navopath-icon.png"))).toBe(true);
     expect(existsSync(resolve(process.cwd(), "public/icon-192.png"))).toBe(true);
     expect(existsSync(resolve(process.cwd(), "public/manifest.webmanifest"))).toBe(true);
     expect(existsSync(resolve(process.cwd(), "build/icon.ico"))).toBe(true);
 
     const html = read("index.html");
-    expect(html).toContain('href="%BASE_URL%favicon.svg"');
+    expect(html).toContain('href="%BASE_URL%navopath-icon.png"');
     expect(html).toContain('href="%BASE_URL%manifest.webmanifest"');
 
     const landing = read("src/LandingPage.tsx");
-    expect(landing).toContain("BrandWordmark");
+    expect(landing).not.toContain("BrandWordmark");
 
     const settings = read("src/SettingsPanel.tsx");
     expect(settings).toContain("<ProductIcon compact />");

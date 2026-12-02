@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 19
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新看板和四象限，保留任务分组、跨组拖拽和保存行为。
+- 恢复桌面预发行版原有图标和字标，NavoPath Brand V1.0 将随 2.0 正式版启用。
+
 ### 2.0.0 Beta 18
 
 #### 新增
@@ -1607,6 +1614,13 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 19
+
+#### Improvements
+
+- The local Runtime 2 preview supports independent Kanban and Matrix updates and preserves task grouping, drag-and-drop, and saving.
+- Restored the existing desktop prerelease icon and wordmark. NavoPath Brand V1.0 will launch with stable 2.0.
 
 ### 2.0.0 Beta 18
 
