@@ -30,7 +30,7 @@ type Props = {
   editor: V2TimelinePresets;
   onEdit: (edit: V2TimelinePresetEdit) => Promise<boolean>;
   getIntervals: (date: string) => TemplateInterval[];
-  onApply: (date: string, periods: TemplatePeriod[]) => void;
+  onApply: (date: string, periods: TemplatePeriod[]) => Promise<void>;
   confirmDelete: (name: string) => Promise<boolean | null>;
 };
 
@@ -508,7 +508,10 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
             weekStartsOn={weekStartsOn} lang={lang} onMonthChange={setPickerMonth}
             onSelect={(nextDate) => { setSelectedDate(nextDate); closePicker(); }} />
         </div>
-        <Button variant="primary" disabled={!available.length} onClick={() => onApply(date, selection.periods)}>
+        <Button variant="primary" disabled={!available.length} onClick={() => {
+          void onApply(date, selection.periods).catch(() =>
+            setNotice(zh ? "无法应用模板，请重试。" : "Could not apply the template. Try again."));
+        }}>
           {zh ? "应用" : "Apply"}{available.length > 0 && " (" + available.length + ")"}
         </Button>
       </footer>

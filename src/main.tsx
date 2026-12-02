@@ -4470,12 +4470,7 @@ if (cached?.data && cached?.settings) {
       (title, dueDate, duration) => makeTask({ ...defaultForm("task"), title, dueDate, estimatedHours: duration / 60 }),
       createScheduledRecord);
     if (!createdTasks.length) return;
-    try {
-      await saveTaskOperation({ ...snapshot, tasks: [...snapshot.tasks, ...createdTasks] }, "schedule");
-    } catch {
-      if (workspace === loadedWorkspaceKeyRef.current) showToast(lang === "zh" ? "无法应用模板，请重试。" : "Could not apply the template. Try again.");
-      return;
-    }
+    await saveTaskOperation({ ...snapshot, tasks: [...snapshot.tasks, ...createdTasks] }, "schedule");
     if (workspace !== loadedWorkspaceKeyRef.current || workspacePanelRef.current !== panel) return;
     setScheduleTemplateOpen(false);
     const firstRecord = createdTasks[0].timelineRecords[0];
