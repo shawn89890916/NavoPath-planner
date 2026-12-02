@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "id": "kanban",
+    "name": "Kanban",
+    "description": "Plan and move tasks through workflow stages.",
+    "author": "NavoPath",
+    "version": "2.0.0",
+    "kind": "plugin",
+    "apiVersion": 2,
+    "minAppVersion": "2.0.0-beta.19",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "main": "main.js",
+    "license": "MIT",
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "permissions": [
+      "ui.taskBoard"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "var a={onload(e){return e.ui.registerTaskBoard({id:\"kanban\",name:\"Kanban\",layout:\"kanban\",groups:[{id:\"backlog\",label:{zh:\"\\u4EFB\\u52A1\",en:\"Tasks\"},target:{kind:\"workflow\",completed:!1}},{id:\"done\",label:{zh:\"\\u5DF2\\u5B8C\\u6210\",en:\"Done\"},target:{kind:\"workflow\",completed:!0}}]})}};export{a as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n"
+    }
+  }
+}
