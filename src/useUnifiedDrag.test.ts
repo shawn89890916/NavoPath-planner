@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useUnifiedDrag } from "./useUnifiedDrag";
+import { bindHeldTouchScroll, useUnifiedDrag } from "./useUnifiedDrag";
 
 vi.mock("./unifiedDrag", () => ({ UnifiedDragOverlay: () => null }));
 
@@ -309,47 +309,35 @@ describe("unified drag lifecycle", () => {
   });
 });
 
+function touchMove(source: EventTarget, touches = 1, cancelable = true) {
+  const event = new Event("touchmove", { cancelable });
+  Object.defineProperty(event, "touches", { value: Array(touches).fill({}) });
+  source.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 describe("held-touch scrolling", () => {
   it("preserves swipes before a hold and after cancellation, but keeps a held drag active", () => {
     const source = new EventTarget();
     let ready = false;
     let cancelled = false;
-    const preventScroll = (event: TouchEvent) => {
-      if (ready && !cancelled && event.touches.length === 1 && event.cancelable) event.preventDefault();
-    };
-    source.addEventListener("touchmove", preventScroll, { passive: false });
+    const release = bindHeldTouchScroll(source as HTMLElement, () => ready && !cancelled);
 
-    const touchMove = (touches = 1, cancelable = true) => {
-      const event = new Event("touchmove", { cancelable });
-      Object.defineProperty(event, "touches", { value: Array(touches).fill({}) });
-      source.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-
-    expect(touchMove()).toBe(false);
+    expect(touchMove(source)).toBe(false);
     ready = true;
-    expect(touchMove()).toBe(true);
+    expect(touchMove(source)).toBe(true);
     cancelled = true;
-    expect(touchMove()).toBe(false);
-    source.removeEventListener("touchmove", preventScroll);
-    expect(touchMove()).toBe(false);
+    expect(touchMove(source)).toBe(false);
+    cancelled = false;
+    release();
+    expect(touchMove(source)).toBe(false);
   });
 
   it("leaves multi-touch gestures and non-cancelable events alone", () => {
     const source = new EventTarget();
-    const preventScroll = (event: TouchEvent) => {
-      if (event.touches.length === 1 && event.cancelable) event.preventDefault();
-    };
-    source.addEventListener("touchmove", preventScroll, { passive: false });
-    const touchMove = (touches = 1, cancelable = true) => {
-      const event = new Event("touchmove", { cancelable });
-      Object.defineProperty(event, "touches", { value: Array(touches).fill({}) });
-      source.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-
-    expect(touchMove(2)).toBe(false);
-    expect(touchMove(1, false)).toBe(false);
-    source.removeEventListener("touchmove", preventScroll);
+    const release = bindHeldTouchScroll(source as HTMLElement, () => true);
+    expect(touchMove(source, 2)).toBe(false);
+    expect(touchMove(source, 1, false)).toBe(false);
+    release();
   });
 });
