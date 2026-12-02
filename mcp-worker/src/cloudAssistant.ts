@@ -913,8 +913,11 @@ export async function scheduleCloudRuns(env: CloudAssistantEnv, trigger: "mornin
 
 /** Run minute-level deterministic checks without spending Queue operations. */
 export async function processNotificationTicks(env: CloudAssistantEnv, date = shanghaiDate()) {
-  const rows = await dbJson<Array<{ user_id: string }>>(env, "navopath_cloud_assistant_settings?select=user_id&enabled=eq.true");
-  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date)));
+  const rows = await dbJson<Array<{ user_id: string } & Json>>(
+    env,
+    "navopath_cloud_assistant_settings?select=user_id,enabled,email_enabled,morning_time,evening_time,quiet_after,quiet_until,preferences&enabled=eq.true",
+  );
+  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date, row)));
   const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failed.length) throw new Error(`${failed.length} notification tick(s) failed`);
   return rows.length;
