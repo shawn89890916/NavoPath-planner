@@ -1,6 +1,7 @@
 import { isUneditedMigratedCourse } from "./utils/courseBackground";
 import type { AgentRunState, AiAction, AiPersonalizationProfile, ChatMessage, HabitDailyState, PlannerApi, PlannerData, Settings, Subtask, Task, TaskAiInference, TaskRecurrence, TimelineRecord } from "./types";
 import { normalizeSettings } from "./defaultSettings";
+import { normalizeTaskPriority } from "./utils/taskDefaults";
 import { normalizeEngagement } from "./utils/engagement";
 import { normalizeTreeOrder } from "./utils/treeOrder";
 import { inferWorkflowStatus, normalizeTimeEntry } from "./utils/productivity";
@@ -1380,7 +1381,7 @@ export function installBrowserFallback() {
             title: action.title,
             dueDate: action.dueDate,
             category: action.category || "personal",
-            priority: action.priority || "medium",
+            priority: normalizeTaskPriority(action.priority),
             notes: action.notes || "",
             goalId: action.goalId || "goal_admission",
             completed: false,

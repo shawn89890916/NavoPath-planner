@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AiConversation, ChatMessage, PlannerData, Task, TimeEntry, TimelineRecord } from "./types";
+import { DEFAULT_TASK_PRIORITY } from "./utils/taskDefaults";
 
 export const DAILY_REVIEW_CONVERSATION_ID = "navopath-daily-review";
 
@@ -219,7 +220,7 @@ export function recordGapActivity(data: PlannerData, input: { taskId?: string; n
   const createdTask: Task | undefined = !existing && input.newTaskTitle?.trim()
     ? {
         id: uid("task"), title: input.newTaskTitle.trim().slice(0, 300), dueDate: input.date,
-        category: "personal", priority: "medium", notes: "", goalId: "", completed: true,
+        category: "personal", priority: DEFAULT_TASK_PRIORITY, notes: "", goalId: "", completed: true,
         completedAt: now, estimatedHours: minutes / 60, order: Date.now(), subtasks: [], createdAt: now, updatedAt: now,
       }
     : undefined;

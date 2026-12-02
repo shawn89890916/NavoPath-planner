@@ -7,6 +7,7 @@
 #### 改进
 
 - 今日待安排任务清空后，空状态按钮直接打开新任务添加入口；即使时间轴已有安排，也不再引导用户跳转到同一工作区中已可见的时间轴。
+- 新建任务默认保持优先级未设置；AI 创建、子任务转独立任务及补记活动等入口也遵循这一默认值，避免新任务被自动标记为中优先级。
 
 ### 2.0.0 Beta 13
 
@@ -1578,6 +1579,7 @@
 #### Improvements
 
 - When today's candidate list is empty, the empty-state action opens task creation directly, even if the timeline already contains scheduled work; it no longer sends users to the timeline already visible in the unified workspace.
+- New tasks start with priority unset. AI-created tasks, promoted subtasks, and manually logged activities follow the same default instead of being automatically marked Medium.
 
 ### 2.0.0 Beta 13
 
