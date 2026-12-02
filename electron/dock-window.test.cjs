@@ -18,37 +18,39 @@ class FakeWindow extends EventEmitter {
     this.visible = true;
     this.alwaysOnTop = false;
   }
+  assertLive() { if (this.destroyed) throw new TypeError("Object has been destroyed"); }
   isDestroyed() { return Boolean(this.destroyed); }
-  getBounds() { return { ...this.bounds }; }
-  getNormalBounds() { return { ...this.normalBounds }; }
-  getMinimumSize() { return [...this.minimumSize]; }
-  isMaximized() { return this.maximized; }
-  isFullScreen() { return this.fullScreen; }
-  isResizable() { return this.resizable; }
-  isMovable() { return this.movable; }
-  isMaximizable() { return this.maximizable; }
-  isFullScreenable() { return this.fullScreenable; }
-  isAlwaysOnTop() { return this.alwaysOnTop; }
-  isVisible() { return this.visible; }
-  isMinimized() { return Boolean(this.minimized); }
-  restore() { this.minimized = false; }
-  moveTop() { this.raised = this.visible; }
-  setAlwaysOnTop(value) { this.alwaysOnTop = value; }
-  setShape(rectangles) { this.shape = rectangles; }
-  hide() { this.visible = false; }
-  showInactive() { this.visible = true; }
-  show() { this.visible = true; }
-  focus() { this.focused = true; }
-  destroy() { this.destroyed = true; this.emit("closed"); }
-  setResizable(value) { this.resizable = value; }
-  setMovable(value) { this.movable = value; }
-  setMaximizable(value) { this.maximizable = value; }
-  setFullScreenable(value) { this.fullScreenable = value; }
-  setMinimumSize(...size) { this.minimumSize = size; }
-  setFullScreen(value) { this.fullScreen = value; }
-  maximize() { this.maximized = true; }
-  unmaximize() { this.maximized = false; }
+  getBounds() { this.assertLive(); return { ...this.bounds }; }
+  getNormalBounds() { this.assertLive(); return { ...this.normalBounds }; }
+  getMinimumSize() { this.assertLive(); return [...this.minimumSize]; }
+  isMaximized() { this.assertLive(); return this.maximized; }
+  isFullScreen() { this.assertLive(); return this.fullScreen; }
+  isResizable() { this.assertLive(); return this.resizable; }
+  isMovable() { this.assertLive(); return this.movable; }
+  isMaximizable() { this.assertLive(); return this.maximizable; }
+  isFullScreenable() { this.assertLive(); return this.fullScreenable; }
+  isAlwaysOnTop() { this.assertLive(); return this.alwaysOnTop; }
+  isVisible() { this.assertLive(); return this.visible; }
+  isMinimized() { this.assertLive(); return Boolean(this.minimized); }
+  restore() { this.assertLive(); this.minimized = false; }
+  moveTop() { this.assertLive(); this.raised = this.visible; }
+  setAlwaysOnTop(value) { this.assertLive(); this.alwaysOnTop = value; }
+  setShape(rectangles) { this.assertLive(); this.shape = rectangles; }
+  hide() { this.assertLive(); this.visible = false; }
+  showInactive() { this.assertLive(); this.visible = true; }
+  show() { this.assertLive(); this.visible = true; }
+  focus() { this.assertLive(); this.focused = true; }
+  destroy() { this.assertLive(); this.destroyed = true; this.emit("closed"); }
+  setResizable(value) { this.assertLive(); this.resizable = value; }
+  setMovable(value) { this.assertLive(); this.movable = value; }
+  setMaximizable(value) { this.assertLive(); this.maximizable = value; }
+  setFullScreenable(value) { this.assertLive(); this.fullScreenable = value; }
+  setMinimumSize(...size) { this.assertLive(); this.minimumSize = size; }
+  setFullScreen(value) { this.assertLive(); this.fullScreen = value; }
+  maximize() { this.assertLive(); this.maximized = true; }
+  unmaximize() { this.assertLive(); this.maximized = false; }
   setBounds(bounds) {
+    this.assertLive();
     this.bounds = { ...bounds,
       width: Math.max(bounds.width, this.minimumSize[0]),
       height: Math.max(bounds.height, this.minimumSize[1]),
@@ -499,4 +501,37 @@ test("opening Dock reapplies its edge after Windows restores stale window bounds
   assert.equal(win.alwaysOnTop, true);
   assert.equal(win.raised, true);
   assert.equal(win.visible, true);
+});
+
+test("showing or collapsing a Dock survives a destroyed handle and recreates the tab", () => {
+  const { win, set, show, tick, handles, handleAction, screen, preferences } = setup();
+  set("left");
+  const firstHandle = handles[0];
+  firstHandle.destroy();
+  assert.throws(() => handleAction("open"), /unavailable/);
+  assert.doesNotThrow(() => screen.emit("display-metrics-changed"));
+  assert.doesNotThrow(() => preferences({ handleWidth: 10 }));
+
+  assert.equal(show(), true);
+  assert.equal(win.visible, true);
+  assert.equal(win.focused, true);
+
+  // Moving away collapses the panel and recreates a live edge handle.
+  tick({ x: -800, y: 400 });
+  tick({ x: -800, y: 400 }, 300);
+  assert.equal(win.visible, false);
+  assert.equal(handles.length, 2);
+  const replacement = handles[1];
+  assert.equal(replacement.visible, true);
+  assert.ok(replacement.webContents.sent.some(([channel, side]) => channel === "dock-handle:set-side" && side === "left"));
+
+  // Even a handle destroyed without a prior "closed" event cannot crash show() or undock().
+  replacement.destroyed = true;
+  assert.equal(show(), true);
+  assert.equal(win.visible, true);
+  assert.doesNotThrow(() => set(null));
+  assert.equal(win.visible, true);
+
+  win.destroy();
+  assert.equal(show(), false);
 });

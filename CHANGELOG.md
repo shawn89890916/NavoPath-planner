@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### Desktop · 2.0.0 Beta 21
+
+#### 修复
+
+- 修复桌面端 Dock 贴边小条意外关闭或销毁后，再次激活窗口（如重新打开应用、托盘唤醒或悬停展开）触发主进程异常崩溃的问题；现在会阻止误关贴边小条，并在触发条失效时自动安全重建。
+
 ### 2.0.0 Beta 20
 
 #### 改进
@@ -1620,6 +1626,12 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### Desktop · 2.0.0 Beta 21
+
+#### Fixed
+
+- Fixed a main-process crash when showing or restoring a docked desktop window after its edge handle was closed or destroyed (for example when reopening the app, clicking the tray icon, or hovering the edge); NavoPath now blocks accidental closing of the Dock handle and safely recreates it if unavailable.
 
 ### 2.0.0 Beta 20
 

@@ -94,9 +94,39 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
     return { ...preferences };
   }
 
+  function isLiveWindow(target) {
+    return Boolean(target && !target.isDestroyed?.());
+  }
+
+  function destroyHandle(state) {
+    const handle = state.handle;
+    state.handle = null;
+    if (isLiveWindow(handle)) handle.destroy();
+  }
+
+  function sendHandleSide(state) {
+    if (!isLiveWindow(state.handle) || state.handle.webContents?.isDestroyed?.()) return;
+    state.handle.webContents?.send("dock-handle:set-side", state.side);
+  }
+
+  function attachHandle(state, side) {
+    const handle = createHandle?.(side);
+    state.handle = handle || null;
+    if (!handle) return null;
+    handle.once?.("closed", () => {
+      if (state.handle === handle) state.handle = null;
+    });
+    handle.webContents?.once?.("did-finish-load", () => {
+      if (state.handle === handle && isLiveWindow(handle) && state.handleBounds) sendHandleGeometry(state);
+    });
+    return handle;
+  }
+
   function reveal(win, state, focus = false) {
+    if (!isLiveWindow(win)) return;
     state.hoverSince = state.leaveSince = null;
-    state.handle?.hide();
+    if (isLiveWindow(state.handle)) state.handle.hide();
+    else state.handle = null;
     if (win.isMinimized()) win.restore();
     applyBounds(win, state);
     if (focus) { win.show(); win.focus(); } else win.showInactive();
@@ -106,10 +136,18 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
   }
 
   function collapse(win, state) {
+    if (!isLiveWindow(win)) return;
     win.hide();
     win.setAlwaysOnTop(state.alwaysOnTop);
     state.hoverSince = state.leaveSince = null;
-    state.handle?.showInactive();
+    if (!isLiveWindow(state.handle) && !isQuitting() && docked.get(win) === state) {
+      state.handle = null;
+      if (attachHandle(state, state.side)) {
+        sendHandleSide(state);
+        applyHandleBounds(state);
+      }
+    }
+    if (isLiveWindow(state.handle)) state.handle.showInactive();
   }
 
   function stopHoverTimer() {
@@ -150,11 +188,20 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
   }
 
   function sendHandleGeometry(state) {
-    if (!state.handle || state.handle.isDestroyed()) return;
+    if (!isLiveWindow(state.handle) || state.handle.webContents?.isDestroyed?.()) return;
     state.handle.webContents.send("dock-handle:set-geometry", { width: state.handleBounds.width, height: state.handleBounds.height, visibleWidth: preferences.handleWidth });
   }
 
+  function applyHandleBounds(state) {
+    if (!isLiveWindow(state.handle) || !state.handleBounds) return;
+    state.handle.setBounds(state.handleBounds);
+    // Windows enforces a native minimum width; clip painting and hit-testing to the tab.
+    state.handle.setShape?.([{ x: 0, y: 0, width: state.handleBounds.width, height: state.handleBounds.height }]);
+    sendHandleGeometry(state);
+  }
+
   function applyBounds(win, state) {
+    if (!isLiveWindow(win)) return;
     const display = screen.getAllDisplays().find((item) => item.id === state.displayId)
       || screen.getDisplayMatching(win.getBounds());
     state.displayId = display.id;
@@ -162,10 +209,7 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
     state.workArea = display.workArea;
     win.setBounds(dockWindowBounds(display.workArea, state.side, preferences));
     state.handleBounds = dockHandleBounds(display.workArea, state.side, preferences);
-    state.handle?.setBounds(state.handleBounds);
-    // Windows enforces a native minimum width; clip painting and hit-testing to the tab.
-    state.handle?.setShape?.([{ x: 0, y: 0, width: state.handleBounds.width, height: state.handleBounds.height }]);
-    sendHandleGeometry(state);
+    applyHandleBounds(state);
   }
 
   function updateDrag(state, point) {
@@ -176,7 +220,7 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
     state.drag.position = travel > 0 ? Math.max(0, Math.min(100,
       (state.drag.top + delta - state.workArea.y) / travel * 100)) : 0;
     state.handleBounds = dockHandleBounds(state.workArea, state.side, { ...preferences, position: state.drag.position });
-    state.handle?.setBounds(state.handleBounds);
+    if (isLiveWindow(state.handle)) state.handle.setBounds(state.handleBounds);
   }
 
   function setSide(win, side, savedMode = null) {
@@ -188,7 +232,8 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
       docked.delete(win);
       stopHoverTimer();
       win.removeListener("closed", state.onClosed);
-      state.handle?.destroy();
+      destroyHandle(state);
+      if (!isLiveWindow(win)) return null;
       win.setAlwaysOnTop(state.alwaysOnTop);
       win.setResizable(state.resizable);
       win.setMovable(state.movable);
@@ -210,6 +255,8 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
       return null;
     }
 
+    if (!isLiveWindow(win)) return null;
+
     if (!state) {
       state = {
         bounds: savedMode?.bounds ?? win.getNormalBounds(),
@@ -228,7 +275,7 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
       if (!savedMode) saveMode(win, state);
       docked.set(win, state);
       state.onClosed = () => {
-        state.handle?.destroy();
+        destroyHandle(state);
         docked.delete(win);
         stopHoverTimer();
         if (!isQuitting()) {
@@ -237,8 +284,7 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
         }
       };
       win.once("closed", state.onClosed);
-      state.handle = createHandle?.(side);
-      state.handle?.webContents?.once?.("did-finish-load", () => { if (state.handleBounds) sendHandleGeometry(state); });
+      attachHandle(state, side);
       if (win.isFullScreen()) win.setFullScreen(false);
       if (win.isMaximized()) win.unmaximize();
       win.setMinimumSize(0, 0);
@@ -246,10 +292,13 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
       win.setMovable(false);
       win.setMaximizable(false);
       win.setFullScreenable(false);
-    } else if (state.side !== side) saveMode(win, { ...state, side });
+    } else {
+      if (state.side !== side) saveMode(win, { ...state, side });
+      if (!isLiveWindow(state.handle)) attachHandle(state, side);
+    }
     state.side = side;
     state.drag = null;
-    state.handle?.webContents?.send("dock-handle:set-side", side);
+    sendHandleSide(state);
     applyBounds(win, state);
     collapse(win, state);
     if (hoverTimer === null) {
@@ -277,7 +326,9 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
     });
     // This renderer has no application APIs. Its only authority is its own handle.
     for (const action of ["press", "release", "cancel", "open"]) handleIpcMain?.handle(`dock-handle:${action}`, (event) => {
-      const entry = [...docked].find(([, state]) => state.handle?.webContents === event.sender
+      const entry = [...docked].find(([win, state]) => isLiveWindow(win)
+        && isLiveWindow(state.handle)
+        && state.handle.webContents === event.sender
         && event.senderFrame === event.sender.mainFrame);
       if (!entry) throw new Error("Dock handle is unavailable.");
       const [win, state] = entry;
@@ -325,6 +376,7 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
     },
     isDocked: (win) => docked.has(win),
     show(win) {
+      if (!isLiveWindow(win)) return false;
       const state = docked.get(win);
       if (!state) return false;
       reveal(win, state, true);

@@ -92,6 +92,8 @@ test("uses the primary registry for desktop lifecycle actions and safe update br
   assert.match(source, /primaryWindowRegistry\.set\(win\)/);
   assert.match(source, /primaryWindowRegistry\.clear\(win\)/);
   assert.match(source, /click: \(\) => showMainWindow\(\)/);
+  assert.match(source, /handle\.on\("close", \(event\) => \{\s*if \(!isQuitting\) event\.preventDefault\(\);\s*\}\)/);
+  assert.match(source, /app\.on\("second-instance", \(\) => \{\s*if \(app\.isReady\(\)\) showMainWindow\(\);\s*\}\)/);
 });
 
 

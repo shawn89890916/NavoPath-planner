@@ -339,7 +339,7 @@ if (!gotTheLock) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    showMainWindow();
+    if (app.isReady()) showMainWindow();
   });
 }
 
@@ -357,7 +357,7 @@ app.whenReady().then(() => {
   });
   
   app.on("activate", () => {
-    showMainWindow();
+    if (app.isReady()) showMainWindow();
   });
 });
 
@@ -609,6 +609,9 @@ const dockWindowService = createDockWindowService({
         preload: path.join(__dirname, "dock-handle-preload.cjs"),
         contextIsolation: true, nodeIntegration: false, sandbox: true,
       },
+    });
+    handle.on("close", (event) => {
+      if (!isQuitting) event.preventDefault();
     });
     handle.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     handle.webContents.on("will-navigate", (event) => event.preventDefault());
