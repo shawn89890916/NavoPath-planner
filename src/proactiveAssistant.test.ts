@@ -16,7 +16,7 @@ describe("proactive gap activity", () => {
   it("creates a completed historical task when no task is selected", () => {
     const result = recordGapActivity(data(), { newTaskTitle: "整理笔记", date: "2026-08-31", startTime: "11:00", endTime: "11:30" });
     expect(result.tasks).toHaveLength(2);
-    expect(result.tasks[1]).toMatchObject({ title: "整理笔记", completed: true });
+    expect(result.tasks[1]).toMatchObject({ title: "整理笔记", completed: true, priority: null });
     expect(result.timeEntries?.[0].taskId).toBe(result.tasks[1].id);
   });
 });

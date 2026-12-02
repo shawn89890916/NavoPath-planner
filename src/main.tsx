@@ -11,6 +11,7 @@ import { MobileQuickAddButton } from "./components/MobileQuickAddButton";
 import { NotificationBadge } from "./components/NotificationBadge";
 import { getWorkspaceDemoRuntime, getWorkspaceStorage, workspaceNow } from "./workspaceEnvironment";
 import { normalizeEngagement } from "./utils/engagement";
+import { DEFAULT_TASK_PRIORITY, normalizeTaskPriority } from "./utils/taskDefaults";
 import { recordLocalAnalyticsChange, recordTimerTransition, recoverAnalytics, captureDailyPlan } from "./metrics/activityBridge";
 import type { AnalyticsOperationLink, AnalyticsSource, TimerTransition } from "./metrics/activityEvents";
 import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
@@ -406,8 +407,8 @@ function validCategory(value: unknown): Category {
     : "personal";
 }
 
-function validPriority(value: unknown): Priority {
-  return ["high", "medium", "low"].includes(String(value)) ? value as Priority : "medium";
+function validPriority(value: unknown): NullablePriority {
+  return normalizeTaskPriority(value);
 }
 
 function validIsoDate(value: unknown) {
@@ -612,7 +613,7 @@ function defaultForm(type: AddType = "task"): FormState {
     endDate: todayIso(),
     endTime: "",
     category: type === "project" ? "project" : "personal",
-    priority: "medium",
+    priority: DEFAULT_TASK_PRIORITY,
     importance: null,
     urgency: null,
     estimatedHours: 0.5,
@@ -7062,7 +7063,7 @@ if (cached?.data && cached?.settings) {
           title: form.title.trim(),
           dueDate: form.dueDate,
           category: form.category,
-          priority: form.priority || "medium",
+          priority: form.priority,
           notes: form.details,
           goalId: "",
           completed: editingProject.completed,
@@ -7107,7 +7108,7 @@ if (cached?.data && cached?.settings) {
       } else if (editingHabit && addType === "task") {
         const converted: Task = {
           id: uid("task"), title: form.title.trim(), dueDate: form.dueDate, category: form.category,
-          priority: form.priority || "medium", notes: form.details, goalId: "", completed: false,
+          priority: form.priority, notes: form.details, goalId: "", completed: false,
           projectId: form.projectId || undefined, estimatedHours: Math.max(form.estimatedHours || 0.25, 0.25),
           importance: form.importance, urgency: form.urgency, order: editingHabit.order, subtasks: [], timelineRecords: [],
           createdAt: editingHabit.createdAt, updatedAt: now,
@@ -8543,7 +8544,7 @@ if (cached?.data && cached?.settings) {
         id: `ai_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 8)}`,
         title: action.title,
         category: "personal",
-        priority: "medium",
+        priority: validPriority(a.priority),
         importance: null,
         urgency: null,
         notes: (a.reason as string) || "",

@@ -8,6 +8,7 @@ import { useMotionPresence } from "./useMotionPresence";
 import { useTaskLayoutMotion } from "./motion/useTaskLayoutMotion";
 import { PLANNING_MOTION_SELECTOR } from "./motion/layout";
 import type { PlannerData, Project, Settings, Subtask, Task, WorkflowStatus } from "./types";
+import { DEFAULT_TASK_PRIORITY } from "./utils/taskDefaults";
 import { t, type Language } from "./i18n";
 import { useInAppDialog } from "./InAppDialog";
 import { hasActiveTaskSchedule } from "./utils/timelineRecords";
@@ -916,7 +917,7 @@ export default function PlanningView(props: {
     title: subtask.title,
     dueDate: today,
     category: "personal",
-    priority: "medium",
+    priority: DEFAULT_TASK_PRIORITY,
     notes: "",
     goalId: "",
     completed: Boolean(subtask.completed || subtask.done),
