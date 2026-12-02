@@ -18,6 +18,8 @@ jobs:
       - run: node scripts/build-extensions.mjs --check
       - run: npx vitest run src/extensions src/widget/widgetTimer.test.ts
       - run: node --test mcp-worker/src/superProductivitySync.node-test.ts
+      - run: node --test mcp-worker/src/syncHttp.node-test.ts
+      - run: node --test sync-bridge/bridge.test.mjs scripts/super-productivity-companion.test.mjs
       - run: npm ci --prefix mcp-worker && npm run typecheck --prefix mcp-worker
       - run: node --check integrations/super-productivity-navopath/plugin.js
       - run: node scripts/changelog-maintain.mjs --check

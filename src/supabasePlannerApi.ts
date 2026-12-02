@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient, type User } from "@supabase/supabase
 import { createAuthSessionStorage } from "./authSessionStorage";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { configureExtensionTransport, purgePrivatePackages } from "./extensions/transport";
+import { configureProactiveAssistantClient } from "./proactiveAssistant";
 import type { AiAction, CalendarFeedTokenMetadata, ExternalCalendarOccurrence, ExternalCalendarSource, McpTokenMetadata, PlannerApi, PlannerData, Settings } from "./types";
 import { fallbackData, normalizeData } from "./browserFallback";
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
@@ -159,6 +160,8 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     global: { fetch: cloudFetch },
   });
   configureExtensionTransport(supabase);
+  configureProactiveAssistantClient(supabase);
+  let ackSaveRpcSupported = true;
   let recoveryVerified = false;
   let cachedUser: User | null | undefined;
   // Consent uses the direct Auth URL because the same-origin proxy does not
@@ -349,24 +352,57 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     }
   }
 
+  // A revision-only preflight avoids downloading the full workspace when another device has not changed it.
+  async function resolveCurrentProfileForWrite(user: User): Promise<ScopedProfile> {
+    if (profileCache?.userId === user.id && profileCache.revision > 0) {
+      const { data: revRow, error: revError } = await retryTransientRequest(() => supabase
+        .from(PROFILE_TABLE)
+        .select("revision")
+        .eq("user_id", user.id)
+        .maybeSingle(), { retryNetworkFailures: true });
+      if (!revError && revRow && Number(revRow.revision || 0) === profileCache.revision) return profileCache;
+    }
+    return ensureProfile(user, true);
+  }
+
   async function updateProfile(patch: { data?: PlannerData; settings?: Partial<Settings> }) {
     const user = await requireUser();
     const requestAuthVersion = authVersion;
-    // A different device may have deleted records since our cached revision.
-    // Read the latest profile before merging even when this tab has a profile cache.
-    let current = await ensureProfile(user, true);
+    let current = await resolveCurrentProfileForWrite(user);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while syncing");
       const nextData = patch.data ? mergePlannerData(current.data, normalizeData(patch.data)) : current.data;
       const nextSettings = patch.settings ? mergeSettings(mergeExtensionSettings(current.settings, patch.settings)) : current.settings;
-      const { data: rows, error } = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile", {
-        expected_revision: current.revision,
-        next_data: nextData,
-        next_settings: nextSettings,
-      }), { retryNetworkFailures: true });
+      // Keep the legacy RPC fallback available until the compact ACK migration is present in the connected Supabase project.
+      let rpcResult: any = null;
+      if (ackSaveRpcSupported) {
+        rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile_ack", {
+          expected_revision: current.revision,
+          next_data: nextData,
+          next_settings: nextSettings,
+        }), { retryNetworkFailures: true });
+        const err = rpcResult?.error;
+        if (err && (err.code === "PGRST202" || Number(err.status ?? err.statusCode) === 404 || /Could not find the function/i.test(err.message || ""))) {
+          ackSaveRpcSupported = false;
+          rpcResult = null;
+        }
+      }
+      if (!rpcResult) {
+        rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile", {
+          expected_revision: current.revision,
+          next_data: nextData,
+          next_settings: nextSettings,
+        }), { retryNetworkFailures: true });
+      }
+      const { data: rows, error } = rpcResult;
       if (!error && rows?.[0]) {
         if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while syncing");
-        profileCache = { userId: user.id, data: normalizeData(rows[0].data), settings: mergeSettings(rows[0].settings), revision: Number(rows[0].revision) };
+        profileCache = {
+          userId: user.id,
+          data: rows[0].data ? normalizeData(rows[0].data) : nextData,
+          settings: rows[0].settings ? mergeSettings(rows[0].settings) : nextSettings,
+          revision: Number(rows[0].revision),
+        };
         return profileCache;
       }
       if (!/PROFILE_REVISION_CONFLICT|40001/i.test(error?.message || "") || attempt === 2) throw new Error(error?.message || "Sync failed");
@@ -701,7 +737,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
     requestSuperProductivitySync: async (accountId, path, method = "GET", body) => {
       // Only the fixed, account-authenticated sync API is exposed. No bearer is returned to plugins.
-      if (!(/^\/state(?:\?pairId=[0-9a-f-]{36})?$/i.test(path) && method === "GET") &&
+      if (!(/^\/state(?:\?(?:pairId=[0-9a-f-]{36}(?:&knownStateRevision=[0-9]{1,18})?|knownStateRevision=[0-9]{1,18}))?$/i.test(path) && method === "GET") &&
           !(/^\/(snapshot|confirm|resolve|restore|revoke|pause)$/.test(path) && method === "POST")) throw new Error("Invalid synchronization endpoint");
       const user = await requireUser();
       if (user.id !== accountId) throw new Error("Extension account changed");

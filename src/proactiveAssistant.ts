@@ -23,8 +23,15 @@ export type ProactiveNotification = {
 };
 
 let client: SupabaseClient | null | undefined;
+let sharedClient: SupabaseClient | null = null;
+
+/** Share the planner's authenticated Supabase client (including desktop session storage and proxy). */
+export function configureProactiveAssistantClient(value: SupabaseClient | null) {
+  sharedClient = value;
+}
 
 function cloudClient() {
+  if (sharedClient) return sharedClient;
   if (client !== undefined) return client;
   const url = (import.meta as any).env?.VITE_SUPABASE_URL;
   const key = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY;
@@ -32,9 +39,18 @@ function cloudClient() {
   return client;
 }
 
+async function authenticatedSession(api: SupabaseClient) {
+  if (typeof api.auth?.getSession === "function") {
+    const { data, error } = await api.auth.getSession();
+    if (error || !data.session?.access_token) return null;
+    return data.session;
+  }
+  return null;
+}
+
 export async function listProactiveNotifications() {
   const api = cloudClient();
-  if (!api) return [] as ProactiveNotification[];
+  if (!api || !(await authenticatedSession(api))) return [] as ProactiveNotification[];
   const { data, error } = await api
     .from("navopath_notifications")
     .select("id,kind,title,body,metadata,read_at,created_at")
@@ -47,7 +63,7 @@ export async function listProactiveNotifications() {
 
 export async function listDailyReviewNotifications() {
   const api = cloudClient();
-  if (!api) return [] as ProactiveNotification[];
+  if (!api || !(await authenticatedSession(api))) return [] as ProactiveNotification[];
   const { data, error } = await api
     .from("navopath_notifications")
     .select("id,kind,title,body,metadata,read_at,created_at")
@@ -62,14 +78,22 @@ export async function listDailyReviewNotifications() {
 export function subscribeToProactiveNotifications(onNotification: (notification: ProactiveNotification) => void) {
   const api = cloudClient();
   if (!api) return () => undefined;
-  const channel = api
-    .channel("navopath-proactive-notifications")
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "navopath_notifications" }, (payload) => {
-      const notification = payload.new as ProactiveNotification;
-      if (notification?.id) onNotification(notification);
-    })
-    .subscribe();
-  return () => { void api.removeChannel(channel); };
+  let disposed = false;
+  let channel: ReturnType<SupabaseClient["channel"]> | null = null;
+  void authenticatedSession(api).then((session) => {
+    if (disposed || !session) return;
+    channel = api
+      .channel("navopath-proactive-notifications")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "navopath_notifications" }, (payload) => {
+        const notification = payload.new as ProactiveNotification;
+        if (notification?.id) onNotification(notification);
+      })
+      .subscribe();
+  });
+  return () => {
+    disposed = true;
+    if (channel) void api.removeChannel(channel);
+  };
 }
 
 export async function requestProactiveNotificationPermission() {
@@ -89,14 +113,14 @@ export function showProactiveSystemNotification(notification: Pick<ProactiveNoti
 
 export async function markProactiveNotificationRead(id: string) {
   const api = cloudClient();
-  if (!api) return;
+  if (!api || !(await authenticatedSession(api))) return;
   const { error } = await api.from("navopath_notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
 }
 
 export async function readProactiveEmailEnabled() {
   const api = cloudClient();
-  if (!api) return false;
+  if (!api || !(await authenticatedSession(api))) return false;
   const { data, error } = await api.from("navopath_cloud_assistant_settings").select("email_enabled").maybeSingle();
   if (error) throw error;
   return data?.email_enabled === true;
@@ -105,10 +129,9 @@ export async function readProactiveEmailEnabled() {
 export async function setProactiveEmailEnabled(enabled: boolean) {
   const api = cloudClient();
   if (!api) throw new Error("Cloud assistant settings are unavailable.");
-  const { data: auth, error: authError } = await api.auth.getUser();
-  if (authError) throw authError;
-  if (!auth.user) throw new Error("Sign in to configure email notifications.");
-  const { error } = await api.from("navopath_cloud_assistant_settings").update({ email_enabled: enabled }).eq("user_id", auth.user.id);
+  const session = await authenticatedSession(api);
+  if (!session?.user) throw new Error("Sign in to configure email notifications.");
+  const { error } = await api.from("navopath_cloud_assistant_settings").update({ email_enabled: enabled }).eq("user_id", session.user.id);
   if (error) throw error;
 }
 

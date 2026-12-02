@@ -17,17 +17,22 @@ function useConnectionStatus(anchor?: string) {
   useEffect(() => {
     const api = window.plannerApi;
     let closed = false, running = false;
-    const readPair = async () => {
+    let lastStateRevision: number | null = null;
+    let lastReadAt = 0;
+    const readPair = async (force = false) => {
       if (running || closed || document.hidden) return;
       running = true;
+      lastReadAt = Date.now();
       try {
         const auth = await api.getAuthState?.();
         if (closed) return;
         if (!auth?.user || auth.mode !== "cloud" || !api.requestSuperProductivitySync) {
           setPair({ kind: "unavailable", conflicts: 0 }); return;
         }
-        const state = await api.requestSuperProductivitySync(auth.user.id, "/state");
-        if (!closed) setPair(readSpPairState(state));
+        const query = !force && lastStateRevision !== null ? `/state?knownStateRevision=${lastStateRevision}` : "/state";
+        const state = await api.requestSuperProductivitySync(auth.user.id, query);
+        if (state?.stateRevision != null) lastStateRevision = Number(state.stateRevision);
+        if (!closed && !state?.unchanged) setPair(readSpPairState(state));
       } catch (caught) {
         if (!closed) setPair({ kind: caught instanceof Error && caught.message === "Connection not found" ? "unpaired" : "unknown", conflicts: 0 });
       } finally { running = false; }
@@ -43,11 +48,15 @@ function useConnectionStatus(anchor?: string) {
       setExternal(results[1].status === "fulfilled" ? results[1].value as number | null : null);
       setShared(results[2].status === "fulfilled" ? results[2].value as boolean | null : null);
     };
-    void readPair(); void readMetadata();
-    const timer = window.setInterval(() => void readPair(), 15_000);
-    const changed = () => { void readMetadata(); void readPair(); };
+    void readPair(true); void readMetadata();
+    const timer = window.setInterval(() => { if (!document.hidden) void readPair(); }, 60_000);
+    const onVisible = () => {
+      if (!document.hidden && Date.now() - lastReadAt >= 60_000) void readPair();
+    };
+    const changed = () => { void readMetadata(); void readPair(true); };
+    window.addEventListener("visibilitychange", onVisible);
     window.addEventListener("navopath:external-calendar-changed", changed);
-    return () => { closed = true; window.clearInterval(timer); window.removeEventListener("navopath:external-calendar-changed", changed); };
+    return () => { closed = true; window.clearInterval(timer); window.removeEventListener("visibilitychange", onVisible); window.removeEventListener("navopath:external-calendar-changed", changed); };
   }, [anchor, refreshKey]);
   return { pair, apple, external, shared, refresh: () => setRefreshKey(value => value + 1) };
 }

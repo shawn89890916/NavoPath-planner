@@ -44,6 +44,33 @@ test("creates and reads a cloud folder snapshot without a repeated cloud write",
   }
 });
 
+test("skips POST /api/sync/snapshot when local snapshot and cloud revision are unchanged", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "navopath-bridge-"));
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), method: init.method || "GET" });
+    if (String(url).includes("knownRevision=5")) {
+      return new Response(JSON.stringify({ unchanged: true, revision: 5 }), { headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ ...snapshot, revision: 5 }), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    const config = { endpoint: "https://example.com", folder };
+    const bridgeState = {};
+    await syncOnce(config, "nvp_test", bridgeState);
+    assert.equal(bridgeState.revision, 5);
+    await syncOnce(config, "nvp_test", bridgeState);
+    assert.deepEqual(requests, [
+      { url: "https://example.com/api/sync/snapshot", method: "GET" },
+      { url: "https://example.com/api/sync/snapshot?knownRevision=5", method: "GET" },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await removeTestDir(folder);
+  }
+});
+
 test("stops on provider conflict copies and never merges another account", async () => {
   const folder = await mkdtemp(join(tmpdir(), "navopath-bridge-"));
   try {
