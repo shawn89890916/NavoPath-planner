@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 15
+
+#### 修复
+
+- 将任务负一屏背景统一为与各主题时间轴深色时段色块一致的暖纸色调（默认主题下为 `#EDE9E0`），避免发灰并保持文字清晰对比。
+- 统一在桌面客户端、网页端、启动图标与页面品牌标识中恢复新版 NavoPath 品牌图标。
+
 ### 2.0.0 Beta 14
 
 #### 改进
@@ -1573,6 +1580,13 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 15
+
+#### Fixes
+
+- Aligned the compact side task shelf backdrop with the darker timeline hour-band tint for each active theme (`#EDE9E0` in the default NavoPath theme) while preserving label contrast.
+- Restored the unified new NavoPath brand icon and wordmark across the desktop app, web app, favicons, and product pages.
 
 ### 2.0.0 Beta 14
 

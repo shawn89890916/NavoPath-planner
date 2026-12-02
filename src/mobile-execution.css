@@ -47,24 +47,21 @@
   #root .df-app.mode-execute[data-phone-execution] > .df-execute {
     position: relative; overflow: hidden;
     padding-top: 0;
-    background: color-mix(in srgb, var(--bg-app-soft) 84%, var(--text-main) 16%);
+    background: color-mix(in srgb, var(--text-main) 3%, color-mix(in srgb, #c9a46f 10%, var(--timeline-paper, var(--surface-main))));
     transition: background-color var(--side-workspace-motion);
   }
   #root .df-app.mode-execute[data-phone-execution]:not(.theme-dark) > .df-execute {
-    background: color-mix(in srgb, var(--bg-app-soft) 84%, var(--text-main) 16%);
+    background: color-mix(in srgb, var(--text-main) 3%, color-mix(in srgb, #c9a46f 10%, var(--timeline-paper, var(--surface-main))));
   }
   #root .df-app.theme-dark[data-phone-execution] > .df-execute,
   #root .df-app.mode-execute.theme-dark[data-phone-execution] > .df-execute {
-    background: color-mix(in srgb, var(--bg-app) 25%, #000);
+    background: var(--bg-app);
   }
-  #root .df-app[data-phone-execution]:not(.theme-dark) .df-candidate-panel.is-mobile-candidates {
-    --text-muted: #554C42;
-    --text-faint: #5E5449;
-    --project-label-color: #3E372F;
-  }
-  #root .df-app[data-phone-execution]:not(.theme-dark) .df-candidate-panel.is-mobile-candidates :is(.df-task-card, .df-habit-candidate-row) {
-    --text-muted: #7B7062;
-    --text-faint: #A69D92;
+  #root .df-app[data-phone-execution]:not(.theme-dark) .df-candidate-panel.is-mobile-candidates > .df-panel-title,
+  #root .df-app[data-phone-execution]:not(.theme-dark) .df-candidate-panel.is-mobile-candidates :is(.df-project-group-header, .df-habit-shelf-header, .df-empty) {
+    --text-muted: color-mix(in srgb, var(--text-main) 72%, var(--timeline-paper, var(--bg-app-soft)));
+    --text-faint: color-mix(in srgb, var(--text-main) 66%, var(--timeline-paper, var(--bg-app-soft)));
+    --project-label-color: color-mix(in srgb, var(--text-main) 88%, var(--timeline-paper, var(--bg-app-soft)));
   }
   #root .df-app[data-phone-execution] .df-execute > :is(.df-timeline-panel, .df-compact-execute-controls, .df-mobile-date-picker),
   .df-mobile-dock--viewport[data-side-workspace] {
