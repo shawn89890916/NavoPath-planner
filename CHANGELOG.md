@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-02
+
+### 2.0.0 Beta 8
+
+#### 改进
+
+- 为左上角 N 图标的贴边方向菜单补充基于指针轨迹的三角安全热区，从 N 图标斜向移入「右侧」选项时菜单不再中途关闭，同时保持右侧扩展栏图标的正常悬停与点击；并移除未贴边时遮挡「左侧」选项的原生悬浮提示。
+
 ## 2026-12-01
 
 ### 2.0.0 Beta 7
@@ -1523,6 +1531,14 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
+
+## 2026-12-02
+
+### 2.0.0 Beta 8
+
+#### Improvements
+
+- Added a pointer-tracked safe triangle corridor between the top-left N button and the Dock side menu so diagonal movement toward the Right option stays open without blocking adjacent header extension icons, and removed the native tooltip that covered the Left option while undocked.
 
 ## 2026-12-01
 
