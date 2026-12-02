@@ -37,7 +37,7 @@ describe("course backgrounds", () => {
     expect(expandCourseBackgrounds([recurring], [date, "2099-01-12"]).map(item => item.scheduledDate)).toEqual([date, "2099-01-12"]);
     const overnight = { ...course, startTime: "23:30", endTime: "01:00", endDate: "2099-01-06" };
     expect(expandCourseBackgrounds([overnight], [date, "2099-01-06"]).map(item => [item.scheduledDate, item.scheduledStart, item.scheduledEnd]))
-      .toEqual([[date, "23:30", "24:00"], ["2099-01-06", "00:00", "01:00"]]);
+      .toEqual([[date, "23:30", "00:00"], ["2099-01-06", "00:00", "01:00"]]);
   });
 
   it("marks only tasks with a real date-and-time intersection", () => {
