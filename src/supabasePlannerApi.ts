@@ -161,6 +161,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   });
   configureExtensionTransport(supabase);
   configureProactiveAssistantClient(supabase);
+  let ackSaveRpcSupported = true;
   let recoveryVerified = false;
   let cachedUser: User | null | undefined;
   // Consent uses the direct Auth URL because the same-origin proxy does not
@@ -351,24 +352,55 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     }
   }
 
+  async function resolveCurrentProfileForWrite(user: User): Promise<ScopedProfile> {
+    if (profileCache?.userId === user.id && profileCache.revision > 0) {
+      const { data: revRow, error: revError } = await retryTransientRequest(() => supabase
+        .from(PROFILE_TABLE)
+        .select("revision")
+        .eq("user_id", user.id)
+        .maybeSingle(), { retryNetworkFailures: true });
+      if (!revError && revRow && Number(revRow.revision || 0) === profileCache.revision) return profileCache;
+    }
+    return ensureProfile(user, true);
+  }
+
   async function updateProfile(patch: { data?: PlannerData; settings?: Partial<Settings> }) {
     const user = await requireUser();
     const requestAuthVersion = authVersion;
-    // A different device may have deleted records since our cached revision.
-    // Read the latest profile before merging even when this tab has a profile cache.
-    let current = await ensureProfile(user, true);
+    let current = await resolveCurrentProfileForWrite(user);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while syncing");
       const nextData = patch.data ? mergePlannerData(current.data, normalizeData(patch.data)) : current.data;
       const nextSettings = patch.settings ? mergeSettings(mergeExtensionSettings(current.settings, patch.settings)) : current.settings;
-      const { data: rows, error } = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile", {
-        expected_revision: current.revision,
-        next_data: nextData,
-        next_settings: nextSettings,
-      }), { retryNetworkFailures: true });
+      let rpcResult: any = null;
+      if (ackSaveRpcSupported) {
+        rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile_ack", {
+          expected_revision: current.revision,
+          next_data: nextData,
+          next_settings: nextSettings,
+        }), { retryNetworkFailures: true });
+        const err = rpcResult?.error;
+        if (err && (err.code === "PGRST202" || Number(err.status ?? err.statusCode) === 404 || /Could not find the function/i.test(err.message || ""))) {
+          ackSaveRpcSupported = false;
+          rpcResult = null;
+        }
+      }
+      if (!rpcResult) {
+        rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile", {
+          expected_revision: current.revision,
+          next_data: nextData,
+          next_settings: nextSettings,
+        }), { retryNetworkFailures: true });
+      }
+      const { data: rows, error } = rpcResult;
       if (!error && rows?.[0]) {
         if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while syncing");
-        profileCache = { userId: user.id, data: normalizeData(rows[0].data), settings: mergeSettings(rows[0].settings), revision: Number(rows[0].revision) };
+        profileCache = {
+          userId: user.id,
+          data: rows[0].data ? normalizeData(rows[0].data) : nextData,
+          settings: rows[0].settings ? mergeSettings(rows[0].settings) : nextSettings,
+          revision: Number(rows[0].revision),
+        };
         return profileCache;
       }
       if (!/PROFILE_REVISION_CONFLICT|40001/i.test(error?.message || "") || attempt === 2) throw new Error(error?.message || "Sync failed");
