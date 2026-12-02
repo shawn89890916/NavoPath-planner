@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "author": "NavoPath",
+    "version": "2.0.0",
+    "apiVersion": 2,
+    "minAppVersion": "2.0.0-beta.20",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "license": "MIT",
+    "kind": "plugin",
+    "id": "schedule-templates",
+    "name": "Schedule Templates",
+    "description": "Save reusable daily schedules and apply them to a date.",
+    "main": "main.js",
+    "permissions": [
+      "ui.timelinePresets"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "var p={school:{labelZh:\"\\u9ED8\\u8BA4 1\",labelEn:\"Default 1\",slots:[{id:\"morning-1\",labelZh:\"\\u7B2C\\u4E00\\u8282\",labelEn:\"Period 1\",start:\"08:00\",end:\"08:45\"},{id:\"morning-2\",labelZh:\"\\u7B2C\\u4E8C\\u8282\",labelEn:\"Period 2\",start:\"08:55\",end:\"09:40\"},{id:\"morning-3\",labelZh:\"\\u7B2C\\u4E09\\u8282\",labelEn:\"Period 3\",start:\"10:00\",end:\"10:45\"},{id:\"morning-4\",labelZh:\"\\u7B2C\\u56DB\\u8282\",labelEn:\"Period 4\",start:\"10:55\",end:\"11:40\"},{id:\"afternoon-1\",labelZh:\"\\u4E0B\\u5348\\u4E00\",labelEn:\"Afternoon 1\",start:\"13:30\",end:\"14:15\"},{id:\"afternoon-2\",labelZh:\"\\u4E0B\\u5348\\u4E8C\",labelEn:\"Afternoon 2\",start:\"14:25\",end:\"15:10\"},{id:\"afternoon-3\",labelZh:\"\\u4E0B\\u5348\\u4E09\",labelEn:\"Afternoon 3\",start:\"15:30\",end:\"16:15\"},{id:\"evening-review\",labelZh:\"\\u665A\\u95F4\\u6574\\u7406\",labelEn:\"Evening review\",start:\"19:30\",end:\"20:15\"}]},study:{labelZh:\"\\u9ED8\\u8BA4 2\",labelEn:\"Default 2\",slots:[{id:\"deep-1\",labelZh:\"\\u4E0A\\u5348\\u6DF1\\u5EA6\",labelEn:\"Morning focus\",start:\"09:00\",end:\"10:30\"},{id:\"deep-2\",labelZh:\"\\u4E0A\\u5348\\u5DE9\\u56FA\",labelEn:\"Morning review\",start:\"10:45\",end:\"12:00\"},{id:\"deep-3\",labelZh:\"\\u4E0B\\u5348\\u63A8\\u8FDB\",labelEn:\"Afternoon progress\",start:\"14:00\",end:\"15:30\"},{id:\"deep-4\",labelZh:\"\\u8F93\\u51FA\\u6574\\u7406\",labelEn:\"Output block\",start:\"15:45\",end:\"17:00\"},{id:\"deep-5\",labelZh:\"\\u665A\\u95F4\\u6536\\u675F\",labelEn:\"Evening close\",start:\"19:30\",end:\"20:30\"}]}},T=\"builtin:school\";function i(t){return t===T||t===\"builtin:study\"}function c(t,e){let l=e===\"zh\";return[...Object.keys(p).map(r=>{let n=\"builtin:\"+r,d=p[r];return t.find(o=>o.id===n)??{id:n,title:l?d.labelZh:d.labelEn,slots:d.slots.map(({id:o,labelZh:m,labelEn:b,start:f,end:g})=>({id:o,label:l?m:b,start:f,end:g})),createdAt:\"\",updatedAt:\"\"}}),...t.filter(r=>!i(r.id))]}function E(t,e){return t.some(l=>l.id===e.id)?t.map(l=>l.id===e.id?e:l):[...t,e]}function h(t,e){if(e.kind===\"save\"){let n=t.find(u=>u.id===e.preset.id);return(n?.updatedAt??(i(e.preset.id)?\"\":void 0))!==e.expectedUpdatedAt?null:E(t,{...e.preset,createdAt:n?.createdAt||e.preset.createdAt})}if(i(e.id))return null;let l=t.find(n=>n.id===e.id);if(!l)return null;if(e.kind===\"delete\")return l.updatedAt===e.expectedUpdatedAt?t.filter(n=>n!==l):null;if(e.id===e.targetId||i(e.targetId))return null;let a=t.filter(n=>n!==l),r=a.findIndex(n=>n.id===e.targetId);return r===-1?null:(a.splice(r+(e.position===\"after\"?1:0),0,l),a)}var s={id:\"schedule-templates\",name:\"Schedule Templates\",resolve:c,isBuiltIn:i,edit:h};var P={onload(t){return t.ui.registerTimelinePresets({...s,name:t.language===\"zh\"?\"\\u65E5\\u7A0B\\u6A21\\u677F\":s.name})}};export{P as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+    }
+  }
+}
