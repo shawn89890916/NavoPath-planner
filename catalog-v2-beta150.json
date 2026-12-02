@@ -153,6 +153,31 @@
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/kanban-2.0.0-00fd7a3f2b844fd5821d1b6cc5632d0620560532f25788fa22deab851f422922.navopackage.json",
       "sha256": "00fd7a3f2b844fd5821d1b6cc5632d0620560532f25788fa22deab851f422922"
+    },
+    {
+      "manifest": {
+        "id": "matrix",
+        "name": "Matrix",
+        "description": "Prioritize tasks by importance and urgency.",
+        "author": "NavoPath",
+        "version": "2.0.0",
+        "kind": "plugin",
+        "apiVersion": 2,
+        "minAppVersion": "2.0.0-beta.19",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "main": "main.js",
+        "license": "MIT",
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "permissions": [
+          "ui.taskBoard"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/matrix-2.0.0-58d76c7be8deeef6b257beca7c36c697c26e6c7beefdd3c6e0b511273aa3a48d.navopackage.json",
+      "sha256": "58d76c7be8deeef6b257beca7c36c697c26e6c7beefdd3c6e0b511273aa3a48d"
     }
   ]
 }
