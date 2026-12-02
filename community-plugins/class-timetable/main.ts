@@ -66,6 +66,7 @@ export default {
       status.className = 'navopath-class-timetable-status';
       status.setAttribute('role', 'status');
 
+      // The host overlap flag keeps this preference scoped to real task/course intersections.
       const opacityControl = document.createElement('label');
       opacityControl.className = 'navopath-class-timetable-opacity';
       const opacityLabel = document.createElement('span');
