@@ -196,11 +196,6 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
     row.revision = stateRevision;
     state = next;
   };
-  const save = async (next: SyncState) => {
-    stateRevision = await saveSpSyncState((path, init) => db(env, path, init), auth.userId, row.revision, next);
-    row.revision = stateRevision;
-    state = next;
-  };
   try {
     if (url.pathname.endsWith("/pause") && request.method === "POST") {
       if (isSyncToken || !pairId || row.pair_id !== pairId) return syncResponse({ error: "Only the NavoPath account can pause this connection" }, 403);
