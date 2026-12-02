@@ -373,7 +373,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while syncing");
       const nextData = patch.data ? mergePlannerData(current.data, normalizeData(patch.data)) : current.data;
       const nextSettings = patch.settings ? mergeSettings(mergeExtensionSettings(current.settings, patch.settings)) : current.settings;
-      // Keep legacy RPC fallback for deployments where the compact ACK migration has not landed yet.
+      // Keep the legacy RPC fallback available until the compact ACK migration is present in the connected Supabase project.
       let rpcResult: any = null;
       if (ackSaveRpcSupported) {
         rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile_ack", {
