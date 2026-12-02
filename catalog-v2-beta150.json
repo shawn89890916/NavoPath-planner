@@ -179,5 +179,32 @@
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/matrix-2.0.0-58d76c7be8deeef6b257beca7c36c697c26e6c7beefdd3c6e0b511273aa3a48d.navopackage.json",
       "sha256": "58d76c7be8deeef6b257beca7c36c697c26e6c7beefdd3c6e0b511273aa3a48d"
     }
+  ],
+  "packagesV2Beta20": [
+    {
+      "manifest": {
+        "author": "NavoPath",
+        "version": "2.0.0",
+        "apiVersion": 2,
+        "minAppVersion": "2.0.0-beta.20",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "plugin",
+        "id": "schedule-templates",
+        "name": "Schedule Templates",
+        "description": "Save reusable daily schedules and apply them to a date.",
+        "main": "main.js",
+        "permissions": [
+          "ui.timelinePresets"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/schedule-templates-2.0.0-b935aaa22fe84bebad0c06343fcb58645d117010716a883bfad15f6550bbe4ce.navopackage.json",
+      "sha256": "b935aaa22fe84bebad0c06343fcb58645d117010716a883bfad15f6550bbe4ce"
+    }
   ]
 }
