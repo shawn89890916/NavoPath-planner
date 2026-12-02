@@ -1977,10 +1977,13 @@ body:has(:active)::-webkit-scrollbar-thumb {
   border-top-color: color-mix(in srgb, var(--mode-primary) 18%, #e5e7eb);
 }
 .mode-execute .df-quick-add-submit {
-  min-width: 80px;
-  border-radius: var(--radius-card);
-  background: linear-gradient(135deg, var(--mode-primary-strong), var(--mode-primary));
-  color: var(--mode-on-primary);
+  min-width: 66px;
+  min-height: 38px;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper-note);
+  color: var(--accent-active);
+  box-shadow: none;
   corner-shape: var(--corner-shape, squircle);
 }
 /* ============================================================ */
@@ -20215,9 +20218,9 @@ body[data-navopath-base-theme="light"],
   }
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header {
     min-height: 36px;
-    padding: 0 2px;
-    gap: 4px;
-    border-bottom: 0;
+    padding: 0 3px 6px;
+    gap: 8px;
+    border-bottom: 1px solid var(--paper-rule);
   }
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
     display: flex;
