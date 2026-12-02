@@ -1,7 +1,7 @@
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import {MetricsInsights} from "../src/metrics/MetricsInsights.tsx";
-import {analyticsPreference,setAnalyticsEnabled,recordLocalAnalyticsChange,captureDailyPlan,scanAnalyticsEvents,prepareExecutionProjection,queryObservedExecution,recoverAnalytics,clearAnalytics} from "../src/metrics/activityStore.ts";
+import {analyticsPreference,setAnalyticsEnabled,recordLocalAnalyticsChange,captureDailyPlan,scanAnalyticsEvents,prepareExecutionProjection,queryObservedExecution,queryObservedPlanHistory,recoverAnalytics,clearAnalytics} from "../src/metrics/activityStore.ts";
 import {createObservedPlanAccumulator} from "../src/metrics/historyAnalysis.ts";
 import {readSavedViews} from "../src/metrics/savedViews.ts";
 import "../src/app.css";
@@ -156,6 +156,15 @@ export async function exerciseMetricsBenchmark() {
     const buildStart = performance.now();
     await prepareExecutionProjection(benchScope);
     const projectionBuildMs = performance.now() - buildStart;
+    let productQueryMs = 0;
+    const measureProduct = async () => {
+      const started = performance.now();
+      const result = await queryObservedPlanHistory(benchScope, range, fixtureData, range, []);
+      productQueryMs = performance.now() - started;
+      assert(JSON.stringify(result) === JSON.stringify(batchedScan.aggregate), "Product execution history changed the entire aggregate");
+    };
+    const productFirst = Number(queryParameters.get("productOrder")) % 2 === 0;
+    if (productFirst) await measureProduct();
     const projectedStart = performance.now();
     let aggregateStarted = 0, projectionAggregateMs = 0;
     const projected = await queryObservedExecution(benchScope, range.start, range.end, () => {
@@ -173,6 +182,7 @@ export async function exerciseMetricsBenchmark() {
     const projectedQueryMs = performance.now() - projectedStart;
     const projectionReadMs = aggregateStarted ? aggregateStarted - projectedStart : projectedQueryMs;
     assert(JSON.stringify(projected) === JSON.stringify(batchedScan.aggregate), "Stored execution projection changed the entire aggregate");
+    if (!productFirst) await measureProduct();
     root.render(React.createElement(MetricsInsights, { scope: benchScope, data: fixtureData, referenceDate: "2026-11-26",
       dayStartTime: "00:00", weekStartsOn: 1, engagementEnabled: false, projectIds: [], habitMode: query.habit,
       completion: query.completion, lang: "en", query, onApplyQuery() {} }));
@@ -196,7 +206,7 @@ export async function exerciseMetricsBenchmark() {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const viewUpdateMs = performance.now() - updateStart;
     longTasks.push(...observer.takeRecords());
-    return { count, decoded, comparisons, appendMs, scanAggregateMs, projectionBuildMs, projectionReadMs, projectionAggregateMs, projectedQueryMs, domVisibleMs, viewUpdateMs,
+    return { count, decoded, comparisons, appendMs, scanAggregateMs, projectionBuildMs, projectionReadMs, projectionAggregateMs, projectedQueryMs, productQueryMs, domVisibleMs, viewUpdateMs,
       ...(cursorScan ? { cursorScanAggregateMs: cursorScan.duration } : {}),
       totalMs: appendMs + scanAggregateMs + viewUpdateMs, longTasks: longTasks.length,
       maxLongTaskMs: Math.max(0, ...longTasks.map(entry => entry.duration)) };

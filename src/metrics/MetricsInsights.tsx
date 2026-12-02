@@ -7,9 +7,9 @@ const MetricsAllocation=React.lazy(()=>import("./MetricsAllocation"));
 import { buildInsights } from "./insightFacts";
 import { projectActivityFacts } from "./pluginActivityFacts";
 import { PluginMetrics } from "./PluginMetrics";
-import { analyticsError, analyticsPreference, clearAnalytics, readAnalyticsEvents, queryObservedExecution, type AnalyticsPageCursor, recoverAnalytics, captureDailyPlan, readDailyPlans, setAnalyticsEnabled, subscribeAnalytics } from "./activityStore";
+import { analyticsError, analyticsPreference, clearAnalytics, readAnalyticsEvents, queryObservedPlanHistory, type AnalyticsPageCursor, recoverAnalytics, captureDailyPlan, readDailyPlans, setAnalyticsEnabled, subscribeAnalytics } from "./activityStore";
 import type { AnalyticsEvent } from "./activityEvents";
-import { createObservedPlanAccumulator, type ObservedPlanHistory } from "./historyAnalysis";
+import type { ObservedPlanHistory } from "./historyAnalysis";
 const MetricsReview=React.lazy(()=>import("./MetricsReview"));
 const MetricsTimeSeries=React.lazy(()=>import("./MetricsTimeSeries"));
 const MetricsBreakdown=React.lazy(()=>import("./MetricsBreakdown"));
@@ -73,8 +73,7 @@ function ScopedMetricsInsights(props:Props) {
         if(!controller.signal.aborted)setEvents(rows);
       }else{
         const [history, baselines] = await Promise.all([
-          queryObservedExecution(scope, range.start, range.end,
-            () => createObservedPlanAccumulator(p.data, p.allocation.range, p.projectIds), controller.signal),
+          queryObservedPlanHistory(scope, range, p.data, p.allocation.range, p.projectIds, controller.signal),
           readDailyPlans(scope, range.start, range.end),
         ]);
         if (!controller.signal.aborted) { setObserved(history); setPlans(baselines); }

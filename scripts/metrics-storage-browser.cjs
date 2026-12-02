@@ -270,7 +270,7 @@ async function exerciseMetricsBenchmark(win, app, url) {
   try {
     for (let sample = 0; sample < sampleCount; sample++) {
       const compare = process.env.NAVOPATH_METRICS_COMPARE_SCAN === "1" ? "&compareScan="+sample : "";
-      await win.loadURL(url+"?phase=exerciseMetricsBenchmark"+compare);
+      await win.loadURL(url+"?phase=exerciseMetricsBenchmark&productOrder="+sample+compare);
       const result = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Metrics benchmark missing');})()");
       if (!result?.value || result.error) throw Error(result?.error || "Metrics benchmark failed");
       samples.push(result.value);
@@ -278,7 +278,7 @@ async function exerciseMetricsBenchmark(win, app, url) {
     }
   } finally { clearInterval(timer); }
   const stats = {};
-  const measurements = ["appendMs", "scanAggregateMs", "projectionBuildMs", "projectionReadMs", "projectionAggregateMs", "projectedQueryMs", "domVisibleMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"];
+  const measurements = ["appendMs", "scanAggregateMs", "projectionBuildMs", "projectionReadMs", "projectionAggregateMs", "projectedQueryMs", "productQueryMs", "domVisibleMs", "viewUpdateMs", "totalMs", "longTasks", "maxLongTaskMs"];
   if (samples[0].cursorScanAggregateMs !== undefined) measurements.push("cursorScanAggregateMs");
   for (const name of measurements) {
     const sorted = samples.map(sample => sample[name]).sort((a,b) => a-b);

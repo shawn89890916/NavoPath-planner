@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="description" content="NavoPath connects long-term planning with realistic daily execution." />
     <link rel="icon" href="%BASE_URL%navopath-icon.png" />
-    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="apple-touch-icon" href="%BASE_URL%icon.png" />
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <title>NavoPath — Navigate your next step.</title>
@@ -17,8 +16,8 @@
       .changelog-page .boot-skeleton { display:none; }
       .boot-skeleton { min-height:100vh; background:#F8F7F3; }
       .boot-head { height:62px; border-bottom:1px solid #E7E2D8; display:flex; align-items:center; padding:0 24px; gap:16px; }
-      .boot-line,.boot-card { display:block; background:#E9E5DD; }
-      .boot-wordmark { display:block; width:116px; height:auto; }
+      .boot-dot,.boot-line,.boot-card { display:block; background:#E9E5DD; }
+      .boot-dot { width:28px; height:28px; border-radius:50%; }
       .boot-line { height:10px; width:96px; }
       .boot-body { display:grid; grid-template-columns:minmax(260px,32%) 1fr; min-height:calc(100vh - 63px); }
       .boot-list { padding:28px 24px; border-right:1px solid #E7E2D8; }
@@ -75,7 +74,7 @@
   <body>
     <div id="root">
       <div class="boot-skeleton" aria-busy="true" aria-label="正在加载工作区">
-        <div class="boot-head"><img class="boot-wordmark" src="%BASE_URL%navopath-wordmark.svg" width="1600" height="639" alt="NavoPath" /></div>
+        <div class="boot-head"><span class="boot-dot"></span><span class="boot-line"></span></div>
         <div class="boot-body"><section class="boot-list"><span class="boot-line"></span><i class="boot-card"></i><i class="boot-card"></i><i class="boot-card"></i><i class="boot-card"></i></section><section class="boot-grid"></section></div>
       </div>
     </div>

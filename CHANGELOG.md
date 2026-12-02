@@ -2,6 +2,13 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 11
+
+#### 改进
+
+- 恢复桌面预发行版原有图标和字标，NavoPath Brand V1.0 将随 2.0 正式版启用。
+- 缩短打开包含大量本地历史的「执行」统计时的等待时间，继续识别旧客户端写入并显示完整历史。
+
 ### 2.0.0 Beta 10
 
 #### 改进
@@ -1546,6 +1553,13 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 11
+
+#### Improvements
+
+- Restored the existing desktop prerelease icon and wordmark. NavoPath Brand V1.0 will launch with stable 2.0.
+- Reduced the wait when opening Execution with large local histories, including histories updated by older clients.
 
 ### 2.0.0 Beta 10
 

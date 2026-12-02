@@ -1,4 +1,4 @@
-import { analyticsPreference, analyticsError, setAnalyticsEnabled, recoverAnalytics, readAnalyticsEvents, scanAnalyticsEvents, prepareExecutionProjection, queryObservedExecution, recordLocalAnalyticsChange, captureDailyPlan, readDailyPlans, clearAnalytics, subscribeAnalytics } from "../src/metrics/activityStore.ts";
+import { analyticsPreference, analyticsError, setAnalyticsEnabled, recoverAnalytics, readAnalyticsEvents, scanAnalyticsEvents, prepareExecutionProjection, queryObservedExecution, queryObservedPlanHistory, recordLocalAnalyticsChange, captureDailyPlan, readDailyPlans, clearAnalytics, subscribeAnalytics } from "../src/metrics/activityStore.ts";
 import { analyticsPreferenceKey, recordLocalAnalyticsChange as captureChange, recordTimerTransition as captureTimer } from "../src/metrics/activityBridge.ts";
 import { createObservedPlanAccumulator } from "../src/metrics/historyAnalysis.ts";
 import { readProjectionBlocks, readProjectionMetadata } from "../src/metrics/activityProjection.ts";
@@ -100,7 +100,7 @@ async function verifyDenseAnalyticsScan() {
       const raw = make();
       await scanAnalyticsEvents(scope, start, end, raw.add, { orderIndependent: true });
       let accumulatorCalls = 0, usedProjection = false, usedRaw = false;
-      const projected = await queryObservedExecution(scope, start, end, () => {
+      const observed = queryObservedExecution(scope, start, end, () => {
         accumulatorCalls++;
         const accumulator = make();
         return {
@@ -112,10 +112,15 @@ async function verifyDenseAnalyticsScan() {
           finish: accumulator.finish,
         };
       });
+      const range = { start, end };
+      const [projected, product] = await Promise.all([
+        observed, queryObservedPlanHistory(scope, range, data, range, projects),
+      ]);
       assert(accumulatorCalls === 1, "Execution query invoked accumulator factory more than once");
       assert(!(usedProjection && usedRaw), "Execution query mixed projection and raw events");
       assert(usedProjection === expectProjection, "Execution query chose the wrong source");
       assert(JSON.stringify(projected) === JSON.stringify(raw.finish()), "Projection did not preserve observed execution semantics");
+      assert(JSON.stringify(product) === JSON.stringify(projected), "Execution view displayed an incorrect projection");
       assert(projected.eventCount === projectionCount, "Projection included an out-of-range or foreign event");
       return projected;
     }

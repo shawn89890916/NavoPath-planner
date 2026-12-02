@@ -1,7 +1,7 @@
 import type { PlannerData } from "../types";
 import { diffAnalyticsEvents, makeTimerAnalyticsEvent, type AnalyticsEvent, type AnalyticsOperationLink, type AnalyticsSource, type TimerTransition } from "./activityEvents";
 import { analyticsPreference, analyticsPreferenceKey as key, registerAnalyticsRecorder } from "./activityBridge";
-import type { ObservedPlanEvent } from "./historyAnalysis";
+import { createObservedPlanAccumulator, type ObservedPlanEvent } from "./historyAnalysis";
 import {
   executionProjectionBlockSize, extendExecutionProjection, packExecutionEvent, parseExecutionBlock,
   readProjectionBlocks, readProjectionMetadata, replaceExecutionProjection, visitParsedExecutionBlock,
@@ -291,7 +291,9 @@ export function prepareExecutionProjection(scope: string) {
   return pending;
 }
 
-async function readExecutionProjection(scope: string, from: string, until: string, signal?: AbortSignal) {
+async function readExecutionProjection<T>(
+  scope: string, from: string, until: string, prepare: (blocks: PackedExecutionBlock[]) => () => T, signal?: AbortSignal,
+): Promise<{ read?: () => T; rebuild: boolean }> {
   const preference = analyticsPreference(scope);
   if (preference.purgePending || signal?.aborted) return { rebuild: false };
   const db = await open();
@@ -299,7 +301,7 @@ async function readExecutionProjection(scope: string, from: string, until: strin
     if (signal?.aborted) return { rebuild: false };
     const tx = db.transaction(STORE, "readonly"), done = finished(tx), store = tx.objectStore(STORE);
     const metadata = readProjectionMetadata(store, scope);
-    let blocks: PackedExecutionBlock[] | undefined, rebuild = false;
+    let read: (() => T) | undefined, countMatches = false, rebuild = false;
     metadata.onsuccess = () => {
       if (signal?.aborted) return;
       const meta = metadata.result;
@@ -313,79 +315,62 @@ async function readExecutionProjection(scope: string, from: string, until: strin
           Math.min(last, queryEnd) - Math.max(first, queryStart) < (last - first) / 2) return;
 
       const expectedBlocks = Math.ceil(meta.events / executionProjectionBlockSize);
-      let parsed: PackedExecutionBlock[] | undefined;
-      let countDone = false;
-      let countMatched = false;
-      let blocksDone = false;
-      let invalidated = false;
-
-      function commitIfReady() {
-        if (invalidated || !countDone || !countMatched || !blocksDone || signal?.aborted) return;
-        blocks = parsed;
-      }
-
-      // Issue projection block read before raw-count validation on the same transaction snapshot so
-      // CPU JSON parsing overlaps with IndexedDB's raw-key count, while keeping parsed blocks internal
-      // until raw-count and chunk integrity checks both succeed.
+      // Overlap preparation with the raw-key count on the same snapshot. The
+      // prepared result is released only after both requests have succeeded.
       const rows = readProjectionBlocks(store, scope);
       rows.onsuccess = () => {
-        if (invalidated || signal?.aborted) return;
+        if (rebuild || signal?.aborted) return;
         if (rows.result.length !== expectedBlocks) {
-          invalidated = true;
           rebuild = true;
           return;
         }
         try {
-          parsed = rows.result.map(row => parseExecutionBlock(row.packed));
-          blocksDone = true;
-          commitIfReady();
+          read = prepare(rows.result.map(row => parseExecutionBlock(row.packed)));
         } catch {
-          invalidated = true;
           rebuild = true;
-          parsed = undefined;
         }
       };
 
       rawHistoryCount(store, scope, meta.events, matches => {
-        countDone = true;
-        countMatched = matches;
-        if (!matches) {
-          invalidated = true;
-          rebuild = true;
-          parsed = undefined;
-          return;
-        }
-        commitIfReady();
+        countMatches = matches;
+        rebuild ||= !matches;
       });
     };
     await done;
     const current = analyticsPreference(scope);
     if (current.generation !== preference.generation || current.purgePending || signal?.aborted) return { rebuild: false };
-    return { blocks, rebuild };
+    return { read: countMatches && !rebuild ? read : undefined, rebuild };
   } finally { db.close(); }
 }
 
-export async function queryObservedExecution<T>(
+type ExecutionAccumulator<T> = { add: (event: ObservedPlanEvent) => void; finish: () => T };
+async function queryExecution<T>(
   scope: string, start: Date, end: Date,
-  createAccumulator: () => { add: (event: ObservedPlanEvent) => void; finish: () => T },
-  signal?: AbortSignal,
+  createAccumulator: () => ExecutionAccumulator<T>,
+  signal?: AbortSignal, aggregateWhileCounting = false,
 ): Promise<T> {
   if (signal?.aborted || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
     return createAccumulator().finish();
   }
   const from = start.toISOString(), until = end.toISOString();
-  const projection = await readExecutionProjection(scope, from, until, signal).catch(() => ({ blocks: undefined, rebuild: false }));
-  let rebuild = projection.rebuild;
-  if (projection.blocks && !signal?.aborted) {
-    try {
+  const prepare = (blocks: PackedExecutionBlock[]) => {
+    const aggregate = () => {
       const accumulator = createAccumulator();
-      for (let i = 0; i < projection.blocks.length; i++) {
-        visitParsedExecutionBlock(projection.blocks[i], from, until, accumulator.add, signal);
+      for (const block of blocks) {
+        visitParsedExecutionBlock(block, from, until, accumulator.add, signal);
       }
       return accumulator.finish();
-    } catch {
-      rebuild = true;
-    }
+    };
+    if (!aggregateWhileCounting) return aggregate;
+    const result = aggregate();
+    return () => result;
+  };
+  const projection = await readExecutionProjection(scope, from, until, prepare, signal)
+    .catch(() => ({ read: undefined, rebuild: false }));
+  let rebuild = projection.rebuild;
+  if (projection.read && !signal?.aborted) {
+    try { return projection.read(); }
+    catch { rebuild = true; }
   }
   const accumulator = createAccumulator();
   let rawRows = 0;
@@ -394,6 +379,22 @@ export async function queryObservedExecution<T>(
     void prepareExecutionProjection(scope).catch(() => undefined);
   }
   return accumulator.finish();
+}
+
+export function queryObservedExecution<T>(
+  scope: string, start: Date, end: Date, createAccumulator: () => ExecutionAccumulator<T>, signal?: AbortSignal,
+) {
+  return queryExecution(scope, start, end, createAccumulator, signal);
+}
+
+export function queryObservedPlanHistory(
+  scope: string, history: { start: Date; end: Date }, data: PlannerData,
+  allocation: { start: Date; end: Date }, projectIds: string[], signal?: AbortSignal,
+) {
+  // This accumulator has no external effects. Only the validated result is
+  // returned, and a stale projection is discarded before the raw scan.
+  return queryExecution(scope, history.start, history.end,
+    () => createObservedPlanAccumulator(data, allocation, projectIds), signal, true);
 }
 
 export async function readAnalyticsEvents(scope:string,start:Date,end:Date,limit=501,projectIds:string[]=[],filters?:{source?:string;entity?:string},options:{signal?:AbortSignal;before?:AnalyticsPageCursor}={}):Promise<AnalyticsEvent[]>{

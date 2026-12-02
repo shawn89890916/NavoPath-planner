@@ -50,7 +50,7 @@ export default function ProductPrinciplesPage({ topic, copy }: { topic?: Princip
   }, [lang, c, d, article]);
   return <div className={`np-feature np-principles${article ? " np-principles--article" : ""}`}>
     <header className="np-site-nav np-site-nav--product">
-      <ProductNavigation feature="principles" lang={lang} onLanguageChange={setLang} />
+      <ProductNavigation feature="principles" lang={lang} icon={<img src={`${import.meta.env.BASE_URL}navopath-icon.png`} alt="" />} onLanguageChange={setLang} />
     </header>
     <main>
       <section className="np-principles-intro">
