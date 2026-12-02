@@ -1,11 +1,69 @@
 import type { CalendarEvent, Task } from "../types";
+import { scheduledDateTimesOverlap } from "./conflictLayout";
+import { expandTimedCalendarEvent } from "./calendarEventSlices";
+import { enumerateRecurrenceDates } from "./recurrence";
 
-// 使用现有品牌注释色；同名课程在各天和主题中保持一致。
-const COURSE_COLORS = ["#7EA172", "#D7816A", "#584D3D", "#8B7B9B", "#73969C"];
-export function courseBackgroundColor(title: string): string {
-  let hash = 0;
-  for (const character of title.trim().normalize("NFKC")) hash = (Math.imul(hash, 31) + character.codePointAt(0)!) >>> 0;
-  return COURSE_COLORS[hash % COURSE_COLORS.length];
+/** Runtime-only timeline projection. Course events remain CalendarEvent records. */
+export interface TimelineBackgroundSlice {
+  kind: "course";
+  id: string;
+  sourceEventId: string;
+  title: string;
+  scheduledDate: string;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+  durationMinutes?: number;
+  allDay: boolean;
+  details: string;
+}
+
+export function expandCourseBackgrounds(events: CalendarEvent[], visibleDates: Iterable<string>): TimelineBackgroundSlice[] {
+  const dates = [...visibleDates];
+  if (!dates.length) return [];
+  const expanded: TimelineBackgroundSlice[] = [];
+  for (const event of events) {
+    if (!event.fixedCourse) continue;
+    if (event.startTime) {
+      for (const slice of expandTimedCalendarEvent(event, dates)) {
+        expanded.push({
+          kind: "course", id: slice.id, sourceEventId: event.id, title: event.title,
+          scheduledDate: slice.date, scheduledStart: slice.startTime, scheduledEnd: slice.endTime,
+          durationMinutes: slice.durationMinutes, allDay: false, details: event.details || "",
+        });
+      }
+      continue;
+    }
+    const occurrenceDates = event.recurrence
+      ? enumerateRecurrenceDates(event.recurrence, new Set(dates))
+      : dates.filter(date => date >= (event.startDate || event.date) && date <= (event.endDate || event.startDate || event.date));
+    for (const date of occurrenceDates) {
+      expanded.push({
+        kind: "course", id: `event_occ_${event.id}_${date}_all`, sourceEventId: event.id,
+        title: event.title, scheduledDate: date, allDay: true, details: event.details || "",
+      });
+    }
+  }
+  return expanded.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)
+    || (a.scheduledStart || "").localeCompare(b.scheduledStart || "") || a.id.localeCompare(b.id));
+}
+
+/** True only when a scheduled task and a timed course slice intersect in real time. */
+export function hasCourseOverlap(task: Task, backgrounds: TimelineBackgroundSlice[]): boolean {
+  if (task.fixedCourse || !task.scheduledStart || !task.scheduledEnd) return false;
+  const date = task.scheduledDate || task.dueDate;
+  if (!date) return false;
+  return backgrounds.some(background => !background.allDay
+    && Boolean(background.scheduledStart && background.scheduledEnd)
+    && scheduledDateTimesOverlap(date, task.scheduledStart!, task.scheduledEnd!,
+      background.scheduledDate, background.scheduledStart!, background.scheduledEnd!));
+}
+
+/** Keep the slider on the supported 80–100% range and 5-point increments. */
+export function normalizeCourseOverlapOpacity(value: unknown): number {
+  if (value == null || value === "") return 100;
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) return 100;
+  return Math.round(Math.max(80, Math.min(100, numeric)) / 5) * 5;
 }
 
 export function blockingCalendarEvents(events: CalendarEvent[]): CalendarEvent[] {
