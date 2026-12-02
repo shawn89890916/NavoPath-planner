@@ -14291,8 +14291,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
  * Habit / group behavior — child items use compact TaskBlock.
  * Avoid conflicting borders between group and child cards.
  * ============================================================ */
-.df-app .df-habit-candidate-card,
-.navo-demo-app .df-habit-candidate-card {
+.df-app .df-habit-candidate-card {
   display: block;
   gap: 0;
   --cat: var(--accent-active);
