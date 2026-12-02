@@ -67,13 +67,13 @@ test("host runtime polls without mounting the UI and schedules a newly imported 
   const savedWrites = writes;
   interval();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(polls, 2);
+  assert.equal(polls, 1, "unchanged periodic poll must skip POST /snapshot");
   assert.equal(writes, savedWrites, "unchanged polling must not persist the link map");
   tasks[0].timeEstimate = 120 * 60_000;
   hooks.get("taskUpdate")();
   assert.equal(typeof timeout, "function");
   await timeout();
-  assert.equal(polls, 3);
+  assert.equal(polls, 2);
   unload();
   assert.equal(interval, undefined);
 });
@@ -93,4 +93,39 @@ test("remote child deletion failure cannot cascade through its parent or expose 
   assert.deepEqual(calls,["c"]);assert.equal(list.length,2);assert.equal(Object.keys(JSON.parse(stored).tombstones).length,0);assert.ok(JSON.parse(stored).pendingDeletes.child);
   fail=false;interval();await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls,["c","c","p"]);assert.equal(list.length,0);assert.deepEqual(Object.keys(JSON.parse(stored).tombstones).sort(),["child","parent"]);assert.equal(polls,2);
+});
+
+test("companion passes knownStateRevision and skips snapshot POST when server state is unchanged", async () => {
+  const nodes = new Map();
+  const el = () => ({ hidden: false, disabled: false, textContent: "", className: "", children: [], dataset: {}, setAttribute() {}, append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children = items; }, get childElementCount() { return this.children.length; }, querySelectorAll() { return []; }, remove() {} });
+  const root = { ...el(), getElementById(id) { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); } };
+  const document = { createElement(tag) { return { ...el(), attachShadow: () => root, ...(tag === "template" ? { content: { cloneNode: () => el() } } : {}) }; }, getElementById: () => null };
+  const pairId = "11111111-1111-4111-8111-111111111111";
+  let ready, interval, snapshotPosts = 0;
+  const stateUrls = [];
+  const API = {
+    registerConfigHandler() {}, registerMenuEntry() {}, openDialog: async () => {}, Hooks: {}, registerHook() {},
+    onReady(fn) { ready = fn; }, onUnload() {},
+    async getSecret() { return JSON.stringify({ pairId, token: "tok" }); }, async setSecret() {}, async deleteSecret() {},
+    async loadSyncedData() { return JSON.stringify({ pairId, links: { tasks: {}, projects: {} }, tombstones: {} }); },
+    async persistDataSynced() {},
+    async getAllProjects() { return []; }, async getAllTags() { return []; }, async getTasks() { return []; },
+    async addTask() {}, async updateTask() {}, async batchUpdateForProject() {}, async deleteTask() {}, async addProject() {}, async updateProject() {}, async addTag() {},
+    async request(url) {
+      if (url.includes("/state?")) {
+        stateUrls.push(url);
+        if (url.includes("knownStateRevision=4")) return { pairId, stateRevision: 4, unchanged: true };
+        return { pairId, status: "active", conflicts: [], stateRevision: 4 };
+      }
+      snapshotPosts++;
+      return { pairId, status: "active", conflicts: [], assignments: [], actions: [], stateRevision: 4 };
+    },
+  };
+  vm.runInNewContext(code, { PluginAPI: API, document, console, setInterval(fn) { interval = fn; return 1; }, clearInterval() {}, setTimeout() { return 2; }, clearTimeout() {} });
+  await ready();
+  assert.equal(snapshotPosts, 1);
+  interval();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(snapshotPosts, 1);
+  assert.ok(stateUrls[1].includes("knownStateRevision=4"));
 });

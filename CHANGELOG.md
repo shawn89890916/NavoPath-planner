@@ -1,5 +1,15 @@
 # NavoPath 更新日志
 
+## 2026-12-02
+
+### 优化
+- 优化云端档案、Super Productivity 双向同步和云盘桥接的传输：以 revision 轻量检查跳过未变化快照，并用仅返回版本号的 RPC 确认写入；降低轮询和令牌使用时间戳写入频率。
+- 主动通知复用预加载设置并仅读取任务数据；扩展云存储和主动通知复用现有登录会话，减少重复认证请求。
+- Super Productivity 同步插件升级至 1.1.2，改为 60 秒兜底轮询，并在本地与远端版本均未变化时跳过快照传输。
+
+### 安全与兼容性
+- 云盘桥接尊重插件启用状态；同步文件无法重新启用已停用的连接器。旧客户端在新 RPC 尚未部署时仍可回退到原有接口。
+
 ## 2026-11-27
 
 ### 修复
@@ -986,6 +996,16 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
+
+## 2026-12-02
+
+### Improved
+- Reduced cloud egress across workspace saves, Super Productivity sync, and cloud-folder sync. Revision checks skip unchanged snapshots; acknowledgement RPCs return only revision metadata, while polling and token timestamp writes are throttled.
+- Proactive notification ticks reuse preloaded settings and fetch only task data. Extension cloud storage and proactive notifications reuse the planner's authenticated session to avoid redundant user lookups.
+- Updated Super Productivity Sync to 1.1.2 with a 60-second fallback poll and revision-aware snapshot exchange.
+
+### Compatibility and safety
+- Cloud-folder sync respects connector enablement, and stale folder snapshots cannot re-enable disabled extensions. Clients fall back to legacy RPCs until the new migration is deployed.
 
 ## 2026-11-27
 

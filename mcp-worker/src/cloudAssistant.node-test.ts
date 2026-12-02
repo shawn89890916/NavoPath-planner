@@ -1,7 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildBehaviorProfile, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
+import { buildBehaviorProfile, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, isQuietTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
 
 test("workspace reads start from recent account-owned events, including processed changes", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -289,4 +289,19 @@ test("aggregates unfinished blocks at workday end and handles a block crossing m
   ] }, "2026-08-28", new Date("2026-08-28T14:00:00.000Z"));
   assert.deepEqual(result.map((item) => item.recordId), ["record-1", "record-running"]);
   assert.deepEqual(findUnfinishedTasks({ tasks: [task({ timelineRecords: [{ id: "record-1", taskId: "task-1", scheduledDate: "2026-08-28", scheduledStart: "09:00", scheduledEnd: "10:00", executionStatus: "scheduled" }] })] }, "2026-08-28", new Date("2026-08-28T00:59:59.000Z")), []);
+});
+
+
+test("quiet-hour egress suppression respects configured windows across midnight", () => {
+  const minutes = (value: string) => {
+    const [hours, mins] = value.split(":").map(Number);
+    return hours * 60 + mins;
+  };
+  assert.equal(isQuietTime(minutes("22:00"), "19:00", "08:30"), true);
+  assert.equal(isQuietTime(minutes("07:59"), "19:00", "08:30"), true);
+  assert.equal(isQuietTime(minutes("08:30"), "19:00", "08:30"), false);
+  assert.equal(isQuietTime(minutes("18:59"), "19:00", "08:30"), false);
+  assert.equal(isQuietTime(minutes("13:00"), "12:00", "14:00"), true);
+  assert.equal(isQuietTime(minutes("15:00"), "12:00", "14:00"), false);
+  assert.equal(isQuietTime(minutes("13:00"), "13:00", "13:00"), false);
 });
