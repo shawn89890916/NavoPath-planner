@@ -763,6 +763,15 @@ async function processGapCheck(env: CloudAssistantEnv, userId: string, profile: 
   return { gap, notification };
 }
 
+/** Explicit plugin state supersedes legacy preferences; old clients without it retain their existing behavior. */
+export function navoAiPluginEnabled(settings: Json): boolean {
+  const extensions = settings?.extensions;
+  const key = "official:navo-ai";
+  if (extensions?.removed?.[key] && !extensions?.installed?.[key]) return false;
+  if (extensions?.installed?.[key]) return extensions.installed[key].enabled === true;
+  return settings?.hideAi !== true;
+}
+
 function settingClock(settings: Json, primary: string, fallback: string) {
   const value = typeof settings[primary] === "string" && CLOCK.test(settings[primary]) ? settings[primary] : fallback;
   return value;
