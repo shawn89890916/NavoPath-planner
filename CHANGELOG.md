@@ -3,6 +3,7 @@
 ## 2026-12-02
 
 ### 优化
+- 修复同步快照上传失败后被误判为已同步、导致后续轮询跳过重试的问题。
 - 优化云端档案、Super Productivity 双向同步和云盘桥接的传输：以 revision 轻量检查跳过未变化快照，并用仅返回版本号的 RPC 确认写入；降低轮询和令牌使用时间戳写入频率。
 - 主动通知复用预加载设置并仅读取任务数据；扩展云存储和主动通知复用现有登录会话，减少重复认证请求。
 - Super Productivity 同步插件升级至 1.1.2，改为 60 秒兜底轮询，并在本地与远端版本均未变化时跳过快照传输。
@@ -1000,6 +1001,7 @@
 ## 2026-12-02
 
 ### Improved
+- Fixed failed snapshot uploads being marked as synchronized, allowing subsequent polls to retry pending changes.
 - Reduced cloud egress across workspace saves, Super Productivity sync, and cloud-folder sync. Revision checks skip unchanged snapshots; acknowledgement RPCs return only revision metadata, while polling and token timestamp writes are throttled.
 - Proactive notification ticks reuse preloaded settings and fetch only task data. Extension cloud storage and proactive notifications reuse the planner's authenticated session to avoid redundant user lookups.
 - Updated Super Productivity Sync to 1.1.2 with a 60-second fallback poll and revision-aware snapshot exchange.

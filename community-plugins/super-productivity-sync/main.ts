@@ -402,7 +402,6 @@ const plugin: PluginModule = { onload(ctx: PluginContext) {
           const outgoing = snapshot();
           const outgoingJson = JSON.stringify(outgoing);
           if (!force && lastSnapshot && outgoingJson === lastSnapshot) return;
-          lastSnapshot = outgoingJson;
           const result = await api.request("/snapshot", "POST", { pairId, platform: "navopath", snapshot: outgoing });
           if (result.stateRevision != null) lastStateRevision = Number(result.stateRevision);
           if (result.status) lastStatus = result.status;
@@ -442,7 +441,6 @@ const plugin: PluginModule = { onload(ctx: PluginContext) {
         const outgoingJson = JSON.stringify(outgoing);
         const hasPendingActions = Array.isArray(state.actions) && state.actions.length > 0;
         if (!force && lastSnapshot && outgoingJson === lastSnapshot && !hasPendingActions) return;
-        lastSnapshot = outgoingJson;
         const result = await api.request("/snapshot", "POST", { pairId, platform: "navopath", snapshot: outgoing });
         if (result.stateRevision != null) lastStateRevision = Number(result.stateRevision);
         if (result.status) lastStatus = result.status;

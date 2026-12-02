@@ -129,3 +129,39 @@ test("companion passes knownStateRevision and skips snapshot POST when server st
   assert.equal(snapshotPosts, 1);
   assert.ok(stateUrls[1].includes("knownStateRevision=4"));
 });
+
+
+test("retries a snapshot upload after a transient failure instead of marking it as synchronized", async () => {
+  const nodes = new Map();
+  const el = () => ({ hidden: false, disabled: false, textContent: "", className: "", children: [], dataset: {}, setAttribute() {}, append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children = items; }, get childElementCount() { return this.children.length; }, querySelectorAll() { return []; }, remove() {} });
+  const root = { ...el(), getElementById(id) { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); } };
+  const document = { createElement(tag) { return { ...el(), attachShadow: () => root, ...(tag === "template" ? { content: { cloneNode: () => el() } } : {}) }; }, getElementById: () => null };
+  const pairId = "11111111-1111-4111-8111-111111111111";
+  let ready, interval, stateReads = 0, snapshotAttempts = 0;
+  const API = {
+    registerConfigHandler() {}, registerMenuEntry() {}, openDialog: async () => {}, Hooks: {}, registerHook() {},
+    onReady(fn) { ready = fn; }, onUnload() {},
+    async getSecret() { return JSON.stringify({ pairId, token: "tok" }); }, async setSecret() {}, async deleteSecret() {},
+    async loadSyncedData() { return JSON.stringify({ pairId, links: { tasks: {}, projects: {} }, tombstones: {} }); },
+    async persistDataSynced() {},
+    async getAllProjects() { return []; }, async getAllTags() { return []; }, async getTasks() { return []; },
+    async addTask() {}, async updateTask() {}, async batchUpdateForProject() {}, async deleteTask() {}, async addProject() {}, async updateProject() {}, async addTag() {},
+    async request(url) {
+      if (url.includes("/state?")) {
+        stateReads++;
+        if (url.includes("knownStateRevision=4")) return { pairId, stateRevision: 4, unchanged: true };
+        return { pairId, status: "active", conflicts: [], stateRevision: 4 };
+      }
+      snapshotAttempts++;
+      if (snapshotAttempts === 1) throw new Error("temporary network failure");
+      return { pairId, status: "active", conflicts: [], assignments: [], actions: [], stateRevision: 5 };
+    },
+  };
+  vm.runInNewContext(code, { PluginAPI: API, document, console, setInterval(fn) { interval = fn; return 1; }, clearInterval() {}, setTimeout() { return 2; }, clearTimeout() {} });
+  await ready();
+  assert.equal(snapshotAttempts, 1, "initial snapshot upload should be attempted");
+  interval();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stateReads, 2);
+  assert.equal(snapshotAttempts, 2, "unchanged state must still retry a snapshot whose previous POST failed");
+});

@@ -465,7 +465,6 @@
         const outgoingJson = JSON.stringify(outgoing);
         const hasPendingLocalOps = Object.keys(local.pendingDeletes || {}).length > 0 || Object.keys(local.pendingHierarchy || {}).length > 0;
         if (!force && lastSnapshot && outgoingJson === lastSnapshot && !hasPendingLocalOps) return;
-        lastSnapshot = outgoingJson;
         const result = await request('snapshot', 'POST', { pairId: local.pairId, platform: 'superproductivity', snapshot: outgoing });
         if (result.stateRevision != null) lastStateRevision = result.stateRevision;
         if (result.status) lastStatus = result.status;
@@ -495,7 +494,6 @@
       const hasPendingActions = Array.isArray(state.actions) && state.actions.length > 0;
       const hasPendingLocalOps = Object.keys(local.pendingDeletes || {}).length > 0 || Object.keys(local.pendingHierarchy || {}).length > 0;
       if (!force && state.status === 'active' && lastSnapshot && outgoingJson === lastSnapshot && !hasPendingActions && !hasPendingLocalOps) return;
-      lastSnapshot = outgoingJson;
       const result = await request('snapshot', 'POST', { pairId: local.pairId, platform: 'superproductivity', snapshot: outgoing });
       if (result.stateRevision != null) lastStateRevision = result.stateRevision;
       if (result.status) lastStatus = result.status;
