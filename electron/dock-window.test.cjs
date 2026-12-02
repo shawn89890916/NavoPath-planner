@@ -209,7 +209,7 @@ test("closing a compact window clears only that window's saved Dock mode", () =>
   assert.equal(restored.get(), "left");
 });
 
-test("only dwelling on the visible tab opens the panel, with a grace period on leaving", () => {
+test("only dwelling inside the 36px edge hit target opens the panel, with a grace period on leaving", () => {
   const { win, set, tick, polling } = setup();
   set("left");
   assert.equal(polling(), true);
@@ -219,12 +219,12 @@ test("only dwelling on the visible tab opens the panel, with a grace period on l
   assert.equal(win.visible, false);
   tick({ x: -1600, y: 100 }, 500);
   assert.equal(win.visible, false);
-  tick({ x: -1576, y: 580 }, 500);
+  tick({ x: -1563, y: 580 }, 500);
   assert.equal(win.visible, false);
-  tick({ x: -1600, y: 580 });
-  tick({ x: -1600, y: 580 }, 199);
+  tick({ x: -1565, y: 580 });
+  tick({ x: -1565, y: 580 }, 199);
   assert.equal(win.visible, false);
-  tick({ x: -1600, y: 580 }, 1);
+  tick({ x: -1565, y: 580 }, 1);
   assert.equal(win.visible, true);
   assert.equal(win.focused, undefined);
   assert.equal(win.alwaysOnTop, true);
