@@ -4,12 +4,23 @@ const BUCKET = "extension-packages";
 const TABLE = "navopath_extension_values";
 const MAX_BYTES = 20 * 1024 * 1024;
 let client: SupabaseClient | null = null;
+let clientAuthSubscription: { unsubscribe: () => void } | null = null;
+let authEpoch = 0;
 const subscriptions = new Set<() => void>();
 
 // Use the owning planner client, including its desktop session storage and
 // same-origin cloud proxy. No independent auth session is created here.
 export function configureExtensionTransport(value: SupabaseClient | null) {
-  if (client !== value) for (const dispose of subscriptions) dispose();
+  if (client !== value) {
+    authEpoch += 1;
+    for (const dispose of subscriptions) dispose();
+    clientAuthSubscription?.unsubscribe();
+    clientAuthSubscription = null;
+    if (value?.auth?.onAuthStateChange) {
+      const subscription = value.auth.onAuthStateChange(() => { authEpoch += 1; });
+      clientAuthSubscription = subscription?.data?.subscription ?? null;
+    }
+  }
   client = value;
 }
 function configuredClient() {
@@ -18,11 +29,25 @@ function configuredClient() {
 }
 async function authenticatedClient(expectedUserId?: string) {
   const current = configuredClient();
-  const { data, error } = await current.auth.getUser();
-  if (error || !data.user) throw new Error("Sign in to use extension cloud storage");
-  if (current !== client) throw new Error("Extension cloud session changed");
-  if (expectedUserId !== undefined && data.user.id !== expectedUserId) throw new Error("Extension cloud account changed");
-  return { current, userId: data.user.id };
+  const epoch = authEpoch;
+  let user: { id: string } | null = null;
+  let error: unknown = null;
+  if (typeof current.auth.getSession === "function") {
+    const res = await current.auth.getSession();
+    user = res.data.session?.user ?? null;
+    error = res.error;
+  } else {
+    const res = await current.auth.getUser();
+    user = res.data.user;
+    error = res.error;
+  }
+  if (error || !user) throw new Error("Sign in to use extension cloud storage");
+  if (current !== client || epoch !== authEpoch) throw new Error("Extension cloud session changed");
+  if (expectedUserId !== undefined && user.id !== expectedUserId) throw new Error("Extension cloud account changed");
+  return { current, userId: user.id, epoch };
+}
+function assertSameAuth(current: SupabaseClient, epoch: number) {
+  if (current !== client || epoch !== authEpoch) throw new Error("Extension cloud account changed");
 }
 async function packageBytes(data: unknown): Promise<Uint8Array> {
   if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
@@ -68,7 +93,7 @@ export async function putPrivatePackage(hash: string, bytes: Uint8Array, expecte
 }
 export async function getPrivatePackage(hash: string, expectedUserId?: string): Promise<Uint8Array | null> {
   validateHash(hash);
-  const { current, userId } = await authenticatedClient(expectedUserId);
+  const { current, userId, epoch } = await authenticatedClient(expectedUserId);
   const { data, error } = await current.storage.from(BUCKET).download(`${userId}/${hash}.navopackage`);
   if (error) {
     if (String(error.statusCode) === "404" || error.message === "Object not found") return null;
@@ -76,15 +101,15 @@ export async function getPrivatePackage(hash: string, expectedUserId?: string): 
   }
   const bytes = await packageBytes(data);
   await verifyPackage(hash, bytes);
-  await authenticatedClient(userId);
+  assertSameAuth(current, epoch);
   return bytes;
 }
 export async function getExtensionValue(owner: string, key: string, expectedUserId?: string): Promise<unknown | null> {
   validateStorageKey(owner, key);
-  const { current, userId } = await authenticatedClient(expectedUserId);
+  const { current, userId, epoch } = await authenticatedClient(expectedUserId);
   const { data, error } = await current.from(TABLE).select("value").eq("user_id", userId).eq("extension_key", owner).eq("key", key).maybeSingle();
   if (error) throw new Error(`Extension storage read failed: ${error.message}`);
-  await authenticatedClient(userId);
+  assertSameAuth(current, epoch);
   return data?.value ?? null;
 }
 export async function setExtensionValue(owner: string, key: string, value: unknown, expectedUserId?: string): Promise<void> {
