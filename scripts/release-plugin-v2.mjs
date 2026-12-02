@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareVersions } from "../src/extensions/packages.ts";
-import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, TASK_LIST_MIN_APP, TASK_BOARDS_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
+import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, TASK_LIST_MIN_APP, TASK_BOARDS_MIN_APP, TIMELINE_PRESETS_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
 import { buildPreviewCatalog, MAX_PREVIEW_PACKAGE_BYTES } from "./build-plugin-preview.mjs";
 
 const base = new URL("./", PLUGIN_RELEASE_CATALOG_URL).href;
@@ -36,6 +36,12 @@ export function mergePluginRelease(currentCatalog, candidateCatalog) {
 
 function releaseCatalogFile(manifest) {
   const extendedFile = new URL(EXTENDED_PLUGIN_RELEASE_CATALOG_URL).pathname.split("/").at(-1);
+  if (manifest.permissions?.includes("ui.timelinePresets")) {
+    if (manifest.id !== "schedule-templates" || compareVersions(manifest.minAppVersion, TIMELINE_PRESETS_MIN_APP) < 0) {
+      throw Error("Timeline presets require the official Schedule Templates package and a compatible NavoPath host");
+    }
+    return { file: extendedFile, field: "packagesV2Beta20" };
+  }
   if (manifest.permissions?.includes("ui.taskBoard")) {
     if (!["kanban", "matrix"].includes(manifest.id) || compareVersions(manifest.minAppVersion, TASK_BOARDS_MIN_APP) < 0) {
       throw Error("Task board contributions require the official Kanban or Matrix package and NavoPath 2.0.0 Beta 19 or later");

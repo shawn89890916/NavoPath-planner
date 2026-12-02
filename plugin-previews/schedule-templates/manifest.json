@@ -1,0 +1,21 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0",
+  "apiVersion": 2,
+  "minAppVersion": "2.0.0-beta.20",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "schedule-templates",
+  "name": "Schedule Templates",
+  "description": "Save reusable daily schedules and apply them to a date.",
+  "main": "main.js",
+  "permissions": [
+    "ui.timelinePresets"
+  ]
+}

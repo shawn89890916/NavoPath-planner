@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { isBuiltInScheduleTemplate, resolveScheduleTemplates, upsertScheduleTemplate } from "../../shared/scheduleTemplates";
+import type { V2TimelinePresets, V2TimelinePresetEdit } from "../extensions/sdkV2";
 import type { Language, ScheduleTemplate, Settings } from "../types";
 import { clamp, minutesToTime, pointerToDateTime, SLOT_MINUTES, timeBlockTop, timeToMinutes } from "../timelineGeometry";
 import { clockTimeSpanMinutes } from "../utils/timelineRecords";
@@ -27,7 +27,8 @@ type Props = {
   weekStartsOn: Settings["weekStartsOn"];
   slotHeight: number;
   customTemplates: ScheduleTemplate[];
-  onSaveCustomTemplates: (update: (current: ScheduleTemplate[]) => ScheduleTemplate[]) => void;
+  editor: V2TimelinePresets;
+  onEdit: (edit: V2TimelinePresetEdit) => Promise<boolean>;
   getApplication: (date: string, periods: TemplatePeriod[]) => ReturnType<typeof templateApplication>;
   onApply: (date: string, periods: TemplatePeriod[]) => void;
   confirmDelete: (name: string) => Promise<boolean | null>;
@@ -77,9 +78,9 @@ function TemplatePeriodEditor({ period, existing, lang, container, onClose, onSa
   </Modal>;
 }
 
-export default function ScheduleTemplatePanel({ active, lang, today, weekStartsOn, slotHeight, customTemplates, onSaveCustomTemplates, getApplication, onApply, confirmDelete }: Props) {
+export default function ScheduleTemplatePanel({ active, lang, today, weekStartsOn, slotHeight, customTemplates, editor, onEdit, getApplication, onApply, confirmDelete }: Props) {
   const zh = lang === "zh";
-  const templates = useMemo(() => resolveScheduleTemplates(customTemplates, lang), [customTemplates, lang]);
+  const templates = useMemo(() => editor.resolve(customTemplates, lang), [customTemplates, editor, lang]);
   const [selection, setSelection] = useState(() => customSelection(templates[0]));
   const [scrollStart, setScrollStart] = useState(() => selection.periods[0]?.startMinutes ?? 9 * 60);
   const [selectedDate, setSelectedDate] = useState(today);
@@ -101,7 +102,7 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
   const gestureRef = useRef<Gesture | null>(null);
   const suppressTouchClick = useRef(false);
   const wasOpen = useRef(active);
-  const builtIn = isBuiltInScheduleTemplate(selection.key);
+  const builtIn = editor.isBuiltIn(selection.key);
   const date = selectedDate < today ? today : selectedDate;
   const { available, skipped } = getApplication(date, selection.periods);
   const pixelsPerMinute = slotHeight / SLOT_MINUTES;
@@ -116,14 +117,7 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
     getId: (template) => template.id,
     selector: "[data-template-row-key]",
     attrName: "templateRowKey",
-    onReorder: (id, targetId, position) => onSaveCustomTemplates((current) => {
-      const moving = current.find((item) => item.id === id);
-      const remaining = current.filter((item) => item.id !== id);
-      const target = remaining.findIndex((item) => item.id === targetId);
-      if (!moving || target < 0) return current;
-      remaining.splice(target + (position === "after" ? 1 : 0), 0, moving);
-      return remaining;
-    }),
+    onReorder: (id, targetId, position) => { void submitEdit({ kind: "reorder", id, targetId, position }); },
   });
 
   useLayoutEffect(() => {
@@ -199,7 +193,18 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
     }, true);
   }
 
-  function persist() {
+  async function submitEdit(edit: V2TimelinePresetEdit) {
+    try {
+      const saved = await onEdit(edit);
+      if (!saved) setNotice(zh ? "模板已在另一处更新。重新选择模板即可加载最新版本。" : "This template changed elsewhere. Select it again to load the latest version.");
+      return saved;
+    } catch {
+      setNotice(zh ? "保存失败，请重试。" : "Could not save. Try again.");
+      return false;
+    }
+  }
+
+  async function persist() {
     const title = selection.title.trim();
     if (!title || !selection.periods.length) {
       setNotice(!title ? (zh ? "请填写模板名称。" : "Enter a template name.") : (zh ? "请添加至少一个时间段。" : "Add at least one time block."));
@@ -214,20 +219,10 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
       id,
       title,
       slots,
-      createdAt: customTemplates.find((template) => template.id === id)?.createdAt || now,
+      createdAt: now,
       updatedAt: now,
     };
-    let saved = false;
-    onSaveCustomTemplates((current) => {
-      const latest = current.find((item) => item.id === id);
-      if (!insert && (latest?.updatedAt ?? (builtIn ? "" : undefined)) !== selection.updatedAt) return current;
-      saved = true;
-      return upsertScheduleTemplate(current, next);
-    });
-    if (!saved) {
-      setNotice(zh ? "模板已在另一处更新。重新选择模板即可加载最新版本。" : "This template changed elsewhere. Select it again to load the latest version.");
-      return;
-    }
+    if (!await submitEdit({ kind: "save", preset: next, expectedUpdatedAt: selection.updatedAt })) return;
     if (insert) activate(customSelection(next));
     else {
       setSelection(customSelection(next));
@@ -243,9 +238,9 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
     selectorRef.current?.focus({ preventScroll: true });
   }
 
-  async function deleteTemplate(template: { id: string; title: string }) {
-    if (isBuiltInScheduleTemplate(template.id) || template.id === "draft" || !await confirmDelete(template.title)) return;
-    onSaveCustomTemplates((current) => current.filter((item) => item.id !== template.id));
+  async function deleteTemplate(template: { id: string; title: string; updatedAt?: string }) {
+    if (editor.isBuiltIn(template.id) || template.updatedAt === undefined || !await confirmDelete(template.title)) return;
+    if (!await submitEdit({ kind: "delete", id: template.id, expectedUpdatedAt: template.updatedAt })) return;
     if (selection.key === template.id) activate(customSelection(templates[0]));
     setNotice(zh ? "已删除模板。" : "Template deleted.");
   }
@@ -396,16 +391,16 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
             {selectorOpen && <div className="df-template-picker-actions">
               <IconButton icon={<UiPencilIcon size={16} />} label={zh ? "编辑当前模板" : "Edit current template"} onClick={editCurrentTemplate} />
               <IconButton icon={<UiTrashIcon size={16} />} label={zh ? "删除当前模板" : "Delete current template"}
-                disabled={builtIn || selection.key === "draft"} onClick={() => void deleteTemplate({ id: selection.key, title: selection.title })} />
+                disabled={builtIn || selection.key === "draft"} onClick={() => void deleteTemplate({ id: selection.key, title: selection.title, updatedAt: selection.updatedAt })} />
             </div>}
           </div>
           {selectorOpen && <div id={listId} className="df-template-picker-body">
-            {!templates.some((template) => !isBuiltInScheduleTemplate(template.id)) && selection.key !== "draft" && (
+            {!templates.some((template) => !editor.isBuiltIn(template.id)) && selection.key !== "draft" && (
               <EmptyState compact title={zh ? "还没有自定义模板" : "No custom templates yet"} />
             )}
             <div className="df-template-picker-list">
               {templates.filter((template) => template.id !== selection.key).map((template) => {
-                const draggable = !isBuiltInScheduleTemplate(template.id);
+                const draggable = !editor.isBuiltIn(template.id);
                 const insertion = reorder.insertion?.id === template.id ? reorder.insertion.position : null;
                 return <div key={template.id} className="df-template-picker-row"
                   data-insertion={insertion || undefined} data-template-row-key={draggable ? template.id : undefined}>
@@ -440,13 +435,13 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
                 {templateEditing && <div className="df-template-edit-toolbar">
                   <Input ref={nameRef} className="df-template-name-inline" value={selection.title}
                     onChange={(event) => { const title = event.target.value; setSelection((current) => ({ ...current, dirty: true, title })); setNotice(""); }}
-                    onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) persist(); }}
+                    onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) void persist(); }}
                     aria-label={zh ? "模板名称" : "Template name"} placeholder={zh ? "模板名称" : "Template name"} />
                   <div className="df-template-edit-controls">
                     <Button variant="ghost" onClick={addPeriod}><UiPlusIcon size={16} /><span>{zh ? "添加时段" : "Add block"}</span></Button>
                     {selection.key !== "draft" && <IconButton icon={<UiCopyIcon size={16} />} label={zh ? "复制模板" : "Duplicate template"} onClick={copyTemplate} />}
                     <Button variant="ghost" onClick={cancelTemplateEdit}>{zh ? "取消" : "Cancel"}</Button>
-                    <Button variant="primary" onClick={persist}>{zh ? "保存模板" : "Save template"}</Button>
+                    <Button variant="primary" onClick={() => void persist()}>{zh ? "保存模板" : "Save template"}</Button>
                   </div>
                 </div>}
                 <TimelineCanvas

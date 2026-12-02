@@ -1048,6 +1048,8 @@ function App() {
   const scheduleTemplateOpen = workspacePanel?.kind === "templates";
   const setScheduleTemplateOpen = (open: boolean) => setWorkspacePanelOpen("templates", open);
   const scheduleTemplatePresence = useMotionPresence(scheduleTemplateOpen, MOTION.base);
+  const templatePanelId = useRef<string | undefined>(undefined);
+  if (scheduleTemplateOpen) templatePanelId.current = workspacePanel.id;
   const [allDayQuickAdd, setAllDayQuickAdd] = useState<AllDayQuickAdd>(null);
   const [monthQuickAdd, setMonthQuickAdd] = useState<AllDayQuickAdd>(null);
   const [allDayDragOver, setAllDayDragOver] = useState(false);
@@ -1610,11 +1612,12 @@ function App() {
     rememberLayerTrigger("utility");
     showWorkspacePanel({ kind: "extension", id: coreHistoryView.id }, true);
   }
+  const templateEditorView = extensionSnapshot.views.find(view => view.id === templatePanelId.current && view.timelinePresets);
   function openExtensionPage(page: ExtensionContribution) {
     if (page.nativeMode === "metrics") { openMetrics(); return; }
     if (page.nativeTool === "pomodoro") { openTimerMode("pomodoro", page.owner); return; }
-    if (page.nativeTool === "schedule-templates") {
-      showWorkspacePanel({ kind: "templates", owner: page.owner }, true);
+    if (page.timelinePresets) {
+      showWorkspacePanel({ kind: "templates", owner: page.owner, id: page.id }, true);
       return;
     }
     rememberLayerTrigger("utility");
@@ -1645,6 +1648,9 @@ function App() {
   useEffect(() => {
     if (activeExtensionPanelId && !activeExtensionPanel) setWorkspacePanelOpen("extension", false);
   }, [activeExtensionPanelId, activeExtensionPanel]);
+  useEffect(() => {
+    if (scheduleTemplateOpen && !templateEditorView) setScheduleTemplateOpen(false);
+  }, [scheduleTemplateOpen, templateEditorView]);
   const activePlugin = workspacePanel?.owner ? extensionSnapshot.preferences.installed[workspacePanel.owner] : undefined;
   useEffect(() => {
     if (workspacePanel?.owner && !activePlugin?.enabled) {
@@ -4456,7 +4462,7 @@ if (cached?.data && cached?.settings) {
     }, lang === "zh" ? "模板时间段" : "Template block");
   }
 
-  function applyTemplateToDate(date: string, periods: TemplatePeriod[]) {
+  async function applyTemplateToDate(date: string, periods: TemplatePeriod[]) {
     const snapshot = dataRef.current;
     if (!snapshot || date < todayIso()) return;
 
@@ -4478,7 +4484,15 @@ if (cached?.data && cached?.settings) {
       };
     });
 
-    void saveTaskOperation({ ...snapshot, tasks: [...snapshot.tasks, ...createdTasks] }, "schedule");
+    const panel = workspacePanelRef.current;
+    const workspace = loadedWorkspaceKeyRef.current;
+    try {
+      await saveTaskOperation({ ...snapshot, tasks: [...snapshot.tasks, ...createdTasks] }, "schedule");
+    } catch {
+      if (workspace === loadedWorkspaceKeyRef.current) showToast(lang === "zh" ? "无法应用模板，请重试。" : "Could not apply the template. Try again.");
+      return;
+    }
+    if (workspace !== loadedWorkspaceKeyRef.current || workspacePanelRef.current !== panel) return;
     setScheduleTemplateOpen(false);
     const firstRecord = createdTasks[0].timelineRecords[0];
     locateTaskOnTimeline(date, firstRecord.scheduledStart, firstRecord.id);
@@ -11015,22 +11029,25 @@ if (cached?.data && cached?.settings) {
           />
         </RightUtilityPanel>
       )}
-      {scheduleTemplatePresence.present && (scheduleTemplateOpen || !workspacePanel) && data && (
-        <RightUtilityPanel workspace label={lang === "zh" ? "日程模板" : "Schedule templates"} closeLabel={t(lang, "settings.close")} closing={scheduleTemplatePresence.closing} className="df-template-utility" onClose={() => setScheduleTemplateOpen(false)}>
+      {scheduleTemplatePresence.present && (scheduleTemplateOpen || !workspacePanel) && data && templateEditorView?.timelinePresets && (
+        <RightUtilityPanel workspace label={lang === "zh" ? "日程模板" : templateEditorView.name} closeLabel={t(lang, "settings.close")} closing={scheduleTemplatePresence.closing} className="df-template-utility" onClose={() => setScheduleTemplateOpen(false)}>
           <Suspense fallback={null}>
             <ScheduleTemplatePanel
+              key={templateEditorView.id}
               active={scheduleTemplateOpen}
               lang={lang}
               today={today}
               weekStartsOn={settings.weekStartsOn}
               slotHeight={timelineSlotHeight}
               customTemplates={data.scheduleTemplates || []}
-              onSaveCustomTemplates={(update) => {
+              editor={templateEditorView.timelinePresets}
+              onEdit={async (edit) => {
                 const current = dataRef.current;
-                if (!current) return;
-                const previous = current.scheduleTemplates ?? [];
-                const next = update(previous);
-                if (next !== previous) void saveData({ ...current, scheduleTemplates: next });
+                if (!current || workspacePanelRef.current?.id !== templateEditorView.id) return false;
+                const next = templateEditorView.timelinePresets!.edit(current.scheduleTemplates ?? [], edit);
+                if (!next) return false;
+                await saveData({ ...current, scheduleTemplates: next });
+                return true;
               }}
               getApplication={getTemplateApplication}
               onApply={applyTemplateToDate}

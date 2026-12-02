@@ -1,5 +1,5 @@
 import type { CalendarEvent, Language, PlannerData, Project, Settings, Task } from "../types";
-import type { V2TaskCommand, V2TaskGroup, V2TaskResult, V2MetricsProvider, V2CounterActivity, V2CounterActivityResult, V2TaskListView, V2TaskBoardView } from "./sdkV2";
+import type { V2TaskCommand, V2TaskGroup, V2TaskResult, V2MetricsProvider, V2CounterActivity, V2CounterActivityResult, V2TaskListView, V2TaskBoardView, V2TimelinePresets } from "./sdkV2";
 import type { TimerModeProvider } from "./timers";
 
 import type { ExtensionManifest, ExtensionPlatform, ExtensionPreferences, CatalogEntry, ExtensionKind } from "./model";
@@ -11,7 +11,7 @@ export type NativePlanningViewMode = "tree" | "list" | "kanban" | "eisenhower" |
 export type NativeShelfViewMode = NativePlanningViewMode | "activity-history";
 export type NativeToolPage = "pomodoro" | "schedule-templates";
 export interface PluginLauncherStatus { label: string; weather?: "sun" | "cloud" | "fog" | "rain" | "snow" | "storm" | "unknown"; active?: boolean }
-export interface ExtensionContribution { id: string; owner: string; name: string; mount: Mount; iconUrl?: string; planningView?: boolean; taskList?: V2TaskListView; taskBoard?: V2TaskBoardView; nativeMode?: NativeShelfViewMode; nativeTool?: NativeToolPage }
+export interface ExtensionContribution { id: string; owner: string; name: string; mount: Mount; iconUrl?: string; planningView?: boolean; taskList?: V2TaskListView; taskBoard?: V2TaskBoardView; timelinePresets?: V2TimelinePresets; nativeMode?: NativeShelfViewMode; nativeTool?: "pomodoro" }
 export interface ExtensionTaskGroup extends V2TaskGroup { owner: string }
 export interface ExtensionUpdateBatch {
   kind: ExtensionKind; total: number; processed: number; updated: number; skipped: number;

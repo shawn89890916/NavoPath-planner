@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -56,7 +56,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function validateTaskBoard(board: V2TaskBoardView): V2TaskBoardView {
@@ -226,6 +226,10 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     if (kind === "ui.taskList" && typeof (value as V2TaskListView).arrange !== "function") {
       throw new V2ContractError("INVALID_INPUT", "Invalid task list");
     }
+    const presets = kind === "ui.timelinePresets" ? value as V2TimelinePresets : undefined;
+    if (presets && (typeof presets.resolve !== "function" || typeof presets.isBuiltIn !== "function" || typeof presets.edit !== "function")) {
+      throw new V2ContractError("INVALID_INPUT", "Invalid timeline preset editor");
+    }
     const stableId = host.owner + ":" + kind + ":" + value.id;
     if (contributionKeys.has(stableId)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", stableId);
     const pageCleanups = new Set<V2Dispose>();
@@ -235,7 +239,18 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       if (!active()) throw new V2ContractError("INACTIVE", "Plugin contribution ended");
       check(kind);
     };
-    const wrapped = (kind === "ui.taskBoard" ? validateTaskBoard(value as V2TaskBoardView) : kind === "ui.taskList" ? {
+    const wrapped = (presets ? {
+      id: presets.id, name: presets.name,
+      resolve(saved: V2TimelinePreset[], language: PluginContextV2["language"]) {
+        ensure();
+        return structuredClone(presets.resolve(structuredClone(saved), language));
+      },
+      isBuiltIn(id: string) { ensure(); return presets.isBuiltIn(id); },
+      edit(saved: V2TimelinePreset[], edit: V2TimelinePresetEdit) {
+        ensure();
+        return structuredClone(presets.edit(structuredClone(saved), structuredClone(edit)));
+      },
+    } : kind === "ui.taskBoard" ? validateTaskBoard(value as V2TaskBoardView) : kind === "ui.taskList" ? {
       id: value.id, name: value.name,
       arrange(items: Parameters<V2TaskListView["arrange"]>[0]) {
         ensure();
@@ -337,6 +352,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       registerCommand: (command: V2Command) => contribute("ui.command", command),
       registerTaskList: (view: V2TaskListView) => contribute("ui.taskList", view),
       registerTaskBoard: (view: V2TaskBoardView) => contribute("ui.taskBoard", view),
+      registerTimelinePresets: (presets: V2TimelinePresets) => contribute("ui.timelinePresets", presets),
       registerTaskGroup: (group: V2TaskGroup) => contribute("ui.tasksGroup", group),
       registerWorkspacePage: (page: V2Page) => contribute("ui.workspace", page),
       registerPlanningView: (page: V2Page) => contribute("ui.planning", page),

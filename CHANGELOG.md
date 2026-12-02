@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 20
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新日程模板，保留已有模板、自定义时段和排序。
+
 ### 2.0.0 Beta 19
 
 #### 改进
@@ -1614,6 +1620,12 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 20
+
+#### Improvements
+
+- Schedule Templates can update independently in the local Runtime 2 preview. Existing templates, custom blocks, and order carry over.
 
 ### 2.0.0 Beta 19
 

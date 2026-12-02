@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -149,10 +149,28 @@ export interface V2TaskBoardView extends V2ContributionBase {
   readonly layout: "kanban" | "matrix";
   readonly groups: readonly V2TaskBoardGroup[];
 }
+export interface V2TimelinePreset {
+  id: string;
+  title: string;
+  slots: { id: string; label: string; start: string; end: string }[];
+  createdAt: string;
+  updatedAt: string;
+}
+export type V2TimelinePresetEdit =
+  | { kind: "save"; preset: V2TimelinePreset; expectedUpdatedAt?: string }
+  | { kind: "delete"; id: string; expectedUpdatedAt: string }
+  | { kind: "reorder"; id: string; targetId: string; position: "before" | "after" };
+/** Provides the model for the shared timeline editor. Only the host can persist edits or schedule tasks. */
+export interface V2TimelinePresets extends V2ContributionBase {
+  resolve(saved: V2TimelinePreset[], language: PluginContextV2["language"]): V2TimelinePreset[];
+  isBuiltIn(id: string): boolean;
+  edit(saved: V2TimelinePreset[], edit: V2TimelinePresetEdit): V2TimelinePreset[] | null;
+}
 export interface V2ContributionMap {
   "ui.command": V2Command;
   "ui.taskList": V2TaskListView;
   "ui.taskBoard": V2TaskBoardView;
+  "ui.timelinePresets": V2TimelinePresets;
   "ui.tasksGroup": V2TaskGroup;
   "ui.workspace": V2Page;
   "ui.planning": V2Page;
@@ -221,6 +239,7 @@ export interface PluginContextV2 {
     registerCommand(command: V2Command): V2Dispose;
     registerTaskList(view: V2TaskListView): V2Dispose;
     registerTaskBoard(view: V2TaskBoardView): V2Dispose;
+    registerTimelinePresets(presets: V2TimelinePresets): V2Dispose;
     registerWorkspacePage(page: V2Page): V2Dispose;
     registerPlanningView(page: V2Page): V2Dispose;
     registerSettingsPage(page: V2Page): V2Dispose;

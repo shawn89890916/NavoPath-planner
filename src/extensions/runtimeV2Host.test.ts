@@ -3,6 +3,7 @@ import { loadV2Preview, type V2PreviewBridge } from "./runtimeV2Host";
 import type { ExtensionPackage, ExtensionContribution, ExtensionTaskGroup, ExtensionHost } from "./types";
 import type { PluginContextV2, V2MetricsProvider } from "./sdkV2";
 import { pluginEntityKeys } from "./pluginTaskCommands";
+import scheduleTemplates from "../../plugin-previews/schedule-templates/main";
 
 function fixture() {
   const tasks = [
@@ -75,6 +76,30 @@ describe("protocol 2 production preview bridge", () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(f.views.size + f.settings.size + f.groups.size).toBe(0);
     await expect(ctx.tasks.list()).rejects.toMatchObject({ code: "INACTIVE" });
+  });
+  it("loads only the official timeline preset editor and revokes its model on cleanup", async () => {
+    const f = fixture();
+    f.pkg.manifest.permissions = ["ui.timelinePresets"];
+    const importer = vi.fn(async () => ({ default: scheduleTemplates }));
+    await expect(loadV2Preview(f.pkg, f.bridge, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
+    expect(importer).not.toHaveBeenCalled();
+
+    f.pkg.manifest.id = "schedule-templates";
+    f.bridge.key = "official:schedule-templates";
+    const loaded = await loadV2Preview(f.pkg, f.bridge, importer);
+    const editor = f.views.get("official:schedule-templates:ui.timelinePresets:schedule-templates")!.timelinePresets!;
+    const stamp = "2026-12-02T00:00:00Z";
+    const custom = { id: "old-profile", title: "Old profile", slots: [], createdAt: stamp, updatedAt: stamp };
+    const [builtIn] = editor.resolve([custom], "en");
+    const changedBuiltIn = { ...builtIn, title: "My school day", createdAt: stamp, updatedAt: stamp };
+    const saved = editor.edit([custom], { kind: "save", preset: changedBuiltIn, expectedUpdatedAt: "" })!;
+    expect(editor.resolve(saved, "zh").map(row => row.title)).toEqual(["My school day", "默认 2", "Old profile"]);
+    expect(editor.edit(saved, { kind: "delete", id: builtIn.id, expectedUpdatedAt: stamp })).toBeNull();
+    expect(editor.edit(saved, { kind: "save", preset: { ...custom, title: "Stale" }, expectedUpdatedAt: "" })).toBeNull();
+    expect(f.bridge.host.saveData).not.toHaveBeenCalled();
+    await loaded.dispose();
+    expect(f.views.size).toBe(0);
+    expect(() => editor.resolve(saved, "en")).toThrow("Plugin contribution ended");
   });
   it("lists only linked tasks for the caller's requested entities", async () => {
     const f = fixture();

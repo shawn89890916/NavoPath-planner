@@ -7,7 +7,7 @@ export interface RuntimeBridge {
   host: ExtensionHost; platform: ExtensionPlatform; key: string;
   config(): Record<string, unknown>; saveConfig(patch: Record<string, unknown>): Promise<void>;
   getValue<T>(key: string): Promise<T | null>; setValue(key: string, value: unknown): Promise<void>; removeValue(key: string): Promise<void>;
-  contribute(kind: "settingsPages" | "views", name: string, mount: Mount, options?: Pick<ExtensionContribution, "iconUrl" | "planningView" | "nativeMode" | "nativeTool">): Dispose;
+  contribute(kind: "settingsPages" | "views", name: string, mount: Mount, options?: Pick<ExtensionContribution, "iconUrl" | "planningView" | "nativeMode" | "nativeTool" | "timelinePresets">): Dispose;
   setLauncherStatus(status?: PluginLauncherStatus): void;
   registerNativeFeature?(id: string): Dispose;
   registerNativePlanningView(mode: NativeShelfViewMode, name: string, iconUrl?: string): Dispose;
@@ -53,6 +53,10 @@ export function subscribePluginEvent(event: string, listener: (payload: unknown,
 }
 export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, importer: (url: string) => Promise<{ default?: PluginModule }> = url => import(/* @vite-ignore */ url)): Promise<LoadedPlugin> {
   const cleanups: Dispose[] = [];
+  // Published protocol 1 packages still call registerNativeToolPage on rollback.
+  const legacyPresets = pkg.manifest.id === "schedule-templates" &&
+    (bridge.key === "official:schedule-templates" || bridge.key === "imported:schedule-templates")
+    ? (await import("../../plugin-previews/schedule-templates/editor")).scheduleTemplateEditor : undefined;
   const resources = createResourceUrls(pkg);
   let disposed = false;
   const register = (dispose: Dispose) => {
@@ -62,9 +66,9 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
   };
   const ownLocal = `navopath-extension-local:${bridge.host.getAccountId() || "preview"}:${bridge.key}:`;
   let pageRegistered = false;
-  const registerPage = (name: string, mount: Mount, nativeTool?: NativeToolPage) => {
+  const registerPage = (name: string, mount: Mount, options?: Pick<ExtensionContribution, "nativeTool" | "timelinePresets">) => {
     if (disposed || pageRegistered) throw new Error("A plugin may register only one workspace page");
-    const remove = bridge.contribute("views", name, mount, { nativeTool });
+    const remove = bridge.contribute("views", name, mount, options);
     pageRegistered = true;
     return register(() => {
       pageRegistered = false;
@@ -97,7 +101,8 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
       registerNativeToolPage: (tool: NativeToolPage, name: string) => {
         if ((tool !== "pomodoro" && tool !== "schedule-templates") || pkg.manifest.id !== tool ||
           (bridge.key !== `official:${tool}` && bridge.key !== `imported:${tool}`)) throw new Error("Native tool pages are reserved for bundled plugins");
-        return registerPage(name, () => {}, tool);
+        return registerPage(name, () => {}, tool === "schedule-templates"
+          ? { timelinePresets: legacyPresets! } : { nativeTool: tool });
       },
     } },
     integrations: { superProductivity: scopedSync },

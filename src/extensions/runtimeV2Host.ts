@@ -1,5 +1,5 @@
 import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
-import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView } from "./sdkV2";
+import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
 import { createResourceUrls } from "./runtime";
 import { v2PreviewCapabilities, validV2PreviewPermissions } from "./v2PreviewPolicy";
@@ -71,6 +71,7 @@ export async function loadV2Preview(
       (capability !== "ui.command" || !!bridge.registerCommand) &&
       (capability !== "ui.taskList" || bridge.key === "official:list") &&
       (capability !== "ui.taskBoard" || boardLayout !== undefined) &&
+      (capability !== "ui.timelinePresets" || bridge.key === "official:schedule-templates") &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
     tasks: { list: query => listTasks(bridge, query),
@@ -135,6 +136,15 @@ export async function loadV2Preview(
         const nativeMode = taskBoard ? taskBoard.layout === "kanban" ? "kanban" : "eisenhower" : "list";
         const off = bridge.register("views", {
           id, owner: bridge.key, name: value.name, taskList, taskBoard, planningView: true, nativeMode, mount() {},
+          ...(pkg.manifest.icon ? { iconUrl: resources.get(pkg.manifest.icon) } : {}),
+        });
+        registered.add(kind);
+        return async () => { try { await off(); } finally { registered.delete(kind); } };
+      }
+      if (kind === "ui.timelinePresets") {
+        if (registered.has(kind)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", "Only one timeline preset editor per plugin");
+        const off = bridge.register("views", {
+          id, owner: bridge.key, name: value.name, timelinePresets: value as V2TimelinePresets, mount() {},
           ...(pkg.manifest.icon ? { iconUrl: resources.get(pkg.manifest.icon) } : {}),
         });
         registered.add(kind);
