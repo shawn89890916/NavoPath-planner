@@ -9449,8 +9449,8 @@ if (cached?.data && cached?.settings) {
                   <div className="df-empty"><div className="blob-accent" /><strong>{productAiPresentation && demoHasSchedule ? (lang === "zh" ? "今天，已经安排好了。" : "Your day is arranged.") : t(lang, "candidate.demoEmptyTitle")}</strong></div>
                 ) : (
                   <EmptyState announce title={todayHasBlocks ? (lang === "zh" ? "待安排的任务已清空" : "You’re caught up on scheduling") : t(lang, "candidate.emptyTitle")}>
-                    <Button variant="primary" onClick={todayHasBlocks ? () => { setSelectedDate(today); showTimelineWorkspace(); } : openTaskDraft}>
-                      {todayHasBlocks ? (lang === "zh" ? "查看时间轴" : "View timeline") : t(lang, "planning.addTask")}
+                    <Button variant="primary" onClick={openTaskDraft}>
+                      {t(lang, "planning.addTask")}
                     </Button>
                   </EmptyState>
                 )

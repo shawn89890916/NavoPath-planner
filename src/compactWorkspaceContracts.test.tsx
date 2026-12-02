@@ -97,6 +97,16 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     expect(appCss).not.toContain("df-candidate-more-toolbar");
   });
 
+  it("routes the empty candidate state to the shared task-creation entry", () => {
+    const main = read("src/main.tsx");
+    const match = main.match(/<EmptyState announce title={todayHasBlocks[\s\S]*?<\/EmptyState>/);
+    expect(match).not.toBeNull();
+    expect(match?.[0]).toContain('<Button variant="primary" onClick={openTaskDraft}>');
+    expect(match?.[0]).toContain('{t(lang, "planning.addTask")}');
+    expect(match?.[0]).not.toContain("showTimelineWorkspace");
+    expect(match?.[0]).not.toContain("View timeline");
+  });
+
   it("keeps Brand V1.0 in the archive and uses the existing artwork in prereleases", () => {
     const masterIcon = read("assets/brand/v1.0/navopath-icon-transparent.svg");
     const masterWordmark = read("assets/brand/v1.0/navopath-wordmark-transparent.svg");

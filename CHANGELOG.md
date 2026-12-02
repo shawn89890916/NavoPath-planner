@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 14
+
+#### 改进
+
+- 今日待安排任务清空后，空状态按钮直接打开新任务添加入口；即使时间轴已有安排，也不再引导用户跳转到同一工作区中已可见的时间轴。
+
 ### 2.0.0 Beta 13
 
 #### 修复
@@ -1566,6 +1572,12 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 14
+
+#### Improvements
+
+- When today's candidate list is empty, the empty-state action opens task creation directly, even if the timeline already contains scheduled work; it no longer sends users to the timeline already visible in the unified workspace.
 
 ### 2.0.0 Beta 13
 
