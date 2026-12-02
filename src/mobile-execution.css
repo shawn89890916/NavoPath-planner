@@ -390,3 +390,18 @@
     transition: none;
   }
 }
+
+
+/* Dock chrome and the workspace share the same top-left origin. */
+#root .df-app.is-desktop-docked[data-phone-execution] > .df-execute {
+  padding-left: 0;
+  border-top-left-radius: 0;
+}
+#root .df-app.is-desktop-docked[data-phone-execution] .df-execute > .df-compact-execute-controls {
+  top: 0;
+  left: 0;
+}
+#root .df-app.is-desktop-docked[data-phone-execution] .df-execute > .df-timeline-panel {
+  margin-top: 0;
+  border-top-left-radius: 0;
+}

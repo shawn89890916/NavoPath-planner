@@ -1,6 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { EventEmitter } = require("node:events");
+const dockHandleHtml = fs.readFileSync(path.join(__dirname, "dock-handle.html"), "utf8");
 const { createDockWindowService, dockWindowBounds, dockHandleBounds, normalizeDockPreferences } = require("./dock-window.cjs");
 
 class FakeWindow extends EventEmitter {
@@ -348,8 +351,8 @@ test("click mode ignores hovering, clicks focus the panel, and dragging saves po
   set("left");
   const handle = handles[0];
   assert.equal(handle.visible, true);
-  assert.deepEqual(handle.bounds, { x: -1600, y: 557, width: 24, height: 64 });
-  assert.deepEqual(handle.shape, [{ x: 0, y: 0, width: 24, height: 64 }]);
+  assert.deepEqual(handle.bounds, { x: -1600, y: 557, width: 36, height: 64 });
+  assert.deepEqual(handle.shape, [{ x: 0, y: 0, width: 36, height: 64 }]);
   assert.ok(handle.webContents.sent.some(([channel, side]) => channel === "dock-handle:set-side" && side === "left"));
   tick({ x: -1598, y: 580 });
   tick({ x: -1598, y: 580 }, 1000);
@@ -392,7 +395,7 @@ test("preferences clamp geometry, survive a new service, and retain unrelated fi
   const { win, set, preferences, saved, event } = setup();
   set("left");
   preferences({ activation: "click", handleHeight: 99999, position: -20, panelHeight: 60 });
-  assert.deepEqual(preferences(), { activation: "click", handleWidth: 3, handleHeight: 8192, position: 0, panelHeight: 60 });
+  assert.deepEqual(preferences(), { activation: "click", handleWidth: 8, handleHeight: 8192, position: 0, panelHeight: 60 });
   assert.equal(win.bounds.height, 516);
   assert.equal(win.bounds.y, 40);
   preferences({ position: 100 });
@@ -404,7 +407,7 @@ test("preferences clamp geometry, survive a new service, and retain unrelated fi
   assert.throws(() => preferences({}, { role: "widget", win }), /application window/);
   assert.throws(() => preferences(null, event), /Invalid dock preferences/);
   const area = { x: -300, y: -200, width: 300, height: 40 };
-  assert.deepEqual(dockHandleBounds(area, "right", preferences()), { x: -24, y: -200, width: 24, height: 40 });
+  assert.deepEqual(dockHandleBounds(area, "right", preferences()), { x: -36, y: -200, width: 36, height: 40 });
 });
 
 test("handle IPC rejects app renderers and subframes, and closed owners destroy their handles", () => {
@@ -437,12 +440,20 @@ test("advanced tab width clamps, persists, and updates the handle painting geome
   preferences({ handleWidth: 12 });
   assert.equal(preferences().handleWidth, 12);
   assert.equal(saved().handleWidth, 12);
-  assert.equal(handles[0].bounds.width, 24);
-  assert.ok(handles[0].webContents.sent.some(([channel, value]) => channel === "dock-handle:set-geometry" && value.visibleWidth === 12 && value.width === 24));
-  assert.equal(normalizeDockPreferences({ handleWidth: 0 }).handleWidth, 2);
+  assert.equal(handles[0].bounds.width, 36);
+  assert.ok(handles[0].webContents.sent.some(([channel, value]) => channel === "dock-handle:set-geometry" && value.visibleWidth === 12 && value.width === 36));
+  assert.equal(normalizeDockPreferences({ handleWidth: 0 }).handleWidth, 6);
   assert.equal(normalizeDockPreferences({ handleWidth: 999 }).handleWidth, 24);
-  assert.equal(normalizeDockPreferences({ handleWidth: NaN }).handleWidth, 3);
+  assert.equal(normalizeDockPreferences({ handleWidth: NaN }).handleWidth, 8);
   assert.equal(setup(undefined, saved()).preferences().handleWidth, 12);
+});
+
+test("the edge tab keeps its full hit corridor visibly discoverable", () => {
+  assert.match(dockHandleHtml, /--dock-hit-width, 36px/);
+  assert.match(dockHandleHtml, /--dock-visible-width, 8px/);
+  assert.ok(dockHandleHtml.includes("rgba(88,77,61,.12)"));
+  assert.ok(dockHandleHtml.includes("rgba(217,214,207,.16)"));
+  assert.doesNotMatch(dockHandleHtml, /mask-image:/);
 });
 
 test("a resized Dock stays open when triggered from the part of the tab beyond the panel", () => {

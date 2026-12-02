@@ -1,9 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import DesktopDockControls, { isPointInDockSafeArea, type DockRect } from "./DesktopDockControls";
+import { readFileSync } from "node:fs";
+import DesktopDockControls, { asDomNode, isPointInDockSafeArea, type DockRect } from "./DesktopDockControls";
 
 const triggerRect: DockRect = { left: 8, top: 11, right: 44, bottom: 47 };
 const menuRect: DockRect = { left: 8, top: 43, right: 212, bottom: 155 };
+const mobileExecutionCss = readFileSync(new URL("../mobile-execution.css", import.meta.url), "utf8");
+
+describe("DesktopDockControls event target normalization", () => {
+  it("rejects Window-like and other non-Node event targets", () => {
+    expect(asDomNode(null)).toBeNull();
+    expect(asDomNode({} as EventTarget)).toBeNull();
+    expect(asDomNode({ nodeType: 1 } as unknown as EventTarget)).toBeNull();
+  });
+
+  it("accepts a DOM Node-like target", () => {
+    const node = { nodeType: 1, contains: () => true } as unknown as EventTarget;
+    expect(asDomNode(node)).toBe(node);
+  });
+});
+
+describe("Desktop Dock workspace alignment", () => {
+  it("aligns the compact toolbar with the Dock window's left edge only in Dock mode", () => {
+    const dockRule = mobileExecutionCss.match(/#root \.df-app\.is-desktop-docked\[data-phone-execution\] \.df-execute > \.df-compact-execute-controls\s*\{([^}]*)\}/s);
+    expect(dockRule?.[1]).toContain("left: 0;");
+    expect(dockRule?.[1]).toContain("top: 0;");
+    expect(dockRule?.[0]).toContain(".is-desktop-docked");
+  });
+});
 
 describe("DesktopDockControls safe triangle", () => {
   it("keeps diagonal movement from the N trigger toward the right dock option inside the safe corridor", () => {
