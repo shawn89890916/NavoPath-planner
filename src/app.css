@@ -7250,9 +7250,10 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   width: min(204px, calc(100vw - 16px));
   padding: 8px;
   border: 1px solid var(--paper-rule);
-  border-radius: var(--paper-radius);
+  border-radius: var(--radius-card);
   background: var(--surface-raised);
   box-shadow: var(--shadow-soft);
+  corner-shape: var(--corner-shape, squircle);
 }
 #root .df-app .df-brand-dock-menu-foot {
   display: flex;
@@ -18372,6 +18373,9 @@ body.df-unified-dragging .df-unified-drag-overlay {
   }
   #root .df-app:not(.theme-dark).mode-execute > .df-execute:not(.df-template-shell)::before {
     background: rgb(248, 247, 243);
+  }
+  #root .df-app.mode-execute .df-header .df-brand-dock-menu {
+    top: calc(100% + (var(--workspace-header-height) - 36px) / 2 + 6px);
   }
   #root .df-app.mode-execute > .df-execute:not(.df-template-shell) .df-candidate-panel:not(.collapsed) {
     grid-column: 1;

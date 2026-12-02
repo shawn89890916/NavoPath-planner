@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### 2.0.0 Beta 17
+
+#### 修复
+
+- 将桌面端左上角贴边方向菜单与下方任务卡片的左上边缘及圆角曲率对齐，不再向上遮挡 `N` 图标区域或露出不协调的圆角缝隙。
+
 ### 2.0.0 Beta 16
 
 #### 修复
@@ -1587,6 +1593,12 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### 2.0.0 Beta 17
+
+#### Fixes
+
+- Aligned the desktop Dock direction menu's top-left edge and corner curvature with the task panel directly below it so it no longer overlaps the header icon gap or mismatches the panel's corner shape.
 
 ### 2.0.0 Beta 16
 

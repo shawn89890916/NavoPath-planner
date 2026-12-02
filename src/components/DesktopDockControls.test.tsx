@@ -6,6 +6,7 @@ import DesktopDockControls, { asDomNode, isPointInDockSafeArea, type DockRect } 
 const triggerRect: DockRect = { left: 8, top: 11, right: 44, bottom: 47 };
 const menuRect: DockRect = { left: 8, top: 43, right: 212, bottom: 155 };
 const mobileExecutionCss = readFileSync(new URL("../mobile-execution.css", import.meta.url), "utf8");
+const appCss = readFileSync(new URL("../app.css", import.meta.url), "utf8");
 
 describe("DesktopDockControls event target normalization", () => {
   it("rejects Window-like and other non-Node event targets", () => {
@@ -26,6 +27,14 @@ describe("Desktop Dock workspace alignment", () => {
     expect(dockRule?.[1]).toContain("left: 0;");
     expect(dockRule?.[1]).toContain("top: 0;");
     expect(dockRule?.[0]).toContain(".is-desktop-docked");
+  });
+
+  it("aligns the desktop Dock direction menu with the workspace card's top-left corner and squircle shape", () => {
+    const menuRule = appCss.match(/#root \.df-app \.df-brand-dock-menu\s*\{([^}]*)\}/s);
+    expect(menuRule?.[1]).toContain("border-radius: var(--radius-card);");
+    expect(menuRule?.[1]).toContain("corner-shape: var(--corner-shape, squircle);");
+    const desktopHeaderMenuRule = appCss.match(/#root \.df-app\.mode-execute \.df-header \.df-brand-dock-menu\s*\{([^}]*)\}/s);
+    expect(desktopHeaderMenuRule?.[1]).toContain("top: calc(100% + (var(--workspace-header-height) - 36px) / 2 + 6px);");
   });
 });
 
@@ -48,6 +57,16 @@ describe("DesktopDockControls safe triangle", () => {
     expect(isPointInDockSafeArea({ x: 120, y: 165 }, anchor, triggerRect, menuRect)).toBe(false);
     // Rounded top-right corner cutout (inside menu bounding box) stays safe during transition.
     expect(isPointInDockSafeArea({ x: 204, y: 52 }, anchor, triggerRect, menuRect)).toBe(true);
+  });
+
+  it("keeps the corridor open across the desktop header gap when moving down from N to the aligned menu", () => {
+    const alignedTrigger: DockRect = { left: 13, top: 12, right: 49, bottom: 48 };
+    const alignedMenu: DockRect = { left: 13, top: 65, right: 217, bottom: 181 };
+    const anchor = { x: 28, y: 46 };
+    expect(isPointInDockSafeArea({ x: 28, y: 55 }, anchor, alignedTrigger, alignedMenu)).toBe(true);
+    expect(isPointInDockSafeArea({ x: 90, y: 58 }, anchor, alignedTrigger, alignedMenu)).toBe(true);
+    expect(isPointInDockSafeArea({ x: 28, y: 66 }, anchor, alignedTrigger, alignedMenu)).toBe(true);
+    expect(isPointInDockSafeArea({ x: 70, y: 30 }, { x: 32, y: 30 }, alignedTrigger, alignedMenu)).toBe(false);
   });
 
   it("omits the native title tooltip while undocked so it cannot obscure the left dock option", () => {
