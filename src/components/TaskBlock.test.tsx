@@ -10,6 +10,7 @@ import {
   TaskBlockPriority,
   TaskSubtaskShelf,
   TaskCheckbox,
+  TaskGroup,
   taskBlockClassNames,
   taskBlockDataAttrs,
   taskBlockStyle,
@@ -62,6 +63,38 @@ describe("TaskBlock shared component contract", () => {
     expect(taskBlockClassNames({ variant: "candidate" })).toBe(
       "df-task-block df-task-block--candidate df-task-block--appearance-calm"
     );
+  });
+
+
+  it("keeps grouped tasks as one level of compact task blocks", () => {
+    const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+    const markup = renderToStaticMarkup(
+      <TaskGroup title="阅读" expanded>
+        <span>Reading task</span>
+      </TaskGroup>
+    );
+
+    expect(markup).toContain('class="df-task-group"');
+    expect(markup).toContain('class="df-task-group-header"');
+    expect(markup).toContain('class="df-task-group-list"');
+    expect(css).toMatch(/\.df-app \.df-task-group\s*\{[^}]*padding:\s*0;[^}]*border:\s*0;[^}]*background:\s*transparent;/s);
+    expect(css).toMatch(/\.df-app \.df-task-block\[data-task-appearance\]\[data-task-variant="candidate"\]\s*\{[^}]*--task-min-height:\s*48px;/s);
+    expect(css).toContain('--radius-detail: calc(var(--radius-card) / 4);');
+    expect(css).toMatch(/\.df-task-card \.df-block-check\s*\{[^}]*border-radius:\s*var\(--radius-detail\);/s);
+  });
+
+  it("aligns the reading composer with shared task-creation controls", () => {
+    const reading = readFileSync(resolve(__dirname, "../reading/ReadingShelf.tsx"), "utf8");
+    const readingCss = readFileSync(resolve(__dirname, "../reading/ReadingShelf.css"), "utf8");
+    const appCss = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+
+    expect(reading).toContain('<Button type="submit" variant="secondary" className="reading-composer-submit"');
+    expect(readingCss).toMatch(/\.reading-composer\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto;/s);
+    expect(readingCss).toMatch(/\.reading-composer-picker\s*\{[^}]*min-height:\s*38px;/s);
+    expect(readingCss).toMatch(/\.reading-composer-submit\s*\{[^}]*min-height:\s*38px;/s);
+    expect(appCss).toMatch(/#root \.df-app \.df-quick-add-submit\s*\{[^}]*height:\s*38px;[^}]*border-radius:\s*var\(--radius-control\);/s);
+    expect(appCss).toMatch(/\.mode-execute \.df-quick-add input\s*\{[^}]*height:\s*38px;/s);
+    expect(appCss).toMatch(/\.mode-execute \.df-quick-project-trigger\s*\{[^}]*height:\s*38px;/s);
   });
 
   it("exposes shared accent and density variables without hard-coded layout width", () => {

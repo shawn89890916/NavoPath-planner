@@ -31,7 +31,7 @@ function ReadingTaskComposer({ library, busy, error, lang, onCreateTask }: Props
       </select>
       <UiChevronDownIcon size={13} className="reading-composer-chevron" aria-hidden="true" />
     </label>
-    <button type="submit" className="reading-composer-submit" disabled={busy || !selectedId} aria-label={zh ? "添加阅读任务" : "Add reading task"}>{zh ? "+ 添加阅读" : "+ Add reading"}</button>
+    <Button type="submit" variant="secondary" className="reading-composer-submit" disabled={busy || !selectedId} aria-label={zh ? "添加阅读任务" : "Add reading task"}>{zh ? "+ 添加阅读" : "+ Add reading"}</Button>
     {failed && <p role="alert" className="reading-muted">{zh ? "未能创建任务，请重试。" : "Task could not be created. Try again."}</p>}
   </form>;
 }
