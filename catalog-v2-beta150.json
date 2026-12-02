@@ -206,5 +206,36 @@
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/schedule-templates-2.0.0-b935aaa22fe84bebad0c06343fcb58645d117010716a883bfad15f6550bbe4ce.navopackage.json",
       "sha256": "b935aaa22fe84bebad0c06343fcb58645d117010716a883bfad15f6550bbe4ce"
     }
+  ],
+  "packagesV2Beta23": [
+    {
+      "manifest": {
+        "author": "NavoPath",
+        "version": "2.0.0",
+        "apiVersion": 2,
+        "minAppVersion": "2.0.0-beta.23",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "plugin",
+        "id": "pomodoro",
+        "name": "Pomodoro",
+        "description": "Deadline-aligned focus cycles, short and long breaks, and accurate work accounting.",
+        "main": "main.js",
+        "permissions": [
+          "timer.mode",
+          "settings.read",
+          "settings.write",
+          "ui.settings",
+          "ui.toast"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/pomodoro-2.0.0-f501029a1f30aa92ac5001d25632bc6cc0550adf877d9f25c3f61b2fb3690567.navopackage.json",
+      "sha256": "f501029a1f30aa92ac5001d25632bc6cc0550adf877d9f25c3f61b2fb3690567"
+    }
   ]
 }
