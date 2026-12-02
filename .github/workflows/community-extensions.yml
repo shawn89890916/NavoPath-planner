@@ -15,7 +15,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: node scripts/build-extensions.mjs
       - run: node scripts/build-extensions.mjs --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xia-41-class-timetable-package
+          path: |
+            public/extensions/packages/class-timetable.navopackage.json
+            public/extensions/catalog.json
+            electron/official-extension-ids.json
+          retention-days: 3
       - run: node --test scripts/plugin-v2-boundary.test.mjs
       - run: npx vitest run src/extensions src/widget/widgetTimer.test.ts
       - run: npm ci --prefix mcp-worker

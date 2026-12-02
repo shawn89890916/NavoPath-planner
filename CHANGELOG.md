@@ -2,6 +2,24 @@
 
 ## 2026-12-02
 
+### Desktop · 2.0.0 Beta 22
+
+#### 改进
+
+- 课程背景统一为低饱和暖纸色实底；任务保持原生实底，只有与课程真实重叠的任务可调整透明度，默认 100% 不透明。
+- 将课程切片与普通 Task 展示类型分离，日 / 三日 / 周 / 月视图复用独立背景渲染层，保留任务拖动、编辑和冲突分栏。
+
+#### 修复
+
+- 修复课表容器中只要出现课程背景，就导致同一容器内所有任务块变半透明的问题；现在按实际日期与时间交集标记重叠任务。
+
+### Community Plugin · Class Timetable 1.0.4
+
+#### 改进
+
+- 新增重叠任务透明度设置（80%–100%，默认 100%），仅作用于与课程时间实际重叠的任务；移除容器级 `:has()` 透明度规则。
+- 更新课表插件说明与课程展示样式，统一采用暖纸色实底和单一低饱和标识。
+
 ### Desktop · 2.0.0 Beta 21
 
 #### 修复
@@ -1626,6 +1644,24 @@
 # NavoPath Changelog
 
 ## 2026-12-02
+
+### Desktop · 2.0.0 Beta 22
+
+#### Improved
+
+- Unified course backgrounds with a low-saturation warm-paper solid fill. Tasks retain their native solid appearance; only tasks that actually overlap a class can be made translucent, defaulting to 100% opacity.
+- Separated course timeline slices from ordinary Task display types and rendered them as an independent background layer across Day, 3-Day, Week, and Month views while preserving task interactions and conflict layout.
+
+#### Fixed
+
+- Fixed the container-wide translucency rule that made every task in a timeline container translucent whenever any course background was present. Overlap is now determined from actual date-and-time intersections.
+
+### Community Plugin · Class Timetable 1.0.4
+
+#### Improved
+
+- Added an 80%–100% opacity setting for tasks that actually overlap a class (100% by default); removed the container-level `:has()` rule.
+- Updated the plugin description and course presentation to use one restrained warm-paper palette.
 
 ### Desktop · 2.0.0 Beta 21
 
