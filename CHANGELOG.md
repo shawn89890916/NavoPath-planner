@@ -10,6 +10,15 @@
 - 主动通知、扩展云存储及云盘同步减少重复认证和历史数据读取；阅读库与连接状态轮询降低空闲刷新频率。
 - Super Productivity 配套插件更新至 1.1.2，保留现有配对数据和任务映射。
 
+## 2026-12-02
+
+### Performance and cloud egress optimization (pending production deployment)
+
+- Super Productivity sync now uses lightweight revision checks; unchanged cloud state skips full sync-state reads and redundant snapshot submissions, with periodic polling reduced to 60 seconds.
+- Workspace saves and the cloud folder sync bridge add revision preflights and compact acknowledgement responses to reduce repeated full-workspace JSON transfers.
+- MCP, calendar and Super Productivity connection-token last-used updates are throttled to 15-minute windows, reducing database writes from frequent requests.
+- Proactive notifications, extension cloud storage and folder sync avoid repeated authentication and historical-data reads; idle reading-library and connection-status refreshes are less frequent.
+- The Super Productivity companion plugin is updated to 1.1.2 while preserving existing pairings and task mappings.
 
 ## 2026-11-27
 
