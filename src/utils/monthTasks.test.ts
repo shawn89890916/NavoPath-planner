@@ -17,7 +17,6 @@ describe("month schedules", () => {
     const background: TimelineBackgroundSlice = {
       kind: "course", id: "course-physics-2026-10-09", sourceEventId: "course-physics",
       title: "Physics", scheduledDate: "2026-10-09", scheduledStart: "09:00", scheduledEnd: "10:00",
-      durationMinutes: 60, allDay: false, details: "",
     };
     const buckets = buildMonthTaskBuckets([task], [], new Set(dates), [background]);
     const item = buckets.get("2026-10-09")?.find(candidate => candidate.id === background.id);

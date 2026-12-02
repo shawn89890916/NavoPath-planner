@@ -27,7 +27,7 @@ function taskMarkup(display: Task) {
 
 describe("course backgrounds", () => {
   it("expands fixed course events into separate, non-Task timeline slices", () => {
-    expect(background).toMatchObject({ kind: "course", sourceEventId: course.id, title: course.title, scheduledDate: date, scheduledStart: "09:00", scheduledEnd: "10:00", allDay: false });
+    expect(background).toMatchObject({ kind: "course", sourceEventId: course.id, title: course.title, scheduledDate: date, scheduledStart: "09:00", scheduledEnd: "10:00" });
     expect("priority" in background).toBe(false);
     expect(expandCourseBackgrounds([{ ...course, fixedCourse: undefined }], [date])).toEqual([]);
   });
@@ -45,7 +45,7 @@ describe("course backgrounds", () => {
     expect(hasCourseOverlap({ ...task, scheduledStart: "10:00", scheduledEnd: "10:30" }, [background])).toBe(false);
     expect(hasCourseOverlap({ ...task, scheduledDate: "2099-01-06" }, [background])).toBe(false);
     expect(hasCourseOverlap({ ...task, fixedCourse: true }, [background])).toBe(false);
-    expect(hasCourseOverlap(task, [{ ...background, allDay: true, scheduledStart: undefined, scheduledEnd: undefined }])).toBe(false);
+    expect(hasCourseOverlap(task, [{ ...background, scheduledStart: undefined, scheduledEnd: undefined }])).toBe(false);
   });
 
   it("normalizes the overlap opacity to 80–100% in five-point steps", () => {

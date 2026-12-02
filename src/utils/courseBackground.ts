@@ -12,9 +12,6 @@ export interface TimelineBackgroundSlice {
   scheduledDate: string;
   scheduledStart?: string;
   scheduledEnd?: string;
-  durationMinutes?: number;
-  allDay: boolean;
-  details: string;
 }
 
 export function expandCourseBackgrounds(events: CalendarEvent[], visibleDates: Iterable<string>): TimelineBackgroundSlice[] {
@@ -28,7 +25,6 @@ export function expandCourseBackgrounds(events: CalendarEvent[], visibleDates: I
         expanded.push({
           kind: "course", id: slice.id, sourceEventId: event.id, title: event.title,
           scheduledDate: slice.date, scheduledStart: slice.startTime, scheduledEnd: slice.endTime,
-          durationMinutes: slice.durationMinutes, allDay: false, details: event.details || "",
         });
       }
       continue;
@@ -39,7 +35,7 @@ export function expandCourseBackgrounds(events: CalendarEvent[], visibleDates: I
     for (const date of occurrenceDates) {
       expanded.push({
         kind: "course", id: `event_occ_${event.id}_${date}_all`, sourceEventId: event.id,
-        title: event.title, scheduledDate: date, allDay: true, details: event.details || "",
+        title: event.title, scheduledDate: date,
       });
     }
   }
@@ -52,8 +48,7 @@ export function hasCourseOverlap(task: Task, backgrounds: TimelineBackgroundSlic
   if (task.fixedCourse || !task.scheduledStart || !task.scheduledEnd) return false;
   const date = task.scheduledDate || task.dueDate;
   if (!date) return false;
-  return backgrounds.some(background => !background.allDay
-    && Boolean(background.scheduledStart && background.scheduledEnd)
+  return backgrounds.some(background => background.scheduledStart && background.scheduledEnd
     && scheduledDateTimesOverlap(date, task.scheduledStart!, task.scheduledEnd!,
       background.scheduledDate, background.scheduledStart!, background.scheduledEnd!));
 }
