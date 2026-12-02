@@ -19,6 +19,12 @@ on:
       - 'scripts/metrics-*-browser.*'
       - 'src/reading/**'
       - 'community-plugins/reading/**'
+      - 'electron/dock-window.*'
+      - 'electron/dock-handle.html'
+      - 'electron/dock-preference-limits.json'
+      - 'src/components/DesktopDockControls.*'
+      - 'src/mobile-execution.css'
+      - 'CHANGELOG.md'
   workflow_dispatch:
 permissions:
   contents: read

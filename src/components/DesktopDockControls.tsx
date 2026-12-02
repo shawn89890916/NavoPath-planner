@@ -17,6 +17,15 @@ export interface DockRect {
   bottom: number;
 }
 
+/** Normalize browser event targets before passing them to DOM Node APIs. */
+export function asDomNode(target: EventTarget | null): Node | null {
+  if (!target || typeof target !== "object") return null;
+  const candidate = target as Node;
+  return typeof candidate.nodeType === "number" && typeof candidate.contains === "function"
+    ? candidate
+    : null;
+}
+
 const SAFE_CORRIDOR_HORIZONTAL_PAD = 4;
 const SAFE_APEX_VERTICAL_SLACK = 2;
 export const DOCK_SAFE_TRIANGLE_GRACE_MS = 220;
@@ -137,7 +146,7 @@ export function DesktopDockSettings({ lang }: { lang: Language }) {
     {numberRow("panelHeight", lang === "zh" ? "展开窗口高度" : "Expanded panel height", "%")}
     {preferences && <SettingDisclosure title={lang === "zh" ? "高级设置" : "Advanced Settings"}>
       {numberRow("handleWidth", lang === "zh" ? "小条伸出宽度" : "Visible tab width", "px",
-        lang === "zh" ? "悬停和点击区域宽 24 px。" : "The hover and click area is 24 px wide.")}
+        lang === "zh" ? "悬停和点击区域宽 36 px。" : "The hover and click area is 36 px.")}
     </SettingDisclosure>}
     {error && <SettingDescription>{error}</SettingDescription>}
   </>;
@@ -241,10 +250,11 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
     if (!choosing || side) return;
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
-      evaluateHover({ x: event.clientX, y: event.clientY }, event.target as Node | null);
+      evaluateHover({ x: event.clientX, y: event.clientY }, asDomNode(event.target));
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (controlRef.current && !controlRef.current.contains(event.target as Node | null)) {
+      const target = asDomNode(event.target);
+      if (controlRef.current && (!target || !controlRef.current.contains(target))) {
         closeChoosing();
       }
     };
@@ -328,14 +338,16 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
     }}
     onMouseLeave={(event) => {
       if (!choosing || side) return;
-      if (!event.relatedTarget) {
+      const relatedTarget = asDomNode(event.relatedTarget);
+      if (!relatedTarget) {
         closeChoosing();
         return;
       }
-      evaluateHover({ x: event.clientX, y: event.clientY }, event.relatedTarget as Node);
+      evaluateHover({ x: event.clientX, y: event.clientY }, relatedTarget);
     }}
     onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) closeChoosing();
+      const relatedTarget = asDomNode(event.relatedTarget);
+      if (!relatedTarget || !event.currentTarget.contains(relatedTarget)) closeChoosing();
     }}
   >
     <button
