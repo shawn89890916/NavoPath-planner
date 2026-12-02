@@ -205,9 +205,9 @@ describe("createSupabasePlannerApi", () => {
     });
     const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
     const api = createSupabasePlannerApi("https://supabase.test", "anon");
-    const result = await api.requestSuperProductivitySync?.("/state?knownStateRevision=7");
+    const result = await api.requestSuperProductivitySync?.(user.id, "/state?knownStateRevision=7");
     expect(result).toEqual({ pairId: "pair-1", stateRevision: 7, unchanged: true });
-    await expect(api.requestSuperProductivitySync?.("/state?bad=1")).rejects.toThrow("Invalid synchronization endpoint");
+    await expect(api.requestSuperProductivitySync?.(user.id, "/state?bad=1")).rejects.toThrow("Invalid synchronization endpoint");
   });
 
   it("reapplies only the edited fields after a settings revision conflict", async () => {
