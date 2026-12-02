@@ -3210,24 +3210,6 @@ body:has(:active)::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--surface-raised) 84%, #A79D8C 16%);
   border-left-color: #A79D8C;
 }
-#root .df-app .df-course-background .df-course-background-title {
-  display: block;
-  max-width: 100%;
-  font-size: 12px;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.df-course-background-meta {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 6px;
-  font-family: var(--font-mono, monospace);
-  font-size: 10px;
-  line-height: 1.3;
-}
-.df-course-background-meta small { font-size: inherit; }
 .df-event-blocks-layer {
   position: absolute;
   inset: 0;
