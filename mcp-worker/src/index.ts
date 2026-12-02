@@ -3,7 +3,8 @@ import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { McpAgent } from "agents/mcp";
 import { fromSupabaseUrl, withOAuthProtectedResource, withSupabase } from "@supabase/server";
 import { z } from "zod";
-import { combineSyncSnapshot } from "./syncSnapshot";
+import { cloudDriveSyncAllowed, combineSyncSnapshot } from "./syncSnapshot";
+import { checkSyncBridgeRevision, lookupSpSyncState, parseKnownRevision, saveProfileAsServiceAck, saveSpSyncState, shouldTouchLastUsedAt } from "./syncHttp";
 import { buildCalendarFeed, buildSuperProductivityHistoryFeed } from "./calendarFeed";
 import { createHistoryToken, parseHistoryToken, verifyHistoryToken } from "./calendarHistoryToken";
 import { handleCalDav } from "./caldav";
@@ -74,37 +75,37 @@ async function authenticate(request: Request, env: Env) {
   if (!token?.startsWith("nvp_")) return null;
   let query: Response;
   try {
-    query = await db(env, `navopath_mcp_tokens?select=id,user_id&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
+    query = await db(env, `navopath_mcp_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   } catch {
     return tokenLookupUnavailable;
   }
   if (!query.ok) return tokenLookupUnavailable;
-  const match = (await query.json() as Array<{ id: string; user_id: string }>)[0];
+  const match = (await query.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
   if (!match) return null;
-  void db(env, `navopath_mcp_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) });
+  if (shouldTouchLastUsedAt(match.last_used_at)) void db(env, `navopath_mcp_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) });
   return { userId: match.user_id, token };
 }
 
 async function authenticateCalendarToken(token: string, env: Env, ctx: ExecutionContext) {
   if (!/^nvc_[a-f0-9]{64}$/.test(token)) return null;
-  const query = await db(env, `navopath_calendar_tokens?select=id,user_id&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
+  const query = await db(env, `navopath_calendar_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   if (!query.ok) return null;
-  const match = (await query.json() as Array<{ id: string; user_id: string }>)[0];
+  const match = (await query.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
   if (!match) return null;
-  ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  if (shouldTouchLastUsedAt(match.last_used_at)) ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
   return match.user_id;
 }
 
-type CalendarHistoryRow = { id: string; user_id: string; token_hash: string };
+type CalendarHistoryRow = { id: string; user_id: string; token_hash: string; last_used_at?: string | null };
 
 async function authenticateCalendarHistoryToken(token: string, env: Env, ctx: ExecutionContext) {
   const parsed = parseHistoryToken(token);
   if (!parsed) return null;
-  const query = await db(env, `navopath_calendar_tokens?select=id,user_id,token_hash&id=eq.${parsed.id}&revoked_at=is.null&limit=1`);
+  const query = await db(env, `navopath_calendar_tokens?select=id,user_id,token_hash,last_used_at&id=eq.${parsed.id}&revoked_at=is.null&limit=1`);
   if (!query.ok) return null;
   const [row] = await query.json() as CalendarHistoryRow[];
   if (!row || !await verifyHistoryToken(token, row.token_hash, env.SUPABASE_SERVICE_ROLE_KEY)) return null;
-  ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  if (shouldTouchLastUsedAt(row.last_used_at)) ctx.waitUntil(db(env, `navopath_calendar_tokens?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
   return row.user_id;
 }
 
@@ -123,11 +124,11 @@ async function calendarHistoryLinkApi(request: Request, env: Env) {
 
 async function authenticateSuperProductivityToken(token: string, env: Env, ctx: ExecutionContext) {
   if (!/^nvs_[a-f0-9]{64}$/.test(token)) return null;
-  const response = await db(env, `navopath_sp_sync_tokens?select=id,user_id&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
+  const response = await db(env, `navopath_sp_sync_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   if (!response.ok) return null;
-  const match = (await response.json() as Array<{ id: string; user_id: string }>)[0];
+  const match = (await response.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
   if (!match) return null;
-  ctx.waitUntil(db(env, `navopath_sp_sync_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
+  if (shouldTouchLastUsedAt(match.last_used_at)) ctx.waitUntil(db(env, `navopath_sp_sync_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) }));
   return { userId: match.user_id, tokenId: match.id };
 }
 
