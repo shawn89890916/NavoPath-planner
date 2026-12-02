@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "id": "matrix",
+    "name": "Matrix",
+    "description": "Prioritize tasks by importance and urgency.",
+    "author": "NavoPath",
+    "version": "2.0.0",
+    "kind": "plugin",
+    "apiVersion": 2,
+    "minAppVersion": "2.0.0-beta.19",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "main": "main.js",
+    "license": "MIT",
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "permissions": [
+      "ui.taskBoard"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "var r={onload(t){return t.ui.registerTaskBoard({id:\"matrix\",name:\"Matrix\",layout:\"matrix\",groups:[{id:\"q1\",label:{zh:\"\\u7ACB\\u5373\\u5904\\u7406\",en:\"Focus now\"},target:{kind:\"priority\",important:!0,urgent:!0}},{id:\"q2\",label:{zh:\"\\u5B89\\u6392\\u65F6\\u95F4\",en:\"Plan\"},target:{kind:\"priority\",important:!0,urgent:!1}},{id:\"q3\",label:{zh:\"\\u5C3D\\u5FEB\\u5904\\u7406\",en:\"Handle soon\"},target:{kind:\"priority\",important:!1,urgent:!0}},{id:\"q4\",label:{zh:\"\\u7A0D\\u540E\\u5904\\u7406\",en:\"Later\"},target:{kind:\"priority\",important:!1,urgent:!1}}]})}};export{r as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n"
+    }
+  }
+}
