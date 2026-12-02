@@ -23,4 +23,5 @@ jobs:
       - run: node scripts/changelog-maintain.mjs --check
       - run: npm run css:check
       - run: npm run build
+      - run: npm run size:check
       - run: npm test
