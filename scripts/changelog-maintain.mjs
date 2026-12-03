@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -474,6 +475,34 @@ function buildHistoricalIndex(parsed, today) {
   return index;
 }
 
+function verifyMigrationAudit(currentSource, baselineSource, auditSource) {
+  const blocks = [...(auditSource ?? "").matchAll(
+    /^```json changelog-migration-v1[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm,
+  )];
+  if (blocks.length !== 1) {
+    throw new Error("The migration audit must contain exactly one changelog-migration-v1 manifest.");
+  }
+  let audit;
+  try {
+    audit = JSON.parse(blocks[0][1]);
+  } catch {
+    throw new Error("The changelog migration audit manifest is not valid JSON.");
+  }
+  const hash = (source) => createHash("sha256").update(source.replace(/\r\n/g, "\n"), "utf8").digest("hex");
+  for (const [field, source, description] of [
+    ["legacySha256", baselineSource, "legacy baseline"],
+    ["migratedSha256", currentSource, "migrated output"],
+  ]) {
+    const expected = audit?.[field];
+    if (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected)) {
+      throw new Error(`The migration audit must specify a SHA-256 digest for the ${description}.`);
+    }
+    if (hash(source) !== expected) {
+      throw new Error(`The changelog migration audit does not match the ${description}.`);
+    }
+  }
+}
+
 export function checkHistoryProtection(currentSource, baselineSource, options = {}) {
   const today = options.today || getShanghaiDate();
   const currentParsed = validateChangelog(currentSource);
@@ -483,7 +512,8 @@ export function checkHistoryProtection(currentSource, baselineSource, options = 
   try {
     baselineParsed = validateChangelog(baselineSource);
   } catch {
-    if (options.auditMigration && options.hasAuditManifest) {
+    if (options.auditMigration) {
+      verifyMigrationAudit(currentSource, baselineSource, options.auditSource);
       return { mode: "one-time-migration", verified: true };
     }
     throw new Error(
@@ -732,27 +762,20 @@ function runCli() {
     checkChangelogDiff(changedFiles);
   }
 
-  try {
-    const baseline = readBaselineFromGit(baselineRefArg || "HEAD^");
-    if (baseline !== null) {
-      checkHistoryProtection(source, baseline, {
-        auditMigration: auditMigration || auditMigrationIfLegacy,
-        auditMigrationIfLegacy,
-        hasAuditManifest: fs.existsSync(DEFAULT_AUDIT_PATH),
-        amendments: readAmendments(),
-      });
-    }
-  } catch (error) {
-    if (error instanceof Error && (
-      error.message.includes("immutable") ||
-      error.message.includes("migration") ||
-      error.message.includes("amendment") ||
-      error.message.includes("Standard 1.0") ||
-      error.message.includes("baseline")
-    )) {
-      throw error;
-    }
-    // Allow structural checks when running inside a git-less source archive.
+  const baseline = readBaselineFromGit(baselineRefArg || "HEAD^");
+  if (baseline === null && (baselineRefArg || auditMigration || auditMigrationIfLegacy)) {
+    throw new Error("Changelog history validation requires a Git checkout with the requested baseline.");
+  }
+  if (baseline !== null) {
+    const auditRequested = auditMigration || auditMigrationIfLegacy;
+    checkHistoryProtection(source, baseline, {
+      auditMigration: auditRequested,
+      auditMigrationIfLegacy,
+      auditSource: auditRequested && fs.existsSync(DEFAULT_AUDIT_PATH)
+        ? fs.readFileSync(DEFAULT_AUDIT_PATH, "utf8")
+        : undefined,
+      amendments: readAmendments(),
+    });
   }
 
   const compact = compactChangelog(source);

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -385,24 +386,77 @@ test("enforces history protection, additive cross-branch sync, sourced amendment
     /non-empty source/,
   );
 
-  // One-time migration allowed ONLY when baseline is legacy pre-1.0 AND audit manifest exists
+  // The one-time migration accepts only the audited legacy baseline and reviewed output.
   const legacyBaseline = `# NavoPath 更新日志\n## 2026-12-03\n### 改进\n- 旧格式\n# NavoPath Changelog\n## 2026-12-03\n### Improved\n- Legacy`;
   assert.throws(() => checkHistoryProtection(baseline, legacyBaseline, { today: "2026-12-04" }), /requires --audit-migration/);
+  const hash = (source) => createHash("sha256").update(source, "utf8").digest("hex");
+  const auditSource = [
+    "```json changelog-migration-v1",
+    JSON.stringify({ legacySha256: hash(legacyBaseline), migratedSha256: hash(baseline) }),
+    "```",
+  ].join("\n");
+
+  assert.throws(
+    () => checkHistoryProtection(baseline, legacyBaseline, { auditMigration: true, auditSource: "# Audit exists" }),
+    /exactly one/,
+  );
+  assert.throws(
+    () => checkHistoryProtection(baseline, legacyBaseline, { auditMigration: true, auditSource: auditSource + "\n" + auditSource }),
+    /exactly one/,
+  );
+  assert.throws(
+    () => checkHistoryProtection(baseline, legacyBaseline + "\n- A late historical entry", { auditMigration: true, auditSource }),
+    /does not match the legacy baseline/,
+  );
+  const truncated = `# NavoPath 更新日志
+
+## 2026-12-03
+
+### Web
+
+#### 修复
+
+- 修复更新日志页面窄屏目录定位。
+
+# NavoPath Changelog
+
+## 2026-12-03
+
+### Web
+
+#### Fixed
+
+- Fixed changelog navigation on narrow screens.
+`;
+  validateChangelog(truncated);
+  assert.throws(
+    () => checkHistoryProtection(truncated, legacyBaseline, { auditMigration: true, auditSource }),
+    /does not match the migrated output/,
+  );
+  assert.throws(
+    () => checkHistoryProtection(modifiedPast, legacyBaseline, { auditMigration: true, auditSource }),
+    /does not match the migrated output/,
+  );
+  assert.equal(checkHistoryProtection(
+    baseline.replaceAll("\n", "\r\n"),
+    legacyBaseline.replaceAll("\n", "\r\n"),
+    { auditMigration: true, auditSource: auditSource.replaceAll("\n", "\r\n") },
+  ).mode, "one-time-migration");
   assert.equal(
-    checkHistoryProtection(baseline, legacyBaseline, { today: "2026-12-04", auditMigration: true, hasAuditManifest: true }).mode,
+    checkHistoryProtection(baseline, legacyBaseline, { today: "2026-12-04", auditMigration: true, auditSource }).mode,
     "one-time-migration",
   );
   // Once baseline is Standard 1.0, --audit-migration MUST fail so it cannot become a daily bypass!
   assert.throws(
-    () => checkHistoryProtection(modifiedPast, baseline, { today: "2026-12-04", auditMigration: true, hasAuditManifest: true }),
+    () => checkHistoryProtection(modifiedPast, baseline, { today: "2026-12-04", auditMigration: true, auditSource }),
     /cannot be used once the baseline already conforms/,
   );
   assert.throws(
-    () => checkHistoryProtection(modifiedPast, baseline, { today: "2026-12-04", auditMigration: true, auditMigrationIfLegacy: true, hasAuditManifest: true }),
+    () => checkHistoryProtection(modifiedPast, baseline, { today: "2026-12-04", auditMigration: true, auditMigrationIfLegacy: true, auditSource }),
     /immutable/,
   );
   assert.equal(
-    checkHistoryProtection(baseline, legacyBaseline, { today: "2026-12-04", auditMigration: true, auditMigrationIfLegacy: true, hasAuditManifest: true }).mode,
+    checkHistoryProtection(baseline, legacyBaseline, { today: "2026-12-04", auditMigration: true, auditMigrationIfLegacy: true, auditSource }).mode,
     "one-time-migration",
   );
 });
