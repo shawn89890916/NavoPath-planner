@@ -168,6 +168,22 @@ describe("TaskBlock shared component contract", () => {
     expect(taskBlockCss).toContain("border-left-color: var(--task-project-color");
   });
 
+  it("applies compact candidate sizing tokens to the execution shelf and grouped sections", () => {
+    const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+    const candidateRule = css.match(/#root \.df-app\.mode-execute :is\(\.df-candidate-list \.df-candidate-task-row \.df-task-block\[data-task-variant="candidate"\], \.df-shelf-view \.df-task-card\[data-task-variant="candidate"\]\)\s*\{([^}]+)\}/)?.[1] || "";
+    const groupHeader = css.match(/#root \.df-app\.mode-execute \.df-candidate-list \.df-task-group-header\s*\{([^}]+)\}/)?.[1] || "";
+    const readingCss = readFileSync(resolve(__dirname, "../reading/ReadingShelf.css"), "utf8");
+
+    expect(candidateRule).toContain("min-height: var(--task-min-height, 48px);");
+    expect(candidateRule).toContain("padding-block: var(--task-padding-y, 6px);");
+    expect(candidateRule).not.toMatch(/min-height:\s*48px;/);
+    expect(groupHeader).toContain("min-height: 30px;");
+    expect(groupHeader).toContain("margin-bottom: 4px;");
+    expect(css).toContain("#root .df-app.mode-execute .df-quick-add { min-height: 44px; }");
+    expect(readingCss).toContain("min-height: 40px;");
+    expect(readingCss).toContain("min-height: 44px;");
+  });
+
   it("keeps candidate content vertically centered while allowing long titles to wrap left-aligned", () => {
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     const contentRule = css.match(/Content[\s\S]*?\.df-app \.df-task-block\[data-task-appearance\] \.df-task-block-main[\s\S]*?\n}/)?.[0] || "";
