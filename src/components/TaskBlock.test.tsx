@@ -171,14 +171,14 @@ describe("TaskBlock shared component contract", () => {
   it("applies compact candidate sizing tokens to the execution shelf and grouped sections", () => {
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     const candidateRule = css.match(/#root \.df-app\.mode-execute :is\(\.df-candidate-list \.df-candidate-task-row \.df-task-block\[data-task-variant="candidate"\], \.df-shelf-view \.df-task-card\[data-task-variant="candidate"\]\)\s*\{([^}]+)\}/)?.[1] || "";
-    const groupHeader = css.match(/#root \.df-app\.mode-execute \.df-candidate-list \.df-task-group-header\s*\{([^}]+)\}/)?.[1] || "";
+    const groupHeaders = [...css.matchAll(/#root \.df-app\.mode-execute \.df-candidate-list \.df-task-group-header\s*\{([^}]+)\}/g)].map(match => match[1]);
     const readingCss = readFileSync(resolve(__dirname, "../reading/ReadingShelf.css"), "utf8");
 
     expect(candidateRule).toContain("min-height: var(--task-min-height, 48px);");
     expect(candidateRule).toContain("padding-block: var(--task-padding-y, 6px);");
     expect(candidateRule).not.toMatch(/min-height:\s*48px;/);
-    expect(groupHeader).toContain("min-height: 30px;");
-    expect(groupHeader).toContain("margin-bottom: 4px;");
+    expect(groupHeaders.some(rule => rule.includes("min-height: 30px;") && rule.includes("margin-bottom: 4px;"))).toBe(true);
+    expect(groupHeaders.some(rule => rule.includes("min-height: 44px;"))).toBe(true);
     expect(css).toContain("#root .df-app.mode-execute .df-quick-add { min-height: 44px; }");
     expect(css).toContain("#root .df-app.mode-execute .df-project-group-header { min-height: 44px; }");
     expect(css).toContain("#root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }");
