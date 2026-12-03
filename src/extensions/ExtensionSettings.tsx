@@ -126,6 +126,26 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const retryCount = batch?.failures.filter(failure => snapshot.updates[failure.key]).length ?? 0;
   const updateLabel = text("全部更新", "Update all");
   const checkLabel = text("检查更新", "Check updates");
+  const formatCheckTime = (value?: string) => {
+    if (!value) return text("暂无成功在线检查记录", "No successful online check yet");
+    const date = new Date(value);
+    return Number.isFinite(date.getTime())
+      ? date.toLocaleString(zh ? "zh-CN" : "en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+      : text("暂无成功在线检查记录", "No successful online check yet");
+  };
+  const catalogStatusLabel = () => {
+    switch (snapshot.catalogStatus) {
+      case "loading": return text("正在检查插件目录…", "Checking extension catalogs…");
+      case "fresh": return updateCount > 0 ? text("目录已成功刷新", "Catalog refreshed successfully") : text("检查完成，没有可用更新", "Check complete · no updates available");
+      case "partial": return text("部分插件来源不可用，结果可能不完整", "Some extension sources are unavailable; results may be incomplete");
+      case "offline": return text("当前使用离线目录，结果可能不是最新版", "Using the offline catalog; results may be outdated");
+      case "error": return text("插件目录检查失败，保留上次可用结果", "Catalog check failed; previous results were retained");
+      default: return "";
+    }
+  };
+  const lastSuccessfulCheckLabel = snapshot.catalogLastSuccessAt
+    ? text(`上次成功检查：${formatCheckTime(snapshot.catalogLastSuccessAt)}`, `Last successful check: ${formatCheckTime(snapshot.catalogLastSuccessAt)}`)
+    : text("尚无成功在线检查记录", "No successful online check yet");
   async function run(action: () => Promise<unknown>, label = "") {
     setError(""); setNotice(""); if (label) setPending(label);
     try { await action(); } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
@@ -139,7 +159,10 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       {batch?.running ? <><strong>{text("正在更新", "Updating")} {batch.processed}/{batch.total}</strong><span>{installed.find(item => item.key === batch.current)?.manifest.name ?? text("准备中…", "Preparing…")}</span><progress aria-label={text("批量更新进度", "Batch update progress")} value={batch.processed} max={batch.total} /></>
         : batch && batch.failures.length > 0 ? <><strong>{text(`已更新 ${batch.updated} 项 · ${batch.failures.length} 项失败`, `${batch.updated} updated · ${batch.failures.length} failed`)}</strong>{batch.failures.map(failure => <span className="df-extension-update-failure" key={failure.key}>{failure.name}: {failure.error}</span>)}</>
         : updateCount ? <strong>{text(`${updateCount} 个可用更新`, `${updateCount} updates available`)}</strong>
-        : batch ? <span>{text(`更新完成 · ${batch.updated} 项已更新`, `Finished · ${batch.updated} updated`)}</span> : null}
+        : batch ? <span>{text(`更新完成 · ${batch.updated} 项已更新`, `Finished · ${batch.updated} updated`)}</span>
+        : snapshot.catalogStatus === "fresh" ? <strong>{catalogStatusLabel()}</strong> : null}
+      {snapshot.catalogStatus && snapshot.catalogStatus !== "idle" && snapshot.catalogStatus !== "fresh" && <span className="df-extension-meta">{catalogStatusLabel()}</span>}
+      {snapshot.catalogStatus && snapshot.catalogStatus !== "idle" && <span className="df-extension-meta">{lastSuccessfulCheckLabel}</span>}
     </div>
     <div className="df-extension-update-actions">
       {inMarket && <SettingActionButton pending={Boolean(checkingUpdates)} disabled={batchRunning} onClick={() => void run(() => extensionService.checkUpdates())}>{checkLabel}</SettingActionButton>}
@@ -213,12 +236,19 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       <div data-settings-anchor={plugin ? "plugins" : "themes"} tabIndex={-1} className="df-settings-extension-tools">
         <span data-settings-anchor={plugin ? "plugin-market" : undefined} tabIndex={plugin ? -1 : undefined}><SettingActionButton tone="primary" onClick={browseMarket}>{text("浏览市场", "Browse market")}</SettingActionButton></span>
         <SettingActionButton onClick={() => fileInput.current?.click()}>{text("导入", "Import")}</SettingActionButton>
-        <SettingActionButton pending={Boolean(checkingUpdates)} disabled={batchRunning} onClick={() => void run(async () => { await extensionService.checkUpdates(); setNotice(text("更新检查完成。", "Update check complete.")); })}>{text("检查更新", "Check updates")}</SettingActionButton>
+        <SettingActionButton pending={Boolean(checkingUpdates)} disabled={batchRunning} onClick={() => void run(async () => {
+          await extensionService.checkUpdates();
+          const status = extensionService.getSnapshot().catalogStatus;
+          setNotice(status === "fresh" ? text("更新检查完成。", "Update check complete.")
+            : status === "offline" ? text("当前使用离线目录，结果可能不是最新版。", "Using the offline catalog; results may be outdated.")
+            : status === "partial" ? text("部分插件来源不可用，结果可能不完整。", "Some extension sources are unavailable; results may be incomplete.")
+            : text("插件目录检查失败，已保留上次可用结果。", "Catalog check failed; previous results were retained."));
+        })}>{text("检查更新", "Check updates")}</SettingActionButton>
         <ActionDisclosure label={text("更多安装方式", "More installation options")}><SettingActionButton onClick={() => navigate("url")}>{text("从网址安装", "Install from URL")}</SettingActionButton></ActionDisclosure>
       </div>
       {plugin && safeMode && <SettingRow title={text("受限模式已开启", "Restricted mode is on")} description={text("所有插件已暂停，安装与配置仍保留。", "Plugins are paused; installations and settings are preserved.")} control={<SettingActionButton onClick={() => void run(() => extensionService.setSafeMode(false))}>{text("退出受限模式", "Resume plugins")}</SettingActionButton>} />}
       {!plugin && <SettingRow title={text("当前主题", "Current theme")} control={<SettingSelect value={preferences.activeTheme ?? ""} disabled={busy} ariaLabel={text("当前主题", "Current theme")} options={[{ value: "", label: text("NavoPath 默认", "NavoPath default") }, ...installed.map((item) => ({ value: item.key, label: item.manifest.name }))]} onChange={(key) => void run(() => extensionService.selectTheme(key || null), text("正在切换主题…", "Applying theme…"))} />} />}
-      {(updateCount > 0 || batch) && updateControls(false)}
+      {(updateCount > 0 || batch || (snapshot.catalogStatus && snapshot.catalogStatus !== "idle")) && updateControls(false)}
       <SettingSection variant="grouped" title={text(plugin ? "已安装插件" : "已安装主题", plugin ? "Installed plugins" : "Installed themes")}>
         {installed.length > 0 && search}
         <div className="df-extension-list">
