@@ -86,7 +86,38 @@ describe("official plugin update recovery", () => {
     await current.configure(fixture().host);
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     await current.checkUpdates();
+    expect(current.getSnapshot()).toMatchObject({
+      catalogStatus: "offline",
+      catalogLastAttemptAt: expect.any(String),
+      catalogLastSuccessAt: undefined,
+      updates: {},
+    });
     expect(current.getSnapshot().error).toContain("Online plugin catalog unavailable");
+  });
+
+  it("preserves the last successful catalog and timestamp when every source fails", async () => {
+    const preferences = {
+      ...defaultExtensionPreferences(),
+      sources: [{ id: "test-source", name: "Test source", url: "https://example.com/catalog.json" }],
+    };
+    const f = fixture("catalog-recovery", preferences);
+    await current.configure(f.host);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [] })));
+    await current.refreshCatalog();
+    const previousCatalog = current.getSnapshot().catalog;
+    const previousSuccessAt = current.getSnapshot().catalogLastSuccessAt;
+    expect(current.getSnapshot().catalogStatus).toBe("fresh");
+    expect(previousSuccessAt).toBeTruthy();
+
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    await current.checkUpdates();
+    expect(current.getSnapshot()).toMatchObject({
+      catalogStatus: "error",
+      catalog: previousCatalog,
+      catalogLastSuccessAt: previousSuccessAt,
+      catalogLastAttemptAt: expect.any(String),
+    });
+    expect(current.getSnapshot().error).toContain("Test source: offline");
   });
 });
 
