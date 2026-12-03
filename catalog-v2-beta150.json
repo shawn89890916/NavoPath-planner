@@ -263,6 +263,31 @@
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/countdown-2.0.0-bee40d58eacd867f382f80d25da96c2c90dbf39028c844c7ae33bc671111976c.navopackage.json",
       "sha256": "bee40d58eacd867f382f80d25da96c2c90dbf39028c844c7ae33bc671111976c"
+    },
+    {
+      "manifest": {
+        "author": "NavoPath",
+        "version": "2.0.0",
+        "apiVersion": 2,
+        "minAppVersion": "2.0.0-beta.25",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "plugin",
+        "id": "flowtime",
+        "name": "Flowtime",
+        "description": "Uses the Core stopwatch and suggests a break based on actual focus time.",
+        "main": "main.js",
+        "permissions": [
+          "timer.focusPreset"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/flowtime-2.0.0-e3c63dfb03a051fccd90a415d7c7dee3871edfbcb8b952aefdf3fb64fad16f1d.navopackage.json",
+      "sha256": "e3c63dfb03a051fccd90a415d7c7dee3871edfbcb8b952aefdf3fb64fad16f1d"
     }
   ]
 }
