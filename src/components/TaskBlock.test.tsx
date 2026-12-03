@@ -186,6 +186,13 @@ describe("TaskBlock shared component contract", () => {
     expect(readingCss).toContain("min-height: 44px;");
     expect(readingCss).toContain(".reading-composer-select { min-height: 44px; }");
     expect(css).toContain("#root .df-app.mode-execute .df-quick-add input,");
+    expect(css).toContain("#root .df-app.mode-execute .df-project-group-toggle,");
+    const quickInput = css.match(/\.mode-execute \.df-quick-add input\s*\{([^}]+)\}/)?.[1] || "";
+    const quickProject = css.match(/\.mode-execute \.df-quick-project-trigger\s*\{([^}]+)\}/)?.[1] || "";
+    const quickSubmit = css.match(/#root \.df-app \.df-quick-add-submit\s*\{([^}]+)\}/)?.[1] || "";
+    expect(quickInput).toContain("height: 40px;");
+    expect(quickProject).toContain("height: 40px;");
+    expect(quickSubmit).toContain("height: 40px;");
   });
 
   it("keeps candidate content vertically centered while allowing long titles to wrap left-aligned", () => {
