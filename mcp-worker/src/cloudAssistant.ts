@@ -984,8 +984,8 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
       message.trigger === "gap_check"
         ? getCloudProfile(env, message.userId)
         : Promise.resolve(null),
-      dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
-      dbJson<Json[]>(env, `navopath_cloud_assistant_state?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
+      dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=enabled,intro_seen,preferences,quiet_after&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
+      dbJson<Json[]>(env, `navopath_cloud_assistant_state?select=last_snapshot,behavior_profile,last_scan_summary,event_cursor&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
       message.trigger === "gap_check"
         ? Promise.resolve([] as Json[])
         : dbJson<Json[]>(env, `navopath_cloud_change_sets?select=source,status,summary,reason,created_at&user_id=eq.${encodeURIComponent(message.userId)}&order=change_cursor.desc&limit=20`),
