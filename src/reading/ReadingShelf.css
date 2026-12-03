@@ -91,7 +91,7 @@
 @media (pointer: coarse) {
   .reading-composer-picker,
   .reading-composer-submit { min-height: 44px; }
-  .reading-composer-select { min-height: 42px; }
+  .reading-composer-select { min-height: 44px; }
 }
 
 .reading-sync,.reading-import,.reading-week { display:grid; gap:8px; min-width:0; }
