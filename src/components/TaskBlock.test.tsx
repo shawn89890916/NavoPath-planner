@@ -100,7 +100,7 @@ describe("TaskBlock shared component contract", () => {
     expect(readingCss).toMatch(/\.reading-composer-submit\s*\{[^}]*min-height:\s*40px;/s);
     expect(appCss).toMatch(/#root \.df-app \.df-quick-add-submit\s*\{[^}]*height:\s*40px;[^}]*border-radius:\s*var\(--radius-control\);/s);
     expect(appCss).toMatch(/\.mode-execute \.df-quick-add input\s*\{[^}]*height:\s*40px;/s);
-    expect(appCss).toMatch(/\.mode-execute \.df-quick-project-trigger\s*\{[^}]*height:\s*38px;/s);
+    expect(appCss).toMatch(/\.mode-execute \.df-quick-project-trigger\s*\{[^}]*height:\s*40px;/s);
   });
 
   it("exposes shared accent and density variables without hard-coded layout width", () => {
