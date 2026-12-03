@@ -1,7 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { navoAiPluginEnabled, buildBehaviorProfile, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
+import { navoAiPluginEnabled, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
 
 test("workspace reads start from recent account-owned events, including processed changes", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -300,4 +300,131 @@ test("AI lifecycle rejects disabled and removed packages without disabling legac
   assert.equal(navoAiPluginEnabled({ extensions: { installed: { [key]: { enabled: false } } } }), false);
   assert.equal(navoAiPluginEnabled({ extensions: { removed: { [key]: "2026-11-27" } } }), false);
   assert.equal(navoAiPluginEnabled({ extensions: { removed: { [key]: "2026-11-27" }, installed: { [key]: { enabled: true } } } }), true);
+});
+
+
+test("reuses Queue planner and behavior snapshots only for the same revision and date", () => {
+  const profile = {
+    data: { tasks: [task()], habits: [], habitDailyStates: [], timeEntries: [], aiMemories: [] },
+    settings: {},
+    revision: 7,
+  };
+  const cachedPlanner = { revision: 7, date: "2026-08-28", tasks: [{ id: "cached-task" }] };
+  const cachedBehavior = { version: 1, projects: { cached: true } };
+  const cachedFiles = [{ path: "existing.md", timestamp: "2026-08-28T00:00:00.000Z" }];
+  const state = {
+    last_snapshot: { planner: cachedPlanner, files: cachedFiles },
+    behavior_profile: cachedBehavior,
+  };
+
+  const cached = buildAssistantSnapshots(profile, state, [], "2026-08-28");
+  assert.deepEqual(cached.cacheHits, { planner: true, behaviorProfile: true, fileSnapshot: true });
+  assert.strictEqual(cached.plannerSnapshot, cachedPlanner);
+  assert.strictEqual(cached.behaviorProfile, cachedBehavior);
+  assert.strictEqual(cached.fileSnapshot, cachedFiles);
+
+  const changedRevision = buildAssistantSnapshots({ ...profile, revision: 8 }, state, [], "2026-08-28");
+  assert.equal(changedRevision.cacheHits.planner, false);
+  assert.equal(changedRevision.cacheHits.behaviorProfile, false);
+  assert.equal(changedRevision.plannerSnapshot.revision, 8);
+
+  const newEvent = [{
+    changed_files: [{ path: "existing.md", change_type: "deleted" }],
+    fragments: [{ path: "new.md", excerpt: "latest context" }],
+    source_timestamp: "2026-08-28T01:00:00.000Z",
+  }];
+  const eventUpdate = buildAssistantSnapshots(profile, state, newEvent, "2026-08-28");
+  assert.equal(eventUpdate.cacheHits.planner, true);
+  assert.equal(eventUpdate.cacheHits.behaviorProfile, true);
+  assert.equal(eventUpdate.cacheHits.fileSnapshot, false);
+  assert.deepEqual(eventUpdate.fileSnapshot.map((file) => file.path), ["new.md"]);
+});
+
+test("gap-check Queue jobs skip the unused recent activity query", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedUrls.push(url.toString());
+    if (url.pathname.endsWith("/rpc/claim_navopath_assistant_job")) {
+      return Response.json([{ claimed: true, job_id: "job-1" }]);
+    }
+    if (url.pathname.endsWith("/dayflow_profiles")) {
+      return Response.json([{ data: { tasks: [] }, settings: {}, revision: 1 }]);
+    }
+    if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
+      return Response.json([{ enabled: true, intro_seen: true, preferences: { gapCheck: { enabled: false } } }]);
+    }
+    if (url.pathname.endsWith("/navopath_cloud_assistant_state")) {
+      return Response.json([{ last_snapshot: {}, behavior_profile: {} }]);
+    }
+    return Response.json([]);
+  };
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv;
+
+  assert.deepEqual(
+    await processAssistantMessage(env, { userId: "user-1", trigger: "gap_check", scheduledDate: "2026-08-28" }),
+    { skipped: "gap_check_disabled" },
+  );
+  assert.equal(requestedUrls.some((url) => url.includes("/navopath_cloud_change_sets?")), false);
+  assert.equal(requestedUrls.some((url) => url.includes("/navopath_calendar_occurrences?")), false);
+});
+
+test("scheduled notification ticks use one shared timestamp for every enabled user", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const notifications: Json[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
+      const select = url.searchParams.get("select") || "";
+      if (select.startsWith("user_id,")) {
+        return Response.json([
+          { user_id: "user-1", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+          { user_id: "user-2", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+        ]);
+      }
+      return Response.json([{ email_enabled: false }]);
+    }
+    if (url.pathname.endsWith("/dayflow_profiles")) {
+      return Response.json([{
+        revision: 1,
+        settings: {},
+        tasks: [{
+          id: "task-1",
+          title: "Scheduled task",
+          completed: false,
+          timelineRecords: [{
+            id: "record-1",
+            taskId: "task-1",
+            scheduledDate: "2026-08-28",
+            scheduledStart: "09:00",
+            scheduledEnd: "10:00",
+            executionStatus: "scheduled",
+          }],
+        }],
+      }]);
+    }
+    if (url.pathname.endsWith("/navopath_notifications")) {
+      if (init?.method === "POST") {
+        notifications.push(JSON.parse(String(init.body || "{}")));
+        return Response.json([{ id: "notification-1" }]);
+      }
+      return Response.json([]);
+    }
+    return Response.json([]);
+  };
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv;
+
+  const count = await processNotificationTicks(env, "2026-08-28", new Date("2026-08-28T00:59:00.000Z"));
+  assert.equal(count, 2);
+  assert.deepEqual(notifications.map((notification) => notification.user_id).sort(), ["user-1", "user-2"]);
+  assert.ok(notifications.every((notification) => notification.idempotency_key === "task-start:2026-08-28:record-1"));
 });
