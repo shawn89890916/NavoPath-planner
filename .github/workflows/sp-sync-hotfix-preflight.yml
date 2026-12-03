@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -16,7 +18,10 @@ jobs:
       - run: npm ci
       - run: npm run extensions:build
       - run: node scripts/build-sp-sync-package.mjs
-      - run: node scripts/changelog-maintain.mjs --check
+      - name: Check changelog against the push base
+        env:
+          CHANGELOG_BASE_REF: ${{ github.event.before || format('{0}^', github.sha) }}
+        run: node scripts/changelog-maintain.mjs --check --baseline-ref="$CHANGELOG_BASE_REF" --audit-migration-if-legacy
       - run: npx vitest run src/utils/spScheduleProjection.test.ts src/calendarFeed.test.ts
       - run: node --test mcp-worker/src/superProductivitySync.node-test.ts
       - run: node --check integrations/super-productivity-navopath/plugin.js

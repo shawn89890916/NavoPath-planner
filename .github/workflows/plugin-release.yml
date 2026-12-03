@@ -20,12 +20,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node --test scripts/release-plugin-v2.test.mjs scripts/plugin-v2-boundary.test.mjs
+      - run: node --test scripts/changelog-maintain.test.mjs scripts/release-plugin-v2.test.mjs scripts/plugin-v2-boundary.test.mjs
+      - run: node scripts/changelog-maintain.mjs --check --release-tag="$GITHUB_REF_NAME" --baseline-ref=HEAD^ --audit-migration-if-legacy
       - name: Check the plugin source and version
         id: plugin
         shell: bash
@@ -36,6 +39,9 @@ jobs:
             echo 'Use plugin-v2/<id>/v<version> pointing to the tested plugin source commit.' >&2
             exit 1
           fi
+      - name: Check root changelog for plugin release
+        shell: bash
+        run: node scripts/changelog-maintain.mjs --check --release-tag="$GITHUB_REF_NAME" --baseline-ref=HEAD^ --audit-migration-if-legacy
       - uses: actions/checkout@v7
         with:
           ref: plugin-v2-catalog

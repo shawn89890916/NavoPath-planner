@@ -81,6 +81,8 @@ describe("TaskBlock shared component contract", () => {
     expect(css).toMatch(/\.df-app \.df-task-block\[data-task-appearance\]\[data-task-variant="candidate"\]\s*\{[^}]*--task-padding-y:\s*5px;[^}]*--task-min-height:\s*40px;[^}]*--task-gap:\s*8px;/s);
     expect(css).toMatch(/\.df-app \.df-task-block\[data-task-appearance\]\[data-task-variant="planning"\]\s*\{[^}]*--task-min-height:\s*40px;/s);
     expect(css).toMatch(/data-task-variant="candidate"\] :is\(\.df-task-block-title, \.df-candidate-title\)[\s\S]*?white-space:\s*nowrap;[\s\S]*?text-overflow:\s*ellipsis;/);
+    expect(css).toMatch(/@media \(pointer:\s*coarse\)[\s\S]*?--task-min-height:\s*44px;/);
+    expect(css).toMatch(/@media \(pointer:\s*coarse\)[\s\S]*?white-space:\s*normal;[\s\S]*?overflow-wrap:\s*anywhere;/);
     expect(css).toMatch(/#root \.df-app\.mode-execute \.df-habit-candidate-card\s*\{[^}]*background:\s*transparent;/s);
     expect(css).toMatch(/\.df-quick-add-submit:not\(:disabled\):hover\s*\{[^}]*transform:\s*none;/s);
     expect(css).toContain('--radius-detail: calc(var(--radius-card) / 4);');
