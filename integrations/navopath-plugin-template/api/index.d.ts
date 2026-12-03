@@ -17,6 +17,7 @@ export interface ExtensionUpdateBatch {
   kind: ExtensionKind; total: number; processed: number; updated: number; skipped: number;
   current?: string; running: boolean; failures: { key: string; name: string; error: string }[];
 }
+export type ExtensionCatalogStatus = "idle" | "loading" | "fresh" | "partial" | "offline" | "error";
 export interface ExtensionSnapshot {
   preferences: ExtensionPreferences; catalog: CatalogEntry[]; updates: Record<string, CatalogEntry>;
   status: Record<string, string>; busy: boolean; error: string; safeMode: boolean;
@@ -25,6 +26,7 @@ export interface ExtensionSnapshot {
   taskGroups?: ExtensionTaskGroup[];
   metricsProviders?: (V2MetricsProvider & { owner: string })[];
   catalogLoading?: boolean; checkingUpdates?: boolean; updateBatch?: ExtensionUpdateBatch;
+  catalogStatus?: ExtensionCatalogStatus; catalogLastAttemptAt?: string; catalogLastSuccessAt?: string;
   settingsPages: ExtensionContribution[]; views: ExtensionContribution[]; launcherStatus: Record<string, PluginLauncherStatus>;
 }
 export interface ExtensionHost {
