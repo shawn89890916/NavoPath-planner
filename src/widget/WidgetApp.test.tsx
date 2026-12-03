@@ -3,10 +3,15 @@ import { Children, isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
+import { countdownMode } from "../../plugin-previews/countdown/mode";
 import { provider } from "../../community-plugins/pomodoro/main";
 import { registerTimerMode } from "../extensions/timers";
 let removeMode: () => void;
-beforeEach(() => { removeMode = registerTimerMode(provider); });
+beforeEach(() => {
+  const removePomodoro = registerTimerMode(provider);
+  const removeCountdown = registerTimerMode(countdownMode);
+  removeMode = () => { removeCountdown(); removePomodoro(); };
+});
 afterEach(() => removeMode());
 import type { WidgetSnapshot } from "../types";
 import { appearanceStyle, TimerModeTabs, WidgetPopoverUtilities, WidgetPopoverView, WidgetTimerSettingsView, WidgetView, didWidgetPointerDrag, formatTimer, getAdjacentTimerMode, getClampedTooltipPosition, getWidgetResizeDirection, getWidgetResizeFixedEdges, opacityAction, requiresRunningTimerModeConfirmation, resizeWidgetBounds, shouldToggleTimerClick, withPopoverState } from "./WidgetApp";

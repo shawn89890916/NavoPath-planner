@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode, V2FocusTimerPreset,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -57,7 +57,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode", "timer.focusPreset",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function validateTaskBoard(board: V2TaskBoardView): V2TaskBoardView {
@@ -242,7 +242,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     };
     // Timer callbacks are called by the host registry. They remain callable for
     // the synchronous settlement of an in-flight clock during removal.
-    const wrapped = (kind === "timer.mode" ? value as V2TimerMode : presets ? {
+    const wrapped = (kind === "timer.mode" || kind === "timer.focusPreset" ? value : presets ? {
       id: presets.id, name: presets.name,
       resolve(saved: V2TimelinePreset[], language: PluginContextV2["language"]) {
         ensure();
@@ -357,7 +357,13 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
         }));
       },
     }),
-    timers: Object.freeze({ registerMode: (mode: V2TimerMode) => contribute("timer.mode", mode) }),
+    timers: Object.freeze({
+      registerMode: (mode: V2TimerMode) => contribute("timer.mode", mode),
+      registerFocusPreset: (preset: V2FocusTimerPreset) => {
+        if (typeof preset?.note !== "function") throw new V2ContractError("INVALID_INPUT", "Invalid focus preset");
+        return contribute("timer.focusPreset", preset);
+      },
+    }),
     ui: Object.freeze({
       registerCommand: (command: V2Command) => contribute("ui.command", command),
       registerTaskList: (view: V2TaskListView) => contribute("ui.taskList", view),

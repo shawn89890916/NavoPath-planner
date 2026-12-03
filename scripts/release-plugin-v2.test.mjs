@@ -85,6 +85,7 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
   const beta150 = join(dir, "catalog-v2-beta150.json");
   let quickAsset, dailyAsset, listAsset, templatesAsset;
   const boardAssets = [];
+  const timerAssets = [];
   try {
     await writeFile(legacy, JSON.stringify(empty));
     await writeFile(beta150, JSON.stringify(empty));
@@ -134,9 +135,22 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
       ["schedule-templates", "2.0.0-beta.20"],
     ]);
     assert.deepEqual(olderCatalog, { ...validOnOlderHosts, packagesV2Beta19 });
+    for (const id of ["pomodoro", "countdown", "flowtime"]) {
+      const asset = await stagePluginRelease(id, dir, candidate, "plugin-v2/" + id + "/v2.0.0");
+      timerAssets.push([asset, id + "-2.0.0.md"]);
+      const bytes = await readFile(join(dir, asset));
+      await promotePluginRelease(dir, candidate, async () => new Response(bytes));
+    }
+    const timers = JSON.parse(await readFile(beta150, "utf8"));
+    assert.deepEqual(timers.packagesV2Beta23.map(({ manifest }) => manifest.id), ["pomodoro"]);
+    assert.deepEqual(timers.packagesV2Beta25.map(({ manifest }) => [manifest.id, manifest.minAppVersion]), [
+      ["countdown", "2.0.0-beta.25"], ["flowtime", "2.0.0-beta.25"],
+    ]);
+    assert.deepEqual(timers.packagesBeta152, published.packagesBeta152);
+    assert.deepEqual(JSON.parse(await readFile(legacy, "utf8")), empty);
   } finally {
     for (const path of [candidate, legacy, beta150]) await rm(path, { force: true });
-    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"], [templatesAsset, "schedule-templates-2.0.0.md"], ...boardAssets]) {
+    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"], [templatesAsset, "schedule-templates-2.0.0.md"], ...boardAssets, ...timerAssets]) {
       if (!asset) continue;
       await rm(join(dir, asset), { force: true });
       await rm(join(dir, "release-notes", note), { force: true });

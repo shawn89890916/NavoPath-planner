@@ -25,7 +25,7 @@ const trustedSyncHashes = new Set([
 ]);
 // These packages preserve their identity and account-scoped preferences across protocols.
 const canMigrateCompatibleTool = (sourceId: string, id: string) =>
-  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates" || id === "pomodoro");
+  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates" || id === "pomodoro" || id === "countdown" || id === "flowtime");
 const canUseOfficialUpdate = (item: InstalledExtension, entry: CatalogEntry) =>
   (item.manifest.apiVersion === entry.manifest.apiVersion ||
     (entry.manifest.apiVersion === 2 && canMigrateCompatibleTool(item.sourceId, item.manifest.id) && entry.sourceId === "official")) && (entry.sourceId === item.sourceId ||
@@ -366,7 +366,7 @@ export class ExtensionService {
         try { const plugin = await this.loadInstalledPlugin(pkg, key); this.loaded.set(key, { hash, plugin, config: JSON.stringify(this.getConfig(key)) }); }
         catch (error) { await this.activate(previous); throw error; }
       };
-      if (key === "official:pomodoro") await replaceTimerModeDuring(pkg.manifest.id, replace);
+      if (key === "official:pomodoro" || key === "official:countdown" || key === "official:flowtime") await replaceTimerModeDuring(pkg.manifest.id, replace);
       else await replace();
     }
     const removed = { ...this.snapshot.preferences.removed }; delete removed[key];
@@ -536,7 +536,7 @@ export class ExtensionService {
     } | undefined)?.readingWeReadV2;
     return loadV2Preview(pkg, {
       key, host, platform: platform(), isCurrent, storage,
-      timer: key === "official:pomodoro" ? {
+      timer: (key === "official:pomodoro" || key === "official:countdown") ? {
         canSettle: sameWorkspace,
         readConfig: () => sameWorkspace() ? this.getConfig(key) : {},
         setLauncherStatus: (status) => { if (sameWorkspace()) this.setLauncherStatus(key, status); },

@@ -9,9 +9,14 @@ import "./product-demo.css";
 import { createElement } from "react";
 import { ProductStorySlot } from "./ProductStory";
 import ProductNavigation from "./ProductNavigation";
+import { countdownMode } from "../plugin-previews/countdown/mode";
+import { flowtimePreset } from "../plugin-previews/flowtime/preset";
+import { getFocusTimerPreset, getTimerMode, registerFocusTimerPreset, registerTimerMode } from "./extensions/timers";
 
 export function installProductDemo(feature: ProductFeature) {
   if (!location.pathname.startsWith("/product-demo/")) throw new Error("Example runtime requires an example route");
+  if (!getTimerMode(countdownMode.id)) registerTimerMode(countdownMode, () => false);
+  if (!getFocusTimerPreset(flowtimePreset.id)) registerFocusTimerPreset(flowtimePreset);
   const language = siteLanguage(location.search, navigator.language);
   const fullscreen = new URLSearchParams(location.search).get("presentation") === "full";
   let data = createDemoData(language, feature, feature === "execute" ? 2 : 1);
