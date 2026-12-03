@@ -1,4 +1,5 @@
 import { TaskBlock, TaskBlockContent, TaskBlockRow, TaskCheckbox } from "../components/TaskBlock";
+import { timelineColumnBounds } from "../timelineGeometry";
 import type { Language, Project, Task, TimeEntry } from "../types";
 import type { ReadingLibrary } from "./model";
 
@@ -17,7 +18,7 @@ type Props = {
   topFor: (date: string, time: string) => number;
   columnForDate?: (date: string) => number;
   columnWidth?: number;
-  columnGutter?: number;
+  columnEndGap?: number;
 };
 
 type DaySegment = {
@@ -60,7 +61,7 @@ export default function ReadingActivityLayer({
   topFor,
   columnForDate,
   columnWidth,
-  columnGutter = 4,
+  columnEndGap = 4,
 }: Props) {
   if (!visibleDates.length) return null;
 
@@ -157,8 +158,8 @@ export default function ReadingActivityLayer({
       const rawDisplayMinutes = Math.max(1, Math.round(group.rawMinutes));
       const engagement = Math.max(1, Math.min(100, Math.round((group.rawMinutes / rangeMinutes) * 100)));
       const columnStyle: Record<string, string | number> = column === undefined
-        ? {}
-        : { left: column * columnWidth! + columnGutter, width: columnWidth! - columnGutter * 2, right: "auto" };
+        ? { left: 0, right: columnEndGap }
+        : { ...timelineColumnBounds(columnWidth!, column, columnEndGap), right: "auto" };
 
       const height = Math.max(SLOT_MINUTES * pixelsPerMinute, rangeMinutes * pixelsPerMinute);
       const label = lang === "zh"

@@ -7,7 +7,7 @@ const service = vi.hoisted(() => ({
   subscribe: () => () => {}, getSnapshot: () => state.snapshot,
   refreshCatalog: vi.fn(async () => {}), importFile: vi.fn(async () => {}), install: vi.fn(async () => {}),
   setSafeMode: vi.fn(async () => {}), setPreference: vi.fn(async () => {}), checkUpdates: vi.fn(async () => {}), updateAll: vi.fn(async () => {}),
-  selectTheme: vi.fn(async () => {}), getConfig: () => ({}), saveConfig: vi.fn(async () => {}),
+  selectTheme: vi.fn(async () => {}), getConfig: vi.fn((_key: string): Record<string, unknown> => ({})), saveConfig: vi.fn(async () => {}),
 }));
 vi.mock("./service", () => ({ extensionService: service }));
 vi.mock("../components/UiPrimitives", async () => {
@@ -22,6 +22,7 @@ let renderer: ReactTestRenderer | undefined;
 beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
+  service.getConfig.mockReturnValue({});
   vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   state.snapshot = { preferences: { version: 1, sources: [], installed: Object.fromEntries((["plugin", "theme"] as const).map((kind) => [`official:${kind}`, { key: `official:${kind}`, sourceId: "official", manifest: manifest(kind), sha256: "a".repeat(64), enabled: true, installedAt: "2026-11-02T00:00:00Z" }])), removed: {}, activeTheme: null, autoCheckUpdates: true, autoUpdate: false }, catalog: (["plugin", "theme"] as const).map((kind) => ({ sourceId: "official", manifest: manifest(kind), downloadUrl: `https://example.com/${kind}.zip`, sha256: "a".repeat(64) })), updates: {}, status: {}, busy: false, error: "", safeMode: false, settingsPages: [], views: [], launcherStatus: {} };
 });
@@ -107,6 +108,25 @@ describe("extension settings surfaces", () => {
     expect(onSelectPage).toHaveBeenCalledWith(null);
   });
 
+  it("exposes and saves overlap opacity for the actual 1.0.4 package with no settings declaration", async () => {
+    const { default: installedPackage } = await import("../../public/extensions/packages/class-timetable.navopackage.json");
+    const key = "official:class-timetable";
+    expect(installedPackage.manifest.version).toBe("1.0.4");
+    expect(installedPackage.manifest).not.toHaveProperty("settingsOptions");
+    state.snapshot.preferences.installed[key] = {
+      ...state.snapshot.preferences.installed["official:plugin"], key,
+      manifest: { ...manifest("plugin"), ...installedPackage.manifest } as ExtensionManifest,
+    };
+    service.getConfig.mockImplementation(owner => owner === key ? { overlapTaskOpacity: 90 } : {});
+    await act(async () => { renderer = create(<ExtensionSettings lang="zh" kind="plugin" settingsOwner={key} />); });
+    const control = renderer!.root.findAllByType("select").find(node => node.props["aria-label"] === "重叠任务不透明度")!;
+    expect(control.props.value).toBe("90");
+    await act(async () => control.props.onChange({ target: { value: "80" } }));
+    expect(service.saveConfig).toHaveBeenCalledWith(key, { overlapTaskOpacity: 80 });
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain("未提供可配置选项");
+    expect(renderer!.root.findByProps({ "data-settings-anchor": "plugin-option-overlapTaskOpacity" })).toBeTruthy();
+  });
+
   it("renders declared plugin options using the host controls and saves only their config keys", async () => {
     state.snapshot.preferences.installed["official:plugin"].manifest.settingsOptions = [{ key: "compact", label: "Compact display", type: "boolean", default: false }];
     await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" />); });
@@ -134,6 +154,27 @@ describe("extension settings surfaces", () => {
     expect(official.findAllByProps({ "aria-label": "View Metrics" })).toHaveLength(1);
     expect(official.findAllByProps({ "aria-label": "View Untrusted Metrics" })).toHaveLength(0);
     expect(renderer!.root.findAllByProps({ "aria-label": "View Untrusted Metrics" })).toHaveLength(1);
+  });
+  it("uses translated curated names throughout Chinese settings and keeps original names searchable", async () => {
+    const timetable = { ...manifest("plugin"), id: "class-timetable", name: "Class Timetable" };
+    const entry = { ...state.snapshot.catalog[0], manifest: timetable };
+    state.snapshot.catalog.push(entry, { ...entry, sourceId: "imported", manifest: { ...timetable, name: "Custom Timetable" } });
+    state.snapshot.preferences.installed["official:class-timetable"] = {
+      ...state.snapshot.preferences.installed["official:plugin"], key: "official:class-timetable", manifest: timetable,
+    };
+    await act(async () => { renderer = create(<ExtensionSettings lang="zh" kind="plugin" />); });
+    expect(renderer!.root.findByProps({ "aria-label": "启用 课表", role: "switch" })).toBeTruthy();
+    await act(async () => renderer!.update(<ExtensionSettings lang="zh" kind="plugin" settingsOwner="official:class-timetable" />));
+    expect(renderer!.root.findByProps({ "aria-label": "课表", className: "df-extensions" })).toBeTruthy();
+    await act(async () => renderer!.update(<ExtensionSettings lang="zh" kind="plugin" openMarket />));
+    expect(renderer!.root.findByProps({ "aria-label": "查看 Custom Timetable" })).toBeTruthy();
+    expect(renderer!.root.findByProps({ "aria-label": "查看 课表" })).toBeTruthy();
+    const search = renderer!.root.findAllByType("input").filter(input => input.props["aria-label"] === "搜索扩展").at(-1)!;
+    for (const query of ["Class Timetable", "课表"]) {
+      await act(async () => search.props.onChange({ target: { value: query }, currentTarget: { value: query } }));
+      expect(renderer!.root.findByProps({ "aria-label": "查看 课表" })).toBeTruthy();
+      expect(renderer!.root.findAllByProps({ "aria-label": "查看 Custom Timetable" })).toHaveLength(0);
+    }
   });
   it("opens the existing market from a direct navigation target", async () => {
     await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" openMarket />); });

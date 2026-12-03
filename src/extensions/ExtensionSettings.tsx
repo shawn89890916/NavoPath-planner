@@ -10,7 +10,10 @@ import { extensionService } from "./service";
 import type { CatalogEntry, CompactPluginPlacement, ExtensionKind, ThemeOption, PluginSettingOption } from "./types";
 import { getAppHeaderPlugins } from "./compactDock";
 import { COMPACT_DOCK_LIMITS, DEFAULT_COMPACT_DOCK_LIMIT } from "./packages";
+import { installedPluginSettings, isOfficialClassTimetable } from "./classTimetableSetting";
+import { normalizeCourseOverlapOpacity } from "../utils/courseBackground";
 import { ExtensionMount } from "./ExtensionMount";
+import { pluginDisplayName } from "./pluginDisplayName";
 import { pluginTier, groupPluginTiers, type PluginTier } from "./pluginTier";
 import { pluginSettingsPages, pluginOptionAnchor, pluginPageAnchor } from "../pluginSettingsNavigation";
 import { normalizePomodoroClockFont, pomodoroClockFonts, POMODORO_EXTENSION_KEY } from "../widget/pomodoroAppearance";
@@ -74,6 +77,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const { preferences, busy, safeMode, catalogLoading, checkingUpdates } = snapshot;
   const zh = lang === "zh", plugin = kind === "plugin";
   const text = (cn: string, en: string) => zh ? cn : en;
+  const displayName = (item: Parameters<typeof pluginDisplayName>[0]) => pluginDisplayName(item, lang);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"installed" | "market" | "sources" | "url">(openMarket ? "market" : "installed");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -111,9 +115,13 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
     return grant ? [{ item, grant }] : [];
   });
   const toolbarOwners = plugin ? getAppHeaderPlugins(snapshot).owners : undefined;
-  const matches = (name: string, description: string, author: string) => `${name} ${description} ${author}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const filtered = installed.filter(({ manifest }) => matches(manifest.name, manifest.description, manifest.author));
-  const catalog = snapshot.catalog.filter(({ manifest, sourceId }) => manifest.kind === kind && (!plugin || marketTier === "all" || pluginTier({ sourceId, manifest }) === marketTier) && matches(manifest.name, manifest.description, manifest.author) && (!onlyInstalled || installed.some(item => item.sourceId === sourceId && item.manifest.id === manifest.id))).sort((a, b) => marketSort === "downloads" ? (b.downloads ?? -1) - (a.downloads ?? -1) : marketSort === "updated" ? (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0) : a.manifest[marketSort === "author" ? "author" : "name"].localeCompare(b.manifest[marketSort === "author" ? "author" : "name"], lang));
+  const matches = (item: (typeof installed)[number] | CatalogEntry) =>
+    `${item.manifest.name} ${pluginDisplayName(item, "zh")} ${item.manifest.description} ${item.manifest.author}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+  const filtered = installed.filter(matches);
+  const catalog = snapshot.catalog.filter(entry => entry.manifest.kind === kind && (!plugin || marketTier === "all" || pluginTier(entry) === marketTier) && matches(entry) && (!onlyInstalled || installed.some(item => item.sourceId === entry.sourceId && item.manifest.id === entry.manifest.id))).sort((a, b) =>
+    marketSort === "downloads" ? (b.downloads ?? -1) - (a.downloads ?? -1)
+      : marketSort === "updated" ? (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0)
+      : marketSort === "author" ? a.manifest.author.localeCompare(b.manifest.author, lang) : displayName(a).localeCompare(displayName(b), lang));
   const installedGroups = plugin ? groupPluginTiers(filtered) : [{ tier: "community" as const, items: filtered }];
   const marketGroups = plugin ? groupPluginTiers(catalog) : [{ tier: "community" as const, items: catalog }];
   const tierLabel = (tier: PluginTier) => tier === "official" ? text("官方插件", "Official plugins") : text("社区插件", "Community plugins");
@@ -123,6 +131,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const updateCount = installed.filter((item) => snapshot.updates[item.key]).length;
   const batch = snapshot.updateBatch?.kind === kind ? snapshot.updateBatch : undefined;
   const batchRunning = Boolean(snapshot.updateBatch?.running);
+  const updatingItem = batch?.running ? installed.find(item => item.key === batch.current) : undefined;
   const retryCount = batch?.failures.filter(failure => snapshot.updates[failure.key]).length ?? 0;
   const updateLabel = text("全部更新", "Update all");
   const checkLabel = text("检查更新", "Check updates");
@@ -156,7 +165,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   useEffect(() => { if (openMarket) { setView("market"); setSelectedCatalogKey(null); void extensionService.refreshCatalog().catch(caught => setError(String(caught))); } }, [openMarket]);
   const updateControls = (inMarket: boolean) => <div className="df-extension-update-strip">
     <div className="df-extension-update-copy" role="status" aria-live="polite">
-      {batch?.running ? <><strong>{text("正在更新", "Updating")} {batch.processed}/{batch.total}</strong><span>{installed.find(item => item.key === batch.current)?.manifest.name ?? text("准备中…", "Preparing…")}</span><progress aria-label={text("批量更新进度", "Batch update progress")} value={batch.processed} max={batch.total} /></>
+      {batch?.running ? <><strong>{text("正在更新", "Updating")} {batch.processed}/{batch.total}</strong><span>{updatingItem ? displayName(updatingItem) : text("准备中…", "Preparing…")}</span><progress aria-label={text("批量更新进度", "Batch update progress")} value={batch.processed} max={batch.total} /></>
         : batch && batch.failures.length > 0 ? <><strong>{text(`已更新 ${batch.updated} 项 · ${batch.failures.length} 项失败`, `${batch.updated} updated · ${batch.failures.length} failed`)}</strong>{batch.failures.map(failure => <span className="df-extension-update-failure" key={failure.key}>{failure.name}: {failure.error}</span>)}</>
         : updateCount ? <strong>{text(`${updateCount} 个可用更新`, `${updateCount} updates available`)}</strong>
         : batch ? <span>{text(`更新完成 · ${batch.updated} 项已更新`, `Finished · ${batch.updated} updated`)}</span>
@@ -186,28 +195,36 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
     return () => window.cancelAnimationFrame(frame);
   }, [settingsOwner, settingsAnchor, busy]);
   function declaredSettings(item: typeof installed[number]) {
-    const declared = plugin ? item.manifest.settingsOptions : undefined;
+    const declared = plugin ? installedPluginSettings(item, lang) : undefined;
     if (!declared?.length) return null;
     const config = extensionService.getConfig(item.key);
     return <>
-      {declared.map(option => <SettingRow key={option.key} anchor={pluginOptionAnchor(option.key)} title={option.label} description={option.description} control={<ExtensionOptionControl option={option} value={config[option.key] ?? option.default} disabled={busy} onChange={value => void run(() => extensionService.saveConfig(item.key, { [option.key]: value }), text("正在保存…", "Saving…"))} />} />)}
+      {declared.map(option => {
+        const save = (value: unknown) => void run(() => extensionService.saveConfig(item.key, { [option.key]: value }), text("正在保存…", "Saving…"));
+        const value = config[option.key] ?? option.default;
+        const control = isOfficialClassTimetable(item) && option.key === "overlapTaskOpacity"
+          ? <SettingSelect value={String(normalizeCourseOverlapOpacity(value))} options={[80, 85, 90, 95, 100].map(percent => ({ value: String(percent), label: percent + "%" }))} ariaLabel={option.label} disabled={busy || Boolean(pending)} onChange={next => save(normalizeCourseOverlapOpacity(next))} />
+          : <ExtensionOptionControl option={option} value={value} disabled={busy} onChange={save} />;
+        return <SettingRow key={option.key} anchor={pluginOptionAnchor(option.key)} title={option.label} description={option.description} control={control} />;
+      })}
       <SettingRow title={text("恢复插件默认选项", "Restore plugin defaults")} control={<SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.saveConfig(item.key, Object.fromEntries(declared.map(option => [option.key, option.default]))), text("正在保存…", "Saving…"))}>{text("恢复默认", "Reset")}</SettingActionButton>} />
     </>;
   }
   if (ownerItem) {
     const pages = pluginSettingsPages(snapshot, ownerItem);
     const native = inlineSettings?.[ownerItem.key];
+    const hasDeclared = installedPluginSettings(ownerItem, lang).length > 0;
     const focusClockFont = ownerItem.key === POMODORO_EXTENSION_KEY ? normalizePomodoroClockFont(extensionService.getConfig(ownerItem.key).clockFont) : undefined;
     const fontLabel = text("计时数字字体", "Clock font");
-    return <div className="df-extensions" ref={ownerRoot} aria-label={ownerItem.manifest.name}>
+    return <div className="df-extensions" ref={ownerRoot} aria-label={displayName(ownerItem)}>
       {(error || snapshot.error) && <p className="df-extension-error" role="alert">{error || snapshot.error}</p>}
       {(pending || notice) && <p className="df-extension-note" role="status">{pending || notice}</p>}
       {safeMode ? <p className="df-extension-note">{text("受限模式已开启，插件运行时暂停。", "Restricted mode is on; plugin runtime is paused.")}</p> : null}
       {native}
-      {Boolean(ownerItem.manifest.settingsOptions?.length) && <SettingSection variant="grouped">{declaredSettings(ownerItem)}</SettingSection>}
+      {hasDeclared && <SettingSection variant="grouped">{declaredSettings(ownerItem)}</SettingSection>}
       {focusClockFont && <SettingSection><SettingRow title={fontLabel} control={<><span className="df-focus-font-preview" data-focus-clock-font={focusClockFont} aria-hidden="true">23:00</span><SettingSelect ariaLabel={fontLabel} value={focusClockFont} disabled={busy} options={pomodoroClockFonts.map(option => ({ value: option.value, label: option[lang] }))} onChange={value => void run(() => extensionService.saveConfig(ownerItem.key, { clockFont: normalizePomodoroClockFont(value) }), fontLabel)} /></>} /></SettingSection>}
-      {pages.map(contribution => <SettingSection key={contribution.id} anchor={pluginPageAnchor(contribution.id)} title={pages.length > 1 || native || ownerItem.manifest.settingsOptions?.length ? contribution.name : undefined}><ExtensionMount contribution={contribution} lang={lang} /></SettingSection>)}
-      {!native && !ownerItem.manifest.settingsOptions?.length && !pages.length && <SettingSection title={text("关于插件","About plugin")}><SettingRow title={ownerItem.manifest.name} description={ownerItem.manifest.description} control={<span>v{ownerItem.manifest.version}</span>} /><SettingRow title={text("设置","Settings")} description={busy ? text("正在重新加载插件设置…", "Reloading plugin settings…") : text("此插件未提供可配置选项。", "This plugin has no configurable options.")} /></SettingSection>}
+      {pages.map(contribution => <SettingSection key={contribution.id} anchor={pluginPageAnchor(contribution.id)} title={pages.length > 1 || native || hasDeclared ? contribution.name : undefined}><ExtensionMount contribution={contribution} lang={lang} /></SettingSection>)}
+      {!native && !hasDeclared && !pages.length && <SettingSection title={text("关于插件","About plugin")}><SettingRow title={displayName(ownerItem)} description={ownerItem.manifest.description} control={<span>v{ownerItem.manifest.version}</span>} /><SettingRow title={text("设置","Settings")} description={busy ? text("正在重新加载插件设置…", "Reloading plugin settings…") : text("此插件未提供可配置选项。", "This plugin has no configurable options.")} /></SettingSection>}
     </div>;
   }
   if (page) {
@@ -247,7 +264,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         <ActionDisclosure label={text("更多安装方式", "More installation options")}><SettingActionButton onClick={() => navigate("url")}>{text("从网址安装", "Install from URL")}</SettingActionButton></ActionDisclosure>
       </div>
       {plugin && safeMode && <SettingRow title={text("受限模式已开启", "Restricted mode is on")} description={text("所有插件已暂停，安装与配置仍保留。", "Plugins are paused; installations and settings are preserved.")} control={<SettingActionButton onClick={() => void run(() => extensionService.setSafeMode(false))}>{text("退出受限模式", "Resume plugins")}</SettingActionButton>} />}
-      {!plugin && <SettingRow title={text("当前主题", "Current theme")} control={<SettingSelect value={preferences.activeTheme ?? ""} disabled={busy} ariaLabel={text("当前主题", "Current theme")} options={[{ value: "", label: text("NavoPath 默认", "NavoPath default") }, ...installed.map((item) => ({ value: item.key, label: item.manifest.name }))]} onChange={(key) => void run(() => extensionService.selectTheme(key || null), text("正在切换主题…", "Applying theme…"))} />} />}
+      {!plugin && <SettingRow title={text("当前主题", "Current theme")} control={<SettingSelect value={preferences.activeTheme ?? ""} disabled={busy} ariaLabel={text("当前主题", "Current theme")} options={[{ value: "", label: text("NavoPath 默认", "NavoPath default") }, ...installed.map((item) => ({ value: item.key, label: displayName(item) }))]} onChange={(key) => void run(() => extensionService.selectTheme(key || null), text("正在切换主题…", "Applying theme…"))} />} />}
       {(updateCount > 0 || batch || (snapshot.catalogStatus && snapshot.catalogStatus !== "idle")) && updateControls(false)}
       <SettingSection variant="grouped" title={text(plugin ? "已安装插件" : "已安装主题", plugin ? "Installed plugins" : "Installed themes")}>
         {installed.length > 0 && search}
@@ -267,13 +284,13 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
             const selected = preferences.activeTheme === item.key;
             const inline = item.enabled ? (inlineSettings?.[item.key] ?? declaredSettings(item)) : undefined;
             const directSettings = Boolean(plugin && onSelectOwner && item.enabled);
-            return <div className="df-extension-installed-item" key={item.key}><SettingRow layout={plugin ? "actions" : "default"} trailing={plugin ? <SettingToggle checked={item.enabled} disabled={busy || safeMode || confirmation === item.key} ariaLabel={`${text("启用", "Enable")} ${item.manifest.name}`} onChange={(enabled) => void run(() => extensionService.toggle(item.key, enabled), text("正在应用…", "Applying…"))} /> : undefined} title={item.manifest.name} description={<>{item.manifest.description}<span className="df-extension-meta">v{item.manifest.version} · {item.manifest.author} · {preferences.sources.find(source => source.id === item.sourceId)?.name ?? item.sourceId}</span><span className="df-extension-state">{plugin ? statusLabel(snapshot.status[item.key] || (item.enabled ? text("等待加载", "Awaiting activation") : text("已停用", "Disabled"))) : selected ? text("使用中", "Active") : text("已安装", "Installed")}</span></>} control={confirmation === item.key ? <><SettingActionButton disabled={busy} tone="danger" onClick={() => void run(async () => { await extensionService.uninstall(item.key); setConfirmation(null); }, text("正在卸载…", "Uninstalling…"))}>{text("确认卸载", "Confirm uninstall")}</SettingActionButton><SettingActionButton onClick={() => setConfirmation(null)}>{text("取消", "Cancel")}</SettingActionButton></> : <>
-              {plugin && item.key === "official:super-productivity-sync" && onManageConnection ? <SettingActionButton onClick={onManageConnection}>{text("管理连接", "Manage connection")}</SettingActionButton> : directSettings ? <SettingActionButton ariaLabel={text(`${item.manifest.name} 设置`, `${item.manifest.name} settings`)} onClick={() => onSelectOwner?.(item.key)}>{text("设置", "Settings")}</SettingActionButton> : <>{inline && <SettingActionButton ariaLabel={text(`${item.manifest.name} 设置`, `${item.manifest.name} settings`)} onClick={() => setExpandedInline(current => current === item.key ? undefined : item.key)}>{expandedInline === item.key ? text("收起", "Collapse") : text("设置", "Settings")}</SettingActionButton>}
-              {pages.length > 0 ? pages.map((contribution) => <SettingActionButton key={contribution.id} ariaLabel={text(`${item.manifest.name} ${inline ? "高级设置" : "设置"}`, `${item.manifest.name} ${inline ? "advanced settings" : "settings"}`)} onClick={() => setPageId(contribution.id)}>{pages.length === 1 ? text(inline ? "高级设置" : "设置", inline ? "Advanced settings" : "Settings") : contribution.name}</SettingActionButton>) : plugin && item.enabled && !inline && <SettingActionButton ariaLabel={text(`${item.manifest.name} 设置`, `${item.manifest.name} settings`)} onClick={() => setFallbackSettingsKey(item.key)}>{text("设置", "Settings")}</SettingActionButton>}</>}
+            return <div className="df-extension-installed-item" key={item.key}><SettingRow layout={plugin ? "actions" : "default"} trailing={plugin ? <SettingToggle checked={item.enabled} disabled={busy || safeMode || confirmation === item.key} ariaLabel={`${text("启用", "Enable")} ${displayName(item)}`} onChange={(enabled) => void run(() => extensionService.toggle(item.key, enabled), text("正在应用…", "Applying…"))} /> : undefined} title={displayName(item)} description={<>{item.manifest.description}<span className="df-extension-meta">v{item.manifest.version} · {item.manifest.author} · {preferences.sources.find(source => source.id === item.sourceId)?.name ?? item.sourceId}</span><span className="df-extension-state">{plugin ? statusLabel(snapshot.status[item.key] || (item.enabled ? text("等待加载", "Awaiting activation") : text("已停用", "Disabled"))) : selected ? text("使用中", "Active") : text("已安装", "Installed")}</span></>} control={confirmation === item.key ? <><SettingActionButton disabled={busy} tone="danger" onClick={() => void run(async () => { await extensionService.uninstall(item.key); setConfirmation(null); }, text("正在卸载…", "Uninstalling…"))}>{text("确认卸载", "Confirm uninstall")}</SettingActionButton><SettingActionButton onClick={() => setConfirmation(null)}>{text("取消", "Cancel")}</SettingActionButton></> : <>
+              {plugin && item.key === "official:super-productivity-sync" && onManageConnection ? <SettingActionButton onClick={onManageConnection}>{text("管理连接", "Manage connection")}</SettingActionButton> : directSettings ? <SettingActionButton ariaLabel={text(`${displayName(item)} 设置`, `${displayName(item)} settings`)} onClick={() => onSelectOwner?.(item.key)}>{text("设置", "Settings")}</SettingActionButton> : <>{inline && <SettingActionButton ariaLabel={text(`${displayName(item)} 设置`, `${displayName(item)} settings`)} onClick={() => setExpandedInline(current => current === item.key ? undefined : item.key)}>{expandedInline === item.key ? text("收起", "Collapse") : text("设置", "Settings")}</SettingActionButton>}
+              {pages.length > 0 ? pages.map((contribution) => <SettingActionButton key={contribution.id} ariaLabel={text(`${displayName(item)} ${inline ? "高级设置" : "设置"}`, `${displayName(item)} ${inline ? "advanced settings" : "settings"}`)} onClick={() => setPageId(contribution.id)}>{pages.length === 1 ? text(inline ? "高级设置" : "设置", inline ? "Advanced settings" : "Settings") : contribution.name}</SettingActionButton>) : plugin && item.enabled && !inline && <SettingActionButton ariaLabel={text(`${displayName(item)} 设置`, `${displayName(item)} settings`)} onClick={() => setFallbackSettingsKey(item.key)}>{text("设置", "Settings")}</SettingActionButton>}</>}
               {!plugin && !selected && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.selectTheme(item.key), text("正在切换主题…", "Applying theme…"))}>{text("使用", "Use theme")}</SettingActionButton>}
               {snapshot.updates[item.key] && <SettingActionButton pending={pending === (zh ? "正在更新…" : "Updating…")} disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(item.key), text("正在更新…", "Updating…"))}>{pending === (zh ? "正在更新…" : "Updating…") ? text("正在更新…", "Updating…") : text("更新", "Update")}</SettingActionButton>}
               {plugin && item.enabled && !safeMode && snapshot.status[item.key] && snapshot.status[item.key] !== "运行中 / Running" && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.toggle(item.key, true))}>{text("重试", "Retry")}</SettingActionButton>}
-              <ActionDisclosure label={text(`${item.manifest.name} 更多操作`, `More actions for ${item.manifest.name}`)}>
+              <ActionDisclosure label={text(`${displayName(item)} 更多操作`, `More actions for ${displayName(item)}`)}>
                 {item.previous && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.rollback(item.key), text("正在回退…", "Rolling back…"))}>{text("回退", "Roll back")} {item.previous.manifest.version}</SettingActionButton>}
                 <SettingActionButton disabled={busy} tone="danger" onClick={() => setConfirmation(item.key)}>{text("卸载", "Uninstall")}</SettingActionButton>
               </ActionDisclosure>
@@ -305,7 +322,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
           options={COMPACT_DOCK_LIMITS.map((count) => ({ value: String(count), label: String(count) }))}
           onChange={(value) => void run(() => extensionService.setPreference({ compactDockLimit: Number(value) }))}
         />} />
-        {installed.filter((item) => item.enabled && toolbarOwners?.has(item.key)).map((item) => <SettingRow key={`placement:${item.key}`} title={item.manifest.name} control={<SettingSelect disabled={safeMode || busy} value={preferences.compactPlacements?.[item.key] || "auto"} ariaLabel={text(`${item.manifest.name} 的入口位置`, `${item.manifest.name} placement`)} options={[{ value: "auto", label: text("自动", "Automatic") }, { value: "bottom", label: text("底栏", "Dock") }, { value: "more", label: text("更多", "More") }, { value: "settings", label: text("仅设置", "Settings only") }]} onChange={(value) => void run(() => extensionService.setCompactPlacement(item.key, value as CompactPluginPlacement))} />} />)}
+        {installed.filter((item) => item.enabled && toolbarOwners?.has(item.key)).map((item) => <SettingRow key={`placement:${item.key}`} title={displayName(item)} control={<SettingSelect disabled={safeMode || busy} value={preferences.compactPlacements?.[item.key] || "auto"} ariaLabel={text(`${displayName(item)} 的入口位置`, `${displayName(item)} placement`)} options={[{ value: "auto", label: text("自动", "Automatic") }, { value: "bottom", label: text("底栏", "Dock") }, { value: "more", label: text("更多", "More") }, { value: "settings", label: text("仅设置", "Settings only") }]} onChange={(value) => void run(() => extensionService.setCompactPlacement(item.key, value as CompactPluginPlacement))} />} />)}
       </SettingSection>}
 
       </SettingDisclosure>
@@ -319,9 +336,9 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
             ? text("允许 Agent 列出、新建和编辑日程模板。", "Let agents list, create, and edit schedule templates.")
             : [read && text("读取 " + read, "Read " + read), write && text("修改 " + write, "Write " + write)].filter(Boolean).join(" · ");
           const checked = official ? mcpAccess?.[item.key] !== false : mcpAccess?.[item.key] === grant;
-          return <SettingRow key={item.key} title={item.manifest.name} description={description}
+          return <SettingRow key={item.key} title={displayName(item)} description={description}
             control={<SettingToggle checked={checked} disabled={!item.enabled || busy}
-              ariaLabel={text(item.manifest.name + " MCP 权限", item.manifest.name + " MCP access")}
+              ariaLabel={text(displayName(item) + " MCP 权限", displayName(item) + " MCP access")}
               onChange={(enabled) => onMcpAccessChange(item.key, enabled ? grant : false)} />} />;
         })}
       </SettingSection>}
@@ -330,7 +347,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         <SettingRow title={text("恢复主题选项", "Restore theme options")} control={<SettingActionButton onClick={() => void run(() => extensionService.saveConfig(active.key, Object.fromEntries(active.manifest.options!.map((option) => [option.key, option.default]))))}>{text("恢复默认", "Restore defaults")}</SettingActionButton>} />
       </SettingSection>}
     </>}
-    {(() => { const item = installed.find(candidate => candidate.key === fallbackSettingsKey); return <Modal open={Boolean(plugin && item)} label={item?.manifest.name ?? text("插件设置", "Plugin settings")} className="df-extension-info" onClose={() => setFallbackSettingsKey(null)}><header><h2>{item?.manifest.name}</h2><CloseButton label={text("关闭", "Close")} onClick={() => setFallbackSettingsKey(null)} /></header>{item && <><p>{item.manifest.description}</p><dl><div><dt>{text("版本", "Version")}</dt><dd>{item.manifest.version}</dd></div><div><dt>{text("作者", "Author")}</dt><dd>{item.manifest.author}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{item.manifest.platforms.join(" · ")}</dd></div></dl><p className="df-extension-meta">{text("此插件没有可配置选项。它的入口和功能会显示在应用顶栏。", "This plugin has no configurable options. Its entry and features appear in the app toolbar.")}</p></>}</Modal>; })()}
+    {(() => { const item = installed.find(candidate => candidate.key === fallbackSettingsKey); return <Modal open={Boolean(plugin && item)} label={item ? displayName(item) : text("插件设置", "Plugin settings")} className="df-extension-info" onClose={() => setFallbackSettingsKey(null)}><header><h2>{item ? displayName(item) : ""}</h2><CloseButton label={text("关闭", "Close")} onClick={() => setFallbackSettingsKey(null)} /></header>{item && <><p>{item.manifest.description}</p><dl><div><dt>{text("版本", "Version")}</dt><dd>{item.manifest.version}</dd></div><div><dt>{text("作者", "Author")}</dt><dd>{item.manifest.author}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{item.manifest.platforms.join(" · ")}</dd></div></dl><p className="df-extension-meta">{text("此插件没有可配置选项。它的入口和功能会显示在应用顶栏。", "This plugin has no configurable options. Its entry and features appear in the app toolbar.")}</p></>}</Modal>; })()}
     <Modal open={view === "market"} label={text(plugin ? "插件市场" : "社区主题市场", plugin ? "Plugin market" : "Community theme market")} className="df-extension-market" onClose={() => navigate("installed")} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); navigate("installed"); } }}>
       <header className="df-extension-market-head"><div><h2>{text(plugin ? "插件市场" : "社区主题", plugin ? "Plugin market" : "Community themes")}</h2></div><CloseButton label={text("关闭市场", "Close market")} onClick={() => navigate("installed")} /></header>
       {!plugin && <label className="df-extension-preview-control"><span>{text("预览外观", "Preview appearance")}</span><SettingSelect value={previewMode} ariaLabel={text("预览外观", "Preview appearance")} options={[{ value: "split", label: text("浅色与深色", "Light and dark") }, { value: "light", label: text("浅色", "Light") }, { value: "dark", label: text("深色", "Dark") }]} onChange={value => setPreviewMode(value as PreviewMode)} /></label>}
@@ -342,10 +359,10 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         {selectedCatalog ? <article className="df-extension-detail">
           <Button onClick={() => setSelectedCatalogKey(null)}>{text("返回市场", "Back to market")}</Button>
           {!plugin && <ThemePreview entry={selectedCatalog} lang={lang} mode={previewMode} />}
-          <div className="df-extension-plugin-heading">{plugin && <PluginMarketIdentity entry={selectedCatalog} />}<div><h3>{selectedCatalog.manifest.name}</h3><p className="df-extension-meta">{selectedCatalog.manifest.author} · v{selectedCatalog.manifest.version}{plugin && ` · ${tierLabel(pluginTier(selectedCatalog))}`}</p></div></div>
+          <div className="df-extension-plugin-heading">{plugin && <PluginMarketIdentity entry={selectedCatalog} />}<div><h3>{displayName(selectedCatalog)}</h3><p className="df-extension-meta">{selectedCatalog.manifest.author} · v{selectedCatalog.manifest.version}{plugin && ` · ${tierLabel(pluginTier(selectedCatalog))}`}</p></div></div>
           <p>{selectedCatalog.manifest.description}</p>
           <dl>{plugin && (() => { const stats = catalogStats(selectedCatalog, lang); return <><div><dt>{text("下载量", "Downloads")}</dt><dd>{stats.downloads}</dd></div><div><dt>{text("最新版上传", "Latest upload")}</dt><dd>{stats.published}</dd></div></>; })()}<div><dt>{text("来源", "Source")}</dt><dd>{preferences.sources.find(source => source.id === selectedCatalog.sourceId)?.name ?? selectedCatalog.sourceId}</dd></div><div><dt>{text("最低应用版本", "Requires NavoPath")}</dt><dd>{selectedCatalog.manifest.minAppVersion}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{selectedCatalog.manifest.platforms.join(" · ")}</dd></div></dl>
-          {installed.some(item => item.sourceId === selectedCatalog.sourceId && item.manifest.id === selectedCatalog.manifest.id) ? <Button onClick={() => navigate("installed")}>{text("管理已安装", "Manage installed")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(selectedCatalog), text(`正在安装 ${selectedCatalog.manifest.name}…`, `Installing ${selectedCatalog.manifest.name}…`))}>{text("安装", "Install")}</Button>}
+          {installed.some(item => item.sourceId === selectedCatalog.sourceId && item.manifest.id === selectedCatalog.manifest.id) ? <Button onClick={() => navigate("installed")}>{text("管理已安装", "Manage installed")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(selectedCatalog), text(`正在安装 ${displayName(selectedCatalog)}…`, `Installing ${displayName(selectedCatalog)}…`))}>{text("安装", "Install")}</Button>}
         </article> : <>
           {catalog.length === 0 && !catalogLoading && !error && !snapshot.error && (
             <EmptyState announce title={query.trim() || onlyInstalled || (plugin && marketTier !== "all") ? text("没有找到匹配的扩展", "No matching extensions") : text("暂无可用扩展", "No extensions available")}>
@@ -360,13 +377,13 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
             const key = `${entry.sourceId}:${entry.manifest.id}`;
             const existing = installed.find(item => item.sourceId === entry.sourceId && item.manifest.id === entry.manifest.id);
             return <article className={plugin ? "df-extension-market-row" : "df-extension-market-card"} key={key}>
-              <button type="button" className="df-extension-market-open" aria-label={text(`查看 ${entry.manifest.name}`, `View ${entry.manifest.name}`)} onClick={() => setSelectedCatalogKey(key)}>
+              <button type="button" className="df-extension-market-open" aria-label={text(`查看 ${displayName(entry)}`, `View ${displayName(entry)}`)} onClick={() => setSelectedCatalogKey(key)}>
                 {!plugin && <ThemePreview entry={entry} lang={lang} mode={previewMode} />}
-                {plugin && <div className="df-extension-plugin-heading"><PluginMarketIdentity entry={entry} /><div><h3>{entry.manifest.name}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span></div></div>}
-                {!plugin && <><h3>{entry.manifest.name}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span></>}
+                {plugin && <div className="df-extension-plugin-heading"><PluginMarketIdentity entry={entry} /><div><h3>{displayName(entry)}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span></div></div>}
+                {!plugin && <><h3>{displayName(entry)}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span></>}
                 <p>{entry.manifest.description}</p>
               </button>
-              <footer><span className="df-extension-state">{existing ? text("已安装", "Installed") : preferences.sources.find(source => source.id === entry.sourceId)?.name ?? entry.sourceId}</span>{existing && snapshot.updates[existing.key] ? <Button disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(existing.key), text("正在更新…", "Updating…"))}>{batch?.running ? (batch.current === existing.key ? text("更新中…", "Updating…") : text("等待中", "Queued")) : text("更新", "Update")}</Button> : existing ? <Button onClick={() => navigate("installed")}>{text("管理", "Manage")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(entry), text(`正在安装 ${entry.manifest.name}…`, `Installing ${entry.manifest.name}…`))}>{text("安装", "Install")}</Button>}</footer>
+              <footer><span className="df-extension-state">{existing ? text("已安装", "Installed") : preferences.sources.find(source => source.id === entry.sourceId)?.name ?? entry.sourceId}</span>{existing && snapshot.updates[existing.key] ? <Button disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(existing.key), text("正在更新…", "Updating…"))}>{batch?.running ? (batch.current === existing.key ? text("更新中…", "Updating…") : text("等待中", "Queued")) : text("更新", "Update")}</Button> : existing ? <Button onClick={() => navigate("installed")}>{text("管理", "Manage")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(entry), text(`正在安装 ${displayName(entry)}…`, `Installing ${displayName(entry)}…`))}>{text("安装", "Install")}</Button>}</footer>
             </article>;
           })}</div></section>)}
         </>}

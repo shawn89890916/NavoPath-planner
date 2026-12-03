@@ -2,6 +2,14 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 31
+
+#### 修复
+
+- 课表插件 1.0.4 的设置页可直接调整重叠任务不透明度，无需重装。课程背景和排程任务左缘对齐时间网格。
+- 移除添加阅读下拉框的重复边框，修正插件设置的悬停背景和 Dock 对齐，中文界面显示已知插件的中文名。
+- 普通窗口和 Dock 使用相同的应用图标，深色界面不再反转图标颜色。
+
 ### Desktop · 2.0.0 Beta 30
 
 #### 改进
@@ -70,6 +78,10 @@
 #### 改进
 
 - 更新日志页按日期和组件展示双语产品历史，并保留桌面目录与窄屏导航。
+
+#### 修复
+
+- 浏览器安装 NavoPath 时使用 N 图标，不再显示旧的日历图标。
 
 ### Desktop · 2.0.0 Beta 23
 
@@ -3292,6 +3304,14 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 31
+
+#### Fixed
+
+- Adjust overlapping task opacity directly in Class Timetable 1.0.4 settings without reinstalling. Class backgrounds and scheduled tasks align to the left edge of the time grid.
+- Remove the extra border from the Add Reading selector, fix plugin settings hover and Dock alignment, and show localized names for known plugins in the Chinese interface.
+- Use the same app icon in the main window and Dock without inverting it in dark mode.
+
 ### Desktop · 2.0.0 Beta 30
 
 #### Improved
@@ -3360,6 +3380,10 @@
 #### Improved
 
 - The changelog page presents bilingual product history by date and component while retaining desktop contents navigation and narrow-screen navigation.
+
+#### Fixed
+
+- Use the N icon when installing NavoPath from a browser instead of the old calendar icon.
 
 ### Desktop · 2.0.0 Beta 23
 

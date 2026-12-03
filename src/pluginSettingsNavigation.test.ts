@@ -21,6 +21,25 @@ describe("plugin settings destinations", () => {
     state.preferences.installed["official:timer"].manifest.name = "Renamed";
     expect(pluginSettingsDestinations(state).map(x => x.owner)).toEqual(list.map(x => x.owner));
   });
+  it("localizes curated destinations and keeps both languages searchable, including during updates", () => {
+    const state = snapshot();
+    const routine = item("class-timetable");
+    routine.manifest.name = "Class Timetable";
+    state.preferences.installed[routine.key] = routine;
+    state.preferences.installed["custom:class-timetable"] = {
+      ...routine, key: "custom:class-timetable", sourceId: "custom",
+      manifest: { ...routine.manifest, name: "A custom timetable" },
+    };
+    const previous = pluginSettingsDestinations(state);
+    expect(previous.find(x => x.owner === routine.key)?.title).toBe("Class Timetable");
+    state.busy = true;
+    const zh = pluginSettingsDestinations(state, previous, "zh");
+    expect(zh.find(x => x.owner === routine.key)?.title).toBe("课表");
+    expect(zh.find(x => x.owner === "custom:class-timetable")?.title).toBe("A custom timetable");
+    for (const query of ["课表", "Class Timetable"]) {
+      expect(searchPluginSettings(zh, query)[0]).toMatchObject({ id: routine.key, title: "课表" });
+    }
+  });
   it("retains an updating owner without stale mounts, hides disabled and uninstalled owners", () => {
     const state = snapshot(), prior = pluginSettingsDestinations(state);
     state.settingsPages = []; state.busy = true;
