@@ -2,6 +2,12 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 28
+
+#### 修复
+
+- Windows 更新后保留本机配置的自定义桌面图标，主窗口、任务栏和托盘继续使用该图标。
+
 ### Desktop · 2.0.0 Beta 27
 
 #### 改进
@@ -3266,6 +3272,12 @@
 # NavoPath Changelog
 
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 28
+
+#### Fixed
+
+- Windows updates preserve the device's custom desktop icon for the main window, taskbar, and tray.
 
 ### Desktop · 2.0.0 Beta 27
 
