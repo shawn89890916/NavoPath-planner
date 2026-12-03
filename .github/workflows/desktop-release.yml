@@ -50,6 +50,8 @@ jobs:
           }
 
       - name: Verify product tests and CSS
+        env:
+          EXTENSION_CATALOG_REF: ${{ (github.ref_name == 'desktop-beta' || contains(github.ref_name, '-beta.')) && 'desktop-beta' || 'main' }}
         run: |
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
