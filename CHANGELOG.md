@@ -7,6 +7,7 @@
 #### 改进
 
 - 本地 Runtime 2 预览可以独立更新 Flowtime 与倒计时，原有任务排程和计时记录继续可用。
+- Tasks 候选任务行、分组间距与快速添加控件更加紧凑并统一对齐，同时保留触屏 44px 命中区域。
 
 ### Plugin · countdown · 2.0.0
 
@@ -3258,6 +3259,7 @@
 #### Improved
 
 - Flowtime and Countdown can update independently in the local Runtime 2 preview. Existing task schedules and time records remain available.
+- Tasks candidate rows, group spacing and quick-add controls use a tighter, aligned layout while preserving 44px touch targets.
 
 ### Plugin · countdown · 2.0.0
 
