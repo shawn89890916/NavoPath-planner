@@ -511,10 +511,29 @@ export async function getCloudProfile(env: CloudAssistantEnv, userId: string): P
   return rows[0];
 }
 
-export async function batchUpdateTasks(env: CloudAssistantEnv, userId: string, params: { operations: unknown; dryRun: boolean; commit: boolean; idempotencyKey: string; source?: "cloud_assistant" | "mcp" | "workspace_event" | "manual"; summary?: string; reason?: string }) {
+/**
+ * Reuse a previously loaded workspace payload only after confirming its
+ * revision is still current. Settings are refreshed separately because the
+ * assistant must observe an AI disable or preference change made during the
+ * model call. A revision drift falls back to the full profile read.
+ */
+export async function getLatestCloudProfile(env: CloudAssistantEnv, userId: string, cachedProfile: Profile): Promise<Profile> {
+  const rows = await dbJson<Array<{ revision: number; settings?: Json }>>(
+    env,
+    `dayflow_profiles?select=revision,settings&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+  );
+  const latest = rows[0];
+  if (!latest) throw new Error("Workspace not found");
+  if (Number(latest.revision) === cachedProfile.revision) {
+    return { ...cachedProfile, settings: latest.settings || {} };
+  }
+  return getCloudProfile(env, userId);
+}
+
+export async function batchUpdateTasks(env: CloudAssistantEnv, userId: string, params: { operations: unknown; dryRun: boolean; commit: boolean; idempotencyKey: string; source?: "cloud_assistant" | "mcp" | "workspace_event" | "manual"; summary?: string; reason?: string; profile?: Profile }) {
   if (!params.dryRun && !params.commit) throw new Error("Set dry_run=true to preview or commit=true to apply");
   if (!/^[A-Za-z0-9._:-]{8,240}$/.test(params.idempotencyKey)) throw new Error("Invalid idempotency_key");
-  const profile = await getCloudProfile(env, userId);
+  const profile = params.profile || await getCloudProfile(env, userId);
   if ((params.source === "cloud_assistant" || params.source === "workspace_event") && !navoAiPluginEnabled(profile.settings)) throw new Error("AI_PLUGIN_DISABLED");
   const preview = previewTaskOperations(profile.data, params.operations);
   const publicPreview = { operations: preview.operations, changes: preview.changes, confirmationRequired: preview.confirmationRequired };
@@ -972,13 +991,13 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
     const context = { trigger: message.trigger, timezone: "Asia/Shanghai", language: profile.settings.language === "zh" ? "zh" : "en", workspace: plannerSnapshot, weather, events: eventContext, workspaceSnapshot: fileSnapshot.slice(-40).map((file) => ({ ...file, excerpt: cleanText(file.excerpt, 800) })), persistentState: { preferences: { ...(assistantSettings.preferences || {}), autoAdjust: profile.settings.proactiveAssistantAutoAdjust !== false }, behaviorProfile, lastScanSummary: stateRows[0]?.last_scan_summary || "", eventCursor: stateRows[0]?.event_cursor || 0, recentActivity: activityRows } };
     await updateJob(env, job.job_id, { model_called: true });
     const decision = await callDecisionModel(env, context);
-    const latestSettingsRows = await dbJson<Array<{ settings?: Json }>>(env, `dayflow_profiles?select=settings&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`);
-    if (!navoAiPluginEnabled(latestSettingsRows[0]?.settings ?? profile.settings)) {
+    const latestProfile = await getLatestCloudProfile(env, message.userId, profile);
+    if (!navoAiPluginEnabled(latestProfile.settings)) {
       if (events.length) await serviceDb(env, `navopath_workspace_events?id=in.(${events.map((event) => event.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ status: "processed", processed_at: isoNow(), failure_reason: "AI plugin disabled" }) });
       await updateJob(env, job.job_id, { status: "completed", result: { skipped: "disabled" }, finished_at: isoNow() });
       return { skipped: "disabled" };
     }
-    const applied = await batchUpdateTasks(env, message.userId, { operations: message.trigger === "evening" || profile.settings.proactiveAssistantAutoAdjust === false ? [] : decision.operations, dryRun: false, commit: true, idempotencyKey: key, source: message.trigger === "workspace_event" ? "workspace_event" : "cloud_assistant", summary: decision.summary, reason: decision.reason });
+    const applied = await batchUpdateTasks(env, message.userId, { operations: message.trigger === "evening" || latestProfile.settings.proactiveAssistantAutoAdjust === false ? [] : decision.operations, dryRun: false, commit: true, idempotencyKey: key, source: message.trigger === "workspace_event" ? "workspace_event" : "cloud_assistant", summary: decision.summary, reason: decision.reason, profile: latestProfile });
     const scheduledSummary = message.trigger === "morning" || message.trigger === "evening"
       ? await sendNotification(env, message.userId, {
           kind: message.trigger === "evening" ? "daily_review" : "summary",
