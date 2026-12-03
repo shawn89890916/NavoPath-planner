@@ -25,6 +25,7 @@ export type TaskOperation =
   | { type: "upsert_schedule_block"; taskId: string; blockId?: string; date: string; startTime: string; durationMinutes: number; reason?: string };
 
 type Profile = { data: Json; settings: Json; revision: number };
+type ProfileMeta = { settings: Json; revision: number };
 type Change = { entity: "task" | "schedule_block"; taskId: string; before: unknown; after: unknown; reason: string };
 type InverseOperation =
   | { type: "delete_task"; taskId: string }
@@ -511,21 +512,32 @@ export async function getCloudProfile(env: CloudAssistantEnv, userId: string): P
   return rows[0];
 }
 
-/**
- * Reuse a previously loaded workspace payload only after confirming its
- * revision is still current. Settings are refreshed separately because the
- * assistant must observe an AI disable or preference change made during the
- * model call. A revision drift falls back to the full profile read.
- */
-export async function getLatestCloudProfile(env: CloudAssistantEnv, userId: string, cachedProfile: Profile): Promise<Profile> {
+export async function getCloudProfileMeta(env: CloudAssistantEnv, userId: string): Promise<ProfileMeta> {
   const rows = await dbJson<Array<{ revision: number; settings?: Json }>>(
     env,
     `dayflow_profiles?select=revision,settings&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
   );
-  const latest = rows[0];
-  if (!latest) throw new Error("Workspace not found");
-  if (Number(latest.revision) === cachedProfile.revision) {
-    return { ...cachedProfile, settings: latest.settings || {} };
+  const row = rows[0];
+  if (!row) throw new Error("Workspace not found");
+  return { revision: Number(row.revision || 0), settings: row.settings || {} };
+}
+
+/**
+ * Resolve the latest workspace state without forcing a full JSON read when the
+ * caller only needs settings/revision or already holds data for that revision.
+ */
+export async function getLatestCloudProfile(
+  env: CloudAssistantEnv,
+  userId: string,
+  cachedProfile: Profile,
+  options: { requireData?: boolean; cachedDataLoaded?: boolean; latestMeta?: ProfileMeta } = {},
+): Promise<Profile> {
+  const latest = options.latestMeta || await getCloudProfileMeta(env, userId);
+  if (!options.requireData) {
+    return { data: cachedProfile.data, settings: latest.settings, revision: latest.revision };
+  }
+  if (options.cachedDataLoaded && latest.revision === cachedProfile.revision) {
+    return { ...cachedProfile, settings: latest.settings, revision: latest.revision };
   }
   return getCloudProfile(env, userId);
 }
@@ -731,6 +743,19 @@ function mergeFileSnapshot(previous: unknown, events: Json[]) {
  * workspace revision and planning date are unchanged. File snapshots only
  * need to be merged when new workspace events arrive.
  */
+export function hasReusableAssistantSnapshots(state: Json, revision: number, date: string) {
+  const cachedPlanner = state?.last_snapshot?.planner;
+  const cachedBehaviorProfile = state?.behavior_profile;
+  return Boolean(
+    cachedPlanner &&
+    cachedPlanner.revision === revision &&
+    cachedPlanner.date === date &&
+    cachedBehaviorProfile &&
+    typeof cachedBehaviorProfile === "object" &&
+    !Array.isArray(cachedBehaviorProfile),
+  );
+}
+
 export function buildAssistantSnapshots(profile: Profile, state: Json, events: Json[], date: string) {
   const startedAt = performance.now();
   const lastSnapshot = state?.last_snapshot;
@@ -943,14 +968,36 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
   const job = await claimJob(env, message, eventIds, key);
   if (!job?.claimed) return { skipped: "duplicate_job" };
   try {
-    const [profile, settingsRows, stateRows, activityRows] = await Promise.all([
-      getCloudProfile(env, message.userId),
+    const [profileMetaRows, gapCheckProfile, settingsRows, stateRows, activityRows] = await Promise.all([
+      message.trigger === "gap_check"
+        ? Promise.resolve(null)
+        : dbJson<Array<{ revision: number; settings?: Json }>>(env, `dayflow_profiles?select=revision,settings&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
+      message.trigger === "gap_check"
+        ? getCloudProfile(env, message.userId)
+        : Promise.resolve(null),
       dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
       dbJson<Json[]>(env, `navopath_cloud_assistant_state?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
       message.trigger === "gap_check"
         ? Promise.resolve([] as Json[])
         : dbJson<Json[]>(env, `navopath_cloud_change_sets?select=source,status,summary,reason,created_at&user_id=eq.${encodeURIComponent(message.userId)}&order=change_cursor.desc&limit=20`),
     ]);
+    let profile: Profile;
+    let profileDataLoaded = Boolean(gapCheckProfile);
+    if (gapCheckProfile) {
+      profile = gapCheckProfile;
+    } else {
+      const profileMeta = profileMetaRows?.[0];
+      if (!profileMeta) throw new Error("Workspace not found");
+      profile = {
+        data: {} as Json,
+        settings: profileMeta.settings || {},
+        revision: Number(profileMeta.revision || 0),
+      };
+      if (!hasReusableAssistantSnapshots(stateRows[0] || {}, profile.revision, date)) {
+        profile = await getCloudProfile(env, message.userId);
+        profileDataLoaded = true;
+      }
+    }
     const assistantSettings = settingsRows[0] || {};
     if (!navoAiPluginEnabled(profile.settings) || (message.trigger !== "workspace_event" && (assistantSettings.enabled !== true || profile.settings.proactiveAssistantEnabled === false))) {
       // Keep the original workspace facts, but do not keep retrying disabled AI jobs.
@@ -991,13 +1038,19 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
     const context = { trigger: message.trigger, timezone: "Asia/Shanghai", language: profile.settings.language === "zh" ? "zh" : "en", workspace: plannerSnapshot, weather, events: eventContext, workspaceSnapshot: fileSnapshot.slice(-40).map((file) => ({ ...file, excerpt: cleanText(file.excerpt, 800) })), persistentState: { preferences: { ...(assistantSettings.preferences || {}), autoAdjust: profile.settings.proactiveAssistantAutoAdjust !== false }, behaviorProfile, lastScanSummary: stateRows[0]?.last_scan_summary || "", eventCursor: stateRows[0]?.event_cursor || 0, recentActivity: activityRows } };
     await updateJob(env, job.job_id, { model_called: true });
     const decision = await callDecisionModel(env, context);
-    const latestProfile = await getLatestCloudProfile(env, message.userId, profile);
-    if (!navoAiPluginEnabled(latestProfile.settings)) {
+    const latestMeta = await getCloudProfileMeta(env, message.userId);
+    if (!navoAiPluginEnabled(latestMeta.settings)) {
       if (events.length) await serviceDb(env, `navopath_workspace_events?id=in.(${events.map((event) => event.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ status: "processed", processed_at: isoNow(), failure_reason: "AI plugin disabled" }) });
       await updateJob(env, job.job_id, { status: "completed", result: { skipped: "disabled" }, finished_at: isoNow() });
       return { skipped: "disabled" };
     }
-    const applied = await batchUpdateTasks(env, message.userId, { operations: message.trigger === "evening" || latestProfile.settings.proactiveAssistantAutoAdjust === false ? [] : decision.operations, dryRun: false, commit: true, idempotencyKey: key, source: message.trigger === "workspace_event" ? "workspace_event" : "cloud_assistant", summary: decision.summary, reason: decision.reason, profile: latestProfile });
+    const operations = message.trigger === "evening" || latestMeta.settings.proactiveAssistantAutoAdjust === false ? [] : decision.operations;
+    const latestProfile = await getLatestCloudProfile(env, message.userId, profile, {
+      requireData: Array.isArray(operations) && operations.length > 0,
+      cachedDataLoaded: profileDataLoaded,
+      latestMeta,
+    });
+    const applied = await batchUpdateTasks(env, message.userId, { operations, dryRun: false, commit: true, idempotencyKey: key, source: message.trigger === "workspace_event" ? "workspace_event" : "cloud_assistant", summary: decision.summary, reason: decision.reason, profile: latestProfile });
     const scheduledSummary = message.trigger === "morning" || message.trigger === "evening"
       ? await sendNotification(env, message.userId, {
           kind: message.trigger === "evening" ? "daily_review" : "summary",
