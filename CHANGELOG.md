@@ -9,6 +9,7 @@
 - 课表插件 1.0.4 的设置页可直接调整重叠任务不透明度，无需重装。课程背景和排程任务左缘对齐时间网格。
 - 移除添加阅读下拉框的重复边框，修正插件设置的悬停背景和 Dock 对齐，中文界面显示已知插件的中文名。
 - 普通窗口和 Dock 使用相同的应用图标，深色界面不再反转图标颜色。
+- 统一 Windows 任务栏名称和提醒图标；修复部分安装版快捷方式缺少通知标识的问题，保留已设置的自定义图标。
 
 ### Desktop · 2.0.0 Beta 30
 
@@ -3311,6 +3312,7 @@
 - Adjust overlapping task opacity directly in Class Timetable 1.0.4 settings without reinstalling. Class backgrounds and scheduled tasks align to the left edge of the time grid.
 - Remove the extra border from the Add Reading selector, fix plugin settings hover and Dock alignment, and show localized names for known plugins in the Chinese interface.
 - Use the same app icon in the main window and Dock without inverting it in dark mode.
+- Use consistent Windows taskbar names and notification icons, and repair missing notification identity in affected installed shortcuts without replacing custom icons.
 
 ### Desktop · 2.0.0 Beta 30
 

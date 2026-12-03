@@ -94,7 +94,7 @@ const INCOMPLETE_LABELS = {
 import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
-import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showProactiveSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
+import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
 import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
 import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSettings, resolveBootstrap, type BootstrapCache } from "./syncBootstrap";
@@ -1364,9 +1364,7 @@ function App() {
     for (const transition of tick.transitions) {
       const descriptor = getWidgetTimerNotificationDescriptor(transition, lang);
       if (!descriptor) continue;
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification(descriptor.title, { body: descriptor.body }); } catch { /* Ignore unsupported notification shells. */ }
-      }
+      showWorkspaceSystemNotification(descriptor);
     }
   }, [lang, widgetTimerPreferences]);
 
@@ -7677,7 +7675,7 @@ if (cached?.data && cached?.settings) {
       seenProactiveNotificationIdsRef.current.add(notification.id);
       setProactiveNotifications((items) => [notification, ...items.filter((item) => item.id !== notification.id)].slice(0, 50));
       showToast(lang === "zh" ? `Navo AI：${notification.title}` : `Navo AI: ${notification.title}`);
-      showProactiveSystemNotification(notification);
+      showWorkspaceSystemNotification(notification);
       if (notification.kind === "daily_review") void hydrateReview(notification, false);
       if (notification.kind === "unfinished_tasks" && !aiBusyRef.current && !aiInputRef.current.trim()) setUnfinishedNotification(notification);
     };

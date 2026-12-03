@@ -31,6 +31,7 @@ const {
   windowFromEvent,
 } = require("./window-lifecycle.cjs");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
+const { DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, applyWindowsTaskbarBrand, repairInstalledToastShortcut } = require("./desktop-brand.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode } = require("./device-preferences.cjs");
 
 // Let Windows integrations open the installed desktop app directly.
@@ -63,8 +64,7 @@ function getAutoUpdater() {
   return _autoUpdater;
 }
 
-const WINDOWS_APP_USER_MODEL_ID = "com.local.admission.goal.calendar";
-app.setName("NavoPath");
+app.setName(DESKTOP_PRODUCT_NAME);
 if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 const renderingPreferencesPath = path.join(app.getPath("userData"), "rendering-preferences.json");
 if (process.platform === "win32" && readLowMemoryMode(renderingPreferencesPath)) {
@@ -264,6 +264,13 @@ function resolveDesktopIconPath({ preferIco = process.platform === "win32" } = {
   return pngCandidates.find((candidate) => candidate && fs.existsSync(candidate)) || pngCandidates[pngCandidates.length - 1];
 }
 
+function setTaskbarBrand(win, iconPath) {
+  applyWindowsTaskbarBrand(win, {
+    iconPath: iconPath && fs.existsSync(iconPath) ? iconPath : undefined,
+    developmentEntry: process.defaultApp && process.argv[1] ? path.resolve(process.argv[1]) : undefined,
+  });
+}
+
 function createWindow({ showWhenReady = true } = {}) {
   const existingWin = primaryWindowRegistry.get();
   if (existingWin) return existingWin;
@@ -276,7 +283,7 @@ function createWindow({ showWhenReady = true } = {}) {
     height: 900,
     minWidth: 1180,
     minHeight: 720,
-    title: "NavoPath",
+    title: DESKTOP_PRODUCT_NAME,
     icon: iconPath,
     autoHideMenuBar: true,
     backgroundColor: "#F8F7F3",
@@ -296,14 +303,7 @@ function createWindow({ showWhenReady = true } = {}) {
       else if (!winIcon.isEmpty()) win.setIcon(winIcon);
       else win.setIcon(iconPath);
     }
-    if (typeof win.setAppDetails === "function") {
-      win.setAppDetails({
-        appId: WINDOWS_APP_USER_MODEL_ID,
-        ...(iconPath && fs.existsSync(iconPath) ? { appIconPath: iconPath, appIconIndex: 0 } : {}),
-        relaunchDisplayName: "NavoPath",
-        relaunchCommand: process.execPath,
-      });
-    }
+    setTaskbarBrand(win, iconPath);
   }
   primaryWindowRegistry.set(win);
   dockWindowService.restore(win, "main");
@@ -349,7 +349,8 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(() => {
-  // Create window first for fastest perceived startup
+  repairInstalledToastShortcut({ app, shell });
+  // Open the workspace before deferred, non-critical initialization
   const restoreCompactDock = dockWindowService.hasSavedMode("compact");
   createWindow({ showWhenReady: !restoreCompactDock });
   if (restoreCompactDock) compactWindowService.open();
@@ -409,7 +410,7 @@ function createTray() {
     { type: "separator" },
     { label: "退出", click: () => { isQuitting = true; app.quit(); } }
   ]);
-  tray.setToolTip("NavoPath");
+  tray.setToolTip(DESKTOP_PRODUCT_NAME);
   tray.setContextMenu(contextMenu);
   tray.on("click", () => showMainWindow());
 }
@@ -579,6 +580,7 @@ const widgetWindowService = createWidgetWindowService({
   preloadPath: path.join(__dirname, "preload.cjs"),
   localIndexPath,
   iconPath: widgetIconPath,
+  setTaskbarBrand,
   rendererPolicy,
   openExternal: (url) => shell.openExternal(url),
 });
@@ -594,6 +596,7 @@ compactWindowService = createCompactWindowService({
   preloadPath: path.join(__dirname, "preload.cjs"),
   localIndexPath,
   iconPath: widgetIconPath,
+  setTaskbarBrand,
   rendererPolicy,
   openExternal: (url) => shell.openExternal(url),
   canControl: isApplicationWindowEvent,

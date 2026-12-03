@@ -157,10 +157,10 @@ export async function requestProactiveNotificationPermission() {
   return Notification.permission === "default" ? Notification.requestPermission() : Notification.permission;
 }
 
-export function showProactiveSystemNotification(notification: Pick<ProactiveNotification, "title" | "body">) {
+export function showWorkspaceSystemNotification(notification: { title: string; body: string }) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
   try {
-    new Notification(notification.title, { body: notification.body });
+    new Notification(notification.title, { body: notification.body, icon: `${import.meta.env.BASE_URL}navopath-icon.png` });
     return true;
   } catch {
     return false;
