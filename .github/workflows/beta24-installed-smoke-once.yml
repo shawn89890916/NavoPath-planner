@@ -1,0 +1,59 @@
+name: Beta 24 installed startup smoke (one-off)
+on:
+  push:
+    branches: ['qa/beta24-installed-smoke-once']
+    paths: ['.github/workflows/beta24-installed-smoke-once.yml']
+permissions:
+  contents: read
+jobs:
+  installed-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 741a16c3cf1773fbba8adf65f5db46be4fc5e006
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build and verify unsigned Windows test artifacts
+        run: npm run dist
+      - name: Install and launch in the isolated runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = Join-Path $env:RUNNER_TEMP 'NavoPathBeta24'
+          $profile = Join-Path $env:RUNNER_TEMP 'NavoPathBeta24Profile'
+          $installer = 'D:/navopath-build/NavoPath-Setup.exe'
+          $proof = Join-Path $env:RUNNER_TEMP 'navopath-proof.txt'
+          "Source: $(git rev-parse HEAD)" | Set-Content $proof
+          if ((node -p "require('./package.json').version") -ne '2.0.0-beta.24') { throw 'Wrong Beta version' }
+          $i = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$target") -PassThru -Wait
+          if ($i.ExitCode -ne 0) { throw "NSIS install exit $($i.ExitCode)" }
+          $exe = Join-Path $target 'NavoPath.exe'
+          $asar = Join-Path $target 'resources/app.asar'
+          if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $asar)) { throw 'Installed executable or app payload missing' }
+          $p = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=`"$profile`"" -PassThru
+          try {
+            $until = (Get-Date).AddSeconds(45)
+            do {
+              Start-Sleep -Milliseconds 500
+              $p.Refresh()
+              if ($p.HasExited) { throw "Installed application exited: $($p.ExitCode)" }
+            } until ($p.MainWindowHandle -ne 0 -or (Get-Date) -ge $until)
+            if ($p.MainWindowHandle -eq 0) { throw 'No top-level application window became visible on the hosted runner' }
+            "NSIS exit: $($i.ExitCode); installed window title: $($p.MainWindowTitle)" | Add-Content $proof
+          } finally {
+            if (!$p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beta24-smoke-741a16c
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/navopath-proof.txt
+            D:/navopath-build/NavoPath-Setup.exe
