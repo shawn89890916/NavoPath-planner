@@ -313,7 +313,7 @@ test("reuses Queue planner and behavior snapshots only for the same revision and
   const cachedBehavior = { version: 1, projects: { cached: true } };
   const cachedFiles = [{ path: "existing.md", timestamp: "2026-08-28T00:00:00.000Z" }];
   const state = {
-    last_snapshot: { planner: cachedPlanner, files: cachedFiles },
+    last_snapshot: { version: 1, planner: cachedPlanner, files: cachedFiles },
     behavior_profile: cachedBehavior,
   };
 
@@ -596,13 +596,14 @@ test("batch task updates use a revision-validated profile without another worksp
 
 test("reuses assistant snapshots only when revision, date and behavior cache all match", () => {
   const state = {
-    last_snapshot: { planner: { revision: 7, date: "2026-08-28" } },
+    last_snapshot: { version: 1, planner: { revision: 7, date: "2026-08-28" } },
     behavior_profile: { version: 1, projects: {} },
   };
   assert.equal(hasReusableAssistantSnapshots(state, 7, "2026-08-28"), true);
   assert.equal(hasReusableAssistantSnapshots(state, 8, "2026-08-28"), false);
   assert.equal(hasReusableAssistantSnapshots(state, 7, "2026-08-29"), false);
   assert.equal(hasReusableAssistantSnapshots({ last_snapshot: state.last_snapshot }, 7, "2026-08-28"), false);
+  assert.equal(hasReusableAssistantSnapshots({ last_snapshot: { ...state.last_snapshot, version: 0 }, behavior_profile: state.behavior_profile }, 7, "2026-08-28"), false);
 });
 
 test("metadata-only Queue updates avoid loading full workspace JSON when no task changes are needed", async (t) => {
