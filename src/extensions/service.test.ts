@@ -82,6 +82,21 @@ describe("official plugin update recovery", () => {
     await current.checkUpdates();
     expect(current.getSnapshot().updates[key]).toBeUndefined();
   });
+  it("prefers a newer bundled course package over an older online catalog entry", async () => {
+    await current.configure(fixture().host);
+    const bundled = getBundledExtension("class-timetable")!;
+    const staleEntry = {
+      ...bundled,
+      manifest: { ...bundled.manifest, version: "0.0.1" },
+      downloadUrl: "https://example.com/old-class-timetable.navopackage.json",
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [staleEntry] })));
+    await current.refreshCatalog();
+    const course = current.getSnapshot().catalog.find(entry => entry.manifest.id === "class-timetable");
+    expect(course?.manifest.version).toBe(bundled.manifest.version);
+    expect(course?.downloadUrl).toBe(bundled.downloadUrl);
+  });
+
   it("reports the offline catalog instead of claiming a successful online check", async () => {
     await current.configure(fixture().host);
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
