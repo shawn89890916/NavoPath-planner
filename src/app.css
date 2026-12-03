@@ -10832,48 +10832,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   font-size: 13px;
   padding: 12px 0;
 }
-.df-habit-detail-actions {
-  display: flex;
-  gap: 10px;
-  padding-top: 14px;
-}
-.df-habit-back-btn {
-  flex: 1;
-  padding: 9px 12px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--paper-rule-strong, var(--paper-rule));
-  background: transparent;
-  font-family: var(--paper-sans);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-main);
-  cursor: pointer;
-  transition: border-color var(--motion-instant) var(--motion-ease), color var(--motion-instant) var(--motion-ease), background-color var(--motion-instant) var(--motion-ease);
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-habit-back-btn:hover {
-  border-color: var(--accent-active);
-  color: var(--accent-active);
-}
-.df-habit-archive-btn:hover {
-  border-color: var(--accent-active);
-  color: var(--accent-active);
-}
-.df-habit-archive-btn {
-  flex: 1;
-  padding: 9px 12px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--paper-rule-strong, var(--paper-rule));
-  background: transparent;
-  font-family: var(--paper-sans);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-main);
-  cursor: pointer;
-  transition: border-color var(--motion-instant) var(--motion-ease), color var(--motion-instant) var(--motion-ease), background-color var(--motion-instant) var(--motion-ease);
-  border-color: color-mix(in srgb, var(--accent-active) 30%, var(--paper-rule));
-  corner-shape: var(--corner-shape, squircle);
-}
 .df-command-backdrop {
   animation: ui-fade-in var(--motion-fade) var(--motion-ease) backwards;
   position: fixed;

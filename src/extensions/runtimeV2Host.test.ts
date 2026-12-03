@@ -108,12 +108,18 @@ describe("protocol 2 production preview bridge", () => {
   });
   it("registers independently loaded habit recurrence rules without publishing host data or a blank view", async () => {
     const f = fixture();
-    f.pkg.manifest.permissions = ["recurrence.rule"];
+    f.pkg.manifest.permissions = ["recurrence.rule", "recurrence.editor"];
     const importer = vi.fn(async () => ({ default: habits }));
     await expect(loadV2Preview(f.pkg, f.bridge, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
     expect(importer).not.toHaveBeenCalled();
 
     f.pkg.manifest.id = "habits";
+    const unavailable = vi.fn();
+    f.pkg.manifest.permissions = ["recurrence.rule"];
+    const bridge = { ...f.bridge, key: "official:habits", registerHabitRecurrence: unavailable };
+    await expect(loadV2Preview(f.pkg, bridge, importer)).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(unavailable).not.toHaveBeenCalled();
+    f.pkg.manifest.permissions = ["recurrence.rule", "recurrence.editor"];
     const providers = new Set<V2RecurrenceRules>();
     const loaded = await loadV2Preview(f.pkg, { ...f.bridge, key: "official:habits",
       registerHabitRecurrence(rule) { providers.add(rule); return () => { providers.delete(rule); }; },
@@ -125,11 +131,19 @@ describe("protocol 2 production preview bridge", () => {
     expect(rules.isDue(row, "2026-12-04")).toBe(false);
     expect(rules.includesDate(row, "2026-12-04")).toBe(true);
     expect(rules.includesDate(row, "2026-12-08")).toBe(false);
+    const editor = rules.editor!;
+    expect(editor.form("en").fields.map(field => field.key)).toEqual(["project", "enabled", "tracking", "target", "duration", "weekdays"]);
+    const draft = { creating: false, title: " Refined ", notes: "A note", projectId: "", trackingType: "duration" as const,
+      duration: "31", startDate: "2026-12-01", endDate: "2026-11-30", activeWeekdays: [4], targetCount: "", enabled: true };
+    expect(editor.resolve(draft, { title: "Old", defaultDurationMinutes: 45 })).toMatchObject({
+      title: "Refined", notes: "A note", defaultDurationMinutes: 45, activeWeekdays: [4], endDate: undefined,
+    });
     expect(f.views.size).toBe(0);
     expect(f.bridge.host.saveData).not.toHaveBeenCalled();
     await loaded.dispose();
     expect(providers.size).toBe(0);
     expect(() => rules.isDue(row, "2026-12-03")).toThrow("Plugin contribution ended");
+    expect(() => editor.form("en")).toThrow("Plugin contribution ended");
   });
   it("retains live Pomodoro settings and permits final settlement even after the preview is disabled", async () => {
     const f = fixture();

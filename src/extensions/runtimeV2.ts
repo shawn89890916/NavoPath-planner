@@ -2,9 +2,32 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2RecurrenceInput, V2RecurrenceRules, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode, V2FocusTimerPreset,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2RecurrenceInput, V2RecurrenceRules, V2HabitEditorDraft, V2HabitEdit, V2HabitEditorForm, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode, V2FocusTimerPreset,
 } from "./sdkV2";
 
+function checkedHabitEditorForm(form: V2HabitEditorForm) {
+  const validText = (value: unknown) => typeof value === "string" && value.trim().length > 0 && value.length <= 200;
+  const validNumber = (value: unknown) => Number.isFinite(value) && Number(value) >= 0;
+  if (!form || ![form.titleLabel, form.startLabel, form.endLabel, form.emptyEndLabel].every(validText) || !Array.isArray(form.fields as unknown)) {
+    throw new V2ContractError("INVALID_INPUT", "Invalid habit editor form");
+  }
+  const keys = new Set<string>();
+  for (const field of form.fields) {
+    if (!field || !validText(field.label) || keys.has(field.key)) throw new V2ContractError("INVALID_INPUT", "Invalid habit editor field");
+    keys.add(field.key);
+    const valid = field.key === "project" ? validText(field.emptyLabel)
+      : field.key === "enabled" ? validText(field.ariaLabel)
+      : field.key === "tracking" ? validText(field.ariaLabel) && Array.isArray(field.options as unknown) && field.options.length === 2 &&
+        new Set(field.options.map(option => option?.value)).size === 2 && field.options.every(option =>
+          (option?.value === "click-counter" || option?.value === "duration") && validText(option.label))
+      : field.key === "target" ? validNumber(field.min)
+      : field.key === "duration" ? [field.min, field.max, field.step].every(validNumber) && field.step > 0 && field.max >= field.min && validText(field.help)
+      : field.key === "weekdays" && Array.isArray(field.order as unknown) && field.order.length > 0 && new Set(field.order).size === field.order.length &&
+        field.order.every(day => Number.isInteger(day) && day >= 0 && day <= 6);
+    if (!valid) throw new V2ContractError("INVALID_INPUT", "Invalid habit editor field");
+  }
+  return structuredClone(form);
+}
 /** Host-only adapter. All writes must be owned by the eventual authoritative
  * host command/transport implementation; this layer never simulates cloud CAS. */
 export interface V2HostAdapter {
@@ -57,7 +80,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode", "timer.focusPreset", "recurrence.rule",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode", "timer.focusPreset", "recurrence.rule", "recurrence.editor",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function validateTaskBoard(board: V2TaskBoardView): V2TaskBoardView {
@@ -235,6 +258,14 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     if (recurrence && [recurrence.startDate, recurrence.includesDate, recurrence.isDue].some(rule => typeof rule !== "function")) {
       throw new V2ContractError("INVALID_INPUT", "Invalid recurrence rules");
     }
+    const editor = recurrence?.editor;
+    if (editor) {
+      check("recurrence.editor");
+      if (typeof editor.form !== "function" || typeof editor.resolve !== "function") {
+        throw new V2ContractError("INVALID_INPUT", "Invalid recurrence editor");
+      }
+      checkedHabitEditorForm(editor.form(host.language));
+    }
     const publicRule = ({ createdAt, startDate, endDate, archived, frequencyRule, weeklyTarget, activeWeekdays }: V2RecurrenceInput): V2RecurrenceInput =>
       ({ createdAt, startDate, endDate, archived, frequencyRule, weeklyTarget, activeWeekdays: activeWeekdays?.slice() });
     const stableId = host.owner + ":" + kind + ":" + value.id;
@@ -253,6 +284,29 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       startDate(rule: V2RecurrenceInput) { ensure(); return recurrence.startDate(publicRule(rule)); },
       includesDate(rule: V2RecurrenceInput, date: string) { ensure(); return recurrence.includesDate(publicRule(rule), date); },
       isDue(rule: V2RecurrenceInput, date: string) { ensure(); return recurrence.isDue(publicRule(rule), date); },
+      ...(editor && { editor: {
+        form(language: PluginContextV2["language"]) {
+          ensure();
+          check("recurrence.editor");
+          return checkedHabitEditorForm(editor.form(language));
+        },
+        resolve(draft: V2HabitEditorDraft, previous: Pick<V2HabitEdit, "title" | "defaultDurationMinutes">) {
+          ensure();
+          check("recurrence.editor");
+          const result = editor.resolve(structuredClone(draft), structuredClone(previous));
+          if (result === null) return null;
+          const { title, projectId, notes, trackingType, defaultDurationMinutes, startDate, endDate, activeWeekdays, targetCount, archived } = result;
+          if (typeof title !== "string" || typeof notes !== "string" || typeof startDate !== "string" ||
+              (projectId !== undefined && typeof projectId !== "string") || (endDate !== undefined && typeof endDate !== "string") ||
+              (trackingType !== "click-counter" && trackingType !== "duration") || typeof archived !== "boolean" ||
+              !Number.isFinite(defaultDurationMinutes) || defaultDurationMinutes <= 0 ||
+              (targetCount !== undefined && (!Number.isFinite(targetCount) || targetCount < 0)) ||
+              !Array.isArray(activeWeekdays) || activeWeekdays.some(day => !Number.isInteger(day) || day < 0 || day > 6)) {
+            throw new V2ContractError("INVALID_INPUT", "Invalid recurrence edit");
+          }
+          return { title, projectId, notes, trackingType, defaultDurationMinutes, startDate, endDate, activeWeekdays: [...activeWeekdays], targetCount, archived };
+        },
+      } }),
     } : presets ? {
       id: presets.id, name: presets.name,
       resolve(saved: V2TimelinePreset[], language: PluginContextV2["language"]) {

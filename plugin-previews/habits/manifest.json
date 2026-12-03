@@ -1,8 +1,8 @@
 {
   "author": "NavoPath",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "apiVersion": 2,
-  "minAppVersion": "2.0.0-beta.30",
+  "minAppVersion": "2.0.0-beta.32",
   "platforms": [
     "desktop",
     "web",
@@ -16,6 +16,7 @@
   "description": "Track habits, schedule repetitions and review habit history.",
   "main": "main.js",
   "permissions": [
-    "recurrence.rule"
+    "recurrence.rule",
+    "recurrence.editor"
   ]
 }

@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets" | "timer.mode" | "timer.focusPreset" | "recurrence.rule";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets" | "timer.mode" | "timer.focusPreset" | "recurrence.rule" | "recurrence.editor";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -159,7 +159,38 @@ export interface V2RecurrenceInput {
   readonly weeklyTarget?: number;
   readonly activeWeekdays?: readonly number[];
 }
+export type V2HabitTracking = "click-counter" | "duration";
+export type V2HabitEditorField =
+  | { readonly key: "project"; readonly label: string; readonly emptyLabel: string }
+  | { readonly key: "enabled"; readonly label: string; readonly ariaLabel: string }
+  | { readonly key: "tracking"; readonly label: string; readonly ariaLabel: string; readonly options: readonly { readonly value: V2HabitTracking; readonly label: string }[] }
+  | { readonly key: "target"; readonly label: string; readonly min: number }
+  | { readonly key: "duration"; readonly label: string; readonly min: number; readonly max: number; readonly step: number; readonly help: string }
+  | { readonly key: "weekdays"; readonly label: string; readonly order: readonly number[] };
+export interface V2HabitEditorForm {
+  readonly titleLabel: string;
+  readonly startLabel: string;
+  readonly endLabel: string;
+  readonly emptyEndLabel: string;
+  readonly fields: readonly V2HabitEditorField[];
+}
+export interface V2HabitEdit {
+  title: string; projectId?: string; notes: string; trackingType: V2HabitTracking;
+  defaultDurationMinutes: number; startDate: string; endDate?: string;
+  activeWeekdays: number[]; targetCount?: number; archived: boolean;
+}
+export interface V2HabitEditorDraft {
+  readonly creating: boolean; readonly title: string; readonly projectId: string; readonly notes: string;
+  readonly trackingType: V2HabitTracking; readonly duration: string; readonly startDate: string; readonly endDate: string;
+  readonly activeWeekdays: readonly number[]; readonly targetCount: string; readonly enabled: boolean;
+}
+export interface V2RecurrenceEditor {
+  form(language: PluginContextV2["language"]): V2HabitEditorForm;
+  resolve(draft: V2HabitEditorDraft, previous: Pick<V2HabitEdit, "title" | "defaultDurationMinutes">): V2HabitEdit | null;
+}
+
 export interface V2RecurrenceRules extends V2ContributionBase {
+  readonly editor?: V2RecurrenceEditor;
   startDate(rule: V2RecurrenceInput): string;
   includesDate(rule: V2RecurrenceInput, date: string): boolean;
   isDue(rule: V2RecurrenceInput, date: string): boolean;
