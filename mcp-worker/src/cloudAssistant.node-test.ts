@@ -1,7 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { navoAiPluginEnabled, batchUpdateTasks, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getLatestCloudProfile, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
+import { navoAiPluginEnabled, batchUpdateTasks, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getLatestCloudProfile, getWorkspaceEvents, hasReusableAssistantSnapshots, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
 
 test("workspace reads start from recent account-owned events, including processed changes", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -525,7 +525,7 @@ test("reuses cached assistant workspace data when the revision is unchanged and 
   const latest = await getLatestCloudProfile({
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_SERVICE_ROLE_KEY: "service",
-  } as unknown as CloudAssistantEnv, "user-1", cachedProfile);
+  } as unknown as CloudAssistantEnv, "user-1", cachedProfile, { requireData: true, cachedDataLoaded: true });
 
   assert.strictEqual(latest.data, cachedData);
   assert.deepEqual(latest.settings, { proactiveAssistantEnabled: false });
@@ -557,7 +557,7 @@ test("reloads the full assistant workspace only when the cached revision has dri
   const latest = await getLatestCloudProfile({
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_SERVICE_ROLE_KEY: "service",
-  } as unknown as CloudAssistantEnv, "user-1", cachedProfile);
+  } as unknown as CloudAssistantEnv, "user-1", cachedProfile, { requireData: true, cachedDataLoaded: true });
 
   assert.deepEqual(requestedSelects, ["revision,settings", "data,settings,revision"]);
   assert.equal(latest.revision, 8);
@@ -591,4 +591,39 @@ test("batch task updates use a revision-validated profile without another worksp
 
   assert.deepEqual(result, { applied: false, revision: 7, changes: [] });
   assert.equal(fetchCalls, 0);
+});
+
+
+test("reuses assistant snapshots only when revision, date and behavior cache all match", () => {
+  const state = {
+    last_snapshot: { planner: { revision: 7, date: "2026-08-28" } },
+    behavior_profile: { version: 1, projects: {} },
+  };
+  assert.equal(hasReusableAssistantSnapshots(state, 7, "2026-08-28"), true);
+  assert.equal(hasReusableAssistantSnapshots(state, 8, "2026-08-28"), false);
+  assert.equal(hasReusableAssistantSnapshots(state, 7, "2026-08-29"), false);
+  assert.equal(hasReusableAssistantSnapshots({ last_snapshot: state.last_snapshot }, 7, "2026-08-28"), false);
+});
+
+test("metadata-only Queue updates avoid loading full workspace JSON when no task changes are needed", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedSelects: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedSelects.push(url.searchParams.get("select") || "");
+    return Response.json([{ revision: 7, settings: { proactiveAssistantEnabled: true } }]);
+  };
+  const emptyProfile = { data: {}, settings: {}, revision: 7 };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", emptyProfile, {
+    requireData: false,
+    cachedDataLoaded: false,
+  });
+
+  assert.strictEqual(latest.data, emptyProfile.data);
+  assert.equal(latest.revision, 7);
+  assert.deepEqual(requestedSelects, ["revision,settings"]);
 });
