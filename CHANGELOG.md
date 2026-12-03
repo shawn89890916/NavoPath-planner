@@ -8,7 +8,6 @@
 
 - 本地 Runtime 2 预览可以独立更新 Flowtime 与倒计时，原有任务排程和计时记录继续可用。
 - 课表以独立背景层呈现，普通任务保持独立交互；只有与课程真实重叠的任务受透明度设置影响。
-- 插件市场会明确区分在线检查失败、离线回退、部分来源异常与无更新，并保留上次成功在线目录及检查时间。
 
 ### Plugin · class-timetable · 1.0.4
 
@@ -3267,7 +3266,6 @@
 
 - Flowtime and Countdown can update independently in the local Runtime 2 preview. Existing task schedules and time records remain available.
 - Courses render as a separate background layer while tasks retain their own interactions; opacity settings affect only tasks that actually overlap a course.
-- The extension marketplace distinguishes failed online checks, offline fallback, partial source failures and no updates, while retaining the last verified catalog and successful-check time.
 
 ### Plugin · class-timetable · 1.0.4
 
