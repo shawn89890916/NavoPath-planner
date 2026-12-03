@@ -1,6 +1,7 @@
 import type { PlannerData, Project } from "../types";
 import { normalizeData } from "../browserFallback";
-import { captureTaskUndo, undoTaskChanges, type TaskUndo } from "./taskUndo";
+import { captureTaskUndo, type TaskUndo } from "./taskUndo";
+import { undoTaskChanges } from "./taskUndoRestore";
 
 type ProjectChange = { id: string; before?: Project; after?: Project; savedAfter?: Project };
 export type SyncBatchUndo = { pairId: string; projects: ProjectChange[] };

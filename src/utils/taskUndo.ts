@@ -1,15 +1,18 @@
-import type { PlannerData, Task } from "../types";
+import type { Habit, HabitDailyState, PlannerData, Task } from "../types";
 import { normalizeData } from "../browserFallback";
 
 type FieldChange = { key: keyof Task; before: unknown; after: unknown; savedAfter?: unknown };
 type TaskChange = { id: string; title: string; fields: FieldChange[]; previousSlot: [string?, string?, string?] };
+export type RowChange<T> = { id: string; before?: T; after?: T; savedAfter?: T };
 export type TaskUndo = {
   added: Task[];
   removed: Task[];
   changes: TaskChange[];
   savedAdded: ReadonlyMap<string, Task>;
+  habits?: RowChange<Habit>[];
+  habitDays?: RowChange<HabitDailyState>[];
 };
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => same(item, b[index]));
@@ -20,12 +23,37 @@ function same(a: unknown, b: unknown): boolean {
   return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) => same(left[key], right[key]));
 }
 
-function comparableTasks(data: PlannerData): Task[] {
+function comparableData(data: PlannerData): PlannerData {
   // Use the same defaults and ordering as cloud saves without processing unrelated history.
   return normalizeData({
     ...data, timeEntries: [], longTasks: [], notes: [], drafts: [], chat: [],
     aiConversations: [], aiMemories: [], scheduleTemplates: [],
-  }).tasks;
+  });
+}
+
+export type UndoRow = { id: string; updatedAt: string };
+export const rowId = (row: UndoRow) => row.id;
+export const habitDayId = ({ habitId, date }: HabitDailyState) => JSON.stringify([habitId, date]);
+
+export function sameRow(a?: UndoRow, b?: UndoRow) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const { updatedAt: _a, ...left } = a;
+  const { updatedAt: _b, ...right } = b;
+  return same(left, right);
+}
+function captureRows<T extends UndoRow>(before: T[] = [], after: T[] = [], saved: T[] = [], key: (value: T) => string) {
+  const prior = new Map(before.map(row => [key(row), row]));
+  const next = new Map(after.map(row => [key(row), row]));
+  const canonical = new Map(saved.map(row => [key(row), row]));
+  return Array.from(new Set([...prior.keys(), ...next.keys()])).flatMap((id): RowChange<T>[] => {
+    const previous = prior.get(id), current = next.get(id);
+    return sameRow(previous, current) ? [] : [{ id, before: previous, after: current, savedAfter: canonical.get(id) }];
+  });
+}
+
+export function hasTaskUndo(undo: TaskUndo) {
+  return Boolean(undo.added.length || undo.removed.length || undo.changes.length || undo.habits?.length || undo.habitDays?.length);
 }
 
 function changedFields(before: Task, after: Task): FieldChange[] {
@@ -50,8 +78,11 @@ export function captureTaskUndo(before: PlannerData, after: PlannerData): TaskUn
     }] : [];
   });
   const savedAdded = new Map<string, Task>();
-  if (added.length || changes.length) {
-    const saved = new Map(comparableTasks(after).map((task) => [task.id, task]));
+  const trackHabits = before.habits !== after.habits;
+  const trackDays = before.habitDailyStates !== after.habitDailyStates;
+  const savedData = added.length || changes.length || trackHabits || trackDays ? comparableData(after) : undefined;
+  if (savedData && (added.length || changes.length)) {
+    const saved = new Map(savedData.tasks.map((task) => [task.id, task]));
     for (const task of added) {
       const savedTask = saved.get(task.id);
       if (savedTask) savedAdded.set(task.id, savedTask);
@@ -63,10 +94,14 @@ export function captureTaskUndo(before: PlannerData, after: PlannerData): TaskUn
       }
     }
   }
-  return { added, removed, changes, savedAdded };
+  return {
+    added, removed, changes, savedAdded,
+    ...(trackHabits ? { habits: captureRows(before.habits, after.habits, savedData?.habits, rowId) } : {}),
+    ...(trackDays ? { habitDays: captureRows(before.habitDailyStates, after.habitDailyStates, savedData?.habitDailyStates, habitDayId) } : {}),
+  };
 }
 
-function matchesAddedTask(undo: TaskUndo, original: Task, current: Task) {
+export function matchesAddedTask(undo: TaskUndo, original: Task, current: Task) {
   const saved = undo.savedAdded.get(original.id);
   return !changedFields(original, current).length || (saved && !changedFields(saved, current).length);
 }
@@ -75,50 +110,9 @@ function matchesAddedTask(undo: TaskUndo, original: Task, current: Task) {
 export function refreshTaskCreationUndo(undo: TaskUndo, current: Task, updated: Task, next: PlannerData): TaskUndo {
   const original = undo.added.find((task) => task.id === current.id);
   if (!original || !matchesAddedTask(undo, original, current)) return undo;
-  const saved = comparableTasks(next).find((task) => task.id === updated.id);
+  const saved = comparableData(next).tasks.find((task) => task.id === updated.id);
   const savedAdded = new Map(undo.savedAdded);
   if (saved) savedAdded.set(updated.id, saved);
   else savedAdded.delete(updated.id);
   return { ...undo, added: undo.added.map((task) => task === original ? updated : task), savedAdded };
-}
-
-/** Restore only this operation, and abort the whole undo when a later edit overlaps. */
-export function undoTaskChanges(data: PlannerData, undo: TaskUndo, now = new Date().toISOString()): PlannerData {
-  const current = new Map(data.tasks.map((task) => [task.id, task]));
-  const added = new Set(undo.added.map((task) => task.id));
-  const changes = new Map(undo.changes.map((change) => [change.id, change.fields]));
-  if (
-    undo.added.some((task) => {
-      const actual = current.get(task.id);
-      return !actual || !matchesAddedTask(undo, task, actual);
-    })
-    || undo.removed.some((task) => current.has(task.id) || (task.projectId && !data.projects.some((project) => project.id === task.projectId)))
-    || undo.changes.some(({ id, fields }) => {
-      const task = current.get(id);
-      return !task || fields.some((field) => !same(task[field.key], field.after)
-        && !("savedAfter" in field && same(task[field.key], field.savedAfter)));
-    })
-    || data.tasks.some((task) => !added.has(task.id) && task.parentTaskId && added.has(task.parentTaskId))
-    || data.timeEntries?.some((entry) => added.has(entry.taskId))
-  ) return data;
-  const restoredTasks = undo.removed.map((task) => {
-    const deletedAt = Date.parse(data.sync?.deleted[`tasks:${task.id}`] || "");
-    const updatedAt = deletedAt >= Date.parse(now) ? new Date(deletedAt + 1).toISOString() : now;
-    return { ...task, updatedAt };
-  });
-  return {
-    ...data,
-    tasks: [...data.tasks.filter((task) => !added.has(task.id)).map((task) => {
-      const fields = changes.get(task.id);
-      if (!fields?.length) return task;
-      const updatedAt = Date.parse(task.updatedAt) >= Date.parse(now)
-        ? new Date(Date.parse(task.updatedAt) + 1).toISOString() : now;
-      const restored = { ...task, updatedAt };
-      for (const field of fields) {
-        if (field.before === undefined) delete restored[field.key];
-        else Object.assign(restored, { [field.key]: field.before });
-      }
-      return restored;
-    }), ...restoredTasks],
-  };
 }

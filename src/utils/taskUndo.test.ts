@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { PlannerData, Task } from "../types";
 import { createDemoData } from "../productDemoData";
 import { normalizeData } from "../browserFallback";
-import { captureTaskUndo, refreshTaskCreationUndo, undoTaskChanges } from "./taskUndo";
+import { captureTaskUndo, hasTaskUndo, refreshTaskCreationUndo } from "./taskUndo";
+import { undoTaskChanges } from "./taskUndoRestore";
+import { removeHabit, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord } from "./habits";
 import { applyMobilePlacement } from "./mobilePlacement";
 import { withDeletionTombstones } from "../syncMerge";
 
@@ -123,5 +125,77 @@ describe("operation-scoped task undo", () => {
     expect(persisted.tasks.some((task) => task.id === "later")).toBe(true);
     expect(persisted.tasks[0].subtasks?.[0].plannedTaskId).toBeUndefined();
     expect(persisted.sync?.deleted["tasks:promoted"]).toBe(stamp);
+  });
+});
+
+describe("operation-scoped habit history", () => {
+  const date = "2026-10-13";
+  const started = date + "T00:00:00.000Z";
+  const later = date + "T11:00:00.000Z";
+  const habitId = "habit-focus";
+  function workspace() {
+    return normalizeData({
+      ...createDemoData("en", "planning", 0),
+      habits: [{ id: habitId, title: "Read", startDate: date, frequencyRule: "daily", defaultDurationMinutes: 30, createdAt: started, updatedAt: started }],
+      habitDailyStates: [],
+    });
+  }
+
+  it("undoes a check-in that has no scheduled task", () => {
+    const before = workspace();
+    const checked = toggleHabitCompletion(before, habitId, date, true, stamp);
+    const undo = captureTaskUndo(before, checked);
+    expect(hasTaskUndo(undo)).toBe(true);
+    expect(undo.added).toEqual([]);
+    expect(undo.changes).toEqual([]);
+    expect(undoTaskChanges(normalizeData(checked), undo, later).habitDailyStates).toEqual([]);
+  });
+
+  it("undoes schedule, check-in and return as complete task/day operations", () => {
+    const before = workspace();
+    const { data: scheduled, recordId } = scheduleHabitRecord(before, habitId, date, "09:00", stamp);
+    const checked = toggleHabitCompletion(scheduled, habitId, date, true, stamp);
+    const undoCheck = undoTaskChanges(normalizeData(checked), captureTaskUndo(scheduled, checked), later);
+    expect(undoCheck.habitDailyStates?.[0]).toMatchObject({ completed: false, timelineRecordId: recordId });
+    expect(undoCheck.tasks.find(t => t.timelineRecords?.some(r => r.id === recordId))?.timelineRecords?.[0].executionStatus).toBe("scheduled");
+    const returned = unscheduleHabitRecord(scheduled, habitId, date, stamp);
+    const unscheduleUndo = undoTaskChanges(normalizeData(returned), captureTaskUndo(scheduled, returned), later);
+    expect(unscheduleUndo.habitDailyStates?.[0].timelineRecordId).toBe(recordId);
+    expect(unscheduleUndo.tasks.some(t => t.timelineRecords?.some(r => r.id === recordId))).toBe(true);
+    const reverted = undoTaskChanges(unscheduleUndo, captureTaskUndo(before, scheduled), later);
+    expect(reverted.habitDailyStates).toEqual([]);
+    expect(reverted.tasks).toEqual(before.tasks);
+  });
+
+  it("blocks the whole inverse when the same day changed or a later time entry would lose its record", () => {
+    const before = workspace();
+    const { data: scheduled, recordId } = scheduleHabitRecord(before, habitId, date, "09:00", stamp);
+    const moved = scheduleHabitRecord(scheduled, habitId, date, "10:00", later);
+    const undo = captureTaskUndo(scheduled, moved.data);
+    const laterDay = { ...moved.data, habitDailyStates: moved.data.habitDailyStates!.map(day => ({ ...day, completed: true })) };
+    expect(undoTaskChanges(laterDay, undo, later)).toBe(laterDay);
+    const timed = {
+      ...moved.data, timeEntries: [{
+        id: "time-entry", taskId: `habit-task-${habitId}-${date}`, timelineRecordId: moved.recordId,
+        startAt: stamp, endAt: later, durationMinutes: 5, source: "timer" as const, createdAt: later, updatedAt: later,
+      }],
+    };
+    expect(undoTaskChanges(timed, undo, later)).toBe(timed);
+    expect(undoTaskChanges(timed, undo, later).tasks.some(task =>
+      task.timelineRecords?.some(record => record.id === moved.recordId))).toBe(true);
+    expect(recordId).not.toBe(moved.recordId);
+  });
+
+  it("restores a removed habit and days past both tombstones, preserving other changes", () => {
+    const before = scheduleHabitRecord(workspace(), habitId, date, "09:00", stamp).data;
+    const removed = removeHabit(before, habitId);
+    const undo = captureTaskUndo(before, removed);
+    const stored = withDeletionTombstones(before, removed, later);
+    const edited = { ...stored, tasks: stored.tasks.map((task, index) => index === 0 ? { ...task, notes: "Unrelated edit" } : task) };
+    const restored = undoTaskChanges(normalizeData(edited), undo, later);
+    expect(restored.habits?.[0]).toMatchObject({ id: habitId, updatedAt: date + "T11:00:00.001Z" });
+    expect(restored.habitDailyStates?.[0]).toMatchObject({ habitId, timelineRecordId: before.habitDailyStates?.[0].timelineRecordId, updatedAt: date + "T11:00:00.001Z" });
+    expect(restored.tasks[0].notes).toBe("Unrelated edit");
+    expect(withDeletionTombstones(stored, restored, later).sync?.deleted[`habits:${habitId}`]).toBeUndefined();
   });
 });

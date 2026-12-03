@@ -3,7 +3,8 @@ import { defaultExtensionPreferences } from "../src/extensions/packages.ts";
 import { getBundledExtension } from "../src/extensions/officialCatalog.ts";
 import { EXTENDED_PLUGIN_RELEASE_CATALOG_URL } from "../src/extensions/previewCatalogV2.ts";
 import { executePluginTask } from "../src/extensions/pluginTaskCommands.ts";
-import { captureTaskUndo, undoTaskChanges } from "../src/utils/taskUndo.ts";
+import { captureTaskUndo } from "../src/utils/taskUndo.ts";
+import { undoTaskChanges } from "../src/utils/taskUndoRestore.ts";
 import { emitPluginEvent } from "../src/extensions/runtime.ts";
 import { cachePut } from "../src/extensions/cache.ts";
 

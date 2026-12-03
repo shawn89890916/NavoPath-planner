@@ -159,6 +159,14 @@ export function describeOperationDetails(operation: TaskOperation, lang: Languag
         : zh ? `子任务完成进度从 ${from} 变为 ${to}` : `Subtask progress changed from ${from} to ${to}`));
     }
   }
+  for (const change of operation.undo.habitDays || []) {
+    const day = change.after;
+    if (day && day.completed !== (change.before?.completed ?? false)) {
+      details.push(day.completed
+        ? (zh ? `打卡日期 ${date(day.date)}` : `Checked in for ${date(day.date)}`)
+        : (zh ? `已取消 ${date(day.date)} 的打卡` : `Cleared the check-in for ${date(day.date)}`));
+    }
+  }
   for (const change of operation.sync?.projects || []) {
     const action = !change.before ? (zh ? "新增项目" : "Added project") : !change.after ? (zh ? "删除项目" : "Removed project") : (zh ? "修改项目" : "Edited project");
     details.push(`${action} ${quote(change.after?.title || change.before?.title || "")}`);

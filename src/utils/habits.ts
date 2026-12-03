@@ -163,10 +163,18 @@ export function scheduleHabitRecord(data: PlannerData, habitId: string, date: st
   const habit = (data.habits || []).find((item) => item.id === habitId);
   if (!habit) throw new Error(`Habit not found: ${habitId}`);
   const taskId = `habit-task-${habit.id}-${date}`;
-  const recordId = `habit-record-${habit.id}-${date}-${start.replace(":", "")}`;
+  const state = habitStateForDate(data, habitId, date);
+  const historicalIds = habitTimeRecordIds(data, taskId);
+  const existingTask = data.tasks.find(item => item.id === taskId);
+  const existingRecords = existingTask?.timelineRecords || [];
+  const scheduledId = `habit-record-${habit.id}-${date}-${start.replace(":", "")}`;
+  const linkedId = state?.timelineRecordId;
+  const previous = existingRecords.find(record => record.id === linkedId && historicalIds.has(record.id))
+    ?? existingRecords.find(record => record.id === scheduledId && historicalIds.has(record.id));
+  const recordId = previous?.id ?? scheduledId;
   const duration = Math.max(5, habit.defaultDurationMinutes || 15);
   const end = addMinutes(date, start, duration);
-  const completed = habitStateForDate(data, habitId, date)?.completed || false;
+  const completed = state?.completed || false;
   const task: Task = {
     id: taskId,
     title: habit.title,
@@ -184,6 +192,7 @@ export function scheduleHabitRecord(data: PlannerData, habitId: string, date: st
     updatedAt: now,
   };
   const record: TimelineRecord = {
+    ...previous,
     id: recordId,
     taskId,
     scheduledDate: date,
@@ -191,13 +200,17 @@ export function scheduleHabitRecord(data: PlannerData, habitId: string, date: st
     scheduledEndDate: end.date,
     scheduledEnd: end.time,
     executionStatus: completed ? "completed" : "scheduled",
-    createdAt: now,
+    createdAt: previous?.createdAt ?? now,
   };
   const stateData = toggleHabitCompletion(data, habitId, date, completed, now);
   const states = (stateData.habitDailyStates || []).map((state) => state.habitId === habitId && state.date === date ? { ...state, timelineRecordId: recordId, updatedAt: now } : state);
-  const tasks = data.tasks.some((item) => item.id === taskId)
-    ? data.tasks.map((item) => item.id === taskId ? { ...item, title: habit.title, projectId: habit.projectId, completed, timelineRecords: [record], updatedAt: now } : item)
-    : [...data.tasks, { ...task, timelineRecords: [record] }];
+  const timelineRecords = [
+    ...existingRecords.filter(item => item.id !== recordId && historicalIds.has(item.id)),
+    record,
+  ];
+  const tasks = existingTask
+    ? data.tasks.map((item) => item.id === taskId ? { ...item, title: habit.title, projectId: habit.projectId, completed, timelineRecords, updatedAt: now } : item)
+    : [...data.tasks, { ...task, timelineRecords }];
   return { data: { ...stateData, tasks, habitDailyStates: states }, recordId };
 }
 
@@ -274,6 +287,19 @@ export function archiveHabit(data: PlannerData, habitId: string, archived: boole
   return updateHabit(data, habitId, { archived }, now);
 }
 
+function habitTimeRecordIds(data: PlannerData, taskId: string) {
+  return new Set((data.timeEntries || []).flatMap(entry => entry.taskId === taskId && entry.timelineRecordId ? [entry.timelineRecordId] : []));
+}
+
+export function removeHabit(data: PlannerData, habitId: string): PlannerData {
+  if (!data.habits?.some(habit => habit.id === habitId)) return data;
+  return {
+    ...data,
+    habits: data.habits.filter(habit => habit.id !== habitId),
+    habitDailyStates: (data.habitDailyStates || []).filter(day => day.habitId !== habitId),
+  };
+}
+
 export function unscheduleHabitRecord(data: PlannerData, habitId: string, date: string, now = new Date().toISOString()): PlannerData {
   const states = (data.habitDailyStates || []).map((state) =>
     state.habitId === habitId && state.date === date
@@ -281,12 +307,16 @@ export function unscheduleHabitRecord(data: PlannerData, habitId: string, date: 
       : state
   );
   const taskId = `habit-task-${habitId}-${date}`;
+  const historicalIds = habitTimeRecordIds(data, taskId);
   const tasks = data.tasks
     .map((task) =>
       task.id === taskId
         ? {
             ...task,
-            timelineRecords: (task.timelineRecords || []).filter((record) => record.executionStatus !== "scheduled"),
+            timelineRecords: (task.timelineRecords || []).flatMap((record) =>
+              record.executionStatus !== "scheduled" ? [record]
+                : historicalIds.has(record.id) ? [{ ...record, executionStatus: "cancelled" as const }] : [],
+            ),
             plannedForDate: undefined,
             executionLane: undefined,
             updatedAt: now,

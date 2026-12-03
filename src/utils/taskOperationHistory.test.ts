@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { TaskOperation } from "../components/TaskOperationHistory";
 import { createDemoData } from "../productDemoData";
 import { normalizeData } from "../browserFallback";
-import { captureTaskUndo, undoTaskChanges } from "./taskUndo";
+import { captureTaskUndo } from "./taskUndo";
+import { undoTaskChanges } from "./taskUndoRestore";
 import { TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./taskOperationHistory";
 
 const now = Date.parse("2026-11-20T09:00:00.000Z");

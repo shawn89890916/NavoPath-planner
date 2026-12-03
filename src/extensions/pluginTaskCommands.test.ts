@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlannerData, Task } from "../types";
 import { executePluginTask, pluginEntityKeys, linkedPluginEntity } from "./pluginTaskCommands";
-import { captureTaskUndo, undoTaskChanges } from "../utils/taskUndo";
+import { captureTaskUndo } from "../utils/taskUndo";
+import { undoTaskChanges } from "../utils/taskUndoRestore";
 import { withDeletionTombstones } from "../syncMerge";
 
 const stamp = "2026-11-28T09:00:00.000Z";

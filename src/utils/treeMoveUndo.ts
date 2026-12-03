@@ -1,5 +1,6 @@
 import type { PlannerData } from "../types";
-import { captureTaskUndo, undoTaskChanges } from "./taskUndo";
+import { captureTaskUndo } from "./taskUndo";
+import { undoTaskChanges } from "./taskUndoRestore";
 
 const byOrder = <T extends { order?: number; createdAt?: string }>(a: T, b: T) =>
   (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) ||

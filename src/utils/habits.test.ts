@@ -158,6 +158,29 @@ describe("habits", () => {
     }
   });
 
+
+  it("keeps already tracked time linked across a reschedule and a return to candidates", () => {
+    const normalized = { ...baseData, ...normalizeHabits(baseData, "2026-07-01T00:00:00.000Z") };
+    const day = "2026-07-01", habitId = normalized.habits![0].id;
+    const { data: first, recordId } = scheduleHabitRecord(normalized, habitId, day, "09:00");
+    const taskId = first.tasks.find(task => task.timelineRecords?.some(record => record.id === recordId))!.id;
+    const entry = {
+      id: "logged", taskId, timelineRecordId: recordId, durationMinutes: 10,
+      startAt: day + "T09:00:00Z", endAt: day + "T09:10:00Z", source: "timer" as const,
+      createdAt: day + "T09:10:00Z", updatedAt: day + "T09:10:00Z",
+    };
+    const data = { ...first, timeEntries: [entry] };
+    const moved = scheduleHabitRecord(data, habitId, day, "10:00");
+    expect(moved.recordId).toBe(recordId);
+    expect(moved.data.tasks.find(task => task.id === taskId)?.timelineRecords).toMatchObject([{ id: recordId, scheduledStart: "10:00" }]);
+    const returned = unscheduleHabitRecord(moved.data, habitId, day);
+    expect(returned.habitDailyStates?.[0].timelineRecordId).toBeUndefined();
+    expect(returned.tasks.find(task => task.id === taskId)?.timelineRecords).toMatchObject([
+      { id: recordId, executionStatus: "cancelled" },
+    ]);
+    expect(returned.timeEntries).toEqual([entry]);
+  });
+
   it("advances the end date when a scheduled habit crosses midnight", () => {
     const data = { ...baseData, ...normalizeHabits(baseData, "2026-07-01T00:00:00.000Z") };
     const result = scheduleHabitRecord(

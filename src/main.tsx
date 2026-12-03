@@ -4,7 +4,7 @@ import { blockingCalendarEvents, expandCourseBackgrounds, hasCourseOverlap } fro
 import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
-import { captureTaskUndo, refreshTaskCreationUndo, undoTaskChanges } from "./utils/taskUndo";
+import { captureTaskUndo, hasTaskUndo, refreshTaskCreationUndo } from "./utils/taskUndo";
 import { recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
 import type { TaskOperation, TaskOperationKind } from "./components/TaskOperationHistory";
 import { MobileQuickAddButton } from "./components/MobileQuickAddButton";
@@ -49,7 +49,7 @@ import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineHourSlots } from "./timelineGeometry";
 import { t, detectSystemLanguage, viewLabel, weekdayName } from "./i18n";
 import { term } from "./terminology";
-import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, buildHabitMetrics, isHabitDueOnDate, isHabitWithinDateRange, weekdayLabels, type HabitMetrics } from "./utils/habits";
+import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, removeHabit, buildHabitMetrics, isHabitDueOnDate, isHabitWithinDateRange, weekdayLabels, type HabitMetrics } from "./utils/habits";
 import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
@@ -2994,7 +2994,8 @@ if (cached?.data && cached?.settings) {
   function saveTaskOperation(next: PlannerData, kind: TaskOperationKind, options?: { title?: string; titles?: string[]; toast?: string; source?:AnalyticsSource }) {
     const previous = dataRef.current;
     const undo = previous && captureTaskUndo(previous, next);
-    if (!undo || !(undo.added.length || undo.removed.length || undo.changes.length)) return saveData(next, options?.source);
+    if (next === previous) return Promise.resolve();
+    if (!undo || !hasTaskUndo(undo)) return saveData(next, options?.source);
     const operation: TaskOperation = {
       id: uid("operation"),
       workspaceKey: loadedWorkspaceKeyRef.current,
@@ -3079,16 +3080,21 @@ if (cached?.data && cached?.settings) {
       void undoSyncOperation(operation).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
       return;
     }
-    const next = undoTaskChanges(current, operation.undo, workspaceNow().toISOString());
-    if (next === current) {
-      showToast(lang === "zh" ? "相关任务后来有改动，暂时无法撤销。" : "The affected tasks have since changed. This action can’t be undone yet.");
-      return;
-    }
-    preserveTimelineViewportOnNextDataChange();
-    void saveData(next, "undo", undefined, { reversesOperationId: operation.id });
-    changeTaskOperations(operation.workspaceKey, (entries) => entries.map((entry) =>
-      entry.id === operation.id ? { ...entry, undone: true } : entry));
-    showToast(t(lang, "toast.undone"));
+    void import("./utils/taskUndoRestore").then(({ undoTaskChanges }) => {
+      const latest = dataRef.current;
+      const action = taskOperationsRef.current.find(entry => entry.id === operation.id) || operation;
+      if (!latest || action.undone || action.workspaceKey !== loadedWorkspaceKeyRef.current
+        || Date.parse(action.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
+      const next = undoTaskChanges(latest, action.undo, workspaceNow().toISOString());
+      if (next === latest) {
+        showToast(lang === "zh" ? "相关记录已有后续改动，暂时无法撤销。" : "Related records have since changed. This action can’t be undone yet.");
+        return;
+      }
+      preserveTimelineViewportOnNextDataChange();
+      void saveData(next, "undo", undefined, { reversesOperationId: action.id });
+      changeTaskOperations(action.workspaceKey, entries => entries.map(entry => entry.id === action.id ? { ...entry, undone: true } : entry));
+      showToast(t(lang, "toast.undone"));
+    }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
   }
   async function persistData(next: PlannerData) {
     const mutation = analyticsMutations.get(next);
@@ -4140,10 +4146,8 @@ if (cached?.data && cached?.settings) {
       })
     };
     const updated = typeof patch.completed === "boolean" ? setTaskCompletion(next, taskId, patch.completed, inferredAt) : next;
-    const saving = updated.habitDailyStates !== current.habitDailyStates
-      ? saveData(updated)
-      : saveTaskOperation(updated, typeof patch.completed === "boolean" && patch.completed !== existing?.completed
-        ? (patch.completed ? "complete" : "reopen") : "edit");
+    const saving = saveTaskOperation(updated, typeof patch.completed === "boolean" && patch.completed !== existing?.completed
+      ? (patch.completed ? "complete" : "reopen") : "edit");
     if (titleChanged && updatedTask) void enrichTaskInBackground(updatedTask);
     return saving;
   }
@@ -4345,8 +4349,7 @@ if (cached?.data && cached?.settings) {
     const record = owner.timelineRecords?.find((item) => item.id === sourceRecordId);
     const next = toggleTaskCompletion(current, sourceRecordId, workspaceNow().toISOString());
     if (next === current) return;
-    if (next.habitDailyStates !== current.habitDailyStates) void saveData(next);
-    else void saveTaskOperation(next, (record ? record.executionStatus === "completed" : owner.completed) ? "reopen" : "complete");
+    void saveTaskOperation(next, (record ? record.executionStatus === "completed" : owner.completed) ? "reopen" : "complete");
   }
 
   useEffect(() => {
@@ -4605,8 +4608,9 @@ if (cached?.data && cached?.settings) {
         setEditingHabitId(habit.id);
         setHabitPanel("detail");
       } else {
-        void saveData({ ...data, habits: [...(data.habits || []), habit] });
-        showToast(lang === "zh" ? "习惯已创建" : "Habit created");
+        void saveTaskOperation({ ...data, habits: [...(data.habits || []), habit] }, "create", {
+          title, toast: lang === "zh" ? "习惯已创建" : "Habit created",
+        });
       }
     }
   }
@@ -6221,25 +6225,26 @@ if (cached?.data && cached?.settings) {
   }
 
   function toggleHabitDaily(habitId: string, completed: boolean) {
-    const current = dataRef.current;
-    if (!current || !habitsEnabled) return;
-    void saveData(toggleHabitCompletion(current, habitId, today, completed));
+    toggleHabitForDate(habitId, today, completed);
   }
 
   function toggleHabitForDate(habitId: string, date: string, completed: boolean) {
     const current = dataRef.current;
-    if (!current || !habitsEnabled) return;
-    void saveData(toggleHabitCompletion(current, habitId, date, completed));
+    const habit = current?.habits?.find(item => item.id === habitId);
+    if (!current || !habit || !habitsEnabled) return;
+    void saveTaskOperation(toggleHabitCompletion(current, habitId, date, completed), completed ? "complete" : "reopen", {
+      title: habit.title,
+    });
   }
 
   function scheduleHabitAt(habitId: string, date: string, startTime: string, focusTimeline = true) {
     const current = dataRef.current;
-    if (!current || !habitsEnabled) return;
+    const habit = current?.habits?.find(item => item.id === habitId);
+    if (!current || !habit || !habitsEnabled) return;
     if (!focusTimeline) preserveTimelineViewportOnNextDataChange();
     const result = scheduleHabitRecord(current, habitId, date, startTime);
-    void saveData(result.data);
+    void saveTaskOperation(result.data, "schedule", { title: habit.title, toast: lang === "zh" ? "习惯已安排" : "Habit scheduled" });
     if (focusTimeline) requestTimelineFocus({ date, startTime, taskId: result.recordId, source: "schedule" });
-    showToast(lang === "zh" ? "习惯已安排" : "Habit scheduled");
   }
 
   function focusHabitSchedule(recordId: string) {
@@ -6293,33 +6298,36 @@ if (cached?.data && cached?.settings) {
       ? { ...current, habits: [...(current.habits || []), newHabitDraft] }
       : current;
     const next = updateHabit(source, habitId, patch);
-    void saveData(next);
+    void saveTaskOperation(next, source === current ? "edit" : "create", { title: next.habits?.find(item => item.id === habitId)?.title });
   }
 
   function toggleHabitArchive(habitId: string, archived: boolean) {
-    if (!data) return;
-    const next = archiveHabit(data, habitId, archived);
-    void saveData(next);
-    showToast(archived ? (lang === "zh" ? "习惯已归档" : "Habit archived") : (lang === "zh" ? "习惯已恢复" : "Habit restored"));
+    const current = dataRef.current;
+    const habit = current?.habits?.find(item => item.id === habitId);
+    if (!current || !habit) return;
+    const message = archived ? (lang === "zh" ? "习惯已归档" : "Habit archived") : (lang === "zh" ? "习惯已恢复" : "Habit restored");
+    void saveTaskOperation(archiveHabit(current, habitId, archived), "edit", { title: habit.title, toast: message });
   }
 
   function deleteHabitPermanently(habitId: string) {
-    if (!data) return;
+    const current = dataRef.current;
+    const habit = current?.habits?.find(item => item.id === habitId);
+    if (!current) return;
     setNewHabitDraft(null);
-    void saveData({
-      ...data,
-      habits: (data.habits || []).filter((habit) => habit.id !== habitId),
-      habitDailyStates: (data.habitDailyStates || []).filter((state) => state.habitId !== habitId),
+    if (habit) void saveTaskOperation(removeHabit(current, habitId), "delete", {
+      title: habit.title, toast: lang === "zh" ? "习惯已删除" : "Habit deleted",
     });
     setEditingHabitId(null);
     setHabitPanel("overview");
   }
 
   function unscheduleHabit(habitId: string, date: string) {
-    if (!data) return;
-    const next = unscheduleHabitRecord(data, habitId, date);
-    void saveData(next);
-    showToast(lang === "zh" ? "习惯已移回候选区" : "Habit moved back to candidates");
+    const current = dataRef.current;
+    const habit = current?.habits?.find(item => item.id === habitId);
+    if (!current || !habit) return;
+    void saveTaskOperation(unscheduleHabitRecord(current, habitId, date), "unschedule", {
+      title: habit.title, toast: lang === "zh" ? "习惯已移回候选区" : "Habit moved back to candidates",
+    });
     setDrag(null);
     setHoverSlot("");
   }
@@ -7155,7 +7163,7 @@ if (cached?.data && cached?.settings) {
         createdAt: now,
         updatedAt: now,
       };
-      void saveData({ ...data, habits: [...(data.habits || []), habit] });
+      void saveTaskOperation({ ...data, habits: [...(data.habits || []), habit] }, "create", { title: habit.title });
     }
     requestLayerClose("drawer", ".df-drawer-backdrop, .df-drawer", () => {
       setEditingId("");
@@ -7308,7 +7316,10 @@ if (cached?.data && cached?.settings) {
       if (!current || workspaceKey !== loadedWorkspaceKeyRef.current) return;
       if (addType === "task") deleteTaskById(editingId);
       if (addType === "project") void saveData({ ...current, projects: current.projects.filter((project) => project.id !== editingId) });
-      if (addType === "habit") void saveData({ ...current, habits: (current.habits || []).filter((habit) => habit.id !== editingId) });
+      if (addType === "habit") void saveTaskOperation(removeHabit(current, editingId), "delete", {
+        title: current.habits?.find(habit => habit.id === editingId)?.title,
+        toast: lang === "zh" ? "习惯已删除" : "Habit deleted",
+      });
     });
   }
 

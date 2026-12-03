@@ -2,6 +2,13 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 29
+
+#### 修复
+
+- 活动历史可撤销习惯打卡、排程和移回候选，恢复对应日期及关联时间块。后续编辑与本次操作冲突时会保留后续编辑。
+- 习惯时间块在重新排程或移回候选后保留已保存的计时关联。
+
 ### Desktop · 2.0.0 Beta 28
 
 #### 修复
@@ -3272,6 +3279,13 @@
 # NavoPath Changelog
 
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 29
+
+#### Fixed
+
+- Activity history can undo habit check-ins, scheduling and returns to candidates together with their linked day and time block. Later conflicting edits are preserved.
+- Saved timer entries keep their links after a habit time block is rescheduled or returned to candidates.
 
 ### Desktop · 2.0.0 Beta 28
 
