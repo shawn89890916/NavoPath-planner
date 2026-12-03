@@ -1,6 +1,6 @@
 import { registerCalendarBackground } from "./calendarBackgrounds";
 import type { Dispose, ExtensionContribution, ExtensionHost, ExtensionPackage, ExtensionPlatform, Mount, PluginContext, PluginModule, CollectionApi, NativeShelfViewMode, NativeToolPage, PluginLauncherStatus } from "./types";
-import { registerTimerMode } from "./timers";
+import { registerFocusTimerPreset, registerTimerMode } from "./timers";
 import type { CalendarEvent, PlannerData, Project, Task } from "../types";
 
 export interface RuntimeBridge {
@@ -58,6 +58,10 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
   const legacyPresets = pkg.manifest.id === "schedule-templates" &&
     (bridge.key === "official:schedule-templates" || bridge.key === "imported:schedule-templates")
     ? (await import("../../plugin-previews/schedule-templates/editor")).scheduleTemplateEditor : undefined;
+  const legacyCountdown = bridge.key === "official:countdown" && pkg.manifest.id === "countdown"
+    ? (await import("../../plugin-previews/countdown/mode")).countdownMode : undefined;
+  const legacyFlowtime = bridge.key === "official:flowtime" && pkg.manifest.id === "flowtime"
+    ? (await import("../../plugin-previews/flowtime/preset")).flowtimePreset : undefined;
   const resources = createResourceUrls(pkg);
   let disposed = false;
   const register = (dispose: Dispose) => {
@@ -96,7 +100,13 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
     app: { ...bridge.host, superProductivity: syncHost ? scopedSync : undefined, internal: { ...bridge.host.internal,
       registerNativeFeature: (id: string) => {
         if (disposed || bridge.key !== `official:${id}` || pkg.manifest.id !== id || !bridge.registerNativeFeature) throw new Error("Native features are reserved for matching bundled packages");
-        return register(bridge.registerNativeFeature(id));
+        const removeFeature = register(bridge.registerNativeFeature(id));
+        if (legacyCountdown) register(registerTimerMode(legacyCountdown, bridge.canSettleTimer));
+        if (legacyFlowtime) {
+          register(registerFocusTimerPreset(legacyFlowtime));
+          registerPage(legacyFlowtime.name, () => {}, { timerMode: legacyFlowtime.id });
+        }
+        return removeFeature;
       },
       registerNativePlanningView: (mode: NativeShelfViewMode, name: string) => bridge.registerNativePlanningView(mode, name, pkg.manifest.icon ? resources.get(pkg.manifest.icon) : undefined),
       registerNativeToolPage: (tool: NativeToolPage, name: string) => {

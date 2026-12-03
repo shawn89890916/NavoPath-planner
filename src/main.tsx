@@ -112,8 +112,8 @@ import { emitPluginEvent, subscribePluginEvent } from "./extensions/runtime";
 import { SelectionIndicator } from "./components/SelectionIndicator";
 import type { ExtensionHost } from "./extensions/types";
 import { normalizeWidgetAppearance } from "./widget/widgetPreferences";
-import { DEFAULT_WIDGET_RUNTIME, DEFAULT_WIDGET_TIMER_PREFERENCES, accumulateWidgetWorkTime, advanceTaskElapsedSeconds, advanceWidgetTimer, countsWidgetTimerPhaseAsWork, createWidgetTimerModeTransition, createDeadlineAlignedTimerRuntime, createWidgetTimerRuntime, getWidgetTimerNotificationDescriptor, getStopwatchTaskTimerAction, getWidgetTimerModeChangeTaskAction, getWidgetTimerSnapshotDisplaySeconds, normalizeStoredTaskTimer, normalizeWidgetTimerPreferences, normalizeWidgetTimerRuntime, preparePomodoroRuntime, resolvePomodoroSessionTaskId, resolveWidgetCountdownTarget, scheduleWidgetCountdown } from "./widget/widgetTimer";
-import { getTimerMode, getTimerModes, getTimerModeRevision, subscribeTimerModes, onTimerModeRemoving, onTimerModeOpening, openTimerMode } from "./extensions/timers";
+import { DEFAULT_WIDGET_RUNTIME, DEFAULT_WIDGET_TIMER_PREFERENCES, accumulateWidgetWorkTime, advanceTaskElapsedSeconds, advanceWidgetTimer, createWidgetTimerModeTransition, createDeadlineAlignedTimerRuntime, createWidgetTimerRuntime, getWidgetTimerNotificationDescriptor, getStopwatchTaskTimerAction, getWidgetTimerModeChangeTaskAction, getWidgetTimerSnapshotDisplaySeconds, normalizeStoredTaskTimer, normalizeWidgetTimerPreferences, normalizeWidgetTimerRuntime, preparePomodoroRuntime, resolvePomodoroSessionTaskId, resolveCountdownOverrun, resolveWidgetCountdownTarget, scheduleWidgetCountdown } from "./widget/widgetTimer";
+import { getFocusTimerPreset, getFocusTimerPresets, getTimerMode, getTimerModes, getTimerModeRevision, subscribeTimerModes, onTimerModeRemoving, onTimerModeOpening, openTimerMode } from "./extensions/timers";
 import { createTimerOwner, type TimerOwner } from "./extensions/timerOwner";
 import { extendActiveTimelineRecord, nextOverrunExtensionEnd, resolvePomodoroTask, resolveWidgetTimelineSelection, timelineRecordBounds } from "./widget/widgetSchedule";
 import { hasActiveTaskSchedule, applyScheduledTimelineRecord, calculateTimelineRecordEnd, calendarDateTimeSpanMinutes, clockTimeSpanMinutes, findScheduledTimelineRecord, normalizeTimelineRecord, rescheduleTimelineRecord, timelineRecordDurationMinutes } from "./utils/timelineRecords";
@@ -1362,6 +1362,7 @@ function App() {
     }
     for (const transition of tick.transitions) {
       const descriptor = getWidgetTimerNotificationDescriptor(transition, lang);
+      if (!descriptor) continue;
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         try { new Notification(descriptor.title, { body: descriptor.body }); } catch { /* Ignore unsupported notification shells. */ }
       }
@@ -1375,22 +1376,6 @@ function App() {
     return () => window.clearInterval(interval);
   }, [advanceWidgetTimerNow, widgetTimerRuntime.running, timerExtensionsReady]);
 
-  useEffect(() => onTimerModeRemoving((mode, canSettle) => {
-    setWorkspacePanel((current) => current?.kind === "timer" && current.id === mode ? null : current);
-    if (!timerOwnerRef.current?.isOwner()) return;
-    if (!canSettle || widgetTimerRuntimeRef.current.mode !== mode) return;
-    if (mode === "pomodoro") finishPomodoro(true);
-    else advanceWidgetTimerNow();
-    const now = Date.now();
-    const runtime = { ...DEFAULT_WIDGET_RUNTIME, phaseStartedAt: now, pausedAt: now };
-    widgetTimerRuntimeRef.current = runtime;
-    widgetTimerAdvancedAtRef.current = now;
-    widgetManagesTaskTimerRef.current = false;
-    timerStartedAtRef.current = null;
-    timerElapsedBaseRef.current = timerElapsedRef.current;
-    setTimerStartedAt(null); setTimerRunning(false); setWidgetTimerRuntime(runtime);
-    void saveSettings({ widgetTimerPreferences: { ...widgetTimerPreferences, mode: "stopwatch" } });
-  }), [advanceWidgetTimerNow, widgetTimerPreferences]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -1444,18 +1429,19 @@ function App() {
   const engagementEnabled = productDemo ? settings?.featureEngagementEnabled === true : nativeFeatureActive(extensionSnapshot, "engagement");
   const aiEnabled = productDemo ? !settings?.hideAi : nativeFeatureActive(extensionSnapshot, "navo-ai");
   const widgetEnabled = nativeFeatureActive(extensionSnapshot, "desktop-widget");
-  const countdownEnabled = Boolean(productDemo) || nativeFeatureActive(extensionSnapshot, "countdown");
-  const flowtimeEnabled = Boolean(productDemo) || nativeFeatureActive(extensionSnapshot, "flowtime");
+  const countdownEnabled = Boolean(getTimerMode("countdown"));
   const metricsEnabled = metricsPluginActive(extensionSnapshot);
-  const availableTimerModes = () => getTimerModes().filter(mode => mode.mode !== "countdown" || nativeFeatureActive(extensionService.getSnapshot(), "countdown") || productDemo);
   useEffect(() => {
-    if (extensionService.isReady() && !flowtimeEnabled && focusOverlayMode === "flowtime") setFocusOverlayMode("stopwatch");
+    if (extensionService.isReady() && !productDemo && focusOverlayMode !== "stopwatch" && focusOverlayMode &&
+      !getFocusTimerPreset(focusOverlayMode) && !getTimerMode(focusOverlayMode)) {
+      setFocusOverlayMode(workspacePanel?.owner === "official:" + focusOverlayMode ? null : "stopwatch");
+    }
     if (countdownEnabled || !timerExtensionsReady || !ownsTimerClock || !extensionService.isReady()) return;
     if (widgetTimerRuntimeRef.current.mode === "countdown" || settingsRef.current?.widgetTimerPreferences?.mode === "countdown") {
       // Switch to the core clock after settling accepted elapsed time; keep the task and history.
       widgetActionHandlerRef.current({ type: "setTimerMode", mode: "stopwatch" });
     }
-  }, [countdownEnabled, flowtimeEnabled, focusOverlayMode, timerExtensionsReady, ownsTimerClock, settings?.extensions]);
+  }, [countdownEnabled, timerModeRevision, focusOverlayMode, workspacePanel?.owner, timerExtensionsReady, ownsTimerClock, settings?.extensions]);
   const isAiActive = () => Boolean(productDemo) || nativeFeatureActive(extensionService.getSnapshot(), "navo-ai");
   useEffect(() => {
     if (!aiEnabled && !productDemo && extensionService.isReady()) {
@@ -3581,6 +3567,28 @@ if (cached?.data && cached?.settings) {
     discardTimer();
   }, [discardTimer, saveData]);
 
+  useEffect(() => onTimerModeRemoving((mode, canSettle) => {
+    setWorkspacePanel((current) => current?.kind === "timer" && current.id === mode ? null : current);
+    if (!timerOwnerRef.current?.isOwner()) return;
+    if (!canSettle || widgetTimerRuntimeRef.current.mode !== mode) return;
+    if (mode === "pomodoro") finishPomodoro(true);
+    else {
+      advanceWidgetTimerNow();
+      timerStartedAtRef.current = null;
+      stopAndSaveTimer();
+    }
+    const now = Date.now();
+    const runtime = { ...DEFAULT_WIDGET_RUNTIME, phaseStartedAt: now, pausedAt: now };
+    widgetTimerRuntimeRef.current = runtime;
+    widgetTimerAdvancedAtRef.current = now;
+    widgetManagesTaskTimerRef.current = false;
+    timerStartedAtRef.current = null;
+    timerElapsedBaseRef.current = timerElapsedRef.current;
+    setTimerStartedAt(null); setTimerRunning(false); setWidgetTimerRuntime(runtime);
+    void saveSettings({ widgetTimerPreferences: { ...widgetTimerPreferences, mode: "stopwatch" } });
+  }), [advanceWidgetTimerNow, stopAndSaveTimer, widgetTimerPreferences]);
+
+
   /**
    * Build "virtual" Task objects for each active preview block. These are
    * rendered alongside real `scheduledTasks` so the timeline shows previews
@@ -4663,11 +4671,7 @@ if (cached?.data && cached?.settings) {
       const linked = pomodoroTask && resolveWidgetTimelineSelection([pomodoroTask], snapshotNow);
       selection = linked?.state === "active" ? linked : undefined;
     } else if (widgetTimerRuntime.unlinked) selection = undefined;
-    if (widgetTimerRuntime.mode === "countdown" && widgetTimerRuntime.running && widgetTimerRuntime.countdownTaskId && widgetTimerRuntime.countdownTargetAt && snapshotNow >= widgetTimerRuntime.countdownTargetAt) {
-      const overrunTask = snapshotTasks.find((item) => item.id === widgetTimerRuntime.countdownTaskId);
-      const overrunBounds = timelineRecordBounds(overrunTask, widgetTimerRuntime.countdownRecordId, widgetTimerRuntime.countdownTargetAt - 1);
-      if (overrunTask && overrunBounds) selection = { task: overrunTask, ...overrunBounds, state: "active" };
-    }
+    selection = resolveCountdownOverrun(snapshotTasks, widgetTimerRuntime, timerTaskId, snapshotNow) ?? selection;
     const task = pomodoroTaskId !== undefined ? pomodoroTask : selection?.task;
     const project = task?.projectId ? projects.find((p) => String(p.id) === String(task.projectId)) || null : null;
     const widgetTimerTick = advanceWidgetTimer(widgetTimerRuntime, widgetTimerPreferences, snapshotNow);
@@ -4690,8 +4694,11 @@ if (cached?.data && cached?.settings) {
       const targetAt = sameCountdown && widgetTimerRuntime.countdownTargetAt
         ? widgetTimerRuntime.countdownTargetAt
         : selection.endAt;
-      timerDisplaySeconds = Math.max(0, Math.ceil(Math.abs(targetAt - snapshotNow) / 1_000));
-      timerPhase = snapshotNow >= targetAt ? "overrun" : "countdown";
+      const display = sameCountdown && widgetTimerRuntime.running ? widgetTimerTick : advanceWidgetTimer(
+        createWidgetTimerRuntime("countdown", snapshotNow, widgetTimerPreferences, targetAt), widgetTimerPreferences, snapshotNow,
+      );
+      timerDisplaySeconds = display.displaySeconds;
+      timerPhase = display.phase;
     } else if (!selection && !widgetTimerRuntime.unlinked && pomodoroTaskId === undefined) {
       timerDisplaySeconds = 0;
     }
@@ -4712,7 +4719,7 @@ if (cached?.data && cached?.settings) {
       appearance: normalizeWidgetAppearance(settings?.widgetAppearance),
       appearanceConfigured: settings?.widgetAppearanceMigrated === true,
       theme: settings?.theme === "dark" ? "dark" : "light",
-      timerModes: availableTimerModes(),
+      timerModes: getTimerModes(),
       extensionTheme: extensionService.getActiveThemeDescriptor(),
       timerCountsAsWork: widgetTimerTick.countsAsWork,
       timerSnapshotAt: snapshotNow,
@@ -4876,7 +4883,7 @@ if (cached?.data && cached?.settings) {
         });
         break;
       case "setTimerMode": {
-        if (action.mode === "countdown" && !nativeFeatureActive(extensionService.getSnapshot(), "countdown") && !productDemo) break;
+        if (action.mode === "countdown" && !getTimerMode("countdown")) break;
         if (widgetTimerRuntimeRef.current.mode === "pomodoro") {
           if (action.mode === "pomodoro") break;
           finishPomodoro(true);
@@ -4917,13 +4924,13 @@ if (cached?.data && cached?.settings) {
         break;
       }
       case "updateTimerPreferences": {
-        if (action.patch.mode === "countdown" && !nativeFeatureActive(extensionService.getSnapshot(), "countdown") && !productDemo) break;
+        if (action.patch.mode === "countdown" && !getTimerMode("countdown")) break;
         const preferences = normalizeWidgetTimerPreferences({ ...widgetTimerPreferences, ...action.patch });
         void saveSettings({ widgetTimerPreferences: preferences });
         break;
       }
       case "saveTimerSettings": {
-        if (action.draft.mode === "countdown" && !nativeFeatureActive(extensionService.getSnapshot(), "countdown") && !productDemo) break;
+        if (action.draft.mode === "countdown" && !getTimerMode("countdown")) break;
         const now = Date.now();
         const preferences = normalizeWidgetTimerPreferences(action.draft);
         if (widgetTimerRuntimeRef.current.mode === "pomodoro") {
@@ -4987,7 +4994,7 @@ if (cached?.data && cached?.settings) {
         break;
       }
       case "scheduleWidgetCountdown": {
-        if (!nativeFeatureActive(extensionService.getSnapshot(), "countdown") && !productDemo) break;
+        if (!getTimerMode("countdown")) break;
         const duration = Math.round(action.durationMinutes);
         const selection = resolveWidgetTimelineSelection(dataRef.current?.tasks || [], Date.now());
         const activeTask = selection?.task;
@@ -5010,11 +5017,12 @@ if (cached?.data && cached?.settings) {
           break;
         }
         const now = Date.now();
-        const selection = resolveWidgetTimelineSelection(dataRef.current?.tasks || [], now);
         let current = widgetTimerRuntimeRef.current;
+        const tasks = dataRef.current?.tasks || [];
+        const selection = resolveCountdownOverrun(tasks, current, timerTaskRef.current, now) ?? resolveWidgetTimelineSelection(tasks, now);
         // Unlinked focus uses the same clock but never attaches its elapsed time
         // to a task that becomes active later. Reset starts a fresh linked session.
-        if (getTimerMode(current.mode) && (current.unlinked || selection?.state !== "active")) {
+        if (current.mode !== "countdown" && getTimerMode(current.mode) && (current.unlinked || selection?.state !== "active")) {
           const running = !current.running;
           if (!current.unlinked && timerTaskRef.current) { advanceWidgetTimerNow(); stopAndSaveTimer(); }
           if (current.running) advanceWidgetTimerNow();
@@ -5115,7 +5123,8 @@ if (cached?.data && cached?.settings) {
       setWorkspacePanel(null);
       return;
     }
-    if (widgetTimerRuntimeRef.current.mode !== mode) widgetActionHandlerRef.current({ type: "setTimerMode", mode });
+    const clock = getFocusTimerPreset(mode) ? "stopwatch" : mode;
+    if (widgetTimerRuntimeRef.current.mode !== clock) widgetActionHandlerRef.current({ type: "setTimerMode", mode: clock });
     setWorkspacePanel({ kind: "timer", id: mode, owner });
   }), []);
   const widgetSnapshotBuilderRef = useRef(buildWidgetSnapshot);
@@ -9372,14 +9381,13 @@ if (cached?.data && cached?.settings) {
     : widgetTimerRuntime;
   const focusTick = focusProvider ? advanceWidgetTimer(focusRuntime, widgetTimerPreferences, focusNow) : null;
   const focusClockDisplay = formatTimerDisplay(focusTick ? focusTick.displaySeconds : focusElapsed).padStart(5, "0");
-  const flowBreakMinutes = Math.max(5, Math.round(Math.max(focusElapsed / 60, 25) / 5));
-  const focusModeNote = focusOverlayMode === "flowtime"
-    ? (lang === "zh" ? `已专注 ${Math.floor(focusElapsed / 60)} 分钟，建议休息 ${flowBreakMinutes} 分钟` : `Focused ${Math.floor(focusElapsed / 60)}m, suggested break ${flowBreakMinutes}m`)
-    : focusProvider?.label[lang];
+  const focusPreset = focusOverlayMode ? getFocusTimerPreset(focusOverlayMode) : undefined;
+  const focusModeNote = focusPreset?.note(focusElapsed, lang) ?? focusProvider?.label[lang];
   const chooseFocusMode = (mode: string) => {
-    const chosen = (mode === "flowtime" && flowtimeEnabled) || mode === "stopwatch" || getTimerMode(mode) ? mode : "stopwatch";
+    const preset = getFocusTimerPreset(mode);
+    const chosen = preset || mode === "stopwatch" || getTimerMode(mode) ? mode : "stopwatch";
     setFocusOverlayMode(chosen);
-    const timerMode = chosen === "flowtime" ? "stopwatch" : chosen;
+    const timerMode = preset ? "stopwatch" : chosen;
     if (widgetTimerRuntimeRef.current.mode !== timerMode) {
       const wasRunning = timerRunning || widgetTimerRuntimeRef.current.running;
       handleWidgetAction({ type: "setTimerMode", mode: timerMode });
@@ -10943,11 +10951,11 @@ if (cached?.data && cached?.settings) {
       </RightUtilityPanel>}
       {habitPanel && data && habitsEnabled && <Suspense fallback={null}><HabitPanelLazy mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} /></Suspense>}
       {focusOverlayMode && (
-        <RightUtilityPanel workspace label={focusProvider?.label[lang] || (lang === "zh" ? "专注" : "Focus")} closeLabel={t(lang, "settings.close")} className="df-focus-utility" onClose={() => setFocusOverlayMode(null)}>
+        <RightUtilityPanel workspace label={focusPreset?.label[lang] || focusProvider?.label[lang] || (lang === "zh" ? "专注" : "Focus")} closeLabel={t(lang, "settings.close")} className="df-focus-utility" onClose={() => setFocusOverlayMode(null)}>
           <FocusTimerPanel
             lang={lang}
             mode={focusOverlayMode}
-            modes={[...getTimerModes().filter(item => item.mode !== "countdown"), ...(flowtimeEnabled ? [{ mode: "flowtime", zh: "Flowtime", en: "Flowtime" }] : [])]}
+            modes={[...getTimerModes().filter(item => item.mode !== "countdown"), ...getFocusTimerPresets()]}
             onModeChange={chooseFocusMode}
             clock={focusClockDisplay}
             clockFont={normalizePomodoroClockFont(settings.extensionConfigs?.[POMODORO_EXTENSION_KEY]?.clockFont)}

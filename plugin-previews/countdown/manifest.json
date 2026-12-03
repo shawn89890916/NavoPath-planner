@@ -1,0 +1,21 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0",
+  "apiVersion": 2,
+  "minAppVersion": "2.0.0-beta.25",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "countdown",
+  "name": "Countdown",
+  "description": "Counts down to the linked task deadline and keeps recording overrun.",
+  "main": "main.js",
+  "permissions": [
+    "timer.mode"
+  ]
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { provider } from "../../community-plugins/pomodoro/main";
-import { getTimerMode, onTimerModeOpening, onTimerModeRemoving, openTimerMode, registerTimerMode } from "./timers";
+import { flowtimePreset } from "../../plugin-previews/flowtime/preset";
+import { getFocusTimerPreset, registerFocusTimerPreset, getTimerMode, onTimerModeOpening, onTimerModeRemoving, openTimerMode, registerTimerMode } from "./timers";
 import { replaceTimerModeDuring } from "./timerModeReplacement";
 
 describe("public timer launcher", () => {
@@ -49,4 +50,19 @@ it("keeps the clock registered during an in-place timer update and settles only 
     expect(removed).toHaveBeenCalledExactlyOnceWith(key, true);
     expect(getTimerMode(key)).toBeUndefined();
   } finally { off(); cleanup?.(); old(); }
+});
+
+it("keeps an active focus preset during replacement without registering a second clock", async () => {
+  const remove = registerFocusTimerPreset(flowtimePreset);
+  const replacement = { ...flowtimePreset, note: () => "Updated advice" };
+  let removeReplacement: (() => void) | undefined;
+  try {
+    await replaceTimerModeDuring(flowtimePreset.id, async () => {
+      remove();
+      expect(getFocusTimerPreset(flowtimePreset.id)).toBe(flowtimePreset);
+      removeReplacement = registerFocusTimerPreset(replacement);
+    });
+    expect(getFocusTimerPreset(flowtimePreset.id)).toBe(replacement);
+    expect(getTimerMode(flowtimePreset.id)).toBeUndefined();
+  } finally { removeReplacement?.(); remove(); }
 });

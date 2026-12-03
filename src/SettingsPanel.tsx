@@ -1129,7 +1129,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 anchor="widget-timer"
                 title={lang === "zh" ? "计时模式" : "Timer mode"}
                 description={!["stopwatch", "countdown"].includes(widgetTimerDraft.mode) ? (lang === "zh" ? "请在插件设置中配置此计时模式。" : "Configure this timer mode in Plugin settings.") : undefined}
-                control={<SettingSelect value={widgetTimerDraft.mode} ariaLabel={lang === "zh" ? "小组件计时模式" : "Widget timer mode"} onChange={(mode) => updateWidgetTimerDraft({ mode })} options={getTimerModes().filter(provider => provider.mode !== "countdown" || nativeFeatureActive(extensionSnapshot, "countdown")).map((provider) => ({ value: provider.mode, label: provider[lang] }))} />}
+                control={<SettingSelect value={widgetTimerDraft.mode} ariaLabel={lang === "zh" ? "小组件计时模式" : "Widget timer mode"} onChange={(mode) => updateWidgetTimerDraft({ mode })} options={getTimerModes().map((provider) => ({ value: provider.mode, label: provider[lang] }))} />}
               />
               {widgetTimerDraft.mode === "countdown" && <SettingRow title={lang === "zh" ? "倒计时时长" : "Countdown duration"} control={<SettingNumberInput value={Math.round(widgetTimerDraft.countdownSeconds / 60)} min={1} max={1440} step={1} suffix={lang === "zh" ? "分钟" : "min"} ariaLabel={lang === "zh" ? "倒计时时长" : "Countdown duration"} onChange={(minutes) => updateWidgetTimerDraft({ countdownSeconds: minutes * 60 })} />} />}
               <SettingRow

@@ -23,7 +23,7 @@ export function registerV2Timer(mode: V2TimerMode, id: string, bridge: V2Preview
   const provider: TimerModeProvider = {
     id: mode.id, label: { ...mode.label }, description: mode.description && { ...mode.description },
     normalizePreferences: preferences => mode.normalizePreferences(withConfig(preferences)),
-    createRuntime: (now, preferences) => mode.createRuntime(now, withConfig(preferences)),
+    createRuntime: (now, preferences, deadlineAt) => mode.createRuntime(now, withConfig(preferences), deadlineAt),
     normalizeRuntime: (runtime, preferences, now) => mode.normalizeRuntime(runtime, withConfig(preferences), now),
     advance(runtime, preferences, now) {
       const tick = mode.advance(runtime, withConfig(preferences), now);
@@ -38,6 +38,7 @@ export function registerV2Timer(mode: V2TimerMode, id: string, bridge: V2Preview
     notification: (transition, language) => mode.notification?.(transition, language),
   };
   const offMode = registerTimerMode(provider, timer.canSettle);
+  if (mode.launcher === false) return offMode;
   try {
     const offView = bridge.register("views", { id, owner: bridge.key, name: mode.name, timerMode: mode.id, mount() {} });
     const offStatus = subscribePluginEvent("timer:changed", (payload) => {

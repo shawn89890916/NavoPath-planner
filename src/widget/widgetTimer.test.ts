@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Task } from "../types";
+import { countdownMode } from "../../plugin-previews/countdown/mode";
 import { provider, defaults } from "../../community-plugins/pomodoro/main";
 import { registerTimerMode, getTimerModes, onTimerModeRemoving } from "../extensions/timers";
 import { DEFAULT_WIDGET_TIMER_PREFERENCES as prefs, advanceTaskElapsedSeconds, advanceWidgetTimer, accumulateWidgetWorkTime, calculateWidgetWorkSeconds, createDeadlineAlignedTimerRuntime, createWidgetTimerModeTransition, createWidgetTimerRuntime, getStopwatchTaskTimerAction, getWidgetTimerModeChangeTaskAction, getWidgetTimerNotificationDescriptor, normalizeStoredTaskTimer, normalizeWidgetTimerPreferences, normalizeWidgetTimerRuntime, normalizeWidgetTimerMode, preparePomodoroRuntime, resetWidgetTimerRuntime, resolvePomodoroSessionTaskId, resolveWidgetCountdownTarget, scheduleWidgetCountdown } from "./widgetTimer";
@@ -10,9 +11,9 @@ afterEach(() => { disposers.splice(0).reverse().forEach((dispose) => dispose());
 
 describe("generic timer host", () => {
   it("offers extension modes only while installed and enabled", () => {
-    expect(getTimerModes().map((mode) => mode.mode)).toEqual(["stopwatch", "countdown"]);
+    expect(getTimerModes().map((mode) => mode.mode)).toEqual(["stopwatch"]);
     expect(normalizeWidgetTimerMode("pomodoro", "stopwatch")).toBe("stopwatch");
-    const remove = install(); expect(getTimerModes().map((mode) => mode.mode)).toEqual(["stopwatch", "pomodoro", "countdown"]);
+    const remove = install(); expect(getTimerModes().map((mode) => mode.mode)).toEqual(["stopwatch", "pomodoro"]);
     expect(normalizeWidgetTimerMode("pomodoro", "stopwatch")).toBe("pomodoro");
     remove(); expect(normalizeWidgetTimerPreferences({ mode: "pomodoro" }).mode).toBe("stopwatch");
   });
@@ -37,15 +38,18 @@ describe("generic timer host", () => {
   it("pauses the existing stopwatch before switching modes", () => {
     expect(getStopwatchTaskTimerAction("one", 42, 10000, 13900)).toEqual({ type: "pause", elapsedSeconds: 45 });
     expect(getWidgetTimerModeChangeTaskAction("stopwatch", "one", 42, 10000, 13900)).toEqual({ type: "pause", elapsedSeconds: 45 });
+    disposers.push(registerTimerMode(countdownMode));
     expect(createWidgetTimerModeTransition("countdown", prefs, 100).runtime).toMatchObject({ mode: "countdown", running: false, pausedAt: 100 });
   });
   it("schedules entered countdown duration across midnight and retains its target", () => {
+    disposers.push(registerTimerMode(countdownMode));
     const result = scheduleWidgetCountdown({ id: "one" } as Task, new Date("2026-12-31T23:50:00"), 20);
     expect(result.record).toMatchObject({ scheduledDate: "2026-12-31", scheduledStart: "23:50", scheduledEndDate: "2027-01-01", scheduledEnd: "00:10" });
     const runtime = { ...createWidgetTimerRuntime("countdown", 0, prefs, result.countdownTargetAt), countdownTaskId: "one" };
     expect(resolveWidgetCountdownTarget(undefined, "one", runtime)).toBe(result.countdownTargetAt);
   });
   it("pins countdown to its absolute target and enters overrun", () => {
+    disposers.push(registerTimerMode(countdownMode));
     const runtime = createWidgetTimerRuntime("countdown", 1000, prefs, 2000);
     const paused = { ...runtime, running: false, pausedAt: 1500 };
     expect(advanceWidgetTimer({ ...paused, running: true }, prefs, 1800).runtime.phaseEndsAt).toBe(2000);
@@ -104,6 +108,6 @@ describe("installed official Pomodoro", () => {
     install(); const p = { ...prefs, mode: "pomodoro" };
     const runtime = normalizeWidgetTimerRuntime({ mode: "pomodoro", phase: "focus", running: false, phaseStartedAt: 0, pomodoroPlan: [{ type: "work", startAt: 0, endAt: 1000 }], currentPomodoroPhaseIndex: 0 }, p, 0);
     expect(runtime.plan).toHaveLength(1); expect(runtime).not.toHaveProperty("pomodoroPlan");
-    expect(getWidgetTimerNotificationDescriptor("pomodoro:focusComplete", "zh").title).toBe("专注结束");
+    expect(getWidgetTimerNotificationDescriptor("pomodoro:focusComplete", "zh")?.title).toBe("专注结束");
   });
 });
