@@ -30,12 +30,10 @@ jobs:
 
       - name: Check changelog and release notes
         shell: pwsh
-        env:
-          CHANGELOG_BASE_REF: ${{ github.event.before || format('{0}^', github.sha) }}
         run: |
           $pkg = Get-Content -Raw package.json | ConvertFrom-Json
           $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "v$($pkg.version)" }
-          node scripts/changelog-maintain.mjs --check --release-tag="$releaseTag" --baseline-ref="$env:CHANGELOG_BASE_REF" --audit-migration-if-legacy
+          node scripts/changelog-maintain.mjs --check --release-tag="$releaseTag" --baseline-ref=HEAD^ --audit-migration-if-legacy
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check desktop release policy and tag
