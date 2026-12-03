@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "author": "NavoPath",
+    "version": "2.0.0",
+    "apiVersion": 2,
+    "minAppVersion": "2.0.0-beta.25",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "license": "MIT",
+    "kind": "plugin",
+    "id": "flowtime",
+    "name": "Flowtime",
+    "description": "Uses the Core stopwatch and suggests a break based on actual focus time.",
+    "main": "main.js",
+    "permissions": [
+      "timer.focusPreset"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "var i={id:\"flowtime\",name:\"Flowtime\",label:{zh:\"Flowtime\",en:\"Flowtime\"},note(e,r){let t=Math.floor(e/60),o=Math.max(5,Math.round(e/300));return r===\"zh\"?`\\u5DF2\\u4E13\\u6CE8 ${t} \\u5206\\u949F\\uFF0C\\u5EFA\\u8BAE\\u4F11\\u606F ${o} \\u5206\\u949F`:`Focused ${t}m, suggested break ${o}m`}};var m={onload(e){e.timers.registerFocusPreset(i)}};export{m as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+    }
+  }
+}
