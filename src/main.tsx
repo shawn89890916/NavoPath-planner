@@ -1157,6 +1157,7 @@ function App() {
           timerElapsedBaseRef.current = restored.elapsedSeconds;
           setTimerRunning(false);
           timerTaskRef.current = restored.taskId;
+          timerRecordRef.current = restored.recordId;
         }
       }
     } catch { /* ignore */ }
@@ -1166,7 +1167,7 @@ function App() {
     if (!timerOwnerRef.current?.isOwner()) return;
     if (timerTaskId) {
       timerTaskRef.current = timerTaskId;
-      try { localStorage.setItem("navopath-active-timer", JSON.stringify({ taskId: timerTaskId, elapsed: timerElapsed, running: timerRunning })); } catch { /* ignore */ }
+      try { localStorage.setItem("navopath-active-timer", JSON.stringify({ taskId: timerTaskId, recordId: timerRecordRef.current, elapsed: timerElapsed, running: timerRunning })); } catch { /* ignore */ }
     } else {
       timerTaskRef.current = null;
       timerRecordRef.current=undefined;
@@ -1374,11 +1375,12 @@ function App() {
     return () => window.clearInterval(interval);
   }, [advanceWidgetTimerNow, widgetTimerRuntime.running, timerExtensionsReady]);
 
-  useEffect(() => onTimerModeRemoving((mode) => {
+  useEffect(() => onTimerModeRemoving((mode, canSettle) => {
     setWorkspacePanel((current) => current?.kind === "timer" && current.id === mode ? null : current);
     if (!timerOwnerRef.current?.isOwner()) return;
-    if (widgetTimerRuntimeRef.current.mode !== mode) return;
-    advanceWidgetTimerNow();
+    if (!canSettle || widgetTimerRuntimeRef.current.mode !== mode) return;
+    if (mode === "pomodoro") finishPomodoro(true);
+    else advanceWidgetTimerNow();
     const now = Date.now();
     const runtime = { ...DEFAULT_WIDGET_RUNTIME, phaseStartedAt: now, pausedAt: now };
     widgetTimerRuntimeRef.current = runtime;
@@ -1615,7 +1617,7 @@ function App() {
   const templateEditorView = extensionSnapshot.views.find(view => view.id === templatePanelId.current && view.timelinePresets);
   function openExtensionPage(page: ExtensionContribution) {
     if (page.nativeMode === "metrics") { openMetrics(); return; }
-    if (page.nativeTool === "pomodoro") { openTimerMode("pomodoro", page.owner); return; }
+    if (page.timerMode) { openTimerMode(page.timerMode, page.owner); return; }
     if (page.timelinePresets) {
       showWorkspacePanel({ kind: "templates", owner: page.owner, id: page.id }, true);
       return;
