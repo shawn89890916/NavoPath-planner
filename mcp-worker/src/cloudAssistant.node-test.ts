@@ -317,7 +317,7 @@ test("reuses Queue planner and behavior snapshots only for the same revision and
     behavior_profile: cachedBehavior,
   };
 
-  const cached = buildAssistantSnapshots(profile, state, [], "2026-08-28");
+  const cached = buildAssistantSnapshots({ ...profile, data: {} }, state, [], "2026-08-28");
   assert.deepEqual(cached.cacheHits, { planner: true, behaviorProfile: true, fileSnapshot: true });
   assert.strictEqual(cached.plannerSnapshot, cachedPlanner);
   assert.strictEqual(cached.behaviorProfile, cachedBehavior);
@@ -626,4 +626,32 @@ test("metadata-only Queue updates avoid loading full workspace JSON when no task
   assert.strictEqual(latest.data, emptyProfile.data);
   assert.equal(latest.revision, 7);
   assert.deepEqual(requestedSelects, ["revision,settings"]);
+});
+
+
+test("loads full workspace data for task validation when a cached snapshot is available but data was not loaded", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedSelects: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedSelects.push(url.searchParams.get("select") || "");
+    return Response.json([{
+      revision: 7,
+      settings: { proactiveAssistantEnabled: true },
+      data: { tasks: [{ id: "task-1" }], timeEntries: [] },
+    }]);
+  };
+  const metadataProfile = { data: {}, settings: {}, revision: 7 };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", metadataProfile, {
+    requireData: true,
+    cachedDataLoaded: false,
+    latestMeta: { revision: 7, settings: { proactiveAssistantEnabled: true } },
+  });
+
+  assert.deepEqual(requestedSelects, ["data,settings,revision"]);
+  assert.deepEqual(latest.data.tasks.map((task) => task.id), ["task-1"]);
 });
