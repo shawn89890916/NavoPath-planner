@@ -1,6 +1,6 @@
 import { replaceTimerModeDuring } from "./timerModeReplacement";
 import { nativeFeatureIds } from "./nativeFeatures";
-import type { CatalogEntry, Dispose, ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionKind, ExtensionUpdateBatch, ExtensionPackage, ExtensionPlatform, ExtensionPreferences, ExtensionSnapshot, InstalledExtension, Mount, NativeShelfViewMode, PluginLauncherStatus } from "./types";
+import type { CatalogEntry, Dispose, ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionKind, ExtensionUpdateBatch, ExtensionCatalogStatus, ExtensionPackage, ExtensionPlatform, ExtensionPreferences, ExtensionSnapshot, InstalledExtension, Mount, NativeShelfViewMode, PluginLauncherStatus } from "./types";
 import { compatibility, compareVersions, defaultExtensionPreferences, isRecord, MAX_PACKAGE_BYTES, normalizeExtensionPreferences, readExtensionResponse, readPackage, publicHttps, sha256 } from "./packages";
 import { cacheDelete, cacheEntries, cacheGet, cachePut } from "./cache";
 import { emitPluginEvent, subscribePluginEvent, loadPlugin, type LoadedPlugin } from "./runtime";
@@ -52,7 +52,7 @@ export class ExtensionService {
   private catalogRequest?: { signature: string; promise: Promise<void> };
   private updateRequest?: Promise<void>;
   private batchRequest?: Promise<void>;
-  private snapshot: ExtensionSnapshot = { preferences: defaultExtensionPreferences(), catalog: [], updates: {}, status: {}, busy: false, error: "", safeMode: false, settingsPages: [], views: [], launcherStatus: {} };
+  private snapshot: ExtensionSnapshot = { preferences: defaultExtensionPreferences(), catalog: [], updates: {}, status: {}, busy: false, error: "", safeMode: false, catalogStatus: "idle", settingsPages: [], views: [], launcherStatus: {} };
   constructor() {
     if (typeof window !== "undefined") {
       window.addEventListener("online", () => { void this.flushQueue(); void this.restorePackages(); });
@@ -79,6 +79,15 @@ export class ExtensionService {
   isReady = () => this.ready;
   private setSnapshot(patch: Partial<ExtensionSnapshot>) { this.snapshot = { ...this.snapshot, ...patch }; for (const listener of this.listeners) listener(); }
   private scope() { return `account:${this.account}:`; }
+  private readCatalogLastSuccessAt(): string | undefined {
+    try {
+      const value = localStorage.getItem(this.scope() + "catalog-last-success");
+      return value && Number.isFinite(Date.parse(value)) ? value : undefined;
+    } catch { return undefined; }
+  }
+  private saveCatalogLastSuccessAt(value: string) {
+    try { localStorage.setItem(this.scope() + "catalog-last-success", value); } catch { /* Status remains available for this session. */ }
+  }
   private allowsV2Preview() {
     if (this.account !== "preview") return false;
     try {
@@ -127,7 +136,7 @@ export class ExtensionService {
       let safeMode = false;
       try { safeMode = new URLSearchParams(location.search).has("safe-mode") || localStorage.getItem(this.scope() + "safe-mode") === "true" || localStorage.getItem(this.scope() + "booting") === "true"; } catch { /* ephemeral sessions */ }
       this.setSnapshot({ preferences: normalizeExtensionPreferences(host?.getSettings().extensions), safeMode,
-        runtimeV2Preview: account === "preview" ? this.allowsV2Preview() : undefined, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, error: "" });
+        runtimeV2Preview: account === "preview" ? this.allowsV2Preview() : undefined, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, catalogStatus: "idle", catalogLastAttemptAt: undefined, catalogLastSuccessAt: this.readCatalogLastSuccessAt(), error: "" });
       if (generation !== this.generation) return;
       if (account && account !== "preview") this.unbindStorage = subscribeExtensionValues((owner, key, value) => {
         if (owner.startsWith("v2:")) {
@@ -291,15 +300,41 @@ export class ExtensionService {
     const signature = `${generation}:${allowV2}:${JSON.stringify(sources)}`;
     if (this.catalogRequest?.signature === signature) return this.catalogRequest.promise;
     const request = { signature, promise: Promise.resolve().then(async () => {
-      const catalog: CatalogEntry[] = [], errors: string[] = [];
+      const catalog: CatalogEntry[] = [], errors: string[] = [], warnings: string[] = [];
       const results = await Promise.allSettled(sources.map(s => this.readCatalog(s.url, s.id)));
-      results.forEach((result, index) => { if (result.status === "fulfilled") { catalog.push(...result.value.entries); if (result.value.warning) errors.push(result.value.warning); } else errors.push(`${sources[index].name}: ${errorText(result.reason)}`); });
+      let onlineSuccessfulSources = 0;
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          const usedOfflineFallback = Boolean(result.value.warning?.includes("Online plugin catalog unavailable"));
+          if (!usedOfflineFallback) onlineSuccessfulSources++;
+          catalog.push(...result.value.entries);
+          if (result.value.warning) warnings.push(`${sources[index].name}: ${result.value.warning}`);
+        } else errors.push(`${sources[index].name}: ${errorText(result.reason)}`);
+      });
+      const offlineFallback = warnings.some(message => message.includes("Online plugin catalog unavailable"));
+      const status: ExtensionCatalogStatus = onlineSuccessfulSources === 0
+        ? offlineFallback ? "offline" : "error"
+        : errors.length || warnings.length ? "partial" : "fresh";
+      const fullySuccessful = sources.length > 0 && onlineSuccessfulSources === sources.length && errors.length === 0 && warnings.length === 0;
       if (generation === this.generation && allowV2 === this.allowsV2Preview() &&
-          JSON.stringify(sources) === JSON.stringify(this.snapshot.preferences.sources)) this.setSnapshot({ catalog, error: errors.join("\n") });
+          JSON.stringify(sources) === JSON.stringify(this.snapshot.preferences.sources)) {
+        const checkedAt = new Date().toISOString();
+        if (fullySuccessful) this.saveCatalogLastSuccessAt(checkedAt);
+        this.setSnapshot({
+          // A bundled offline fallback is useful on first launch, but it must not
+          // replace a previously verified online catalog or count as a fresh check.
+          catalog: onlineSuccessfulSources > 0 ? catalog : offlineFallback ? (this.snapshot.catalog.length ? this.snapshot.catalog : catalog) : [],
+          catalogStatus: status,
+          catalogLastAttemptAt: checkedAt,
+          ...(fullySuccessful ? { catalogLastSuccessAt: checkedAt } : {}),
+          error: [...errors, ...warnings].join("\n"),
+        });
+      }
     }).finally(() => {
       if (this.catalogRequest === request) { this.catalogRequest = undefined; this.setSnapshot({ catalogLoading: false }); }
     }) };
-    this.catalogRequest = request; this.setSnapshot({ catalogLoading: true });
+    this.catalogRequest = request;
+    this.setSnapshot({ catalogLoading: true, catalogStatus: "loading" });
     return request.promise;
   }
   refreshCatalog = () => this.refreshCatalogImpl();
@@ -424,7 +459,11 @@ export class ExtensionService {
       if (generation !== this.generation) return;
       await this.refreshCatalogImpl();
       if (generation !== this.generation) return;
-      this.lastCheck = Date.now(); const updates: Record<string, CatalogEntry> = {};
+      this.lastCheck = Date.now();
+      // Keep previously known updates when every catalog source failed. An empty
+      // result is only authoritative after at least one source was read.
+      if (this.snapshot.catalogStatus === "error") return;
+      const updates: Record<string, CatalogEntry> = {};
       for (const item of Object.values(this.snapshot.preferences.installed)) {
         const candidates = this.snapshot.catalog.filter(e => canUseOfficialUpdate(item, e) && e.manifest.id === item.manifest.id && e.manifest.kind === item.manifest.kind && !compatibility(e.manifest, platform()) && compareVersions(e.manifest.version, item.manifest.version) > 0);
         candidates.sort((a,b) => compareVersions(b.manifest.version, a.manifest.version)); if (candidates[0]) updates[item.key] = candidates[0];
