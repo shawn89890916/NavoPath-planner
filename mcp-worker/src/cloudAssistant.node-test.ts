@@ -391,7 +391,83 @@ test("scheduled notification ticks use one shared timestamp for every enabled us
       return Response.json([{ email_enabled: false }]);
     }
     if (url.pathname.endsWith("/dayflow_profiles")) {
+      assert.equal(url.searchParams.get("user_id"), "in.(user-1,user-2)");
+      return Response.json([
+        {
+          user_id: "user-1",
+          revision: 1,
+          settings: {},
+          tasks: [{
+            id: "task-1",
+            title: "Scheduled task",
+            completed: false,
+            timelineRecords: [{
+              id: "record-1",
+              taskId: "task-1",
+              scheduledDate: "2026-08-28",
+              scheduledStart: "09:00",
+              scheduledEnd: "10:00",
+              executionStatus: "scheduled",
+            }],
+          }],
+        },
+        {
+          user_id: "user-2",
+          revision: 1,
+          settings: {},
+          tasks: [{
+            id: "task-2",
+            title: "Second scheduled task",
+            completed: false,
+            timelineRecords: [{
+              id: "record-2",
+              taskId: "task-2",
+              scheduledDate: "2026-08-28",
+              scheduledStart: "09:00",
+              scheduledEnd: "10:00",
+              executionStatus: "scheduled",
+            }],
+          }],
+        },
+      ]);
+    }
+    if (url.pathname.endsWith("/navopath_notifications")) {
+      if (init?.method === "POST") {
+        notifications.push(JSON.parse(String(init.body || "{}")));
+        return Response.json([{ id: "notification-1" }]);
+      }
+      return Response.json([]);
+    }
+    return Response.json([]);
+  };
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv;
+
+  const count = await processNotificationTicks(env, "2026-08-28", new Date("2026-08-28T00:59:00.000Z"));
+  assert.equal(count, 2);
+  assert.deepEqual(notifications.map((notification) => notification.user_id).sort(), ["user-1", "user-2"]);
+  assert.deepEqual(notifications.map((notification) => notification.metadata.taskId).sort(), ["task-1", "task-2"]);
+  assert.ok(notifications.every((notification) => notification.idempotency_key.startsWith("task-start:2026-08-28:record-")));
+  assert.equal(requestedUrls.filter((url) => url.includes("/dayflow_profiles?")).length, 1);
+});
+
+test("scheduled notification ticks isolate a missing user profile after the batched read", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const notifications: Json[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
+      return Response.json([
+        { user_id: "user-1", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+        { user_id: "user-2", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+      ]);
+    }
+    if (url.pathname.endsWith("/dayflow_profiles")) {
       return Response.json([{
+        user_id: "user-1",
         revision: 1,
         settings: {},
         tasks: [{
@@ -423,8 +499,9 @@ test("scheduled notification ticks use one shared timestamp for every enabled us
     SUPABASE_SERVICE_ROLE_KEY: "service",
   } as unknown as CloudAssistantEnv;
 
-  const count = await processNotificationTicks(env, "2026-08-28", new Date("2026-08-28T00:59:00.000Z"));
-  assert.equal(count, 2);
-  assert.deepEqual(notifications.map((notification) => notification.user_id).sort(), ["user-1", "user-2"]);
-  assert.ok(notifications.every((notification) => notification.idempotency_key === "task-start:2026-08-28:record-1"));
+  await assert.rejects(
+    processNotificationTicks(env, "2026-08-28", new Date("2026-08-28T00:59:00.000Z")),
+    /1 notification tick\(s\) failed/,
+  );
+  assert.deepEqual(notifications.map((notification) => notification.user_id), ["user-1"]);
 });
