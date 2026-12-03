@@ -96,9 +96,10 @@ describe("official plugin update recovery", () => {
   });
 
   it("preserves the last successful catalog and timestamp when every online source is unavailable", async () => {
+    const defaults = defaultExtensionPreferences();
     const preferences = {
-      ...defaultExtensionPreferences(),
-      sources: [{ id: "test-source", name: "Test source", url: "https://example.com/catalog.json" }],
+      ...defaults,
+      sources: [...defaults.sources, { id: "test-source", name: "Test source", url: "https://example.com/catalog.json" }],
     };
     const f = fixture("catalog-recovery", preferences);
     await current.configure(f.host);
