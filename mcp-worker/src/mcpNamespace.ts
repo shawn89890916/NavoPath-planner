@@ -43,13 +43,13 @@ function wrapStub<TStub extends object>(stub: TStub, propsHeader?: string): TStu
         };
       }
 
-      if (property === "fetch") {
+      if (property === "fetch" && (propsHeader !== undefined || hasPendingInitializeRequest)) {
         const originalFetch = Reflect.get(target, property, target) as (
           input: RequestInfo | URL,
           init?: RequestInit,
         ) => Promise<Response>;
         return async (input: RequestInfo | URL, init?: RequestInit) => {
-          const request = new Request(input, init);
+          const request = input instanceof Request && init === undefined ? input : new Request(input, init);
           const headers = new Headers(request.headers);
           if (propsHeader) headers.set("x-partykit-props", propsHeader);
 
