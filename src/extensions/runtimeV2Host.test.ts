@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadV2Preview, type V2PreviewBridge } from "./runtimeV2Host";
 import type { ExtensionPackage, ExtensionContribution, ExtensionTaskGroup, ExtensionHost } from "./types";
-import type { PluginContextV2, V2MetricsProvider } from "./sdkV2";
+import type { PluginContextV2, V2MetricsProvider, V2RecurrenceRules } from "./sdkV2";
 import { pluginEntityKeys } from "./pluginTaskCommands";
 import scheduleTemplates from "../../plugin-previews/schedule-templates/main";
 import pomodoro from "../../plugin-previews/pomodoro/main";
 import countdown from "../../plugin-previews/countdown/main";
 import flowtime from "../../plugin-previews/flowtime/main";
+import habits from "../../plugin-previews/habits/main";
 import { getFocusTimerPreset, getTimerMode, onTimerModeRemoving } from "./timers";
 import { emitPluginEvent } from "./runtime";
 
@@ -104,6 +105,31 @@ describe("protocol 2 production preview bridge", () => {
     await loaded.dispose();
     expect(f.views.size).toBe(0);
     expect(() => editor.resolve(saved, "en")).toThrow("Plugin contribution ended");
+  });
+  it("registers independently loaded habit recurrence rules without publishing host data or a blank view", async () => {
+    const f = fixture();
+    f.pkg.manifest.permissions = ["recurrence.rule"];
+    const importer = vi.fn(async () => ({ default: habits }));
+    await expect(loadV2Preview(f.pkg, f.bridge, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
+    expect(importer).not.toHaveBeenCalled();
+
+    f.pkg.manifest.id = "habits";
+    const providers = new Set<V2RecurrenceRules>();
+    const loaded = await loadV2Preview(f.pkg, { ...f.bridge, key: "official:habits",
+      registerHabitRecurrence(rule) { providers.add(rule); return () => { providers.delete(rule); }; },
+    }, importer);
+    const [rules] = providers;
+    const row = { createdAt: "2026-12-03", startDate: "2026-12-01", endDate: "2026-12-07",
+      frequencyRule: "custom" as const, activeWeekdays: [4], notes: "Host-only" };
+    expect(rules.isDue(row, "2026-12-03")).toBe(true);
+    expect(rules.isDue(row, "2026-12-04")).toBe(false);
+    expect(rules.includesDate(row, "2026-12-04")).toBe(true);
+    expect(rules.includesDate(row, "2026-12-08")).toBe(false);
+    expect(f.views.size).toBe(0);
+    expect(f.bridge.host.saveData).not.toHaveBeenCalled();
+    await loaded.dispose();
+    expect(providers.size).toBe(0);
+    expect(() => rules.isDue(row, "2026-12-03")).toThrow("Plugin contribution ended");
   });
   it("retains live Pomodoro settings and permits final settlement even after the preview is disabled", async () => {
     const f = fixture();

@@ -9,7 +9,7 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets" | "timer.mode" | "timer.focusPreset";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets" | "timer.mode" | "timer.focusPreset" | "recurrence.rule";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -149,6 +149,22 @@ export interface V2TaskBoardView extends V2ContributionBase {
   readonly layout: "kanban" | "matrix";
   readonly groups: readonly V2TaskBoardGroup[];
 }
+/** Calendar-day rule fields. Task data and check-in records remain host-owned. */
+export interface V2RecurrenceInput {
+  readonly createdAt: string;
+  readonly startDate?: string;
+  readonly endDate?: string;
+  readonly archived?: boolean;
+  readonly frequencyRule?: "daily" | "weekly" | "custom";
+  readonly weeklyTarget?: number;
+  readonly activeWeekdays?: readonly number[];
+}
+export interface V2RecurrenceRules extends V2ContributionBase {
+  startDate(rule: V2RecurrenceInput): string;
+  includesDate(rule: V2RecurrenceInput, date: string): boolean;
+  isDue(rule: V2RecurrenceInput, date: string): boolean;
+}
+
 export interface V2TimelinePreset {
   id: string;
   title: string;
@@ -215,6 +231,7 @@ export interface V2ContributionMap {
   "ui.taskList": V2TaskListView;
   "ui.taskBoard": V2TaskBoardView;
   "ui.timelinePresets": V2TimelinePresets;
+  "recurrence.rule": V2RecurrenceRules;
   "ui.tasksGroup": V2TaskGroup;
   "ui.workspace": V2Page;
   "ui.planning": V2Page;
@@ -298,6 +315,7 @@ export interface PluginContextV2 {
       request(command: V2WeReadRequest): Promise<V2WeReadReply>;
     };
   };
+  readonly recurrence: { registerRules(rules: V2RecurrenceRules): V2Dispose };
   readonly metrics: { registerProvider(provider: V2MetricsProvider): V2Dispose };
 }
 export interface PluginModuleV2 {

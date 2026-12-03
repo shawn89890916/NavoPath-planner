@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Habit, HabitDailyState, HabitTrackingType, Project } from "../types";
-import { habitStartDate, isHabitDueOnDate, isHabitWithinDateRange } from "../utils/habits";
+import { habitRules } from "../utils/habits";
 import { addDays } from "../utils/recurrence";
 import { ActionDisclosure, Button, IconButton } from "./UiPrimitives";
 import { EditorActionRow, EditorConversion, EditorDate, EditorNotes, EditorRemove, EditorTitle } from "./EntityEditor";
@@ -12,6 +12,7 @@ import "./habit-detail.css";
 const STEP_MINUTES = 15;
 
 type HabitDetailBodyProps = {
+  recurrence?: typeof habitRules;
   ref?: Ref<{ save: () => void }>;
   habit: Habit;
   creating?: boolean;
@@ -27,12 +28,12 @@ type HabitDetailBodyProps = {
   onConvertTo: (targetType: "task" | "project") => void;
 };
 
-export default function HabitDetailBody({ ref, habit, creating = false, projects, dailyStates, today, zh, weekdays, onSave, onToggleDay, onDelete, onBack, onConvertTo }: HabitDetailBodyProps) {
+export default function HabitDetailBody({ recurrence = habitRules, ref, habit, creating = false, projects, dailyStates, today, zh, weekdays, onSave, onToggleDay, onDelete, onBack, onConvertTo }: HabitDetailBodyProps) {
   const [title, setTitle] = useState(habit.title);
   const [projectId, setProjectId] = useState(habit.projectId || "");
   const [notes, setNotes] = useState(habit.notes || "");
   const [duration, setDuration] = useState(String(habit.defaultDurationMinutes || 15));
-  const [startDate, setStartDate] = useState(habitStartDate(habit));
+  const [startDate, setStartDate] = useState(recurrence.startDate(habit));
   const [endDate, setEndDate] = useState(habit.endDate || "");
   const [activeWeekdays, setActiveWeekdays] = useState<number[]>(habit.activeWeekdays ?? [1, 2, 3, 4, 5]);
   const [targetCount, setTargetCount] = useState(String(habit.targetCount || ""));
@@ -74,7 +75,7 @@ export default function HabitDetailBody({ ref, habit, creating = false, projects
     setProjectId(habit.projectId || "");
     setNotes(habit.notes || "");
     setDuration(String(habit.defaultDurationMinutes || 15));
-    setStartDate(habitStartDate(habit));
+    setStartDate(recurrence.startDate(habit));
     setEndDate(habit.endDate || "");
     setActiveWeekdays(habit.activeWeekdays ?? [1, 2, 3, 4, 5]);
     setTargetCount(String(habit.targetCount || ""));
@@ -143,7 +144,7 @@ export default function HabitDetailBody({ ref, habit, creating = false, projects
   };
   const goToToday = () => {
     window.clearTimeout(todayHighlightTimerRef.current);
-    const todayIsInRange = isHabitWithinDateRange(rangeHabit, today);
+    const todayIsInRange = recurrence.includesDate(rangeHabit, today);
     setTodayHighlighted(todayIsInRange);
     if (todayIsInRange) todayHighlightTimerRef.current = window.setTimeout(() => setTodayHighlighted(false), 900);
     positionDateAtSecond(today);
@@ -188,7 +189,7 @@ export default function HabitDetailBody({ ref, habit, creating = false, projects
     if (creating && !title.trim()) return;
     const parsedDuration = Number(duration);
     const parsedTarget = Number(targetCount);
-    const savedStartDate = startDate || habitStartDate(habit);
+    const savedStartDate = startDate || recurrence.startDate(habit);
     onSave({
       title: title.trim() || habit.title,
       projectId: projectId || undefined,
@@ -212,8 +213,8 @@ export default function HabitDetailBody({ ref, habit, creating = false, projects
     const dayOffset = windowStartOffset + index;
     return { date: addDays(today, dayOffset), dayOffset };
   });
-  const rangeHabit = { ...habit, startDate: startDate || habitStartDate(habit), endDate: endDate || undefined };
-  const dueDays = weekDays.filter((date) => isHabitDueOnDate(rangeHabit, date));
+  const rangeHabit = { ...habit, startDate: startDate || recurrence.startDate(habit), endDate: endDate || undefined };
+  const dueDays = weekDays.filter((date) => recurrence.isDue(rangeHabit, date));
   const completedDates = new Set(dailyStates.filter((state) => state.habitId === habit.id && state.completed).map((state) => state.date));
   const startYear = visibleRange[0].slice(0, 4);
   const endYear = visibleRange[1].slice(0, 4);
@@ -240,7 +241,7 @@ export default function HabitDetailBody({ ref, habit, creating = false, projects
       {<DateQuickPicker open={datePickerOpen} month={datePickerMonth} selectedDate={visibleRange[0]} today={today} minDate={rangeHabit.startDate} maxDate={rangeHabit.endDate} weekStartsOn={1} lang={zh ? "zh" : "en"} onMonthChange={setDatePickerMonth} onSelect={positionDateAtSecond} />}
       <div className="df-habit-detail-progress-days" ref={progressDaysRef} onScroll={handleProgressScroll}>{progressDays.map(({ date, dayOffset }) => {
         const day = new Date(`${date}T00:00:00`).getDay();
-        const due = isHabitDueOnDate(rangeHabit, date);
+        const due = recurrence.isDue(rangeHabit, date);
         const completed = due && completedDates.has(date);
         const label = `${zh ? `周${weekdays[day]}` : weekdays[day]} ${date.slice(8)}`;
         return <button key={date} data-day-offset={dayOffset} type="button" className={`df-habit-detail-progress-day${due ? " is-due" : ""}${completed ? " is-complete" : ""}${date === today ? " is-today" : ""}${date === today && todayHighlighted ? " is-highlighted" : ""}`} title={label} aria-label={`${label}: ${completed ? (zh ? "已完成" : "Completed") : due ? (zh ? "未完成" : "Not completed") : (zh ? "无需检查" : "Not scheduled")}`} aria-pressed={completed} disabled={!due} onClick={() => { saveChanges(); onToggleDay(date, !completed); }}><b>{zh ? `周${weekdays[day]}` : weekdays[day]}</b><small>{date.slice(8)}</small><i aria-hidden="true">{completed && <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l2.5 2.5L10 3" /></svg>}</i></button>;

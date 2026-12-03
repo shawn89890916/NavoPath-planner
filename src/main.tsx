@@ -49,7 +49,7 @@ import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineHourSlots } from "./timelineGeometry";
 import { t, detectSystemLanguage, viewLabel, weekdayName } from "./i18n";
 import { term } from "./terminology";
-import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, removeHabit, buildHabitMetrics, isHabitDueOnDate, isHabitWithinDateRange, weekdayLabels, type HabitMetrics } from "./utils/habits";
+import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, removeHabit, habitRules, habitDragTaskId, isHabitDueOnDate } from "./utils/habits";
 import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
@@ -72,7 +72,7 @@ import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubta
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
 import { reconcileOverdueTasks } from "./utils/overdueTasks";
 import { useInAppDialog } from "./InAppDialog";
-import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox, TaskGroup } from "./components/TaskBlock";
+import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox } from "./components/TaskBlock";
 import { projectColorInk } from "./utils/presentationColor";
 import { ProductStorySlot } from "./ProductStory";
 import { ExecutionSplitLayout, CandidatePanelShell, CandidatePanelHeader, TimelineCanvas } from "./components/ExecutionSharedLayout";
@@ -391,6 +391,7 @@ const ReadingTaskGroupLazy = lazy(() => import("./reading/ReadingShelf").then(mo
 const LandingPageLazy = lazy(() => import("./LandingPage"));
 const OAuthConsentPageLazy = lazy(() => import("./OAuthConsentPage"));
 
+const HabitCandidateCard = lazy(() => import("./components/HabitCandidateCard"));
 const HabitPanelLazy = lazy(() => import("./components/HabitPanel"));
 const LOCAL_BOOTSTRAP_PREFIX = "navopath-bootstrap";
 
@@ -1421,7 +1422,10 @@ function App() {
   }, [quickAddOpen, quickTitle, mobileQuickAddKind]);
 
   const extensionSnapshot = useSyncExternalStore(extensionService.subscribe, extensionService.getSnapshot);
-  const habitsEnabled = productDemo ? settings?.featureHabitsEnabled !== false : nativeFeatureActive(extensionSnapshot, "habits");
+  const previewHabitRules = extensionSnapshot.runtimeV2Preview && !extensionSnapshot.safeMode && extensionSnapshot.preferences.installed["official:habits"]?.enabled
+    ? extensionSnapshot.habitRecurrence : undefined;
+  const habitsEnabled = productDemo ? settings?.featureHabitsEnabled !== false : !!previewHabitRules || nativeFeatureActive(extensionSnapshot, "habits");
+  const recurrence = (!productDemo && previewHabitRules) || habitRules;
   const readingEnabled = !productDemo && nativeFeatureActive(extensionSnapshot, "reading");
   const readingAccount = authState?.user?.id || "preview";
   const [readingSnapshot, setReadingSnapshot] = useState<ReadingRuntimeSnapshot | null>(null);
@@ -10014,7 +10018,8 @@ if (cached?.data && cached?.settings) {
                 </ReadingTaskGroupLazy></Suspense>
               )}
               {habitsEnabled && shouldShowHabitCandidates({ ...settings, featureHabitsEnabled: true }) && (
-                <HabitCandidateCard
+                <Suspense fallback={null}><HabitCandidateCard
+                  recurrence={recurrence}
                   habits={habits}
                   projects={projects}
                   habitDailyStates={habitDailyStates}
@@ -10027,7 +10032,7 @@ if (cached?.data && cached?.settings) {
                   onOpenOverview={openHabitOverview}
                   isClickSuppressed={() => suppressBlockClickRef.current}
                   draggedHabitId={drag?.source === "candidate" ? drag.taskId : null}
-                />
+                /></Suspense>
               )}
               {productDemo && !productDemo.story && !productAiPresentation && <aside className="df-product-notes"><p>{lang === "zh" ? "从任务中挑选，再放进时间轴。" : "Pick a candidate and give it time on the timeline."}</p><p>{lang === "zh" ? "一天有变化，安排也可以调整。" : "Adjust the plan as your day changes."}</p></aside>}
             </div>
@@ -10964,7 +10969,7 @@ if (cached?.data && cached?.settings) {
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
         </Suspense> : <div className="df-extension-page-content"><ExtensionMount contribution={activeExtensionPanel} lang={lang} /></div>}
       </RightUtilityPanel>}
-      {habitPanel && data && habitsEnabled && <Suspense fallback={null}><HabitPanelLazy mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} /></Suspense>}
+      {habitPanel && data && habitsEnabled && <Suspense fallback={null}><HabitPanelLazy recurrence={recurrence} mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} /></Suspense>}
       {focusOverlayMode && (
         <RightUtilityPanel workspace label={focusPreset?.label[lang] || focusProvider?.label[lang] || (lang === "zh" ? "专注" : "Focus")} closeLabel={t(lang, "settings.close")} className="df-focus-utility" onClose={() => setFocusOverlayMode(null)}>
           <FocusTimerPanel
@@ -11311,10 +11316,6 @@ type CandidateTimeSettings = {
   clearSchedule?: boolean;
 };
 
-function habitDragTaskId(habitId: string) {
-  return `habit:${habitId}`;
-}
-
 function habitDragTask(habit: Habit, dueDate: string): Task {
   const duration = Math.max(habit.defaultDurationMinutes || 15, 5);
   return {
@@ -11331,99 +11332,6 @@ function habitDragTask(habit: Habit, dueDate: string): Task {
     createdAt: "",
     updatedAt: "",
   };
-}
-
-function HabitCandidateCard(props: {
-  habits: Habit[];
-  projects: Project[];
-  habitDailyStates: HabitDailyState[];
-  today: string;
-  lang: Language;
-  onToggle: (habitId: string, completed: boolean) => void;
-  onPointerDragStart: (event: React.PointerEvent, habit: Habit) => void;
-  onFocusScheduled: (recordId: string) => void;
-  onEditHabit: (habitId: string) => void;
-  onOpenOverview: () => void;
-  isClickSuppressed?: () => boolean;
-  draggedHabitId: string | null;
-}) {
-  const [collapsed, setCollapsed] = useState(false);
-  const zh = props.lang === "zh";
-  const active = props.habits
-    .filter((habit) => !habit.archived)
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
-  const completed = active.filter((habit) => isHabitWithinDateRange(habit, props.today) && props.habitDailyStates.some((state) => state.habitId === habit.id && state.date === props.today && state.completed)).length;
-  if (active.length === 0) return null;
-
-  return (
-    <TaskGroup
-      className="df-habit-candidate-card"
-      dotColor="var(--accent-active)"
-      title={zh ? "习惯" : "Habits"}
-      expanded={!collapsed}
-      onToggleExpand={() => setCollapsed((value) => !value)}
-      count={(
-        <button
-          type="button"
-          className="df-group-inline-action"
-          onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onOpenOverview(); }}
-          aria-label={zh ? "习惯概览" : "Habits overview"}
-        >
-          {`${completed}/${active.length}`}
-        </button>
-      )}
-      ariaLabel={zh ? "习惯" : "Habits"}
-    >
-      {active.map((habit) => {
-        const state = props.habitDailyStates.find((item) => item.habitId === habit.id && item.date === props.today);
-        const inDateRange = isHabitWithinDateRange(habit, props.today);
-        const isDone = inDateRange && Boolean(state?.completed);
-        return (
-          <TaskBlock
-            as="article"
-            variant="habit-child"
-            appearance="calm"
-            checked={isDone}
-            selected={Boolean(state?.timelineRecordId)}
-            projectColor={props.projects.find((project) => project.id === habit.projectId)?.color}
-            key={habit.id}
-            className={`df-habit-candidate-row${isDone ? " completed" : ""}${state?.timelineRecordId ? " scheduled" : ""}${inDateRange ? "" : " is-out-of-range"}`}
-            dragState={props.draggedHabitId === habitDragTaskId(habit.id) ? "source-placeholder" : undefined}
-            onPointerDown={inDateRange ? (event) => props.onPointerDragStart(event, habit) : undefined}
-            onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onEditHabit(habit.id); }}
-            title={props.lang === "zh" ? "点击编辑，拖动安排到时间轴" : "Click to edit, drag to schedule"}
-          >
-            <TaskBlockRow>
-              <TaskCheckbox lang={props.lang}
-                checked={isDone}
-                disabled={!inDateRange}
-                tone="muted"
-                onMouseDown={(event) => event.stopPropagation()}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => { event.stopPropagation(); props.onToggle(habit.id, !isDone); }}
-              >
-                {isDone ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-6" /></svg> : ""}
-              </TaskCheckbox>
-              <TaskBlockContent title={habit.title} />
-              <TaskBlockDuration>
-                {state?.timelineRecordId ? (
-                  <button
-                    type="button"
-                    className="df-habit-scheduled"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => { event.stopPropagation(); props.onFocusScheduled(state.timelineRecordId!); }}
-                    aria-label={props.lang === "zh" ? "跳转到已规划的习惯安排" : "Jump to planned habit schedule"}
-                  >
-                    {props.lang === "zh" ? "已规划" : "Planned"}
-                  </button>
-                ) : (`${habit.defaultDurationMinutes || 15}m`)}
-              </TaskBlockDuration>
-            </TaskBlockRow>
-          </TaskBlock>
-        );
-      })}
-    </TaskGroup>
-  );
 }
 
 function LegacyHabitDetailBody(props: {

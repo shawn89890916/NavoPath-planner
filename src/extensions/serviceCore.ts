@@ -25,7 +25,7 @@ const trustedSyncHashes = new Set([
 ]);
 // These packages preserve their identity and account-scoped preferences across protocols.
 const canMigrateCompatibleTool = (sourceId: string, id: string) =>
-  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates" || id === "pomodoro" || id === "countdown" || id === "flowtime");
+  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates" || id === "habits" || id === "pomodoro" || id === "countdown" || id === "flowtime");
 const canUseOfficialUpdate = (item: InstalledExtension, entry: CatalogEntry) =>
   (item.manifest.apiVersion === entry.manifest.apiVersion ||
     (entry.manifest.apiVersion === 2 && canMigrateCompatibleTool(item.sourceId, item.manifest.id) && entry.sourceId === "official")) && (entry.sourceId === item.sourceId ||
@@ -136,7 +136,7 @@ export class ExtensionService {
       let safeMode = false;
       try { safeMode = new URLSearchParams(location.search).has("safe-mode") || localStorage.getItem(this.scope() + "safe-mode") === "true" || localStorage.getItem(this.scope() + "booting") === "true"; } catch { /* ephemeral sessions */ }
       this.setSnapshot({ preferences: normalizeExtensionPreferences(host?.getSettings().extensions), safeMode,
-        runtimeV2Preview: account === "preview" ? this.allowsV2Preview() : undefined, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, catalogStatus: "idle", catalogLastAttemptAt: undefined, catalogLastSuccessAt: this.readCatalogLastSuccessAt(), error: "" });
+        runtimeV2Preview: account === "preview" ? this.allowsV2Preview() : undefined, status: {}, settingsPages: [], views: [], taskGroups: [], metricsProviders: [], nativeFeatures: [], habitRecurrence: undefined, launcherStatus: {}, catalog: [], updates: {}, catalogLoading: false, checkingUpdates: false, updateBatch: undefined, catalogStatus: "idle", catalogLastAttemptAt: undefined, catalogLastSuccessAt: this.readCatalogLastSuccessAt(), error: "" });
       if (generation !== this.generation) return;
       if (account && account !== "preview") this.unbindStorage = subscribeExtensionValues((owner, key, value) => {
         if (owner.startsWith("v2:")) {
@@ -632,6 +632,11 @@ export class ExtensionService {
         if (groups.some(item => item.id === group.id)) throw new Error("Duplicate task group");
         this.setSnapshot({ taskGroups: [...groups, group] });
         return () => { this.setSnapshot({ taskGroups: (this.snapshot.taskGroups ?? []).filter(item => item !== group) }); };
+      },
+      registerHabitRecurrence: rules => {
+        if (!isCurrent() || this.snapshot.habitRecurrence) throw new Error("Habit recurrence is not available");
+        this.setSnapshot({ habitRecurrence: rules });
+        return () => { if (this.snapshot.habitRecurrence === rules) this.setSnapshot({ habitRecurrence: undefined }); };
       },
       registerMetricsProvider: provider => {
         if (!isCurrent()) throw new Error("Extension account changed");

@@ -1,5 +1,5 @@
 import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
-import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets, V2TimerMode, V2FocusTimerPreset } from "./sdkV2";
+import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets, V2RecurrenceRules, V2TimerMode, V2FocusTimerPreset } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
 import { createResourceUrls } from "./runtime";
 import { registerFocusTimerPreset } from "./timers";
@@ -13,6 +13,7 @@ export interface V2PreviewBridge {
   isCurrent(): boolean;
   registerTaskGroup(group: ExtensionTaskGroup): Dispose;
   registerMetricsProvider?(provider: V2MetricsProvider & { owner: string }): Dispose;
+  registerHabitRecurrence?(rules: V2RecurrenceRules): Dispose;
   timer?: V2TimerBridge;
   storage?: V2HostAdapter["storage"];
   settings?: V2HostAdapter["settings"];
@@ -76,6 +77,7 @@ export async function loadV2Preview(
       (capability !== "ui.taskBoard" || boardLayout !== undefined) &&
       (capability !== "timer.mode" || (!!bridge.timer && (bridge.key === "official:pomodoro" || bridge.key === "official:countdown"))) &&
       (capability !== "timer.focusPreset" || bridge.key === "official:flowtime") &&
+      (capability !== "recurrence.rule" || (bridge.key === "official:habits" && !!bridge.registerHabitRecurrence)) &&
       (capability !== "ui.timelinePresets" || bridge.key === "official:schedule-templates") &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
@@ -165,6 +167,7 @@ export async function loadV2Preview(
         registered.add(kind);
         return async () => { try { await off(); } finally { registered.delete(kind); } };
       }
+      if (kind === "recurrence.rule") return bridge.registerHabitRecurrence!(value as V2RecurrenceRules);
       if (kind === "ui.command") return bridge.registerCommand!(value as V2Command);
       if (kind === "metrics.provider") return bridge.registerMetricsProvider!({ ...(value as V2MetricsProvider), id, owner: bridge.key });
       if (kind === "ui.tasksGroup") return bridge.registerTaskGroup({ ...(value as V2TaskGroup), id, owner: bridge.key });

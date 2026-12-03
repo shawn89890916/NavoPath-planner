@@ -2,6 +2,18 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 30
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新 Habits 的日期规则，候选区、习惯详情和统计使用同一套判定。
+
+### Plugin · habits · 2.0.0-beta.1
+
+#### 新增
+
+- Habits 的日期规则可通过本地预览独立更新，已有打卡、排程和计时记录继续可用。
+
 ### Desktop · 2.0.0 Beta 29
 
 #### 修复
@@ -3279,6 +3291,18 @@
 # NavoPath Changelog
 
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 30
+
+#### Improved
+
+- The local Runtime 2 preview can update Habits calendar rules independently. Candidates, habit details, and summaries use the same rules.
+
+### Plugin · habits · 2.0.0-beta.1
+
+#### Added
+
+- Habits calendar rules can update independently in the local preview. Existing check-ins, schedules, and tracked time remain available.
 
 ### Desktop · 2.0.0 Beta 29
 

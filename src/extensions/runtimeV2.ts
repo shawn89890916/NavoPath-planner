@@ -2,7 +2,7 @@ import type {
   PluginContextV2, PluginModuleV2, V2ActivityFacts, V2ActivityQuery, V2Capability,
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
-  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode, V2FocusTimerPreset,
+  V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2RecurrenceInput, V2RecurrenceRules, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode, V2FocusTimerPreset,
 } from "./sdkV2";
 
 /** Host-only adapter. All writes must be owned by the eventual authoritative
@@ -57,7 +57,7 @@ export class V2ContractError extends Error {
 }
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
-  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode", "timer.focusPreset",
+  "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode", "timer.focusPreset", "recurrence.rule",
 ]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function validateTaskBoard(board: V2TaskBoardView): V2TaskBoardView {
@@ -231,6 +231,12 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     if (presets && (typeof presets.resolve !== "function" || typeof presets.isBuiltIn !== "function" || typeof presets.edit !== "function")) {
       throw new V2ContractError("INVALID_INPUT", "Invalid timeline preset editor");
     }
+    const recurrence = kind === "recurrence.rule" ? value as V2RecurrenceRules : undefined;
+    if (recurrence && [recurrence.startDate, recurrence.includesDate, recurrence.isDue].some(rule => typeof rule !== "function")) {
+      throw new V2ContractError("INVALID_INPUT", "Invalid recurrence rules");
+    }
+    const publicRule = ({ createdAt, startDate, endDate, archived, frequencyRule, weeklyTarget, activeWeekdays }: V2RecurrenceInput): V2RecurrenceInput =>
+      ({ createdAt, startDate, endDate, archived, frequencyRule, weeklyTarget, activeWeekdays: activeWeekdays?.slice() });
     const stableId = host.owner + ":" + kind + ":" + value.id;
     if (contributionKeys.has(stableId)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", stableId);
     const pageCleanups = new Set<V2Dispose>();
@@ -242,7 +248,12 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
     };
     // Timer callbacks are called by the host registry. They remain callable for
     // the synchronous settlement of an in-flight clock during removal.
-    const wrapped = (kind === "timer.mode" || kind === "timer.focusPreset" ? value : presets ? {
+    const wrapped = (kind === "timer.mode" || kind === "timer.focusPreset" ? value : recurrence ? {
+      id: recurrence.id, name: recurrence.name,
+      startDate(rule: V2RecurrenceInput) { ensure(); return recurrence.startDate(publicRule(rule)); },
+      includesDate(rule: V2RecurrenceInput, date: string) { ensure(); return recurrence.includesDate(publicRule(rule), date); },
+      isDue(rule: V2RecurrenceInput, date: string) { ensure(); return recurrence.isDue(publicRule(rule), date); },
+    } : presets ? {
       id: presets.id, name: presets.name,
       resolve(saved: V2TimelinePreset[], language: PluginContextV2["language"]) {
         ensure();
@@ -382,6 +393,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
           host.weread!.request(structuredClone(command), controller.signal)),
       }),
     }),
+    recurrence: Object.freeze({ registerRules: (rules: V2RecurrenceRules) => contribute("recurrence.rule", rules) }),
     metrics: Object.freeze({ registerProvider: (provider: V2MetricsProvider) => contribute("metrics.provider", provider) }),
   });
   async function close(onunload?: () => void | Promise<void>) {

@@ -1,0 +1,21 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0-beta.1",
+  "apiVersion": 2,
+  "minAppVersion": "2.0.0-beta.30",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "habits",
+  "name": "Habits",
+  "description": "Track habits, schedule repetitions and review habit history.",
+  "main": "main.js",
+  "permissions": [
+    "recurrence.rule"
+  ]
+}

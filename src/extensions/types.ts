@@ -1,5 +1,5 @@
 import type { CalendarEvent, Language, PlannerData, Project, Settings, Task } from "../types";
-import type { V2TaskCommand, V2TaskGroup, V2TaskResult, V2MetricsProvider, V2CounterActivity, V2CounterActivityResult, V2TaskListView, V2TaskBoardView, V2TimelinePresets } from "./sdkV2";
+import type { V2TaskCommand, V2TaskGroup, V2TaskResult, V2MetricsProvider, V2CounterActivity, V2CounterActivityResult, V2TaskListView, V2TaskBoardView, V2TimelinePresets, V2RecurrenceRules } from "./sdkV2";
 import type { TimerModeProvider } from "./timers";
 
 import type { ExtensionManifest, ExtensionPlatform, ExtensionPreferences, CatalogEntry, ExtensionKind } from "./model";
@@ -24,6 +24,7 @@ export interface ExtensionSnapshot {
   status: Record<string, string>; busy: boolean; error: string; safeMode: boolean;
   runtimeV2Preview?: boolean;
   nativeFeatures?: string[];
+  habitRecurrence?: V2RecurrenceRules;
   taskGroups?: ExtensionTaskGroup[];
   metricsProviders?: (V2MetricsProvider & { owner: string })[];
   catalogLoading?: boolean; checkingUpdates?: boolean; updateBatch?: ExtensionUpdateBatch;

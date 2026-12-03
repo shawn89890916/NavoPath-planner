@@ -1,7 +1,7 @@
 import { Suspense, lazy, useRef, useState } from "react";
 import type { Habit, HabitDailyState, Language, PlannerData } from "../types";
 import { addDays } from "../utils/recurrence";
-import { buildHabitMetrics, isHabitDueOnDate, weekdayLabels, type HabitMetrics } from "../utils/habits";
+import { buildHabitMetrics, habitRules, weekdayLabels, type HabitMetrics } from "../utils/habits";
 import { EmptyState } from "./EmptyState";
 import { Button, CloseButton } from "./UiPrimitives";
 import { DateQuickPicker } from "./DateQuickPicker";
@@ -9,6 +9,7 @@ import { DateQuickPicker } from "./DateQuickPicker";
 const HabitDetailBodyLazy = lazy(() => import("./HabitDetailBody"));
 
 export default function HabitPanel(props: {
+  recurrence: typeof habitRules;
   mode: "overview" | "detail";
   habitId: string | null;
   draft: Habit | null;
@@ -26,7 +27,7 @@ export default function HabitPanel(props: {
   onConvertTo: (habit: Habit, targetType: "task" | "project") => void;
 }) {
   const editorRef = useRef<{ save: () => void }>(null);
-  const metrics = buildHabitMetrics(props.data, props.today);
+  const metrics = buildHabitMetrics(props.data, props.today, props.recurrence);
   const zh = props.lang === "zh";
   const weekdays = weekdayLabels(props.lang);
   const archivedHabits = (props.data.habits || [])
@@ -51,9 +52,9 @@ export default function HabitPanel(props: {
         </div>
         <div className="df-utility-body">
           {props.mode === "overview" ? (
-            <HabitOverviewBody metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
+            <HabitOverviewBody recurrence={props.recurrence} metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
           ) : detailHabit ? (
-            <Suspense fallback={<p className="df-habit-empty">{zh ? "正在打开习惯…" : "Opening habit…"}</p>}><HabitDetailBodyLazy key={detailHabit.id} ref={editorRef} habit={detailHabit} creating={creating} projects={props.data.projects} dailyStates={props.data.habitDailyStates || []} today={props.today} zh={zh} weekdays={weekdays} onSave={(patch) => props.onSave(detailHabit.id, patch)} onToggleDay={(date, completed) => props.onToggleDay(detailHabit.id, date, completed)} onDelete={() => props.onDeleteHabit(detailHabit.id)} onBack={() => { editorRef.current?.save(); props.onBack(); }} onConvertTo={(targetType) => { editorRef.current?.save(); props.onConvertTo(detailHabit, targetType); }} /></Suspense>
+            <Suspense fallback={<p className="df-habit-empty">{zh ? "正在打开习惯…" : "Opening habit…"}</p>}><HabitDetailBodyLazy recurrence={props.recurrence} key={detailHabit.id} ref={editorRef} habit={detailHabit} creating={creating} projects={props.data.projects} dailyStates={props.data.habitDailyStates || []} today={props.today} zh={zh} weekdays={weekdays} onSave={(patch) => props.onSave(detailHabit.id, patch)} onToggleDay={(date, completed) => props.onToggleDay(detailHabit.id, date, completed)} onDelete={() => props.onDeleteHabit(detailHabit.id)} onBack={() => { editorRef.current?.save(); props.onBack(); }} onConvertTo={(targetType) => { editorRef.current?.save(); props.onConvertTo(detailHabit, targetType); }} /></Suspense>
           ) : (
             <p className="df-habit-empty">{zh ? "未找到该习惯。" : "Habit not found."}</p>
           )}
@@ -64,6 +65,7 @@ export default function HabitPanel(props: {
 }
 
 function HabitOverviewBody(props: {
+  recurrence: typeof habitRules;
   metrics: HabitMetrics;
   archivedHabits: Habit[];
   dailyStates: HabitDailyState[];
@@ -145,7 +147,7 @@ function HabitOverviewBody(props: {
               </button>
               {weekDays.map((day) => {
                 const state = props.dailyStates.find((entry) => entry.habitId === item.habit.id && entry.date === day);
-                const due = isHabitDueOnDate(item.habit, day);
+                const due = props.recurrence.isDue(item.habit, day);
                 const completed = due && Boolean(state?.completed);
                 const planned = due && Boolean(state?.timelineRecordId);
                 return (

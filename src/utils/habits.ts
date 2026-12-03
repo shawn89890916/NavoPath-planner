@@ -1,5 +1,9 @@
-import type { Habit, HabitDailyState, HabitFrequency, PlannerData, Task, TimelineRecord } from "../types";
-import { localIsoDate } from "./localDate";
+import type { Habit, HabitDailyState, PlannerData, Task, TimelineRecord } from "../types";
+import type { V2RecurrenceRules } from "../extensions/sdkV2";
+import { habitRules } from "../../plugin-previews/habits/rules";
+
+export const { startDate: habitStartDate, includesDate: isHabitWithinDateRange, isDue: isHabitDueOnDate } = habitRules;
+export { habitRules };
 
 const MAX_LEGACY_HABITS = 1_000;
 const MAX_LEGACY_HABIT_TEXT_LENGTH = 60_000;
@@ -221,36 +225,6 @@ export function weekdayLabels(lang: "zh" | "en"): string[] {
   return lang === "zh" ? WEEKDAY_LABELS_ZH : WEEKDAY_LABELS_EN;
 }
 
-export function habitStartDate(habit: Pick<Habit, "startDate" | "createdAt">): string {
-  if (habit.startDate) return habit.startDate;
-  const createdAt = new Date(habit.createdAt);
-  return Number.isNaN(createdAt.getTime()) ? habit.createdAt.slice(0, 10) : localIsoDate(createdAt);
-}
-
-export function isHabitWithinDateRange(habit: Pick<Habit, "startDate" | "endDate" | "createdAt">, date: string): boolean {
-  const start = habitStartDate(habit);
-  return (!start || date >= start) && (!habit.endDate || date <= habit.endDate);
-}
-
-export function isHabitDueOnDate(habit: Habit, date: string): boolean {
-  if (habit.archived) return false;
-  if (!isHabitWithinDateRange(habit, date)) return false;
-  const rule: HabitFrequency = habit.frequencyRule || "daily";
-  if (rule === "daily") return true;
-  if (rule === "weekly") {
-    if (!habit.weeklyTarget || habit.weeklyTarget <= 0) return true;
-    return true;
-  }
-  if (rule === "custom") {
-    const weekdays = habit.activeWeekdays || [];
-    if (weekdays.length === 0) return true;
-    const [y, m, d] = date.split("-").map(Number);
-    const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-    return weekdays.includes(day);
-  }
-  return true;
-}
-
 function scheduledHabitId(task: Task): string | undefined {
   return /^habit-task-(.+)-\d{4}-\d{2}-\d{2}$/.exec(task.id)?.[1];
 }
@@ -285,6 +259,10 @@ export function updateHabit(data: PlannerData, habitId: string, patch: Partial<H
 
 export function archiveHabit(data: PlannerData, habitId: string, archived: boolean, now = new Date().toISOString()): PlannerData {
   return updateHabit(data, habitId, { archived }, now);
+}
+
+export function habitDragTaskId(habitId: string) {
+  return `habit:${habitId}`;
 }
 
 function habitTimeRecordIds(data: PlannerData, taskId: string) {
@@ -359,31 +337,31 @@ function dateRange(endDate: string, days: number): string[] {
   return result;
 }
 
-export function buildHabitMetrics(data: PlannerData, today: string): HabitMetrics {
+export function buildHabitMetrics(data: PlannerData, today: string, { isDue }: V2RecurrenceRules = habitRules): HabitMetrics {
   const habits = data.habits || [];
   const states = data.habitDailyStates || [];
   const active = habits.filter((h) => !h.archived);
   const archived = habits.filter((h) => h.archived);
 
   const todayStates = states.filter((s) => s.date === today);
-  const todayCompleted = todayStates.filter((state) => state.completed && active.some((habit) => habit.id === state.habitId && isHabitDueOnDate(habit, today))).length;
-  const todayPlanned = todayStates.filter((state) => state.timelineRecordId && active.some((habit) => habit.id === state.habitId && isHabitDueOnDate(habit, today))).length;
-  const todayDue = active.filter((h) => isHabitDueOnDate(h, today)).length;
+  const todayCompleted = todayStates.filter((state) => state.completed && active.some((habit) => habit.id === state.habitId && isDue(habit, today))).length;
+  const todayPlanned = todayStates.filter((state) => state.timelineRecordId && active.some((habit) => habit.id === state.habitId && isDue(habit, today))).length;
+  const todayDue = active.filter((h) => isDue(h, today)).length;
 
   const plannedMinutes = todayStates.reduce((sum, s) => {
     if (!s.timelineRecordId) return sum;
     const habit = habits.find((h) => h.id === s.habitId);
-    return habit && isHabitDueOnDate(habit, today) ? sum + (habit.defaultDurationMinutes || 15) : sum;
+    return habit && isDue(habit, today) ? sum + (habit.defaultDurationMinutes || 15) : sum;
   }, 0);
 
   const days7 = dateRange(today, 7);
   const days30 = dateRange(today, 30);
 
   const completedIn = (days: string[]) => days.filter((date) =>
-    states.some((state) => state.date === date && state.completed && active.some((habit) => habit.id === state.habitId && isHabitDueOnDate(habit, date)))
+    states.some((state) => state.date === date && state.completed && active.some((habit) => habit.id === state.habitId && isDue(habit, date)))
   ).length;
   const dueIn = (days: string[]) => days.filter((date) =>
-    active.some((h) => isHabitDueOnDate(h, date))
+    active.some((h) => isDue(h, date))
   ).length;
 
   const completionRate7d = days7.length > 0 ? completedIn(days7) / Math.max(1, dueIn(days7)) : 0;
@@ -391,15 +369,15 @@ export function buildHabitMetrics(data: PlannerData, today: string): HabitMetric
 
   const perHabit = active.map((habit) => {
     const todayState = states.find((s) => s.habitId === habit.id && s.date === today);
-    const completed7 = days7.filter((date) => isHabitDueOnDate(habit, date) && states.some((s) => s.habitId === habit.id && s.date === date && s.completed)).length;
-    const completed30 = days30.filter((date) => isHabitDueOnDate(habit, date) && states.some((s) => s.habitId === habit.id && s.date === date && s.completed)).length;
-    const due7 = days7.filter((date) => isHabitDueOnDate(habit, date)).length;
-    const plannedCount = days7.filter((date) => isHabitDueOnDate(habit, date) && states.some((s) => s.habitId === habit.id && s.date === date && s.timelineRecordId)).length;
+    const completed7 = days7.filter((date) => isDue(habit, date) && states.some((s) => s.habitId === habit.id && s.date === date && s.completed)).length;
+    const completed30 = days30.filter((date) => isDue(habit, date) && states.some((s) => s.habitId === habit.id && s.date === date && s.completed)).length;
+    const due7 = days7.filter((date) => isDue(habit, date)).length;
+    const plannedCount = days7.filter((date) => isDue(habit, date) && states.some((s) => s.habitId === habit.id && s.date === date && s.timelineRecordId)).length;
     const habitPlannedMinutes = plannedCount * (habit.defaultDurationMinutes || 15);
     return {
       habit,
-      completedToday: isHabitDueOnDate(habit, today) && Boolean(todayState?.completed),
-      plannedToday: isHabitDueOnDate(habit, today) && Boolean(todayState?.timelineRecordId),
+      completedToday: isDue(habit, today) && Boolean(todayState?.completed),
+      plannedToday: isDue(habit, today) && Boolean(todayState?.timelineRecordId),
       completed7d: completed7,
       completed30d: completed30,
       due7d: due7,
