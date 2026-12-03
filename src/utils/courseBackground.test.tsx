@@ -18,11 +18,11 @@ const background = expandCourseBackgrounds([course], [date])[0];
 function courseMarkup(viewMode: "daily" | "3day" | "weekly", end = background.scheduledEnd) {
   return renderToStaticMarkup(<CourseBackgroundBlock background={{ ...background, scheduledEnd: end }} viewMode={viewMode} lang="zh" hourHeight={60} extraStyle={{ left: 8, width: 200, top: 60 }} />);
 }
-function taskMarkup(display: Task) {
+function taskMarkup(display: Task, courseOverlap = false) {
   return renderToStaticMarkup(<TimeBlock task={display} preview={null} projectName="" projects={[]} hovered
     onHover={noop} onSelect={noop} onEdit={noop} onToggleDone={noop} onProjectChange={noop}
     onProjectColorChange={noop} onCreateProject={noop} onDragStart={noop} onResizeStart={noop}
-    lang="zh" viewMode="daily" hourHeight={60} extraStyle={{ left: 8, width: 200, top: 60 }} />);
+    lang="zh" viewMode="daily" hourHeight={60} courseOverlap={courseOverlap} extraStyle={{ left: 8, width: 200, top: 60 }} />);
 }
 
 describe("course backgrounds", () => {
@@ -46,6 +46,21 @@ describe("course backgrounds", () => {
     expect(hasCourseOverlap({ ...task, scheduledDate: "2099-01-06" }, [background])).toBe(false);
     expect(hasCourseOverlap({ ...task, fixedCourse: true }, [background])).toBe(false);
     expect(hasCourseOverlap(task, [{ ...background, scheduledStart: undefined, scheduledEnd: undefined }])).toBe(false);
+  });
+
+  it("detects overlap across both slices of an overnight course", () => {
+    const overnight = expandCourseBackgrounds(
+      [{ ...course, startTime: "23:30", endTime: "01:00", endDate: "2099-01-06" }],
+      [date, "2099-01-06"],
+    );
+    expect(hasCourseOverlap({ ...task, scheduledDate: date, scheduledStart: "23:45", scheduledEnd: "00:15" }, overnight)).toBe(true);
+    expect(hasCourseOverlap({ ...task, scheduledDate: "2099-01-06", scheduledStart: "00:30", scheduledEnd: "00:45" }, overnight)).toBe(true);
+    expect(hasCourseOverlap({ ...task, scheduledDate: "2099-01-06", scheduledStart: "01:00", scheduledEnd: "01:15" }, overnight)).toBe(false);
+  });
+
+  it("marks only overlapping scheduled task blocks with the course-overlap attribute", () => {
+    expect(taskMarkup(task, true)).toContain('data-course-overlap="true"');
+    expect(taskMarkup(task, false)).not.toContain('data-course-overlap="true"');
   });
 
   it("normalizes the overlap opacity to 80–100% in five-point steps", () => {
