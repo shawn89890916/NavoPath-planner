@@ -302,28 +302,29 @@ export class ExtensionService {
     const request = { signature, promise: Promise.resolve().then(async () => {
       const catalog: CatalogEntry[] = [], errors: string[] = [], warnings: string[] = [];
       const results = await Promise.allSettled(sources.map(s => this.readCatalog(s.url, s.id)));
-      let successfulSources = 0;
+      let onlineSuccessfulSources = 0;
       results.forEach((result, index) => {
         if (result.status === "fulfilled") {
-          successfulSources++;
+          const usedOfflineFallback = Boolean(result.value.warning?.includes("Online plugin catalog unavailable"));
+          if (!usedOfflineFallback) onlineSuccessfulSources++;
           catalog.push(...result.value.entries);
           if (result.value.warning) warnings.push(`${sources[index].name}: ${result.value.warning}`);
         } else errors.push(`${sources[index].name}: ${errorText(result.reason)}`);
       });
       const offlineFallback = warnings.some(message => message.includes("Online plugin catalog unavailable"));
-      const status: ExtensionCatalogStatus = successfulSources === 0
-        ? "error"
+      const status: ExtensionCatalogStatus = onlineSuccessfulSources === 0
+        ? offlineFallback ? "offline" : "error"
         : offlineFallback ? "offline"
         : errors.length || warnings.length ? "partial" : "fresh";
-      const fullySuccessful = sources.length > 0 && successfulSources === sources.length && errors.length === 0 && warnings.length === 0;
+      const fullySuccessful = sources.length > 0 && onlineSuccessfulSources === sources.length && errors.length === 0 && warnings.length === 0;
       if (generation === this.generation && allowV2 === this.allowsV2Preview() &&
           JSON.stringify(sources) === JSON.stringify(this.snapshot.preferences.sources)) {
         const checkedAt = new Date().toISOString();
         if (fullySuccessful) this.saveCatalogLastSuccessAt(checkedAt);
         this.setSnapshot({
-          // A total failure must not erase the last known catalog or make it look like
-          // an empty, successfully refreshed market.
-          catalog: successfulSources > 0 ? catalog : this.snapshot.catalog,
+          // A bundled offline fallback is useful on first launch, but it must not
+          // replace a previously verified online catalog or count as a fresh check.
+          catalog: onlineSuccessfulSources > 0 || !this.snapshot.catalog.length ? catalog : this.snapshot.catalog,
           catalogStatus: status,
           catalogLastAttemptAt: checkedAt,
           ...(fullySuccessful ? { catalogLastSuccessAt: checkedAt } : {}),
