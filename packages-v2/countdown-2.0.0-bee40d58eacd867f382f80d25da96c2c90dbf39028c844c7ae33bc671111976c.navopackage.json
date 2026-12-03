@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "author": "NavoPath",
+    "version": "2.0.0",
+    "apiVersion": 2,
+    "minAppVersion": "2.0.0-beta.25",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "license": "MIT",
+    "kind": "plugin",
+    "id": "countdown",
+    "name": "Countdown",
+    "description": "Counts down to the linked task deadline and keeps recording overrun.",
+    "main": "main.js",
+    "permissions": [
+      "timer.mode"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "var r=\"countdown\",i=e=>typeof e==\"number\"&&Number.isFinite(e)&&e>0,u={id:r,name:\"Countdown\",label:{zh:\"\\u5012\\u8BA1\\u65F6\",en:\"Countdown\"},description:{zh:\"\\u5012\\u8BA1\\u65F6\\u81F3\\u4EFB\\u52A1\\u7ED3\\u675F\\uFF0C\\u968F\\u540E\\u8BB0\\u5F55\\u8D85\\u65F6\\u3002\",en:\"Counts down to the deadline, then records overtime.\"},launcher:!1,normalizePreferences(e){return{...e,mode:r,countdownSeconds:e.countdownSeconds??1500}},createRuntime(e,d,n){let t=i(n);return{mode:r,phase:r,running:t,round:1,phaseStartedAt:e,...t?{phaseEndsAt:n,countdownTargetAt:n}:{}}},normalizeRuntime(e,d,n){if(e?.mode!==r)return{...u.createRuntime(n,d,void 0),pausedAt:n};let t=e.countdownTargetAt,s=e.phase===\"overrun\"?\"overrun\":r,o=typeof e.phaseStartedAt==\"number\"&&e.phaseStartedAt>=0&&e.phaseStartedAt<=n?e.phaseStartedAt:n,a=typeof e.pausedAt==\"number\"&&Number.isFinite(e.pausedAt)&&e.pausedAt>=o?e.pausedAt:void 0,p=i(t)&&e.running===!0;return{mode:r,phase:s,running:p,round:1,phaseStartedAt:o,...i(t)?{countdownTargetAt:t,...s===r?{phaseEndsAt:t}:{},...typeof e.countdownTaskId==\"string\"?{countdownTaskId:e.countdownTaskId}:{},...typeof e.countdownRecordId==\"string\"?{countdownRecordId:e.countdownRecordId}:{}}:{},...!p||a!==void 0?{pausedAt:a??n}:{}}},advance(e,d,n){let t={...e};t.pausedAt!==void 0&&(t.running?(t.phaseStartedAt+=Math.max(0,n-t.pausedAt),delete t.pausedAt):n=t.pausedAt);let s=[],o=t.countdownTargetAt;t.running&&t.phase===r&&i(o)&&n>=o&&(t.phase=\"overrun\",t.phaseStartedAt=o,delete t.phaseEndsAt,s.push(\"countdownComplete\"));let a=t.phase===\"overrun\"?Math.max(0,Math.floor((n-t.phaseStartedAt)/1e3)):Math.max(0,Math.ceil(((i(o)?o:n)-n)/1e3));return{...t,runtime:t,displaySeconds:a,transitions:s,countsAsWork:!0}},workMilliseconds(e,d,n,t){return e.running&&e.pausedAt===void 0?Math.max(0,t-n):0},notification(e,d){if(e===\"countdownComplete\")return d===\"zh\"?{title:\"\\u5012\\u8BA1\\u65F6\\u7ED3\\u675F\",body:\"\\u5DF2\\u5F00\\u59CB\\u8D85\\u65F6\\u8BA1\\u65F6\\u3002\"}:{title:\"Countdown complete\",body:\"Overrun timing has started.\"}}};var h={onload(e){e.timers.registerMode(u)}};export{h as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+    }
+  }
+}
