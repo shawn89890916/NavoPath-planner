@@ -1,7 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { navoAiPluginEnabled, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getCloudProfile, getLatestCloudProfile, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
+import { navoAiPluginEnabled, batchUpdateTasks, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getLatestCloudProfile, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
 
 test("workspace reads start from recent account-owned events, including processed changes", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -562,4 +562,33 @@ test("reloads the full assistant workspace only when the cached revision has dri
   assert.deepEqual(requestedSelects, ["revision,settings", "data,settings,revision"]);
   assert.equal(latest.revision, 8);
   assert.deepEqual(latest.data.tasks.map((task) => task.id), ["fresh-task"]);
+});
+
+
+test("batch task updates use a revision-validated profile without another workspace read", async (t) => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return Response.json([]);
+  };
+  const profile = {
+    data: { tasks: [], timeEntries: [] },
+    settings: {},
+    revision: 7,
+  };
+  const result = await batchUpdateTasks({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", {
+    operations: [],
+    dryRun: false,
+    commit: true,
+    idempotencyKey: "queue-cache-0001",
+    profile,
+  });
+
+  assert.deepEqual(result, { applied: false, revision: 7, changes: [] });
+  assert.equal(fetchCalls, 0);
 });
