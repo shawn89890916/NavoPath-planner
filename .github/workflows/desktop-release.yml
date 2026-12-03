@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -26,8 +28,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check changelog
-        run: node scripts/changelog-maintain.mjs --check
+      - name: Check changelog and release notes
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v$version" }
+          node scripts/changelog-maintain.mjs --check --release-tag="$tag" --baseline-ref="HEAD^" --audit-migration-if-legacy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check desktop release policy and tag
         shell: pwsh
@@ -75,7 +82,10 @@ jobs:
           $label = $version -replace '-beta\.\d+$', ' Beta'
           $createFlags = @("--draft", "--title", "NavoPath $label")
           if ($isBeta) { $createFlags += "--prerelease" }
-          gh release create $tag @assets --verify-tag @createFlags
+          $notesFile = Join-Path $env:RUNNER_TEMP "desktop-release-notes.md"
+          node scripts/changelog-maintain.mjs --extract-desktop="$tag" --out="$notesFile"
+          if ($LASTEXITCODE -ne 0) { throw "Extracting bilingual desktop release notes failed" }
+          gh release create $tag @assets --verify-tag --notes-file $notesFile @createFlags
           if ($LASTEXITCODE -ne 0) { throw "Creating the desktop draft release failed" }
           if ($isBeta) {
             gh release edit $tag --draft=false --prerelease --latest=false

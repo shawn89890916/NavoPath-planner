@@ -1,13 +1,48 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import changelog from "../CHANGELOG.md?raw";
 import type { Language } from "./types";
 import "./changelog.css";
 
-type Block = { type: "h1" | "h2" | "h3" | "h4" | "li" | "p"; text: string; id?: string };
+export type ChangelogBlock = { type: "h1" | "h2" | "h3" | "h4" | "li" | "p"; text: string; id?: string };
 type LanguageStorage = Pick<Storage, "getItem" | "key" | "length">;
 type StoredLanguage = { language: Language; savedAt: string };
 
+export type ChangelogCategoryGroup = {
+  category: string;
+  entries: string[];
+};
+
+export type ChangelogComponentGroup = {
+  component: string;
+  categories: ChangelogCategoryGroup[];
+};
+
+export type ChangelogDateSection = {
+  date: string;
+  id: string;
+  components: ChangelogComponentGroup[];
+};
+
+export type StructuredChangelog = {
+  title: string;
+  dates: ChangelogDateSection[];
+  blocks: ChangelogBlock[];
+};
+
 const hasChinese = (value: string) => /\p{Script=Han}/u.test(value);
+
+function uniqueHeadingId(text: string, seenIds: Set<string>) {
+  const slug = text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "section";
+  const base = `release-${slug}`;
+  let candidate = base;
+  let suffix = 2;
+  while (seenIds.has(candidate)) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  seenIds.add(candidate);
+  return candidate;
+}
 
 export function localizeChangelog(source: string, language: Language) {
   const lines = source.split(/\r?\n/);
@@ -15,6 +50,7 @@ export function localizeChangelog(source: string, language: Language) {
   const chapterTitles = new Set<string>();
   let sectionLanguage: Language = "zh";
   let mixedArchive = false;
+
   const sections = sectionStarts.flatMap((start, index) => {
     const line = lines[start];
     if (line.startsWith("# ")) {
@@ -25,12 +61,13 @@ export function localizeChangelog(source: string, language: Language) {
     }
     const end = sectionStarts[index + 1] ?? lines.length;
     const heading = line.slice(3).trim();
-    // The repeated chapter heading starts a legacy archive with entries in both languages.
+    // Legacy compatibility: repeated chapter headings introduced mixed-language H2 sections.
     const entryLanguage = mixedArchive && !/^\d{4}-\d{2}-\d{2}$/.test(heading)
       ? hasChinese(heading) ? "zh" : "en"
       : sectionLanguage;
     return [{ heading, body: lines.slice(start + 1, end).join("\n").trim(), entryLanguage }];
   });
+
   const seen = new Set<string>();
   const selected = sections.flatMap(({ heading, body, entryLanguage }) => {
     if (heading === "本轮补充 / Current update") {
@@ -53,29 +90,83 @@ export function localizeChangelog(source: string, language: Language) {
     seen.add(section);
     return [section];
   });
+
   const title = language === "zh" ? "# NavoPath 更新日志" : "# NavoPath Changelog";
   return [title, ...selected].join("\n\n");
 }
 
-function headingId(text: string) {
-  const slug = text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
-  return `release-${slug}`;
-}
+export function parseStructuredChangelog(source: string, language: Language): StructuredChangelog {
+  const localized = localizeChangelog(source, language);
+  const blocks: ChangelogBlock[] = [];
+  const dates: ChangelogDateSection[] = [];
+  const seenIds = new Set<string>();
 
-function parseMarkdown(source: string): Block[] {
-  return source.split(/\r?\n/).flatMap((line): Block[] => {
-    const value = line.trim();
-    if (!value) return [];
-    if (value.startsWith("#### ")) return [{ type: "h4", text: value.slice(5) }];
-    if (value.startsWith("### ")) return [{ type: "h3", text: value.slice(4) }];
-    if (value.startsWith("## ")) {
-      const text = value.slice(3);
-      return [{ type: "h2", text, id: headingId(text) }];
+  let title = language === "zh" ? "NavoPath 更新日志" : "NavoPath Changelog";
+  let currentDate: ChangelogDateSection | null = null;
+  let currentComponent: ChangelogComponentGroup | null = null;
+  let currentCategory: ChangelogCategoryGroup | null = null;
+
+  for (const rawLine of localized.split(/\r?\n/)) {
+    const value = rawLine.trim();
+    if (!value) continue;
+    if (value.startsWith("#### ")) {
+      const text = value.slice(5).trim();
+      blocks.push({ type: "h4", text });
+      if (currentDate) {
+        if (!currentComponent) {
+          currentComponent = { component: "General", categories: [] };
+          currentDate.components.push(currentComponent);
+        }
+        currentCategory = { category: text, entries: [] };
+        currentComponent.categories.push(currentCategory);
+      }
+      continue;
     }
-    if (value.startsWith("# ")) return [{ type: "h1", text: value.slice(2) }];
-    if (value.startsWith("- ")) return [{ type: "li", text: value.slice(2) }];
-    return [{ type: "p", text: value }];
-  });
+    if (value.startsWith("### ")) {
+      const text = value.slice(4).trim();
+      blocks.push({ type: "h3", text });
+      if (currentDate) {
+        currentComponent = { component: text, categories: [] };
+        currentDate.components.push(currentComponent);
+        currentCategory = null;
+      }
+      continue;
+    }
+    if (value.startsWith("## ")) {
+      const text = value.slice(3).trim();
+      const id = uniqueHeadingId(text, seenIds);
+      blocks.push({ type: "h2", text, id });
+      currentDate = { date: text, id, components: [] };
+      dates.push(currentDate);
+      currentComponent = null;
+      currentCategory = null;
+      continue;
+    }
+    if (value.startsWith("# ")) {
+      title = value.slice(2).trim();
+      blocks.push({ type: "h1", text: title });
+      continue;
+    }
+    if (value.startsWith("- ")) {
+      const text = value.slice(2).trim();
+      blocks.push({ type: "li", text });
+      if (currentDate) {
+        if (!currentComponent) {
+          currentComponent = { component: "General", categories: [] };
+          currentDate.components.push(currentComponent);
+        }
+        if (!currentCategory) {
+          currentCategory = { category: "", entries: [] };
+          currentComponent.categories.push(currentCategory);
+        }
+        currentCategory.entries.push(text);
+      }
+      continue;
+    }
+    blocks.push({ type: "p", text: value });
+  }
+
+  return { title, dates, blocks };
 }
 
 function parseStoredObject(raw: string | null): Record<string, unknown> | null {
@@ -144,8 +235,7 @@ function accountLanguage(): Language {
 
 export default function ChangelogPage() {
   const [language, setLanguage] = useState<Language>(accountLanguage);
-  const blocks = parseMarkdown(localizeChangelog(changelog, language));
-  const navigation = blocks.filter((block): block is Block & { id: string } => block.type === "h2" && Boolean(block.id));
+  const { blocks, dates } = useMemo(() => parseStructuredChangelog(changelog, language), [language]);
 
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
@@ -169,7 +259,7 @@ export default function ChangelogPage() {
           <details className="np-changelog-mobile-toc">
             <summary>{language === "zh" ? "本页快速目录" : "On this page"}</summary>
             <nav aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>
-              {navigation.map(({ id, text }) => <a key={id} href={`#${id}`}>{text}</a>)}
+              {dates.map(({ id, date }) => <a key={id} href={`#${id}`}>{date}</a>)}
             </nav>
           </details>
         </Fragment>;
@@ -182,7 +272,7 @@ export default function ChangelogPage() {
       <aside className="np-changelog-toc">
         <nav className="np-changelog-desktop-toc" aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>
           <span>{language === "zh" ? "本页内容" : "ON THIS PAGE"}</span>
-          {navigation.map(({ id, text }) => <a key={id} href={`#${id}`}>{text}</a>)}
+          {dates.map(({ id, date }) => <a key={id} href={`#${id}`}>{date}</a>)}
         </nav>
       </aside>
     </div>
