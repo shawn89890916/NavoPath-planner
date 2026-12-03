@@ -156,13 +156,15 @@ function clockLabel(value: number) {
   return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 }
 
+const SHANGHAI_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 function shanghaiDateTime(value: unknown) {
   const date = new Date(typeof value === "string" ? value : "");
   if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(date);
+  const parts = SHANGHAI_DATE_TIME_FORMATTER.formatToParts(date);
   const item = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return { date: `${item.year}-${item.month}-${item.day}`, minutes: Number(item.hour) * 60 + Number(item.minute) };
 }
@@ -705,6 +707,53 @@ function mergeFileSnapshot(previous: unknown, events: Json[]) {
   return [...files.values()].sort((a, b) => String(a.timestamp || "").localeCompare(String(b.timestamp || ""))).slice(-100);
 }
 
+/**
+ * Reuse the last compact planner and behavior snapshots while the source
+ * workspace revision and planning date are unchanged. File snapshots only
+ * need to be merged when new workspace events arrive.
+ */
+export function buildAssistantSnapshots(profile: Profile, state: Json, events: Json[], date: string) {
+  const startedAt = performance.now();
+  const lastSnapshot = state?.last_snapshot;
+  const cachedPlanner = lastSnapshot?.planner;
+  const plannerCacheHit = Boolean(cachedPlanner && cachedPlanner.revision === profile.revision && cachedPlanner.date === date);
+
+  const plannerStartedAt = performance.now();
+  const plannerSnapshot = plannerCacheHit ? cachedPlanner : compactWorkspace(profile, date);
+  const plannerMs = performance.now() - plannerStartedAt;
+
+  const cachedBehaviorProfile = state?.behavior_profile;
+  const behaviorCacheHit = Boolean(
+    plannerCacheHit && cachedBehaviorProfile && typeof cachedBehaviorProfile === "object" && !Array.isArray(cachedBehaviorProfile),
+  );
+  const behaviorStartedAt = performance.now();
+  const behaviorProfile = behaviorCacheHit ? cachedBehaviorProfile : buildBehaviorProfile(profile.data, date);
+  const behaviorProfileMs = performance.now() - behaviorStartedAt;
+
+  const cachedFiles = lastSnapshot?.files;
+  const fileSnapshotCacheHit = events.length === 0 && Array.isArray(cachedFiles);
+  const fileSnapshotStartedAt = performance.now();
+  const fileSnapshot = fileSnapshotCacheHit ? cachedFiles : mergeFileSnapshot(lastSnapshot, events);
+  const fileSnapshotMs = performance.now() - fileSnapshotStartedAt;
+
+  return {
+    plannerSnapshot,
+    behaviorProfile,
+    fileSnapshot,
+    cacheHits: {
+      planner: plannerCacheHit,
+      behaviorProfile: behaviorCacheHit,
+      fileSnapshot: fileSnapshotCacheHit,
+    },
+    computeMs: {
+      planner: plannerMs,
+      behaviorProfile: behaviorProfileMs,
+      fileSnapshot: fileSnapshotMs,
+      total: performance.now() - startedAt,
+    },
+  };
+}
+
 const resultTool = {
   type: "function",
   function: {
@@ -778,7 +827,7 @@ function settingClock(settings: Json, primary: string, fallback: string) {
   return value;
 }
 
-async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string, preloadedSettings?: Json) {
+async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string, preloadedSettings?: Json, tickNow = new Date()) {
   const [profileRows, settingsRows] = await Promise.all([
     dbJson<Array<{ tasks?: Json[]; settings?: Json; revision?: number }>>(
       env,
@@ -797,7 +846,7 @@ async function processNotificationTick(env: CloudAssistantEnv, userId: string, d
   };
   const assistantSettings = settingsRows[0] || {};
   if (!navoAiPluginEnabled(profile.settings) || assistantSettings.enabled !== true || profile.settings.proactiveAssistantEnabled === false) return { skipped: "disabled" };
-  const now = new Date();
+  const now = tickNow;
   const local = shanghaiDateTime(now.toISOString());
   if (!local) return { skipped: "invalid_clock" };
   if (local.minutes >= 8 * 60 + 30 && local.minutes < 19 * 60) {
@@ -870,7 +919,9 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
       getCloudProfile(env, message.userId),
       dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
       dbJson<Json[]>(env, `navopath_cloud_assistant_state?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
-      dbJson<Json[]>(env, `navopath_cloud_change_sets?select=source,status,summary,reason,created_at&user_id=eq.${encodeURIComponent(message.userId)}&order=change_cursor.desc&limit=20`),
+      message.trigger === "gap_check"
+        ? Promise.resolve([] as Json[])
+        : dbJson<Json[]>(env, `navopath_cloud_change_sets?select=source,status,summary,reason,created_at&user_id=eq.${encodeURIComponent(message.userId)}&order=change_cursor.desc&limit=20`),
     ]);
     const assistantSettings = settingsRows[0] || {};
     if (!navoAiPluginEnabled(profile.settings) || (message.trigger !== "workspace_event" && (assistantSettings.enabled !== true || profile.settings.proactiveAssistantEnabled === false))) {
@@ -893,12 +944,22 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
       await updateJob(env, job.job_id, { status: "completed", result, finished_at: isoNow() });
       return result;
     }
-    const behaviorProfile = buildBehaviorProfile(profile.data, date);
+    const snapshots = buildAssistantSnapshots(profile, stateRows[0] || {}, events, date);
+    const { behaviorProfile, plannerSnapshot, fileSnapshot } = snapshots;
+    if (snapshots.computeMs.total >= 2) {
+      console.info("Cloud Assistant compute profile", {
+        trigger: message.trigger,
+        computeMs: Object.fromEntries(Object.entries(snapshots.computeMs).map(([key, value]) => [key, Math.round(value * 100) / 100])),
+        cacheHits: snapshots.cacheHits,
+        taskCount: Array.isArray(profile.data.tasks) ? profile.data.tasks.length : 0,
+        timeEntryCount: Array.isArray(profile.data.timeEntries) ? profile.data.timeEntries.length : 0,
+        eventCount: events.length,
+        fileCount: fileSnapshot.length,
+      });
+    }
     const weatherPreferences = { ...(assistantSettings.preferences || {}), location: profile.settings.proactiveAssistantLocation || assistantSettings.preferences?.location };
     const weather = message.trigger === "morning" ? await fetchLocalWeather(weatherPreferences).catch(() => null) : null;
     const eventContext = events.map((event) => ({ changed_files: event.changed_files, fragments: event.fragments, summary: event.summary, schedule_impact: event.schedule_impact, timestamp: event.source_timestamp }));
-    const plannerSnapshot = compactWorkspace(profile, date);
-    const fileSnapshot = mergeFileSnapshot(stateRows[0]?.last_snapshot, events);
     const context = { trigger: message.trigger, timezone: "Asia/Shanghai", language: profile.settings.language === "zh" ? "zh" : "en", workspace: plannerSnapshot, weather, events: eventContext, workspaceSnapshot: fileSnapshot.slice(-40).map((file) => ({ ...file, excerpt: cleanText(file.excerpt, 800) })), persistentState: { preferences: { ...(assistantSettings.preferences || {}), autoAdjust: profile.settings.proactiveAssistantAutoAdjust !== false }, behaviorProfile, lastScanSummary: stateRows[0]?.last_scan_summary || "", eventCursor: stateRows[0]?.event_cursor || 0, recentActivity: activityRows } };
     await updateJob(env, job.job_id, { model_called: true });
     const decision = await callDecisionModel(env, context);
@@ -944,12 +1005,12 @@ export async function scheduleCloudRuns(env: CloudAssistantEnv, trigger: "mornin
 }
 
 /** Run minute-level deterministic checks without spending Queue operations. */
-export async function processNotificationTicks(env: CloudAssistantEnv, date = shanghaiDate()) {
+export async function processNotificationTicks(env: CloudAssistantEnv, date = shanghaiDate(), tickNow = new Date()) {
   const rows = await dbJson<Array<{ user_id: string } & Json>>(
     env,
     "navopath_cloud_assistant_settings?select=user_id,enabled,email_enabled,morning_time,evening_time,quiet_after,quiet_until,preferences&enabled=eq.true",
   );
-  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date, row)));
+  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date, row, tickNow)));
   const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failed.length) throw new Error(`${failed.length} notification tick(s) failed`);
   return rows.length;
