@@ -1026,8 +1026,9 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
         trigger: message.trigger,
         computeMs: Object.fromEntries(Object.entries(snapshots.computeMs).map(([key, value]) => [key, Math.round(value * 100) / 100])),
         cacheHits: snapshots.cacheHits,
-        taskCount: Array.isArray(profile.data.tasks) ? profile.data.tasks.length : 0,
-        timeEntryCount: Array.isArray(profile.data.timeEntries) ? profile.data.timeEntries.length : 0,
+        workspaceDataLoaded: profileDataLoaded,
+        taskCount: profileDataLoaded && Array.isArray(profile.data.tasks) ? profile.data.tasks.length : null,
+        timeEntryCount: profileDataLoaded && Array.isArray(profile.data.timeEntries) ? profile.data.timeEntries.length : null,
         eventCount: events.length,
         fileCount: fileSnapshot.length,
       });
