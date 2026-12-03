@@ -20,6 +20,13 @@
 
 - Flowtime 提供独立入口并可独立更新，从正计时读取专注时长并给出休息建议。
 
+### Cloud
+
+#### 改进
+
+- 优化 MCP 请求与主动助理处理：跳过重复的 Durable Object 初始化 RPC，复用工作区版本未变化时的规划与行为快照，并跳过 gap check 不需要的活动查询。
+- 为 Worker Fetch、Cron 和 Queue 配置资源超限与 CPU 预算监控，并补充低开销的执行耗时诊断。
+
 ### Desktop · 2.0.0 Beta 24
 
 #### 改进
@@ -3270,6 +3277,13 @@
 #### Improved
 
 - Flowtime can be opened and updated independently. It suggests breaks based on the existing stopwatch.
+
+### Cloud
+
+#### Improved
+
+- Optimized MCP and assistant processing by skipping a redundant Durable Object initialization RPC, reusing planner and behavior snapshots while the workspace revision remains unchanged, and avoiding an unused activity read for gap checks.
+- Added resource-limit and CPU-budget monitors for Worker Fetch, Cron, and Queue invocations, plus low-overhead execution diagnostics.
 
 ### Desktop · 2.0.0 Beta 24
 
