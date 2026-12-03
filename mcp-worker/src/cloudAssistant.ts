@@ -827,12 +827,21 @@ function settingClock(settings: Json, primary: string, fallback: string) {
   return value;
 }
 
-async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string, preloadedSettings?: Json, tickNow = new Date()) {
+async function processNotificationTick(
+  env: CloudAssistantEnv,
+  userId: string,
+  date: string,
+  preloadedSettings?: Json,
+  tickNow = new Date(),
+  preloadedProfile?: { user_id?: string; tasks?: Json[]; settings?: Json; revision?: number } | null,
+) {
   const [profileRows, settingsRows] = await Promise.all([
-    dbJson<Array<{ tasks?: Json[]; settings?: Json; revision?: number }>>(
-      env,
-      `dayflow_profiles?select=revision,settings,tasks:data-%3Etasks&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
-    ),
+    preloadedProfile === undefined
+      ? dbJson<Array<{ user_id?: string; tasks?: Json[]; settings?: Json; revision?: number }>>(
+          env,
+          `dayflow_profiles?select=revision,settings,tasks:data-%3Etasks&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+        )
+      : Promise.resolve(preloadedProfile ? [preloadedProfile] : []),
     preloadedSettings
       ? Promise.resolve([preloadedSettings])
       : dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(userId)}&limit=1`),
@@ -1010,7 +1019,32 @@ export async function processNotificationTicks(env: CloudAssistantEnv, date = sh
     env,
     "navopath_cloud_assistant_settings?select=user_id,enabled,email_enabled,morning_time,evening_time,quiet_after,quiet_until,preferences&enabled=eq.true",
   );
-  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date, row, tickNow)));
+  if (!rows.length) return 0;
+
+  // The previous per-user profile read created an N+1 PostgREST fan-out on
+  // every Cron tick. Fetch the same fields in bounded batches, then retain
+  // per-user processing and failure isolation below.
+  const profileBatches = await Promise.all(
+    Array.from({ length: Math.ceil(rows.length / 50) }, (_, index) => {
+      const batch = rows.slice(index * 50, (index + 1) * 50);
+      const userIds = batch.map((row) => encodeURIComponent(row.user_id)).join(",");
+      return dbJson<Array<{ user_id: string; tasks?: Json[]; settings?: Json; revision?: number }>>(
+        env,
+        `dayflow_profiles?select=user_id,revision,settings,tasks:data-%3Etasks&user_id=in.(${userIds})`,
+      );
+    }),
+  );
+  const profilesByUser = new Map(profileBatches.flat().map((profile) => [profile.user_id, profile]));
+  const results = await Promise.allSettled(
+    rows.map((row) => processNotificationTick(
+      env,
+      row.user_id,
+      date,
+      row,
+      tickNow,
+      profilesByUser.get(row.user_id) ?? null,
+    )),
+  );
   const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failed.length) throw new Error(`${failed.length} notification tick(s) failed`);
   return rows.length;
