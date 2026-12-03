@@ -95,6 +95,32 @@ describe("official plugin update recovery", () => {
     expect(current.getSnapshot().error).toContain("Online plugin catalog unavailable");
   });
 
+  it("reports a partial catalog when one source is online and the official catalog falls back offline", async () => {
+    const defaults = defaultExtensionPreferences();
+    const preferences = {
+      ...defaults,
+      sources: [...defaults.sources, { id: "test-source", name: "Test source", url: "https://example.com/catalog.json" }],
+    };
+    await current.configure(fixture("partial-catalog", preferences).host);
+    const weather = getBundledExtension("weather")!;
+    const remoteEntry = { ...weather, manifest: { ...weather.manifest, version: "9.0.0" } };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.startsWith("https://example.com/catalog.json")) {
+        return Response.json({ version: 1, packages: [remoteEntry] });
+      }
+      throw new Error("offline");
+    }));
+
+    await current.refreshCatalog();
+
+    expect(current.getSnapshot()).toMatchObject({
+      catalogStatus: "partial",
+      catalogLastSuccessAt: undefined,
+    });
+    expect(current.getSnapshot().catalog.some(entry => entry.manifest.version === "9.0.0")).toBe(true);
+    expect(current.getSnapshot().error).toContain("Online plugin catalog unavailable");
+  });
+
   it("preserves the last successful catalog and timestamp when every online source is unavailable", async () => {
     const defaults = defaultExtensionPreferences();
     const preferences = {
