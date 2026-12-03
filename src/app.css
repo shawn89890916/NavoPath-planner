@@ -4289,13 +4289,13 @@ body:has(:active)::-webkit-scrollbar-thumb {
   transform: translateY(0) scale(.97);
 }
 .mode-execute .df-quick-add input {
-  height: 38px;
-  min-height: 38px;
+  height: 40px;
+  min-height: 40px;
   border-radius: var(--radius-control);
 }
 .mode-execute .df-quick-project-trigger {
-  height: 38px;
-  min-height: 38px;
+  height: 40px;
+  min-height: 40px;
   border-radius: var(--radius-control);
 }
 .df-quick-add::before {
@@ -14025,6 +14025,9 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   word-break: normal;
 }
 @media (pointer: coarse) {
+  #root .df-app.mode-execute .df-quick-add { min-height: 44px; }
+  #root .df-app.mode-execute .df-project-group-header { min-height: 44px; }
+  #root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }
   .df-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
   .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
   .df-app .df-task-block[data-task-appearance][data-task-variant="planning"],
@@ -17951,11 +17954,11 @@ body.df-unified-dragging .df-unified-drag-overlay {
   font: 700 17px/1.25 var(--paper-display);
 }
 #root .df-app.mode-execute .df-project-group-header {
-  min-height: 36px;
+  min-height: 30px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 3px 6px;
+  gap: 6px;
+  padding: 0 3px 4px;
   border-bottom: 1px solid var(--paper-rule);
   color: var(--text-muted);
   font: 600 12px/1.3 var(--paper-sans);
@@ -17964,14 +17967,14 @@ body.df-unified-dragging .df-unified-drag-overlay {
 }
 #root .df-app.mode-execute .df-candidate-task-row {
   position: relative;
-  padding: 2px 0;
+  padding: 0;
   border: 0;
   background: transparent;
 }
 #root .df-app.mode-execute :is(.df-candidate-list .df-candidate-task-row .df-task-block[data-task-variant="candidate"], .df-shelf-view .df-task-card[data-task-variant="candidate"]) {
-  min-height: 48px;
+  min-height: var(--task-min-height, 48px);
   margin: 0;
-  padding-block: 6px;
+  padding-block: var(--task-padding-y, 6px);
   border: 1px solid var(--task-border);
   border-left-width: var(--task-project-accent-size, 2px);
   border-left-color: var(--task-project-color, var(--accent-active));
@@ -17984,7 +17987,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   content: none;
 }
 #root .df-app.mode-execute .df-quick-add {
-  min-height: 48px;
+  min-height: 40px;
   margin-top: auto;
   border-top: 1px solid var(--paper-rule-strong);
 }
@@ -18218,6 +18221,16 @@ body.df-unified-dragging .df-unified-drag-overlay {
 /* Candidate cards read as a compact, continuous work list. */
 #root .df-app .df-candidate-list { gap: 4px; }
 #root .df-app .df-candidate-list .df-project-group { gap: 4px; }
+/* TaskGroup is also used by Reading inside the candidate shelf. Keep its
+   hierarchy, but align its rhythm with the compact candidate rows. */
+#root .df-app.mode-execute .df-candidate-list .df-task-group { margin-top: 6px; }
+#root .df-app.mode-execute .df-candidate-list .df-task-group-header {
+  min-height: 30px;
+  margin-bottom: 4px;
+  padding: 0 3px 4px;
+  gap: 6px;
+}
+#root .df-app.mode-execute .df-candidate-list .df-task-group-list { gap: 4px; }
 #root .df-app.mode-execute .df-candidate-list .df-project-group,
 #root .df-app.mode-execute .df-candidate-list .df-candidate-task-row,
 #root .df-app.mode-execute .df-candidate-list .df-habit-candidate-card {
@@ -18740,7 +18753,8 @@ body.df-unified-dragging .df-unified-drag-overlay {
   display: grid;
   place-items: center;
   min-width: 66px;
-  height: 38px;
+  height: 40px;
+  min-height: 40px;
   padding: 0 10px;
   border-radius: var(--radius-control);
   font-size: 12px;
@@ -20264,9 +20278,9 @@ body[data-navopath-base-theme="light"],
     padding: 0;
   }
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header {
-    min-height: 36px;
-    padding: 0 3px 6px;
-    gap: 8px;
+    min-height: 30px;
+    padding: 0 3px 4px;
+    gap: 6px;
     border-bottom: 1px solid var(--paper-rule);
   }
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
@@ -20275,7 +20289,7 @@ body[data-navopath-base-theme="light"],
     gap: 4px;
     min-width: 0;
     flex: 1 1 auto;
-    min-height: 36px;
+    min-height: 30px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -20421,4 +20435,20 @@ body[data-navopath-base-theme="light"],
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
+}
+
+
+/* Coarse-pointer controls retain full touch targets after compact desktop spacing. */
+@media (pointer: coarse) {
+  #root .df-app.mode-execute .df-project-group-toggle,
+  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header,
+  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
+    min-height: 44px;
+  }
+  #root .df-app.mode-execute .df-quick-add input,
+  #root .df-app.mode-execute .df-quick-add-submit,
+  #root .df-app.mode-execute .df-quick-project-trigger {
+    height: 44px;
+    min-height: 44px;
+  }
 }
