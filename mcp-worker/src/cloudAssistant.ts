@@ -762,9 +762,10 @@ export function hasReusableAssistantSnapshots(state: Json, revision: number, dat
 export function buildAssistantSnapshots(profile: Profile, state: Json, events: Json[], date: string) {
   const startedAt = performance.now();
   const lastSnapshot = state?.last_snapshot;
+  const cacheVersionMatches = lastSnapshot?.version === ASSISTANT_SNAPSHOT_VERSION;
   const cachedPlanner = lastSnapshot?.planner;
   const plannerCacheHit = Boolean(
-    lastSnapshot?.version === ASSISTANT_SNAPSHOT_VERSION &&
+    cacheVersionMatches &&
     cachedPlanner &&
     cachedPlanner.revision === profile.revision &&
     cachedPlanner.date === date,
@@ -783,9 +784,9 @@ export function buildAssistantSnapshots(profile: Profile, state: Json, events: J
   const behaviorProfileMs = performance.now() - behaviorStartedAt;
 
   const cachedFiles = lastSnapshot?.files;
-  const fileSnapshotCacheHit = events.length === 0 && Array.isArray(cachedFiles);
+  const fileSnapshotCacheHit = cacheVersionMatches && events.length === 0 && Array.isArray(cachedFiles);
   const fileSnapshotStartedAt = performance.now();
-  const fileSnapshot = fileSnapshotCacheHit ? cachedFiles : mergeFileSnapshot(lastSnapshot, events);
+  const fileSnapshot = fileSnapshotCacheHit ? cachedFiles : mergeFileSnapshot(cacheVersionMatches ? lastSnapshot : null, events);
   const fileSnapshotMs = performance.now() - fileSnapshotStartedAt;
 
   return {
