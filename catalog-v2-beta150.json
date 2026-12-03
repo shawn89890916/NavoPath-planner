@@ -316,5 +316,33 @@
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/habits-2.0.0-beta.1-79cb888180da2e07d59b223379ccd343284efade08e341822cc1905c95c830e7.navopackage.json",
       "sha256": "79cb888180da2e07d59b223379ccd343284efade08e341822cc1905c95c830e7"
     }
+  ],
+  "packagesV2Beta32": [
+    {
+      "manifest": {
+        "author": "NavoPath",
+        "version": "2.0.0-beta.2",
+        "apiVersion": 2,
+        "minAppVersion": "2.0.0-beta.32",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "plugin",
+        "id": "habits",
+        "name": "Habits",
+        "description": "Track habits, schedule repetitions and review habit history.",
+        "main": "main.js",
+        "permissions": [
+          "recurrence.rule",
+          "recurrence.editor"
+        ]
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/plugin-v2-catalog/packages-v2/habits-2.0.0-beta.2-1142be78707fdafb06611a32005b0823487bc3708ec97ff34d70abb60fe6b5ea.navopackage.json",
+      "sha256": "1142be78707fdafb06611a32005b0823487bc3708ec97ff34d70abb60fe6b5ea"
+    }
   ]
 }
