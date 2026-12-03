@@ -324,7 +324,7 @@ export class ExtensionService {
         this.setSnapshot({
           // A bundled offline fallback is useful on first launch, but it must not
           // replace a previously verified online catalog or count as a fresh check.
-          catalog: onlineSuccessfulSources > 0 || !this.snapshot.catalog.length ? catalog : this.snapshot.catalog,
+          catalog: onlineSuccessfulSources > 0 ? catalog : offlineFallback ? (this.snapshot.catalog.length ? this.snapshot.catalog : catalog) : [],
           catalogStatus: status,
           catalogLastAttemptAt: checkedAt,
           ...(fullySuccessful ? { catalogLastSuccessAt: checkedAt } : {}),
