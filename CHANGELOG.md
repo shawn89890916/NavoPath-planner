@@ -7,6 +7,7 @@
 #### 改进
 
 - 本地 Runtime 2 预览可以独立更新 Flowtime 与倒计时，原有任务排程和计时记录继续可用。
+- 插件市场会明确区分在线检查失败、离线回退、部分来源异常与无更新，并保留上次成功在线目录及检查时间。
 
 ### Plugin · countdown · 2.0.0
 
@@ -3258,6 +3259,7 @@
 #### Improved
 
 - Flowtime and Countdown can update independently in the local Runtime 2 preview. Existing task schedules and time records remain available.
+- The extension marketplace distinguishes failed online checks, offline fallback, partial source failures and no updates, while retaining the last verified catalog and successful-check time.
 
 ### Plugin · countdown · 2.0.0
 
