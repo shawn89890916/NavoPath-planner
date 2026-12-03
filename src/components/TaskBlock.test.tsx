@@ -184,6 +184,8 @@ describe("TaskBlock shared component contract", () => {
     expect(css).toContain("#root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }");
     expect(readingCss).toContain("min-height: 40px;");
     expect(readingCss).toContain("min-height: 44px;");
+    expect(readingCss).toContain(".reading-composer-select { min-height: 44px; }");
+    expect(css).toContain("#root .df-app.mode-execute .df-quick-add input,");
   });
 
   it("keeps candidate content vertically centered while allowing long titles to wrap left-aligned", () => {
