@@ -1,0 +1,34 @@
+{
+  "manifest": {
+    "author": "NavoPath",
+    "version": "2.0.0-beta.2",
+    "apiVersion": 2,
+    "minAppVersion": "2.0.0-beta.32",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "license": "MIT",
+    "kind": "plugin",
+    "id": "habits",
+    "name": "Habits",
+    "description": "Track habits, schedule repetitions and review habit history.",
+    "main": "main.js",
+    "permissions": [
+      "recurrence.rule",
+      "recurrence.editor"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "var i={min:15,max:480,step:15},l=[1,2,3,4,5,6,0],s={form(e){let t=e===\"zh\";return{titleLabel:t?\"\\u4E60\\u60EF\\u540D\\u79F0\":\"Habit name\",startLabel:t?\"\\u5F00\\u59CB\\u4E8E\":\"Starts\",endLabel:t?\"\\u622A\\u6B62\\u4E8E\":\"Ends\",emptyEndLabel:t?\"\\u672A\\u8BBE\\u7F6E\":\"Not set\",fields:[{key:\"project\",label:t?\"\\u5F52\\u5C5E\\u9879\\u76EE\":\"Project\",emptyLabel:t?\"\\u672A\\u5F52\\u5C5E\":\"Unassigned\"},{key:\"enabled\",label:t?\"\\u542F\\u7528\":\"Enabled\",ariaLabel:t?\"\\u542F\\u7528\\u4E60\\u60EF\":\"Enable habit\"},{key:\"tracking\",label:t?\"\\u7C7B\\u578B\":\"Type\",ariaLabel:t?\"\\u4E60\\u60EF\\u7C7B\\u578B\":\"Habit type\",options:[{value:\"click-counter\",label:t?\"\\u70B9\\u51FB\\u8BA1\\u6570\":\"Click Counter\"},{value:\"duration\",label:t?\"\\u7D2F\\u79EF\\u65F6\\u957F\":\"Duration\"}]},{key:\"target\",label:t?\"\\u76EE\\u6807\\u6B21\\u6570\":\"Target Count\",min:0},{key:\"duration\",label:t?\"\\u65F6\\u957F\":\"Duration\",...i,help:t?\"\\u4EE5 15 \\u5206\\u949F\\u4E3A\\u5355\\u4F4D\":\"Set in 15-minute increments\"},{key:\"weekdays\",label:t?\"\\u68C0\\u67E5\\u8FDE\\u7EED\\u7684\\u661F\\u671F\\u51E0 *\":\"Weekdays to check *\",order:l}]}},resolve(e,t){let n=e.title.trim();if(e.creating&&!n)return null;let a=Number(e.duration),r=Number(e.targetCount);return{title:n||t.title,projectId:e.projectId||void 0,notes:e.notes,trackingType:e.trackingType,defaultDurationMinutes:a>=i.min&&a<=i.max&&a%i.step===0?a:t.defaultDurationMinutes||i.min,startDate:e.startDate,endDate:e.endDate&&e.endDate>=e.startDate?e.endDate:void 0,activeWeekdays:[...e.activeWeekdays],targetCount:e.targetCount.trim()&&Number.isFinite(r)&&r>=0?r:void 0,archived:!e.enabled}}};function c(e){if(e.startDate)return e.startDate;let t=new Date(e.createdAt);if(Number.isNaN(t.getTime()))return e.createdAt.slice(0,10);let n=String(t.getFullYear()).padStart(4,\"0\"),a=String(t.getMonth()+1).padStart(2,\"0\"),r=String(t.getDate()).padStart(2,\"0\");return n+\"-\"+a+\"-\"+r}function u(e,t){let n=c(e);return(!n||t>=n)&&(!e.endDate||t<=e.endDate)}var o={id:\"habits\",name:\"Habits\",startDate:c,includesDate:u,isDue(e,t){if(e.archived||!u(e,t))return!1;if(e.frequencyRule!==\"custom\"||!e.activeWeekdays?.length)return!0;let[n,a,r]=t.split(\"-\").map(Number);return e.activeWeekdays.includes(new Date(Date.UTC(n,a-1,r)).getUTCDay())}};var g={onload(e){return e.recurrence.registerRules({...o,editor:s,name:e.language===\"zh\"?\"\\u4E60\\u60EF\":o.name})}};export{g as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n"
+    }
+  }
+}
