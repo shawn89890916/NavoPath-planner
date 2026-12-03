@@ -98,8 +98,8 @@ describe("TaskBlock shared component contract", () => {
     expect(readingCss).toMatch(/\.reading-composer\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto;/s);
     expect(readingCss).toMatch(/\.reading-composer-picker\s*\{[^}]*min-height:\s*40px;/s);
     expect(readingCss).toMatch(/\.reading-composer-submit\s*\{[^}]*min-height:\s*40px;/s);
-    expect(appCss).toMatch(/#root \.df-app \.df-quick-add-submit\s*\{[^}]*height:\s*38px;[^}]*border-radius:\s*var\(--radius-control\);/s);
-    expect(appCss).toMatch(/\.mode-execute \.df-quick-add input\s*\{[^}]*height:\s*38px;/s);
+    expect(appCss).toMatch(/#root \.df-app \.df-quick-add-submit\s*\{[^}]*height:\s*40px;[^}]*border-radius:\s*var\(--radius-control\);/s);
+    expect(appCss).toMatch(/\.mode-execute \.df-quick-add input\s*\{[^}]*height:\s*40px;/s);
     expect(appCss).toMatch(/\.mode-execute \.df-quick-project-trigger\s*\{[^}]*height:\s*38px;/s);
   });
 
