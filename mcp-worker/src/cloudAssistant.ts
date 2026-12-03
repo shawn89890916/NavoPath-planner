@@ -38,6 +38,7 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SAFE_ID = /^[A-Za-z0-9._:-]{1,200}$/;
 const EVENT_SETTLE_SECONDS = 30;
 export const CLOUD_ASSISTANT_POLICY_VERSION = "proactive-v2";
+const ASSISTANT_SNAPSHOT_VERSION = 1;
 
 export function isQuarterHourTime(value: unknown): value is string {
   return typeof value === "string" && CLOCK.test(value) && Number(value.slice(3)) % 15 === 0;
@@ -744,9 +745,11 @@ function mergeFileSnapshot(previous: unknown, events: Json[]) {
  * need to be merged when new workspace events arrive.
  */
 export function hasReusableAssistantSnapshots(state: Json, revision: number, date: string) {
-  const cachedPlanner = state?.last_snapshot?.planner;
+  const lastSnapshot = state?.last_snapshot;
+  const cachedPlanner = lastSnapshot?.planner;
   const cachedBehaviorProfile = state?.behavior_profile;
   return Boolean(
+    lastSnapshot?.version === ASSISTANT_SNAPSHOT_VERSION &&
     cachedPlanner &&
     cachedPlanner.revision === revision &&
     cachedPlanner.date === date &&
@@ -760,7 +763,12 @@ export function buildAssistantSnapshots(profile: Profile, state: Json, events: J
   const startedAt = performance.now();
   const lastSnapshot = state?.last_snapshot;
   const cachedPlanner = lastSnapshot?.planner;
-  const plannerCacheHit = Boolean(cachedPlanner && cachedPlanner.revision === profile.revision && cachedPlanner.date === date);
+  const plannerCacheHit = Boolean(
+    lastSnapshot?.version === ASSISTANT_SNAPSHOT_VERSION &&
+    cachedPlanner &&
+    cachedPlanner.revision === profile.revision &&
+    cachedPlanner.date === date,
+  );
 
   const plannerStartedAt = performance.now();
   const plannerSnapshot = plannerCacheHit ? cachedPlanner : compactWorkspace(profile, date);
@@ -1067,7 +1075,7 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
         ? await sendNotification(env, message.userId, { ...decision.notification, idempotency_key: `${key}:notification`.slice(0, 240), metadata: { changeSetId: applied.changeSet?.change_set_id || null } })
         : null;
     const maxCursor = events.reduce((max, event) => Math.max(max, Number(event.event_cursor) || 0), Number(stateRows[0]?.event_cursor) || 0);
-    await serviceDb(env, "navopath_cloud_assistant_state?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: message.userId, event_cursor: maxCursor, last_snapshot: { planner: plannerSnapshot, files: fileSnapshot }, behavior_profile: behaviorProfile, last_scan_summary: decision.summary, last_model_call_at: isoNow(), ...(message.trigger === "morning" ? { last_morning_run_date: date } : {}), ...(message.trigger === "evening" ? { last_evening_run_date: date } : {}), updated_at: isoNow() }) });
+    await serviceDb(env, "navopath_cloud_assistant_state?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: message.userId, event_cursor: maxCursor, last_snapshot: { version: ASSISTANT_SNAPSHOT_VERSION, planner: plannerSnapshot, files: fileSnapshot }, behavior_profile: behaviorProfile, last_scan_summary: decision.summary, last_model_call_at: isoNow(), ...(message.trigger === "morning" ? { last_morning_run_date: date } : {}), ...(message.trigger === "evening" ? { last_evening_run_date: date } : {}), updated_at: isoNow() }) });
     if (events.length) await serviceDb(env, `navopath_workspace_events?id=in.(${events.map((event) => event.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ status: "processed", processed_at: isoNow() }) });
     const result = { model: decision.model, summary: decision.summary, applied, notification: scheduledSummary };
     await updateJob(env, job.job_id, { status: "completed", result, finished_at: isoNow() });
