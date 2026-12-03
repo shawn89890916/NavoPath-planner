@@ -2,13 +2,19 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 27
+
+#### 改进
+
+- 课表改为低饱和实底背景；插件中的透明度设置只影响与课程时间重叠的任务。贴边或没有重叠的任务不变。
+- 插件市场区分无更新、离线和目录检查失败，保留上次成功结果。不启用自动更新就不会自动升级课表插件。
+- 缩小 Tasks 分组与行之间的留白，对齐快速添加和阅读控件，同时保留至少 44px 的触屏命中区域。
+
 ### Desktop · 2.0.0 Beta 25
 
 #### 改进
 
 - 本地 Runtime 2 预览可以独立更新 Flowtime 与倒计时，原有任务排程和计时记录继续可用。
-- 课表以独立背景层呈现，普通任务保持独立交互；只有与课程真实重叠的任务受透明度设置影响。
-- 插件市场会明确区分在线检查失败、离线回退、部分来源异常与无更新，并保留上次成功在线目录及检查时间。
 
 ### Plugin · class-timetable · 1.0.4
 
@@ -3261,13 +3267,19 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 27
+
+#### Improved
+
+- Classes use a solid, muted background. The plugin’s opacity setting affects only tasks that overlap a class in time; adjacent and unrelated tasks stay unchanged.
+- The plugin market distinguishes no updates, offline mode, and catalog errors while retaining the last successful results. Class Timetable does not upgrade automatically unless automatic updates are enabled.
+- Tasks uses tighter spacing and aligns Quick Add and Reading controls while keeping touch targets at least 44px tall.
+
 ### Desktop · 2.0.0 Beta 25
 
 #### Improved
 
 - Flowtime and Countdown can update independently in the local Runtime 2 preview. Existing task schedules and time records remain available.
-- Courses render as a separate background layer while tasks retain their own interactions; opacity settings affect only tasks that actually overlap a course.
-- The extension marketplace distinguishes failed online checks, offline fallback, partial source failures and no updates, while retaining the last verified catalog and successful-check time.
 
 ### Plugin · class-timetable · 1.0.4
 
