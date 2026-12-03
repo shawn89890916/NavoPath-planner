@@ -58,6 +58,22 @@ test("blocks untrusted navigation and new windows", () => {
   assert.deepEqual(external, ["https://example.com", "https://example.com"]);
 });
 
+test("opens the Update Settings release notes in the system browser from a packaged renderer", () => {
+  const links = fs.readFileSync(path.resolve("src", "downloads.ts"), "utf8");
+  const settings = fs.readFileSync(path.resolve("src", "components", "DesktopUpdateSettings.tsx"), "utf8");
+  const href = links.match(/DESKTOP_RELEASES_URL = "([^"]+)"/)?.[1];
+  assert.equal(href, "https://navopath.com/changelog");
+  assert.match(settings, /href=\{DESKTOP_RELEASES_URL\} target="_blank" rel="noreferrer"/);
+  const external = [];
+  let open;
+  createRendererPolicy({ localIndexPath }).secureWindowNavigation(
+    { webContents: { on() {}, setWindowOpenHandler(handler) { open = handler; } } },
+    (url) => external.push(url),
+  );
+  assert.deepEqual(open({ url: new URL(href, localIndexUrl).href }), { action: "deny" });
+  assert.deepEqual(external, ["https://navopath.com/changelog"]);
+});
+
 test("runs installed desktop entries through a trusted utility-process bridge", () => {
   const preloadSource = fs.readFileSync(path.resolve("electron", "preload.cjs"), "utf8");
   const electronMainSource = fs.readFileSync(path.resolve("electron", "main.cjs"), "utf8");
