@@ -26,6 +26,7 @@
 
 - 优化 MCP 请求与主动助理处理：跳过重复的 Durable Object 初始化 RPC，复用工作区版本未变化时的规划与行为快照，并跳过 gap check 不需要的活动查询。
 - Assistant Queue 在模型决策后先轻量校验 workspace revision；未变化时复用首轮完整工作区数据并刷新设置，只有 revision 发生变化才重新读取完整 JSON。
+- 当 planner / behavior 快照与当前 revision、日期一致时，Queue 只读取轻量 revision/settings 元数据并直接复用快照；完整工作区 JSON 仅在缓存失效或任务变更需要校验时读取，无操作的简报任务可跳过完整数据读取。
 - 为 Worker Fetch、Cron 和 Queue 配置资源超限与 CPU 预算监控，并补充低开销的执行耗时诊断。
 - Scheduled notification tick 将启用用户的工作区读取改为每批最多 50 个账户，减少逐用户 PostgREST 查询，同时保留单用户失败隔离。
 
@@ -3286,6 +3287,7 @@
 
 - Optimized MCP and assistant processing by skipping a redundant Durable Object initialization RPC, reusing planner and behavior snapshots while the workspace revision remains unchanged, and avoiding an unused activity read for gap checks.
 - Assistant Queue now checks the workspace revision after model execution and reuses the initial workspace payload when unchanged, refreshing settings separately; it reloads the full JSON only when the revision has drifted.
+- When planner / behavior snapshots match the current revision and date, Queue reads only lightweight revision/settings metadata and reuses the snapshots; full workspace JSON is loaded only on a cache miss or when task operations require validation, so no-op brief jobs can skip it entirely.
 - Added resource-limit and CPU-budget monitors for Worker Fetch, Cron, and Queue invocations, plus low-overhead execution diagnostics.
 - Scheduled notification ticks now batch workspace-profile reads in groups of up to 50 users, reducing per-user PostgREST requests while retaining per-user failure isolation.
 
