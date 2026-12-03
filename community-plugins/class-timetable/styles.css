@@ -177,46 +177,34 @@
   border-color: var(--paper-rule, var(--border-soft));
 }
 
-/* Refine course backgrounds and make overlapping timeline task blocks gently translucent so classes remain readable underneath. */
-#root .df-app .df-task-block.df-course-background {
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--course-color) 28%, transparent);
-  border-left: 3px solid color-mix(in srgb, var(--course-color) 66%, transparent);
-  background: color-mix(in srgb, var(--course-color) 16%, transparent);
+/* Only tasks with an actual course time intersection may reveal the background. */
+#root .df-app.mode-execute .df-timeline-panel .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-kind="task"][data-course-overlap="true"] {
+  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) var(--class-timetable-overlap-opacity, 100%), transparent);
+  background-color: var(--task-bg);
+  backdrop-filter: none;
 }
 
-#root .df-app.theme-dark .df-task-block.df-course-background {
-  border-color: color-mix(in srgb, var(--course-color) 32%, transparent);
-  border-left-color: color-mix(in srgb, var(--course-color) 72%, transparent);
-  background: color-mix(in srgb, var(--course-color) 23%, transparent);
+#root .df-app.mode-execute .df-timeline-panel .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-kind="task"][data-course-overlap="true"]:is(:hover, :focus-within, .is-selected) {
+  --task-bg: var(--surface-card, var(--surface-main, #F8F7F3));
+  background-color: var(--task-bg);
 }
 
-#root .df-app .df-course-background .df-course-background-title {
+.navopath-class-timetable-opacity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--paper-rule, var(--border-soft));
+  color: var(--text-main);
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: -0.01em;
 }
-
-#root .df-app .df-course-background-meta {
-  opacity: .86;
+.navopath-class-timetable-opacity input[type="range"] {
+  flex: 1;
+  min-width: 72px;
+  accent-color: var(--accent-active);
 }
-
-#root .df-app.mode-execute .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background) {
-  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) 72%, transparent);
-  background-color: var(--task-bg);
-  backdrop-filter: blur(1.5px);
-}
-
-#root .df-app.mode-execute.theme-dark .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background) {
-  --task-bg: color-mix(in srgb, var(--surface-card, #141414) 76%, transparent);
-  background-color: var(--task-bg);
-}
-
-#root .df-app.mode-execute .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background):is(:hover, :focus-within, .is-selected) {
-  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) 85%, transparent);
-  background-color: var(--task-bg);
-}
-
-#root .df-app.mode-execute.theme-dark .df-timeline-panel :has(.df-course-background) .df-task-block[data-task-appearance][data-task-variant="scheduled"]:not(.df-course-background):is(:hover, :focus-within, .is-selected) {
-  --task-bg: color-mix(in srgb, var(--surface-card, #141414) 88%, transparent);
-  background-color: var(--task-bg);
+.navopath-class-timetable-opacity output {
+  color: var(--text-muted);
+  font: 600 12px/1.2 var(--paper-mono, monospace);
 }

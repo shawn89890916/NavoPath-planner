@@ -54,7 +54,7 @@ describe("official plugin update recovery", () => {
     const pkg = JSON.parse(readFileSync(new URL("super-productivity-sync.navopackage.json", bundledDirectory), "utf8"));
     pkg.manifest.version = "1.0.2";
     const bytes = new TextEncoder().encode(JSON.stringify(pkg));
-    const entry = { ...old, manifest: pkg.manifest, sha256: await sha256(bytes) };
+    const entry = { ...old, manifest: pkg.manifest, sha256: await sha256(bytes), downloadUrl: "https://navopath.com/extensions/packages/super-productivity-sync.navopackage.json" };
     const f = fixture("preview", { ...defaultExtensionPreferences(), installed: { [key]: { ...old, key, sourceId: "imported", enabled: false, installedAt: "2026-11-24T00:00:00Z" } } });
     await current.configure(f.host);
     await f.host.saveSettings({ extensionConfigs: { [key]: { preserved: true } } });
@@ -82,6 +82,21 @@ describe("official plugin update recovery", () => {
     await current.checkUpdates();
     expect(current.getSnapshot().updates[key]).toBeUndefined();
   });
+  it("prefers a newer bundled course package over an older online catalog entry", async () => {
+    await current.configure(fixture().host);
+    const bundled = getBundledExtension("class-timetable")!;
+    const staleEntry = {
+      ...bundled,
+      manifest: { ...bundled.manifest, version: "0.0.1" },
+      downloadUrl: "https://example.com/old-class-timetable.navopackage.json",
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [staleEntry] })));
+    await current.refreshCatalog();
+    const course = current.getSnapshot().catalog.find(entry => entry.manifest.id === "class-timetable");
+    expect(course?.manifest.version).toBe(bundled.manifest.version);
+    expect(course?.downloadUrl).toBe(bundled.downloadUrl);
+  });
+
   it("reports the offline catalog instead of claiming a successful online check", async () => {
     await current.configure(fixture().host);
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
