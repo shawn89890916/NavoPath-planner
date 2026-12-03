@@ -7,6 +7,13 @@
 #### 改进
 
 - 本地 Runtime 2 预览可以独立更新 Flowtime 与倒计时，原有任务排程和计时记录继续可用。
+- 课表以独立背景层呈现，普通任务保持独立交互；只有与课程真实重叠的任务受透明度设置影响。
+
+### Plugin · class-timetable · 1.0.4
+
+#### 改进
+
+- 课程块统一为暖纸色实底，支持调整重叠任务透明度（80%–100%，默认 100%）。
 
 ### Plugin · countdown · 2.0.0
 
@@ -3258,6 +3265,13 @@
 #### Improved
 
 - Flowtime and Countdown can update independently in the local Runtime 2 preview. Existing task schedules and time records remain available.
+- Courses render as a separate background layer while tasks retain their own interactions; opacity settings affect only tasks that actually overlap a course.
+
+### Plugin · class-timetable · 1.0.4
+
+#### Improved
+
+- Course blocks use a consistent warm-paper solid fill, with adjustable opacity for overlapping tasks (80–100%, 100% by default).
 
 ### Plugin · countdown · 2.0.0
 
