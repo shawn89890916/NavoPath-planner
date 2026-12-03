@@ -96,11 +96,11 @@ describe("TaskBlock shared component contract", () => {
 
     expect(reading).toContain('<Button type="submit" variant="secondary" className="reading-composer-submit"');
     expect(readingCss).toMatch(/\.reading-composer\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto;/s);
-    expect(readingCss).toMatch(/\.reading-composer-picker\s*\{[^}]*min-height:\s*38px;/s);
-    expect(readingCss).toMatch(/\.reading-composer-submit\s*\{[^}]*min-height:\s*38px;/s);
-    expect(appCss).toMatch(/#root \.df-app \.df-quick-add-submit\s*\{[^}]*height:\s*38px;[^}]*border-radius:\s*var\(--radius-control\);/s);
-    expect(appCss).toMatch(/\.mode-execute \.df-quick-add input\s*\{[^}]*height:\s*38px;/s);
-    expect(appCss).toMatch(/\.mode-execute \.df-quick-project-trigger\s*\{[^}]*height:\s*38px;/s);
+    expect(readingCss).toMatch(/\.reading-composer-picker\s*\{[^}]*min-height:\s*40px;/s);
+    expect(readingCss).toMatch(/\.reading-composer-submit\s*\{[^}]*min-height:\s*40px;/s);
+    expect(appCss).toMatch(/#root \.df-app \.df-quick-add-submit\s*\{[^}]*height:\s*40px;[^}]*border-radius:\s*var\(--radius-control\);/s);
+    expect(appCss).toMatch(/\.mode-execute \.df-quick-add input\s*\{[^}]*height:\s*40px;/s);
+    expect(appCss).toMatch(/\.mode-execute \.df-quick-project-trigger\s*\{[^}]*height:\s*40px;/s);
   });
 
   it("exposes shared accent and density variables without hard-coded layout width", () => {
@@ -166,6 +166,33 @@ describe("TaskBlock shared component contract", () => {
     const taskBlockCss = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     expect(taskBlockCss).toContain("--task-accent-position: left;");
     expect(taskBlockCss).toContain("border-left-color: var(--task-project-color");
+  });
+
+  it("applies compact candidate sizing tokens to the execution shelf and grouped sections", () => {
+    const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+    const candidateRule = css.match(/#root \.df-app\.mode-execute :is\(\.df-candidate-list \.df-candidate-task-row \.df-task-block\[data-task-variant="candidate"\], \.df-shelf-view \.df-task-card\[data-task-variant="candidate"\]\)\s*\{([^}]+)\}/)?.[1] || "";
+    const groupHeaders = [...css.matchAll(/#root \.df-app\.mode-execute \.df-candidate-list \.df-task-group-header\s*\{([^}]+)\}/g)].map(match => match[1]);
+    const readingCss = readFileSync(resolve(__dirname, "../reading/ReadingShelf.css"), "utf8");
+
+    expect(candidateRule).toContain("min-height: var(--task-min-height, 48px);");
+    expect(candidateRule).toContain("padding-block: var(--task-padding-y, 6px);");
+    expect(candidateRule).not.toMatch(/min-height:\s*48px;/);
+    expect(groupHeaders.some(rule => rule.includes("min-height: 30px;") && rule.includes("margin-bottom: 4px;"))).toBe(true);
+    expect(groupHeaders.some(rule => rule.includes("min-height: 44px;"))).toBe(true);
+    expect(css).toContain("#root .df-app.mode-execute .df-quick-add { min-height: 44px; }");
+    expect(css).toContain("#root .df-app.mode-execute .df-project-group-header { min-height: 44px; }");
+    expect(css).toContain("#root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }");
+    expect(readingCss).toContain("min-height: 40px;");
+    expect(readingCss).toContain("min-height: 44px;");
+    expect(readingCss).toContain(".reading-composer-select { min-height: 44px; }");
+    expect(css).toContain("#root .df-app.mode-execute .df-quick-add input,");
+    expect(css).toContain("#root .df-app.mode-execute .df-project-group-toggle,");
+    const quickInput = css.match(/\.mode-execute \.df-quick-add input\s*\{([^}]+)\}/)?.[1] || "";
+    const quickProject = css.match(/\.mode-execute \.df-quick-project-trigger\s*\{([^}]+)\}/)?.[1] || "";
+    const quickSubmit = css.match(/#root \.df-app \.df-quick-add-submit\s*\{([^}]+)\}/)?.[1] || "";
+    expect(quickInput).toContain("height: 40px;");
+    expect(quickProject).toContain("height: 40px;");
+    expect(quickSubmit).toContain("height: 40px;");
   });
 
   it("keeps candidate content vertically centered while allowing long titles to wrap left-aligned", () => {
