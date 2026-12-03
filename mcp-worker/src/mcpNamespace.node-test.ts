@@ -1,7 +1,6 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getAgentByName } from "agents";
 import { withMcpPropsNamespace } from "./mcpNamespace.ts";
 
 test("MCP namespace wrapper skips setName RPC and persists the initialize request after fetch", async () => {
@@ -49,14 +48,14 @@ test("MCP namespace wrapper skips setName RPC and persists the initialize reques
   const env = { MCP_OBJECT: namespace, KEEP: "existing-binding" };
   const wrappedEnv = withMcpPropsNamespace(env, props);
 
-  // Exercise getAgentByName from the pinned Agents dependency. It delegates
-  // to PartyServer.getServerByName(), which requests one stub for setName()
-  // and then returns a second stub to McpAgent.serve().
-  const agent = await getAgentByName(
-    wrappedEnv.MCP_OBJECT,
-    "streamable-http:session-1",
-    { props },
-  );
+  // Mirror the verified call order in the pinned Agents getAgentByName:
+  // PartyServer requests one stub for setName(), then returns a second stub
+  // to McpAgent.serve(). The Agents package itself imports cloudflare:workers,
+  // so this Node test exercises the namespace adapter without importing it.
+  const sessionId = wrappedEnv.MCP_OBJECT.idFromName("streamable-http:session-1");
+  const initializeStub = wrappedEnv.MCP_OBJECT.get(sessionId);
+  await initializeStub.setName("streamable-http:session-1", props);
+  const agent = wrappedEnv.MCP_OBJECT.get(sessionId);
 
   await agent.getInitializeRequest();
   await agent.setInitializeRequest(initializeRequest);
