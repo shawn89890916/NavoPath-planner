@@ -180,6 +180,8 @@ describe("TaskBlock shared component contract", () => {
     expect(groupHeader).toContain("min-height: 30px;");
     expect(groupHeader).toContain("margin-bottom: 4px;");
     expect(css).toContain("#root .df-app.mode-execute .df-quick-add { min-height: 44px; }");
+    expect(css).toContain("#root .df-app.mode-execute .df-project-group-header { min-height: 44px; }");
+    expect(css).toContain("#root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }");
     expect(readingCss).toContain("min-height: 40px;");
     expect(readingCss).toContain("min-height: 44px;");
   });
