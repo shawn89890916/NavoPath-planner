@@ -54,7 +54,7 @@ describe("official plugin update recovery", () => {
     const pkg = JSON.parse(readFileSync(new URL("super-productivity-sync.navopackage.json", bundledDirectory), "utf8"));
     pkg.manifest.version = "1.0.2";
     const bytes = new TextEncoder().encode(JSON.stringify(pkg));
-    const entry = { ...old, manifest: pkg.manifest, sha256: await sha256(bytes) };
+    const entry = { ...old, manifest: pkg.manifest, sha256: await sha256(bytes), downloadUrl: "https://navopath.com/extensions/packages/super-productivity-sync.navopackage.json" };
     const f = fixture("preview", { ...defaultExtensionPreferences(), installed: { [key]: { ...old, key, sourceId: "imported", enabled: false, installedAt: "2026-11-24T00:00:00Z" } } });
     await current.configure(f.host);
     await f.host.saveSettings({ extensionConfigs: { [key]: { preserved: true } } });
