@@ -1,7 +1,8 @@
 import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
-import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets, V2TimerMode } from "./sdkV2";
+import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets, V2TimerMode, V2FocusTimerPreset } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
 import { createResourceUrls } from "./runtime";
+import { registerFocusTimerPreset } from "./timers";
 import { registerV2Timer, type V2TimerBridge } from "./runtimeV2Timer";
 import { v2PreviewCapabilities, validV2PreviewPermissions } from "./v2PreviewPolicy";
 
@@ -73,7 +74,8 @@ export async function loadV2Preview(
       (capability !== "ui.command" || !!bridge.registerCommand) &&
       (capability !== "ui.taskList" || bridge.key === "official:list") &&
       (capability !== "ui.taskBoard" || boardLayout !== undefined) &&
-      (capability !== "timer.mode" || (bridge.key === "official:pomodoro" && !!bridge.timer)) &&
+      (capability !== "timer.mode" || (!!bridge.timer && (bridge.key === "official:pomodoro" || bridge.key === "official:countdown"))) &&
+      (capability !== "timer.focusPreset" || bridge.key === "official:flowtime") &&
       (capability !== "ui.timelinePresets" || bridge.key === "official:schedule-templates") &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
@@ -145,6 +147,15 @@ export async function loadV2Preview(
         return async () => { try { await off(); } finally { registered.delete(kind); } };
       }
       if (kind === "timer.mode") return registerV2Timer(value as V2TimerMode, id, bridge);
+      if (kind === "timer.focusPreset") {
+        const preset = value as V2FocusTimerPreset;
+        if (bridge.key !== "official:" + preset.id) throw new V2ContractError("INVALID_INPUT", "Invalid focus preset");
+        const off = registerFocusTimerPreset(preset);
+        try {
+          const close = bridge.register("views", { id, owner: bridge.key, name: preset.name, timerMode: preset.id, mount() {} });
+          return async () => { try { off(); } finally { await close(); } };
+        } catch (error) { off(); throw error; }
+      }
       if (kind === "ui.timelinePresets") {
         if (registered.has(kind)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", "Only one timeline preset editor per plugin");
         const off = bridge.register("views", {

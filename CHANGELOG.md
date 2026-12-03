@@ -2,6 +2,24 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 25
+
+#### 改进
+
+- 本地 Runtime 2 预览可以独立更新 Flowtime 与倒计时，原有任务排程和计时记录继续可用。
+
+### Plugin · countdown · 2.0.0
+
+#### 改进
+
+- 倒计时可独立更新。运行中的会话继续按原任务截止时间计时，超时后累计实际用时。
+
+### Plugin · flowtime · 2.0.0
+
+#### 改进
+
+- Flowtime 提供独立入口并可独立更新，从正计时读取专注时长并给出休息建议。
+
 ### Desktop · 2.0.0 Beta 24
 
 #### 改进
@@ -3234,6 +3252,24 @@
 # NavoPath Changelog
 
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 25
+
+#### Improved
+
+- Flowtime and Countdown can update independently in the local Runtime 2 preview. Existing task schedules and time records remain available.
+
+### Plugin · countdown · 2.0.0
+
+#### Improved
+
+- Countdown can update independently. Active sessions keep their original task deadline and record work beyond it.
+
+### Plugin · flowtime · 2.0.0
+
+#### Improved
+
+- Flowtime can be opened and updated independently. It suggests breaks based on the existing stopwatch.
 
 ### Desktop · 2.0.0 Beta 24
 

@@ -3,19 +3,12 @@ import type {
   Task,
   TimelineRecord,
   WidgetTimerMode,
-  WidgetTimerPhase,
   WidgetTimerPreferences,
   WidgetTimerRuntime,
   WidgetTimerTick,
 } from "../types";
 import { getTimerMode, getTimerModes } from "../extensions/timers";
-
-type WidgetTimerTransition = WidgetTimerTick["transitions"][number];
-
-export interface WidgetTimerNotificationDescriptor {
-  title: string;
-  body: string;
-}
+import { timelineRecordBounds } from "./widgetSchedule";
 
 export function advanceTaskElapsedSeconds(baseSeconds: number, startedAt: number, now: number): number {
   return Math.max(0, Math.floor(baseSeconds + Math.max(0, now - startedAt) / 1_000));
@@ -68,7 +61,8 @@ export function getWidgetTimerModeChangeTaskAction(
 }
 
 export function normalizeWidgetTimerMode(value: unknown, fallback: WidgetTimerMode): WidgetTimerMode {
-  return typeof value === "string" && getTimerModes().some((item) => item.mode === value) ? value : getTimerModes().some((item) => item.mode === fallback) ? fallback : "stopwatch";
+  if (typeof value === "string" && (value === "stopwatch" || getTimerMode(value))) return value;
+  return getTimerMode(fallback) ? fallback : "stopwatch";
 }
 
 export function getWidgetTimerSnapshotDisplaySeconds(
@@ -85,17 +79,11 @@ export function getWidgetTimerSnapshotDisplaySeconds(
     : Math.max(0, Math.floor(taskElapsedBase));
 }
 
-export function countsWidgetTimerPhaseAsWork(phase: WidgetTimerPhase, mode?: string): boolean {
-  if (mode && getTimerMode(mode)) return false; // Provider tick carries authoritative countsAsWork.
-  return phase === "stopwatch" || phase === "countdown" || phase === "overrun";
-}
-
-export function getWidgetTimerNotificationDescriptor(transition: string, lang: Language): WidgetTimerNotificationDescriptor {
+export function getWidgetTimerNotificationDescriptor(transition: string, lang: Language) {
   for (const item of getTimerModes()) {
     const descriptor = getTimerMode(item.mode)?.notification?.(transition, lang);
     if (descriptor) return descriptor;
   }
-  return lang === "zh" ? { title: "倒计时结束", body: "已开始超时计时。" } : { title: "Countdown complete", body: "Overrun timing has started." };
 }
 
 export const DEFAULT_WIDGET_TIMER_PREFERENCES: WidgetTimerPreferences = { mode: "stopwatch", countdownSeconds: 25 * 60 };
@@ -120,6 +108,14 @@ export function taskDueDateTargetAt(dueDate?: string): number | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate || "")) return undefined;
   const target = new Date(`${dueDate}T23:59:59.999`);
   return Number.isFinite(target.getTime()) ? target.getTime() : undefined;
+}
+
+export function resolveCountdownOverrun(tasks: readonly Task[], runtime: WidgetTimerRuntime, activeTaskId: string | null, now: number) {
+  if (runtime.mode !== "countdown" || !runtime.countdownTaskId || !runtime.countdownTargetAt ||
+    now < runtime.countdownTargetAt || (!runtime.running && activeTaskId !== runtime.countdownTaskId)) return;
+  const task = tasks.find(item => item.id === runtime.countdownTaskId);
+  const bounds = timelineRecordBounds(task, runtime.countdownRecordId, runtime.countdownTargetAt - 1);
+  if (task && bounds) return { task, ...bounds, state: "active" as const };
 }
 
 export function resolveWidgetCountdownTarget(dueDate: string | undefined, taskId: string | undefined, runtime: WidgetTimerRuntime, scheduledEndAt?: number): number | undefined {
@@ -195,29 +191,13 @@ export function normalizeWidgetTimerRuntime(
   const preferences = normalizeWidgetTimerPreferences(preferenceValue);
   const provider = getTimerMode(preferences.mode);
   if (provider) return provider.normalizeRuntime(value, preferences, now);
-  const mode = preferences.mode;
-  const phase = value?.mode === mode && [mode, "overrun"].includes(value?.phase || "") ? value!.phase! : mode;
-  let running = value?.mode === mode && value?.running === true;
   const phaseStartedAt = Number.isFinite(value?.phaseStartedAt) && value!.phaseStartedAt! >= 0 && value!.phaseStartedAt! <= now ? value!.phaseStartedAt! : now;
-  const runtime: WidgetTimerRuntime = { mode, phase, running, round: 1, phaseStartedAt };
-  if (mode === "countdown") {
-    if (isValidCountdownTarget(value?.countdownTargetAt)) {
-      runtime.countdownTargetAt = value!.countdownTargetAt!;
-      if (typeof value?.countdownTaskId === "string") runtime.countdownTaskId = value.countdownTaskId;
-      if (typeof value?.countdownRecordId === "string") runtime.countdownRecordId = value.countdownRecordId;
-      if (phase === "countdown") runtime.phaseEndsAt = runtime.countdownTargetAt;
-    } else {
-      running = false;
-      runtime.running = false;
-    }
-  }
-  if (!running) {
-    runtime.pausedAt = Number.isFinite(value?.pausedAt) && value!.pausedAt! >= phaseStartedAt
-      ? value!.pausedAt! : now;
-  } else if (Number.isFinite(value?.pausedAt) && value!.pausedAt! >= phaseStartedAt) {
-    runtime.pausedAt = value!.pausedAt!;
-  }
-  return runtime;
+  const running = value?.mode === "stopwatch" && value.running === true;
+  const pausedAt = Number.isFinite(value?.pausedAt) && value!.pausedAt! >= phaseStartedAt ? value!.pausedAt : undefined;
+  return {
+    ...DEFAULT_WIDGET_RUNTIME, running, phaseStartedAt,
+    ...(pausedAt !== undefined || !running ? { pausedAt: pausedAt ?? now } : {}),
+  };
 }
 
 function calculateWidgetWorkMilliseconds(
@@ -228,7 +208,7 @@ function calculateWidgetWorkMilliseconds(
 ): number {
   if (!value.running || value.pausedAt !== undefined || now <= from) return 0;
   const provider = getTimerMode(value.mode);
-  return provider ? provider.workMilliseconds(value, normalizeWidgetTimerPreferences(preferenceValue), from, now) : Math.max(0, now - from);
+  return provider ? provider.workMilliseconds(value, normalizeWidgetTimerPreferences(preferenceValue), from, now) : value.mode === "stopwatch" ? now - from : 0;
 }
 
 export function calculateWidgetWorkSeconds(
@@ -263,21 +243,8 @@ export function createWidgetTimerRuntime(
 ): WidgetTimerRuntime {
   const preferences = normalizeWidgetTimerPreferences({ ...value, mode });
   const provider = getTimerMode(preferences.mode);
-  if (provider) return provider.createRuntime(now, preferences);
-  mode = preferences.mode;
-  const phase = mode;
-  const runtime: WidgetTimerRuntime = {
-    mode,
-    phase,
-    running: true,
-    round: 1,
-    phaseStartedAt: now,
-  };
-  if (mode === "countdown" && isValidCountdownTarget(countdownTargetAt)) {
-    runtime.countdownTargetAt = countdownTargetAt;
-    runtime.phaseEndsAt = countdownTargetAt;
-  }
-  return runtime;
+  return provider?.createRuntime(now, preferences, countdownTargetAt)
+    ?? { ...DEFAULT_WIDGET_RUNTIME, running: true, phaseStartedAt: now };
 }
 
 export function resetWidgetTimerRuntime(
@@ -317,40 +284,15 @@ export function advanceWidgetTimer(
   const preferences = normalizeWidgetTimerPreferences(preferenceValue);
   const provider = getTimerMode(value.mode);
   if (provider) return provider.advance(value, preferences, now);
-  let runtime = { ...value };
-  const transitions: WidgetTimerTick["transitions"] = [];
-
+  const runtime = { ...value };
+  if (runtime.mode !== "stopwatch") return { ...runtime, runtime, displaySeconds: 0, transitions: [], countsAsWork: false };
   if (runtime.pausedAt !== undefined) {
     if (!runtime.running) now = runtime.pausedAt;
     else {
-      const pauseDuration = Math.max(0, now - runtime.pausedAt);
-      runtime.phaseStartedAt += pauseDuration;
-      if (runtime.phaseEndsAt !== undefined && !isValidCountdownTarget(runtime.countdownTargetAt)) {
-        runtime.phaseEndsAt += pauseDuration;
-      }
+      runtime.phaseStartedAt += Math.max(0, now - runtime.pausedAt);
       delete runtime.pausedAt;
     }
   }
-
-  if (runtime.running) {
-    for (let index = 0; index < 64 && runtime.phaseEndsAt !== undefined && now >= runtime.phaseEndsAt; index += 1) {
-      const transitionAt = runtime.phaseEndsAt;
-      if (runtime.phase === "countdown") {
-        transitions.push("countdownComplete");
-        runtime = { ...runtime, phase: "overrun", phaseStartedAt: transitionAt };
-        delete runtime.phaseEndsAt;
-        break;
-      }
-      break;
-    }
-  }
-
-  let displaySeconds: number;
-  if (runtime.phase === "stopwatch" || runtime.phase === "overrun") {
-    displaySeconds = Math.max(0, Math.floor((now - runtime.phaseStartedAt) / 1_000));
-  } else {
-    displaySeconds = Math.max(0, Math.ceil(((runtime.phaseEndsAt ?? now) - now) / 1_000));
-  }
-  const countsAsWork = countsWidgetTimerPhaseAsWork(runtime.phase);
-  return { ...runtime, runtime, displaySeconds, transitions, countsAsWork };
+  const displaySeconds = Math.max(0, Math.floor((now - runtime.phaseStartedAt) / 1000));
+  return { ...runtime, runtime, displaySeconds, transitions: [], countsAsWork: true };
 }
