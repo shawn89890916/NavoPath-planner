@@ -1,7 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { navoAiPluginEnabled, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
+import { navoAiPluginEnabled, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getCloudProfile, getLatestCloudProfile, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
 
 test("workspace reads start from recent account-owned events, including processed changes", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -506,4 +506,60 @@ test("scheduled notification ticks isolate a missing user profile after the batc
     /1 notification tick\(s\) failed/,
   );
   assert.deepEqual(notifications.map((notification) => notification.user_id), ["user-1"]);
+});
+
+
+test("reuses cached assistant workspace data when the revision is unchanged and refreshes settings", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedUrls.push(url.toString());
+    assert.equal(url.pathname.endsWith("/dayflow_profiles"), true);
+    assert.equal(url.searchParams.get("select"), "revision,settings");
+    return Response.json([{ revision: 7, settings: { proactiveAssistantEnabled: false } }]);
+  };
+  const cachedData = { tasks: [{ id: "cached-task" }], timeEntries: [] };
+  const cachedProfile = { data: cachedData, settings: { proactiveAssistantEnabled: true }, revision: 7 };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", cachedProfile);
+
+  assert.strictEqual(latest.data, cachedData);
+  assert.deepEqual(latest.settings, { proactiveAssistantEnabled: false });
+  assert.equal(latest.revision, 7);
+  assert.equal(requestedUrls.length, 1);
+});
+
+test("reloads the full assistant workspace only when the cached revision has drifted", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedSelects: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedSelects.push(url.searchParams.get("select") || "");
+    if (url.searchParams.get("select") === "revision,settings") {
+      return Response.json([{ revision: 8, settings: { proactiveAssistantEnabled: true } }]);
+    }
+    return Response.json([{
+      revision: 8,
+      settings: { proactiveAssistantEnabled: true },
+      data: { tasks: [{ id: "fresh-task" }], timeEntries: [] },
+    }]);
+  };
+  const cachedProfile = {
+    data: { tasks: [{ id: "stale-task" }], timeEntries: [] },
+    settings: {},
+    revision: 7,
+  };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", cachedProfile);
+
+  assert.deepEqual(requestedSelects, ["revision,settings", "data,settings,revision"]);
+  assert.equal(latest.revision, 8);
+  assert.deepEqual(latest.data.tasks.map((task) => task.id), ["fresh-task"]);
 });
