@@ -10,7 +10,7 @@
         "name": "Class Timetable",
         "description": "Import weekly classes and self-study as timeline backgrounds; schedule tasks over classes.",
         "author": "Community",
-        "version": "1.0.3",
+        "version": "1.0.4",
         "minAppVersion": "1.7.0-beta.13",
         "platforms": [
           "desktop",
@@ -22,7 +22,7 @@
         "license": "MIT"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/class-timetable.navopackage.json",
-      "sha256": "0cab45a83678c26f19949a2fa52b6b4224fd3176f6914b06560e659b37624470"
+      "sha256": "33c0043e6b427b26053cff89f5ece2a27bc756153fe2c7e3cdca77356507e3c0"
     },
     {
       "manifest": {

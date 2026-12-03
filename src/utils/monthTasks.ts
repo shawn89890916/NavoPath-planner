@@ -1,10 +1,17 @@
 import type { Task, TimelineRecord } from "../types";
+import type { TimelineBackgroundSlice } from "./courseBackground";
 import { addIsoDays } from "./monthWindow";
 import { calculateTimelineRecordEnd, rescheduleTimelineRecord } from "./timelineRecords";
 
+export type MonthDisplayItem = Task | TimelineBackgroundSlice;
+
+export function isMonthCourseBackground(item: MonthDisplayItem): item is TimelineBackgroundSlice {
+  return "kind" in item && item.kind === "course";
+}
+
 /** Use the same expanded schedules as the timeline, with a fallback for planned candidates. */
-export function buildMonthTaskBuckets(tasks: Task[], schedules: Task[], dates: Set<string>) {
-  const buckets = new Map<string, Task[]>();
+export function buildMonthTaskBuckets(tasks: Task[], schedules: Task[], dates: Set<string>, backgrounds: TimelineBackgroundSlice[] = []) {
+  const buckets = new Map<string, MonthDisplayItem[]>();
   const unscheduled = tasks.filter((task) => task.executionStatus !== "cancelled"
     && ((task.executionLane === "candidate" && task.plannedForDate)
       || (!task.timelineRecords?.length && !task.recurrence?.startTime && !task.scheduledStart)));
@@ -18,10 +25,20 @@ export function buildMonthTaskBuckets(tasks: Task[], schedules: Task[], dates: S
     bucket.push(task);
     buckets.set(date, bucket);
   }
-  for (const bucket of buckets.values()) bucket.sort((a, b) =>
-    Number(a.completed) - Number(b.completed)
-    || (a.scheduledStart || "").localeCompare(b.scheduledStart || "")
-    || (a.order || 0) - (b.order || 0));
+  for (const background of backgrounds) {
+    if (!dates.has(background.scheduledDate)) continue;
+    const bucket = buckets.get(background.scheduledDate) || [];
+    if (bucket.some(item => item.id === background.id)) continue;
+    bucket.push(background);
+    buckets.set(background.scheduledDate, bucket);
+  }
+  for (const bucket of buckets.values()) bucket.sort((a, b) => {
+    const aCourse = isMonthCourseBackground(a);
+    const bCourse = isMonthCourseBackground(b);
+    return Number(!aCourse && (a as Task).completed) - Number(!bCourse && (b as Task).completed)
+      || (a.scheduledStart || "").localeCompare(b.scheduledStart || "")
+      || (aCourse ? 0 : (a as Task).order || 0) - (bCourse ? 0 : (b as Task).order || 0);
+  });
   return buckets;
 }
 

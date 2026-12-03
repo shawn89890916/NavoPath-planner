@@ -20,8 +20,8 @@ export default {
       const description = document.createElement('p');
       description.className = 'navopath-class-timetable-subtitle';
       description.textContent = zh
-        ? '导入 JSON 课表作为时间轴背景，任务块会保留半透明以便透过查看课程；停用插件不会删除已导入数据。'
-        : 'Import JSON classes as timeline backgrounds. Scheduled task blocks stay translucent so classes remain readable underneath; disabling keeps data.';
+        ? '导入 JSON 课表为时间轴背景。课程使用暖纸色实底；仅实际重叠的任务可调透明度，默认 100%。停用插件不会删除数据。'
+        : 'Import JSON classes as timeline backgrounds. Classes use a warm-paper solid fill; opacity affects only overlapping tasks and defaults to 100%. Disabling keeps data.';
       headCopy.append(heading, description);
       const countBadge = document.createElement('span');
       countBadge.className = 'navopath-class-timetable-count';
@@ -66,7 +66,30 @@ export default {
       status.className = 'navopath-class-timetable-status';
       status.setAttribute('role', 'status');
 
-      controls.append(actions, hint, status);
+      // The host overlap flag keeps this preference scoped to real task/course intersections.
+      const opacityControl = document.createElement('label');
+      opacityControl.className = 'navopath-class-timetable-opacity';
+      const opacityLabel = document.createElement('span');
+      opacityLabel.textContent = zh ? '重叠任务透明度' : 'Overlap opacity';
+      const opacityInput = document.createElement('input');
+      opacityInput.type = 'range';
+      opacityInput.min = '80';
+      opacityInput.max = '100';
+      opacityInput.step = '5';
+      opacityInput.setAttribute('aria-label', zh ? '重叠任务透明度' : 'Overlap opacity');
+      const currentOpacity = Number(ctx.settings.get().overlapTaskOpacity);
+      opacityInput.value = String(Number.isFinite(currentOpacity) ? Math.round(Math.max(80, Math.min(100, currentOpacity)) / 5) * 5 : 100);
+      const opacityValue = document.createElement('output');
+      opacityValue.textContent = `${opacityInput.value}%`;
+      opacityInput.oninput = () => { opacityValue.textContent = `${opacityInput.value}%`; };
+      opacityInput.onchange = () => {
+        const value = Number(opacityInput.value);
+        void ctx.settings.save({ overlapTaskOpacity: Number.isFinite(value) ? Math.round(Math.max(80, Math.min(100, value)) / 5) * 5 : 100 })
+          .catch((error: unknown) => { if (mounted) status.textContent = error instanceof Error ? error.message : String(error); });
+      };
+      opacityControl.append(opacityLabel, opacityInput, opacityValue);
+
+      controls.append(actions, opacityControl, hint, status);
 
       const empty = document.createElement('p');
       empty.className = 'df-empty-state';
@@ -190,6 +213,8 @@ export default {
         mounted = false;
         offData();
         input.onchange = null;
+        opacityInput.oninput = null;
+        opacityInput.onchange = null;
         clearButton.onclick = null;
         container.replaceChildren();
       };
