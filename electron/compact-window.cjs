@@ -1,3 +1,4 @@
+const { DESKTOP_PRODUCT_NAME } = require("./desktop-brand.cjs");
 const { resolveDevAppUrl } = require("./renderer-security.cjs");
 
 const DEFAULT_COMPACT_WIDTH = 420;
@@ -36,7 +37,7 @@ function createCompactWindowService(deps) {
       ...bounds,
       minWidth: MIN_COMPACT_WIDTH,
       minHeight: MIN_COMPACT_HEIGHT,
-      title: "NavoPath",
+      title: DESKTOP_PRODUCT_NAME,
       icon: deps.iconPath,
       alwaysOnTop,
       resizable: true,
@@ -50,6 +51,7 @@ function createCompactWindowService(deps) {
         sandbox: true,
       },
     });
+    deps.setTaskbarBrand?.(compactWindow, deps.iconPath);
     deps.rendererPolicy?.secureWindowNavigation(compactWindow, deps.openExternal);
 
     const createdWindow = compactWindow;

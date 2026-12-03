@@ -31,6 +31,11 @@ export function timelineHourSlots(slotCount: number, dayStartHour: number) {
   });
 }
 
+/** Timed layers share the hour grid's origin; only trailing clearance is reserved. */
+export function timelineColumnBounds(columnWidth: number, dayIndex: number, endGap: number) {
+  return { left: dayIndex * columnWidth, width: Math.max(0, columnWidth - endGap) };
+}
+
 // ── Helpers ──
 
 export function todayIso(): string {

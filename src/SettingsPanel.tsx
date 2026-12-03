@@ -358,7 +358,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   const [settingsHome, setSettingsHome] = useState(!initialSection && compactLayout);
   const extensionSnapshot = useSyncExternalStore(extensionService.subscribe, extensionService.getSnapshot);
   const previousPluginDestinations = useRef<PluginSettingsDestination[]>([]);
-  const pluginDestinations = pluginSettingsDestinations(extensionSnapshot, previousPluginDestinations.current);
+  const pluginDestinations = pluginSettingsDestinations(extensionSnapshot, previousPluginDestinations.current, lang);
   useEffect(() => { previousPluginDestinations.current = pluginDestinations; }, [pluginDestinations]);
   const activePluginOwner = pluginSettingsOwner(settingsTarget, extensionSnapshot);
   const selectedPluginDestination = pluginDestinations.find(destination => destination.owner === activePluginOwner);
@@ -459,7 +459,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
     }), { scope: "settings", direction: "neutral" });
   }
   const pluginNavRows = (home: boolean) => <>
-    <button type="button" className="df-settings-plugin-heading" aria-expanded={pluginNavExpanded} onClick={() => setPluginNavExpanded(value => !value)}>
+    <button type="button" className="ui-choice-item df-settings-plugin-heading" aria-expanded={pluginNavExpanded} onClick={() => setPluginNavExpanded(value => !value)}>
       <span>{lang === "zh" ? "插件设置" : "Plugin settings"}</span><span aria-hidden="true">{pluginNavExpanded ? "⌄" : "›"}</span>
     </button>
     {pluginNavExpanded && pluginDestinations.map(destination => {
@@ -813,7 +813,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               </nav>
               {!searchActive && pluginUpdateCount > 0 && <button type="button" className="df-plugin-update-notice" onClick={() => navigateSettings({ category: "plugins" })}><span className="df-plugin-update-notice-dot" aria-hidden="true" /><span><strong>{lang === "zh" ? `${pluginUpdateCount} 个插件可更新` : `${pluginUpdateCount} plugin updates`}</strong></span><span aria-hidden="true">›</span></button>}
             </div>
-            <div ref={settingsContentRef} className="df-settings-content"><div className="df-settings-content-column">
+            <div ref={settingsContentRef} className="df-settings-content"><div className={`df-settings-content-column${activePluginOwner && !searchActive ? " df-settings-content-column--plugin" : ""}`}>
             {!compactLayout && <h2 className="df-settings-content-title" ref={settingsHeadingRef} tabIndex={-1}>{searchActive ? (lang === "zh" ? "搜索设置" : "Search settings") : pluginTitle || selectedPluginPage?.name || settingsCategoryLabel(settingsTarget.category, lang)}</h2>}
             {searchActive ? searchResults : <>
             {settingsTarget.category === "general" && <SettingSection variant="grouped" anchor="general-basics">

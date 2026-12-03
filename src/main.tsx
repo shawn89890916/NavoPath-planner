@@ -46,7 +46,7 @@ import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./u
 import { createDragProjection } from "./motion/dragProjection";
 import { installBrowserFallback, forceLocalPreviewMode } from "./browserFallback";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
-import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineHourSlots } from "./timelineGeometry";
+import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineColumnBounds, timelineHourSlots } from "./timelineGeometry";
 import { t, detectSystemLanguage, viewLabel, weekdayName } from "./i18n";
 import { term } from "./terminology";
 import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, removeHabit, habitRules, habitDragTaskId, isHabitDueOnDate } from "./utils/habits";
@@ -94,7 +94,7 @@ const INCOMPLETE_LABELS = {
 import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
-import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showProactiveSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
+import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
 import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
 import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSettings, resolveBootstrap, type BootstrapCache } from "./syncBootstrap";
@@ -1364,9 +1364,7 @@ function App() {
     for (const transition of tick.transitions) {
       const descriptor = getWidgetTimerNotificationDescriptor(transition, lang);
       if (!descriptor) continue;
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification(descriptor.title, { body: descriptor.body }); } catch { /* Ignore unsupported notification shells. */ }
-      }
+      showWorkspaceSystemNotification(descriptor);
     }
   }, [lang, widgetTimerPreferences]);
 
@@ -3973,7 +3971,7 @@ if (cached?.data && cached?.settings) {
     const el = timelineCanvasRef.current;
     if (!el || timelineView !== "daily") return;
     const measure = () => {
-      const w = el.getBoundingClientRect().width;
+      const w = el.clientWidth;
       if (w > 0) setDailyCanvasWidth(w);
     };
     measure();
@@ -7677,7 +7675,7 @@ if (cached?.data && cached?.settings) {
       seenProactiveNotificationIdsRef.current.add(notification.id);
       setProactiveNotifications((items) => [notification, ...items.filter((item) => item.id !== notification.id)].slice(0, 50));
       showToast(lang === "zh" ? `Navo AI：${notification.title}` : `Navo AI: ${notification.title}`);
-      showProactiveSystemNotification(notification);
+      showWorkspaceSystemNotification(notification);
       if (notification.kind === "daily_review") void hydrateReview(notification, false);
       if (notification.kind === "unfinished_tasks" && !aiBusyRef.current && !aiInputRef.current.trim()) setUnfinishedNotification(notification);
     };
@@ -9707,6 +9705,11 @@ if (cached?.data && cached?.settings) {
       }}
     />
   );
+  const dailyTimedEndGap = compactLayout ? 0 : 8;
+  const multiTimedEndGap = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
+  const dailyTimedBounds: CSSProperties = dailyCanvasWidth > 0
+    ? timelineColumnBounds(dailyCanvasWidth, 0, dailyTimedEndGap)
+    : { left: 0, right: dailyTimedEndGap };
   const renderAllDayBlock = (task: Task) => (
     <AllDayBlock resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
   );
@@ -10325,14 +10328,13 @@ if (cached?.data && cached?.settings) {
                                   if (e - s < SLOT_MINUTES * 2) e = s + SLOT_MINUTES * 2;
                                   const gridRect = gridEl.getBoundingClientRect();
                                   const cw = gridRect.width / threeDates.length;
-                                  const gut = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
                                   const startPx = continuousTimelineEnabled ? continuousTimedTop(startTarget.date, minutesToTime(s)) : ((s - TIMELINE_START * 60) / SLOT_MINUTES) * timelineSlotHeight;
                                   const endPx = startPx + ((e - s) / SLOT_MINUTES) * timelineSlotHeight;
                                   setDragCreate({
                                     date: startTarget.date, dayIndex: startDayIndex,
                                     startMinutes: s, endMinutes: e,
                                     top: startPx, height: endPx - startPx,
-                                    left: startDayIndex * cw + gut, width: cw - gut * 2,
+                                    ...timelineColumnBounds(cw, startDayIndex, multiTimedEndGap),
                                     committed: false,
                                   });
                                 };
@@ -10379,7 +10381,6 @@ if (cached?.data && cached?.settings) {
                                 const endMinutes = Math.min(startMinutes + 30, TIMELINE_END * 60);
                                 const gridRect = gridEl.getBoundingClientRect();
                                 const columnWidth = gridRect.width / threeDates.length;
-                                const gutter = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
                                 const top = continuousTimelineEnabled
                                   ? continuousTimedTop(target.date, target.startTime)
                                   : ((startMinutes - TIMELINE_START * 60) / SLOT_MINUTES) * timelineSlotHeight;
@@ -10390,8 +10391,7 @@ if (cached?.data && cached?.settings) {
                                   endMinutes,
                                   top,
                                   height: ((endMinutes - startMinutes) / SLOT_MINUTES) * timelineSlotHeight,
-                                  left: target.dayIndex * columnWidth + gutter,
-                                  width: columnWidth - gutter * 2,
+                                  ...timelineColumnBounds(columnWidth, target.dayIndex, multiTimedEndGap),
                                   committed: true,
                                 });
                               }}
@@ -10427,9 +10427,7 @@ if (cached?.data && cached?.settings) {
                                   const dayOffset = continuousDateOffset(background.scheduledDate);
                                   const dayIndex = continuousTimelineEnabled ? ((dayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(background.scheduledDate);
                                   if (dayIndex === -1) return null;
-                                  const gutter = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
-                                  const baseLeft = dayIndex * multiColWidth + gutter;
-                                  const innerW = multiColWidth - gutter * 2;
+                                  const bounds = timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap);
                                   return (
                                     <CourseBackgroundBlock
                                       key={background.id}
@@ -10438,7 +10436,7 @@ if (cached?.data && cached?.settings) {
                                       lang={lang}
                                       dayStartHour={dayStartHour}
                                       hourHeight={timelineHourHeight}
-                                      extraStyle={{ position: "absolute", left: baseLeft, width: innerW, top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
+                                      extraStyle={{ position: "absolute", ...bounds, top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
                                     />
                                   );
                                 })}
@@ -10446,20 +10444,12 @@ if (cached?.data && cached?.settings) {
                                   const dayOffset = continuousDateOffset(task.scheduledDate || "");
                                   const dayIndex = continuousTimelineEnabled ? ((dayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(task.scheduledDate || "");
                                   if (dayIndex === -1) return null;
-                                  const gutter = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
                                   const gap = timelineView === "weekly" ? 3 : 4;
-                                  const baseLeft = dayIndex * multiColWidth + gutter;
-                                  const innerW = multiColWidth - gutter * 2;
-                                  const cs = computeConflictStyle(task.id, conflictLayout, innerW, baseLeft, gap, timelineView);
-                                  let left = baseLeft;
-                                  let width = innerW;
-                                  if (cs) {
-                                    left = cs.left;
-                                    width = cs.width;
-                                  }
+                                  const bounds = timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap);
+                                  const cs = computeConflictStyle(task.id, conflictLayout, bounds.width, bounds.left, gap, timelineView);
                                   const isPreview = previewIdByClonedId.has(task.id);
                                   return (
-                                    renderScheduledBlock(task, isPreview, { position: "absolute", left, width, top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
+                                    renderScheduledBlock(task, isPreview, { position: "absolute", ...(cs ? { left: cs.left, width: cs.width } : bounds), top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
                                   );
                                 })}
                                 {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} projects={projects} library={reading.library}
@@ -10468,7 +10458,7 @@ if (cached?.data && cached?.settings) {
                                   columnForDate={date => continuousTimelineEnabled
                                     ? ((continuousDateOffset(date) % timelineColumnCount) + timelineColumnCount) % timelineColumnCount
                                     : threeDates.indexOf(date)}
-                                  columnWidth={multiColWidth} columnGutter={compactLayout ? 1 : timelineView === "weekly" ? 5 : 8}
+                                  columnWidth={multiColWidth} columnEndGap={multiTimedEndGap}
                                   topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>}
                                 {/* Preview block during drag */}
                                 {guideSlotHint}
@@ -10477,10 +10467,9 @@ if (cached?.data && cached?.settings) {
                                   const dayOffset = continuousDateOffset(tgtDate);
                                   const dayIndex = continuousTimelineEnabled ? ((dayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(tgtDate);
                                   if (dayIndex === -1) return null;
-                                  const gutter = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
                                   return (
                                     <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode={timelineView} lang={lang}
-                                      extraStyle={{ position: "absolute", left: dayIndex * multiColWidth + gutter, width: multiColWidth - gutter * 2, top: continuousTimelineEnabled ? continuousTimedTop(tgtDate, hoverSlot) : undefined }}
+                                      extraStyle={{ position: "absolute", ...timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap), top: continuousTimelineEnabled ? continuousTimedTop(tgtDate, hoverSlot) : undefined }}
                                       dayStartHour={dayStartHour}
                                       hourHeight={timelineHourHeight}
                                     />
@@ -10490,7 +10479,6 @@ if (cached?.data && cached?.settings) {
                                   const dayOffset = continuousDateOffset(choice.date);
                                   const dayIndex = continuousTimelineEnabled ? ((dayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(choice.date);
                                   if (dayIndex === -1) return null;
-                                  const gutter = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
                                   return (
                                     <PreviewBlock
                                       key={`${choice.date}-${choice.startTime}`}
@@ -10502,8 +10490,7 @@ if (cached?.data && cached?.settings) {
                                       lang={lang}
                                       extraStyle={{
                                         position: "absolute",
-                                        left: dayIndex * multiColWidth + gutter,
-                                        width: multiColWidth - gutter * 2,
+                                        ...timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap),
                                         top: continuousTimelineEnabled ? continuousTimedTop(choice.date, choice.startTime) : undefined,
                                         ["--df-preview" as any]: "1",
                                       } as CSSProperties}
@@ -10732,15 +10719,13 @@ if (cached?.data && cached?.settings) {
                             s = Math.max(s, TIMELINE_START * 60);
                             e = Math.min(e, TIMELINE_END * 60 - SLOT_MINUTES);
                             if (e - s < SLOT_MINUTES * 2) e = s + SLOT_MINUTES * 2;
-                            const gridRect = gridEl.getBoundingClientRect();
                             const startPx = continuousTimedTop(startDate, minutesToTime(s));
                             const endPx = startPx + ((e - s) / SLOT_MINUTES) * timelineSlotHeight;
-                            const gut = compactLayout ? 0 : 8;
                             setDragCreate({
                               date: startDate, dayIndex: 0,
                               startMinutes: s, endMinutes: e,
                               top: startPx, height: endPx - startPx,
-                              left: gut, width: gridRect.width - gut * 2,
+                              ...timelineColumnBounds(gridEl.clientWidth, 0, dailyTimedEndGap),
                               committed: false,
                             });
                           };
@@ -10776,7 +10761,7 @@ if (cached?.data && cached?.settings) {
                           const target = settings.continuousCrossDayScroll !== false ? dailyTargetFromPointer(event.clientY) : { date: timelineDate };
                           const startMinutes = timeToMinutes(startTime);
                           const endMinutes = Math.min(startMinutes + 30, TIMELINE_END * 60);
-                          const canvasWidth = timelineCanvasRef.current?.getBoundingClientRect().width || 300;
+                          const canvasWidth = timelineCanvasRef.current?.clientWidth || 300;
                           setDragCreate({
                             date: target.date,
                             dayIndex: 0,
@@ -10786,8 +10771,7 @@ if (cached?.data && cached?.settings) {
                               ? continuousTimedTop(target.date, startTime)
                               : timeBlockTop(startTime, dayStartHour),
                             height: ((endMinutes - startMinutes) / SLOT_MINUTES) * timelineSlotHeight,
-                            left: compactLayout ? 0 : 8,
-                            width: canvasWidth - (compactLayout ? 0 : 16),
+                            ...timelineColumnBounds(canvasWidth, 0, dailyTimedEndGap),
                             committed: true,
                           });
                         }}
@@ -10802,25 +10786,18 @@ if (cached?.data && cached?.settings) {
                             the continuous absolute coordinate in continuous mode. */}
                         {continuousTimelineDates.includes(today) && (() => { const now = workspaceNow(); return <NowLine highlighted={nowLineReturnPulse} lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ top: continuousTimelineEnabled ? continuousTimedTop(today, `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`) : undefined }} />; })()}
                         {guideSlotHint}
-                        {(() => {
-                          const avail = dailyCanvasWidth > 0 ? dailyCanvasWidth : timelineCanvasRef.current?.getBoundingClientRect().width || 0;
-                          const gutter = compactLayout ? 0 : 8;
-                          const innerW = avail > 0 ? avail - gutter * 2 : 0;
-                          return courseBackgrounds.filter(background => background.scheduledStart && background.scheduledEnd).map(background => (
-                            <CourseBackgroundBlock
-                              key={background.id}
-                              background={background}
-                              viewMode="daily"
-                              lang={lang}
-                              dayStartHour={dayStartHour}
-                              hourHeight={timelineHourHeight}
-                              extraStyle={innerW > 0
-                                ? { left: gutter, width: innerW, top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }
-                                : { top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
-                            />
-                          ));
-                        })()}
-                        {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={continuousTimelineEnabled ? { top: continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) } : undefined} />}
+                        {courseBackgrounds.filter(background => background.scheduledStart && background.scheduledEnd).map(background => (
+                          <CourseBackgroundBlock
+                            key={background.id}
+                            background={background}
+                            viewMode="daily"
+                            lang={lang}
+                            dayStartHour={dayStartHour}
+                            hourHeight={timelineHourHeight}
+                            extraStyle={{ ...dailyTimedBounds, top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
+                          />
+                        ))}
+                        {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ ...dailyTimedBounds, top: continuousTimelineEnabled ? continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) : undefined }} />}
                         {placementPreviewTask && placementPreview && placementChoices.filter((choice) => continuousTimelineDates.includes(choice.date)).map((choice) => (
                           <PreviewBlock
                             key={`${choice.date}-${choice.startTime}`}
@@ -10830,7 +10807,7 @@ if (cached?.data && cached?.settings) {
                             duration={choice.durationMinutes}
                             onConfirm={mobilePlacement ? undefined : () => confirmPlacementChoice(choice)}
                             lang={lang}
-                            extraStyle={{ top: continuousTimelineEnabled ? continuousTimedTop(choice.date, choice.startTime) : undefined, ["--df-preview" as any]: "1" } as CSSProperties}
+                            extraStyle={{ ...dailyTimedBounds, top: continuousTimelineEnabled ? continuousTimedTop(choice.date, choice.startTime) : undefined, ["--df-preview" as any]: "1" } as CSSProperties}
                             dayStartHour={dayStartHour}
                             hourHeight={timelineHourHeight}
                           />
@@ -10838,28 +10815,21 @@ if (cached?.data && cached?.settings) {
                         <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} projects={projects} library={reading.library}
                           visibleDates={continuousTimelineEnabled ? continuousTimelineDates : [timelineDate]}
                           pixelsPerMinute={timelineSlotHeight / SLOT_MINUTES} lang={lang}
+                          columnEndGap={dailyTimedEndGap}
                           topFor={(date,time) => continuousTimelineEnabled ? continuousTimedTop(date,time) : timeBlockTop(time,dayStartHour)} /></Suspense>
-                        {(() => {
-                          // Reuse the observer's measurement; at most one fallback
-                          // read for the entire list, never one per task.
-                          const avail = dailyCanvasWidth > 0 ? dailyCanvasWidth : timelineCanvasRef.current?.getBoundingClientRect().width || 0;
-                          return scheduledTasks.map((task) => {
-                          const gutter = compactLayout ? 0 : 8;
-                          const innerW = avail > 0 ? avail - gutter * 2 : 0;
-                          const baseLeft = gutter;
+                        {scheduledTasks.map((task) => {
+                          const width = Number(dailyTimedBounds.width) || 0;
                           const gap = compactLayout ? 2 : 4;
-                          const cs = innerW > 0 ? computeConflictStyle(task.id, conflictLayout, innerW, baseLeft, gap, "daily") : null;
-                          const left = cs ? cs.left : baseLeft;
-                          const width = cs ? cs.width : innerW;
+                          const cs = width > 0 ? computeConflictStyle(task.id, conflictLayout, width, 0, gap, "daily") : null;
                           const top = continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00");
-                          const extraStyle: CSSProperties | undefined = innerW > 0 ? { left, width, top } : { top };
-
                           const isPreview = previewIdByClonedId.has(task.id);
-                          return (
-                            renderScheduledBlock(task, isPreview, { ...extraStyle, ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}), ...(productAiPresentation ? { "--product-arrival-order": scheduledTasks.filter(other => (other.scheduledStart || "") < (task.scheduledStart || "")).length } as CSSProperties : {}) }, "daily")
-                          );
-                          });
-                        })()}
+                          return renderScheduledBlock(task, isPreview, {
+                            ...(cs ? { left: cs.left, width: cs.width } : dailyTimedBounds),
+                            top,
+                            ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}),
+                            ...(productAiPresentation ? { "--product-arrival-order": scheduledTasks.filter(other => (other.scheduledStart || "") < (task.scheduledStart || "")).length } as CSSProperties : {}),
+                          }, "daily");
+                        })}
                         {dragCreate && (
                           <div className="drag-create-preview df-task-block df-task-block--scheduled df-time-block-quick-add" style={{
                             position: "absolute", zIndex: 99998,

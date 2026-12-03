@@ -118,7 +118,8 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     expect(existsSync(resolve(process.cwd(), "public/navopath-wordmark.svg"))).toBe(false);
     expect(existsSync(resolve(process.cwd(), "public/navopath-icon.png"))).toBe(true);
     expect(existsSync(resolve(process.cwd(), "public/icon-192.png"))).toBe(true);
-    expect(existsSync(resolve(process.cwd(), "public/manifest.webmanifest"))).toBe(true);
+    const manifest = JSON.parse(read("public/manifest.webmanifest"));
+    expect(manifest.icons.map(({ src }: { src: string }) => src)).toEqual(["icon-192.png", "navopath-icon.png"]);
     expect(existsSync(resolve(process.cwd(), "build/icon.ico"))).toBe(true);
 
     const html = read("index.html");
@@ -130,5 +131,10 @@ describe("Compact workspace and prerelease artwork contracts", () => {
 
     const settings = read("src/SettingsPanel.tsx");
     expect(settings).toContain("<ProductIcon compact />");
+
+    // The same N keeps its white face in light/dark and compact/normal layouts.
+    const logoRules = read("src/app.css").match(/[^{}]*\.dayflow-icon[^{}]*\{[^{}]*\}/g) ?? [];
+    expect(logoRules.length).toBeGreaterThan(0);
+    expect(logoRules.join("\n")).not.toMatch(/filter:\s*invert\(/);
   });
 });

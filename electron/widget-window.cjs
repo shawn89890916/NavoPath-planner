@@ -1,3 +1,4 @@
+const { DESKTOP_PRODUCT_NAME } = require("./desktop-brand.cjs");
 const { resolveDevAppUrl } = require("./renderer-security.cjs");
 
 const WIDGET_MIN_WIDTH = 128;
@@ -104,7 +105,7 @@ function createWidgetWindowService(deps) {
       minHeight: WIDGET_MIN_HEIGHT,
       maxWidth: Math.min(WIDGET_MAX_WIDTH, workArea.width - WINDOW_MARGIN * 2),
       maxHeight: maxHeightFor(workArea),
-      title: "NavoPath",
+      title: DESKTOP_PRODUCT_NAME,
       icon: deps.iconPath,
       alwaysOnTop: true,
       frame: false,
@@ -123,6 +124,7 @@ function createWidgetWindowService(deps) {
         backgroundThrottling: false,
       },
     });
+    deps.setTaskbarBrand?.(widgetWindow, deps.iconPath);
     deps.rendererPolicy?.secureWindowNavigation(widgetWindow, deps.openExternal);
 
     const useLocalFile = deps.app.isPackaged || (deps.fs.existsSync(deps.localIndexPath) && !deps.env.VITE_DEV_SERVER_URL);
@@ -165,7 +167,7 @@ function createWidgetWindowService(deps) {
       width: position.width,
       height: position.height,
       parent: widgetWindow,
-      title: "NavoPath",
+      title: DESKTOP_PRODUCT_NAME,
       icon: deps.iconPath,
       alwaysOnTop: true,
       frame: false,

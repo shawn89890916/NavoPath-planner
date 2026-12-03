@@ -115,11 +115,11 @@ describe("ReadingActivityLayer", () => {
         topFor={() => 42}
         columnForDate={() => 1}
         columnWidth={200}
-        columnGutter={4}
+        columnEndGap={4}
       />,
     );
-    expect(html).toContain("left:204px");
-    expect(html).toContain("width:192px");
+    expect(html).toContain("left:200px");
+    expect(html).toContain("width:196px");
     expect(html).toContain("top:42px");
   });
 
@@ -136,12 +136,12 @@ describe("ReadingActivityLayer", () => {
         topFor={(date) => (date.endsWith("29") ? 100 : 20)}
         columnForDate={(date) => (date.endsWith("29") ? 0 : 1)}
         columnWidth={200}
-        columnGutter={4}
+        columnEndGap={4}
       />,
     );
     expect((html.match(/df-reading-activity-block/g) || []).length).toBe(2);
-    expect(html).toContain("left:4px");
-    expect(html).toContain("left:204px");
+    expect(html).toContain("left:0");
+    expect(html).toContain("left:200px");
     expect(html).toContain("top:100px");
     expect(html).toContain("top:20px");
   });

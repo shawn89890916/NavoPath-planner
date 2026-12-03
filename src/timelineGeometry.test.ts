@@ -10,8 +10,19 @@ import {
   resizedBlockTop,
   snapMinutes,
   timeBlockHeight,
+  timelineColumnBounds,
   timeToMinutes,
 } from "./timelineGeometry";
+
+describe("timed timeline column alignment", () => {
+  it("starts at the grid edge in day, three-day, and week layouts", () => {
+    expect(timelineColumnBounds(500, 0, 8)).toEqual({ left: 0, width: 492 });
+    expect(timelineColumnBounds(180, 1, 8)).toEqual({ left: 180, width: 172 });
+    expect(timelineColumnBounds(120, 2, 5)).toEqual({ left: 240, width: 115 });
+    expect(timelineColumnBounds(88, 1, 1)).toEqual({ left: 88, width: 87 });
+    expect(timelineColumnBounds(2, 0, 5)).toEqual({ left: 0, width: 0 });
+  });
+});
 
 describe("timelineGeometry cross-midnight helpers", () => {
   describe("durationMinutes", () => {
