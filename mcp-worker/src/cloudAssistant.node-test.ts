@@ -354,9 +354,11 @@ test("gap-check Queue jobs skip the unused recent activity query", async (t) => 
       return Response.json([{ data: { tasks: [] }, settings: {}, revision: 1 }]);
     }
     if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
+      assert.equal(url.searchParams.get("select"), "enabled,intro_seen,preferences,quiet_after");
       return Response.json([{ enabled: true, intro_seen: true, preferences: { gapCheck: { enabled: false } } }]);
     }
     if (url.pathname.endsWith("/navopath_cloud_assistant_state")) {
+      assert.equal(url.searchParams.get("select"), "last_snapshot,behavior_profile,last_scan_summary,event_cursor");
       return Response.json([{ last_snapshot: {}, behavior_profile: {} }]);
     }
     return Response.json([]);
