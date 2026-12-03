@@ -1,6 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getServerByName } from "partyserver";
 import { withMcpPropsNamespace } from "./mcpNamespace.ts";
 
 test("MCP namespace wrapper skips setName RPC and persists the initialize request after fetch", async () => {
@@ -48,12 +49,14 @@ test("MCP namespace wrapper skips setName RPC and persists the initialize reques
   const env = { MCP_OBJECT: namespace, KEEP: "existing-binding" };
   const wrappedEnv = withMcpPropsNamespace(env, props);
 
-  // Model PartyServer.getServerByName(): the first stub receives setName(),
-  // then a second stub is returned to McpAgent.serve().
-  const sessionId = wrappedEnv.MCP_OBJECT.idFromName("streamable-http:session-1");
-  const initializeStub = wrappedEnv.MCP_OBJECT.get(sessionId);
-  await initializeStub.setName("streamable-http:session-1", props);
-  const agent = wrappedEnv.MCP_OBJECT.get(sessionId);
+  // Exercise the exact getServerByName implementation from the pinned
+  // PartyServer dependency: it requests one stub for setName(), then another
+  // stub for McpAgent.serve().
+  const agent = await getServerByName(
+    wrappedEnv.MCP_OBJECT,
+    "streamable-http:session-1",
+    { props },
+  );
 
   await agent.getInitializeRequest();
   await agent.setInitializeRequest(initializeRequest);
