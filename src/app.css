@@ -4271,9 +4271,8 @@ body:has(:active)::-webkit-scrollbar-thumb {
   transform: translateY(0) scale(.97);
 }
 .mode-execute .df-quick-add input {
-  height: 38px;
-  min-height: 40px;
   height: 40px;
+  min-height: 40px;
   border-radius: var(--radius-control);
 }
 .mode-execute .df-quick-project-trigger {
