@@ -2,6 +2,45 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 30
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新 Habits 的日期规则，候选区、习惯详情和统计使用同一套判定。
+
+### Desktop · 2.0.0 Beta 29
+
+#### 修复
+
+- 活动历史可撤销习惯打卡、排程和移回候选，恢复对应日期及关联时间块。后续编辑与本次操作冲突时会保留后续编辑。
+- 习惯时间块在重新排程或移回候选后保留已保存的计时关联。
+
+### Desktop · 2.0.0 Beta 28
+
+#### 修复
+
+- Windows 更新后保留本机配置的自定义桌面图标，主窗口、任务栏和托盘继续使用该图标。
+
+### Desktop · 2.0.0 Beta 27
+
+#### 改进
+
+- 课表改为低饱和实底背景；插件中的透明度设置只影响与课程时间重叠的任务。贴边或没有重叠的任务不变。
+- 插件市场区分无更新、离线和目录检查失败，保留上次成功结果。不启用自动更新就不会自动升级课表插件。
+- 缩小 Tasks 分组与行之间的留白，对齐快速添加和阅读控件，同时保留至少 44px 的触屏命中区域。
+
+### Desktop · 2.0.0 Beta 25
+
+#### 改进
+
+- 本地 Runtime 2 预览可以独立更新 Flowtime 与倒计时，原有任务排程和计时记录继续可用。
+
+### Desktop · 2.0.0 Beta 24
+
+#### 改进
+
+- 鼠标操作下，Tasks 与 Planning 的候选任务行更紧凑，长标题单行省略；触屏行高至少 44px，窄屏长标题可换行。
+
 ### Web
 
 #### 改进
@@ -3228,6 +3267,45 @@
 # NavoPath Changelog
 
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 30
+
+#### Improved
+
+- The local Runtime 2 preview can update Habits calendar rules independently. Candidates, habit details, and summaries use the same rules.
+
+### Desktop · 2.0.0 Beta 29
+
+#### Fixed
+
+- Activity history can undo habit check-ins, scheduling and returns to candidates together with their linked day and time block. Later conflicting edits are preserved.
+- Saved timer entries keep their links after a habit time block is rescheduled or returned to candidates.
+
+### Desktop · 2.0.0 Beta 28
+
+#### Fixed
+
+- Windows updates preserve the device's custom desktop icon for the main window, taskbar, and tray.
+
+### Desktop · 2.0.0 Beta 27
+
+#### Improved
+
+- Classes use a solid, muted background. The plugin’s opacity setting affects only tasks that overlap a class in time; adjacent and unrelated tasks stay unchanged.
+- The plugin market distinguishes no updates, offline mode, and catalog errors while retaining the last successful results. Class Timetable does not upgrade automatically unless automatic updates are enabled.
+- Tasks uses tighter spacing and aligns Quick Add and Reading controls while keeping touch targets at least 44px tall.
+
+### Desktop · 2.0.0 Beta 25
+
+#### Improved
+
+- Flowtime and Countdown can update independently in the local Runtime 2 preview. Existing task schedules and time records remain available.
+
+### Desktop · 2.0.0 Beta 24
+
+#### Improved
+
+- Candidate task rows in Tasks and Planning are more compact for mouse input, with long titles truncated to one line; touch rows remain at least 44px high and long titles can wrap on narrow screens.
 
 ### Web
 

@@ -73,14 +73,15 @@ All new plugin, theme, integration, desktop, web, and cloud entries are authored
 
 ## Main integration candidate
 
-The production branch keeps its own 1.6.3 package metadata and deployment/release policies. The unpublished Beta 24 entry is excluded here. No beta code, plugin workflow or production database changes are included.
+The production branch keeps its own 1.6.3 package metadata and deployment/release policies. After the original merge candidate was prepared, GitHub published Desktop Betas 24, 25, 27, 28, 29 and 30 with installer and beta update metadata. Their bilingual release notes were appended verbatim in the current date group. No entry was inferred for an unpublished build. No beta code, plugin workflow or production database changes are included.
 
 ### Main migration CI manifest
 
 This manifest records the reviewed source and output snapshots for the one-time
 `main` migration. The baseline is `095d913d31b6b4a85995fdcd3dde68c648c25f3c`;
-the audited output is the root changelog in `633cd691298a5d169699752fb01038b508c5c473`,
-with 114 dates, 321 component blocks and 1,080 bullets in each language.
+the historical body is the root changelog in `633cd691298a5d169699752fb01038b508c5c473`,
+unchanged except for the additive publish-verified entries documented above.
+The complete audited output has 114 dates, 327 component blocks and 1,089 bullets in each language.
 These totals describe the main integration candidate, not the earlier migration
 snapshot in section 2. Digests use UTF-8 text with CRLF normalized to LF. A
 changed source or output requires reviewing the migration again, not refreshing
@@ -90,6 +91,6 @@ protection applies instead of this one-time manifest.
 ```json changelog-migration-v1
 {
   "legacySha256": "95a42669806bc02e931e2cc62b0dd10f87affad53e21c58c9d51d8f22a214087",
-  "migratedSha256": "b2ea414fdcbb81426d6d7bdb21c79e4437dd1a57fdce5ad25bf5c9e43973671d"
+  "migratedSha256": "417deb4303f859bbb870be7ecd689b129d11d3bba7e6254d514da6edd19639c5"
 }
 ```
