@@ -12,7 +12,7 @@ html.changelog-page { color-scheme:light; --cl-paper:#f4efe5; --cl-ink:#27231e; 
 .np-changelog-language button:active { transform:translateY(1px); }
 .np-changelog-language button:focus-visible { outline:1px solid currentColor; outline-offset:3px; }
 .np-changelog-layout { display:grid; grid-template-columns:minmax(0,720px) minmax(220px,260px); gap:clamp(36px,6vw,100px); align-items:start; }
-.np-changelog article { max-width:720px; margin-top:72px; min-width:0; }
+.np-changelog article { max-width:720px; margin-top:72px; min-width:0; overflow-wrap:anywhere; }
 .np-changelog-toc { position:sticky; top:24px; min-width:0; max-height:calc(100vh - 48px); margin-top:126px; }
 .np-changelog-desktop-toc,
 .np-changelog-mobile-toc nav { display:flex; flex-direction:column; justify-content:flex-start; gap:10px; max-height:calc(100vh - 48px); overflow-y:auto; border:0; padding:0 8px 0 0; font:inherit; letter-spacing:0; scrollbar-width:thin; }

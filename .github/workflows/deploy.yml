@@ -13,6 +13,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -25,15 +27,12 @@ jobs:
 
       - name: Enforce product changelog
         shell: bash
+        env:
+          CHANGELOG_BASE_REF: ${{ github.event.before || format('{0}^', github.sha) }}
         run: |
-          node scripts/changelog-maintain.mjs --check
-          if git rev-parse HEAD^ >/dev/null 2>&1; then
-            changed="$(git diff --name-only HEAD^ HEAD)"
-            if echo "$changed" | grep -Eq '^(src/|supabase/|mcp-worker/)' && ! echo "$changed" | grep -qx 'CHANGELOG.md'; then
-              echo "User-visible product changes require a current CHANGELOG.md update."
-              exit 1
-            fi
-          fi
+          node --test scripts/changelog-maintain.test.mjs
+          node scripts/changelog-maintain.mjs --check --check-diff="$CHANGELOG_BASE_REF...HEAD" --baseline-ref="$CHANGELOG_BASE_REF" --audit-migration-if-legacy
+          node scripts/changelog-maintain.mjs --extract-deploy-summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test
         run: npm test
