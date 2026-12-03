@@ -77,7 +77,7 @@ export async function loadV2Preview(
       (capability !== "ui.taskBoard" || boardLayout !== undefined) &&
       (capability !== "timer.mode" || (!!bridge.timer && (bridge.key === "official:pomodoro" || bridge.key === "official:countdown"))) &&
       (capability !== "timer.focusPreset" || bridge.key === "official:flowtime") &&
-      (capability !== "recurrence.rule" || (bridge.key === "official:habits" && !!bridge.registerHabitRecurrence)) &&
+      (!capability.startsWith("recurrence.") || (bridge.key === "official:habits" && !!bridge.registerHabitRecurrence)) &&
       (capability !== "ui.timelinePresets" || bridge.key === "official:schedule-templates") &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,

@@ -2,6 +2,18 @@
 
 ## 2026-12-03
 
+### Desktop · 2.0.0 Beta 32
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新习惯编辑器的字段、选项与保存规则。已保存的习惯可继续编辑。
+
+### Plugin · habits · 2.0.0-beta.2
+
+#### 改进
+
+- 习惯详情的表单配置和保存规则可随 Habits 更新，保留备注、日期范围、归属项目和已记录的打卡。
+
 ### Desktop · 2.0.0 Beta 31
 
 #### 修复
@@ -3305,6 +3317,18 @@
 # NavoPath Changelog
 
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 32
+
+#### Improved
+
+- The local Runtime 2 preview supports independent updates to the habit editor’s fields, options, and save rules. Existing habits remain editable.
+
+### Plugin · habits · 2.0.0-beta.2
+
+#### Improved
+
+- Habits updates can change the detail form and save rules while preserving notes, date ranges, assigned projects, and existing check-ins.
 
 ### Desktop · 2.0.0 Beta 31
 

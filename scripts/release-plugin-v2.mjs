@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareVersions } from "../src/extensions/packages.ts";
-import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, TASK_LIST_MIN_APP, TASK_BOARDS_MIN_APP, TIMELINE_PRESETS_MIN_APP, TIMER_MODE_MIN_APP, FOCUS_AND_DEADLINE_MIN_APP, HABIT_RECURRENCE_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
+import { EXTENDED_PLUGIN_MIN_APP, EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PROJECT_SETTINGS_MIN_APP, DAILY_OVERVIEW_MIN_APP, TASK_LIST_MIN_APP, TASK_BOARDS_MIN_APP, TIMELINE_PRESETS_MIN_APP, TIMER_MODE_MIN_APP, FOCUS_AND_DEADLINE_MIN_APP, HABIT_RECURRENCE_MIN_APP, HABIT_EDITOR_MIN_APP, readV2PreviewCatalog } from "../src/extensions/previewCatalogV2.ts";
 import { buildPreviewCatalog, MAX_PREVIEW_PACKAGE_BYTES } from "./build-plugin-preview.mjs";
 
 const base = new URL("./", PLUGIN_RELEASE_CATALOG_URL).href;
@@ -47,11 +47,13 @@ function releaseCatalogFile(manifest) {
     }
     return { file: extendedFile, field: pomodoro ? "packagesV2Beta23" : "packagesV2Beta25" };
   }
-  if (manifest.permissions?.includes("recurrence.rule")) {
-    if (manifest.id !== "habits" || compareVersions(manifest.minAppVersion, HABIT_RECURRENCE_MIN_APP) < 0) {
+  if (manifest.permissions?.some(permission => permission.startsWith("recurrence."))) {
+    const editor = manifest.permissions.includes("recurrence.editor");
+    const minimum = editor ? HABIT_EDITOR_MIN_APP : HABIT_RECURRENCE_MIN_APP;
+    if (manifest.id !== "habits" || !manifest.permissions.includes("recurrence.rule") || compareVersions(manifest.minAppVersion, minimum) < 0) {
       throw Error("Recurrence rules require the official Habits package and a compatible NavoPath host");
     }
-    return { file: extendedFile, field: "packagesV2Beta30" };
+    return { file: extendedFile, field: editor ? "packagesV2Beta32" : "packagesV2Beta30" };
   }
   if (manifest.permissions?.includes("ui.timelinePresets")) {
     if (manifest.id !== "schedule-templates" || compareVersions(manifest.minAppVersion, TIMELINE_PRESETS_MIN_APP) < 0) {

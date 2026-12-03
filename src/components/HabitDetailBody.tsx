@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import type { Habit, HabitDailyState, HabitTrackingType, Project } from "../types";
+import type { V2HabitEditorField } from "../extensions/sdkV2";
 import { habitRules } from "../utils/habits";
+import { habitEditor } from "../../plugin-previews/habits/editor";
 import { addDays } from "../utils/recurrence";
 import { ActionDisclosure, Button, IconButton } from "./UiPrimitives";
 import { EditorActionRow, EditorConversion, EditorDate, EditorNotes, EditorRemove, EditorTitle } from "./EntityEditor";
@@ -8,8 +10,6 @@ import { UiCheckIcon, UiChevronLeftIcon, UiChevronRightIcon, UiPlusIcon, UiRetur
 import { SettingToggle } from "./SettingsControls";
 import { DateQuickPicker } from "./DateQuickPicker";
 import "./habit-detail.css";
-
-const STEP_MINUTES = 15;
 
 type HabitDetailBodyProps = {
   recurrence?: typeof habitRules;
@@ -185,27 +185,18 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
       setWindowDayCount((count) => count + 28);
     }
   };
+  const editor = recurrence.editor ?? habitEditor;
+  const lang = zh ? "zh" : "en";
+  const form = useMemo(() => editor.form(lang), [editor, lang]);
   const saveChanges = () => {
-    if (creating && !title.trim()) return;
-    const parsedDuration = Number(duration);
-    const parsedTarget = Number(targetCount);
-    const savedStartDate = startDate || recurrence.startDate(habit);
-    onSave({
-      title: title.trim() || habit.title,
-      projectId: projectId || undefined,
-      notes,
-      trackingType,
-      defaultDurationMinutes: parsedDuration >= STEP_MINUTES && parsedDuration <= 480 && parsedDuration % STEP_MINUTES === 0 ? parsedDuration : (habit.defaultDurationMinutes || 15),
-      startDate: savedStartDate,
-      endDate: endDate && endDate >= savedStartDate ? endDate : undefined,
-      activeWeekdays,
-      targetCount: targetCount.trim() && parsedTarget >= 0 ? parsedTarget : undefined,
-      archived: !enabled,
-    });
+    const patch = editor.resolve({
+      creating, title, projectId, notes, trackingType, duration, endDate,
+      startDate: startDate || recurrence.startDate(habit), activeWeekdays, targetCount, enabled,
+    }, { title: habit.title, defaultDurationMinutes: habit.defaultDurationMinutes });
+    if (patch) onSave(patch);
   };
   useImperativeHandle(ref, () => ({ save: saveChanges }));
   const setHabitEnabled = (next: boolean) => { setEnabled(next); if (!creating) onSave({ archived: !next }); };
-  const weekOrder = [1, 2, 3, 4, 5, 6, 0];
   const baseDay = addDays(today, weekOffset * 7);
   const weekStart = addDays(baseDay, -((new Date(`${baseDay}T00:00:00`).getDay() + 6) % 7));
   const weekDays = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
@@ -220,16 +211,32 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
   const endYear = visibleRange[1].slice(0, 4);
   const range = `${startYear !== endYear ? `${startYear}/` : ""}${visibleRange[0].slice(5).replace("-", "/")} - ${startYear !== endYear ? `${endYear}/` : ""}${visibleRange[1].slice(5).replace("-", "/")}`;
 
-  const lang = zh ? "zh" : "en";
+  const renderField = (field: V2HabitEditorField) => {
+    switch (field.key) {
+      case "project":
+        return <label className="df-habit-setting-field"><span>{field.label}</span><select value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">{field.emptyLabel}</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label>;
+      case "enabled":
+        return <div className="df-habit-setting-field df-habit-setting-toggle"><span>{field.label}</span><SettingToggle checked={enabled} ariaLabel={field.ariaLabel} onChange={setHabitEnabled} /></div>;
+      case "tracking":
+        return <div className="df-habit-setting-field df-habit-type-field"><span>{field.label}</span><div className="df-habit-type-options" role="group" aria-label={field.ariaLabel}>{field.options.map(option => <button type="button" key={option.value} className={trackingType === option.value ? "is-selected" : ""} aria-pressed={trackingType === option.value} onClick={() => setTrackingType(option.value)}>{option.label}</button>)}</div></div>;
+      case "target":
+        return trackingType === "click-counter" && <label className="df-habit-setting-field"><span>{field.label}</span><input type="number" min={field.min} value={targetCount} onChange={(event) => setTargetCount(event.target.value)} /></label>;
+      case "duration":
+        return trackingType === "duration" && <label className="df-habit-setting-field"><span>{field.label}</span><input type="number" min={field.min} max={field.max} step={field.step} value={duration} onChange={(event) => setDuration(event.target.value)} /><small>{field.help}</small></label>;
+      case "weekdays":
+        return <div className="df-habit-setting-field df-habit-weekday-field"><span>{field.label}</span><div className="df-habit-weekday-checks">{field.order.map((day) => <button key={day} type="button" className={"df-habit-weekday-check" + (activeWeekdays.includes(day) ? " is-selected" : "")} onClick={() => toggleWeekday(day)} aria-pressed={activeWeekdays.includes(day)}><i aria-hidden="true">{activeWeekdays.includes(day) && <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l2.5 2.5L10 3" /></svg>}</i><strong>{zh ? "星期" + weekdays[day] : weekdays[day]}</strong></button>)}</div></div>;
+    }
+  };
+
   return <div className="df-entity-editor">
     <section className="df-detail-hero-trevor">
-      <EditorTitle label={zh ? "习惯名称" : "Habit name"} autoFocus={creating} value={title} onChange={(event) => setTitle(event.target.value)} />
+      <EditorTitle label={form.titleLabel} autoFocus={creating} value={title} onChange={(event) => setTitle(event.target.value)} />
       <div className="df-editor-date-range">
-        <EditorDate label={zh ? "开始于" : "Starts"} value={startDate} today={today} weekStartsOn={1} lang={lang} onChange={(next) => {
+        <EditorDate label={form.startLabel} value={startDate} today={today} weekStartsOn={1} lang={lang} onChange={(next) => {
           setStartDate(next);
           if (endDate && next && endDate < next) setEndDate("");
         }} />
-        <EditorDate label={zh ? "截止于" : "Ends"} value={endDate} emptyLabel={zh ? "未设置" : "Not set"} today={today} weekStartsOn={1} minDate={rangeHabit.startDate} lang={lang} onChange={setEndDate} clearable />
+        <EditorDate label={form.endLabel} value={endDate} emptyLabel={form.emptyEndLabel} today={today} weekStartsOn={1} minDate={rangeHabit.startDate} lang={lang} onChange={setEndDate} clearable />
       </div>
     </section>
     {!creating && <section className="df-habit-detail-progress" aria-label={zh ? "习惯完成情况" : "Habit completion"}>
@@ -248,11 +255,7 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
       })}</div>
     </section>}
     <section className="df-habit-settings-form">
-      <label className="df-habit-setting-field"><span>{zh ? "归属项目" : "Project"}</span><select value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">{zh ? "未归属" : "Unassigned"}</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label>
-      <div className="df-habit-setting-field df-habit-setting-toggle"><span>{zh ? "启用" : "Enabled"}</span><SettingToggle checked={enabled} ariaLabel={zh ? "启用习惯" : "Enable habit"} onChange={setHabitEnabled} /></div>
-      <div className="df-habit-setting-field df-habit-type-field"><span>{zh ? "类型" : "Type"}</span><div className="df-habit-type-options" role="group" aria-label={zh ? "习惯类型" : "Habit type"}><button type="button" className={trackingType === "click-counter" ? "is-selected" : ""} aria-pressed={trackingType === "click-counter"} onClick={() => setTrackingType("click-counter")}>{zh ? "点击计数" : "Click Counter"}</button><button type="button" className={trackingType === "duration" ? "is-selected" : ""} aria-pressed={trackingType === "duration"} onClick={() => setTrackingType("duration")}>{zh ? "累积时长" : "Duration"}</button></div></div>
-      {trackingType === "click-counter" ? <label className="df-habit-setting-field"><span>{zh ? "目标次数" : "Target Count"}</span><input type="number" min={0} value={targetCount} onChange={(event) => setTargetCount(event.target.value)} /></label> : <label className="df-habit-setting-field"><span>{zh ? "时长" : "Duration"}</span><input type="number" min={STEP_MINUTES} max={480} step={STEP_MINUTES} value={duration} onChange={(event) => setDuration(event.target.value)} /><small>{zh ? "以 15 分钟为单位" : "Set in 15-minute increments"}</small></label>}
-      <div className="df-habit-setting-field df-habit-weekday-field"><span>{zh ? "检查连续的星期几 *" : "Weekdays to check *"}</span><div className="df-habit-weekday-checks">{weekOrder.map((day) => <button key={day} type="button" className={`df-habit-weekday-check${activeWeekdays.includes(day) ? " is-selected" : ""}`} onClick={() => toggleWeekday(day)} aria-pressed={activeWeekdays.includes(day)}><i aria-hidden="true">{activeWeekdays.includes(day) && <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l2.5 2.5L10 3" /></svg>}</i><strong>{zh ? `星期${weekdays[day]}` : weekdays[day]}</strong></button>)}</div></div>
+      {form.fields.map(field => <Fragment key={field.key}>{renderField(field)}</Fragment>)}
     </section>
     {!creating && <EditorActionRow>
       <Button className="df-editor-action" variant="primary" onClick={saveChanges}><UiCheckIcon size={14} />{zh ? "保存" : "Save"}</Button>

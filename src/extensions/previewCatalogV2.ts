@@ -14,6 +14,7 @@ export const TIMELINE_PRESETS_MIN_APP = "2.0.0-beta.20";
 export const TIMER_MODE_MIN_APP = "2.0.0-beta.23";
 export const FOCUS_AND_DEADLINE_MIN_APP = "2.0.0-beta.25";
 export const HABIT_RECURRENCE_MIN_APP = "2.0.0-beta.30";
+export const HABIT_EDITOR_MIN_APP = "2.0.0-beta.32";
 /** Separate field so older hosts can continue reading the compatible packages array. */
 export function readV2CompatibilityCatalogs(raw: unknown): CatalogEntry[] {
   if (!isRecord(raw) || raw.version !== 2) return [];
@@ -26,6 +27,7 @@ export function readV2CompatibilityCatalogs(raw: unknown): CatalogEntry[] {
     ["packagesV2Beta23", TIMER_MODE_MIN_APP],
     ["packagesV2Beta25", FOCUS_AND_DEADLINE_MIN_APP],
     ["packagesV2Beta30", HABIT_RECURRENCE_MIN_APP],
+    ["packagesV2Beta32", HABIT_EDITOR_MIN_APP],
   ] as const;
   return variants.flatMap(([field, minApp]) => {
     if (raw[field] === undefined) return [];
