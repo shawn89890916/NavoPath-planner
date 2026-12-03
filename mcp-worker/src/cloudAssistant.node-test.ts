@@ -377,9 +377,11 @@ test("gap-check Queue jobs skip the unused recent activity query", async (t) => 
 test("scheduled notification ticks use one shared timestamp for every enabled user", async (t) => {
   const originalFetch = globalThis.fetch;
   const notifications: Json[] = [];
+  const requestedUrls: string[] = [];
   t.after(() => { globalThis.fetch = originalFetch; });
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
+    requestedUrls.push(url.toString());
     if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
       const select = url.searchParams.get("select") || "";
       if (select.startsWith("user_id,")) {
