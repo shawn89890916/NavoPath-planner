@@ -47,7 +47,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 10px;
   border: 1px solid var(--paper-rule-strong);
   border-radius: var(--radius-control);
@@ -58,7 +58,7 @@
   -webkit-appearance: none;
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 22px 0 0;
   border: 0;
   background: transparent;
@@ -83,7 +83,7 @@
 #root .df-app .reading-composer-submit,
 .reading-composer-submit {
   flex: none;
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 12px;
   white-space: nowrap;
 }
