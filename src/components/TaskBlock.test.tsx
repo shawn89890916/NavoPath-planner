@@ -96,8 +96,8 @@ describe("TaskBlock shared component contract", () => {
 
     expect(reading).toContain('<Button type="submit" variant="secondary" className="reading-composer-submit"');
     expect(readingCss).toMatch(/\.reading-composer\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto;/s);
-    expect(readingCss).toMatch(/\.reading-composer-picker\s*\{[^}]*min-height:\s*40px;/s);
-    expect(readingCss).toMatch(/\.reading-composer-submit\s*\{[^}]*min-height:\s*40px;/s);
+    expect(readingCss).toMatch(/\.reading-composer-picker\s*\{[^}]*min-height:\s*var\(--reading-composer-control-height\);/s);
+    expect(readingCss).toMatch(/\.reading-composer-submit\s*\{[^}]*min-height:\s*var\(--reading-composer-control-height\);/s);
     expect(appCss).toMatch(/#root \.df-app \.df-quick-add-submit\s*\{[^}]*height:\s*40px;[^}]*border-radius:\s*var\(--radius-control\);/s);
     expect(appCss).toMatch(/\.mode-execute \.df-quick-add input\s*\{[^}]*height:\s*40px;/s);
     expect(appCss).toMatch(/\.mode-execute \.df-quick-project-trigger\s*\{[^}]*height:\s*40px;/s);
@@ -171,22 +171,23 @@ describe("TaskBlock shared component contract", () => {
   it("applies compact candidate sizing tokens to the execution shelf and grouped sections", () => {
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     const candidateRule = css.match(/#root \.df-app\.mode-execute :is\(\.df-candidate-list \.df-candidate-task-row \.df-task-block\[data-task-variant="candidate"\], \.df-shelf-view \.df-task-card\[data-task-variant="candidate"\]\)\s*\{([^}]+)\}/)?.[1] || "";
-    const groupHeaders = [...css.matchAll(/#root \.df-app\.mode-execute \.df-candidate-list \.df-task-group-header\s*\{([^}]+)\}/g)].map(match => match[1]);
+    const groupHeader = css.match(/#root \.df-app\.mode-execute \.df-candidate-list \.df-task-group-header\s*\{([^}]+)\}/);
+    const coarseControls = css.lastIndexOf("@media (pointer: coarse)");
     const readingCss = readFileSync(resolve(__dirname, "../reading/ReadingShelf.css"), "utf8");
 
     expect(candidateRule).toContain("min-height: var(--task-min-height, 48px);");
     expect(candidateRule).toContain("padding-block: var(--task-padding-y, 6px);");
     expect(candidateRule).not.toMatch(/min-height:\s*48px;/);
-    expect(groupHeaders.some(rule => rule.includes("min-height: 30px;") && rule.includes("margin-bottom: 4px;"))).toBe(true);
-    expect(groupHeaders.some(rule => rule.includes("min-height: 44px;"))).toBe(true);
-    expect(css).toContain("#root .df-app.mode-execute .df-quick-add { min-height: 44px; }");
-    expect(css).toContain("#root .df-app.mode-execute .df-project-group-header { min-height: 44px; }");
-    expect(css).toContain("#root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }");
-    expect(readingCss).toContain("min-height: 40px;");
-    expect(readingCss).toContain("min-height: 44px;");
-    expect(readingCss).toContain(".reading-composer-select { min-height: 44px; }");
-    expect(css).toContain("#root .df-app.mode-execute .df-quick-add input,");
-    expect(css).toContain("#root .df-app.mode-execute .df-project-group-toggle,");
+    expect(groupHeader?.[1]).toContain("min-height: 30px;");
+    expect(groupHeader?.[1]).toContain("margin-bottom: 4px;");
+    expect(coarseControls).toBeGreaterThan(groupHeader?.index ?? Number.MAX_SAFE_INTEGER);
+    const coarse = css.slice(coarseControls);
+    expect(coarse).toMatch(/\.df-quick-add,[^{]*\.df-project-group-header,[^{]*\.df-task-group-header,[^{]*\.df-group-inline-action,[^{]*\{\s*min-height:\s*44px;/s);
+    expect(coarse).toMatch(/\.df-quick-add input,[^{]*\.df-quick-add-submit,[^{]*\.df-quick-project-trigger\s*\{\s*height:\s*44px;\s*min-height:\s*44px;/s);
+    expect(readingCss).toMatch(/\.reading-composer\s*\{[^}]*--reading-composer-control-height:\s*40px;/s);
+    expect(readingCss).toMatch(/@media \(pointer: coarse\)\s*\{\s*\.reading-composer\s*\{\s*--reading-composer-control-height:\s*44px;/s);
+    expect(readingCss).toMatch(/@media \(max-width: 980px\)\s*\{\s*\.mode-execute \.reading-composer\s*\{\s*--reading-composer-control-height:\s*44px;/s);
+    expect(readingCss).toMatch(/\.reading-composer-select\s*\{[^}]*min-height:\s*var\(--reading-composer-control-height\);/s);
     const quickInput = css.match(/\.mode-execute \.df-quick-add input\s*\{([^}]+)\}/)?.[1] || "";
     const quickProject = css.match(/\.mode-execute \.df-quick-project-trigger\s*\{([^}]+)\}/)?.[1] || "";
     const quickSubmit = css.match(/#root \.df-app \.df-quick-add-submit\s*\{([^}]+)\}/)?.[1] || "";

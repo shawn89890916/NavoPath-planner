@@ -1,4 +1,4 @@
-import type { TimelineBackgroundSlice } from "./utils/courseBackground";
+import { normalizeCourseOverlapOpacity, type TimelineBackgroundSlice } from "./utils/courseBackground";
 import { useMobileSheetGesture } from "./useMobileSheetGesture";
 import { normalizeEngagement } from "./utils/engagement";
 import React, { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -1065,8 +1065,11 @@ export function themeVars(settings: Settings, mode: "planning" | "execute") {
     overrides["--accent-rgb"] = `${r}, ${g}, ${b}`;
     overrides["--accent-on"] = isLightColor(normalized) ? "#111827" : "#FFFFFF";
   }
-  const courseOpacity = Number(settings.extensionConfigs?.["class-timetable"]?.overlapTaskOpacity);
-  overrides["--class-timetable-overlap-opacity"] = `${Number.isFinite(courseOpacity) ? Math.round(Math.max(80, Math.min(100, courseOpacity)) / 5) * 5 : 100}%`;
+  const installed = settings.extensions?.installed;
+  const official = installed?.["official:class-timetable"];
+  const course = official?.enabled ? official : Object.values(installed ?? {}).find(item => item.enabled && item.manifest.id === "class-timetable");
+  const courseOpacity = course ? settings.extensionConfigs?.[course.key]?.overlapTaskOpacity : undefined;
+  overrides["--class-timetable-overlap-opacity"] = `${normalizeCourseOverlapOpacity(courseOpacity)}%`;
   // Only a saved scale overrides theme CSS; the base stylesheet supplies 1.
   if (settings.timelineFontScale != null && settings.timelineFontScale !== 1) {
     overrides["--timeline-font-scale"] = String(Math.max(0.85, Math.min(1.3, settings.timelineFontScale)));

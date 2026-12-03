@@ -1,13 +1,14 @@
+import { readFileSync } from "node:fs";
 import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CourseBackgroundBlock, TimeBlock } from "../WorkspacePresentation";
+import { CourseBackgroundBlock, TimeBlock, themeVars } from "../WorkspacePresentation";
 import { blockingCalendarEvents, expandCourseBackgrounds, hasCourseOverlap, isUneditedMigratedCourse, normalizeCourseOverlapOpacity } from "./courseBackground";
 import { computeConflictLayout, scheduledTaskIntervalsOnDate } from "./conflictLayout";
 import { getVisibleDays } from "../timelineGeometry";
 import { normalizeData } from "../browserFallback";
 import { getFreeSlots } from "../autoSchedule";
-import type { CalendarEvent, Task } from "../types";
+import type { CalendarEvent, Settings, Task } from "../types";
 
 const date = "2099-01-05";
 const course: CalendarEvent = { id: "class", fixedCourse: true, title: "语言文学", date, startTime: "09:00", endTime: "10:00", category: "personal", details: "", createdAt: "" };
@@ -26,6 +27,22 @@ function taskMarkup(display: Task, courseOverlap = false) {
 }
 
 describe("course backgrounds", () => {
+  it("excludes all course variants from the foreground timeline fill override", () => {
+    const css = readFileSync(new URL("../app.css", import.meta.url), "utf8");
+    expect(css).toContain('.df-timeline-panel .df-task-block[data-task-appearance]:not([data-task-variant="course"])');
+  });
+
+  it("uses the enabled Class Timetable plugin owner key for the rendered opacity", () => {
+    const settingsFor = (key: string, opacity: number, enabled = true) => ({
+      extensionConfigs: { [key]: { overlapTaskOpacity: opacity }, "class-timetable": { overlapTaskOpacity: 80 } },
+      extensions: { installed: { [key]: { key, enabled, manifest: { id: "class-timetable" } } } },
+    }) as unknown as Settings;
+    const opacity = (settings: Settings) => themeVars(settings, "execute")["--class-timetable-overlap-opacity" as keyof ReturnType<typeof themeVars>];
+    expect(opacity(settingsFor("official:class-timetable", 90))).toBe("90%");
+    expect(opacity(settingsFor("imported:class-timetable", 85))).toBe("85%");
+    expect(opacity(settingsFor("official:class-timetable", 80, false))).toBe("100%");
+  });
+
   it("expands fixed course events into separate, non-Task timeline slices", () => {
     expect(background).toMatchObject({ kind: "course", sourceEventId: course.id, title: course.title, scheduledDate: date, scheduledStart: "09:00", scheduledEnd: "10:00" });
     expect("priority" in background).toBe(false);

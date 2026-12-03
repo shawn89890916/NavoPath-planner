@@ -215,8 +215,9 @@ export class ExtensionService {
     }
     return fetchExtensionBytes(url);
   }
-  private async readCatalog(url: string, sourceId: string): Promise<{ entries: CatalogEntry[]; warning?: string }> {
+  private async readCatalog(url: string, sourceId: string): Promise<{ entries: CatalogEntry[]; offline: boolean; warning?: string }> {
     let raw: any;
+    let offline = false;
     let warning: string | undefined;
     if (sourceId === "official") {
       const load = async (address: string) => {
@@ -229,7 +230,7 @@ export class ExtensionService {
       try { raw = await load(OFFICIAL_MIRROR + "catalog.json"); }
       catch {
         try { raw = await load(OFFICIAL_RAW + "catalog.json"); }
-        catch { raw = (await import("./officialCatalog")).officialCatalog; warning = "无法访问在线插件市场，当前显示离线目录，可能不是最新版。 / Online plugin catalog unavailable; showing bundled versions."; }
+        catch { raw = (await import("./officialCatalog")).officialCatalog; offline = true; warning = "无法访问在线插件市场，当前显示离线目录，可能不是最新版。 / Online plugin catalog unavailable; showing bundled versions."; }
       }
     } else raw = JSON.parse(new TextDecoder().decode(await this.download(url, true)));
     if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.packages) || raw.packages.length > 1000) throw new Error("Invalid extension catalog");
@@ -272,6 +273,9 @@ export class ExtensionService {
           read(EXTENDED_PLUGIN_RELEASE_CATALOG_URL),
         ]);
         if (catalogs.every(result => result.status === "rejected")) throw Error("No official V2 catalog is available");
+        if (catalogs.some(result => result.status === "rejected")) {
+          warning = [warning, "Some Protocol 2 preview sources are unavailable / 部分 V2 预览来源不可用"].filter(Boolean).join("\n");
+        }
         const preview = new Map<string, CatalogEntry>();
         for (const result of catalogs) {
           if (result.status !== "fulfilled") continue;
@@ -292,7 +296,16 @@ export class ExtensionService {
         }
       } catch { warning = [warning, "Protocol 2 preview catalog unavailable / V2 预览目录不可用"].filter(Boolean).join("\n"); }
     }
-    return { entries, warning };
+    return { entries, offline, warning };
+  }
+  private availableUpdates(catalog: CatalogEntry[]): Record<string, CatalogEntry> {
+    const updates: Record<string, CatalogEntry> = {};
+    for (const item of Object.values(this.snapshot.preferences.installed)) {
+      const candidates = catalog.filter(e => canUseOfficialUpdate(item, e) && e.manifest.id === item.manifest.id && e.manifest.kind === item.manifest.kind && !compatibility(e.manifest, platform()) && compareVersions(e.manifest.version, item.manifest.version) > 0);
+      candidates.sort((a, b) => compareVersions(b.manifest.version, a.manifest.version));
+      if (candidates[0]) updates[item.key] = candidates[0];
+    }
+    return updates;
   }
   private refreshCatalogImpl(): Promise<void> {
     const generation = this.generation, sources = this.snapshot.preferences.sources;
@@ -302,16 +315,15 @@ export class ExtensionService {
     const request = { signature, promise: Promise.resolve().then(async () => {
       const catalog: CatalogEntry[] = [], errors: string[] = [], warnings: string[] = [];
       const results = await Promise.allSettled(sources.map(s => this.readCatalog(s.url, s.id)));
-      let onlineSuccessfulSources = 0;
+      let onlineSuccessfulSources = 0, offlineFallback = false;
       results.forEach((result, index) => {
         if (result.status === "fulfilled") {
-          const usedOfflineFallback = Boolean(result.value.warning?.includes("Online plugin catalog unavailable"));
-          if (!usedOfflineFallback) onlineSuccessfulSources++;
+          if (result.value.offline) offlineFallback = true;
+          else onlineSuccessfulSources++;
           catalog.push(...result.value.entries);
           if (result.value.warning) warnings.push(`${sources[index].name}: ${result.value.warning}`);
         } else errors.push(`${sources[index].name}: ${errorText(result.reason)}`);
       });
-      const offlineFallback = warnings.some(message => message.includes("Online plugin catalog unavailable"));
       const status: ExtensionCatalogStatus = onlineSuccessfulSources === 0
         ? offlineFallback ? "offline" : "error"
         : errors.length || warnings.length ? "partial" : "fresh";
@@ -320,10 +332,14 @@ export class ExtensionService {
           JSON.stringify(sources) === JSON.stringify(this.snapshot.preferences.sources)) {
         const checkedAt = new Date().toISOString();
         if (fullySuccessful) this.saveCatalogLastSuccessAt(checkedAt);
+        // Only validated entries may replace the last usable catalog. A bundled
+        // fallback is useful on first launch but must not replace a known catalog.
+        const usableCatalog = onlineSuccessfulSources > 0 || !this.snapshot.catalog.length ? catalog : this.snapshot.catalog;
         this.setSnapshot({
-          // A bundled offline fallback is useful on first launch, but it must not
-          // replace a previously verified online catalog or count as a fresh check.
-          catalog: onlineSuccessfulSources > 0 ? catalog : offlineFallback ? (this.snapshot.catalog.length ? this.snapshot.catalog : catalog) : [],
+          catalog: usableCatalog,
+          // Publish availability with freshness; opening the market refreshes
+          // catalogs but must neither claim an unchecked result nor auto-install.
+          updates: this.availableUpdates(usableCatalog),
           catalogStatus: status,
           catalogLastAttemptAt: checkedAt,
           ...(fullySuccessful ? { catalogLastSuccessAt: checkedAt } : {}),
@@ -460,16 +476,8 @@ export class ExtensionService {
       await this.refreshCatalogImpl();
       if (generation !== this.generation) return;
       this.lastCheck = Date.now();
-      // Keep previously known updates when every catalog source failed. An empty
-      // result is only authoritative after at least one source was read.
-      if (this.snapshot.catalogStatus === "error") return;
-      const updates: Record<string, CatalogEntry> = {};
-      for (const item of Object.values(this.snapshot.preferences.installed)) {
-        const candidates = this.snapshot.catalog.filter(e => canUseOfficialUpdate(item, e) && e.manifest.id === item.manifest.id && e.manifest.kind === item.manifest.kind && !compatibility(e.manifest, platform()) && compareVersions(e.manifest.version, item.manifest.version) > 0);
-        candidates.sort((a,b) => compareVersions(b.manifest.version, a.manifest.version)); if (candidates[0]) updates[item.key] = candidates[0];
-      }
-      this.setSnapshot({ updates });
-      if (this.snapshot.preferences.autoUpdate) for (const key of Object.keys(updates)) {
+      if (this.snapshot.catalogStatus === "error" || this.snapshot.catalogStatus === "loading") return;
+      if (this.snapshot.preferences.autoUpdate) for (const key of Object.keys(this.snapshot.updates)) {
         if (generation !== this.generation) return;
         await this.update(key);
       }
@@ -938,8 +946,10 @@ export class ExtensionService {
       if (await this.publishBundledMigration(entry, generation)) addDefault(entry, true);
       else if (generation !== this.generation) return;
     }
+    // A new Class Timetable package is a user-visible update, not a legacy
+    // conversion. Surface it through the ordinary manual/opt-in update flow.
     const legacyTools = Object.values(next.installed).filter((item) =>
-      toolPageMigrations.has(item.manifest.id) && (item.sourceId === "official" ||
+      item.manifest.id !== "class-timetable" && toolPageMigrations.has(item.manifest.id) && (item.sourceId === "official" ||
         (item.sourceId === "imported" && item.manifest.author === "NavoPath" && item.manifest.repository === "https://github.com/shawn89890916/NavoPath-planner")));
     for (const item of legacyTools) {
       const entry = getBundledExtension(item.manifest.id);
