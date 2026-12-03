@@ -4272,12 +4272,13 @@ body:has(:active)::-webkit-scrollbar-thumb {
 }
 .mode-execute .df-quick-add input {
   height: 38px;
-  min-height: 38px;
+  min-height: 40px;
+  height: 40px;
   border-radius: var(--radius-control);
 }
 .mode-execute .df-quick-project-trigger {
-  height: 38px;
-  min-height: 38px;
+  height: 40px;
+  min-height: 40px;
   border-radius: var(--radius-control);
 }
 .df-quick-add::before {
@@ -18735,7 +18736,8 @@ body.df-unified-dragging .df-unified-drag-overlay {
   display: grid;
   place-items: center;
   min-width: 66px;
-  height: 38px;
+  height: 40px;
+  min-height: 40px;
   padding: 0 10px;
   border-radius: var(--radius-control);
   font-size: 12px;
@@ -20270,7 +20272,7 @@ body[data-navopath-base-theme="light"],
     gap: 4px;
     min-width: 0;
     flex: 1 1 auto;
-    min-height: 36px;
+    min-height: 30px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -20421,6 +20423,7 @@ body[data-navopath-base-theme="light"],
 
 /* Coarse-pointer controls retain full touch targets after compact desktop spacing. */
 @media (pointer: coarse) {
+  #root .df-app.mode-execute .df-project-group-toggle,
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header,
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
     min-height: 44px;
