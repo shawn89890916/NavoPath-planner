@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -23,7 +25,10 @@ jobs:
       - run: npm test --prefix mcp-worker
       - run: node --test sync-bridge/bridge.test.mjs
       - run: node --check integrations/super-productivity-navopath/plugin.js
-      - run: node scripts/changelog-maintain.mjs --check
+      - name: Check changelog against the event base
+        env:
+          CHANGELOG_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || format('{0}^', github.sha) }}
+        run: node scripts/changelog-maintain.mjs --check --check-diff="$CHANGELOG_BASE_REF...HEAD" --baseline-ref="$CHANGELOG_BASE_REF" --audit-migration-if-legacy
       - run: npm run css:check
       - run: npm run build
       - run: npm test

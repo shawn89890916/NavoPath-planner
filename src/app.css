@@ -13968,35 +13968,59 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 /* Candidate — default density. */
 .df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
 }
 .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="candidate"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="planning"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
 }
 .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="planning"] {
   --task-padding-x: 12px;
-  --task-padding-y: 8px;
-  --task-min-height: 48px;
-  --task-gap: 10px;
+  --task-padding-y: 5px;
+  --task-min-height: 40px;
+  --task-gap: 8px;
   --task-align-items: center;
   --task-grid-template: auto minmax(0, 1fr) auto auto;
+}
+/* Compact single-line rows are for mouse layouts; touch retains readable wrapping. */
+:is(.df-app, .navo-demo-app) .df-task-block[data-task-appearance][data-task-variant="candidate"] :is(.df-task-block-title, .df-candidate-title),
+:is(.df-app, .navo-demo-app) .df-task-block[data-task-appearance][data-task-variant="planning"] :is(.df-task-block-title, .df-candidate-title) {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+@media (pointer: coarse) {
+  .df-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
+  .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
+  .df-app .df-task-block[data-task-appearance][data-task-variant="planning"],
+  .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="planning"] {
+    --task-padding-y: 6px;
+    --task-min-height: 44px;
+  }
+  :is(.df-app, .navo-demo-app) .df-task-block[data-task-appearance][data-task-variant="candidate"] :is(.df-task-block-title, .df-candidate-title),
+  :is(.df-app, .navo-demo-app) .df-task-block[data-task-appearance][data-task-variant="planning"] :is(.df-task-block-title, .df-candidate-title) {
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
 }
 /* Scheduled — content top-left aligned, height can stretch by time duration.
    Actions may hide until hover/selected; checkbox stays near top-left. */

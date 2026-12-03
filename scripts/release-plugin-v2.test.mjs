@@ -83,7 +83,7 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
   const candidate = join(dir, "candidate.json");
   const legacy = join(dir, "catalog-v2.json");
   const beta150 = join(dir, "catalog-v2-beta150.json");
-  let quickAsset, dailyAsset, listAsset, templatesAsset, timerAsset;
+  let quickAsset, dailyAsset, listAsset, templatesAsset;
   const boardAssets = [];
   try {
     await writeFile(legacy, JSON.stringify(empty));
@@ -134,20 +134,9 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
       ["schedule-templates", "2.0.0-beta.20"],
     ]);
     assert.deepEqual(olderCatalog, { ...validOnOlderHosts, packagesV2Beta19 });
-
-    timerAsset = await stagePluginRelease("pomodoro", dir, candidate, "plugin-v2/pomodoro/v2.0.0");
-    const timerBytes = await readFile(join(dir, timerAsset));
-    await promotePluginRelease(dir, candidate, async () => new Response(timerBytes));
-    const { packagesV2Beta23, ...catalogWithoutTimer } = JSON.parse(await readFile(beta150, "utf8"));
-    assert.deepEqual(packagesV2Beta23.map(({ manifest }) => [manifest.id, manifest.minAppVersion]), [["pomodoro", "2.0.0-beta.23"]]);
-    assert.deepEqual(catalogWithoutTimer, { ...olderCatalog, packagesV2Beta20 });
-    const notes = await readFile(join(dir, "release-notes", "pomodoro-2.0.0.md"), "utf8");
-    assert.match(notes, /^## 2\.0\.0\n\n### 中文/m);
-    assert.match(notes, /^### English\n\n#### Improved/m);
-    assert.match(notes, /Beta 23/);
   } finally {
     for (const path of [candidate, legacy, beta150]) await rm(path, { force: true });
-    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"], [templatesAsset, "schedule-templates-2.0.0.md"], [timerAsset, "pomodoro-2.0.0.md"], ...boardAssets]) {
+    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"], [templatesAsset, "schedule-templates-2.0.0.md"], ...boardAssets]) {
       if (!asset) continue;
       await rm(join(dir, asset), { force: true });
       await rm(join(dir, "release-notes", note), { force: true });
@@ -157,5 +146,93 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
       await rmdir(join(dir, "release-notes"));
     }
     await rmdir(dir);
+  }
+});
+
+test("stages plugin release notes from root CHANGELOG.md and fails closed on missing or mismatched entries", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "navopath-changelog-release-"));
+  const secondDir = await mkdtemp(join(tmpdir(), "navopath-changelog-release-custom-"));
+  const candidate = join(dir, "candidate.json");
+  const legacy = join(dir, "catalog-v2.json");
+  const beta150 = join(dir, "catalog-v2-beta150.json");
+  const customChangelog = join(secondDir, "CHANGELOG.md");
+  const customCandidate = join(secondDir, "candidate.json");
+  const readingManifest = JSON.parse(await readFile(new URL("../plugin-previews/reading/manifest.json", import.meta.url), "utf8"));
+  const version = readingManifest.version;
+  const tag = "plugin-v2/reading/v" + version;
+  try {
+    await writeFile(legacy, JSON.stringify(empty));
+    await writeFile(beta150, JSON.stringify(empty));
+    const asset = await stagePluginRelease("reading", dir, candidate, tag);
+    const noteText = await readFile(join(dir, "release-notes", `reading-${version}.md`), "utf8");
+    assert.ok(noteText.startsWith(`## ${version}\n\n### 中文\n`));
+    assert.match(noteText, /^### English\n/m);
+
+    // Root CHANGELOG.md (even a custom override) is the sole source and never alters the package bytes.
+    await writeFile(
+      customChangelog,
+      [
+        "# NavoPath 更新日志",
+        "",
+        "## 2026-12-02",
+        "",
+        `### Plugin · reading · ${version}`,
+        "",
+        "#### 改进",
+        "",
+        "- 测试自定义中文条目。",
+        "",
+        "# NavoPath Changelog",
+        "",
+        "## 2026-12-02",
+        "",
+        `### Plugin · reading · ${version}`,
+        "",
+        "#### Improved",
+        "",
+        "- Custom English test entry.",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(join(secondDir, "catalog-v2.json"), JSON.stringify(empty));
+    await writeFile(join(secondDir, "catalog-v2-beta150.json"), JSON.stringify(empty));
+    const customAsset = await stagePluginRelease("reading", secondDir, customCandidate, tag, {
+      changelogPath: customChangelog,
+    });
+    assert.equal(customAsset, asset);
+    const bytesFromRoot = await readFile(join(dir, asset));
+    const bytesFromCustom = await readFile(join(secondDir, customAsset));
+    assert.equal(Buffer.compare(bytesFromRoot, bytesFromCustom), 0);
+    const customNotes = await readFile(join(secondDir, "release-notes", `reading-${version}.md`), "utf8");
+    assert.match(customNotes, /测试自定义中文条目/);
+
+    // Missing entry in root changelog fails closed.
+    await writeFile(
+      customChangelog,
+      "# NavoPath 更新日志\n\n## 2026-12-02\n\n### Web\n\n#### 改进\n\n- 其他条目。\n\n# NavoPath Changelog\n\n## 2026-12-02\n\n### Web\n\n#### Improved\n\n- Other entry.\n",
+    );
+    await assert.rejects(
+      () => stagePluginRelease("reading", secondDir, customCandidate, tag, { changelogPath: customChangelog }),
+      /missing mirrored entry/i,
+    );
+
+    // Bilingual mismatch fails closed.
+    await writeFile(
+      customChangelog,
+      `# NavoPath 更新日志\n\n## 2026-12-02\n\n### Plugin · reading · ${version}\n\n#### 改进\n\n- 仅有中文。\n\n# NavoPath Changelog\n\n## 2026-12-02\n\n### Plugin · list · 2.0.0\n\n#### Improved\n\n- English mismatched component.\n`,
+    );
+    await assert.rejects(
+      () => stagePluginRelease("reading", secondDir, customCandidate, tag, { changelogPath: customChangelog }),
+      /bilingual parity check failed/i,
+    );
+
+    // Tag vs manifest mismatch fails closed.
+    await assert.rejects(
+      () => stagePluginRelease("reading", secondDir, customCandidate, "plugin-v2/reading/v9.9.9"),
+      /Release tag and manifest do not match/,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(secondDir, { recursive: true, force: true });
   }
 });

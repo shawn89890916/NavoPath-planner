@@ -33,12 +33,18 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node scripts/changelog-maintain.mjs --check
+      - name: Check changelog against the event base
+        shell: pwsh
+        env:
+          CHANGELOG_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || format('{0}^', github.sha) }}
+        run: node scripts/changelog-maintain.mjs --check --baseline-ref="$env:CHANGELOG_BASE_REF" --audit-migration-if-legacy
       - run: node scripts/prepare-desktop-release.mjs --check-policy
       - run: npm test
       - run: node scripts/metrics-storage-browser.cjs

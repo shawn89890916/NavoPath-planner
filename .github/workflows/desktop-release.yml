@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -26,8 +28,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check changelog
-        run: node scripts/changelog-maintain.mjs --check
+      - name: Check changelog and release notes
+        shell: pwsh
+        env:
+          CHANGELOG_BASE_REF: ${{ github.event.before || format('{0}^', github.sha) }}
+        run: |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "v$($pkg.version)" }
+          node scripts/changelog-maintain.mjs --check --release-tag="$releaseTag" --baseline-ref="$env:CHANGELOG_BASE_REF" --audit-migration-if-legacy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check desktop release policy and tag
         shell: pwsh
@@ -91,10 +100,7 @@ jobs:
 
           $isBeta = $version -match '-beta\.\d+$'
           $label = $version -replace '-beta\.', ' Beta '
-          $notesPath = Join-Path $env:RUNNER_TEMP 'navopath-desktop-release.md'
-          node scripts/changelog-release-notes.mjs desktop $notesPath
-          if ($LASTEXITCODE -ne 0) { throw "Desktop release notes could not be generated" }
-          $createFlags = @("--draft", "--title", "NavoPath $label", "--notes-file", $notesPath)
+          $createFlags = @("--draft", "--title", "NavoPath $label")
           if ($isBeta) { $createFlags += "--prerelease" }
           # Only explicit manual runs from desktop-beta may create a tag.
           if ($env:GITHUB_REF_TYPE -ne "tag") {
@@ -106,7 +112,10 @@ jobs:
             git push origin "refs/tags/$tag"
             if ($LASTEXITCODE -ne 0) { throw "Publishing release tag failed" }
           }
-          gh release create $tag @assets --verify-tag @createFlags
+          $notesFile = Join-Path $env:RUNNER_TEMP "desktop-release-notes.md"
+          node scripts/changelog-maintain.mjs --extract-desktop="$tag" --out="$notesFile"
+          if ($LASTEXITCODE -ne 0) { throw "Extracting bilingual desktop release notes failed" }
+          gh release create $tag @assets --verify-tag --notes-file $notesFile @createFlags
           if ($LASTEXITCODE -ne 0) { throw "Creating the desktop draft release failed" }
           if ($isBeta) {
             gh release edit $tag --draft=false --prerelease --latest=false
