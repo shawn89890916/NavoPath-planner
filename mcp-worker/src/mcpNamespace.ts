@@ -15,22 +15,55 @@ function encodePropsHeader(props: Record<string, unknown>) {
 }
 
 function wrapStub<TStub extends object>(stub: TStub, propsHeader?: string): TStub {
+  let pendingInitializeRequest: unknown;
+  let hasPendingInitializeRequest = false;
+  let fetchCompleted = false;
+
   return new Proxy(stub, {
     get(target, property) {
-      // McpAgent.serve calls getAgentByName before it calls stub.fetch().
-      // The subsequent fetch is itself a PartyServer initialization entry point.
+      // getAgentByName -> PartyServer.getServerByName uses setName() to
+      // initialize the DO before returning its stub. The following fetch()
+      // is already an initialization entry point for a name-addressed DO.
       if (property === "setName") return async () => undefined;
 
-      if (property === "fetch" && propsHeader) {
+      // McpAgent.serve persists a new initialize request before fetch().
+      // Defer that storage write until after fetch() has run onStart(), because
+      // onStart() replays any persisted initialize request to recover a session.
+      if (property === "setInitializeRequest") {
+        const originalSetInitializeRequest = Reflect.get(target, property, target) as (
+          request: unknown,
+        ) => Promise<void>;
+        return async (request: unknown) => {
+          if (!fetchCompleted) {
+            pendingInitializeRequest = request;
+            hasPendingInitializeRequest = true;
+            return;
+          }
+          return originalSetInitializeRequest.call(target, request);
+        };
+      }
+
+      if (property === "fetch") {
         const originalFetch = Reflect.get(target, property, target) as (
           input: RequestInfo | URL,
           init?: RequestInit,
         ) => Promise<Response>;
-        return (input: RequestInfo | URL, init?: RequestInit) => {
+        return async (input: RequestInfo | URL, init?: RequestInit) => {
           const request = new Request(input, init);
           const headers = new Headers(request.headers);
-          headers.set("x-partykit-props", propsHeader);
-          return originalFetch.call(target, new Request(request, { headers }));
+          if (propsHeader) headers.set("x-partykit-props", propsHeader);
+
+          const response = await originalFetch.call(target, new Request(request, { headers }));
+          if (hasPendingInitializeRequest) {
+            const persistInitializeRequest = Reflect.get(target, "setInitializeRequest", target) as (
+              request: unknown,
+            ) => Promise<void>;
+            await persistInitializeRequest.call(target, pendingInitializeRequest);
+            pendingInitializeRequest = undefined;
+            hasPendingInitializeRequest = false;
+          }
+          fetchCompleted = true;
+          return response;
         };
       }
 
@@ -56,15 +89,18 @@ function wrapNamespace<TNamespace extends NamespaceLike>(namespace: TNamespace, 
 }
 
 /**
- * McpAgent.serve currently calls getAgentByName for each streamable HTTP
- * request. PartyServer's getServerByName performs a separate setName RPC
- * before the handler's later stub.fetch() call. The MCP handler only uses
- * that round-trip to initialize the Durable Object and deliver props.
+ * Defer the MCP-only PartyServer initialization RPC to the request fetch path.
  *
- * Skip the redundant RPC for this name-addressed binding and pass props on
- * the subsequent fetch using PartyServer's supported x-partykit-props
- * header. Server.fetch() reads that header and runs initialization itself.
- * The MCP handler's pre-fetch initialize-request helpers only access storage.
+ * McpAgent.serve uses getAgentByName for each Streamable HTTP request. For a
+ * name-addressed DO, getServerByName calls setName() only to ensure onStart()
+ * has completed and deliver props. The subsequent Server.fetch() already
+ * performs that initialization and accepts the same props through the
+ * x-partykit-props header.
+ *
+ * The Streamable HTTP handler's pre-fetch initialize-request methods only
+ * access storage. A new initialize request is buffered locally and persisted
+ * immediately after fetch() has initialized the DO, preserving the ordering
+ * required by McpAgent.onStart()'s handshake replay.
  */
 export function withMcpPropsNamespace<TEnv extends { MCP_OBJECT: object }>(
   env: TEnv,
