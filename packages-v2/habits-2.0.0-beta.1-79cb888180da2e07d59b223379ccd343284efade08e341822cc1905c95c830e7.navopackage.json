@@ -1,0 +1,33 @@
+{
+  "manifest": {
+    "author": "NavoPath",
+    "version": "2.0.0-beta.1",
+    "apiVersion": 2,
+    "minAppVersion": "2.0.0-beta.30",
+    "platforms": [
+      "desktop",
+      "web",
+      "mobile"
+    ],
+    "repository": "https://github.com/shawn89890916/NavoPath-planner",
+    "license": "MIT",
+    "kind": "plugin",
+    "id": "habits",
+    "name": "Habits",
+    "description": "Track habits, schedule repetitions and review habit history.",
+    "main": "main.js",
+    "permissions": [
+      "recurrence.rule"
+    ]
+  },
+  "files": {
+    "main.js": {
+      "encoding": "utf8",
+      "data": "function c(t){if(t.startDate)return t.startDate;let e=new Date(t.createdAt);if(Number.isNaN(e.getTime()))return t.createdAt.slice(0,10);let a=String(e.getFullYear()).padStart(4,\"0\"),n=String(e.getMonth()+1).padStart(2,\"0\"),r=String(e.getDate()).padStart(2,\"0\");return a+\"-\"+n+\"-\"+r}function s(t,e){let a=c(t);return(!a||e>=a)&&(!t.endDate||e<=t.endDate)}var i={id:\"habits\",name:\"Habits\",startDate:c,includesDate:s,isDue(t,e){if(t.archived||!s(t,e))return!1;if(t.frequencyRule!==\"custom\"||!t.activeWeekdays?.length)return!0;let[a,n,r]=e.split(\"-\").map(Number);return t.activeWeekdays.includes(new Date(Date.UTC(a,n-1,r)).getUTCDay())}};var d={onload(t){return t.recurrence.registerRules({...i,name:t.language===\"zh\"?\"\\u4E60\\u60EF\":i.name})}};export{d as default};\n"
+    },
+    "LICENSE": {
+      "encoding": "utf8",
+      "data": "MIT License\n\nCopyright (c) 2026 NavoPath\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n"
+    }
+  }
+}
