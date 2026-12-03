@@ -97,6 +97,59 @@ describe("official plugin update recovery", () => {
     expect(course?.downloadUrl).toBe(bundled.downloadUrl);
   });
 
+  it("shows an available Class Timetable update on market refresh without auto-installing", async () => {
+    const bundled = getBundledExtension("class-timetable")!;
+    const key = "official:class-timetable";
+    const installed = { ...bundled, key, enabled: false, installedAt: "2026-11-24T00:00:00Z",
+      sha256: "a".repeat(64), manifest: { ...bundled.manifest, version: "1.0.3" } };
+    const f = fixture("catalog-market", { ...defaultExtensionPreferences(), installed: { [key]: installed }, autoUpdate: true });
+    await current.configure(f.host);
+    const fetchCatalog = vi.fn(async () => Response.json({ version: 1, packages: [bundled] }));
+    vi.stubGlobal("fetch", fetchCatalog);
+    const freshVersions: (string | undefined)[] = [];
+    const unsubscribe = current.subscribe(() => {
+      const snapshot = current.getSnapshot();
+      if (snapshot.catalogStatus === "fresh") freshVersions.push(snapshot.updates[key]?.manifest.version);
+    });
+
+    await current.refreshCatalog();
+    unsubscribe();
+
+    expect(freshVersions.length).toBeGreaterThan(0);
+    expect(freshVersions.every(version => version === "1.0.4")).toBe(true);
+    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("1.0.3");
+    expect(fetchCatalog).toHaveBeenCalledOnce();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("/") ? fetchBundled(url)
+      : Response.json({ version: 1, packages: [bundled] })));
+
+    await current.setPreference({ autoUpdate: false });
+    await current.checkUpdates();
+    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("1.0.3");
+    await current.update(key);
+    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("1.0.4");
+    expect(current.getSnapshot().updates[key]).toBeUndefined();
+  });
+  it("keeps only previously validated results after a malformed online response", async () => {
+    const bundled = getBundledExtension("class-timetable")!;
+    const key = "official:class-timetable";
+    const installed = { ...bundled, key, enabled: false, installedAt: "2026-11-24T00:00:00Z",
+      sha256: "a".repeat(64), manifest: { ...bundled.manifest, version: "1.0.3" } };
+    await current.configure(fixture("catalog-malformed", { ...defaultExtensionPreferences(), installed: { [key]: installed } }).host);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [bundled] })));
+    await current.checkUpdates();
+    const previous = current.getSnapshot();
+    expect(previous.catalogStatus).toBe("fresh");
+    expect(previous.updates[key]?.manifest.version).toBe("1.0.4");
+
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [{ ...bundled, sha256: "bad" }] })));
+    await current.checkUpdates();
+
+    const failed = current.getSnapshot();
+    expect(failed).toMatchObject({ catalogStatus: "error", catalog: previous.catalog, updates: previous.updates,
+      catalogLastSuccessAt: previous.catalogLastSuccessAt });
+    expect(failed.error).toContain("Catalog requires SHA-256 hashes");
+  });
+
   it("reports the offline catalog instead of claiming a successful online check", async () => {
     await current.configure(fixture().host);
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
@@ -363,10 +416,11 @@ describe("extension installation and account reconciliation", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(catalog))));
     await current.refreshCatalog();
     expect(current.getSnapshot().catalog[0].previewUrl).toBe("https://example.com/preview.png");
+    const previous = current.getSnapshot().catalog;
     catalog.packages[0].previewUrl = "javascript:alert(1)";
     await current.refreshCatalog();
+    expect(current.getSnapshot()).toMatchObject({ catalogStatus: "error", catalog: previous });
     expect(current.getSnapshot().error).toBeTruthy();
-    expect(current.getSnapshot().catalog).toEqual([]);
   });
   it("keeps only validated marketplace metrics and icon URLs", async () => {
     await current.configure(fixture().host);
@@ -375,14 +429,15 @@ describe("extension installation and account reconciliation", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(catalog))));
     await current.refreshCatalog();
     expect(current.getSnapshot().catalog[0]).toMatchObject({ iconUrl: "https://example.com/icon.svg", downloads: 1234, publishedAt: "2026-11-03T12:00:00Z" });
+    const previous = current.getSnapshot().catalog;
     catalog.packages[0].downloads = -1;
     await current.refreshCatalog();
-    expect(current.getSnapshot().catalog).toEqual([]);
+    expect(current.getSnapshot()).toMatchObject({ catalogStatus: "error", catalog: previous });
     expect(current.getSnapshot().error).toBeTruthy();
     catalog.packages[0].downloads = 1234;
     catalog.packages[0].publishedAt = "Nov 3, 2026";
     await current.refreshCatalog();
-    expect(current.getSnapshot().catalog).toEqual([]);
+    expect(current.getSnapshot()).toMatchObject({ catalogStatus: "error", catalog: previous });
     expect(current.getSnapshot().error).toBeTruthy();
   });
   it("installs an offline bundled package with verified bytes, then enables and unloads it", async () => {
@@ -565,6 +620,29 @@ describe("protocol 2 preview service routing", () => {
   afterEach(async()=>{
     await current.configure(null);
     for(const [key] of await cacheEntries("account:preview:"))await cacheDelete(key);
+  });
+  it("reports a partial update check if one of the two Runtime 2 catalog feeds fails", async () => {
+    vi.stubGlobal("location", new URL("https://navopath.test/app?plugin-runtime-v2=1"));
+    const { EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL } = await import("./previewCatalogV2");
+    await current.configure(fixture().host);
+    let failExtended = false;
+    vi.stubGlobal("fetch", vi.fn(async (address: string) => {
+      const url = address.split("?")[0];
+      if (url === EXTENDED_PLUGIN_RELEASE_CATALOG_URL && failExtended) throw new Error("extended unavailable");
+      if (url === EXTENDED_PLUGIN_RELEASE_CATALOG_URL || url === PLUGIN_RELEASE_CATALOG_URL) {
+        return Response.json({ version: 2, packages: [] });
+      }
+      return Response.json({ version: 1, packages: [] });
+    }));
+    await current.checkUpdates();
+    const successAt = current.getSnapshot().catalogLastSuccessAt;
+    expect(current.getSnapshot().catalogStatus).toBe("fresh");
+    expect(successAt).toBeTruthy();
+
+    failExtended = true;
+    await current.checkUpdates();
+    expect(current.getSnapshot()).toMatchObject({ catalogStatus: "partial", catalogLastSuccessAt: successAt });
+    expect(current.getSnapshot().error).toContain("Some Protocol 2 preview sources are unavailable");
   });
   it("selects the newest compatible preview from the separate host catalogs", async () => {
     vi.stubGlobal("location", new URL("https://navopath.test/app?plugin-runtime-v2=1"));

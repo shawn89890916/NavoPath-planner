@@ -14025,9 +14025,6 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   word-break: normal;
 }
 @media (pointer: coarse) {
-  #root .df-app.mode-execute .df-quick-add { min-height: 44px; }
-  #root .df-app.mode-execute .df-project-group-header { min-height: 44px; }
-  #root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }
   .df-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
   .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
   .df-app .df-task-block[data-task-appearance][data-task-variant="planning"],
@@ -18604,7 +18601,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   border-left-color: var(--task-project-color);
   background: var(--task-bg);
 }
-#root .df-app.mode-execute .df-timeline-panel .df-task-block[data-task-appearance]:not(.df-course-background) {
+#root .df-app.mode-execute .df-timeline-panel .df-task-block[data-task-appearance]:not([data-task-variant="course"]) {
   /* Project color annotates the active theme surface. */
   border-left-color: var(--task-project-color);
   /* Keep the shared engagement stripe image visible over the task surface. */
@@ -20440,7 +20437,11 @@ body[data-navopath-base-theme="light"],
 
 /* Coarse-pointer controls retain full touch targets after compact desktop spacing. */
 @media (pointer: coarse) {
+  #root .df-app.mode-execute .df-quick-add,
+  #root .df-app.mode-execute .df-project-group-header,
   #root .df-app.mode-execute .df-project-group-toggle,
+  #root .df-app.mode-execute .df-candidate-list .df-task-group-header,
+  #root .df-app.mode-execute .df-candidate-list .df-group-inline-action,
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header,
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
     min-height: 44px;
