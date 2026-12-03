@@ -656,3 +656,25 @@ test("loads full workspace data for task validation when a cached snapshot is av
   assert.deepEqual(requestedSelects, ["data,settings,revision"]);
   assert.deepEqual(latest.data.tasks.map((task) => task.id), ["task-1"]);
 });
+
+
+test("snapshot schema version changes invalidate planner, behavior and file caches together", () => {
+  const profile = {
+    data: { tasks: [], habits: [], habitDailyStates: [], timeEntries: [], aiMemories: [] },
+    settings: {},
+    revision: 7,
+  };
+  const state = {
+    last_snapshot: {
+      version: 0,
+      planner: { revision: 7, date: "2026-08-28", tasks: [{ id: "stale" }] },
+      files: [{ path: "stale.md" }],
+    },
+    behavior_profile: { version: 1, projects: { stale: true } },
+  };
+  const snapshots = buildAssistantSnapshots(profile, state, [], "2026-08-28");
+
+  assert.deepEqual(snapshots.cacheHits, { planner: false, behaviorProfile: false, fileSnapshot: false });
+  assert.deepEqual(snapshots.fileSnapshot, []);
+  assert.deepEqual(snapshots.plannerSnapshot.tasks, []);
+});
