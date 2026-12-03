@@ -314,7 +314,6 @@ export class ExtensionService {
       const offlineFallback = warnings.some(message => message.includes("Online plugin catalog unavailable"));
       const status: ExtensionCatalogStatus = onlineSuccessfulSources === 0
         ? offlineFallback ? "offline" : "error"
-        : offlineFallback ? "offline"
         : errors.length || warnings.length ? "partial" : "fresh";
       const fullySuccessful = sources.length > 0 && onlineSuccessfulSources === sources.length && errors.length === 0 && warnings.length === 0;
       if (generation === this.generation && allowV2 === this.allowsV2Preview() &&
