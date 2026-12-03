@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Task, TimelineRecord } from "../types";
+import type { TimelineBackgroundSlice } from "./courseBackground";
 import { expandTaskAllDayRecords, expandTaskTimelineSlices } from "./taskTimelineSlices";
-import { buildMonthTaskBuckets, moveMonthTask } from "./monthTasks";
+import { buildMonthTaskBuckets, isMonthCourseBackground, moveMonthTask } from "./monthTasks";
 
 const now = "2026-10-09T06:00:00.000Z";
 const record: TimelineRecord = { id: "r1", taskId: "t1", scheduledDate: "2026-10-09", scheduledStart: "23:30",
@@ -12,6 +13,18 @@ const task: Task = { id: "t1", title: "Revision", dueDate: "2026-10-31", categor
 const dates = ["2026-10-09", "2026-10-10", "2026-10-12", "2026-10-13", "2026-10-15", "2026-10-16"];
 
 describe("month schedules", () => {
+  it("keeps course backgrounds in month buckets without turning them into tasks", () => {
+    const background: TimelineBackgroundSlice = {
+      kind: "course", id: "course-physics-2026-10-09", sourceEventId: "course-physics",
+      title: "Physics", scheduledDate: "2026-10-09", scheduledStart: "09:00", scheduledEnd: "10:00",
+    };
+    const buckets = buildMonthTaskBuckets([task], [], new Set(dates), [background]);
+    const item = buckets.get("2026-10-09")?.find(candidate => candidate.id === background.id);
+    expect(item).toBeDefined();
+    expect(isMonthCourseBackground(item!)).toBe(true);
+    expect("priority" in item!).toBe(false);
+  });
+
   it("shows every execution and midnight slice once without a duplicate deadline entry", () => {
     const expanded = expandTaskTimelineSlices([task], dates);
     const buckets = buildMonthTaskBuckets([task], expanded.tasks, new Set([...dates, task.dueDate]));

@@ -1,6 +1,6 @@
 import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor";
 import { isCalendarBackgroundVisible } from "./extensions/calendarBackgrounds";
-import { blockingCalendarEvents } from "./utils/courseBackground";
+import { blockingCalendarEvents, expandCourseBackgrounds, hasCourseOverlap } from "./utils/courseBackground";
 import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
@@ -24,7 +24,7 @@ import { highlightTaskLocation } from "./utils/highlightTaskLocation";
 import { DailyTimelineGrid, TimelineDayBoundaries } from "./components/ExecutionSharedLayout";
 import { themeVars } from "./WorkspacePresentation";
 import { SettingColorInput } from "./components/SettingsControls";
-import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TimeBlock, PreviewBlock, ProjectColorPicker, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
+import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TimeBlock, CourseBackgroundBlock, PreviewBlock, ProjectColorPicker, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
 export { ProductIcon } from "./WorkspacePresentation";
 import React, { Activity, type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -3795,48 +3795,6 @@ if (cached?.data && cached?.settings) {
     return { tasks: expanded, ownerMap };
   }
 
-  function expandCourseBackgrounds(dates: Set<string>) {
-    const expanded: Task[] = [];
-    for (const event of events) {
-      if (event.startTime) {
-        for (const slice of expandTimedCalendarEvent(event, [...dates])) {
-          expanded.push({
-            id: slice.id,
-            fixedCourse: true,
-            title: event.title,
-            dueDate: slice.date,
-            category: event.category,
-            priority: "medium",
-            notes: event.details,
-            goalId: "",
-            completed: false,
-            estimatedHours: slice.durationMinutes / 60,
-            scheduledDate: slice.date,
-            scheduledStart: slice.startTime,
-            scheduledEnd: slice.endTime,
-            recurrence: event.recurrence,
-            createdAt: event.createdAt,
-            updatedAt: event.createdAt,
-          });
-        }
-        continue;
-      }
-      const occurrenceDates = event.recurrence
-        ? enumerateRecurrenceDates(event.recurrence, dates)
-        : [...dates].filter((date) => date >= (event.startDate || event.date) && date <= (event.endDate || event.startDate || event.date));
-      for (const date of occurrenceDates) {
-        const id = `event_occ_${event.id}_${date}_all`;
-        expanded.push({
-          id, fixedCourse: true, title: event.title, dueDate: date, category: event.category, priority: "medium",
-          notes: event.details, goalId: "", completed: false, estimatedHours: 0.5,
-          scheduledDate: date,
-          recurrence: event.recurrence, createdAt: event.createdAt, updatedAt: event.createdAt,
-        });
-      }
-    }
-    return expanded;
-  }
-
   function expandExternalCalendarOccurrences(dates: Set<string>) {
     const resizeEdges = new Map<string, { start: boolean; end: boolean }>();
     const expanded: Task[] = [];
@@ -3903,10 +3861,15 @@ if (cached?.data && cached?.settings) {
     return expandRecurrenceOccurrences(visibleTimelineDates);
   }, [tasks, visibleTimelineDates]);
 
-  const eventVisibleTimeline = useMemo(() => {
-    const external = expandExternalCalendarOccurrences(visibleTimelineDates);
-    return { ...external, tasks: [...expandCourseBackgrounds(visibleTimelineDates), ...external.tasks] };
-  }, [events, externalCalendarOccurrences, externalCalendarSources, visibleTimelineDates]);
+  const courseBackgrounds = useMemo(
+    () => expandCourseBackgrounds(events, visibleTimelineDates),
+    [events, visibleTimelineDates],
+  );
+
+  const eventVisibleTimeline = useMemo(
+    () => expandExternalCalendarOccurrences(visibleTimelineDates),
+    [externalCalendarOccurrences, externalCalendarSources, visibleTimelineDates],
+  );
 
   const conflictTimelineDates = useMemo(() => {
     const dates = new Set<string>();
@@ -9682,9 +9645,13 @@ if (cached?.data && cached?.settings) {
   }
   const displayedBlocks = [...expandedVisibleTimelineTasks, ...allDayTimelineTasks, ...eventVisibleTimeline.tasks,
     ...(timelineView === "month" ? [] : tasks.filter(isAllDayTask))];
-  const todayHasBlocks = displayedBlocks.some((task) => task.scheduledDate === today);
+  const todayHasBlocks = displayedBlocks.some((task) => task.scheduledDate === today)
+    || courseBackgrounds.some((background) => background.scheduledDate === today);
   const timelineRange = getTimelineRangeFor(timelineView, timelineWindowAnchorDate);
-  const timelineEmpty = !productDemo && !mobilePlacement && ![...displayedBlocks, ...previewTasks].some((task) => {
+  const courseBackgroundsInView = courseBackgrounds.some((background) => timelineView === "month"
+    ? background.scheduledDate.startsWith(timelineWindowAnchorDate.slice(0, 7))
+    : timelineRange.includes(background.scheduledDate));
+  const timelineEmpty = !productDemo && !mobilePlacement && !courseBackgroundsInView && ![...displayedBlocks, ...previewTasks].some((task) => {
     const date = task.scheduledDate || "";
     return timelineView === "month" ? date.startsWith(timelineWindowAnchorDate.slice(0, 7)) : timelineRange.includes(date);
   });
@@ -9729,7 +9696,7 @@ if (cached?.data && cached?.settings) {
     <AllDayBlock resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
   );
   const renderScheduledBlock = (task: Task, isPreview: boolean, style: CSSProperties, viewMode: "daily" | "3day" | "weekly") => (
-    <TimeBlock blockRef={returnGuideAnchorFor(task)} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={!compactLayout} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
+    <TimeBlock blockRef={returnGuideAnchorFor(task)} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={!compactLayout} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
     if (!suppressBlockClickRef.current) openTaskEdit(task);
     }} onToggleDone={() => toggleTaskDone(task.id)} onTaskUpdate={(patch) => updateTask(resolveOwningTask(task.id)?.id || task.id, patch)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => {
     createProjectForTask(task.id, title);
@@ -10440,6 +10407,25 @@ if (cached?.data && cached?.settings) {
                               {continuousTimelineEnabled && <TimelineDayBoundaries anchorDate={continuousTimelineStartDate} bandCount={continuousTimelineBandCount} columnCount={timelineColumnCount} dayStartHour={dayStartHour} slotHeight={timelineSlotHeight} lang={lang} />}
                               {/* Layer 3: Event blocks — absolutely positioned on the time-grid */}
                               <div className="df-event-blocks-layer" style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 3 }}>
+                                {multiColWidth > 0 && courseBackgrounds.filter(background => background.scheduledStart && background.scheduledEnd).map(background => {
+                                  const dayOffset = continuousDateOffset(background.scheduledDate);
+                                  const dayIndex = continuousTimelineEnabled ? ((dayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(background.scheduledDate);
+                                  if (dayIndex === -1) return null;
+                                  const gutter = compactLayout ? 1 : timelineView === "weekly" ? 5 : 8;
+                                  const baseLeft = dayIndex * multiColWidth + gutter;
+                                  const innerW = multiColWidth - gutter * 2;
+                                  return (
+                                    <CourseBackgroundBlock
+                                      key={background.id}
+                                      background={background}
+                                      viewMode={timelineView === "weekly" ? "weekly" : "3day"}
+                                      lang={lang}
+                                      dayStartHour={dayStartHour}
+                                      hourHeight={timelineHourHeight}
+                                      extraStyle={{ position: "absolute", left: baseLeft, width: innerW, top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
+                                    />
+                                  );
+                                })}
                                 {multiColWidth > 0 && multiDayScheduledTasks.map((task) => {
                                   const dayOffset = continuousDateOffset(task.scheduledDate || "");
                                   const dayIndex = continuousTimelineEnabled ? ((dayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(task.scheduledDate || "");
@@ -10551,7 +10537,7 @@ if (cached?.data && cached?.settings) {
                     </div>
                   );
                 })() : timelineView === "month" ? (
-                  <Suspense fallback={null}><MonthView weeks={monthWeeks} tasks={tasks} projects={projects}
+                  <Suspense fallback={null}><MonthView weeks={monthWeeks} tasks={tasks} backgrounds={courseBackgrounds} projects={projects}
                     schedules={[...explicitVisibleTimeline.tasks, ...recurrenceVisibleTimeline.tasks, ...allDayTimelineTasks, ...eventVisibleTimeline.tasks]
                       .map((task) => isResolvedUnfinished(task) ? { ...task, completed: true } : task)}
                     selectedDate={timelineDate} today={today} lang={lang} weekStartsOn={settings.weekStartsOn}
@@ -10800,6 +10786,24 @@ if (cached?.data && cached?.settings) {
                             the continuous absolute coordinate in continuous mode. */}
                         {continuousTimelineDates.includes(today) && (() => { const now = workspaceNow(); return <NowLine highlighted={nowLineReturnPulse} lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ top: continuousTimelineEnabled ? continuousTimedTop(today, `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`) : undefined }} />; })()}
                         {guideSlotHint}
+                        {(() => {
+                          const avail = dailyCanvasWidth > 0 ? dailyCanvasWidth : timelineCanvasRef.current?.getBoundingClientRect().width || 0;
+                          const gutter = compactLayout ? 0 : 8;
+                          const innerW = avail > 0 ? avail - gutter * 2 : 0;
+                          return courseBackgrounds.filter(background => background.scheduledStart && background.scheduledEnd).map(background => (
+                            <CourseBackgroundBlock
+                              key={background.id}
+                              background={background}
+                              viewMode="daily"
+                              lang={lang}
+                              dayStartHour={dayStartHour}
+                              hourHeight={timelineHourHeight}
+                              extraStyle={innerW > 0
+                                ? { left: gutter, width: innerW, top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }
+                                : { top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
+                            />
+                          ));
+                        })()}
                         {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={continuousTimelineEnabled ? { top: continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) } : undefined} />}
                         {placementPreviewTask && placementPreview && placementChoices.filter((choice) => continuousTimelineDates.includes(choice.date)).map((choice) => (
                           <PreviewBlock

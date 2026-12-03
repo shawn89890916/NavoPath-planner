@@ -24,6 +24,16 @@ on:
       - 'electron/dock-preference-limits.json'
       - 'src/components/DesktopDockControls.*'
       - 'src/mobile-execution.css'
+      - 'src/main.tsx'
+      - 'src/WorkspacePresentation.tsx'
+      - 'src/MonthView.tsx'
+      - 'src/app.css'
+      - 'src/utils/courseBackground.*'
+      - 'src/utils/monthTasks.*'
+      - 'src/extensions/calendarBackgrounds.*'
+      - 'community-plugins/class-timetable/**'
+      - 'public/extensions/**'
+      - 'scripts/build-extensions.mjs'
       - 'CHANGELOG.md'
   workflow_dispatch:
 permissions:
