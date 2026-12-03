@@ -52,6 +52,15 @@ describe("extension settings surfaces", () => {
     expect(renderer!.root.findAllByType("button").some(button => button.children.includes("Installed"))).toBe(false);
     expect(renderer!.root.findAllByType("button").some(button => button.children.includes("Manage"))).toBe(true);
   });
+  it("shows offline catalog status and the last successful check when no updates are available", async () => {
+    state.snapshot.catalogStatus = "offline";
+    state.snapshot.catalogLastSuccessAt = "2026-12-03T01:00:00.000Z";
+    await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" />); });
+    const output = JSON.stringify(renderer!.toJSON());
+    expect(output).toContain("Using the offline catalog; results may be outdated");
+    expect(output).toContain("Last successful check:");
+    expect(output).not.toContain("Update all");
+  });
   it("keeps plugins and themes in their own installed and market lists", async () => {
     await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" />); });
     expect(JSON.stringify(renderer!.toJSON())).toContain("plugin example");
