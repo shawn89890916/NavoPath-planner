@@ -20422,9 +20422,6 @@ body[data-navopath-base-theme="light"],
 /* Coarse-pointer controls retain full touch targets after compact desktop spacing. */
 @media (pointer: coarse) {
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header,
-  #root .df-app.mode-execute .df-candidate-list .df-task-group-header {
-    min-height: 44px;
-  }
   #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
     min-height: 44px;
   }
