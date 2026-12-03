@@ -14008,6 +14008,8 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 }
 @media (pointer: coarse) {
   #root .df-app.mode-execute .df-quick-add { min-height: 44px; }
+  #root .df-app.mode-execute .df-project-group-header { min-height: 44px; }
+  #root .df-app.mode-execute .df-candidate-list .df-task-group-header { min-height: 44px; }
   .df-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
   .navo-demo-app .df-task-block[data-task-appearance][data-task-variant="candidate"],
   .df-app .df-task-block[data-task-appearance][data-task-variant="planning"],
