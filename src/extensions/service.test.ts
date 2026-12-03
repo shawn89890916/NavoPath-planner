@@ -95,24 +95,27 @@ describe("official plugin update recovery", () => {
     expect(current.getSnapshot().error).toContain("Online plugin catalog unavailable");
   });
 
-  it("preserves the last successful catalog and timestamp when every source fails", async () => {
+  it("preserves the last successful catalog and timestamp when every online source is unavailable", async () => {
     const preferences = {
       ...defaultExtensionPreferences(),
       sources: [{ id: "test-source", name: "Test source", url: "https://example.com/catalog.json" }],
     };
     const f = fixture("catalog-recovery", preferences);
     await current.configure(f.host);
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [] })));
+    const weather = getBundledExtension("weather")!;
+    const remoteEntry = { ...weather, manifest: { ...weather.manifest, version: "9.0.0" } };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [remoteEntry] })));
     await current.refreshCatalog();
     const previousCatalog = current.getSnapshot().catalog;
     const previousSuccessAt = current.getSnapshot().catalogLastSuccessAt;
     expect(current.getSnapshot().catalogStatus).toBe("fresh");
+    expect(previousCatalog.some(entry => entry.manifest.version === "9.0.0")).toBe(true);
     expect(previousSuccessAt).toBeTruthy();
 
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     await current.checkUpdates();
     expect(current.getSnapshot()).toMatchObject({
-      catalogStatus: "error",
+      catalogStatus: "offline",
       catalog: previousCatalog,
       catalogLastSuccessAt: previousSuccessAt,
       catalogLastAttemptAt: expect.any(String),
