@@ -1,4 +1,4 @@
-import { courseBackgroundColor } from "./utils/courseBackground";
+import type { TimelineBackgroundSlice } from "./utils/courseBackground";
 import { useMobileSheetGesture } from "./useMobileSheetGesture";
 import { normalizeEngagement } from "./utils/engagement";
 import React, { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -770,7 +770,32 @@ export function ReturnedToPlanIcon({ color }: { color?: string }) {
   );
 }
 
-export function TimeBlock({ task, blockRef, resolvedUnfinished, engagementEnabled, preview, projectName, projects, hovered, showResizeHint = false, projectInteractive = true, mouseOptimized = false, onHover, onSelect, onEdit, onToggleDone, onTaskUpdate, onProjectChange, onProjectColorChange, onCreateProject, onDragStart, onResizeStart, resizeEdges, extraStyle, onAcceptPreview, onCancelPreview, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, dragState }: { task: Task; blockRef?: React.Ref<HTMLElement>; resolvedUnfinished?: boolean; engagementEnabled?: boolean; preview: ResizePreview; projectName: string; projects: Project[]; hovered: boolean; showResizeHint?: boolean; projectInteractive?: boolean; mouseOptimized?: boolean; onHover: React.Dispatch<React.SetStateAction<string>>; onSelect: (event: React.MouseEvent) => void; onEdit: () => void; onToggleDone: () => void; onTaskUpdate?: (patch: Partial<Task>) => void; onProjectChange: (projectId: string) => void; onProjectColorChange: (projectId: string, color: string) => void; onCreateProject: (title: string) => void; onDragStart: (event: React.PointerEvent) => void; onResizeStart: (event: React.PointerEvent, edge: "start" | "end") => void; resizeEdges?: { start: boolean; end: boolean }; extraStyle?: CSSProperties; onAcceptPreview?: () => void; onCancelPreview?: () => void; viewMode?: "daily" | "3day" | "weekly"; lang: Language; dayStartHour?: number; hourHeight?: number; dragState?: TaskBlockDragState }) {
+export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, extraStyle }: {
+  background: TimelineBackgroundSlice;
+  viewMode: "daily" | "3day" | "weekly";
+  lang: Language;
+  dayStartHour?: number;
+  hourHeight?: number;
+  extraStyle?: CSSProperties;
+}) {
+  if (!background.scheduledStart || !background.scheduledEnd) return null;
+  const start = background.scheduledStart;
+  const end = background.scheduledEnd;
+  const top = timeBlockTop(start, dayStartHour, hourHeight);
+  const minSlotHeight = hourHeight * SLOT_MINUTES / 60;
+  const height = Math.max(timeBlockHeight(start, end, dayStartHour, hourHeight), minSlotHeight);
+  const suppliedTop = typeof extraStyle?.top === "number" ? extraStyle.top : null;
+  return (
+    <TaskBlock as="div" variant="course" className="df-course-background" accent={<></>}
+      dataAttrs={{ kind: "course", "course-id": background.sourceEventId, "view-mode": viewMode }}
+      style={{ position: "absolute", ...extraStyle, top: suppliedTop ?? top, height, bottom: "auto", pointerEvents: "none", zIndex: 0 } as CSSProperties}>
+      <span className="df-course-background-title">{background.title}</span>
+      <span className="df-course-background-meta"><time>{start}–{end}</time><small>{lang === "zh" ? "课程" : "Class"}</small></span>
+    </TaskBlock>
+  );
+}
+
+export function TimeBlock({ task, blockRef, resolvedUnfinished, engagementEnabled, preview, projectName, projects, hovered, showResizeHint = false, projectInteractive = true, mouseOptimized = false, onHover, onSelect, onEdit, onToggleDone, onTaskUpdate, onProjectChange, onProjectColorChange, onCreateProject, onDragStart, onResizeStart, resizeEdges, extraStyle, onAcceptPreview, onCancelPreview, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, dragState, courseOverlap = false }: { task: Task; blockRef?: React.Ref<HTMLElement>; resolvedUnfinished?: boolean; engagementEnabled?: boolean; preview: ResizePreview; projectName: string; projects: Project[]; hovered: boolean; showResizeHint?: boolean; projectInteractive?: boolean; mouseOptimized?: boolean; onHover: React.Dispatch<React.SetStateAction<string>>; onSelect: (event: React.MouseEvent) => void; onEdit: () => void; onToggleDone: () => void; onTaskUpdate?: (patch: Partial<Task>) => void; onProjectChange: (projectId: string) => void; onProjectColorChange: (projectId: string, color: string) => void; onCreateProject: (title: string) => void; onDragStart: (event: React.PointerEvent) => void; onResizeStart: (event: React.PointerEvent, edge: "start" | "end") => void; resizeEdges?: { start: boolean; end: boolean }; extraStyle?: CSSProperties; onAcceptPreview?: () => void; onCancelPreview?: () => void; viewMode?: "daily" | "3day" | "weekly"; lang: Language; dayStartHour?: number; hourHeight?: number; dragState?: TaskBlockDragState; courseOverlap?: boolean }) {
   const [projectOpen, setProjectOpen] = useState(false);
   const [newProjectTitle, setNewProjectTitle] = useState("");
   const projectBtnRef = useRef<HTMLButtonElement>(null);
@@ -827,19 +852,8 @@ export function TimeBlock({ task, blockRef, resolvedUnfinished, engagementEnable
     ? resizedBlockTop(suppliedTop, originalDate, originalStart, preview.startDate || originalDate, start, hourHeight)
     : suppliedTop ?? top;
 
-  if (task.fixedCourse) {
-    return (
-      <TaskBlock as="div" variant="course" className="df-course-background" accent={<></>}
-        dataAttrs={{ kind: "course", "course-id": task.id, "view-mode": viewMode }}
-        style={{ ...extraStyle, top: resolvedTop, height, bottom: "auto", pointerEvents: "none", zIndex: 0, "--course-color": courseBackgroundColor(task.title) } as CSSProperties}>
-        <span className="df-course-background-title">{task.title}</span>
-        <span className="df-course-background-meta"><time>{start}–{end}</time><small>{lang === "zh" ? "课程" : "Class"}</small></span>
-      </TaskBlock>
-    );
-  }
-
   return (
-    <TaskBlock ref={blockRef} lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="div" variant="scheduled" appearance="calm" priority={taskBlockPriorityFor(task.priority)} density={height < 56 ? "compact" : "normal"} checked={!isEvent && task.completed} selected={Boolean(showResizeHint || projectOpen || preview)} dragState={dragState} projectColor={stripeColor} className={`df-time-block priority-${task.priority} ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${preview ? "resizing" : ""} ${showResizeHint ? "show-resize-hint" : ""} ${projectOpen ? "project-open" : ""} ${isPreview ? "df-time-block-preview" : ""} ${isWeekView ? "df-time-block-week" : ""} ${isRecurring ? "recurring" : ""}`} dataAttrs={{ kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, preview: isPreview ? "true" : undefined, "view-mode": viewMode, "schedule-size": sizeClass, "timeline-event-id": eventId, "task-id": task.id, readonly: isExternalEvent ? "true" : undefined, "mouse-optimized": mouseOptimized ? "true" : undefined, "mouse-hovered": hovered && !preview ? "true" : undefined }} style={{ zIndex: 1, ...extraStyle, top: resolvedTop, height, bottom: "auto", "--recurring-text": recurringTextColor } as CSSProperties} onPointerEnter={(event) => { if (event.pointerType === "mouse" && (projectInteractive || mouseOptimized)) onHover(task.id); }} onPointerLeave={(event) => {
+    <TaskBlock ref={blockRef} lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="div" variant="scheduled" appearance="calm" priority={taskBlockPriorityFor(task.priority)} density={height < 56 ? "compact" : "normal"} checked={!isEvent && task.completed} selected={Boolean(showResizeHint || projectOpen || preview)} dragState={dragState} projectColor={stripeColor} className={`df-time-block priority-${task.priority} ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${preview ? "resizing" : ""} ${showResizeHint ? "show-resize-hint" : ""} ${projectOpen ? "project-open" : ""} ${isPreview ? "df-time-block-preview" : ""} ${isWeekView ? "df-time-block-week" : ""} ${isRecurring ? "recurring" : ""}`} dataAttrs={{ kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, preview: isPreview ? "true" : undefined, "view-mode": viewMode, "schedule-size": sizeClass, "timeline-event-id": eventId, "task-id": task.id, "course-overlap": courseOverlap ? "true" : undefined, readonly: isExternalEvent ? "true" : undefined, "mouse-optimized": mouseOptimized ? "true" : undefined, "mouse-hovered": hovered && !preview ? "true" : undefined }} style={{ zIndex: 1, ...extraStyle, top: resolvedTop, height, bottom: "auto", "--recurring-text": recurringTextColor } as CSSProperties} onPointerEnter={(event) => { if (event.pointerType === "mouse" && (projectInteractive || mouseOptimized)) onHover(task.id); }} onPointerLeave={(event) => {
       if (event.pointerType === "mouse") onHover(current => current === task.id ? "" : current);
     }} onPointerDown={isExternalEvent || isSkipped ? undefined : onDragStart} onClick={(event) => { event.stopPropagation(); onSelect(event); }} onDoubleClick={projectInteractive ? (event) => { event.stopPropagation(); onEdit(); } : undefined} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? t(lang, "timeBlock.returnedHint") : undefined}>
       {isPreview && <span className="df-preview-badge">{t(lang, "timeBlock.pending")}</span>}
@@ -1051,6 +1065,8 @@ export function themeVars(settings: Settings, mode: "planning" | "execute") {
     overrides["--accent-rgb"] = `${r}, ${g}, ${b}`;
     overrides["--accent-on"] = isLightColor(normalized) ? "#111827" : "#FFFFFF";
   }
+  const courseOpacity = Number(settings.extensionConfigs?.["class-timetable"]?.overlapTaskOpacity);
+  overrides["--class-timetable-overlap-opacity"] = `${Number.isFinite(courseOpacity) ? Math.round(Math.max(80, Math.min(100, courseOpacity)) / 5) * 5 : 100}%`;
   // Only a saved scale overrides theme CSS; the base stylesheet supplies 1.
   if (settings.timelineFontScale != null && settings.timelineFontScale !== 1) {
     overrides["--timeline-font-scale"] = String(Math.max(0.85, Math.min(1.3, settings.timelineFontScale)));

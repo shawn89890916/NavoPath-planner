@@ -10,7 +10,7 @@
         "name": "Class Timetable",
         "description": "Import weekly classes and self-study as timeline backgrounds; schedule tasks over classes.",
         "author": "Community",
-        "version": "1.0.3",
+        "version": "1.0.4",
         "minAppVersion": "1.7.0-beta.13",
         "platforms": [
           "desktop",
@@ -21,8 +21,8 @@
         "styles": "styles.css",
         "license": "MIT"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/class-timetable.navopackage.json",
-      "sha256": "0cab45a83678c26f19949a2fa52b6b4224fd3176f6914b06560e659b37624470"
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/class-timetable.navopackage.json",
+      "sha256": "33c0043e6b427b26053cff89f5ece2a27bc756153fe2c7e3cdca77356507e3c0"
     },
     {
       "manifest": {
@@ -43,7 +43,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/cloud-drive-sync.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/cloud-drive-sync.navopackage.json",
       "sha256": "278d3f17b0139a01a8c4e8a3ff6e752aa90fad5a60dbcddcd4a24fb5f33ab024"
     },
     {
@@ -65,7 +65,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/countdown.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/countdown.navopackage.json",
       "sha256": "90b9238853fc52ed04c17787f94884a8ddf461a1f71d8cc1fe84253f6568211a"
     },
     {
@@ -88,7 +88,7 @@
         "main": "main.js",
         "styles": "styles.css"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/daily-overview.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/daily-overview.navopackage.json",
       "sha256": "d938cfc81c79be1ecbd1c840fe051eeae4d126199ca3c5a97ca42a13c2a01554"
     },
     {
@@ -108,7 +108,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/desktop-widget.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/desktop-widget.navopackage.json",
       "sha256": "e89a12091a0d64d78cc437c09b837b6d2c59c86bf6c71c0d7fb20f3b6ad65b1f"
     },
     {
@@ -130,7 +130,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/engagement.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/engagement.navopackage.json",
       "sha256": "af190f611e1709ab239a7ec7a81b6f58ca61321e1a8c28d3c06fcb3ddb661cb1"
     },
     {
@@ -152,7 +152,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/flowtime.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/flowtime.navopackage.json",
       "sha256": "2120632d80738dc32ae994fe3917c36fccebaf9fc5dc9272fa839ad07cdf3023"
     },
     {
@@ -209,12 +209,12 @@
           "dark": "preview-dark.png"
         }
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/graphite.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/graphite.navopackage.json",
       "sha256": "47399a42e4dd181513be5f7ac7543d3ed893d50a9d37e5d09a5741b704dca745",
-      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/graphite.png",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/graphite.png",
       "previewUrls": {
-        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/graphite-light.png",
-        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/graphite-dark.png"
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/graphite-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/graphite-dark.png"
       }
     },
     {
@@ -236,7 +236,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/habits.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/habits.navopackage.json",
       "sha256": "d0941fb478cf1a9c80f7c88f93e9def9b989c713df0fcce22300e95633be94af"
     },
     {
@@ -259,9 +259,9 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/kanban.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/kanban.navopackage.json",
       "sha256": "055ec0b4cd6225edfad359835998734a3ee479044bfdc45bf5fdd457031115ce",
-      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/icons/kanban.svg"
+      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/icons/kanban.svg"
     },
     {
       "manifest": {
@@ -317,12 +317,12 @@
           "dark": "preview-dark.png"
         }
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/linen.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/linen.navopackage.json",
       "sha256": "6c0dc0556fe4408ce4d62bb354768898a0eb81cc48e6a87d2bde9daa50c9a1ac",
-      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/linen.png",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/linen.png",
       "previewUrls": {
-        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/linen-light.png",
-        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/linen-dark.png"
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/linen-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/linen-dark.png"
       }
     },
     {
@@ -345,9 +345,9 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/list.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/list.navopackage.json",
       "sha256": "84a98fb8fb397231389f7c9281a7f239e807a8e1ca45870e99b2fa0c4e1d8307",
-      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/icons/list.svg"
+      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/icons/list.svg"
     },
     {
       "manifest": {
@@ -369,9 +369,9 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/matrix.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/matrix.navopackage.json",
       "sha256": "22f2cf236afc5bf045507d6449cb7c33bfa7fb7a8fa09d9a3ac87a1b166f5352",
-      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/icons/matrix.svg"
+      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/icons/matrix.svg"
     },
     {
       "manifest": {
@@ -393,9 +393,9 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/metrics.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/metrics.navopackage.json",
       "sha256": "285ade3c38a88cbeb7dac9eea7a98663e2e38d8ee89da416ac7b23d52c0263e3",
-      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/icons/metrics.svg"
+      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/icons/metrics.svg"
     },
     {
       "manifest": {
@@ -451,12 +451,12 @@
           "dark": "preview-dark.png"
         }
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/minimal.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/minimal.navopackage.json",
       "sha256": "8bb206008e395fd8768a914554a2dc5cf8f942a5983e3c293e1831df8d9cff41",
-      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/minimal.png",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/minimal.png",
       "previewUrls": {
-        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/minimal-light.png",
-        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/minimal-dark.png"
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/minimal-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/minimal-dark.png"
       }
     },
     {
@@ -478,7 +478,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/navo-ai.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/navo-ai.navopackage.json",
       "sha256": "4dbfe7e7daf44d7b618602b3aac8a08f623996f4939ac2caa1f4bfef16744e1c"
     },
     {
@@ -535,12 +535,12 @@
           "dark": "preview-dark.png"
         }
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/ocean.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/ocean.navopackage.json",
       "sha256": "1476a5c7968c71379991cbdfd336256ed9fa4647b0434be54755154f7d6b301f",
-      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/ocean.png",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/ocean.png",
       "previewUrls": {
-        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/ocean-light.png",
-        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/ocean-dark.png"
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/ocean-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/ocean-dark.png"
       }
     },
     {
@@ -563,7 +563,7 @@
         "main": "main.js",
         "styles": "styles.css"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/pomodoro.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/pomodoro.navopackage.json",
       "sha256": "351f35f01093290b0e23617e724b28679a666fef34a27b94c31c2d0881a64c7b"
     },
     {
@@ -586,7 +586,7 @@
         "main": "main.js",
         "styles": "styles.css"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/quick-capture.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/quick-capture.navopackage.json",
       "sha256": "9fe750efa4f5c1ab40c00609f6b5d18868f9aee657fdfdabfe5785fd617ba914"
     },
     {
@@ -608,7 +608,7 @@
         "license": "MIT",
         "repository": "https://github.com/shawn89890916/NavoPath-planner"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/reading.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/reading.navopackage.json",
       "sha256": "77419c25587256688a0493025774ee90ba524ea336da9b08c6e427b3f0d4e6aa"
     },
     {
@@ -665,12 +665,12 @@
           "dark": "preview-dark.png"
         }
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/sage.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/sage.navopackage.json",
       "sha256": "e9e9f9f34818baed81c0b05c9a11b88f7915c97a7db9c0903568e6b95a4fd440",
-      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/sage.png",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/sage.png",
       "previewUrls": {
-        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/sage-light.png",
-        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/sage-dark.png"
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/sage-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/sage-dark.png"
       }
     },
     {
@@ -692,7 +692,7 @@
         "description": "Save reusable daily schedules and apply them to a date.",
         "main": "main.js"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/schedule-templates.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/schedule-templates.navopackage.json",
       "sha256": "8721b5a8392531f891910581787a5360d8db9016aec6813c5915b845761ced61"
     },
     {
@@ -714,7 +714,7 @@
         "repository": "https://github.com/shawn89890916/NavoPath-planner",
         "license": "MIT"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/super-productivity-sync.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/super-productivity-sync.navopackage.json",
       "sha256": "4550bfaab79066ab82b2a266cf6ee8c2b4ebc66383916caa34f93a1b9b38b1e3"
     },
     {
@@ -771,12 +771,12 @@
           "dark": "preview-dark.png"
         }
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/typewriter.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/typewriter.navopackage.json",
       "sha256": "88e3e0922c9cab4f16364be60b4cd88ebe9d6f35dc5c1986213c0d27896a0b81",
-      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/typewriter.png",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/typewriter.png",
       "previewUrls": {
-        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/typewriter-light.png",
-        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/typewriter-dark.png"
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/typewriter-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/typewriter-dark.png"
       }
     },
     {
@@ -799,7 +799,7 @@
         "main": "main.js",
         "styles": "styles.css"
       },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/weather.navopackage.json",
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/weather.navopackage.json",
       "sha256": "7acbb46f9166572887f749bc2c551182f3cb06fe132abaa5424acb76775bd6a1"
     }
   ]

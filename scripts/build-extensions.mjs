@@ -2,12 +2,21 @@ import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 import { validateManifest, publicHttps } from '../src/extensions/packages.ts';
 import { fetchExtensionPackage } from '../electron/extension-download.cjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const base = 'https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions';
+const workingRef = process.env.EXTENSION_CATALOG_REF
+  || process.env.GITHUB_BASE_REF
+  || process.env.GITHUB_REF_NAME
+  || (() => {
+    try { return execFileSync('git', ['branch', '--show-current'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+    catch { return 'main'; }
+  })();
+const catalogRef = workingRef === 'desktop-beta' ? 'desktop-beta' : 'main';
+const base = `https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/${catalogRef}/public/extensions`;
 const check = process.argv.includes('--check');
 const catalog = { version: 1, name: 'NavoPath Community', packages: [] };
 const output = resolve(root, 'public/extensions/packages');
