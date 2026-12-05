@@ -16225,18 +16225,22 @@ body.df-unified-dragging .df-unified-drag-overlay {
     pointer-events: none;
     font: 500 13px/1.4 var(--df-font-ui);
   }
+  :root {
+    --mobile-fab-bottom: calc(72px + env(safe-area-inset-bottom));
+    --mobile-fab-size: 48px;
+  }
   .df-mobile-quick-add-fab,
   .df-mobile-execution-controls .df-mobile-candidates-trigger {
     position: fixed;
     right: 16px;
-    bottom: calc(72px + env(safe-area-inset-bottom));
+    bottom: var(--mobile-fab-bottom);
     z-index: 1001;
     display: grid;
     place-items: center;
-    width: 48px;
-    min-width: 48px;
-    height: 48px;
-    min-height: 48px;
+    width: var(--mobile-fab-size);
+    min-width: var(--mobile-fab-size);
+    height: var(--mobile-fab-size);
+    min-height: var(--mobile-fab-size);
     padding: 0;
     border: 1px solid var(--text-main);
     border-radius: var(--radius-card);

@@ -454,11 +454,12 @@
   border-top-left-radius: 0;
 }
 
-/* The closed portrait workspace keeps the established toast position without shifting its timeline. */
+/* Place portrait feedback above both floating controls without shifting the timeline. */
 @media (orientation: portrait) {
   #root .df-app .df-toast[data-portrait-task-feedback] {
     left: 24px;
     right: 24px;
+    bottom: calc(var(--mobile-fab-bottom) + var(--mobile-fab-size) + 8px);
     flex-direction: row;
     align-items: center;
     gap: 8px;

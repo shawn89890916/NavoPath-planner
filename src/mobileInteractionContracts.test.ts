@@ -275,6 +275,8 @@ describe("portrait interaction contracts", () => {
     expect(main).toContain("{!dockFeedback && toastNotice}");
     const executionCss = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
     expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\]\s*\{[^}]*flex-direction:\s*row;/);
+    expect(executionCss).toContain("bottom: calc(var(--mobile-fab-bottom) + var(--mobile-fab-size) + 8px)");
+    expect(appCss).toMatch(/\.df-mobile-quick-add-fab,\s*\.df-mobile-execution-controls \.df-mobile-candidates-trigger\s*\{[^}]*bottom:\s*var\(--mobile-fab-bottom\)/);
     expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\] > \.ui-button\s*\{[^}]*min-height:\s*44px;/);
     expect(appCss).toMatch(/\.df-toast\.df-toast-undo > \.ui-button\s*\{[^}]*pointer-events:\s*auto/);
     expect(main).toContain('lang === "zh" ? "撤销归属" : "Undo assignment"');
