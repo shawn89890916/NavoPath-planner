@@ -99,3 +99,76 @@
   .df-extension-market-row { flex-wrap: wrap; gap: 0; padding-bottom: var(--space-2); }
   .df-extension-market-row footer { margin-inline-start: auto; }
 }
+
+/* Plugin list shares the settings rail, with one scroll owner for results. */
+.df-extension-market--plugins > :is(.df-extension-market-head, .df-extension-market-toolbar, .df-extension-update-strip, .df-extension-market-body) {
+  padding-inline: var(--settings-panel-gutter);
+}
+.df-extension-market--plugins .df-extension-market-head > .ui-icon-button--close {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  max-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  outline-offset: -4px;
+}
+.df-extension-market--plugins > .df-extension-market-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+}
+.df-extension-market--plugins .df-extension-market-toolbar > .df-extension-search {
+  min-inline-size: 0;
+  margin: 0;
+}
+.df-extension-market--plugins .df-extension-search > svg { inset-inline-start: 12px; }
+.df-extension-market--plugins .df-extension-market-toolbar .df-extension-search > .df-settings-input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 38px 12px;
+}
+.df-extension-market-filter-fields { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.df-extension-market-filter-fields > .df-settings-select {
+  inline-size: auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+}
+.df-extension-market-filter-summary {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.df-extension-market-filter-summary > .df-extension-market-filter { white-space: normal; }
+.df-extension-market-filter-summary > .ui-button { flex: 0 0 auto; min-block-size: 44px; margin-inline-start: auto; }
+.df-extension-market--plugins > .df-extension-update-strip:not(:has(.df-extension-update-copy:not(:empty), .df-extension-update-actions > *)) { display: none; }
+.df-extension-market-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.df-extension-market-list-head > .df-extension-market-count { flex: none; }
+.df-extension-market--plugins .df-extension-market-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+.df-extension-market--plugins .df-extension-market-open { padding-block: 14px; }
+.df-extension-market--plugins .df-extension-market-row .df-extension-plugin-heading { align-items: start; }
+.df-extension-market--plugins .df-extension-market-row .df-extension-market-open p { margin-inline-start: 0; }
+.df-extension-market--plugins .df-extension-market-row footer > .ui-button { min-block-size: 44px; margin-inline-start: auto; }
+@media (max-width: 680px) {
+  .df-extension-market--plugins > .df-extension-market-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .df-extension-market-filter-fields { justify-content: space-between; }
+  .df-extension-market--plugins .df-extension-market-row { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .df-extension-market--plugins .df-extension-market-row .df-extension-market-open { padding-block-end: 0; }
+  .df-extension-market--plugins .df-extension-market-row footer { width: 100%; justify-content: space-between; }
+  .df-extension-market--plugins .df-extension-market-body {
+    --settings-market-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    padding-block-end: var(--settings-market-bottom);
+    scroll-padding-block-end: var(--settings-market-bottom);
+  }
+}
