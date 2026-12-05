@@ -16228,11 +16228,12 @@ body.df-unified-dragging .df-unified-drag-overlay {
   :root {
     --mobile-fab-bottom: calc(72px + env(safe-area-inset-bottom));
     --mobile-fab-size: 48px;
+    --mobile-fab-edge: 16px;
   }
   .df-mobile-quick-add-fab,
   .df-mobile-execution-controls .df-mobile-candidates-trigger {
     position: fixed;
-    right: 16px;
+    right: var(--mobile-fab-edge);
     bottom: var(--mobile-fab-bottom);
     z-index: 1001;
     display: grid;
@@ -20089,6 +20090,7 @@ body[data-navopath-base-theme="light"],
 .df-shelf-title-button[aria-expanded="true"] svg { transform: rotate(180deg); }
 .df-shelf-view-menu .ui-button { width: 100%; justify-content: flex-start; }
 .df-shelf-view-menu .ui-button img { width: 16px; height: 16px; object-fit: contain; }
+.df-shelf-view-menu .ui-button img:not([hidden]) + svg { display: none; }
 .df-shelf-view-menu .ui-button[aria-pressed="true"] { font-weight: 650; }
 .df-shelf-scroll {
   flex: 1 1 auto;

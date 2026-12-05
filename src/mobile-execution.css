@@ -319,7 +319,7 @@
     padding-bottom: calc(14px + env(safe-area-inset-bottom));
   }
   .df-mobile-floating-actions[data-side-workspace] .df-mobile-candidates-trigger {
-    left: min(calc(16px + var(--side-workspace-offset)), calc(100vw - 64px)); right: auto;
+    left: min(calc(var(--mobile-fab-edge) + var(--side-workspace-offset)), calc(100vw - var(--mobile-fab-size) - var(--mobile-fab-edge))); right: auto;
     transition: left var(--side-workspace-motion), opacity 160ms ease, background-color 150ms ease, border-color 150ms ease;
   }
   html[data-side-workspace-drag-active] .df-mobile-floating-actions[data-side-workspace] .df-mobile-candidates-trigger {
@@ -454,21 +454,23 @@
   border-top-left-radius: 0;
 }
 
-/* Place portrait feedback above both floating controls without shifting the timeline. */
+/* Center feedback between the floating controls, with the same gutter on each side. */
 @media (orientation: portrait) {
   #root .df-app .df-toast[data-portrait-task-feedback] {
-    left: 24px;
-    right: 24px;
-    bottom: calc(var(--mobile-fab-bottom) + var(--mobile-fab-size) + 8px);
+    inset-inline: calc(var(--mobile-fab-size) + 2 * var(--mobile-fab-edge));
+    bottom: var(--mobile-fab-bottom);
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+    padding-inline: 6px;
     text-align: start;
   }
   #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button {
     min-height: 44px;
+    padding-inline: 3px;
     white-space: nowrap;
   }
+  #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button svg { width: 14px; height: 14px; }
 }
 #root .df-app .df-toast:is([data-portrait-task-feedback], [data-dock-task-feedback]) .df-toast-message {
   flex: 1;

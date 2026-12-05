@@ -1601,15 +1601,13 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
     box-shadow: none;
   }
   #root .df-app .df-planning.compact-layout .df-plan-project-node {
-    min-height: 36px; height: auto; padding: 0 2px; gap: 4px; border: 0; background: transparent; box-shadow: none;
+    width: 100%; min-width: 0; max-width: none; min-height: 44px; height: auto; padding: 0 2px; gap: 4px; border: 0; background: transparent; box-shadow: none;
   }
   #root .df-app .df-planning.compact-layout .df-plan-project-node::before { display: none; }
   #root .df-app .df-planning.compact-layout .df-project-name { min-width: 0; font-size: 13px; cursor: pointer; }
-  #root .df-app .df-planning.compact-layout .df-project-name[role="button"] { display: flex; align-items: center; gap: 4px; }
-  #root .df-app .df-planning.compact-layout .df-project-name[role="button"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #root .df-app .df-planning.compact-layout .df-project-name svg { flex: none; width: 14px; height: 14px; vertical-align: middle; }
-  #root .df-app .df-planning.compact-layout .df-project-node-actions { opacity: 1; position: static; margin-left: auto; }
+  #root .df-app .df-planning.compact-layout .df-project-node-actions { opacity: 1; position: static; justify-content: flex-end; min-width: 0; margin-inline-start: auto; }
   #root .df-app .df-planning.compact-layout .df-project-node-actions .df-tree-icon-button { min-width: 28px; width: 28px; height: 36px; min-height: 36px; }
+  #root .df-app .df-planning.compact-layout .df-project-node-actions .df-collapse-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   #root .df-app .df-planning.compact-layout .df-project-tasks { margin: 4px 0 0; padding-left: 0; }
   #root .df-app .df-planning.compact-layout .df-tree-svg { display: none; }
   #root .df-app .df-planning.compact-layout .df-task-card .df-task-block-title {

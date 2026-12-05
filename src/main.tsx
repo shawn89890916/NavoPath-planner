@@ -92,7 +92,7 @@ const INCOMPLETE_LABELS = {
   en: ["Unfinished · continue", "Unfinished · stop", "Skipped · do later", "Skipped · no return"],
   zh: ["没完成 · 继续", "没完成 · 不继续", "没做 · 之后再做", "没做 · 之后不做"],
 };
-import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
+import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
 import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
@@ -188,6 +188,7 @@ const TIME_OPTIONS = Array.from({ length: ((TIMELINE_END - TIMELINE_START) * 60)
 const categoryOrder: Category[] = ["exam", "project", "essay", "materials", "uk", "us", "personal"];
 
 const candidateViewNames = {
+  tree: ["项目树", "Tree", UiListTreeIcon],
   list: ["列表", "List", UiListChecksIcon],
   eisenhower: ["矩阵", "Matrix", UiMatrixIcon],
   kanban: ["看板", "Kanban", UiKanbanIcon],
@@ -196,17 +197,17 @@ const candidateViewNames = {
 function CandidateViewIcon({ view }: { view: ExtensionContribution }) {
   if (view.owner === "official:reading") return <UiListChecksIcon size={16} />;
   const mode = view.nativeMode;
-  if (mode && mode !== "tree" && mode !== "metrics" && mode !== "activity-history") {
+  if (mode && mode !== "metrics" && mode !== "activity-history") {
     const Icon = candidateViewNames[mode][2];
     return <Icon size={16} />;
   }
-  return view.iconUrl ? <img src={view.iconUrl} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.hidden = true; }} /> : null;
+  return <>{view.iconUrl && <img src={view.iconUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}<UiListIcon size={16} /></>;
 }
 
 function candidateViewName(view: ExtensionContribution, lang: Language) {
   if (view.owner === "official:reading") return lang === "zh" ? "阅读" : "Reading";
   const mode = view.nativeMode;
-  if (mode && mode !== "tree" && mode !== "metrics" && mode !== "activity-history") return candidateViewNames[mode][lang === "zh" ? 0 : 1];
+  if (mode && mode !== "metrics" && mode !== "activity-history") return candidateViewNames[mode][lang === "zh" ? 0 : 1];
   return view.name;
 }
 const WIDGET_TIMER_RUNTIME_KEY = "navopath-widget-timer-runtime";
@@ -1619,7 +1620,7 @@ function App() {
   const shelfViews = useMemo(() => productDemo?.feature === "planning" ? [demoTreeView] : [coreTreeView, ...extensionSnapshot.views.filter((view) =>
     view.planningView && view.nativeMode !== "tree" && view.nativeMode !== "metrics" && view.nativeMode !== "activity-history"
   )].sort((first, second) => {
-    const order = ["tree", ...Object.keys(candidateViewNames)];
+    const order = Object.keys(candidateViewNames);
     const rank = (view: ExtensionContribution) => view.nativeMode ? order.indexOf(view.nativeMode) : order.length;
     return rank(first) - rank(second);
   }), [extensionSnapshot.views]);
@@ -4237,7 +4238,7 @@ if (cached?.data && cached?.settings) {
     if (subtask && task.id === subtask.draftTaskId) nextTasks.push(nextTask);
     const next = { ...current, tasks: nextTasks };
     preserveTimelineViewportOnNextDataChange();
-    void saveTaskOperation(next, "schedule", { title: task.title, toast: lang === "zh" ? "已安排到时间轴" : "Scheduled on the timeline" });
+    void saveTaskOperation(next, "schedule", { title: task.title, toast: lang === "zh" ? "已安排" : "Scheduled" });
     return record;
   }
 
@@ -5661,16 +5662,12 @@ if (cached?.data && cached?.settings) {
     }).proposedEvents[0];
   }
 
+  function makePlacementChoice(taskId: string, date: string, startTime: string, durationMinutes: number, endTime = addMinutes(startTime, durationMinutes)): PlacementChoice {
+    return { taskId, date, startTime, endTime, durationMinutes, source: "candidate-calendar" };
+  }
+
   function placementChoiceFromProposal(proposed: ReturnType<typeof findCandidatePlacement>): PlacementChoice | null {
-    if (!proposed) return null;
-    return {
-      taskId: proposed.taskId,
-      date: proposed.scheduledDate,
-      startTime: proposed.scheduledStart,
-      endTime: proposed.scheduledEnd,
-      durationMinutes: proposed.durationMinutes,
-      source: "candidate-calendar",
-    };
+    return proposed ? makePlacementChoice(proposed.taskId, proposed.scheduledDate, proposed.scheduledStart, proposed.durationMinutes, proposed.scheduledEnd) : null;
   }
 
   function findCandidatePlacementChoices(task: Task, { visibleRange, visibleEvents }: CandidatePlacementSnapshot) {
@@ -5706,10 +5703,8 @@ if (cached?.data && cached?.settings) {
       : savedBlock ? clockTimeSpanMinutes(savedBlock.scheduledStart, task.scheduledEnd || addMinutes(savedBlock.scheduledStart, taskDuration(task)))
       : taskDuration(task);
     const date = savedBlock?.scheduledDate ?? (timelineWindowAnchorDate < today ? today : timelineWindowAnchorDate);
-    const choice: PlacementChoice | null = savedBlock ? {
-      taskId: task.id, date, startTime: savedBlock.scheduledStart, endTime: addMinutes(savedBlock.scheduledStart, durationMinutes),
-      durationMinutes, source: "candidate-calendar",
-    } : placementChoiceFromProposal(findCandidatePlacement(task, date));
+    const choice = savedBlock ? makePlacementChoice(task.id, date, savedBlock.scheduledStart, durationMinutes)
+      : placementChoiceFromProposal(findCandidatePlacement(task, date));
     const session = { guided, taskId, subtask, recordId, durationMinutes, version: mobilePlacementVersion(task), view: timelineView, date: selectedDate, visibleDate: visibleTimelineDate,
       scrollTop: timelineRef.current?.scrollTop || 0, drawerOpen: candidateDrawerOpen, noSuggestedSlotDate: choice ? undefined : date };
     if (!shelfView) {
@@ -5796,9 +5791,7 @@ if (cached?.data && cached?.settings) {
         cancelPlacementPreview();
         return true;
       }
-      const durationMinutes = session.durationMinutes;
-      const choice: PlacementChoice = { taskId: task.id, date: target.date, startTime: target.startTime, endTime: addMinutes(target.startTime, durationMinutes), durationMinutes, source: "candidate-calendar" };
-      writePlacementChoices([choice]);
+      writePlacementChoices([makePlacementChoice(task.id, target.date, target.startTime, session.durationMinutes)]);
     }
     return true;
   }
