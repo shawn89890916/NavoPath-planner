@@ -107,10 +107,26 @@ async function runRenderer() {
       }
       for (const [width,height] of [[420,840],[300,640],[620,440]]) {
         win.setContentSize(width,height);
-        await win.loadURL(url+"?phase=exerciseSideWorkspace");
-        const result=await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await Promise.race([window.metricsResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Side workspace fixture timed out')),55000))]);await new Promise(r=>setTimeout(r,20));}throw Error('Side workspace fixture missing');})()");
-        if (!result || result.error) throw Error(result?.error || "Side workspace fixture failed");
-        console.log("Side workspace Chromium: "+JSON.stringify(result.value));
+        const touch = width < height;
+        const debuggerSession = win.webContents.debugger;
+        if (touch) {
+          debuggerSession.attach("1.3");
+          await debuggerSession.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+          await debuggerSession.sendCommand("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
+        }
+        try {
+          await win.loadURL(url+"?phase=exerciseSideWorkspace");
+          const result=await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await Promise.race([window.metricsResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Side workspace fixture timed out')),55000))]);await new Promise(r=>setTimeout(r,20));}throw Error('Side workspace fixture missing');})()");
+          if (!result || result.error) throw Error(result?.error || "Side workspace fixture failed");
+          if (touch && !result.value.coarsePointer) throw Error("Side workspace fixture needs a coarse pointer");
+          console.log("Side workspace Chromium: "+JSON.stringify(result.value));
+        } finally {
+          if (touch && debuggerSession.isAttached()) {
+            await debuggerSession.sendCommand("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+            await debuggerSession.sendCommand("Emulation.setTouchEmulationEnabled", { enabled: false });
+            debuggerSession.detach();
+          }
+        }
       }
       win.setContentSize(420,840);
       await exerciseReadingConnector(BrowserWindow, profile, url, windowOptions);

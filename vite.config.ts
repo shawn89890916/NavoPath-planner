@@ -12,7 +12,8 @@ export default defineConfig({
     manifest: true,
     minify: "terser",
     terserOptions: {
-      compress: { passes: 2 },
+      ecma: 2020,
+      compress: { passes: 3 },
       format: { comments: false },
     },
     rollupOptions: {

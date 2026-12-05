@@ -40,7 +40,7 @@ import type { PlanningViewSession } from "./PlanningView";
 
 import { AI_PROVIDER_MODELS, readLocalAiProviderConfig } from "./aiProviderConfig";
 import { removeEmptyAiConversations } from "./aiConversationHistory";
-import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
+import { autoScheduleTasks, isPastCandidatePlacement, type UnscheduledTask } from "./autoSchedule";
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
@@ -57,6 +57,7 @@ import type { ReadingSession } from "./reading/wereadActivity";
 import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { localIsoDate } from "./utils/localDate";
+import { mobilePlacementVersion } from "./utils/mobilePlacement";
 import { buildWeekWindow } from "./utils/monthWindow";
 import type { CommandSearchResult } from "./utils/commandSearch";
 import { buildDailyContinuousDates, dailyContinuousBlockTop, dailyContinuousCanvasHeight, dailyContinuousSlotCount, dailyContinuousTargetFromContentY, getContinuousTimelineDateForOffset } from "./utils/continuousTimeline";
@@ -91,7 +92,7 @@ const INCOMPLETE_LABELS = {
   en: ["Unfinished · continue", "Unfinished · stop", "Skipped · do later", "Skipped · no return"],
   zh: ["没完成 · 继续", "没完成 · 不继续", "没做 · 之后再做", "没做 · 之后不做"],
 };
-import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
+import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
 import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
@@ -187,6 +188,7 @@ const TIME_OPTIONS = Array.from({ length: ((TIMELINE_END - TIMELINE_START) * 60)
 const categoryOrder: Category[] = ["exam", "project", "essay", "materials", "uk", "us", "personal"];
 
 const candidateViewNames = {
+  tree: ["项目树", "Tree", UiListTreeIcon],
   list: ["列表", "List", UiListChecksIcon],
   eisenhower: ["矩阵", "Matrix", UiMatrixIcon],
   kanban: ["看板", "Kanban", UiKanbanIcon],
@@ -195,17 +197,17 @@ const candidateViewNames = {
 function CandidateViewIcon({ view }: { view: ExtensionContribution }) {
   if (view.owner === "official:reading") return <UiListChecksIcon size={16} />;
   const mode = view.nativeMode;
-  if (mode && mode !== "tree" && mode !== "metrics" && mode !== "activity-history") {
+  if (mode && mode !== "metrics" && mode !== "activity-history") {
     const Icon = candidateViewNames[mode][2];
     return <Icon size={16} />;
   }
-  return view.iconUrl ? <img src={view.iconUrl} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.hidden = true; }} /> : null;
+  return <>{view.iconUrl && <img src={view.iconUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}<UiListIcon size={16} /></>;
 }
 
 function candidateViewName(view: ExtensionContribution, lang: Language) {
   if (view.owner === "official:reading") return lang === "zh" ? "阅读" : "Reading";
   const mode = view.nativeMode;
-  if (mode && mode !== "tree" && mode !== "metrics" && mode !== "activity-history") return candidateViewNames[mode][lang === "zh" ? 0 : 1];
+  if (mode && mode !== "metrics" && mode !== "activity-history") return candidateViewNames[mode][lang === "zh" ? 0 : 1];
   return view.name;
 }
 const WIDGET_TIMER_RUNTIME_KEY = "navopath-widget-timer-runtime";
@@ -847,6 +849,7 @@ function App() {
   mobileExecutionRef.current = mobileExecution;
   const [candidateDrawerOpen, setCandidateDrawerOpen] = useState(false);
   const candidatePanelRef = useRef<HTMLElement>(null);
+  const candidateListAtEnd = useRef(false);
   useEffect(() => {
     setShelfMoreOpen(false);
   }, [candidateDrawerOpen, compactLayout, shelfViewId]);
@@ -1079,15 +1082,16 @@ function App() {
   const commandPresence = useMotionPresence(commandOpen);
   const setCommandOpen = (open: boolean) => setWorkspacePanelOpen("search", open);
   const [commandQuery, setCommandQuery] = useState("");
-  const [toast, setToast] = useState<{ message: string; deletionId?: string } | null>(null);
+  const [toast, setToast] = useState<{
+    message: string; deletionId?: string; candidateFeedback?: boolean;
+    action?: { label: string; onClick: () => void; undo?: boolean };
+  } | null>(null);
   const [proactiveNotifications, setProactiveNotifications] = useState<ProactiveNotification[]>([]);
   const notificationCenterOpen = workspacePanel?.kind === "notifications";
   const setNotificationCenterOpen = (open: boolean) => setWorkspacePanelOpen("notifications", open);
   const [unfinishedNotification, setUnfinishedNotification] = useState<ProactiveNotification | null>(null);
   const seenProactiveNotificationIdsRef = useRef(new Set<string>());
   const dismissedProactiveNotificationIdsRef = useRef(new Set<string>());
-  // Enhanced toast with optional undo action (5-second window)
-  const [toastAction, setToastAction] = useState<{ label: string; onClick: () => void; undo?: boolean } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [showCompletedCandidates, setShowCompletedCandidates] = useState(false);
   const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(() => new Set());
@@ -1616,12 +1620,19 @@ function App() {
   const shelfViews = useMemo(() => productDemo?.feature === "planning" ? [demoTreeView] : [coreTreeView, ...extensionSnapshot.views.filter((view) =>
     view.planningView && view.nativeMode !== "tree" && view.nativeMode !== "metrics" && view.nativeMode !== "activity-history"
   )].sort((first, second) => {
-    const order = ["tree", ...Object.keys(candidateViewNames)];
+    const order = Object.keys(candidateViewNames);
     const rank = (view: ExtensionContribution) => view.nativeMode ? order.indexOf(view.nativeMode) : order.length;
     return rank(first) - rank(second);
   }), [extensionSnapshot.views]);
   const shelfView = shelfViews.find((view) => view.id === shelfViewId);
   const shelfTreeOpen = shelfView?.nativeMode === "tree";
+  const candidateFeedback = mobileExecution && toast?.candidateFeedback;
+  const dockFeedback = candidateFeedback && candidateDrawerOpen && !shelfView;
+  useLayoutEffect(() => {
+    if (!dockFeedback || !candidateListAtEnd.current) return;
+    const list = candidatePanelRef.current?.querySelector(".df-candidate-list");
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [dockFeedback]);
   const treeView = shelfViews.find((view) => view.nativeMode === "tree");
   const metricsAvailable = extensionSnapshot.views.some((view) => view.nativeMode === "metrics");
   useEffect(() => {
@@ -2025,8 +2036,7 @@ function App() {
     setSimpleView(false);
     setShowCompletedCandidates(false);
     setGroupByProject(true);
-    setToast(null);
-    setToastAction(null);
+    dismissToast();
   }
 
   function scheduleSnapshotWrite() {
@@ -2721,8 +2731,6 @@ if (cached?.data && cached?.settings) {
     if (!placementPreview || mobilePlacementRef.current) return;
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
-    setPlacementPreview(null);
-    setPlacementChoices([]);
     setPendingTimelineFocus(null);
   }, [timelineView, drawerOpen]);
 
@@ -3009,7 +3017,7 @@ if (cached?.data && cached?.settings) {
     const saving = saveData(next, options?.source, operation.id);
     changeTaskOperations(operation.workspaceKey, (current) => [operation, ...current]);
     if (kind === "delete" && undo.removed.length) showToast(t(lang, "candidate.deletedTask"), "delete");
-    else if (options?.toast) showUndoToast(options.toast, t(lang, "toast.undo"), () => undoTaskOperation(operation));
+    else if (options?.toast) showUndoToast(options.toast, t(lang, "toast.undo"), () => undoTaskOperation(operation), kind === "schedule");
     return saving;
   }
 
@@ -3095,7 +3103,7 @@ if (cached?.data && cached?.settings) {
       preserveTimelineViewportOnNextDataChange();
       void saveData(next, "undo", undefined, { reversesOperationId: action.id });
       changeTaskOperations(action.workspaceKey, entries => entries.map(entry => entry.id === action.id ? { ...entry, undone: true } : entry));
-      showToast(t(lang, "toast.undone"));
+      showToast(t(lang, "toast.undone"), action.kind === "schedule" ? "candidate" : undefined);
     }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
   }
   async function persistData(next: PlannerData) {
@@ -4194,9 +4202,16 @@ if (cached?.data && cached?.settings) {
       && (replaceLegacyAllDay || !hasActiveTaskSchedule(task)) && !hasRecurrenceOccurrenceOnDate(task, date);
   }
 
+  function rejectPastPlacement(date: string, startTime: string) {
+    if (!isPastCandidatePlacement(date, startTime, workspaceNow())) return false;
+    showToast(lang === "zh" ? "请选择未来时段" : "Choose a future time.", "candidate");
+    return true;
+  }
+
   function commitShelfSchedule(taskId: string, date: string, startTime: string, options: { subtask?: ShelfSubtask; moveLegacyAllDay?: boolean } = {}): TimelineRecord | undefined {
     const current = dataRef.current;
     if (!current) return;
+    if (rejectPastPlacement(date, startTime)) return;
     const { subtask, moveLegacyAllDay } = options;
     const task = shelfTask(current, taskId, subtask);
     if (!task || task.completed) return;
@@ -4223,7 +4238,7 @@ if (cached?.data && cached?.settings) {
     if (subtask && task.id === subtask.draftTaskId) nextTasks.push(nextTask);
     const next = { ...current, tasks: nextTasks };
     preserveTimelineViewportOnNextDataChange();
-    void saveTaskOperation(next, "schedule", { title: task.title, toast: lang === "zh" ? "已安排到时间轴" : "Scheduled on the timeline" });
+    void saveTaskOperation(next, "schedule", { title: task.title, toast: lang === "zh" ? "已安排" : "Scheduled" });
     return record;
   }
 
@@ -4487,49 +4502,26 @@ if (cached?.data && cached?.settings) {
     showToast(lang === "zh" ? "项目已完成" : "Project completed");
   }
 
-  function showToast(message: string, kind?: "delete") {
-    const notice = { message, deletionId: kind === "delete" ? uid("deleted") : undefined };
+  function showNotice(notice: NonNullable<typeof toast>) {
     setToast(notice);
-    setToastAction(null);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast((current) => current === notice ? null : current);
-      setToastAction(null);
-    }, 2600);
-  }
-
-  /**
-   * Show a toast with an undo action. The action button is clickable for 5
-   * seconds. If clicked, the onClick callback fires and the toast is dismissed.
-   * If ignored, the toast disappears automatically.
-   */
-  function showUndoToast(message: string, actionLabel: string, onUndo: () => void) {
-    setToast({ message });
-    setToastAction({ label: actionLabel, undo: true, onClick: () => { dismissToast(); onUndo(); } });
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      setToastAction(null);
-    }, 5000);
-  }
-
-  function showToastWithAction(message: string, actionLabel: string, onAction: () => void) {
-    setToast({ message });
-    setToastAction({ label: actionLabel, onClick: () => { onAction(); dismissToast(); } });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      setToastAction(null);
-    }, 5000);
+    toastTimerRef.current = window.setTimeout(dismissToast, notice.action ? 5000 : 2600);
+  }
+
+  function showToast(message: string, kind?: "delete" | "candidate") {
+    showNotice({ message, deletionId: kind === "delete" ? uid("deleted") : undefined, candidateFeedback: kind === "candidate" });
+  }
+
+  function showUndoToast(message: string, label: string, onUndo: () => void, candidateFeedback = false) {
+    showNotice({ message, candidateFeedback, action: { label, undo: true, onClick: onUndo } });
+  }
+
+  function showToastWithAction(message: string, label: string, onAction: () => void) {
+    showNotice({ message, action: { label, onClick: onAction } });
   }
 
   function dismissToast() {
     setToast(null);
-    setToastAction(null);
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
@@ -4575,9 +4567,10 @@ if (cached?.data && cached?.settings) {
         lang === "zh" ? `已估时 ${Math.round((task.estimatedHours || 0.5) * 60)} 分钟，并归入「${inferredProject.title}」` : `Estimated ${Math.round((task.estimatedHours || 0.5) * 60)} min and assigned to “${inferredProject.title}”`,
         lang === "zh" ? "撤销归属" : "Undo assignment",
         () => updateTask(task.id, { projectId: undefined }),
+        addToToday,
       ), 0);
     } else {
-      showToast(lang === "zh" ? `已添加任务 · 预计 ${Math.round((task.estimatedHours || 0.5) * 60)} 分钟` : `Task added · ${Math.round((task.estimatedHours || 0.5) * 60)} min`);
+      showToast(lang === "zh" ? `已添加任务 · 预计 ${Math.round((task.estimatedHours || 0.5) * 60)} 分钟` : `Task added · ${Math.round((task.estimatedHours || 0.5) * 60)} min`, addToToday ? "candidate" : undefined);
     }
   }
 
@@ -5639,8 +5632,21 @@ if (cached?.data && cached?.settings) {
     visibleEvents: ReturnType<typeof getScheduledEventsForRange>;
   };
 
-  function findCandidatePlacementForRange(task: Task, dateRange: string[], scheduledEvents = getScheduledEventsForRange(dateRange)) {
+  function schedulePreferences(allowTaskSplitting: boolean) {
+    return {
+      dayStart: settings?.scheduleDayStartTime || "08:00",
+      dayEnd: settings?.dayEndTime || "22:00",
+      bufferMinutes: settings?.scheduleBufferMinutes ?? 5,
+      preferredStartHourByProject: data?.aiProfile?.preferredStartHourByProject || {},
+      allowTaskSplitting,
+    };
+  }
+
+  function findCandidatePlacement(task: Task, date: string, scheduledEvents?: ReturnType<typeof getScheduledEventsForRange>) {
+    const now = workspaceNow();
+    if (date < localIsoDate(now)) return;
     return autoScheduleTasks({
+      now,
       tasks: [{
         id: task.id,
         title: task.title,
@@ -5650,53 +5656,42 @@ if (cached?.data && cached?.settings) {
         projectId: task.projectId,
         completed: task.completed,
       }],
-      scheduledEvents,
-      dateRange,
-      settings: {
-        dayStart: settings?.scheduleDayStartTime || "08:00",
-        dayEnd: settings?.dayEndTime || "22:00",
-        bufferMinutes: settings?.scheduleBufferMinutes ?? 5,
-        preferredStartHourByProject: data?.aiProfile?.preferredStartHourByProject || {},
-        allowTaskSplitting: false,
-      },
+      scheduledEvents: scheduledEvents ?? getScheduledEventsForRange([date]),
+      dateRange: [date],
+      settings: schedulePreferences(false),
     }).proposedEvents[0];
   }
 
-  function placementChoiceFromProposal(taskId: string, proposed: ReturnType<typeof findCandidatePlacementForRange>): PlacementChoice | null {
-    if (!proposed) return null;
-    return {
-      taskId,
-      date: proposed.scheduledDate,
-      startTime: proposed.scheduledStart,
-      endTime: proposed.scheduledEnd,
-      durationMinutes: proposed.durationMinutes,
-      source: "candidate-calendar",
-    };
+  function makePlacementChoice(taskId: string, date: string, startTime: string, durationMinutes: number, endTime = addMinutes(startTime, durationMinutes)): PlacementChoice {
+    return { taskId, date, startTime, endTime, durationMinutes, source: "candidate-calendar" };
   }
 
-  function findCandidatePlacementChoices(task: Task, cached?: CandidatePlacementSnapshot) {
-    const visibleRange = cached?.visibleRange || getTimelineRangeFor(timelineView, timelineWindowAnchorDate);
-    const visibleEvents = cached?.visibleEvents || getScheduledEventsForRange(visibleRange);
-    const choices = visibleRange.slice(0, 7).flatMap((date) => {
-      const proposed = findCandidatePlacementForRange(task, [date], visibleEvents.filter((event) => event.scheduledDate === date));
-      const choice = placementChoiceFromProposal(task.id, proposed);
+  function placementChoiceFromProposal(proposed: ReturnType<typeof findCandidatePlacement>): PlacementChoice | null {
+    return proposed ? makePlacementChoice(proposed.taskId, proposed.scheduledDate, proposed.scheduledStart, proposed.durationMinutes, proposed.scheduledEnd) : null;
+  }
+
+  function findCandidatePlacementChoices(task: Task, { visibleRange, visibleEvents }: CandidatePlacementSnapshot) {
+    return visibleRange.slice(0, 7).flatMap(date => {
+      const choice = placementChoiceFromProposal(findCandidatePlacement(task, date,
+        visibleEvents.filter(event => event.scheduledDate === date)));
       return choice ? [choice] : [];
     });
-    if (choices.length > 0) return choices;
-    return [];
+  }
+
+  function writePlacementChoices(choices: PlacementChoice[]) {
+    placementPreviewRef.current = choices[0] ?? null;
+    setPlacementPreview(placementPreviewRef.current);
+    setPlacementChoices(choices);
   }
 
   function cancelPlacementPreview() {
-    placementPreviewRef.current = null;
+    writePlacementChoices([]);
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
-    setPlacementPreview(null);
-    setPlacementChoices([]);
     setPendingTimelineFocus(null);
   }
 
-  async function startMobilePlacement(taskId: string, subtask?: ShelfSubtask, guided = false, recordId?: string) {
-    const { mobilePlacementVersion } = await import("./utils/mobilePlacement");
+  function startMobilePlacement(taskId: string, subtask?: ShelfSubtask, guided = false, recordId?: string) {
     if ((!mobileExecutionRef.current && !guided) || !dataRef.current || mobilePlacementRef.current) return;
     const task = shelfTask(dataRef.current, taskId, subtask);
     if (!task || task.completed) return;
@@ -5707,11 +5702,9 @@ if (cached?.data && cached?.settings) {
     const durationMinutes = existingRecord ? timelineRecordDurationMinutes(existingRecord)
       : savedBlock ? clockTimeSpanMinutes(savedBlock.scheduledStart, task.scheduledEnd || addMinutes(savedBlock.scheduledStart, taskDuration(task)))
       : taskDuration(task);
-    const date = savedBlock?.scheduledDate ?? timelineWindowAnchorDate;
-    const choice: PlacementChoice | null = savedBlock ? {
-      taskId: task.id, date, startTime: savedBlock.scheduledStart, endTime: addMinutes(savedBlock.scheduledStart, durationMinutes),
-      durationMinutes, source: "candidate-calendar",
-    } : placementChoiceFromProposal(task.id, findCandidatePlacementForRange(task, [date]));
+    const date = savedBlock?.scheduledDate ?? (timelineWindowAnchorDate < today ? today : timelineWindowAnchorDate);
+    const choice = savedBlock ? makePlacementChoice(task.id, date, savedBlock.scheduledStart, durationMinutes)
+      : placementChoiceFromProposal(findCandidatePlacement(task, date));
     const session = { guided, taskId, subtask, recordId, durationMinutes, version: mobilePlacementVersion(task), view: timelineView, date: selectedDate, visibleDate: visibleTimelineDate,
       scrollTop: timelineRef.current?.scrollTop || 0, drawerOpen: candidateDrawerOpen, noSuggestedSlotDate: choice ? undefined : date };
     if (!shelfView) {
@@ -5728,9 +5721,7 @@ if (cached?.data && cached?.settings) {
     setSelectedDate(date);
     setVisibleTimelineDate(date);
     setTimelineView("daily");
-    setPlacementPreview(choice);
-    placementPreviewRef.current = choice;
-    setPlacementChoices(choice ? [choice] : []);
+    writePlacementChoices(choice ? [choice] : []);
     if (choice) requestTimelineFocus({ date: choice.date, startTime: choice.startTime, source: "placement" });
   }
 
@@ -5750,10 +5741,9 @@ if (cached?.data && cached?.settings) {
     }));
   }
 
-  async function confirmMobilePlacement() {
+  function confirmMobilePlacement() {
     if (mobileCommitRef.current) return;
     mobileCommitRef.current = true;
-    const { mobilePlacementVersion } = await import("./utils/mobilePlacement");
     const session = mobilePlacementRef.current;
     const choice = placementPreviewRef.current;
     const current = dataRef.current;
@@ -5762,6 +5752,11 @@ if (cached?.data && cached?.settings) {
     if (!task || task.completed || mobilePlacementVersion(task) !== session.version) {
       cancelMobilePlacement(true);
       showToast(lang === "zh" ? "任务已变更，请重新安排" : "Task changed. Please schedule it again.");
+      return;
+    }
+    if (rejectPastPlacement(choice.date, choice.startTime)) {
+      mobileCommitRef.current = false;
+      cancelPlacementPreview();
       return;
     }
     let recordId = session.recordId;
@@ -5792,11 +5787,11 @@ if (cached?.data && cached?.settings) {
     const target = resolveDropTarget(event.clientX, event.clientY);
     const task = dataRef.current && shelfTask(dataRef.current, session.taskId, session.subtask);
     if (target && task) {
-      const durationMinutes = session.durationMinutes;
-      const choice: PlacementChoice = { taskId: task.id, date: target.date, startTime: target.startTime, endTime: addMinutes(target.startTime, durationMinutes), durationMinutes, source: "candidate-calendar" };
-      placementPreviewRef.current = choice;
-      setPlacementPreview(choice);
-      setPlacementChoices([choice]);
+      if (rejectPastPlacement(target.date, target.startTime)) {
+        cancelPlacementPreview();
+        return true;
+      }
+      writePlacementChoices([makePlacementChoice(task.id, target.date, target.startTime, session.durationMinutes)]);
     }
     return true;
   }
@@ -5825,17 +5820,13 @@ if (cached?.data && cached?.settings) {
       showToast(t(lang, noSlotMessage));
       return;
     }
-    placementPreviewRef.current = preview;
-    setPlacementPreview(preview);
-    setPlacementChoices(choices);
+    writePlacementChoices(choices);
     void enrichTaskInBackground(task).then((updatedTask) => {
       if (!updatedTask || taskDuration(updatedTask) === taskDuration(task) || placementPreviewRef.current?.taskId !== taskId) return;
       const calibratedChoices = findCandidatePlacementChoices(updatedTask, placementSnapshot);
       const calibratedPreview = calibratedChoices[0];
       if (!calibratedPreview || placementPreviewRef.current?.taskId !== taskId) return;
-      placementPreviewRef.current = calibratedPreview;
-      setPlacementPreview(calibratedPreview);
-      setPlacementChoices(calibratedChoices);
+      writePlacementChoices(calibratedChoices);
     });
   }
 
@@ -5867,18 +5858,16 @@ if (cached?.data && cached?.settings) {
       durationMinutes: choice.durationMinutes,
       allDay: false,
     }, { focusTimeline: false });
-    placementPreviewRef.current = null;
+    writePlacementChoices([]);
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
-    setPlacementPreview(null);
-    setPlacementChoices([]);
   }
 
   function scheduleCandidateOnDate(taskId: string, date: string) {
     const task = tasks.find((item) => item.id === taskId);
     if (!task) return;
-    const proposed = findCandidatePlacementForRange(task, [date]);
-    const choice = placementChoiceFromProposal(taskId, proposed);
+    const proposed = findCandidatePlacement(task, date);
+    const choice = placementChoiceFromProposal(proposed);
     if (!choice) {
       showToast(t(lang, date === today ? "toast.noSlotToday" : "toast.noSlotOnDate"));
       return;
@@ -6146,6 +6135,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function applyCandidateTimeSettings(taskId: string, settings: CandidateTimeSettings, options: { focusTimeline?: boolean } = {}) {
+    if (!settings.clearSchedule && rejectPastPlacement(settings.date, settings.allDay ? "" : settings.startTime)) return;
     const task = data?.tasks.find((item) => item.id === taskId);
     if (!task || !data) return;
     const now = workspaceNow().toISOString();
@@ -6214,13 +6204,13 @@ if (cached?.data && cached?.settings) {
     const allDayRecord = recordByIdMap.get(taskId);
     const allDayOwner = recordToTaskMap.get(taskId);
     if (allDayRecord && allDayOwner && !allDayRecord.scheduledStart && !allDayRecord.scheduledEnd) {
-      moveTimelineRecord(taskId, startTime, targetDate, taskDuration(allDayOwner));
+      if (!rejectPastPlacement(targetDate, startTime)) moveTimelineRecord(taskId, startTime, targetDate, taskDuration(allDayOwner));
       setHoverSlot("");
       setDrag(null);
       dragTargetDateRef.current = "";
       return;
     }
-    if (!commitShelfSchedule(taskId, targetDate, startTime, { moveLegacyAllDay })) return;
+    commitShelfSchedule(taskId, targetDate, startTime, { moveLegacyAllDay });
     setHoverSlot("");
     setDrag(null);
     dragTargetDateRef.current = "";
@@ -8717,14 +8707,7 @@ if (cached?.data && cached?.settings) {
       tasks: tasksForSchedule,
       scheduledEvents: existingEvents,
       dateRange,
-      settings: {
-        dayStart: settings?.scheduleDayStartTime || "08:00",
-        dayEnd: settings?.dayEndTime || "22:00",
-        bufferMinutes: settings?.scheduleBufferMinutes ?? 5,
-        strategy: planPrefs.strategy,
-        preferredStartHourByProject: data?.aiProfile?.preferredStartHourByProject || {},
-        allowTaskSplitting: true,
-      },
+      settings: { ...schedulePreferences(true), strategy: planPrefs.strategy },
     });
 
     // Each proposed block remains a reviewable preview; split segments retain
@@ -9730,6 +9713,16 @@ if (cached?.data && cached?.settings) {
     />
   );
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
+  const toastAction = toast?.action;
+  const toastNotice = toast && (
+    <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={candidateFeedback && portraitLayout && !dockFeedback || undefined}>
+      <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
+      {toastAction && (toastAction.undo
+        ? <UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>
+        : <Button variant="text" onClick={() => { toastAction.onClick(); dismissToast(); }}>{toastAction.label}</Button>)}
+    </div>
+  );
+
   return (
     <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${settings.theme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || utilityPanel ? " is-mobile-sheet-open" : ""}${utilityPanel === "settings" ? " is-settings-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...themeVars(settings, "execute"), "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
@@ -10013,7 +10006,10 @@ if (cached?.data && cached?.settings) {
               </div>
             )}
             <Activity mode={shelfView ? "hidden" : "visible"}>
-            <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}>
+            <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
+              onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
+                candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+              } : undefined}>
               {extensionSnapshot.taskGroups?.length && !productDemo ? <Suspense fallback={renderOrdinaryCandidates(ordinaryCandidates)}><PluginTaskGroupsLazy groups={extensionSnapshot.taskGroups} candidates={ordinaryCandidates} revision={tasks} lang={lang} dragging={!!drag} renderOrdinary={renderOrdinaryCandidates} renderTask={renderCandidateTask} /></Suspense> : renderOrdinaryCandidates(ordinaryCandidates)}
               {readingEnabled && (
                 <Suspense fallback={null}><ReadingTaskGroupLazy library={reading.library} busy={reading.busy} error={reading.error} lang={lang} count={readingCandidates.length} onOpenLibrary={readingView ? openReading : undefined} onCreateTask={createReadingTask}>
@@ -10087,6 +10083,7 @@ if (cached?.data && cached?.settings) {
             {!productAiPresentation && <span className="df-candidate-resize-zone" aria-hidden="true" onPointerDown={startCandidatePanelResize} />}
               </>
             )}
+            {dockFeedback && toastNotice}
           </CandidatePanelShell>
           {productAiPresentation ? <ProductStorySlot feature="ai"><div className="df-product-ai-intro" role="status" aria-live="polite" aria-atomic="true">
             <h1>{demoRevealing ? (lang === "zh" ? "一步一步，\n各就各位。" : "Step by step.\nInto place.") : demoPresetBusy ? (lang === "zh" ? "正在为今天\n留出时间。" : "Making room\nfor your day.") : demoHasSchedule ? (lang === "zh" ? "一天有了\n自己的节奏。" : "A day with\nroom to breathe.") : (lang === "zh" ? "点一下，\n安排一整天。" : "Try one click.\nPlan your day.")}</h1>
@@ -10934,7 +10931,7 @@ if (cached?.data && cached?.settings) {
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
       }} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense>}
-      {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel workspace label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
+      {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel workspace focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
         </Suspense> : <div className="df-extension-page-content"><ExtensionMount contribution={activeExtensionPanel} lang={lang} /></div>}
@@ -11134,14 +11131,7 @@ if (cached?.data && cached?.settings) {
         </TaskDragLayer>
       )}
       {dragOverlay && !dragOverlayTask && drag?.kind !== "block" && <UnifiedDragOverlay snapshot={dragOverlay} pointer={dragOverlayPointer} />}
-      {toast && (
-        <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"}>
-          <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
-          {toastAction && (toastAction.undo
-            ? <UndoButton onClick={toastAction.onClick}>{toastAction.label}</UndoButton>
-            : <Button variant="text" onClick={toastAction.onClick}>{toastAction.label}</Button>)}
-        </div>
-      )}
+      {!dockFeedback && toastNotice}
     </div>
   );
 }

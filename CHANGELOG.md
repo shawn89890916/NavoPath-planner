@@ -1,5 +1,17 @@
 # NavoPath 更新日志
 
+## 2026-12-05
+
+### Desktop · 2.0.0 Beta 33
+
+#### 修复
+
+- 桌面的候选任务短行更紧凑，长标题会省略，时长和安排按钮保持可见。Dock 和竖屏候选标题最多显示两行，触控复选和安排按钮保留完整命中区。
+- Dock 的新增、排程和撤回提示显示在任务列表下方，仅在提示出现时让位，任务和添加阅读控件保持可见。打开活动历史后，键盘焦点进入面板。
+- 竖屏的安排和撤回提示在两个悬浮按钮之间同行显示，上下对齐，间距和屏边一致，不挤动时间轴；可撤回与已撤回的提示共用任务块样式；负一屏打开时提示仍放在任务列表下方。候选任务预览对准所选时段，不再建议或接受已经过去的时间。
+- 负一屏的视图菜单为项目树和缺少图标的视图补齐图标，项目折叠按钮统一靠右。
+- 候选区、项目树、时间轴和排程预览统一任务标题的字号与字重，空间不足的短时间块保留小一档。
+
 ## 2026-12-03
 
 ### Desktop · 2.0.0 Beta 32
@@ -3315,6 +3327,18 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-05
+
+### Desktop · 2.0.0 Beta 33
+
+#### Fixed
+
+- Short candidate rows are more compact on desktop, and long titles truncate so duration and scheduling controls stay visible. Dock and portrait titles show up to two lines, with full touch targets for completion and scheduling.
+- Dock feedback for adding, scheduling, and undoing takes up space below the list only while visible, keeping tasks and Add Reading controls in view. Opening Activity History moves keyboard focus into the panel.
+- Portrait scheduling feedback keeps Undo on the same line between the floating controls, matching their height and the screen-edge gutters without shifting the timeline. It uses the same task-card styling before and after Undo and stays below the task list while the side panel is open. Candidate previews align with the selected slot and no longer suggest or accept times that have already passed.
+- The side-workspace view menu shows icons for Tree and views without custom icons; project collapse buttons align to the right.
+- Candidate, Tree, timeline and placement previews share one task-title size and weight, with a smaller size reserved for short timeline blocks.
 
 ## 2026-12-03
 

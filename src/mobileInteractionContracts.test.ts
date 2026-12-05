@@ -222,10 +222,11 @@ describe("portrait interaction contracts", () => {
     const choicesEnd = main.indexOf("function cancelPlacementPreview", choicesStart);
     const choicesSource = main.slice(choicesStart, choicesEnd);
 
-    expect(choicesSource).toContain("const visibleRange");
-    expect(choicesSource).toContain("return [];");
+    expect(choicesSource).toContain("visibleRange.slice(0, 7).flatMap");
+    expect(choicesSource).toContain("findCandidatePlacement(task, date,");
     expect(choicesSource).not.toContain("fallbackRange");
-    expect(main).not.toContain("function findCandidatePlacement(task:");
+    expect(main).toContain("if (date < localIsoDate(now)) return;");
+    expect(main).toContain("dateRange: [date]");
     expect(main).toContain("if (wasPlacementArmedRef.current && !isPlacementArmed) setSchedulePanelOpen(false)");
     expect(main).toContain('timelineView === "month" ? timelineViewFocusRef.current : null');
     expect(main).toContain('...currentTimelineViewportFocus(), source: "schedule" as const');
@@ -256,6 +257,11 @@ describe("portrait interaction contracts", () => {
     expect(main).toContain("<img src={PRODUCT_ICON_SRC} alt=\"\" width={size} height={size} />");
   });
 
+  it("keeps candidate previews on their actual hour in the non-continuous timeline", () => {
+    expect(main).toContain("const top = timeBlockTop(startTime, dayStartHour, hourHeight)");
+    expect(main).toContain("...extraStyle, top: extraStyle?.top ?? top");
+  });
+
   it("snaps the real task block into timeline slots instead of covering a white target preview", () => {
     expect(main).toContain("function SnappedTimelineDragBlock");
     expect(main).toContain("const timelineSnapActive = Boolean(draggedTask && (allDayDragDate || (hoverSlot && !drag?.outsideTimeline)));");
@@ -265,7 +271,19 @@ describe("portrait interaction contracts", () => {
   });
 
   it("keeps the task-prediction undo action readable after global button resets", () => {
-    expect(main).toContain("<UndoButton onClick={toastAction.onClick}>");
+    expect(main).toContain('<UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>');
+    expect(main).toContain("{!dockFeedback && toastNotice}");
+    expect(main).toContain('tree: ["项目树", "Tree", UiListTreeIcon]');
+    expect(planning).toMatch(/df-collapse-btn[^>]*aria-expanded=/);
+    const executionCss = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
+    expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\]\s*\{[^}]*flex-direction:\s*row;/);
+    expect(executionCss).toContain("inset-inline: calc(var(--mobile-fab-size) + 2 * var(--mobile-fab-edge))");
+    expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\]\s*\{[^}]*bottom:\s*var\(--mobile-fab-bottom\);[^}]*height:\s*var\(--mobile-fab-size\);/);
+    expect(appCss).toMatch(/\.df-mobile-quick-add-fab,\s*\.df-mobile-execution-controls \.df-mobile-candidates-trigger\s*\{[^}]*bottom:\s*var\(--mobile-fab-bottom\)/);
+    expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\] > \.ui-button\s*\{[^}]*min-height:\s*44px;/);
+    expect(executionCss).toMatch(/\.df-toast:is\(\[data-portrait-task-feedback\], \[data-dock-task-feedback\]\)\s*\{[^}]*background:\s*var\(--task-bg\);/);
+    expect(appCss).toContain("--task-heading-size: 13px");
+    expect(appCss).toMatch(/\.df-drop-preview\.placement-preview > strong\s*\{[^}]*font:\s*var\(--task-heading-weight\) var\(--task-heading-size\)/);
     expect(appCss).toMatch(/\.df-toast\.df-toast-undo > \.ui-button\s*\{[^}]*pointer-events:\s*auto/);
     expect(main).toContain('lang === "zh" ? "撤销归属" : "Undo assignment"');
   });

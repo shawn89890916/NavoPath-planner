@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import type { Language } from "../types";
 import { CloseButton } from "./UiPrimitives";
@@ -12,6 +12,7 @@ export function RightUtilityPanel({
   className = "",
   closing = false,
   workspace = false,
+  focusOnOpen = false,
 }: {
   label: string;
   closeLabel: string;
@@ -20,9 +21,13 @@ export function RightUtilityPanel({
   className?: string;
   closing?: boolean;
   workspace?: boolean;
+  focusOnOpen?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
   useModalFocus(!workspace && !closing, ref);
+  useLayoutEffect(() => {
+    if (focusOnOpen && !closing) ref.current?.focus({ preventScroll: true });
+  }, [focusOnOpen, closing]);
   const close = () => onClose();
   return <>
     <div className="df-utility-backdrop" data-workspace-backdrop={workspace ? "transparent" : undefined} onMouseDown={close} />

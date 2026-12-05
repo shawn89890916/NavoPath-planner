@@ -71,6 +71,7 @@ describe("Compact workspace and prerelease artwork contracts", () => {
       />,
     );
     expect(html).toContain('data-candidate-layout="inline"');
+    expect(html).toContain(`aria-label="${makeTask().title}"`);
     expect(html).toContain("df-duration-pill");
     expect(html).toContain("45m");
     expect(html).toContain("df-candidate-mobile-schedule");

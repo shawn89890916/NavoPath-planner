@@ -415,10 +415,6 @@ function PlanningProjectNode(props: {
           className="df-project-name"
           ref={titleRef}
           onClick={props.compact ? props.onToggleCollapse : props.onOpen}
-          role={props.compact ? "button" : undefined}
-          tabIndex={props.compact ? 0 : undefined}
-          aria-expanded={props.compact ? !props.collapsed : undefined}
-          onKeyDown={(event) => { if (props.compact && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); props.onToggleCollapse(); } }}
           onMouseEnter={() => {
             if (titleRef.current && titleRef.current.scrollWidth > titleRef.current.clientWidth) {
               showTip(props.project.title, titleRef.current);
@@ -426,7 +422,7 @@ function PlanningProjectNode(props: {
           }}
           onMouseLeave={hideTip}
         >
-          {props.compact ? <><span title={props.project.title}>{props.project.title}</span><ChevronIcon open={!props.collapsed} /></> : props.project.title}
+          {props.project.title}
         </span>
         {!props.compact && <span className="df-project-badge">{props.taskCount}</span>}
         <div className="df-project-node-actions">
@@ -445,9 +441,9 @@ function PlanningProjectNode(props: {
           {!props.demo && <button className="df-tree-icon-button df-project-add-btn" onClick={props.onAddTask} aria-label={t(props.lang, "planning.addTask")}>
             <PlusIcon />
           </button>}
-          {!props.compact && <button className="df-tree-icon-button df-collapse-btn" onClick={props.onToggleCollapse} aria-label={props.collapsed ? t(props.lang, "planning.expandProject") : t(props.lang, "planning.collapseProject")}>
+          <button type="button" className="df-tree-icon-button df-collapse-btn" onClick={props.onToggleCollapse} aria-expanded={!props.collapsed} aria-label={props.collapsed ? t(props.lang, "planning.expandProject") : t(props.lang, "planning.collapseProject")}>
             <ChevronIcon open={!props.collapsed} />
-          </button>}
+          </button>
         </div>
       </div>
     </>
@@ -2074,7 +2070,7 @@ export default function PlanningView(props: {
               <React.Fragment key={project.id}>
                 <div className="df-category-branch" data-project-id={project.id}>
                   <PlanningProjectNode
-                compact={props.compact && !props.demo}
+                compact={props.compact}
                 demo={props.demo}
                     lang={props.lang}
                     project={project}
@@ -2127,7 +2123,7 @@ export default function PlanningView(props: {
               <React.Fragment>
                 <div className="df-category-branch" data-project-id="__unassigned__">
                 <PlanningProjectNode
-                compact={props.compact && !props.demo}
+                compact={props.compact}
                 demo={props.demo}
                   lang={props.lang}
                   project={createProjectShell(t(props.lang, "planning.unassignedTasks"))}
