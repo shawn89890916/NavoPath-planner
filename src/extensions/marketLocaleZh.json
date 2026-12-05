@@ -1,0 +1,21 @@
+{
+  "class-timetable": "把每周课表叠在时间轴上",
+  "cloud-drive-sync": "同步到自己的云盘文件夹",
+  "countdown": "显示距截止的剩余时间",
+  "daily-overview": "一处查看任务、项目和日程",
+  "desktop-widget": "在桌面显示当前任务和计时",
+  "engagement": "记录投入程度，回看实际精力",
+  "flowtime": "不设固定周期，自由专注",
+  "habits": "安排重复习惯，回看完成记录",
+  "kanban": "按进度分栏整理任务",
+  "list": "在紧凑列表中筛选和整理任务",
+  "matrix": "按重要和紧急程度整理任务",
+  "metrics": "查看时间分配和完成情况",
+  "navo-ai": "用 AI 拆解任务、规划日程",
+  "pomodoro": "按专注与休息周期计时",
+  "quick-capture": "把临时想法快速加入今日候选",
+  "reading": "管理书单、阅读进度和安排",
+  "schedule-templates": "保存并复用常用的一天",
+  "super-productivity-sync": "与 Super Productivity 同步任务和项目",
+  "weather": "查看当地天气和降水预报"
+}

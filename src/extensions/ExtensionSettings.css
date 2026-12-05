@@ -205,3 +205,38 @@
 @media (forced-colors: active) {
   .df-extension-market--plugins :is(.ui-button, .ui-icon-button, .df-settings-input, .df-settings-select) { border-color: ButtonText; }
 }
+
+/* Discovery preview: one search rail and flat listings, with the tools off the main path. */
+.ui-modal.df-extension-market--plugins { container-type: inline-size; }
+.df-extension-market--plugins > .df-extension-market-toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; position: relative; z-index: 1; }
+.df-extension-market-tools { display: flex; align-items: center; gap: 4px; }
+.df-extension-market--plugins .df-extension-market-tools :is(.ui-icon-button, summary),
+.df-extension-market--plugins .df-extension-market-row footer > .ui-icon-button { inline-size: 44px; min-inline-size: 44px; block-size: 44px; padding: 0; }
+.df-extension-market--plugins .df-extension-market-tools summary { border-color: transparent; }
+.df-extension-market--plugins .df-extension-market-filter-fields { display: grid; justify-content: stretch; padding: 6px; min-inline-size: 170px; }
+.df-extension-market--plugins .df-extension-market-filter-fields .df-extension-market-filter { justify-content: space-between; }
+.df-extension-market--plugins .df-extension-market-list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; }
+.df-extension-market--plugins .df-extension-market-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 4px; padding: 0; border-bottom: 0; }
+.df-extension-market--plugins .df-extension-market-row footer { width: auto; justify-content: flex-end; }
+.df-extension-market--plugins .df-extension-market-row .df-extension-market-open { min-block-size: 66px; padding: 10px 0; }
+.df-extension-market--plugins .df-extension-market-row .df-extension-plugin-heading { align-items: center; }
+.df-extension-market--plugins .df-extension-market-row .df-extension-plugin-heading > div:last-child { min-width: 0; }
+.df-extension-market--plugins .df-extension-market-row .df-extension-market-open :is(h3, p) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.df-extension-market--plugins .df-extension-market-row .df-extension-market-open p { margin: 4px 0 0; }
+.df-extension-market--plugins .df-extension-tier + .df-extension-tier { margin-top: 20px; }
+@container (min-width: 680px) {
+  .df-extension-market--plugins .df-extension-market-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Its portal lives outside the workspace root, but uses the same menu geometry. */
+.df-extension-market-tools .ui-action-disclosure-panel {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto auto;
+  z-index: 2;
+  width: min(240px, calc(100vw - 56px));
+  padding: 8px;
+  background: var(--surface-raised, var(--surface-main));
+  border: 1px solid var(--paper-rule);
+  border-radius: var(--radius-control);
+  box-shadow: var(--paper-float-shadow);
+}
+.df-extension-market-tools .ui-action-disclosure[data-menu-placement="above"] > .ui-action-disclosure-panel { inset: auto 0 calc(100% + 4px) auto; }

@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { Language } from "../types";
 import { SettingActionButton, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingTextInput, SettingToggle } from "../components/SettingsControls";
 import { EmptyState } from "../components/EmptyState";
-import { ActionDisclosure, Button, CloseButton, Modal } from "../components/UiPrimitives";
-import { UiSearchIcon } from "../components/UiIcons";
+import { ActionDisclosure, Button, CloseButton, IconButton, Modal } from "../components/UiPrimitives";
+import { UiPlusIcon, UiRefreshIcon, UiSearchIcon } from "../components/UiIcons";
 import { PluginMarketIdentity } from "./PluginMarketIdentity";
 import { extensionService } from "./service";
 import type { CatalogEntry, CompactPluginPlacement, ExtensionKind, ThemeOption, PluginSettingOption } from "./types";
@@ -99,6 +99,13 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const setPageId = onSelectPage || setLocalPageId;
   const [onlyInstalled, setOnlyInstalled] = useState(false);
   const [marketSort, setMarketSort] = useState("name");
+  const [marketZh, setMarketZh] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (view === "market" && plugin && zh) void import("./marketLocaleZh.json").then(({ default: messages }) => setMarketZh(messages)).catch(() => {});
+  }, [view, plugin, zh]);
+  const marketSummary = (entry: CatalogEntry) =>
+    zh && entry.sourceId === "official" && Object.hasOwn(marketZh, entry.manifest.id)
+      ? marketZh[entry.manifest.id] : entry.manifest.description;
   const [marketTier, setMarketTier] = useState<"all" | PluginTier>("all");
   const [previewMode, setPreviewMode] = useState<PreviewMode>("split");
   const [selectedCatalogKey, setSelectedCatalogKey] = useState<string | null>(null);
@@ -363,13 +370,16 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       {!plugin && <label className="df-extension-preview-control"><span>{text("预览外观", "Preview appearance")}</span><SettingSelect value={previewMode} ariaLabel={text("预览外观", "Preview appearance")} options={[{ value: "split", label: text("浅色与深色", "Light and dark") }, { value: "light", label: text("浅色", "Light") }, { value: "dark", label: text("深色", "Dark") }]} onChange={value => setPreviewMode(value as PreviewMode)} /></label>}
       {!selectedCatalog && <div className="df-extension-market-toolbar">
         {search}
-        {plugin ? <>
-          <div className="df-extension-market-filter-fields">
-            <SettingSelect value={marketTier} ariaLabel={text("插件分类", "Plugin category")} options={[{ value: "all", label: text("全部插件", "All plugins") }, { value: "official", label: text("官方", "Official") }, { value: "community", label: text("社区", "Community") }]} onChange={value => setMarketTier(value as "all" | PluginTier)} />
-            {marketSortControl}
-          </div>
-          <div className="df-extension-market-filter-summary">{marketInstalledFilter}{checkUpdatesButton}</div>
-        </> : <>{marketInstalledFilter}{marketSortControl}{marketCount}</>}
+        {plugin ? <div className="df-extension-market-tools">
+          <IconButton label={checkLabel} icon={<UiRefreshIcon size={18} />} disabled={Boolean(checkingUpdates) || batchRunning} onClick={() => void run(() => extensionService.checkUpdates())} />
+          <ActionDisclosure label={text("筛选和排序", "Filter and sort")}>
+            <div className="df-extension-market-filter-fields">
+              <SettingSelect value={marketTier} ariaLabel={text("插件分类", "Plugin category")} options={[{ value: "all", label: text("全部插件", "All plugins") }, { value: "official", label: text("官方", "Official") }, { value: "community", label: text("社区", "Community") }]} onChange={value => setMarketTier(value as "all" | PluginTier)} />
+              {marketSortControl}
+              {marketInstalledFilter}
+            </div>
+          </ActionDisclosure>
+        </div> : <>{marketInstalledFilter}{marketSortControl}{marketCount}</>}
       </div>}
       {updateControls(!plugin || Boolean(selectedCatalog))}
       <div className="df-extension-market-body">
@@ -401,11 +411,11 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
               <button type="button" className="df-extension-market-open" aria-label={text(`查看 ${displayName(entry)}`, `View ${displayName(entry)}`)} onClick={() => setSelectedCatalogKey(key)}>
                 {!plugin && <ThemePreview entry={entry} lang={lang} mode={previewMode} />}
                 {plugin ? <div className="df-extension-plugin-heading"><PluginMarketIdentity entry={entry} /><div>
-                  <h3>{displayName(entry)}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span>
-                  <p>{entry.manifest.description}</p>
+                  <h3>{displayName(entry)}</h3>
+                  <p>{marketSummary(entry)}</p>
                 </div></div> : <><h3>{displayName(entry)}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span><p>{entry.manifest.description}</p></>}
               </button>
-              <footer>{(existing || !plugin || source !== entry.manifest.author) && <span className="df-extension-state">{existing ? text("已安装", "Installed") : source}</span>}{existing && snapshot.updates[existing.key] ? <Button disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(existing.key), text("正在更新…", "Updating…"))}>{batch?.running ? (batch.current === existing.key ? text("更新中…", "Updating…") : text("等待中", "Queued")) : text("更新", "Update")}</Button> : existing ? <Button onClick={() => navigate("installed")}>{text("管理", "Manage")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(entry), text(`正在安装 ${displayName(entry)}…`, `Installing ${displayName(entry)}…`))}>{text("安装", "Install")}</Button>}</footer>
+              <footer>{(!plugin) && <span className="df-extension-state">{existing ? text("已安装", "Installed") : source}</span>}{existing && snapshot.updates[existing.key] ? <Button disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(existing.key), text("正在更新…", "Updating…"))}>{batch?.running ? (batch.current === existing.key ? text("更新中…", "Updating…") : text("等待中", "Queued")) : text("更新", "Update")}</Button> : existing ? <Button onClick={() => navigate("installed")}>{text("管理", "Manage")}</Button> : plugin ? <IconButton icon={<UiPlusIcon size={18} />} label={text(`安装 ${displayName(entry)}`, `Install ${displayName(entry)}`)} disabled={busy} onClick={() => setSelectedCatalogKey(key)} /> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(entry), text(`正在安装 ${displayName(entry)}…`, `Installing ${displayName(entry)}…`))}>{text("安装", "Install")}</Button>}</footer>
             </article>;
           })}</div></section>)}
         </>}
