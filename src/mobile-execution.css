@@ -453,3 +453,29 @@
   margin-top: 0;
   border-top-left-radius: 0;
 }
+
+/* Portrait scheduling feedback lives in the active workspace, not on top of it. */
+#root .df-app .df-timeline-feedback {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 16px;
+  border-bottom: 1px solid var(--paper-rule-strong);
+  color: var(--text-main);
+  font-size: 13px;
+}
+#root .df-app .df-timeline-feedback .df-toast-message,
+#root .df-app .df-candidate-panel > .df-toast[data-dock-task-feedback] .df-toast-message {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+#root .df-app .df-timeline-feedback > .ui-button {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
+}

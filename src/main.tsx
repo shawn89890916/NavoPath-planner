@@ -40,7 +40,7 @@ import type { PlanningViewSession } from "./PlanningView";
 
 import { AI_PROVIDER_MODELS, readLocalAiProviderConfig } from "./aiProviderConfig";
 import { removeEmptyAiConversations } from "./aiConversationHistory";
-import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
+import { autoScheduleTasks, isPastCandidatePlacement, type UnscheduledTask } from "./autoSchedule";
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
@@ -57,6 +57,7 @@ import type { ReadingSession } from "./reading/wereadActivity";
 import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { localIsoDate } from "./utils/localDate";
+import { mobilePlacementVersion } from "./utils/mobilePlacement";
 import { buildWeekWindow } from "./utils/monthWindow";
 import type { CommandSearchResult } from "./utils/commandSearch";
 import { buildDailyContinuousDates, dailyContinuousBlockTop, dailyContinuousCanvasHeight, dailyContinuousSlotCount, dailyContinuousTargetFromContentY, getContinuousTimelineDateForOffset } from "./utils/continuousTimeline";
@@ -1624,7 +1625,9 @@ function App() {
   }), [extensionSnapshot.views]);
   const shelfView = shelfViews.find((view) => view.id === shelfViewId);
   const shelfTreeOpen = shelfView?.nativeMode === "tree";
-  const dockFeedback = dockMouseLayout && candidateDrawerOpen && !shelfView && toast?.candidateFeedback;
+  const candidateFeedback = mobileExecution && toast?.candidateFeedback;
+  const dockFeedback = candidateFeedback && candidateDrawerOpen && !shelfView;
+  const timelineFeedback = candidateFeedback && portraitLayout && !dockFeedback;
   useLayoutEffect(() => {
     if (!dockFeedback || !candidateListAtEnd.current) return;
     const list = candidatePanelRef.current?.querySelector(".df-candidate-list");
@@ -2728,8 +2731,6 @@ if (cached?.data && cached?.settings) {
     if (!placementPreview || mobilePlacementRef.current) return;
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
-    setPlacementPreview(null);
-    setPlacementChoices([]);
     setPendingTimelineFocus(null);
   }, [timelineView, drawerOpen]);
 
@@ -4201,9 +4202,16 @@ if (cached?.data && cached?.settings) {
       && (replaceLegacyAllDay || !hasActiveTaskSchedule(task)) && !hasRecurrenceOccurrenceOnDate(task, date);
   }
 
+  function rejectPastPlacement(date: string, startTime: string) {
+    if (!isPastCandidatePlacement(date, startTime, workspaceNow())) return false;
+    showToast(lang === "zh" ? "请选择未来时段" : "Choose a future time.", "candidate");
+    return true;
+  }
+
   function commitShelfSchedule(taskId: string, date: string, startTime: string, options: { subtask?: ShelfSubtask; moveLegacyAllDay?: boolean } = {}): TimelineRecord | undefined {
     const current = dataRef.current;
     if (!current) return;
+    if (rejectPastPlacement(date, startTime)) return;
     const { subtask, moveLegacyAllDay } = options;
     const task = shelfTask(current, taskId, subtask);
     if (!task || task.completed) return;
@@ -4505,11 +4513,11 @@ if (cached?.data && cached?.settings) {
   }
 
   function showUndoToast(message: string, label: string, onUndo: () => void, candidateFeedback = false) {
-    showNotice({ message, candidateFeedback, action: { label, undo: true, onClick: () => { dismissToast(); onUndo(); } } });
+    showNotice({ message, candidateFeedback, action: { label, undo: true, onClick: onUndo } });
   }
 
   function showToastWithAction(message: string, label: string, onAction: () => void) {
-    showNotice({ message, action: { label, onClick: () => { onAction(); dismissToast(); } } });
+    showNotice({ message, action: { label, onClick: onAction } });
   }
 
   function dismissToast() {
@@ -5624,8 +5632,21 @@ if (cached?.data && cached?.settings) {
     visibleEvents: ReturnType<typeof getScheduledEventsForRange>;
   };
 
-  function findCandidatePlacementForRange(task: Task, dateRange: string[], scheduledEvents = getScheduledEventsForRange(dateRange)) {
+  function schedulePreferences(allowTaskSplitting: boolean) {
+    return {
+      dayStart: settings?.scheduleDayStartTime || "08:00",
+      dayEnd: settings?.dayEndTime || "22:00",
+      bufferMinutes: settings?.scheduleBufferMinutes ?? 5,
+      preferredStartHourByProject: data?.aiProfile?.preferredStartHourByProject || {},
+      allowTaskSplitting,
+    };
+  }
+
+  function findCandidatePlacement(task: Task, date: string, scheduledEvents?: ReturnType<typeof getScheduledEventsForRange>) {
+    const now = workspaceNow();
+    if (date < localIsoDate(now)) return;
     return autoScheduleTasks({
+      now,
       tasks: [{
         id: task.id,
         title: task.title,
@@ -5635,22 +5656,16 @@ if (cached?.data && cached?.settings) {
         projectId: task.projectId,
         completed: task.completed,
       }],
-      scheduledEvents,
-      dateRange,
-      settings: {
-        dayStart: settings?.scheduleDayStartTime || "08:00",
-        dayEnd: settings?.dayEndTime || "22:00",
-        bufferMinutes: settings?.scheduleBufferMinutes ?? 5,
-        preferredStartHourByProject: data?.aiProfile?.preferredStartHourByProject || {},
-        allowTaskSplitting: false,
-      },
+      scheduledEvents: scheduledEvents ?? getScheduledEventsForRange([date]),
+      dateRange: [date],
+      settings: schedulePreferences(false),
     }).proposedEvents[0];
   }
 
-  function placementChoiceFromProposal(taskId: string, proposed: ReturnType<typeof findCandidatePlacementForRange>): PlacementChoice | null {
+  function placementChoiceFromProposal(proposed: ReturnType<typeof findCandidatePlacement>): PlacementChoice | null {
     if (!proposed) return null;
     return {
-      taskId,
+      taskId: proposed.taskId,
       date: proposed.scheduledDate,
       startTime: proposed.scheduledStart,
       endTime: proposed.scheduledEnd,
@@ -5659,29 +5674,28 @@ if (cached?.data && cached?.settings) {
     };
   }
 
-  function findCandidatePlacementChoices(task: Task, cached?: CandidatePlacementSnapshot) {
-    const visibleRange = cached?.visibleRange || getTimelineRangeFor(timelineView, timelineWindowAnchorDate);
-    const visibleEvents = cached?.visibleEvents || getScheduledEventsForRange(visibleRange);
-    const choices = visibleRange.slice(0, 7).flatMap((date) => {
-      const proposed = findCandidatePlacementForRange(task, [date], visibleEvents.filter((event) => event.scheduledDate === date));
-      const choice = placementChoiceFromProposal(task.id, proposed);
+  function findCandidatePlacementChoices(task: Task, { visibleRange, visibleEvents }: CandidatePlacementSnapshot) {
+    return visibleRange.slice(0, 7).flatMap(date => {
+      const choice = placementChoiceFromProposal(findCandidatePlacement(task, date,
+        visibleEvents.filter(event => event.scheduledDate === date)));
       return choice ? [choice] : [];
     });
-    if (choices.length > 0) return choices;
-    return [];
+  }
+
+  function writePlacementChoices(choices: PlacementChoice[]) {
+    placementPreviewRef.current = choices[0] ?? null;
+    setPlacementPreview(placementPreviewRef.current);
+    setPlacementChoices(choices);
   }
 
   function cancelPlacementPreview() {
-    placementPreviewRef.current = null;
+    writePlacementChoices([]);
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
-    setPlacementPreview(null);
-    setPlacementChoices([]);
     setPendingTimelineFocus(null);
   }
 
-  async function startMobilePlacement(taskId: string, subtask?: ShelfSubtask, guided = false, recordId?: string) {
-    const { mobilePlacementVersion } = await import("./utils/mobilePlacement");
+  function startMobilePlacement(taskId: string, subtask?: ShelfSubtask, guided = false, recordId?: string) {
     if ((!mobileExecutionRef.current && !guided) || !dataRef.current || mobilePlacementRef.current) return;
     const task = shelfTask(dataRef.current, taskId, subtask);
     if (!task || task.completed) return;
@@ -5692,11 +5706,11 @@ if (cached?.data && cached?.settings) {
     const durationMinutes = existingRecord ? timelineRecordDurationMinutes(existingRecord)
       : savedBlock ? clockTimeSpanMinutes(savedBlock.scheduledStart, task.scheduledEnd || addMinutes(savedBlock.scheduledStart, taskDuration(task)))
       : taskDuration(task);
-    const date = savedBlock?.scheduledDate ?? timelineWindowAnchorDate;
+    const date = savedBlock?.scheduledDate ?? (timelineWindowAnchorDate < today ? today : timelineWindowAnchorDate);
     const choice: PlacementChoice | null = savedBlock ? {
       taskId: task.id, date, startTime: savedBlock.scheduledStart, endTime: addMinutes(savedBlock.scheduledStart, durationMinutes),
       durationMinutes, source: "candidate-calendar",
-    } : placementChoiceFromProposal(task.id, findCandidatePlacementForRange(task, [date]));
+    } : placementChoiceFromProposal(findCandidatePlacement(task, date));
     const session = { guided, taskId, subtask, recordId, durationMinutes, version: mobilePlacementVersion(task), view: timelineView, date: selectedDate, visibleDate: visibleTimelineDate,
       scrollTop: timelineRef.current?.scrollTop || 0, drawerOpen: candidateDrawerOpen, noSuggestedSlotDate: choice ? undefined : date };
     if (!shelfView) {
@@ -5713,9 +5727,7 @@ if (cached?.data && cached?.settings) {
     setSelectedDate(date);
     setVisibleTimelineDate(date);
     setTimelineView("daily");
-    setPlacementPreview(choice);
-    placementPreviewRef.current = choice;
-    setPlacementChoices(choice ? [choice] : []);
+    writePlacementChoices(choice ? [choice] : []);
     if (choice) requestTimelineFocus({ date: choice.date, startTime: choice.startTime, source: "placement" });
   }
 
@@ -5735,10 +5747,9 @@ if (cached?.data && cached?.settings) {
     }));
   }
 
-  async function confirmMobilePlacement() {
+  function confirmMobilePlacement() {
     if (mobileCommitRef.current) return;
     mobileCommitRef.current = true;
-    const { mobilePlacementVersion } = await import("./utils/mobilePlacement");
     const session = mobilePlacementRef.current;
     const choice = placementPreviewRef.current;
     const current = dataRef.current;
@@ -5747,6 +5758,11 @@ if (cached?.data && cached?.settings) {
     if (!task || task.completed || mobilePlacementVersion(task) !== session.version) {
       cancelMobilePlacement(true);
       showToast(lang === "zh" ? "任务已变更，请重新安排" : "Task changed. Please schedule it again.");
+      return;
+    }
+    if (rejectPastPlacement(choice.date, choice.startTime)) {
+      mobileCommitRef.current = false;
+      cancelPlacementPreview();
       return;
     }
     let recordId = session.recordId;
@@ -5777,11 +5793,13 @@ if (cached?.data && cached?.settings) {
     const target = resolveDropTarget(event.clientX, event.clientY);
     const task = dataRef.current && shelfTask(dataRef.current, session.taskId, session.subtask);
     if (target && task) {
+      if (rejectPastPlacement(target.date, target.startTime)) {
+        cancelPlacementPreview();
+        return true;
+      }
       const durationMinutes = session.durationMinutes;
       const choice: PlacementChoice = { taskId: task.id, date: target.date, startTime: target.startTime, endTime: addMinutes(target.startTime, durationMinutes), durationMinutes, source: "candidate-calendar" };
-      placementPreviewRef.current = choice;
-      setPlacementPreview(choice);
-      setPlacementChoices([choice]);
+      writePlacementChoices([choice]);
     }
     return true;
   }
@@ -5810,17 +5828,13 @@ if (cached?.data && cached?.settings) {
       showToast(t(lang, noSlotMessage));
       return;
     }
-    placementPreviewRef.current = preview;
-    setPlacementPreview(preview);
-    setPlacementChoices(choices);
+    writePlacementChoices(choices);
     void enrichTaskInBackground(task).then((updatedTask) => {
       if (!updatedTask || taskDuration(updatedTask) === taskDuration(task) || placementPreviewRef.current?.taskId !== taskId) return;
       const calibratedChoices = findCandidatePlacementChoices(updatedTask, placementSnapshot);
       const calibratedPreview = calibratedChoices[0];
       if (!calibratedPreview || placementPreviewRef.current?.taskId !== taskId) return;
-      placementPreviewRef.current = calibratedPreview;
-      setPlacementPreview(calibratedPreview);
-      setPlacementChoices(calibratedChoices);
+      writePlacementChoices(calibratedChoices);
     });
   }
 
@@ -5852,18 +5866,16 @@ if (cached?.data && cached?.settings) {
       durationMinutes: choice.durationMinutes,
       allDay: false,
     }, { focusTimeline: false });
-    placementPreviewRef.current = null;
+    writePlacementChoices([]);
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
-    setPlacementPreview(null);
-    setPlacementChoices([]);
   }
 
   function scheduleCandidateOnDate(taskId: string, date: string) {
     const task = tasks.find((item) => item.id === taskId);
     if (!task) return;
-    const proposed = findCandidatePlacementForRange(task, [date]);
-    const choice = placementChoiceFromProposal(taskId, proposed);
+    const proposed = findCandidatePlacement(task, date);
+    const choice = placementChoiceFromProposal(proposed);
     if (!choice) {
       showToast(t(lang, date === today ? "toast.noSlotToday" : "toast.noSlotOnDate"));
       return;
@@ -6131,6 +6143,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function applyCandidateTimeSettings(taskId: string, settings: CandidateTimeSettings, options: { focusTimeline?: boolean } = {}) {
+    if (!settings.clearSchedule && rejectPastPlacement(settings.date, settings.allDay ? "" : settings.startTime)) return;
     const task = data?.tasks.find((item) => item.id === taskId);
     if (!task || !data) return;
     const now = workspaceNow().toISOString();
@@ -6199,13 +6212,13 @@ if (cached?.data && cached?.settings) {
     const allDayRecord = recordByIdMap.get(taskId);
     const allDayOwner = recordToTaskMap.get(taskId);
     if (allDayRecord && allDayOwner && !allDayRecord.scheduledStart && !allDayRecord.scheduledEnd) {
-      moveTimelineRecord(taskId, startTime, targetDate, taskDuration(allDayOwner));
+      if (!rejectPastPlacement(targetDate, startTime)) moveTimelineRecord(taskId, startTime, targetDate, taskDuration(allDayOwner));
       setHoverSlot("");
       setDrag(null);
       dragTargetDateRef.current = "";
       return;
     }
-    if (!commitShelfSchedule(taskId, targetDate, startTime, { moveLegacyAllDay })) return;
+    commitShelfSchedule(taskId, targetDate, startTime, { moveLegacyAllDay });
     setHoverSlot("");
     setDrag(null);
     dragTargetDateRef.current = "";
@@ -8702,14 +8715,7 @@ if (cached?.data && cached?.settings) {
       tasks: tasksForSchedule,
       scheduledEvents: existingEvents,
       dateRange,
-      settings: {
-        dayStart: settings?.scheduleDayStartTime || "08:00",
-        dayEnd: settings?.dayEndTime || "22:00",
-        bufferMinutes: settings?.scheduleBufferMinutes ?? 5,
-        strategy: planPrefs.strategy,
-        preferredStartHourByProject: data?.aiProfile?.preferredStartHourByProject || {},
-        allowTaskSplitting: true,
-      },
+      settings: { ...schedulePreferences(true), strategy: planPrefs.strategy },
     });
 
     // Each proposed block remains a reviewable preview; split segments retain
@@ -9717,11 +9723,11 @@ if (cached?.data && cached?.settings) {
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
   const toastAction = toast?.action;
   const toastNotice = toast && (
-    <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined}>
+    <div key={toast.deletionId} className={timelineFeedback ? "df-timeline-feedback" : toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
       {toastAction && (toastAction.undo
-        ? <UndoButton onClick={toastAction.onClick}>{toastAction.label}</UndoButton>
-        : <Button variant="text" onClick={toastAction.onClick}>{toastAction.label}</Button>)}
+        ? <UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>
+        : <Button variant="text" onClick={() => { toastAction.onClick(); dismissToast(); }}>{toastAction.label}</Button>)}
     </div>
   );
 
@@ -10106,6 +10112,7 @@ if (cached?.data && cached?.settings) {
             onWheelCapture={handleTimelinePanelWheel}
           >
 
+            {timelineFeedback && toastNotice}
             <div className="df-timeline-body">
               {!productPresentation && !compactLayout && <>
                 <button className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
@@ -11133,7 +11140,7 @@ if (cached?.data && cached?.settings) {
         </TaskDragLayer>
       )}
       {dragOverlay && !dragOverlayTask && drag?.kind !== "block" && <UnifiedDragOverlay snapshot={dragOverlay} pointer={dragOverlayPointer} />}
-      {!dockFeedback && toastNotice}
+      {!dockFeedback && !timelineFeedback && toastNotice}
     </div>
   );
 }

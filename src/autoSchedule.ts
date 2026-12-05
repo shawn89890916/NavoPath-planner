@@ -96,7 +96,6 @@ function timeToMinutes(t: string): number {
 function minutesToTime(m: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
-function todayIso(): string { return localIsoDate(); }
 function uid(p: string) { return `${p}_${Math.random().toString(16).slice(2, 10)}_${Date.now().toString(36).slice(-4)}`; }
 
 function eventDate(e: ScheduledEvent) { return e.scheduledDate || e.date || ""; }
@@ -282,13 +281,23 @@ export function previewEventsToTaskSpecs(
 
 // ── Main scheduler ──
 //
+/** Candidate planning uses local wall time, independently of historical execution records. */
+export function isPastCandidatePlacement(date: string, startTime: string, now: Date): boolean {
+  const today = localIsoDate(now);
+  return date < today || (date === today && !!startTime &&
+    timeToMinutes(startTime) * 60_000 <
+      ((now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds()) * 1000 + now.getMilliseconds());
+}
+
 export function autoScheduleTasks(params: {
   tasks: ScheduleTask[];
   scheduledEvents: ScheduledEvent[];
   dateRange?: string[];
   settings?: AutoScheduleSettings;
+  now?: Date;
 }): AutoScheduleResult {
-  const today = todayIso();
+  const now = params.now ?? new Date();
+  const today = localIsoDate(now);
   const dateRange = params.dateRange || [today];
   const s: Required<AutoScheduleSettings> = {
     dayStart: "08:00", dayEnd: "22:00", snapMinutes: 15,
@@ -315,7 +324,7 @@ export function autoScheduleTasks(params: {
 
   const orderedTasks = orderTasks(withDuration as Array<typeof withDuration[number] & { estimatedMinutes: number }>, s.strategy);
 
-  let freeSlots = getFreeSlots({ dateRange, scheduledEvents: params.scheduledEvents, settings: s });
+  let freeSlots = getFreeSlots({ dateRange, scheduledEvents: params.scheduledEvents, settings: s, now });
   const buf = s.bufferMinutes;
 
   const consumeSlot = (slotToUse: FreeSlot, duration: number, startMinutes = slotToUse.startMinutes) => {

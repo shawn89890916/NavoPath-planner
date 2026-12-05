@@ -8,6 +8,7 @@
 
 - 桌面的候选任务短行更紧凑，长标题会省略，时长和安排按钮保持可见。Dock 和竖屏候选标题最多显示两行，触控复选和安排按钮保留完整命中区。
 - Dock 的新增、排程和撤回提示显示在任务列表下方，仅在提示出现时让位，任务和添加阅读控件保持可见。打开活动历史后，键盘焦点进入面板。
+- 竖屏的安排和撤回提示融入当前面板，文字和按钮同行。候选任务不再建议或接受已经过去的时段。
 
 ## 2026-12-03
 
@@ -3333,6 +3334,7 @@
 
 - Short candidate rows are more compact on desktop, and long titles truncate so duration and scheduling controls stay visible. Dock and portrait titles show up to two lines, with full touch targets for completion and scheduling.
 - Dock feedback for adding, scheduling, and undoing takes up space below the list only while visible, keeping tasks and Add Reading controls in view. Opening Activity History moves keyboard focus into the panel.
+- Portrait scheduling feedback appears in the active panel with Undo on the same line. Candidate tasks no longer suggest or accept times that have already passed.
 
 ## 2026-12-03
 

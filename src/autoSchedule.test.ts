@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { autoScheduleTasks, getFreeSlots } from "./autoSchedule";
+import { autoScheduleTasks, getFreeSlots, isPastCandidatePlacement } from "./autoSchedule";
 import { expandTaskTimelineSlices } from "./utils/taskTimelineSlices";
 import type { Task } from "./types";
 
@@ -8,6 +8,28 @@ const future = "2099-01-05";
 function task(id: string, projectId: string, estimatedMinutes = 45) {
   return { id, title: id, projectId, priority: "medium" as const, estimatedMinutes };
 }
+
+describe("candidate placement time", () => {
+  it("rejects an earlier date or elapsed start, even if the minute elapsed while confirming", () => {
+    const now = new Date(2030, 9, 7, 9, 15);
+    expect(isPastCandidatePlacement("2030-10-06", "", now)).toBe(true);
+    expect(isPastCandidatePlacement("2030-10-07", "09:00", now)).toBe(true);
+    expect(isPastCandidatePlacement("2030-10-07", "09:15", now)).toBe(false);
+    expect(isPastCandidatePlacement("2030-10-07", "09:15", new Date(+now + 1))).toBe(true);
+    expect(isPastCandidatePlacement("2030-10-07", "09:30", now)).toBe(false);
+    expect(isPastCandidatePlacement("2030-10-08", "08:00", now)).toBe(false);
+  });
+
+  it("uses the workspace clock for suggestions, without falling back to the morning after closing", () => {
+    const request = {
+      tasks: [task("candidate", "study", 30)], scheduledEvents: [], dateRange: ["2030-10-07"],
+      settings: { dayStart: "08:00", dayEnd: "10:00", allowTaskSplitting: false },
+    };
+    expect(autoScheduleTasks({ ...request, now: new Date(2030, 9, 7, 9) }).proposedEvents[0])
+      .toMatchObject({ scheduledDate: "2030-10-07", scheduledStart: "09:15" });
+    expect(autoScheduleTasks({ ...request, now: new Date(2030, 9, 7, 9, 40) }).proposedEvents).toEqual([]);
+  });
+});
 
 describe("autoScheduleTasks", () => {
   it("keeps the midnight-ending timeline slice occupied", () => {
