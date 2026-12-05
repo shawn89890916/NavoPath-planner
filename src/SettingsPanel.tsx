@@ -818,7 +818,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
             {searchActive ? searchResults : <>
             {settingsTarget.category === "general" && <SettingSection variant="grouped" anchor="general-basics">
               <SettingRow
-                anchor="language"
+                anchor="language" controlLayout="field"
                 title={lang === "zh" ? "语言" : "Language"}
                 control={<SettingSelect<Language>
                   value={settings.language || lang}
@@ -831,7 +831,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="notification-badge"
+                anchor="notification-badge" controlLayout="inline"
                 title={lang === "zh" ? "应用内通知角标" : "In-app notification badge"}
                 description={lang === "zh" ? "显示通知入口的未读数量。关闭后仍可在通知中心查看通知。" : "Show the unread count on the notification control. Notifications remain available in the notification center when hidden."}
                 control={<SettingToggle checked={settings.showInAppNotificationBadge !== false} ariaLabel={lang === "zh" ? "应用内通知角标" : "In-app notification badge"} onChange={(next) => onSave({ showInAppNotificationBadge: next })} />}
@@ -840,7 +840,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
 
             {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "界面" : "Interface"} description={settings.theme === "dark" ? (lang === "zh" ? "已保存的强调色在浅色模式生效。" : "Your saved accent applies in light mode.") : undefined}>
               <SettingRow
-                anchor="theme"
+                anchor="theme" controlLayout="field"
                 title={t(lang, "settings.uiMode")}
                 control={<SettingSelect<"light" | "dark" | "system">
                   value={settings.baseMode || settings.theme}
@@ -853,7 +853,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="typography"
+                anchor="typography" controlLayout="field"
                 title={lang === "zh" ? "字体风格" : "Typography"}
                 control={<SettingSelect<Settings["typographyStyle"]>
                   value={settings.typographyStyle || "editorial"}
@@ -867,7 +867,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="corner-radius"
+                anchor="corner-radius" controlLayout="compound"
                 title={lang === "zh" ? "界面圆角" : "Corner radius"}
                 control={<><SettingSlider value={settings.workspaceCornerRadius ?? WORKSPACE_CORNER_RADIUS.defaultValue}
                   min={WORKSPACE_CORNER_RADIUS.min} max={WORKSPACE_CORNER_RADIUS.max}
@@ -886,7 +886,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               />}
             </SettingSection>}
             {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "显示与动效" : "Display & motion"}>
-              <SettingRow anchor="motion-preference" title={lang === "zh" ? "动效强度" : "Motion intensity"}
+              <SettingRow anchor="motion-preference" controlLayout="field" title={lang === "zh" ? "动效强度" : "Motion intensity"}
                 control={<SettingSelect<MotionPreference>
                   value={motionPreference}
                   ariaLabel={lang === "zh" ? "动效强度" : "Motion intensity"}
@@ -899,7 +899,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="timeline-font"
+                anchor="timeline-font" controlLayout="field"
                 title={lang === "zh" ? "时间轴字体大小" : "Timeline font size"}
                 control={<SettingSlider min={0.85} max={1.3} step={0.05} value={settings.timelineFontScale ?? 1}
                   ariaLabel={lang === "zh" ? "时间轴字体大小" : "Timeline font size"} displayValue={Math.round((settings.timelineFontScale ?? 1) * 100) + "%"}
