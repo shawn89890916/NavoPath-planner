@@ -257,6 +257,11 @@ describe("portrait interaction contracts", () => {
     expect(main).toContain("<img src={PRODUCT_ICON_SRC} alt=\"\" width={size} height={size} />");
   });
 
+  it("keeps candidate previews on their actual hour in the non-continuous timeline", () => {
+    expect(main).toContain("const top = timeBlockTop(startTime, dayStartHour, hourHeight)");
+    expect(main).toContain("...extraStyle, top: extraStyle?.top ?? top");
+  });
+
   it("snaps the real task block into timeline slots instead of covering a white target preview", () => {
     expect(main).toContain("function SnappedTimelineDragBlock");
     expect(main).toContain("const timelineSnapActive = Boolean(draggedTask && (allDayDragDate || (hoverSlot && !drag?.outsideTimeline)));");
@@ -267,10 +272,10 @@ describe("portrait interaction contracts", () => {
 
   it("keeps the task-prediction undo action readable after global button resets", () => {
     expect(main).toContain('<UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>');
-    expect(main).toMatch(/\{timelineFeedback && toastNotice\}\s+<div className="df-timeline-body">/);
+    expect(main).toContain("{!dockFeedback && toastNotice}");
     const executionCss = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
-    expect(executionCss).toMatch(/\.df-timeline-feedback\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;/);
-    expect(executionCss).toMatch(/\.df-timeline-feedback > \.ui-button\s*\{[^}]*min-height:\s*44px;/);
+    expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\]\s*\{[^}]*flex-direction:\s*row;/);
+    expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\] > \.ui-button\s*\{[^}]*min-height:\s*44px;/);
     expect(appCss).toMatch(/\.df-toast\.df-toast-undo > \.ui-button\s*\{[^}]*pointer-events:\s*auto/);
     expect(main).toContain('lang === "zh" ? "撤销归属" : "Undo assignment"');
   });

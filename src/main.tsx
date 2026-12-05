@@ -1627,7 +1627,6 @@ function App() {
   const shelfTreeOpen = shelfView?.nativeMode === "tree";
   const candidateFeedback = mobileExecution && toast?.candidateFeedback;
   const dockFeedback = candidateFeedback && candidateDrawerOpen && !shelfView;
-  const timelineFeedback = candidateFeedback && portraitLayout && !dockFeedback;
   useLayoutEffect(() => {
     if (!dockFeedback || !candidateListAtEnd.current) return;
     const list = candidatePanelRef.current?.querySelector(".df-candidate-list");
@@ -9723,7 +9722,7 @@ if (cached?.data && cached?.settings) {
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
   const toastAction = toast?.action;
   const toastNotice = toast && (
-    <div key={toast.deletionId} className={timelineFeedback ? "df-timeline-feedback" : toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined}>
+    <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={candidateFeedback && portraitLayout && !dockFeedback || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
       {toastAction && (toastAction.undo
         ? <UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>
@@ -10112,7 +10111,6 @@ if (cached?.data && cached?.settings) {
             onWheelCapture={handleTimelinePanelWheel}
           >
 
-            {timelineFeedback && toastNotice}
             <div className="df-timeline-body">
               {!productPresentation && !compactLayout && <>
                 <button className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
@@ -11140,7 +11138,7 @@ if (cached?.data && cached?.settings) {
         </TaskDragLayer>
       )}
       {dragOverlay && !dragOverlayTask && drag?.kind !== "block" && <UnifiedDragOverlay snapshot={dragOverlay} pointer={dragOverlayPointer} />}
-      {!dockFeedback && !timelineFeedback && toastNotice}
+      {!dockFeedback && toastNotice}
     </div>
   );
 }
