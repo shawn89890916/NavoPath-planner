@@ -65,7 +65,7 @@ export async function exerciseSettings({layoutOnly=false}={}){
     for(const [name,threshold] of [["field",360],["inline",0],["compound",0]]){
       const prefix=pick("pilot-"+name);
       const label=box(f,prefix+" .df-settings-row-label");
-      const control=box(f,prefix+" .df-settings-row-control");
+      const control=box(f,prefix+" .df-settings-row-control"+(name==="compound"&&paneWidth<=360?" .df-settings-number-wrap":""));
       if(paneWidth<=threshold){
         close(label.left,control.left,"Pilot "+name+" stack inset");
         assert(control.top>=label.bottom,"Pilot "+name+" not stacked");
@@ -83,6 +83,13 @@ export async function exerciseSettings({layoutOnly=false}={}){
     if(paneWidth<=360) close(compactSelect.left,fieldSlot.left,"Compact select starts on the label axis");
     else close(compactSelect.right,fieldSlot.right,"Compact select retains the trailing axis");
     assert(pairedControl.width<=221 && pairedNumber.width<=93,"Paired slider and value stretched");
+    if(paneWidth<=360){
+      const pairedSlider=box(f,pick("pilot-compound")+" .df-settings-range-control");
+      const pairedLabel=box(f,pick("pilot-compound")+" .df-settings-row-label");
+      assert(pairedSlider.top >= pairedNumber.bottom,"Narrow paired slider should sit below the numeric value");
+      close(pairedLabel.left,pairedSlider.left,"Narrow slider starts on the label axis");
+      assert(pairedSlider.width<=177,"Narrow slider stretched the whole row");
+    }
     const outer=f.querySelector(".df-settings-group--grouped > .df-settings-group-body");
     const disclosure=f.querySelector(pick("disclosure"));
     for(const selector of [pick("legacy")+" > .df-settings-group-body",pick("danger")+" > .df-settings-group-body",pick("disclosure"),pick("home")]){

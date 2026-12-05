@@ -813,7 +813,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               </nav>
               {!searchActive && pluginUpdateCount > 0 && <button type="button" className="df-plugin-update-notice" onClick={() => navigateSettings({ category: "plugins" })}><span className="df-plugin-update-notice-dot" aria-hidden="true" /><span><strong>{lang === "zh" ? `${pluginUpdateCount} 个插件可更新` : `${pluginUpdateCount} plugin updates`}</strong></span><span aria-hidden="true">›</span></button>}
             </div>
-            <div ref={settingsContentRef} className="df-settings-content"><div className={`df-settings-content-column${activePluginOwner && !searchActive ? " df-settings-content-column--plugin" : ""}`}>
+            <div ref={settingsContentRef} className="df-settings-content"><div className={`df-settings-content-column${activePluginOwner && !searchActive ? " df-settings-content-column--plugin" : ""}`} data-settings-spacing={!searchActive && (settingsTarget.category === "general" || settingsTarget.category === "appearance") ? "calm" : undefined}>
             {!compactLayout && <h2 className="df-settings-content-title" ref={settingsHeadingRef} tabIndex={-1}>{searchActive ? (lang === "zh" ? "搜索设置" : "Search settings") : pluginTitle || selectedPluginPage?.name || settingsCategoryLabel(settingsTarget.category, lang)}</h2>}
             {searchActive ? searchResults : <>
             {settingsTarget.category === "general" && <SettingSection variant="grouped" anchor="general-basics">

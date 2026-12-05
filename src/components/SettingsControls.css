@@ -234,6 +234,30 @@
   margin: 0;
 }
 
+/* Open up the settings groups, not the controls. Keep the narrow value on
+   the same axis as the other rows and give its slider a separate line. */
+#root .df-app [data-settings-spacing="calm"] > .df-settings-group > .df-settings-group-body > .df-settings-row {
+  min-height: 64px;
+  padding-block: 10px;
+}
+#root .df-app [data-settings-spacing="calm"] > .df-settings-group { margin-block-end: 28px; }
+
+@container settings-content (max-width: 360px) {
+  #root .df-app .df-settings-row[data-control-layout="compound"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+  }
+  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control { display: contents; }
+  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-number-wrap {
+    grid-area: 1 / 2;
+    inline-size: 72px;
+  }
+  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-range-control {
+    grid-area: 2 / 1 / 3 / -1;
+    inline-size: min(100%, 176px);
+  }
+}
+
 /* Settings chrome uses equal physical targets. Keep the visible marks smaller
    than the targets so the palette and close control don't look like fields. */
 #root .df-app .df-settings-header-actions > .ui-icon-button--close {
