@@ -216,4 +216,21 @@
   #root .df-app .df-settings-row[data-control-layout="field"] > .df-settings-row-control {
     justify-content: flex-start;
   }
+  #root .df-app .df-settings-row[data-control-layout="field"] > .df-settings-row-control > :is(.df-settings-select, .df-settings-range-control),
+  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control {
+    max-width: none;
+  }
+}
+
+/* The paired slider already offers pointer adjustment. Reserve space only for
+   the displayed unit, while keeping the number field's keyboard stepping. */
+#root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-number {
+  appearance: textfield;
+  padding-inline-end: calc(var(--space-3) + 2ch + var(--space-2));
+  font-variant-numeric: tabular-nums;
+}
+#root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-number::-webkit-inner-spin-button,
+#root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-number::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
