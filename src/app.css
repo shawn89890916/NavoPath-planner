@@ -13566,72 +13566,15 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   justify-self: end;
   color: var(--task-action-color);
 }
-/* Title — truncates with ellipsis, neutral ink. */
-.df-app .df-task-block[data-task-appearance] .df-task-block-title {
+/* Task titles share one scale; only a short time slot uses the compact size. */
+.df-app .df-task-block[data-task-appearance] :is(
+  .df-task-block-title, .df-candidate-title, .df-time-card-title, .df-block-title-row strong, .df-habit-title
+) {
   min-width: 0;
   color: var(--task-title-color);
-  font-family: var(--paper-task, var(--paper-sans, inherit));
-  font-weight: 680;
-  line-height: 1.35;
-  letter-spacing: 0;
-  overflow: hidden;
-  text-overflow: clip;
-  white-space: normal;
-  text-align: left;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  text-wrap: pretty;
-}
-.df-app .df-task-block[data-task-appearance] .df-candidate-title {
-  min-width: 0;
-  color: var(--task-title-color);
-  font-family: var(--paper-task, var(--paper-sans, inherit));
-  font-weight: 680;
-  line-height: 1.35;
-  letter-spacing: 0;
-  overflow: hidden;
-  text-overflow: clip;
-  white-space: normal;
-  text-align: left;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  text-wrap: pretty;
-}
-.df-app .df-task-block[data-task-appearance] .df-time-card-title {
-  min-width: 0;
-  color: var(--task-title-color);
-  font-family: var(--paper-task, var(--paper-sans, inherit));
-  font-weight: 680;
-  line-height: 1.35;
-  letter-spacing: 0;
-  overflow: hidden;
-  text-overflow: clip;
-  white-space: normal;
-  text-align: left;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  text-wrap: pretty;
-}
-.df-app .df-task-block[data-task-appearance] .df-block-title-row strong {
-  min-width: 0;
-  color: var(--task-title-color);
-  font-family: var(--paper-task, var(--paper-sans, inherit));
-  font-weight: 680;
-  line-height: 1.35;
-  letter-spacing: 0;
-  overflow: hidden;
-  text-overflow: clip;
-  white-space: normal;
-  text-align: left;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  text-wrap: pretty;
-}
-.df-app .df-task-block[data-task-appearance] .df-habit-title {
-  min-width: 0;
-  color: var(--task-title-color);
-  font-family: var(--paper-task, var(--paper-sans, inherit));
-  font-weight: 680;
+  font-family: var(--paper-task, var(--paper-sans, sans-serif));
+  font-size: var(--task-heading-size);
+  font-weight: var(--task-heading-weight);
   line-height: 1.35;
   letter-spacing: 0;
   overflow: hidden;
@@ -14104,14 +14047,14 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   border-width: 1.5px;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"] .df-task-block-title {
-  font-size: 12px;
+  font-size: var(--task-heading-short-size);
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"] .df-time-card-title {
-  font-size: 12px;
+  font-size: var(--task-heading-short-size);
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
@@ -14207,13 +14150,11 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   justify-content: flex-start;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="tall"] .df-task-block-title {
-  font-size: 14px;
   line-height: 1.4;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="tall"] .df-time-card-title {
-  font-size: 14px;
   line-height: 1.4;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -14884,6 +14825,9 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   --task-border: color-mix(in srgb, var(--paper-rule, var(--border-subtle, #E7E2D8)) 90%, transparent);
   --task-border-hover: color-mix(in srgb, var(--text-faint, #807A70) 38%, var(--paper-rule, #E7E2D8));
   --task-radius: var(--radius-card);
+  --task-heading-size: 13px;
+  --task-heading-short-size: 12px;
+  --task-heading-weight: 680;
   --task-padding-x: 12px;
   --task-padding-y: 9px;
   --task-min-height: 42px;
@@ -18090,7 +18034,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   }
   #root .df-app.mode-execute .df-task-card .df-task-block-title {
     display: block;
-    font-size: 14px;
     line-height: 1.45;
     overflow: visible;
     -webkit-line-clamp: unset;
@@ -18966,7 +18909,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   min-width: 0;
   overflow: hidden;
   color: var(--text-main);
-  font: 650 12px/1.2 var(--paper-task);
+  font: var(--task-heading-weight) var(--task-heading-size)/1.2 var(--paper-task, var(--paper-sans, inherit));
   text-overflow: ellipsis;
   white-space: nowrap;
 }

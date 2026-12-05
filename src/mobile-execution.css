@@ -271,7 +271,7 @@
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates :is(.df-task-card, .df-habit-candidate-row) .df-block-check::before { width: 34px; height: 36px; }
   #root .df-app[data-phone-execution] .is-mobile-candidates :is(.df-task-card, .df-habit-candidate-row) .df-task-block-title {
-    font-size: 13px; line-height: 1.38; white-space: normal; overflow: visible; overflow-wrap: break-word; word-break: normal;
+    line-height: 1.38; white-space: normal; overflow: visible; overflow-wrap: break-word; word-break: normal;
   }
   #root .df-app.mode-execute[data-phone-execution] .df-candidate-task-row > .df-task-card .df-candidate-main > .df-task-block-title {
     display: -webkit-box;
@@ -474,6 +474,17 @@
     white-space: nowrap;
   }
   #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button svg { width: 14px; height: 14px; }
+}
+/* Task feedback keeps the same task-card surface before and after Undo. */
+#root .df-app .df-toast:is([data-portrait-task-feedback], [data-dock-task-feedback]) {
+  background: var(--task-bg);
+  border: 1px solid var(--task-border);
+  border-inline-start: 3px solid var(--accent-active);
+  border-radius: var(--task-radius);
+  color: var(--text-main);
+  box-shadow: none;
+  font-size: var(--task-heading-size);
+  font-weight: var(--task-heading-weight);
 }
 #root .df-app .df-toast:is([data-portrait-task-feedback], [data-dock-task-feedback]) .df-toast-message {
   flex: 1;

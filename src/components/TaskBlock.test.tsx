@@ -203,7 +203,7 @@ describe("TaskBlock shared component contract", () => {
   it("keeps candidate content vertically centered while allowing long titles to wrap left-aligned", () => {
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     const contentRule = css.match(/Content[\s\S]*?\.df-app \.df-task-block\[data-task-appearance\] \.df-task-block-main[\s\S]*?\n}/)?.[0] || "";
-    const titleRule = css.match(/Title[\s\S]*?\.df-app \.df-task-block\[data-task-appearance\] \.df-task-block-title[\s\S]*?\n}/)?.[0] || "";
+    const titleRule = css.match(/\.df-app \.df-task-block\[data-task-appearance\] :is\(\s*\.df-task-block-title,[\s\S]*?\n}/)?.[0] || "";
     const actionsRule = css.match(/Actions[\s\S]*?\.df-app \.df-task-block\[data-task-appearance\] \.df-task-actions[\s\S]*?\n}/)?.[0] || "";
 
     expect(contentRule).toContain("justify-content: center;");
