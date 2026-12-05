@@ -42,7 +42,8 @@ export async function exerciseSettings({layoutOnly=false}={}){
         h(SettingSection,{title:tr("General pilot","通用设置试点"),anchor:"pilot"},
           row("pilot-field",tr("Language","语言"),h(SettingSelect,{value:"en",onChange:noop,ariaLabel:"Pilot language",options:[{value:"en",label:"English"}]}),{controlLayout:"field"}),
           row("pilot-inline",tr("In-app notification badge","应用内通知角标"),h(SettingToggle,{checked:true,onChange:noop,ariaLabel:"Pilot notifications"}),{controlLayout:"inline"}),
-          row("pilot-compound",tr("Corner radius","界面圆角"),h(React.Fragment,null,h(SettingSlider,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Pilot radius"}),h(SettingNumberInput,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Pilot number",suffix:"px"})),{controlLayout:"compound"})
+          row("pilot-compound",tr("Corner radius","界面圆角"),h(React.Fragment,null,h(SettingSlider,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Pilot radius"}),h(SettingNumberInput,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Pilot number",suffix:"px"})),{controlLayout:"compound"}),
+          row("pilot-range",tr("Timeline font size","时间轴字体大小"),h(SettingSlider,{value:1,min:0.85,max:1.3,step:0.05,onChange:noop,ariaLabel:"Pilot font slider",displayValue:"100%"}),{controlLayout:"range"})
         ),
         h(SettingSection,{title:tr("Advanced","高级"),variant:"plain",anchor:"legacy"},row("plain",tr("Name","名称"),h(SettingTextInput,{value:"",onChange:noop,ariaLabel:"Other name"})),
           h("div",null,h(SettingSection,{title:tr("Nested plugin","插件子组"),anchor:"embedded"},row("embedded-row","Nested",null)))),
@@ -88,8 +89,15 @@ export async function exerciseSettings({layoutOnly=false}={}){
       const pairedLabel=box(f,pick("pilot-compound")+" .df-settings-row-label");
       assert(pairedSlider.top >= pairedNumber.bottom,"Narrow paired slider should sit below the numeric value");
       close(pairedLabel.left,pairedSlider.left,"Narrow slider starts on the label axis");
-      assert(pairedSlider.width<=177,"Narrow slider stretched the whole row");
+      close(pairedSlider.right,pairedNumber.right,"Narrow slider ends on the value axis");
+      const track=box(f,pick("pilot-compound")+" input[type=range]");
+      close(track.left,pairedSlider.left,"Narrow track starts with the slot");
+      close(track.right,pairedSlider.right,"Narrow track ends with the slot");
     }
+    const radiusTrack=box(f,pick("pilot-compound")+" input[type=range]");
+    const fontTrack=box(f,pick("pilot-range")+" input[type=range]");
+    close(fontTrack.left,radiusTrack.left,"Settings tracks share a leading edge");
+    close(fontTrack.right,radiusTrack.right,"Settings tracks share a trailing edge");
     const outer=f.querySelector(".df-settings-group--grouped > .df-settings-group-body");
     const disclosure=f.querySelector(pick("disclosure"));
     for(const selector of [pick("legacy")+" > .df-settings-group-body",pick("danger")+" > .df-settings-group-body",pick("disclosure"),pick("home")]){

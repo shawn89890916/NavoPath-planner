@@ -74,7 +74,7 @@ export function SettingRow({
   anchor?: string;
   layout?: "default" | "stacked" | "actions";
   /** Size the control slot by its intent, not the markup inside it. */
-  controlLayout?: "inline" | "field" | "compound";
+  controlLayout?: "inline" | "field" | "compound" | "range";
   trailing?: ReactNode;
 }) {
   return (

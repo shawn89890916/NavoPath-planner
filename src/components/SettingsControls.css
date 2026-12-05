@@ -206,12 +206,13 @@
   min-inline-size: min(120px, 100%);
   max-inline-size: min(220px, 100%);
 }
-#root .df-app .df-settings-row[data-control-layout="compound"] {
+#root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) {
+  --settings-value-width: 72px;
   grid-template-columns: minmax(0, 1fr) minmax(0, min(56%, 220px));
   column-gap: var(--space-2);
 }
 #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-range-control { flex: 1 1 0; }
-#root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-number-wrap { flex: 0 0 min(72px, 55%); }
+#root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-number-wrap { flex: 0 0 min(var(--settings-value-width), 55%); }
 @container settings-content (max-width: 360px) {
   #root .df-app .df-settings-row[data-control-layout="field"] {
     grid-template-columns: minmax(0, 1fr);
@@ -242,19 +243,51 @@
 }
 #root .df-app [data-settings-spacing="calm"] > .df-settings-group { margin-block-end: 28px; }
 
+#root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) .df-settings-range {
+  flex: 1 1 0;
+  margin: 0;
+}
+#root .df-app .df-settings-row[data-control-layout="range"] .df-settings-number-suffix {
+  flex: 0 0 min(var(--settings-value-width), 55%);
+  text-align: end;
+}
+
 @container settings-content (max-width: 360px) {
-  #root .df-app .df-settings-row[data-control-layout="compound"] {
+  #root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: var(--space-2);
   }
-  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control { display: contents; }
+  #root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) > .df-settings-row-control,
+  #root .df-app .df-settings-row[data-control-layout="range"] .df-settings-range-control { display: contents; }
   #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-number-wrap {
     grid-area: 1 / 2;
-    inline-size: 72px;
+    inline-size: var(--settings-value-width);
   }
-  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-range-control {
+  #root .df-app .df-settings-row[data-control-layout="range"] .df-settings-number-suffix {
+    grid-area: 1 / 2;
+  }
+  #root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-range-control,
+  #root .df-app .df-settings-row[data-control-layout="range"] .df-settings-range {
     grid-area: 2 / 1 / 3 / -1;
-    inline-size: min(100%, 176px);
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+}
+
+/* This modal replaces the compact workspace dock instead of reserving an
+   empty band underneath it. Its scroll area owns the safe-area padding. */
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+  body:has(#root .df-app.is-settings-open) > .df-mobile-dock--viewport { display: none; }
+  #root .df-app.is-settings-open .df-utility-panel.df-settings-surface[data-workspace-panel],
+  #root .df-app.is-settings-open .df-utility-backdrop[data-workspace-backdrop] { inset-block-end: 0; }
+  #root .df-app.is-settings-open .df-settings-surface :is(.df-settings-content, .df-settings-home) {
+    --settings-bottom-space: calc(28px + env(safe-area-inset-bottom, 0px));
+    padding-block-end: var(--settings-bottom-space);
+    scroll-padding-block-end: var(--settings-bottom-space);
+    overscroll-behavior-y: contain;
+  }
+  #root .df-app.is-settings-open [data-settings-spacing="calm"] > :is(.df-settings-group, .df-settings-disclosure):last-child {
+    margin-block-end: 0;
   }
 }
 

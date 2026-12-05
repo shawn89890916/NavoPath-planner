@@ -897,7 +897,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="timeline-font" controlLayout="field"
+                anchor="timeline-font" controlLayout="range"
                 title={lang === "zh" ? "时间轴字体大小" : "Timeline font size"}
                 control={<SettingSlider min={0.85} max={1.3} step={0.05} value={settings.timelineFontScale ?? 1}
                   ariaLabel={lang === "zh" ? "时间轴字体大小" : "Timeline font size"} displayValue={Math.round((settings.timelineFontScale ?? 1) * 100) + "%"}
