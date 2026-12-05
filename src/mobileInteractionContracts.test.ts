@@ -222,10 +222,11 @@ describe("portrait interaction contracts", () => {
     const choicesEnd = main.indexOf("function cancelPlacementPreview", choicesStart);
     const choicesSource = main.slice(choicesStart, choicesEnd);
 
-    expect(choicesSource).toContain("const visibleRange");
-    expect(choicesSource).toContain("return [];");
+    expect(choicesSource).toContain("visibleRange.slice(0, 7).flatMap");
+    expect(choicesSource).toContain("findCandidatePlacement(task, date,");
     expect(choicesSource).not.toContain("fallbackRange");
-    expect(main).not.toContain("function findCandidatePlacement(task:");
+    expect(main).toContain("if (date < localIsoDate(now)) return;");
+    expect(main).toContain("dateRange: [date]");
     expect(main).toContain("if (wasPlacementArmedRef.current && !isPlacementArmed) setSchedulePanelOpen(false)");
     expect(main).toContain('timelineView === "month" ? timelineViewFocusRef.current : null');
     expect(main).toContain('...currentTimelineViewportFocus(), source: "schedule" as const');
@@ -265,7 +266,11 @@ describe("portrait interaction contracts", () => {
   });
 
   it("keeps the task-prediction undo action readable after global button resets", () => {
-    expect(main).toContain("<UndoButton onClick={toastAction.onClick}>");
+    expect(main).toContain('<UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>');
+    expect(main).toMatch(/\{timelineFeedback && toastNotice\}\s+<div className="df-timeline-body">/);
+    const executionCss = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
+    expect(executionCss).toMatch(/\.df-timeline-feedback\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;/);
+    expect(executionCss).toMatch(/\.df-timeline-feedback > \.ui-button\s*\{[^}]*min-height:\s*44px;/);
     expect(appCss).toMatch(/\.df-toast\.df-toast-undo > \.ui-button\s*\{[^}]*pointer-events:\s*auto/);
     expect(main).toContain('lang === "zh" ? "撤销归属" : "Undo assignment"');
   });
