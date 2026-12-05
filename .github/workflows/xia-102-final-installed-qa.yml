@@ -1,0 +1,69 @@
+name: XIA-102 final installed package acceptance
+
+on:
+  push:
+    branches: [qa/xia-102-installed-cc6cd461]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installed:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Build the reviewed installer without publishing
+        shell: pwsh
+        run: |
+          $expected = 'cc6cd461b61e5ff375f54474caf3b8ea0e3a986a'
+          if ((git rev-parse HEAD^) -ne $expected) { throw 'Acceptance must run immediately after the exact review commit' }
+          $unexpected = @(git diff --name-only "$expected" HEAD | Where-Object { $_ -notmatch '^\.github/(workflows|xia102-qa)/' })
+          if ($unexpected.Count) { throw 'QA branch differs from the reviewed product' }
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { throw 'Unpublished installer build did not pass' }
+          $packagePath = 'D:/navopath-build'
+          $installer = Join-Path $packagePath 'NavoPath-Setup.exe'
+          Set-Location -LiteralPath $packagePath
+          $expectedHash = (Select-String -LiteralPath 'beta.yml' -Pattern '^sha512: (.+)$').Matches[0].Groups[1].Value.Trim()
+          $actualHash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -Algorithm SHA512 -LiteralPath $installer).Hash))
+          if ($actualHash -cne $expectedHash) { throw 'Installer hash differs from smoke metadata' }
+          "XIA102_QA_INSTALLER=$installer" >> $env:GITHUB_ENV
+      - name: Install in the disposable Windows runner
+        shell: pwsh
+        run: |
+          $installation = Join-Path $env:RUNNER_TEMP 'xia-102-installed'
+          $argsForInstaller = @('/S', '/currentuser', "/D=$installation")
+          $process = Start-Process -FilePath $env:XIA102_QA_INSTALLER -ArgumentList $argsForInstaller -WindowStyle Hidden -Wait -PassThru
+          $app = Join-Path $installation 'NavoPath.exe'
+          if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $app)) { throw 'Installation failed' }
+          "XIA102_QA_EXECUTABLE=$app" >> $env:GITHUB_ENV
+          $qaTools = Join-Path $env:RUNNER_TEMP 'xia-102-tools'
+          npm install --prefix $qaTools playwright@1.66.0-alpha-2026-11-18 --no-save --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright installation failed' }
+          "XIA102_QA_TOOLS=$qaTools" >> $env:GITHUB_ENV
+          $evidence = Join-Path $env:RUNNER_TEMP 'xia-102-evidence'
+          New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+          "XIA102_QA_EVIDENCE=$evidence" >> $env:GITHUB_ENV
+      - name: Exercise desktop and right Dock in the installed app
+        shell: pwsh
+        run: |
+          foreach ($surface in 'native','dock') {
+            node .github/xia102-qa/run.cjs $surface
+            if ($LASTEXITCODE -ne 0) { throw "$surface installed acceptance failed" }
+          }
+      - name: Upload isolated acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xia-102-installed-cc6cd461
+          path: ${{ runner.temp }}/xia-102-evidence
+          if-no-files-found: ignore
+          retention-days: 7
