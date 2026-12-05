@@ -1,6 +1,6 @@
 # NavoPath Brand 1.0
 
-Approved 2026-12-01. NavoPath 2.0.0 Beta 1 shipped Brand V1.0. The brand specification reserves Brand V1.0 for the stable NavoPath 2.0 launch. Desktop prereleases use the existing product artwork. [Notion Brand V1.0 specification](https://app.notion.com/p/4293b677169a81849f22eabfbe2b0f53).
+Approved 2026-12-01. NavoPath 2.0.0 Beta 1 shipped Brand V1.0. Desktop Beta 37 restores the approved standalone mark previously used in Beta 15. This does not publish the English combination wordmark or change the iOS release. [Notion Brand V1.0 specification](https://app.notion.com/p/4293b677169a81849f22eabfbe2b0f53).
 
 - `navopath-icon-transparent.svg`: approved standalone N mark.
 - `navopath-wordmark-transparent.svg`: approved English combination wordmark.

@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### Desktop · 2.0.0 Beta 37
+
+#### 修复
+
+- Windows 应用内和系统使用已批准的 NavoPath Brand 1.0 图标，不再显示旧 N 图标。
+- 修正插件管理偏好的悬停范围，连接按钮和插件开关在窄窗口中保持对齐。
+
 ### Desktop · 2.0.0 Beta 36
 
 #### 改进
@@ -3360,6 +3367,13 @@
 # NavoPath Changelog
 
 ## 2026-12-05
+
+### Desktop · 2.0.0 Beta 37
+
+#### Fixed
+
+- Use the approved NavoPath Brand 1.0 icon in the Windows app and system surfaces instead of the old N mark.
+- Fix the plugin preferences hover area and keep connection actions aligned with the plugin switches in narrow windows.
 
 ### Desktop · 2.0.0 Beta 36
 

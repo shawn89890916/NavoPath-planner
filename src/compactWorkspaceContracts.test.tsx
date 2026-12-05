@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -117,7 +118,9 @@ describe("Compact workspace and prerelease artwork contracts", () => {
 
     expect(existsSync(resolve(process.cwd(), "public/favicon.svg"))).toBe(false);
     expect(existsSync(resolve(process.cwd(), "public/icon.png"))).toBe(false);
-    expect(readFileSync(resolve(process.cwd(), "public/navopath-icon.png"))).toEqual(readFileSync(resolve(process.cwd(), "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png")));
+    const icon = readFileSync(resolve(process.cwd(), "public/navopath-icon.png"));
+    // Pin the approved Brand 1.0 raster already shipped in Beta 15, not merely the path.
+    expect(createHash("sha256").update(icon).digest("hex")).toBe("d48f5acca0ba57e535115d9bbda9ff831b0f9977c1e4cdd35250582968d6ec31");
     expect(existsSync(resolve(process.cwd(), "public/navopath-wordmark.svg"))).toBe(false);
     expect(existsSync(resolve(process.cwd(), "public/navopath-icon.png"))).toBe(true);
     expect(existsSync(resolve(process.cwd(), "public/icon-192.png"))).toBe(true);
@@ -125,15 +128,15 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     for (const { src, sizes } of manifest.icons) {
       const png = readFileSync(resolve(process.cwd(), "public", src.split("?")[0]));
       expect(sizes).toBe(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
-      expect(src).toContain("?v=navo-n2");
+      expect(src).toContain("?v=navo-brand-v1");
     }
     expect(read("electron/main.cjs")).not.toContain("desktop-icon.ico");
     expect(existsSync(resolve(process.cwd(), "build/icon.ico"))).toBe(true);
 
     const html = read("index.html");
-    expect(html).toContain('href="%BASE_URL%navopath-icon.png?v=navo-n2"');
-    expect(html).toContain('rel="apple-touch-icon" href="%BASE_URL%navopath-icon.png?v=navo-n2"');
-    expect(html).toContain('href="%BASE_URL%manifest.webmanifest?v=navo-n2"');
+    expect(html).toContain('href="%BASE_URL%navopath-icon.png?v=navo-brand-v1"');
+    expect(html).toContain('rel="apple-touch-icon" href="%BASE_URL%navopath-icon.png?v=navo-brand-v1"');
+    expect(html).toContain('href="%BASE_URL%manifest.webmanifest?v=navo-brand-v1"');
 
     const landing = read("src/LandingPage.tsx");
     expect(landing).not.toContain("BrandWordmark");

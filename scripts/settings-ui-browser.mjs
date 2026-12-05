@@ -2,6 +2,7 @@ import React from "react";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
 import {SettingSection,SettingRow,SettingToggle,SettingSelect,SettingTextInput,SettingColorInput,SettingNumberInput,SettingSlider,SettingActionButton,SettingDisclosure} from "../src/components/SettingsControls.tsx";
+import {ActionDisclosure} from "../src/components/UiPrimitives.tsx";
 import {DesktopDockSettings} from "../src/components/DesktopDockControls.tsx";
 import ReadingSettings from "../src/reading/ReadingSettings.tsx";
 import ReadingShelf from "../src/reading/ReadingShelf.tsx";
@@ -27,8 +28,8 @@ export async function exerciseSettings({layoutOnly=false}={}){
     // Match the production useLayoutEffect: root-owned derived radius tokens
     // resolve at documentElement, including overlays mounted through portals.
     document.documentElement.style.setProperty("--workspace-corner-radius",r+"px");
-    flushSync(()=>root.render(h("div",{id:"settings-fixture",className:"df-app df-settings-surface mode-execute"+(dark?" theme-dark":"")},
-      h("main",{className:"fixture-pane df-settings-content"},
+    flushSync(()=>root.render(h("div",{id:"settings-fixture",className:"df-app mode-execute"+(dark?" theme-dark":"")},
+      h("main",{className:"fixture-pane df-settings-content df-settings-surface"},
       h("div",{className:"df-settings-content-column"},
         h("h2",{className:"df-settings-content-title"},tr("Appearance","外观")),
         h(SettingSection,{title:tr("Interface","界面"),variant:"grouped"},
@@ -38,6 +39,12 @@ export async function exerciseSettings({layoutOnly=false}={}){
           row("radius",tr("Corner radius","界面圆角"),h(React.Fragment,null,h(SettingSlider,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Radius slider"}),h(SettingNumberInput,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Radius number",suffix:"px"}))),
           row("plugin",tr("An installed plugin with a long name","一个拥有较长名称的已安装插件"),h(React.Fragment,null,h(SettingActionButton,null,tr("Manage connection","管理连接")),h(SettingActionButton,null,tr("Update","更新")),h(SettingActionButton,null,tr("Retry","重试"))),{layout:"actions",description:tr("Long supporting metadata and status.","较长的插件描述与状态。"),trailing:h(SettingToggle,{checked:true,onChange:noop,ariaLabel:"Plugin enabled"})}),
           row("switch",tr("Notification","通知"),h(SettingToggle,{checked:false,onChange:noop,ariaLabel:"Notifications"}))
+        ),
+        h(SettingSection,{title:tr("Installed plugins","已安装插件"),anchor:"installed-plugin-list"},
+          row("connection-plugin",tr("Super Productivity Sync","Super Productivity 同步"),
+            h(React.Fragment,null,h(SettingActionButton,{onClick:noop},tr("Connection","管理连接")),
+              h(ActionDisclosure,{label:"More"},h(SettingActionButton,{onClick:noop},"Uninstall"))),
+            {layout:"actions",description:tr("v1.1.2 · Disabled","v1.1.2 · 已停用"),trailing:h(SettingToggle,{checked:false,onChange:noop,ariaLabel:"Sync enabled"})})
         ),
         h(SettingSection,{title:tr("General pilot","通用设置试点"),anchor:"pilot"},
           row("pilot-field",tr("Language","语言"),h(SettingSelect,{value:"en",onChange:noop,ariaLabel:"Pilot language",options:[{value:"en",label:"English"}]}),{controlLayout:"field"}),
@@ -113,6 +120,14 @@ export async function exerciseSettings({layoutOnly=false}={}){
       close(parseFloat(cs.paddingLeft),0,"Nested inset "+anchor);
     }
     const before=disclosure.getBoundingClientRect();
+    const summary=box(f,pick("disclosure")+" summary");
+    close(summary.left,before.left+1,"Disclosure hover reaches left edge");
+    close(summary.right,before.right-1,"Disclosure hover reaches right edge");
+    close(box(f,pick("disclosure")+" summary .df-settings-row-title").left,box(f,pick("disclosure-row")+" .df-settings-row-title").left,"Disclosure label aligns with its expanded rows");
+    const connect=box(f,pick("connection-plugin")+" .df-settings-action");
+    const connectSwitch=box(f,pick("connection-plugin")+" [role=switch]");
+    close(connect.top+connect.height/2,connectSwitch.top+connectSwitch.height/2,"Connection action shares the switch row");
+    assert(connect.right<=connectSwitch.left+1,"Connection overlaps switch");
     disclosure.open=false;
     close(disclosure.getBoundingClientRect().left,before.left,"Closed left");
     close(disclosure.getBoundingClientRect().width,before.width,"Closed width");

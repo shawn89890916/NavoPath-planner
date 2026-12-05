@@ -21,7 +21,7 @@
   background: var(--settings-group-surface, var(--surface-card));
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
-  padding: 0 var(--settings-row-inset, 16px);
+  padding: 0 var(--settings-surface-inset, var(--settings-row-inset, 16px));
   box-sizing: border-box;
 }
 /* A disclosure or section inside an existing surface is an unframed subsection,
@@ -30,7 +30,21 @@
   border: 0; border-radius: 0; padding: 0; background: transparent;
 }
 :is(.df-settings-group-body, .df-settings-disclosure) .df-settings-group { margin-block: 12px; }
-.df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *)) { margin: 0 0 24px; min-width: 0; }
+/* Make the standalone header's hit and hover area reach the card edges.
+   The header contents and expanded rows still share the same inset. */
+.df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *)) {
+  --settings-surface-inset: 0px;
+  margin: 0 0 24px; min-width: 0;
+}
+.df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *)) > .df-settings-disclosure-toggle {
+  border-radius: inherit; padding-inline: var(--settings-row-inset, 16px);
+}
+.df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *))[open] > .df-settings-disclosure-toggle {
+  border-end-start-radius: 0; border-end-end-radius: 0;
+}
+.df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *)) > .df-settings-disclosure-body {
+  padding-inline: var(--settings-row-inset, 16px);
+}
 .df-settings-disclosure[open] > .df-settings-disclosure-body { border-top: 1px solid var(--paper-rule); padding-block-end: 8px; }
 .df-settings-disclosure-body > .df-settings-group:last-child { margin-block-end: 0; }
 .df-settings-group--grouped > .df-settings-group-body > .df-settings-disclosure > .df-settings-disclosure-toggle { border-radius: var(--radius-control); }
@@ -408,13 +422,18 @@
 #root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] > .df-settings-group-head {
   padding-inline: 0;
 }
-#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(.df-settings-action ~ .df-settings-action)) {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(> .df-settings-row-control > .df-settings-action ~ .df-settings-action)) {
+  grid-template-columns: minmax(0, 1fr) fit-content(52%) auto;
   column-gap: 8px;
 }
-#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(.df-settings-action ~ .df-settings-action)) > .df-settings-row-control {
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(> .df-settings-row-control > .df-settings-action ~ .df-settings-action)) > .df-settings-row-control {
   grid-area: 1 / 2;
   justify-content: flex-end;
   gap: 4px;
 }
-#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(.df-settings-action ~ .df-settings-action)) > .df-settings-row-trailing { grid-area: 1 / 3; }
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(> .df-settings-row-control > .df-settings-action ~ .df-settings-action)) > .df-settings-row-trailing { grid-area: 1 / 3; }
+@container settings-content (max-width: 480px) {
+  #root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:has(> .df-settings-row-control > .df-settings-action ~ .df-settings-action) > .df-settings-row-control {
+    justify-content: flex-end;
+  }
+}
