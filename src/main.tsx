@@ -847,6 +847,7 @@ function App() {
   mobileExecutionRef.current = mobileExecution;
   const [candidateDrawerOpen, setCandidateDrawerOpen] = useState(false);
   const candidatePanelRef = useRef<HTMLElement>(null);
+  const candidateListRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setShelfMoreOpen(false);
   }, [candidateDrawerOpen, compactLayout, shelfViewId]);
@@ -1079,7 +1080,7 @@ function App() {
   const commandPresence = useMotionPresence(commandOpen);
   const setCommandOpen = (open: boolean) => setWorkspacePanelOpen("search", open);
   const [commandQuery, setCommandQuery] = useState("");
-  const [toast, setToast] = useState<{ message: string; deletionId?: string; taskScheduleFeedback?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ message: string; deletionId?: string; candidateFeedback?: boolean } | null>(null);
   const [proactiveNotifications, setProactiveNotifications] = useState<ProactiveNotification[]>([]);
   const notificationCenterOpen = workspacePanel?.kind === "notifications";
   const setNotificationCenterOpen = (open: boolean) => setWorkspacePanelOpen("notifications", open);
@@ -3095,7 +3096,7 @@ if (cached?.data && cached?.settings) {
       preserveTimelineViewportOnNextDataChange();
       void saveData(next, "undo", undefined, { reversesOperationId: action.id });
       changeTaskOperations(action.workspaceKey, entries => entries.map(entry => entry.id === action.id ? { ...entry, undone: true } : entry));
-      showToast(t(lang, "toast.undone"), action.kind === "schedule" ? "schedule" : undefined);
+      showToast(t(lang, "toast.undone"), action.kind === "schedule" ? "candidate" : undefined);
     }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
   }
   async function persistData(next: PlannerData) {
@@ -4487,8 +4488,8 @@ if (cached?.data && cached?.settings) {
     showToast(lang === "zh" ? "项目已完成" : "Project completed");
   }
 
-  function showToast(message: string, kind?: "delete" | "schedule") {
-    const notice = { message, deletionId: kind === "delete" ? uid("deleted") : undefined, taskScheduleFeedback: kind === "schedule" };
+  function showToast(message: string, kind?: "delete" | "candidate") {
+    const notice = { message, deletionId: kind === "delete" ? uid("deleted") : undefined, candidateFeedback: kind === "candidate" };
     setToast(notice);
     setToastAction(null);
     if (toastTimerRef.current) {
@@ -4505,8 +4506,8 @@ if (cached?.data && cached?.settings) {
    * seconds. If clicked, the onClick callback fires and the toast is dismissed.
    * If ignored, the toast disappears automatically.
    */
-  function showUndoToast(message: string, actionLabel: string, onUndo: () => void, taskScheduleFeedback = false) {
-    setToast({ message, taskScheduleFeedback });
+  function showUndoToast(message: string, actionLabel: string, onUndo: () => void, candidateFeedback = false) {
+    setToast({ message, candidateFeedback });
     setToastAction({ label: actionLabel, undo: true, onClick: () => { dismissToast(); onUndo(); } });
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
@@ -4575,9 +4576,10 @@ if (cached?.data && cached?.settings) {
         lang === "zh" ? `已估时 ${Math.round((task.estimatedHours || 0.5) * 60)} 分钟，并归入「${inferredProject.title}」` : `Estimated ${Math.round((task.estimatedHours || 0.5) * 60)} min and assigned to “${inferredProject.title}”`,
         lang === "zh" ? "撤销归属" : "Undo assignment",
         () => updateTask(task.id, { projectId: undefined }),
+        addToToday,
       ), 0);
     } else {
-      showToast(lang === "zh" ? `已添加任务 · 预计 ${Math.round((task.estimatedHours || 0.5) * 60)} 分钟` : `Task added · ${Math.round((task.estimatedHours || 0.5) * 60)} min`);
+      showToast(lang === "zh" ? `已添加任务 · 预计 ${Math.round((task.estimatedHours || 0.5) * 60)} 分钟` : `Task added · ${Math.round((task.estimatedHours || 0.5) * 60)} min`, addToToday ? "candidate" : undefined);
     }
   }
 
@@ -9730,6 +9732,17 @@ if (cached?.data && cached?.settings) {
     />
   );
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
+  const dockTasksOpen = dockMouseLayout && candidateDrawerOpen && !shelfView && !shelfTreeOpen;
+  const dockFeedback = dockTasksOpen && toast?.candidateFeedback;
+  const toastNotice = toast && (
+    <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined}>
+      <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
+      {toastAction && (toastAction.undo
+        ? <UndoButton onClick={toastAction.onClick}>{toastAction.label}</UndoButton>
+        : <Button variant="text" onClick={toastAction.onClick}>{toastAction.label}</Button>)}
+    </div>
+  );
+
   return (
     <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${settings.theme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || utilityPanel ? " is-mobile-sheet-open" : ""}${utilityPanel === "settings" ? " is-settings-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...themeVars(settings, "execute"), "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
@@ -9900,6 +9913,8 @@ if (cached?.data && cached?.settings) {
           {compactLayout && compactExecuteView === "schedule" && timelineDatePicker}
           <CandidatePanelShell
             panelRef={candidatePanelRef}
+            dockListRef={dockTasksOpen ? candidateListRef : undefined}
+            dockFeedbackVisible={dockFeedback}
             ariaLabel={mobileExecution ? (lang === "zh" ? "待安排任务" : "Tasks to schedule") : undefined}
             className={`${mobileExecution ? `is-mobile-candidates ${candidateDrawerOpen ? "compact-active" : "compact-inactive"}` : productAiPresentation || narrowSplitLayout || compactExecuteView === "tasks" ? "compact-active" : "compact-inactive"}${!mobileExecution && candidatePanelCollapsed ? " collapsed" : ""}${!mobileExecution && fullscreen ? " hidden" : ""}${candidateDropActive ? " drop-active" : ""}`}
             style={!mobileExecution && candidatePanelCollapsed ? { position: "relative", zIndex: 2, pointerEvents: "auto" } : undefined}
@@ -10013,7 +10028,7 @@ if (cached?.data && cached?.settings) {
               </div>
             )}
             <Activity mode={shelfView ? "hidden" : "visible"}>
-            <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}>
+            <div ref={candidateListRef} className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}>
               {extensionSnapshot.taskGroups?.length && !productDemo ? <Suspense fallback={renderOrdinaryCandidates(ordinaryCandidates)}><PluginTaskGroupsLazy groups={extensionSnapshot.taskGroups} candidates={ordinaryCandidates} revision={tasks} lang={lang} dragging={!!drag} renderOrdinary={renderOrdinaryCandidates} renderTask={renderCandidateTask} /></Suspense> : renderOrdinaryCandidates(ordinaryCandidates)}
               {readingEnabled && (
                 <Suspense fallback={null}><ReadingTaskGroupLazy library={reading.library} busy={reading.busy} error={reading.error} lang={lang} count={readingCandidates.length} onOpenLibrary={readingView ? openReading : undefined} onCreateTask={createReadingTask}>
@@ -10087,6 +10102,7 @@ if (cached?.data && cached?.settings) {
             {!productAiPresentation && <span className="df-candidate-resize-zone" aria-hidden="true" onPointerDown={startCandidatePanelResize} />}
               </>
             )}
+            {dockFeedback && toastNotice}
           </CandidatePanelShell>
           {productAiPresentation ? <ProductStorySlot feature="ai"><div className="df-product-ai-intro" role="status" aria-live="polite" aria-atomic="true">
             <h1>{demoRevealing ? (lang === "zh" ? "一步一步，\n各就各位。" : "Step by step.\nInto place.") : demoPresetBusy ? (lang === "zh" ? "正在为今天\n留出时间。" : "Making room\nfor your day.") : demoHasSchedule ? (lang === "zh" ? "一天有了\n自己的节奏。" : "A day with\nroom to breathe.") : (lang === "zh" ? "点一下，\n安排一整天。" : "Try one click.\nPlan your day.")}</h1>
@@ -11134,14 +11150,7 @@ if (cached?.data && cached?.settings) {
         </TaskDragLayer>
       )}
       {dragOverlay && !dragOverlayTask && drag?.kind !== "block" && <UnifiedDragOverlay snapshot={dragOverlay} pointer={dragOverlayPointer} />}
-      {toast && (
-        <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-task-schedule-feedback={toast.taskScheduleFeedback || undefined}>
-          <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
-          {toastAction && (toastAction.undo
-            ? <UndoButton onClick={toastAction.onClick}>{toastAction.label}</UndoButton>
-            : <Button variant="text" onClick={toastAction.onClick}>{toastAction.label}</Button>)}
-        </div>
-      )}
+      {!dockFeedback && toastNotice}
     </div>
   );
 }

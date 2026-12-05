@@ -54,25 +54,30 @@ export async function exerciseSideWorkspace(){
   const style=document.createElement("style");
   style.textContent="html,body,#root{height:100%;width:100%;margin:0;overflow:hidden} #side-fixture{width:100%;height:100%;min-width:0;min-height:0;--motion-layout:240ms;--motion-ease-settle:ease;--radius-card:32px} #side-fixture .df-candidate-list{min-height:0} .df-mobile-floating-actions{--motion-layout:240ms;--motion-ease-settle:ease}";
   document.head.append(style);
-  let hits=0;
+  let hits=0, setDockFeedback;
   const noop=()=>{};
   function Fixture({dark}){
     const [open,setOpen]=useState(false), [view,setView]=useState("Tasks");
-    const panel=useRef(null),trigger=useRef(null), scroll=useRef(0);
+    const [feedback,setFeedback]=useState("");
+    setDockFeedback=setFeedback;
+    const panel=useRef(null),trigger=useRef(null), scroll=useRef(0), list=useRef(null);
     const docked=innerWidth>innerHeight;
     return h("div",{id:"side-fixture",className:"df-app mode-execute "+(dark?"theme-dark":"theme-light")+(docked?" is-desktop-docked":""),"data-phone-execution":"true","data-side-workspace-open":open||undefined,"data-workspace-layout":docked?"dock-right":"portrait"},
       h(ExecutionSplitLayout,null,
         h("div",{className:"df-compact-execute-controls"},h("button",null,"Today")),
-        h(CandidatePanelShell,{panelRef:panel,className:"is-mobile-candidates "+(open?"compact-active":"compact-inactive"),ariaHidden:!open,inert:!open},
+        h(CandidatePanelShell,{panelRef:panel,dockListRef:docked&&open?list:undefined,dockFeedbackVisible:Boolean(feedback),className:"is-mobile-candidates "+(open?"compact-active":"compact-inactive"),ariaHidden:!open,inert:!open},
           h(CandidatePanelHeader,{title:h("button",{className:"df-shelf-title-button",onClick:()=>setView(v=>v==="Tasks"?"Tree":"Tasks")},view),actions:h("button",null,"Add")}),
-          h("div",{className:"df-candidate-list"},...candidateTitles.map(candidate),...Array.from({length:40},(_,i)=>h("div",{key:i,style:{height:45,flexShrink:0}},"Task "+i)))),
+          h("div",{ref:list,className:"df-candidate-list"},...candidateTitles.map(candidate),
+            ...Array.from({length:40},(_,i)=>h("button",{key:i,type:"button",style:{height:45,flexShrink:0}},"Task "+i)),
+            h("button",{type:"button",className:"reading-composer-submit",style:{flexShrink:0}},"Add Reading")),
+          docked&&open&&feedback&&h("div",{className:`df-toast${feedback==="Scheduled"?" df-toast-undo":""}`,"data-dock-task-feedback":true},
+            h("span",{className:"df-toast-message",role:"status"},feedback),
+            feedback==="Scheduled"&&h("button",{className:"ui-button"},"Undo"))),
         h("section",{className:"df-timeline-panel compact-active",id:"df-execute-timeline",onClick:()=>hits++},
           h("div",{className:"df-timeline-body"},
             h("div",{className:"df-timeline-content"},
               h("div",{className:"df-timeline-daily"},
                 h(TimelineCanvas,{height:2400},h(TimelineEventBlock,{title:"Scheduled",lang:"en",style:{position:"absolute",top:150,left:64,right:8,height:72}}))))))),
-      docked&&open&&h("div",{className:"df-toast df-toast-undo","data-task-schedule-feedback":true},
-        h("span",{className:"df-toast-message"},"Scheduled on the timeline"),h("button",{className:"ui-button"},"Undo")),
       createPortal(h("div",{className:"df-mobile-floating-actions","data-side-workspace":true,"data-side-workspace-open":open||undefined},
         h(MobileExecutionControls,{lang:"en",count:40,hidden:false,drawerOpen:open,panelRef:panel,scrollRef:scroll,onClose:()=>setOpen(false),onOpen:()=>setOpen(true),onCancel:noop,onConfirm:noop,triggerRef:trigger})),document.body));
   }
@@ -97,11 +102,38 @@ export async function exerciseSideWorkspace(){
       assert(button.left>triggerX&&button.right<=innerWidth+1,"Moving button clipped");
       assert(canvas.scrollTop>=199,"Opening reset timeline scroll");
       checkCandidateTargets(list);
-      const feedback=pick(".df-toast[data-task-schedule-feedback]");
-      if(feedback) {
-        const rect=feedback.getBoundingClientRect();
-        assert(rect.top>=list.getBoundingClientRect().bottom,"Dock feedback covers the task list");
-        assert(rect.right<=shelf.right&&rect.bottom<=innerHeight,"Dock feedback leaves the Tasks surface");
+      if(innerWidth>innerHeight) {
+        const idleHeight=list.clientHeight;
+        const reading=pick(".reading-composer-submit");
+        const lastTask=reading.previousElementSibling;
+        const header=pick(".df-shelf-title-button");
+        header.focus({preventScroll:true});
+        for(const message of ["Added task","Scheduled","Undone"]) {
+          list.scrollTop=120;
+          list.dispatchEvent(new Event("scroll"));
+          flushSync(()=>setDockFeedback(message));
+          const feedback=pick("[data-dock-task-feedback]");
+          const rect=feedback.getBoundingClientRect();
+          close(idleHeight-list.clientHeight,rect.height+parseFloat(getComputedStyle(feedback).marginTop),"Dock did not reserve just the notice space");
+          assert(rect.top>=list.getBoundingClientRect().bottom,"Dock feedback covers the task list");
+          assert(rect.right<=shelf.right&&rect.bottom<=innerHeight,"Dock feedback leaves the Tasks surface");
+          close(list.scrollTop,120,"Dock feedback moved the reading position");
+          list.scrollTop=list.scrollHeight;
+          list.dispatchEvent(new Event("scroll"));
+          flushSync(()=>setDockFeedback(""));
+          close(list.clientHeight,idleHeight,"Idle Dock retained a notice gap");
+          close(list.scrollTop,list.scrollHeight-list.clientHeight,"Dismissal lost the bottom anchor");
+          flushSync(()=>setDockFeedback(message));
+          assert(lastTask.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom,"Feedback hid the last task");
+          assert(reading.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom,"Feedback hid Add Reading");
+          for(const element of [lastTask,reading]) {
+            const bounds=element.getBoundingClientRect();
+            assert(document.elementFromPoint(bounds.left+20,bounds.top+bounds.height/2)===element,"A bottom control is blocked by the notice");
+          }
+          assert(document.activeElement===header,"Feedback stole keyboard focus");
+          flushSync(()=>setDockFeedback(""));
+        }
+        list.scrollTop=0;
       }
       document.documentElement.setAttribute("data-side-workspace-drag-active","");
       document.documentElement.setAttribute("data-side-workspace-drag-expanded","");

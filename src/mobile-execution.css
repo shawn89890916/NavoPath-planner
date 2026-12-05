@@ -423,24 +423,19 @@
 }
 
 
-/* Reserve a footer on the Tasks surface so schedule feedback cannot cover the list. */
-#root .df-app.is-desktop-docked[data-phone-execution] {
-  --dock-task-feedback-height: 44px;
-  --dock-task-feedback-inset: 8px;
-}
-#root .df-app.is-desktop-docked[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates {
-  padding-bottom: calc(var(--dock-task-feedback-height) + 2 * var(--dock-task-feedback-inset));
-}
-#root .df-app.is-desktop-docked[data-phone-execution][data-side-workspace-open] .df-toast[data-task-schedule-feedback] {
-  inset: auto auto var(--dock-task-feedback-inset) var(--dock-task-feedback-inset);
-  width: calc(var(--side-workspace-width) - 2 * var(--dock-task-feedback-inset));
-  min-height: var(--dock-task-feedback-height);
-  padding: 0 var(--dock-task-feedback-inset);
+/* The active notice sits outside the scrollable list and takes only its own space. */
+#root .df-app .df-candidate-panel > .df-toast[data-dock-task-feedback] {
+  position: static;
+  width: auto;
+  min-height: 44px;
+  flex: none;
+  margin: 8px 8px 0 0;
+  padding: 0 8px;
   flex-direction: row;
   align-items: center;
   box-shadow: none;
 }
-#root .df-app.is-desktop-docked[data-phone-execution][data-side-workspace-open] .df-toast[data-task-schedule-feedback] > .ui-button {
+#root .df-app .df-candidate-panel > .df-toast[data-dock-task-feedback] > .ui-button {
   min-height: 42px;
   padding-inline: 4px;
 }
