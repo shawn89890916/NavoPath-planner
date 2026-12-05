@@ -1080,15 +1080,16 @@ function App() {
   const commandPresence = useMotionPresence(commandOpen);
   const setCommandOpen = (open: boolean) => setWorkspacePanelOpen("search", open);
   const [commandQuery, setCommandQuery] = useState("");
-  const [toast, setToast] = useState<{ message: string; deletionId?: string; candidateFeedback?: boolean } | null>(null);
+  const [toast, setToast] = useState<{
+    message: string; deletionId?: string; candidateFeedback?: boolean;
+    action?: { label: string; onClick: () => void; undo?: boolean };
+  } | null>(null);
   const [proactiveNotifications, setProactiveNotifications] = useState<ProactiveNotification[]>([]);
   const notificationCenterOpen = workspacePanel?.kind === "notifications";
   const setNotificationCenterOpen = (open: boolean) => setWorkspacePanelOpen("notifications", open);
   const [unfinishedNotification, setUnfinishedNotification] = useState<ProactiveNotification | null>(null);
   const seenProactiveNotificationIdsRef = useRef(new Set<string>());
   const dismissedProactiveNotificationIdsRef = useRef(new Set<string>());
-  // Enhanced toast with optional undo action (5-second window)
-  const [toastAction, setToastAction] = useState<{ label: string; onClick: () => void; undo?: boolean } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [showCompletedCandidates, setShowCompletedCandidates] = useState(false);
   const [completingTaskIds, setCompletingTaskIds] = useState<Set<string>>(() => new Set());
@@ -2032,8 +2033,7 @@ function App() {
     setSimpleView(false);
     setShowCompletedCandidates(false);
     setGroupByProject(true);
-    setToast(null);
-    setToastAction(null);
+    dismissToast();
   }
 
   function scheduleSnapshotWrite() {
@@ -4494,49 +4494,26 @@ if (cached?.data && cached?.settings) {
     showToast(lang === "zh" ? "项目已完成" : "Project completed");
   }
 
-  function showToast(message: string, kind?: "delete" | "candidate") {
-    const notice = { message, deletionId: kind === "delete" ? uid("deleted") : undefined, candidateFeedback: kind === "candidate" };
+  function showNotice(notice: NonNullable<typeof toast>) {
     setToast(notice);
-    setToastAction(null);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast((current) => current === notice ? null : current);
-      setToastAction(null);
-    }, 2600);
-  }
-
-  /**
-   * Show a toast with an undo action. The action button is clickable for 5
-   * seconds. If clicked, the onClick callback fires and the toast is dismissed.
-   * If ignored, the toast disappears automatically.
-   */
-  function showUndoToast(message: string, actionLabel: string, onUndo: () => void, candidateFeedback = false) {
-    setToast({ message, candidateFeedback });
-    setToastAction({ label: actionLabel, undo: true, onClick: () => { dismissToast(); onUndo(); } });
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      setToastAction(null);
-    }, 5000);
-  }
-
-  function showToastWithAction(message: string, actionLabel: string, onAction: () => void) {
-    setToast({ message });
-    setToastAction({ label: actionLabel, onClick: () => { onAction(); dismissToast(); } });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      setToastAction(null);
-    }, 5000);
+    toastTimerRef.current = window.setTimeout(dismissToast, notice.action ? 5000 : 2600);
+  }
+
+  function showToast(message: string, kind?: "delete" | "candidate") {
+    showNotice({ message, deletionId: kind === "delete" ? uid("deleted") : undefined, candidateFeedback: kind === "candidate" });
+  }
+
+  function showUndoToast(message: string, label: string, onUndo: () => void, candidateFeedback = false) {
+    showNotice({ message, candidateFeedback, action: { label, undo: true, onClick: () => { dismissToast(); onUndo(); } } });
+  }
+
+  function showToastWithAction(message: string, label: string, onAction: () => void) {
+    showNotice({ message, action: { label, onClick: () => { onAction(); dismissToast(); } } });
   }
 
   function dismissToast() {
     setToast(null);
-    setToastAction(null);
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
@@ -9738,6 +9715,7 @@ if (cached?.data && cached?.settings) {
     />
   );
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
+  const toastAction = toast?.action;
   const toastNotice = toast && (
     <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
