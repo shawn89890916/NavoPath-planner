@@ -423,11 +423,12 @@
   padding-inline: 0;
 }
 #root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(> .df-settings-row-control > .df-settings-action ~ .df-settings-action)) {
-  grid-template-columns: minmax(0, 1fr) fit-content(52%) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   column-gap: 8px;
 }
 #root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(> .df-settings-row-control > .df-settings-action ~ .df-settings-action)) > .df-settings-row-control {
   grid-area: 1 / 2;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   gap: 4px;
 }
