@@ -5,7 +5,7 @@ import { Suspense, lazy } from "react";
 import type { AiMemory, ExternalCalendarSource, Language, PlannerData, Settings, WidgetAction } from "./types";
 import type { ReadingLibrary } from "./reading/model";
 import type { ReadingMutate } from "./reading/ReadingShelf";
-import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCallback } from "react";
 import { getWorkspaceDemoRuntime, getWorkspaceStorage, workspaceNow } from "./workspaceEnvironment";
 import { formatLastSyncedAt, presetForMinutes, SYNC_INTERVAL_PRESETS } from "./sync";
@@ -27,7 +27,7 @@ import { nativeFeatureActive } from "./extensions/nativeFeatures";
 import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "./utils/shortcuts";
 import { exportDataAsJson, exportTasksAsCsv, isImportFileSizeAllowed, parsePlannerBackupJson, parseTasksCsv } from "./dataExport";
 import { preparePlannerDataRestore } from "./syncMerge";
-import { ProjectColorPicker, MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
+import { MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
 import { SettingSection, SettingRow, SettingToggle, SettingSelect, SettingNumberInput, SettingSlider, SettingTextInput, SettingColorInput, SettingActionButton, SettingDisclosure, SettingDescription } from "./components/SettingsControls";
@@ -813,12 +813,12 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               </nav>
               {!searchActive && pluginUpdateCount > 0 && <button type="button" className="df-plugin-update-notice" onClick={() => navigateSettings({ category: "plugins" })}><span className="df-plugin-update-notice-dot" aria-hidden="true" /><span><strong>{lang === "zh" ? `${pluginUpdateCount} 个插件可更新` : `${pluginUpdateCount} plugin updates`}</strong></span><span aria-hidden="true">›</span></button>}
             </div>
-            <div ref={settingsContentRef} className="df-settings-content"><div className={`df-settings-content-column${activePluginOwner && !searchActive ? " df-settings-content-column--plugin" : ""}`}>
+            <div ref={settingsContentRef} className="df-settings-content"><div className={`df-settings-content-column${activePluginOwner && !searchActive ? " df-settings-content-column--plugin" : ""}`} data-settings-spacing={!searchActive && (settingsTarget.category === "general" || settingsTarget.category === "appearance") ? "calm" : undefined}>
             {!compactLayout && <h2 className="df-settings-content-title" ref={settingsHeadingRef} tabIndex={-1}>{searchActive ? (lang === "zh" ? "搜索设置" : "Search settings") : pluginTitle || selectedPluginPage?.name || settingsCategoryLabel(settingsTarget.category, lang)}</h2>}
             {searchActive ? searchResults : <>
             {settingsTarget.category === "general" && <SettingSection variant="grouped" anchor="general-basics">
               <SettingRow
-                anchor="language"
+                anchor="language" controlLayout="inline"
                 title={lang === "zh" ? "语言" : "Language"}
                 control={<SettingSelect<Language>
                   value={settings.language || lang}
@@ -831,16 +831,15 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="notification-badge"
+                anchor="notification-badge" controlLayout="inline"
                 title={lang === "zh" ? "应用内通知角标" : "In-app notification badge"}
-                description={lang === "zh" ? "显示通知入口的未读数量。关闭后仍可在通知中心查看通知。" : "Show the unread count on the notification control. Notifications remain available in the notification center when hidden."}
                 control={<SettingToggle checked={settings.showInAppNotificationBadge !== false} ariaLabel={lang === "zh" ? "应用内通知角标" : "In-app notification badge"} onChange={(next) => onSave({ showInAppNotificationBadge: next })} />}
               />
             </SettingSection>}
 
-            {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "界面" : "Interface"} description={settings.theme === "dark" ? (lang === "zh" ? "已保存的强调色在浅色模式生效。" : "Your saved accent applies in light mode.") : undefined}>
+            {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "界面" : "Interface"}>
               <SettingRow
-                anchor="theme"
+                anchor="theme" controlLayout="inline"
                 title={t(lang, "settings.uiMode")}
                 control={<SettingSelect<"light" | "dark" | "system">
                   value={settings.baseMode || settings.theme}
@@ -853,7 +852,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="typography"
+                anchor="typography" controlLayout="inline"
                 title={lang === "zh" ? "字体风格" : "Typography"}
                 control={<SettingSelect<Settings["typographyStyle"]>
                   value={settings.typographyStyle || "editorial"}
@@ -867,7 +866,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="corner-radius"
+                anchor="corner-radius" controlLayout="compound"
                 title={lang === "zh" ? "界面圆角" : "Corner radius"}
                 control={<><SettingSlider value={settings.workspaceCornerRadius ?? WORKSPACE_CORNER_RADIUS.defaultValue}
                   min={WORKSPACE_CORNER_RADIUS.min} max={WORKSPACE_CORNER_RADIUS.max}
@@ -879,14 +878,13 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               />
               {settings.theme !== "dark" && <SettingRow anchor="accent-colors" layout="stacked"
                 title={lang === "zh" ? "强调色" : "Accent color"}
-                description={lang === "zh" ? "点缀色用于细线、勾选与当前时间标记，不会作为大面积填充。" : "Accent colors are used for fine rules, checks, and the current-time marker, never as dominant fills."}
-                control={<ThemeAccentSetting presets={EXECUTE_THEME_PRESETS_LIGHT}
+                control={<ThemeAccentSetting lang={lang} presets={EXECUTE_THEME_PRESETS_LIGHT}
                   value={selectedAccent}
                   onChange={(color) => onSave({ executeAccentColor: color, planningAccentColor: color })} />}
               />}
             </SettingSection>}
             {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "显示与动效" : "Display & motion"}>
-              <SettingRow anchor="motion-preference" title={lang === "zh" ? "动效强度" : "Motion intensity"}
+              <SettingRow anchor="motion-preference" controlLayout="inline" title={lang === "zh" ? "动效强度" : "Motion intensity"}
                 control={<SettingSelect<MotionPreference>
                   value={motionPreference}
                   ariaLabel={lang === "zh" ? "动效强度" : "Motion intensity"}
@@ -899,7 +897,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 />}
               />
               <SettingRow
-                anchor="timeline-font"
+                anchor="timeline-font" controlLayout="range"
                 title={lang === "zh" ? "时间轴字体大小" : "Timeline font size"}
                 control={<SettingSlider min={0.85} max={1.3} step={0.05} value={settings.timelineFontScale ?? 1}
                   ariaLabel={lang === "zh" ? "时间轴字体大小" : "Timeline font size"} displayValue={Math.round((settings.timelineFontScale ?? 1) * 100) + "%"}
@@ -1381,14 +1379,19 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   );
 }
 
-function ThemeAccentSetting({ presets, value, onChange }: { presets: string[]; value: string; onChange: (color: string) => void }) {
+function ThemeAccentSetting({ presets, value, onChange, lang }: { presets: string[]; value: string; onChange: (color: string) => void; lang: Language }) {
+  const active = value.toLowerCase();
+  const custom = !presets.some(color => color.toLowerCase() === active);
+  const customLabel = lang === "zh" ? "自定义强调色" : "Custom accent color";
   return (
-    <section className="df-theme-setting df-theme-accent-setting">
-      <div className="df-theme-accent-heading">
-        <strong>{value.toUpperCase()}</strong>
-        <span className="df-theme-accent-current" style={{ "--project-color": value } as CSSProperties} aria-hidden="true" />
-      </div>
-      <ProjectColorPicker presets={presets} value={value} onChange={onChange} />
-    </section>
+    <div className="df-settings-accent-swatches" role="group" aria-label={lang === "zh" ? "强调色" : "Accent color"}>
+      {presets.map(color => <button key={color} type="button" className="df-settings-accent-swatch" aria-label={color} aria-pressed={color.toLowerCase() === active} onClick={() => onChange(color)}>
+        <span aria-hidden="true" style={{ backgroundColor: color }} />
+      </button>)}
+      <label className="df-settings-accent-swatch df-settings-accent-swatch--custom" data-selected={custom}>
+        <input type="color" aria-label={customLabel} value={value} onChange={event => onChange(event.target.value)} />
+        <span aria-hidden="true" style={custom ? { backgroundColor: value } : undefined}><UiPlusIcon size={13} /></span>
+      </label>
+    </div>
   );
 }
