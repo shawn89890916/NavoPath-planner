@@ -75,6 +75,14 @@ export async function exerciseSettings({layoutOnly=false}={}){
         close(control.right,box(f,prefix).right,"Pilot "+name+" trailing axis");
       }
     }
+    const compactSelect=box(f,pick("pilot-field")+" select");
+    const fieldSlot=box(f,pick("pilot-field")+" .df-settings-row-control");
+    const pairedControl=box(f,pick("pilot-compound")+" .df-settings-row-control");
+    const pairedNumber=box(f,pick("pilot-compound")+" input[type=number]");
+    assert(compactSelect.width>=Math.min(fieldSlot.width,119) && compactSelect.width<=Math.min(fieldSlot.width,180),"Short select should not fill a wide control slot");
+    if(paneWidth<=360) close(compactSelect.left,fieldSlot.left,"Compact select starts on the label axis");
+    else close(compactSelect.right,fieldSlot.right,"Compact select retains the trailing axis");
+    assert(pairedControl.width<=221 && pairedNumber.width<=93,"Paired slider and value stretched");
     const outer=f.querySelector(".df-settings-group--grouped > .df-settings-group-body");
     const disclosure=f.querySelector(pick("disclosure"));
     for(const selector of [pick("legacy")+" > .df-settings-group-body",pick("danger")+" > .df-settings-group-body",pick("disclosure"),pick("home")]){

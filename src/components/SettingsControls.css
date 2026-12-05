@@ -200,6 +200,13 @@
 #root .df-app .df-settings-row[data-control-layout="inline"] {
   grid-template-columns: minmax(0, 1fr) auto;
 }
+/* The slot defines the alignment, not the field width. A short select can
+   size to its longest option; a slider keeps a usable, bounded track. */
+#root .df-app .df-settings-row[data-control-layout="field"] > .df-settings-row-control > .df-settings-select {
+  inline-size: auto;
+  min-inline-size: min(120px, 100%);
+  max-inline-size: min(220px, 100%);
+}
 @container settings-content (max-width: 480px) {
   #root .df-app .df-settings-row[data-control-layout="compound"] {
     grid-template-columns: minmax(0, 1fr);
@@ -215,10 +222,6 @@
   }
   #root .df-app .df-settings-row[data-control-layout="field"] > .df-settings-row-control {
     justify-content: flex-start;
-  }
-  #root .df-app .df-settings-row[data-control-layout="field"] > .df-settings-row-control > :is(.df-settings-select, .df-settings-range-control),
-  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control {
-    max-width: none;
   }
 }
 
