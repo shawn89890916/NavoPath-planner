@@ -11,7 +11,7 @@
 #### 修复
 
 - Windows 应用窗口、托盘和通知统一使用随应用分发的新 N 图标，不再从设备读取旧图标覆盖。
-- Dock 恢复最早版本的实底细把手，保留较宽的鼠标悬停与点击范围。
+- Dock 恢复最早版本的实底细把手，缩小透明感应区，减少屏幕边缘的误触。
 
 ### Web
 
@@ -3356,7 +3356,7 @@
 #### Fixed
 
 - Windows windows, tray and notifications now use the N icon shipped with the app instead of an older icon from the device.
-- Restored the original solid, slim Dock grip while keeping the wider hover and click area.
+- Restored the original solid, slim Dock grip and narrowed its invisible hover area to reduce accidental activation.
 
 ### Web
 

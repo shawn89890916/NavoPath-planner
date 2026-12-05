@@ -6,7 +6,7 @@ function applySide() {
   if (document.documentElement) document.documentElement.dataset.side = side;
 }
 
-let geometry = { width: 36, height: 64, visibleWidth: 5 };
+let geometry = { width: 24, height: 64, visibleWidth: 5 };
 function applyGeometry() {
   const style = document.documentElement?.style;
   if (!style) return;

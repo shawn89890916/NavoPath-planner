@@ -2,7 +2,7 @@ const { DEFAULT_COMPACT_WIDTH } = require("./compact-window.cjs");
 const DOCK_PREFERENCE_LIMITS = require("./dock-preference-limits.json");
 
 const DEFAULT_DOCK_PREFERENCES = { activation: "hover", handleWidth: 5, handleHeight: 64, position: 65, panelHeight: 100 };
-const DOCK_HANDLE_HIT_WIDTH = 36;
+const DOCK_HANDLE_HIT_WIDTH = 24;
 const DOCK_GRIP_VERSION = 1;
 
 function normalizeDockPreferences(value = {}) {

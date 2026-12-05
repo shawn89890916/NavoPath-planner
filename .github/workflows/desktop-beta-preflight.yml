@@ -21,6 +21,8 @@ on:
       - 'community-plugins/reading/**'
       - 'electron/dock-window.*'
       - 'electron/desktop-brand.*'
+      - 'build/icon.ico'
+      - 'public/navopath-icon.png'
       - 'scripts/brand-electron-build.cjs'
       - 'electron/dock-handle.html'
       - 'electron/dock-preference-limits.json'
@@ -80,7 +82,7 @@ jobs:
         env:
           CHANGELOG_BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --quiet "$env:CHANGELOG_BASE_REF...HEAD" -- electron/desktop-brand.cjs scripts/brand-electron-build.cjs
+          git diff --quiet "$env:CHANGELOG_BASE_REF...HEAD" -- electron/desktop-brand.cjs scripts/brand-electron-build.cjs build/icon.ico public/navopath-icon.png
           if ($LASTEXITCODE -gt 1) { throw "Could not identify the Windows branding changes." }
           if ($LASTEXITCODE -eq 1) { "changed=true" >> $env:GITHUB_OUTPUT }
           exit 0
