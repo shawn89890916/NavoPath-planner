@@ -1,7 +1,7 @@
 import { dailyContinuousCanvasHeight, getContinuousTimelineDateForOffset } from "../utils/continuousTimeline";
 import { addDays, minutesToTime, SLOT_MINUTES, timelineHourSlots } from "../timelineGeometry";
 import { shortDateStr, t, weekdayName } from "../i18n";
-import React, { memo, useLayoutEffect, useRef, type CSSProperties } from "react";
+import React, { memo, type CSSProperties } from "react";
 import { TaskBlock, TaskBlockContent } from "./TaskBlock";
 import type { Language } from "../types";
 
@@ -51,8 +51,6 @@ export function ExecutionSplitLayout({
  */
 export function CandidatePanelShell({
   panelRef,
-  dockListRef,
-  dockFeedbackVisible,
   role,
   ariaModal,
   className,
@@ -66,8 +64,6 @@ export function CandidatePanelShell({
   children,
 }: {
   panelRef?: React.Ref<HTMLElement>;
-  dockListRef?: React.RefObject<HTMLDivElement | null>;
-  dockFeedbackVisible?: boolean;
   role?: "dialog";
   ariaModal?: boolean;
   className?: string;
@@ -80,22 +76,6 @@ export function CandidatePanelShell({
   onPointerDown?: React.PointerEventHandler<HTMLElement>;
   children: React.ReactNode;
 }) {
-  const atListEnd = useRef(false);
-  useLayoutEffect(() => {
-    const list = dockListRef?.current;
-    if (!list) return;
-    function rememberEnd() {
-      atListEnd.current = !!list && list.scrollTop > 0 && list.scrollHeight - list.clientHeight - list.scrollTop <= 1;
-    }
-    rememberEnd();
-    list.addEventListener("scroll", rememberEnd, { passive: true });
-    return () => list.removeEventListener("scroll", rememberEnd);
-  }, [dockListRef]);
-  useLayoutEffect(() => {
-    const list = dockListRef?.current;
-    if (list && dockFeedbackVisible && atListEnd.current) list.scrollTop = list.scrollHeight;
-  }, [dockListRef, dockFeedbackVisible]);
-
   return (
     <section
       ref={panelRef}

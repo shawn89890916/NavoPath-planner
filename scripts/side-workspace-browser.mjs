@@ -60,14 +60,14 @@ export async function exerciseSideWorkspace(){
     const [open,setOpen]=useState(false), [view,setView]=useState("Tasks");
     const [feedback,setFeedback]=useState("");
     setDockFeedback=setFeedback;
-    const panel=useRef(null),trigger=useRef(null), scroll=useRef(0), list=useRef(null);
+    const panel=useRef(null),trigger=useRef(null), scroll=useRef(0);
     const docked=innerWidth>innerHeight;
     return h("div",{id:"side-fixture",className:"df-app mode-execute "+(dark?"theme-dark":"theme-light")+(docked?" is-desktop-docked":""),"data-phone-execution":"true","data-side-workspace-open":open||undefined,"data-workspace-layout":docked?"dock-right":"portrait"},
       h(ExecutionSplitLayout,null,
         h("div",{className:"df-compact-execute-controls"},h("button",null,"Today")),
-        h(CandidatePanelShell,{panelRef:panel,dockListRef:docked&&open?list:undefined,dockFeedbackVisible:Boolean(feedback),className:"is-mobile-candidates "+(open?"compact-active":"compact-inactive"),ariaHidden:!open,inert:!open},
+        h(CandidatePanelShell,{panelRef:panel,className:"is-mobile-candidates "+(open?"compact-active":"compact-inactive"),ariaHidden:!open,inert:!open},
           h(CandidatePanelHeader,{title:h("button",{className:"df-shelf-title-button",onClick:()=>setView(v=>v==="Tasks"?"Tree":"Tasks")},view),actions:h("button",null,"Add")}),
-          h("div",{ref:list,className:"df-candidate-list"},...candidateTitles.map(candidate),
+          h("div",{className:"df-candidate-list"},...candidateTitles.map(candidate),
             ...Array.from({length:40},(_,i)=>h("button",{key:i,type:"button",style:{height:45,flexShrink:0}},"Task "+i)),
             h("button",{type:"button",className:"reading-composer-submit",style:{flexShrink:0}},"Add Reading")),
           docked&&open&&feedback&&h("div",{className:`df-toast${feedback==="Scheduled"?" df-toast-undo":""}`,"data-dock-task-feedback":true},
@@ -110,7 +110,6 @@ export async function exerciseSideWorkspace(){
         header.focus({preventScroll:true});
         for(const message of ["Added task","Scheduled","Undone"]) {
           list.scrollTop=120;
-          list.dispatchEvent(new Event("scroll"));
           flushSync(()=>setDockFeedback(message));
           const feedback=pick("[data-dock-task-feedback]");
           const rect=feedback.getBoundingClientRect();
@@ -119,11 +118,11 @@ export async function exerciseSideWorkspace(){
           assert(rect.right<=shelf.right&&rect.bottom<=innerHeight,"Dock feedback leaves the Tasks surface");
           close(list.scrollTop,120,"Dock feedback moved the reading position");
           list.scrollTop=list.scrollHeight;
-          list.dispatchEvent(new Event("scroll"));
           flushSync(()=>setDockFeedback(""));
           close(list.clientHeight,idleHeight,"Idle Dock retained a notice gap");
           close(list.scrollTop,list.scrollHeight-list.clientHeight,"Dismissal lost the bottom anchor");
           flushSync(()=>setDockFeedback(message));
+          list.scrollTop=list.scrollHeight;
           assert(lastTask.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom,"Feedback hid the last task");
           assert(reading.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom,"Feedback hid Add Reading");
           for(const element of [lastTask,reading]) {

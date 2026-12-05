@@ -847,7 +847,7 @@ function App() {
   mobileExecutionRef.current = mobileExecution;
   const [candidateDrawerOpen, setCandidateDrawerOpen] = useState(false);
   const candidatePanelRef = useRef<HTMLElement>(null);
-  const candidateListRef = useRef<HTMLDivElement>(null);
+  const candidateListAtEnd = useRef(false);
   useEffect(() => {
     setShelfMoreOpen(false);
   }, [candidateDrawerOpen, compactLayout, shelfViewId]);
@@ -1623,6 +1623,12 @@ function App() {
   }), [extensionSnapshot.views]);
   const shelfView = shelfViews.find((view) => view.id === shelfViewId);
   const shelfTreeOpen = shelfView?.nativeMode === "tree";
+  const dockFeedback = dockMouseLayout && candidateDrawerOpen && !shelfView && toast?.candidateFeedback;
+  useLayoutEffect(() => {
+    if (!dockFeedback || !candidateListAtEnd.current) return;
+    const list = candidatePanelRef.current?.querySelector(".df-candidate-list");
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [dockFeedback]);
   const treeView = shelfViews.find((view) => view.nativeMode === "tree");
   const metricsAvailable = extensionSnapshot.views.some((view) => view.nativeMode === "metrics");
   useEffect(() => {
@@ -9732,8 +9738,6 @@ if (cached?.data && cached?.settings) {
     />
   );
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
-  const dockTasksOpen = dockMouseLayout && candidateDrawerOpen && !shelfView && !shelfTreeOpen;
-  const dockFeedback = dockTasksOpen && toast?.candidateFeedback;
   const toastNotice = toast && (
     <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
@@ -9913,8 +9917,6 @@ if (cached?.data && cached?.settings) {
           {compactLayout && compactExecuteView === "schedule" && timelineDatePicker}
           <CandidatePanelShell
             panelRef={candidatePanelRef}
-            dockListRef={dockTasksOpen ? candidateListRef : undefined}
-            dockFeedbackVisible={dockFeedback}
             ariaLabel={mobileExecution ? (lang === "zh" ? "待安排任务" : "Tasks to schedule") : undefined}
             className={`${mobileExecution ? `is-mobile-candidates ${candidateDrawerOpen ? "compact-active" : "compact-inactive"}` : productAiPresentation || narrowSplitLayout || compactExecuteView === "tasks" ? "compact-active" : "compact-inactive"}${!mobileExecution && candidatePanelCollapsed ? " collapsed" : ""}${!mobileExecution && fullscreen ? " hidden" : ""}${candidateDropActive ? " drop-active" : ""}`}
             style={!mobileExecution && candidatePanelCollapsed ? { position: "relative", zIndex: 2, pointerEvents: "auto" } : undefined}
@@ -10028,7 +10030,10 @@ if (cached?.data && cached?.settings) {
               </div>
             )}
             <Activity mode={shelfView ? "hidden" : "visible"}>
-            <div ref={candidateListRef} className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}>
+            <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
+              onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
+                candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+              } : undefined}>
               {extensionSnapshot.taskGroups?.length && !productDemo ? <Suspense fallback={renderOrdinaryCandidates(ordinaryCandidates)}><PluginTaskGroupsLazy groups={extensionSnapshot.taskGroups} candidates={ordinaryCandidates} revision={tasks} lang={lang} dragging={!!drag} renderOrdinary={renderOrdinaryCandidates} renderTask={renderCandidateTask} /></Suspense> : renderOrdinaryCandidates(ordinaryCandidates)}
               {readingEnabled && (
                 <Suspense fallback={null}><ReadingTaskGroupLazy library={reading.library} busy={reading.busy} error={reading.error} lang={lang} count={readingCandidates.length} onOpenLibrary={readingView ? openReading : undefined} onCreateTask={createReadingTask}>
