@@ -250,7 +250,7 @@
     padding-right: 22px;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-candidate-row {
-    grid-template-columns: clamp(24px, calc(var(--side-workspace-width) / 7), 32px) minmax(0, 1fr) auto auto;
+    grid-template-columns: var(--candidate-check-size, clamp(24px, calc(var(--side-workspace-width) / 7), 32px)) minmax(0, 1fr) auto auto;
     grid-template-rows: minmax(36px, auto);
     column-gap: 2px;
   }
@@ -273,11 +273,17 @@
   #root .df-app[data-phone-execution] .is-mobile-candidates :is(.df-task-card, .df-habit-candidate-row) .df-task-block-title {
     font-size: 13px; line-height: 1.38; white-space: normal; overflow: visible; overflow-wrap: break-word; word-break: normal;
   }
+  #root .df-app.mode-execute[data-phone-execution] .df-candidate-task-row > .df-task-card .df-candidate-main > .df-task-block-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-habit-candidate-row .df-task-block-duration {
     font-size: 11px;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-candidate-row {
-    grid-template-columns: clamp(24px, calc(var(--side-workspace-width) / 7), 32px) minmax(0, 1fr) auto;
+    grid-template-columns: var(--candidate-check-size, clamp(24px, calc(var(--side-workspace-width) / 7), 32px)) minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
     row-gap: 2px;
     align-items: start;
@@ -352,32 +358,60 @@
     #root .df-app.mode-execute .df-candidate-panel .reading-composer-submit {
       padding: 0 4px; font-size: 11px;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-candidate-row {
-      grid-template-columns: 24px auto minmax(0, 1fr);
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-candidate-row {
+      grid-template-columns: var(--candidate-check-size, 24px) auto minmax(0, 1fr);
       grid-template-rows: auto auto;
       row-gap: 2px;
       column-gap: 4px;
       align-items: start;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-task-checkbox-wrap {
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-task-checkbox-wrap {
       grid-column: 1; grid-row: 1; height: 24px;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-candidate-main {
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-candidate-main {
       grid-column: 2 / -1; grid-row: 1; min-width: 0; padding-top: 2px;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-task-block-duration {
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-task-block-duration {
       grid-column: 2; grid-row: 2; justify-self: start; align-self: center;
     }
     #root .df-app.mode-execute .df-candidate-panel .df-task-card.overdue .df-task-block-duration {
       grid-column: 1 / -1; justify-self: start; max-width: 100%;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-task-actions {
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-task-actions {
       grid-column: 3; grid-row: 2; justify-self: end; align-self: center;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-duration-pill,
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card .df-candidate-mobile-schedule {
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-duration-pill,
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-candidate-mobile-schedule {
       min-height: 28px; height: 28px;
     }
+  }
+}
+@media (pointer: coarse) {
+  #root .df-app.mode-execute .df-candidate-list .df-candidate-task-row > .df-task-card[data-kind="task"] {
+    --candidate-check-size: 44px;
+  }
+  #root .df-app.mode-execute .df-candidate-list .df-candidate-task-row > .df-task-card[data-kind="task"] .df-candidate-row > .df-task-checkbox-wrap {
+    width: var(--candidate-check-size);
+    min-width: var(--candidate-check-size);
+    height: var(--candidate-check-size);
+  }
+  #root .df-app.mode-execute .df-candidate-list .df-candidate-task-row > .df-task-card[data-kind="task"] .df-candidate-row > .df-task-checkbox-wrap .df-block-check {
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+  #root .df-app.mode-execute .df-candidate-list .df-candidate-task-row > .df-task-card[data-kind="task"] .df-candidate-row :is(.df-block-check, .df-candidate-mobile-schedule, .icon-schedule)::before {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: var(--candidate-check-size);
+    height: var(--candidate-check-size);
+    transform: translate(-50%, -50%);
+  }
+  #root .df-app.mode-execute .df-candidate-list .df-candidate-task-row > .df-task-card[data-kind="task"] :is(.df-candidate-mobile-schedule, .icon-schedule) {
+    position: relative;
+    min-width: var(--candidate-check-size);
+    min-height: var(--candidate-check-size);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -388,6 +422,28 @@
   }
 }
 
+
+/* Reserve a footer on the Tasks surface so schedule feedback cannot cover the list. */
+#root .df-app.is-desktop-docked[data-phone-execution] {
+  --dock-task-feedback-height: 44px;
+  --dock-task-feedback-inset: 8px;
+}
+#root .df-app.is-desktop-docked[data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates {
+  padding-bottom: calc(var(--dock-task-feedback-height) + 2 * var(--dock-task-feedback-inset));
+}
+#root .df-app.is-desktop-docked[data-phone-execution][data-side-workspace-open] .df-toast[data-task-schedule-feedback] {
+  inset: auto auto var(--dock-task-feedback-inset) var(--dock-task-feedback-inset);
+  width: calc(var(--side-workspace-width) - 2 * var(--dock-task-feedback-inset));
+  min-height: var(--dock-task-feedback-height);
+  padding: 0 var(--dock-task-feedback-inset);
+  flex-direction: row;
+  align-items: center;
+  box-shadow: none;
+}
+#root .df-app.is-desktop-docked[data-phone-execution][data-side-workspace-open] .df-toast[data-task-schedule-feedback] > .ui-button {
+  min-height: 42px;
+  padding-inline: 4px;
+}
 
 /* Dock chrome and the workspace share the same top-left origin. */
 #root .df-app.is-desktop-docked[data-phone-execution] > .df-execute {

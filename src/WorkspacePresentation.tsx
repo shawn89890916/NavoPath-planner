@@ -619,6 +619,7 @@ export function TaskCard({
         lang={lang}
         ref={cardRef}
         as="article"
+        ariaLabel={displayTitle}
         checked={task.completed && !isEvent}
         selected={Boolean(schedulePanelOpen || isPlacementArmed)}
         dragState={dragState}

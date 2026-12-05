@@ -2,6 +2,8 @@ import React, {useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {createPortal,flushSync} from "react-dom";
 import {ExecutionSplitLayout,CandidatePanelShell,CandidatePanelHeader,TimelineCanvas,TimelineEventBlock} from "../src/components/ExecutionSharedLayout.tsx";
+import {CandidateTaskCard} from "../src/WorkspacePresentation.tsx";
+import {TaskActions,TaskBlockContent,TaskBlockDuration,TaskCheckbox} from "../src/components/TaskBlock.tsx";
 import MobileExecutionControls from "../src/components/MobileExecutionControls.tsx";
 import "../src/app.css";
 import "../src/mobile-execution.css";
@@ -12,6 +14,40 @@ const assert=(value,message)=>{if(!value)throw Error(message);};
 const close=(a,b,message)=>assert(Math.abs(a-b)<2,message+": "+a+" / "+b);
 const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 const wait=()=>new Promise(r=>setTimeout(r,360));
+const candidateTitles = [
+  "核对跨团队交付清单并安排逐项复核确认与反馈记录",
+  "Review the full project handoff checklist and confirm the outstanding deliverables before the review meeting",
+];
+function candidate(title) {
+  const task = {id:title, title, priority:null, completed:false};
+  return h("div",{key:title,className:"df-candidate-task-row"},
+    h(CandidateTaskCard,{task,dataAttrs:{kind:"task"},row:[
+      h(TaskCheckbox,{key:"check"}),
+      h(TaskBlockContent,{key:"title",className:"df-candidate-main",title}),
+      h(TaskBlockDuration,{key:"duration"},h("button",{type:"button",className:"df-duration-pill"},"30m")),
+      h(TaskActions,{key:"schedule"},h("button",{type:"button",className:"df-candidate-mobile-schedule"},"Plan")),
+    ]}));
+}
+
+function checkCandidateTargets(list) {
+  for (const row of list.querySelectorAll(".df-candidate-row")) {
+    const title = row.querySelector(".df-task-block-title");
+    const titleRect = title.getBoundingClientRect();
+    const durationRect = row.querySelector(".df-task-block-duration").getBoundingClientRect();
+    assert(titleRect.right <= durationRect.left, "Candidate title overlaps duration");
+    assert(titleRect.height <= 2 * parseFloat(getComputedStyle(title).lineHeight) + 1, "Long title exceeds two lines");
+    if (!matchMedia("(pointer: coarse)").matches) continue;
+    for (const selector of [".df-block-check", ".df-candidate-mobile-schedule"]) {
+      const button = row.querySelector(selector);
+      const rect = button.getBoundingClientRect();
+      for (const [dx, dy] of [[-21,-21],[21,-21],[-21,21],[21,21]]) {
+        const hit = document.elementFromPoint(rect.x + rect.width / 2 + dx, rect.y + rect.height / 2 + dy);
+        assert(hit?.closest("button") === button, `Incomplete ${selector} hit target at ${dx},${dy}`);
+      }
+    }
+  }
+}
+
 export async function exerciseSideWorkspace(){
   document.body.innerHTML='<div id="root"></div>';
   const root=createRoot(document.getElementById("root"));
@@ -23,17 +59,20 @@ export async function exerciseSideWorkspace(){
   function Fixture({dark}){
     const [open,setOpen]=useState(false), [view,setView]=useState("Tasks");
     const panel=useRef(null),trigger=useRef(null), scroll=useRef(0);
-    return h("div",{id:"side-fixture",className:"df-app mode-execute "+(dark?"theme-dark":"theme-light"),"data-phone-execution":"true","data-side-workspace-open":open||undefined,"data-workspace-layout":innerWidth>innerHeight?"dock-right":"portrait"},
+    const docked=innerWidth>innerHeight;
+    return h("div",{id:"side-fixture",className:"df-app mode-execute "+(dark?"theme-dark":"theme-light")+(docked?" is-desktop-docked":""),"data-phone-execution":"true","data-side-workspace-open":open||undefined,"data-workspace-layout":docked?"dock-right":"portrait"},
       h(ExecutionSplitLayout,null,
         h("div",{className:"df-compact-execute-controls"},h("button",null,"Today")),
         h(CandidatePanelShell,{panelRef:panel,className:"is-mobile-candidates "+(open?"compact-active":"compact-inactive"),ariaHidden:!open,inert:!open},
           h(CandidatePanelHeader,{title:h("button",{className:"df-shelf-title-button",onClick:()=>setView(v=>v==="Tasks"?"Tree":"Tasks")},view),actions:h("button",null,"Add")}),
-          h("div",{className:"df-candidate-list"},...Array.from({length:40},(_,i)=>h("div",{key:i,style:{height:45,flexShrink:0}},"Task "+i)))),
+          h("div",{className:"df-candidate-list"},...candidateTitles.map(candidate),...Array.from({length:40},(_,i)=>h("div",{key:i,style:{height:45,flexShrink:0}},"Task "+i)))),
         h("section",{className:"df-timeline-panel compact-active",id:"df-execute-timeline",onClick:()=>hits++},
           h("div",{className:"df-timeline-body"},
             h("div",{className:"df-timeline-content"},
               h("div",{className:"df-timeline-daily"},
                 h(TimelineCanvas,{height:2400},h(TimelineEventBlock,{title:"Scheduled",lang:"en",style:{position:"absolute",top:150,left:64,right:8,height:72}}))))))),
+      docked&&open&&h("div",{className:"df-toast df-toast-undo","data-task-schedule-feedback":true},
+        h("span",{className:"df-toast-message"},"Scheduled on the timeline"),h("button",{className:"ui-button"},"Undo")),
       createPortal(h("div",{className:"df-mobile-floating-actions","data-side-workspace":true,"data-side-workspace-open":open||undefined},
         h(MobileExecutionControls,{lang:"en",count:40,hidden:false,drawerOpen:open,panelRef:panel,scrollRef:scroll,onClose:()=>setOpen(false),onOpen:()=>setOpen(true),onCancel:noop,onConfirm:noop,triggerRef:trigger})),document.body));
   }
@@ -57,6 +96,13 @@ export async function exerciseSideWorkspace(){
       assert(opened.left>0&&innerWidth-opened.left>=108,"Timeline strip is unusable");
       assert(button.left>triggerX&&button.right<=innerWidth+1,"Moving button clipped");
       assert(canvas.scrollTop>=199,"Opening reset timeline scroll");
+      checkCandidateTargets(list);
+      const feedback=pick(".df-toast[data-task-schedule-feedback]");
+      if(feedback) {
+        const rect=feedback.getBoundingClientRect();
+        assert(rect.top>=list.getBoundingClientRect().bottom,"Dock feedback covers the task list");
+        assert(rect.right<=shelf.right&&rect.bottom<=innerHeight,"Dock feedback leaves the Tasks surface");
+      }
       document.documentElement.setAttribute("data-side-workspace-drag-active","");
       document.documentElement.setAttribute("data-side-workspace-drag-expanded","");
       await frames();
@@ -84,6 +130,6 @@ export async function exerciseSideWorkspace(){
       assert(trigger.getAttribute("aria-expanded")==="false","Button did not collapse");
       assert(canvas.scrollTop>=319,"Closing reset timeline scroll");
     }
-    return {width:innerWidth,height:innerHeight,themes:2,stableTaskWidth:true,liveTimeline:true,viewSwitch:true};
+    return {width:innerWidth,height:innerHeight,themes:2,coarsePointer:matchMedia("(pointer: coarse)").matches,stableTaskWidth:true,liveTimeline:true,viewSwitch:true};
   }finally{document.documentElement.removeAttribute("data-side-workspace-drag-expanded");document.documentElement.removeAttribute("data-side-workspace-drag-active");root.unmount();style.remove();}
 }

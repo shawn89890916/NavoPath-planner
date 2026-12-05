@@ -205,7 +205,7 @@ export default function TaskOperationHistory({ operations, projects, lang, now, 
             const description = describeOperation(operation, lang);
             const details = describeOperationDetails(operation, lang, projects, dates, calendar);
             return (
-              <li className="df-task-history-row" key={operation.id}>
+              <li className="df-task-history-row" key={operation.id} tabIndex={-1}>
                 <div>
                   <time dateTime={operation.at} title={`${day} ${clock.format(date)}`}>{dayLabel} {clock.format(date)}</time>
                   <p>{description}</p>
@@ -214,7 +214,12 @@ export default function TaskOperationHistory({ operations, projects, lang, now, 
                 {operation.undone ? (
                   <span className="df-task-history-undone" role="status">{lang === "zh" ? "已撤销" : "Undone"}</span>
                 ) : (
-                  <UndoButton aria-label={`${t(lang, "toast.undo")} · ${description}`} onClick={() => onUndo(operation)}>
+                  <UndoButton aria-label={`${t(lang, "toast.undo")} · ${description}`} onClick={(event) => {
+                    if (event.currentTarget.matches(":focus-visible")) {
+                      event.currentTarget.closest("li")?.focus({ preventScroll: true });
+                    }
+                    onUndo(operation);
+                  }}>
                     {t(lang, "toast.undo")}
                   </UndoButton>
                 )}

@@ -17935,6 +17935,20 @@ body.df-unified-dragging .df-unified-drag-overlay {
   box-shadow: none;
   corner-shape: var(--corner-shape, squircle);
 }
+/* The candidate title is a flex item inside the shrinking grid column. */
+#root .df-app.mode-execute .df-candidate-list .df-candidate-task-row > .df-task-card .df-candidate-main > .df-task-block-title {
+  align-self: stretch;
+}
+#root .df-app.mode-execute:not([data-phone-execution]) .df-candidate-list .df-candidate-task-row > .df-task-card .df-candidate-main > .df-task-block-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (orientation: landscape) and (min-width: 981px) and (pointer: fine) {
+  #root .df-app.mode-execute:not(.product-demo-workspace) .df-candidate-list .df-candidate-task-row:not(.df-reading-candidate-group *) > .df-task-card[data-kind="task"] {
+    --task-padding-y: 3.5px;
+  }
+}
 #root .df-app.mode-execute .df-candidate-task-row::before {
   content: none;
 }

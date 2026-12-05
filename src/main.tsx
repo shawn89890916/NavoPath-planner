@@ -1079,7 +1079,7 @@ function App() {
   const commandPresence = useMotionPresence(commandOpen);
   const setCommandOpen = (open: boolean) => setWorkspacePanelOpen("search", open);
   const [commandQuery, setCommandQuery] = useState("");
-  const [toast, setToast] = useState<{ message: string; deletionId?: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; deletionId?: string; taskScheduleFeedback?: boolean } | null>(null);
   const [proactiveNotifications, setProactiveNotifications] = useState<ProactiveNotification[]>([]);
   const notificationCenterOpen = workspacePanel?.kind === "notifications";
   const setNotificationCenterOpen = (open: boolean) => setWorkspacePanelOpen("notifications", open);
@@ -3009,7 +3009,7 @@ if (cached?.data && cached?.settings) {
     const saving = saveData(next, options?.source, operation.id);
     changeTaskOperations(operation.workspaceKey, (current) => [operation, ...current]);
     if (kind === "delete" && undo.removed.length) showToast(t(lang, "candidate.deletedTask"), "delete");
-    else if (options?.toast) showUndoToast(options.toast, t(lang, "toast.undo"), () => undoTaskOperation(operation));
+    else if (options?.toast) showUndoToast(options.toast, t(lang, "toast.undo"), () => undoTaskOperation(operation), kind === "schedule");
     return saving;
   }
 
@@ -3095,7 +3095,7 @@ if (cached?.data && cached?.settings) {
       preserveTimelineViewportOnNextDataChange();
       void saveData(next, "undo", undefined, { reversesOperationId: action.id });
       changeTaskOperations(action.workspaceKey, entries => entries.map(entry => entry.id === action.id ? { ...entry, undone: true } : entry));
-      showToast(t(lang, "toast.undone"));
+      showToast(t(lang, "toast.undone"), action.kind === "schedule" ? "schedule" : undefined);
     }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
   }
   async function persistData(next: PlannerData) {
@@ -4487,8 +4487,8 @@ if (cached?.data && cached?.settings) {
     showToast(lang === "zh" ? "项目已完成" : "Project completed");
   }
 
-  function showToast(message: string, kind?: "delete") {
-    const notice = { message, deletionId: kind === "delete" ? uid("deleted") : undefined };
+  function showToast(message: string, kind?: "delete" | "schedule") {
+    const notice = { message, deletionId: kind === "delete" ? uid("deleted") : undefined, taskScheduleFeedback: kind === "schedule" };
     setToast(notice);
     setToastAction(null);
     if (toastTimerRef.current) {
@@ -4505,8 +4505,8 @@ if (cached?.data && cached?.settings) {
    * seconds. If clicked, the onClick callback fires and the toast is dismissed.
    * If ignored, the toast disappears automatically.
    */
-  function showUndoToast(message: string, actionLabel: string, onUndo: () => void) {
-    setToast({ message });
+  function showUndoToast(message: string, actionLabel: string, onUndo: () => void, taskScheduleFeedback = false) {
+    setToast({ message, taskScheduleFeedback });
     setToastAction({ label: actionLabel, undo: true, onClick: () => { dismissToast(); onUndo(); } });
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
@@ -10934,7 +10934,7 @@ if (cached?.data && cached?.settings) {
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
       }} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense>}
-      {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel workspace label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
+      {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel workspace focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
         </Suspense> : <div className="df-extension-page-content"><ExtensionMount contribution={activeExtensionPanel} lang={lang} /></div>}
@@ -11135,7 +11135,7 @@ if (cached?.data && cached?.settings) {
       )}
       {dragOverlay && !dragOverlayTask && drag?.kind !== "block" && <UnifiedDragOverlay snapshot={dragOverlay} pointer={dragOverlayPointer} />}
       {toast && (
-        <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"}>
+        <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-task-schedule-feedback={toast.taskScheduleFeedback || undefined}>
           <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
           {toastAction && (toastAction.undo
             ? <UndoButton onClick={toastAction.onClick}>{toastAction.label}</UndoButton>
