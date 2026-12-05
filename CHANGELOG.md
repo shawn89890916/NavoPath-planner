@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### Desktop · 2.0.0 Beta 36
+
+#### 改进
+
+- 通用设置的版本号和检查更新按钮并排显示，竖屏小窗的操作按钮不再描边。
+- 已安装插件列表减少重复简介，搜索栏与列表对齐，常用操作和开关放在同一行。
+
 ### Desktop · 2.0.0 Beta 35
 
 #### 改进
@@ -3353,6 +3360,13 @@
 # NavoPath Changelog
 
 ## 2026-12-05
+
+### Desktop · 2.0.0 Beta 36
+
+#### Improved
+
+- General settings keeps the current version next to the update action, with borderless portrait-window actions.
+- The installed plugin list trims repeated descriptions, aligns search with the list, and brings common actions and switches onto one row.
 
 ### Desktop · 2.0.0 Beta 35
 
