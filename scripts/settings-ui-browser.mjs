@@ -13,7 +13,7 @@ const h=React.createElement;
 const assert=(value,message)=>{if(!value)throw Error(message);};
 const close=(a,b,message)=>assert(Math.abs(a-b)<=1,message+": "+a+" / "+b);
 const box=(root,selector)=>root.querySelector(selector).getBoundingClientRect();
-export async function exerciseSettings(){
+export async function exerciseSettings({layoutOnly=false}={}){
   document.body.innerHTML='<div id="root"></div>';
   const style=document.createElement("style");
   style.textContent="html,body,#root{width:100%;height:100%;margin:0;overflow:auto} #settings-fixture{display:block;width:100%;min-width:0;height:auto;box-sizing:border-box;padding:0} #settings-fixture .fixture-pane{width:100%;min-width:0;box-sizing:border-box;padding:12px;container:settings-content / inline-size;} #settings-fixture .df-settings-content-column{max-width:620px}";
@@ -39,6 +39,12 @@ export async function exerciseSettings(){
           row("plugin",tr("An installed plugin with a long name","一个拥有较长名称的已安装插件"),h(React.Fragment,null,h(SettingActionButton,null,tr("Manage connection","管理连接")),h(SettingActionButton,null,tr("Update","更新")),h(SettingActionButton,null,tr("Retry","重试"))),{layout:"actions",description:tr("Long supporting metadata and status.","较长的插件描述与状态。"),trailing:h(SettingToggle,{checked:true,onChange:noop,ariaLabel:"Plugin enabled"})}),
           row("switch",tr("Notification","通知"),h(SettingToggle,{checked:false,onChange:noop,ariaLabel:"Notifications"}))
         ),
+        h(SettingSection,{title:tr("General pilot","通用设置试点"),anchor:"pilot"},
+          row("pilot-field",tr("Language","语言"),h(SettingSelect,{value:"en",onChange:noop,ariaLabel:"Pilot language",options:[{value:"en",label:"English"}]}),{controlLayout:"field"}),
+          row("pilot-inline",tr("In-app notification badge","应用内通知角标"),h(SettingToggle,{checked:true,onChange:noop,ariaLabel:"Pilot notifications"}),{controlLayout:"inline"}),
+          row("pilot-compound",tr("Corner radius","界面圆角"),h(React.Fragment,null,h(SettingSlider,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Pilot radius"}),h(SettingNumberInput,{value:r,min:0,max:64,onChange:noop,ariaLabel:"Pilot number",suffix:"px"})),{controlLayout:"compound"}),
+          row("pilot-range",tr("Timeline font size","时间轴字体大小"),h(SettingSlider,{value:1,min:0.85,max:1.3,step:0.05,onChange:noop,ariaLabel:"Pilot font slider",displayValue:"100%"}),{controlLayout:"range"})
+        ),
         h(SettingSection,{title:tr("Advanced","高级"),variant:"plain",anchor:"legacy"},row("plain",tr("Name","名称"),h(SettingTextInput,{value:"",onChange:noop,ariaLabel:"Other name"})),
           h("div",null,h(SettingSection,{title:tr("Nested plugin","插件子组"),anchor:"embedded"},row("embedded-row","Nested",null)))),
         h(SettingDisclosure,{title:tr("More options","更多选项"),anchor:"disclosure",open:true},
@@ -55,6 +61,43 @@ export async function exerciseSettings(){
     close(box(f,pick("select")+" .df-settings-row-title").left,box(f,".df-settings-group-title").left,"Heading left");
     close(box(f,pick("plugin")+" [role=switch]").right,box(f,pick("switch")+" [role=switch]").right,"Switch right");
     for(const el of f.querySelectorAll(".df-settings-row,.df-settings-row-control,.df-settings-group-body"))assert(el.scrollWidth<=el.clientWidth+1,"Overflow "+el.className+" "+el.scrollWidth+"/"+el.clientWidth+" viewport="+innerWidth+" radius="+r);
+    const pane=f.querySelector(".fixture-pane");
+    const paneWidth=pane.getBoundingClientRect().width-parseFloat(getComputedStyle(pane).paddingLeft)-parseFloat(getComputedStyle(pane).paddingRight);
+    for(const [name,threshold] of [["field",360],["inline",0],["compound",0]]){
+      const prefix=pick("pilot-"+name);
+      const label=box(f,prefix+" .df-settings-row-label");
+      const control=box(f,prefix+" .df-settings-row-control"+(name==="compound"&&paneWidth<=360?" .df-settings-number-wrap":""));
+      if(paneWidth<=threshold){
+        close(label.left,control.left,"Pilot "+name+" stack inset");
+        assert(control.top>=label.bottom,"Pilot "+name+" not stacked");
+      } else {
+        assert(label.right<=control.left+1,"Pilot "+name+" squeezed label: panel "+paneWidth+"; "+label.right+" > "+control.left+"; "+getComputedStyle(f.querySelector(prefix)).gridTemplateColumns);
+        assert(control.top<label.bottom&&control.bottom>label.top,"Pilot "+name+" not on the same row");
+        close(control.right,box(f,prefix).right,"Pilot "+name+" trailing axis");
+      }
+    }
+    const compactSelect=box(f,pick("pilot-field")+" select");
+    const fieldSlot=box(f,pick("pilot-field")+" .df-settings-row-control");
+    const pairedControl=box(f,pick("pilot-compound")+" .df-settings-row-control");
+    const pairedNumber=box(f,pick("pilot-compound")+" input[type=number]");
+    assert(compactSelect.width>=Math.min(fieldSlot.width,119) && compactSelect.width<=Math.min(fieldSlot.width,180),"Short select should not fill a wide control slot");
+    if(paneWidth<=360) close(compactSelect.left,fieldSlot.left,"Compact select starts on the label axis");
+    else close(compactSelect.right,fieldSlot.right,"Compact select retains the trailing axis");
+    assert(pairedControl.width<=221 && pairedNumber.width<=93,"Paired slider and value stretched");
+    if(paneWidth<=360){
+      const pairedSlider=box(f,pick("pilot-compound")+" .df-settings-range-control");
+      const pairedLabel=box(f,pick("pilot-compound")+" .df-settings-row-label");
+      assert(pairedSlider.top >= pairedNumber.bottom,"Narrow paired slider should sit below the numeric value");
+      close(pairedLabel.left,pairedSlider.left,"Narrow slider starts on the label axis");
+      close(pairedSlider.right,pairedNumber.right,"Narrow slider ends on the value axis");
+      const track=box(f,pick("pilot-compound")+" input[type=range]");
+      close(track.left,pairedSlider.left,"Narrow track starts with the slot");
+      close(track.right,pairedSlider.right,"Narrow track ends with the slot");
+    }
+    const radiusTrack=box(f,pick("pilot-compound")+" input[type=range]");
+    const fontTrack=box(f,pick("pilot-range")+" input[type=range]");
+    close(fontTrack.left,radiusTrack.left,"Settings tracks share a leading edge");
+    close(fontTrack.right,radiusTrack.right,"Settings tracks share a trailing edge");
     const outer=f.querySelector(".df-settings-group--grouped > .df-settings-group-body");
     const disclosure=f.querySelector(pick("disclosure"));
     for(const selector of [pick("legacy")+" > .df-settings-group-body",pick("danger")+" > .df-settings-group-body",pick("disclosure"),pick("home")]){
@@ -76,6 +119,7 @@ export async function exerciseSettings(){
     disclosure.open=true;
     cases++;
   }
+  if(layoutOnly){root.unmount();return {cases};}
   const wait=async(fn,message)=>{for(let i=0;i<100;i++){const value=fn();if(value)return value;await new Promise(r=>setTimeout(r,20));}throw Error(message);};
   const desktopApi=window.desktopApi;
   const dockWrites=[];

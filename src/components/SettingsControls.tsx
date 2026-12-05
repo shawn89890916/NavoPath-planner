@@ -63,6 +63,7 @@ export function SettingRow({
   children,
   anchor,
   layout = "default",
+  controlLayout,
   trailing,
 }: {
   title: ReactNode;
@@ -72,11 +73,14 @@ export function SettingRow({
   children?: ReactNode;
   anchor?: string;
   layout?: "default" | "stacked" | "actions";
+  /** Size the control slot by its intent, not the markup inside it. */
+  controlLayout?: "inline" | "field" | "compound" | "range";
   trailing?: ReactNode;
 }) {
   return (
     <div
       className={`df-settings-row${layout === "stacked" ? " df-settings-row--stacked" : layout === "actions" ? " df-settings-row--actions" : ""}`}
+      data-control-layout={layout === "default" ? controlLayout : undefined}
       data-disabled={disabled ? "true" : undefined}
       data-settings-anchor={anchor}
       tabIndex={anchor ? -1 : undefined}

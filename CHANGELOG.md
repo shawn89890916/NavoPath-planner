@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### Desktop · 2.0.0 Beta 35
+
+#### 改进
+
+- 简化桌面和竖屏设置，常用按钮默认不描边，表单控件对齐，去掉重复说明。
+- 插件市场现在区分官方与社区插件，搜索更集中，排序和筛选收进菜单，安装前可查看详情。
+
 ### Desktop · 2.0.0 Beta 34
 
 #### 新增
@@ -3346,6 +3353,13 @@
 # NavoPath Changelog
 
 ## 2026-12-05
+
+### Desktop · 2.0.0 Beta 35
+
+#### Improved
+
+- Simplified desktop and compact Settings with borderless everyday actions, aligned controls, and less redundant text.
+- The plugin marketplace separates official and community plugins, keeps search prominent, groups sorting and filters in a menu, and shows details before installation.
 
 ### Desktop · 2.0.0 Beta 34
 

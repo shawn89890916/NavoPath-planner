@@ -174,13 +174,13 @@
 .df-settings-row-control:has(.df-settings-range-control) > .df-settings-number-wrap { flex: 0 1 92px; }
 .df-settings-range-control > input[type="range"] { min-width: 0; width: 100%; }
 @container settings-content (max-width: 360px) {
-  #root .df-app .df-settings-row:has(.df-settings-range-control, .df-settings-input:not([type="time"]), .df-settings-color-field, .df-settings-select) { grid-template-columns: minmax(0, 1fr); }
-  #root .df-app .df-settings-row:has(.df-settings-range-control, .df-settings-input:not([type="time"]), .df-settings-color-field, .df-settings-select) > .df-settings-row-control { justify-content: flex-start; }
+  #root .df-app .df-settings-row:not([data-control-layout]):has(.df-settings-range-control, .df-settings-input:not([type="time"]), .df-settings-color-field, .df-settings-select) { grid-template-columns: minmax(0, 1fr); }
+  #root .df-app .df-settings-row:not([data-control-layout]):has(.df-settings-range-control, .df-settings-input:not([type="time"]), .df-settings-color-field, .df-settings-select) > .df-settings-row-control { justify-content: flex-start; }
 }
 
 @container settings-content (min-width: 361px) and (max-width: 480px) {
-  #root .df-app .df-settings-row:has(.df-settings-range-control):has(.df-settings-number-wrap) { grid-template-columns: minmax(0, 1fr); }
-  #root .df-app .df-settings-row:has(.df-settings-range-control):has(.df-settings-number-wrap) > .df-settings-row-control { justify-content: flex-start; max-width: 220px; }
+  #root .df-app .df-settings-row:not([data-control-layout]):has(.df-settings-range-control):has(.df-settings-number-wrap) { grid-template-columns: minmax(0, 1fr); }
+  #root .df-app .df-settings-row:not([data-control-layout]):has(.df-settings-range-control):has(.df-settings-number-wrap) > .df-settings-row-control { justify-content: flex-start; max-width: 220px; }
 }
 /* A dedicated trailing slot stays independent from the wrapping action group. */
 #root .df-app .df-settings-row--actions { grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto; }
@@ -191,6 +191,165 @@
   .df-settings-row-trailing { grid-column: 2; }
 }
 @container settings-content (max-width: 360px) {
-  #root .df-app .df-settings-row:not(.df-settings-row--stacked, .df-settings-row--actions):has(.df-settings-toggle):not(:has(.df-settings-select, .df-settings-input, .df-settings-range-control)) { grid-template-columns: minmax(0, 1fr) auto; }
+  #root .df-app .df-settings-row:not([data-control-layout], .df-settings-row--stacked, .df-settings-row--actions):has(.df-settings-toggle):not(:has(.df-settings-select, .df-settings-input, .df-settings-range-control)) { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
+
+/* Settings row policy: keep compact actions beside the label. Move wider
+   fields below before they squeeze the copy, using the panel's own width. */
+#root .df-app .df-settings-row[data-control-layout="inline"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+/* Keep the label and value on one row, with compact fields on the trailing axis. */
+#root .df-app .df-settings-row:is([data-control-layout="field"], [data-control-layout="inline"]) > .df-settings-row-control > .df-settings-select {
+  inline-size: auto;
+  min-inline-size: min(120px, 100%);
+  max-inline-size: min(220px, 100%);
+}
+#root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) {
+  --settings-value-width: 72px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(56%, 220px));
+  column-gap: var(--space-2);
+}
+#root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-range-control { flex: 1 1 0; }
+#root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-number-wrap { flex: 0 0 min(var(--settings-value-width), 55%); }
+@container settings-content (max-width: 360px) {
+  #root .df-app .df-settings-row[data-control-layout="field"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #root .df-app .df-settings-row[data-control-layout="field"] > .df-settings-row-control {
+    justify-content: flex-start;
+  }
+}
+
+/* The paired slider already offers pointer adjustment. Reserve space only for
+   the displayed unit, while keeping the number field's keyboard stepping. */
+#root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-number {
+  appearance: textfield;
+  padding-inline-end: calc(var(--space-3) + 2ch + var(--space-2));
+  font-variant-numeric: tabular-nums;
+}
+#root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-number::-webkit-inner-spin-button,
+#root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-number::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* Open up the settings groups, not the controls. Keep the narrow value on
+   the same axis as the other rows and give its slider a separate line. */
+#root .df-app [data-settings-spacing="calm"] > .df-settings-group > .df-settings-group-body > .df-settings-row {
+  min-height: 64px;
+  padding-block: 10px;
+}
+#root .df-app [data-settings-spacing="calm"] > .df-settings-group { margin-block-end: 28px; }
+
+#root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) .df-settings-range {
+  flex: 1 1 0;
+  margin: 0;
+}
+#root .df-app .df-settings-row[data-control-layout="range"] .df-settings-number-suffix {
+  flex: 0 0 min(var(--settings-value-width), 55%);
+  text-align: end;
+}
+
+@container settings-content (max-width: 360px) {
+  #root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+  }
+  #root .df-app .df-settings-row:is([data-control-layout="compound"], [data-control-layout="range"]) > .df-settings-row-control,
+  #root .df-app .df-settings-row[data-control-layout="range"] .df-settings-range-control { display: contents; }
+  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-number-wrap {
+    grid-area: 1 / 2;
+    inline-size: var(--settings-value-width);
+  }
+  #root .df-app .df-settings-row[data-control-layout="range"] .df-settings-number-suffix {
+    grid-area: 1 / 2;
+  }
+  #root .df-app .df-settings-row[data-control-layout="compound"] .df-settings-range-control,
+  #root .df-app .df-settings-row[data-control-layout="range"] .df-settings-range {
+    grid-area: 2 / 1 / 3 / -1;
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+}
+
+/* This modal replaces the compact workspace dock instead of reserving an
+   empty band underneath it. Its scroll area owns the safe-area padding. */
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+  body:has(#root .df-app.is-settings-open) > .df-mobile-dock--viewport { display: none; }
+  #root .df-app.is-settings-open .df-utility-panel.df-settings-surface[data-workspace-panel],
+  #root .df-app.is-settings-open .df-utility-backdrop[data-workspace-backdrop] { inset-block-end: 0; }
+  #root .df-app.is-settings-open .df-settings-surface :is(.df-settings-content, .df-settings-home) {
+    --settings-bottom-space: calc(28px + env(safe-area-inset-bottom, 0px));
+    padding-block-end: var(--settings-bottom-space);
+    scroll-padding-block-end: var(--settings-bottom-space);
+    overscroll-behavior-y: contain;
+  }
+  #root .df-app.is-settings-open [data-settings-spacing="calm"] > :is(.df-settings-group, .df-settings-disclosure):last-child {
+    margin-block-end: 0;
+  }
+}
+
+/* Settings chrome uses equal physical targets. Keep the visible marks smaller
+   than the targets so the palette and close control don't look like fields. */
+#root .df-app .df-settings-header-actions > .ui-icon-button--close {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  max-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline-offset: -4px;
+  corner-shape: round;
+}
+.df-settings-accent-swatches { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+#root .df-app .df-settings-accent-swatches > .df-settings-accent-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  max-block-size: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline-offset: -3px;
+  cursor: pointer;
+}
+.df-settings-accent-swatch > span {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--text-main);
+  pointer-events: none;
+}
+.df-settings-accent-swatch:is([aria-pressed="true"], [data-selected="true"]) > span {
+  outline: 2px solid var(--text-main);
+  outline-offset: 2px;
+}
+.df-settings-accent-swatch > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.df-settings-accent-swatch:has(> input:focus-visible) { outline: 2px solid var(--border-focus); }
+.df-settings-accent-swatch[data-selected="true"] > span > svg { color: white; mix-blend-mode: difference; }
+
+/* The main settings column and modal plugin market use the same edge inset. */
+:is(.df-settings-surface, .df-extension-market--plugins) { --settings-panel-gutter: 24px; }
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+  :is(.df-settings-surface, .df-extension-market--plugins) { --settings-panel-gutter: 20px; }
+}
+#root .df-app .df-settings-surface .df-settings-detail-shell > .df-settings-content { padding-inline: var(--settings-panel-gutter); }

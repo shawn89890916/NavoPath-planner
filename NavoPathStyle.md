@@ -129,8 +129,7 @@ stored and resume in light mode; hide accent selectors while dark mode is active
 Invert the original top-left product mark in dark mode, preserving its internal
 light and dark details so its outline stays legible without becoming a solid-white shape.
 The Execute quick-add action uses a white fill with black text in light mode and a
-black fill with white text in dark mode. Keep its fill visible when disabled, retain
-a fine boundary against the surrounding surface, and use a pointer cursor on hover.
+black fill with white text in dark mode. Keep its fill distinguishable from the surrounding surface when disabled without adding a decorative border, and use a pointer cursor on hover.
 
 ## Paper Expression
 
@@ -326,8 +325,7 @@ tools should appear as light editorial controls.
 
 Use:
 
-- transparent or lightly tinted surfaces
-- thin borders
+- transparent or lightly tinted button surfaces, with no outline at rest
 - concise labels
 - small line icons
 - active theme variables
@@ -346,15 +344,14 @@ Controls should never compete visually with the timeline or task content.
 
 ## Button Language
 
-The global button direction is minimal text with a small amount of editorial
-annotation texture.
+**Default: no visible button outline.** Use typography, semantic icons, spacing and quiet fills for hierarchy. A focus ring, selected-state indicator or forced-colors boundary is a state/accessibility affordance, not a persistent decorative border. This rule does not remove the track from switches or structural boundaries from fields, task blocks, and panels.
 
 ### Primary Annotation
 
 Use for the single most important action in a local context, such as Add, Save,
 Register, or Adopt.
 
-- Light active-accent paper tint, active-accent text, and a fine complete outline.
+- Use a quiet active-accent paper tint with readable ink, without a surrounding stroke.
 - Never use a fully filled purple/lime rectangle.
 - No gradient, glow, colored shadow, or hover lift.
 - Primary controls should still feel like paper annotations, not SaaS buttons.
@@ -363,8 +360,8 @@ Register, or Adopt.
 
 Use for cancel, navigation, filters, and low-priority actions.
 
-- Transparent by default, with a fine complete outline for action buttons.
-- Hover changes ink color and strengthens the outline.
+- Use text or an icon on a transparent surface, with no border at rest.
+- Hover may add a light fill or change ink; it should not introduce a border.
 - Keep ordinary secondary actions compact and use the shared control radius.
 - Keep secondary controls visually quiet.
 
@@ -372,8 +369,8 @@ Use for cancel, navigation, filters, and low-priority actions.
 
 Use for compact workspace tools, close controls, arrows, and utility actions.
 
-- Standalone icon actions with an old bottom-only rule use a complete hairline outline. Embedded handles can remain borderless.
-- Hover may use a faint annotation wash and hairline border.
+- Icon actions and close buttons are borderless at rest. Keep their target the same size even when the visible glyph is small.
+- Hover may use a faint annotation wash; no added stroke.
 - Icon-only touch targets remain at least 34px on desktop and 44px on touch layouts.
 - Icons should be line-based, quiet, and functional.
 - Do not use emoji as substitute icons.
@@ -381,14 +378,14 @@ Use for compact workspace tools, close controls, arrows, and utility actions.
 ### Toggle And Tab
 
 - Option lists, tabs, and view switchers use the shared `ui-choice-list` / `ui-choice-item` pattern.
-- Selected state uses a complete, low-contrast neutral paper highlight and outline with a consistent rounded rectangle; do not use a bottom-only or partially wrapped underline treatment.
+- Selected state uses a low-contrast neutral highlight and an explicit state cue where needed; no outline on unselected actions or decorative partial borders.
 - Keep selection fills neutral. Accent colors remain annotations and focus indicators, not structural fills.
 - Avoid hard or saturated filled capsules. Selection should stay quiet, readable, and visible through both shape and tone.
 - On/off switches retain their dedicated switch treatment and do not use the option-list row pattern.
 
 ### Danger
 
-- Use restrained danger ink and a fine danger rule.
+- Use danger ink, a clear action label and, for a primary destructive action, a restrained tint. Do not substitute a red outline for clarity or confirmation.
 - Do not use a bright solid red control.
 - Destructive actions must remain clearly distinguishable from normal actions.
 - Danger states must remain accessible, but not visually loud.
@@ -397,11 +394,10 @@ Use for compact workspace tools, close controls, arrows, and utility actions.
 
 - Default transitions: `150-180ms`, using the shared paper easing curve.
 - Single-choice lists may use one shared neutral highlight that follows the selected row over the `240ms` layout duration; retain static selected fills when animation is unavailable or reduced motion is preferred.
-- Hover: ink color, annotation wash, or rule change only.
+- Button hover: ink color or annotation wash, with unchanged geometry and no added stroke.
 - Active: `translateY(1px)` only.
-- Focus-visible: one-pixel active-accent outline with clear offset.
-- Disabled: reduced opacity, no decorative effects, and
-ot-allowed` cursor.
+- Keyboard focus-visible: a 2px theme focus ring with a clear offset. Keep it distinct from any resting treatment and visible in light, dark and forced-colors modes.
+- Disabled: reduced opacity, no decorative effects, and a `not-allowed` cursor.
 - Loading: quiet ink-opacity breathing; never glow, bounce, or spin purely for decoration.
 - Respect `prefers-reduced-motion`.
 - Do not use scale, hover lift, bloom, neon, or decorative bounce.
@@ -484,7 +480,7 @@ Before adding or changing a control:
 
 1. Identify whether it is Primary Annotation, Secondary Text, Icon Tool, Toggle/Tab, or Danger.
 2. Confirm it reads the correct local or active theme variables.
-3. Implement default, hover, active, focus-visible, disabled, and loading states where applicable.
+3. Verify buttons are borderless at rest, primary actions are distinguishable by a quiet fill, and keyboard focus is unmistakable. Check hover, active, disabled and loading states.
 4. Confirm there is no glow, gradient, scale, colored shadow, or hover lift.
 5. Verify desktop and mobile target sizes.
 6. Check dark/light themes, Execute/Planning accents, and reduced motion.
@@ -506,7 +502,7 @@ visual values.
 | Radius | control `4px`, card `8px`, overlay `12px`, round `999px` |
 | Icon and touch size | icon `16px`; desktop hit area `34px`; touch target `44px` |
 | Motion | instant `90ms`, fast `140ms`, base `180ms`, layout `240ms` |
-| Borders | `subtle` for inputs and separators, `default` for overlays, `strong` for emphasis, `focus` for keyboard focus, `danger` for destructive actions |
+| Borders | `subtle` for inputs and separators, `default` for overlays, `strong` for structure/state, and `focus` for keyboard focus. Buttons have no visible stroke at rest. |
 
 ### Border Semantics
 
@@ -523,7 +519,7 @@ visual values.
   align its drawn strokes with the vertical center of the field and optional
   color swatch.
 - Selected and drag-and-drop states may use the active accent as a one-pixel ring.
-- A button outline communicates its clickable boundary; other borders must communicate structure or state.
+- Do not use a persistent outline to signal that an action is clickable. Use a clear label or icon, consistent interaction feedback and a sized target. A visible boundary in a high-contrast mode may be necessary.
 
 ### Shared Component Rules
 
@@ -534,7 +530,7 @@ visual values.
   when extending or replacing a shared component.
 - Use `Button`, `IconButton`, `CloseButton`, `Input`, `Surface`, `Divider`, `Popover`, and `Modal` for shared controls.
 - All close actions use the Lucide `X` icon through `CloseButton`; do not add a new close selector or a text `×`/`✕` implementation.
-- Hover may change ink, use a faint paper wash, or change a hairline rule. Active state is limited to `translateY(1px)`.
+- Buttons may change ink or use a faint wash on hover; do not add a stroke or change geometry. Active state is limited to `translateY(1px)`.
 - Focus-visible uses the shared focus ring. Disabled controls reduce opacity and retain a readable label.
 - `TaskBlock` remains the shared task structure for candidate tasks, planning tasks, and timeline blocks. `SettingsControls` composes the shared button, input, and divider primitives.
 

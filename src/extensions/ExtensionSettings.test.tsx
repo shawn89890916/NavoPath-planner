@@ -89,6 +89,25 @@ describe("extension settings surfaces", () => {
     expect(findButtons("Update all")).toHaveLength(0);
     expect(renderer!.root.findAllByType("progress").length).toBeGreaterThan(0);
   });
+  it("keeps search, tier, counts and reset working in the shared market toolbar", async () => {
+    state.snapshot.catalog.push({ ...state.snapshot.catalog[0], manifest: { ...manifest("plugin"), id: "habits", name: "Habit journal" } });
+    await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" openMarket />); });
+    const view = (name: string) => renderer!.root.findAllByProps({ "aria-label": "View " + name }).length;
+    const search = () => renderer!.root.findAll(node => node.type === "input" && node.props["aria-label"] === "Search extensions")[0];
+    const category = () => renderer!.root.findAll(node => node.type === "select" && node.props["aria-label"] === "Plugin category")[0];
+    const count = () => renderer!.root.findByProps({ className: "df-extension-market-count" }).children.join("");
+    expect(count()).toBe("2 plugins");
+    await act(async () => category().props.onChange({ target: { value: "official" } }));
+    expect(view("Habit journal")).toBe(1);
+    expect(view("plugin example")).toBe(0);
+    expect(count()).toBe("1 plugin");
+    await act(async () => search().props.onChange({ target: { value: "nothing here" } }));
+    expect(count()).toBe("0 plugins");
+    await act(async () => renderer!.root.findAllByType("button").find(button => button.children.includes("Clear filters"))!.props.onClick());
+    expect(count()).toBe("2 plugins");
+    expect(search().props.value).toBe("");
+    expect(category().props.value).toBe("all");
+  });
   it("filters the market to installed packages and opens a plugin's details", async () => {
     state.snapshot.catalog.push({ ...state.snapshot.catalog[0], manifest: { ...manifest("plugin"), id: "extra", name: "Extra plugin" } });
     await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" />); });
