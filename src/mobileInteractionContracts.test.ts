@@ -278,6 +278,7 @@ describe("portrait interaction contracts", () => {
     const executionCss = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
     expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\]\s*\{[^}]*flex-direction:\s*row;/);
     expect(executionCss).toContain("inset-inline: calc(var(--mobile-fab-size) + 2 * var(--mobile-fab-edge))");
+    expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\]\s*\{[^}]*bottom:\s*var\(--mobile-fab-bottom\);[^}]*height:\s*var\(--mobile-fab-size\);/);
     expect(appCss).toMatch(/\.df-mobile-quick-add-fab,\s*\.df-mobile-execution-controls \.df-mobile-candidates-trigger\s*\{[^}]*bottom:\s*var\(--mobile-fab-bottom\)/);
     expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\] > \.ui-button\s*\{[^}]*min-height:\s*44px;/);
     expect(appCss).toMatch(/\.df-toast\.df-toast-undo > \.ui-button\s*\{[^}]*pointer-events:\s*auto/);

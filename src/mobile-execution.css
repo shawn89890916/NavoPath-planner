@@ -459,10 +459,13 @@
   #root .df-app .df-toast[data-portrait-task-feedback] {
     inset-inline: calc(var(--mobile-fab-size) + 2 * var(--mobile-fab-edge));
     bottom: var(--mobile-fab-bottom);
+    height: var(--mobile-fab-size);
+    min-height: var(--mobile-fab-size);
     flex-direction: row;
     align-items: center;
     gap: 4px;
-    padding-inline: 6px;
+    padding: 0 6px;
+    animation-name: ui-fade-in;
     text-align: start;
   }
   #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button {
