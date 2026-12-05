@@ -9488,7 +9488,7 @@ if (cached?.data && cached?.settings) {
                     const project = gid === "__unassigned__" ? null : projects.find(p => String(p.id) === String(gid));
                     const projectColor = project?.color || "var(--accent-active)";
                     const projectTitle = project?.title || t(lang, "candidate.unassigned");
-                    const collapsed = compactLayout && collapsedCandidateProjects.has(gid);
+                    const collapsed = collapsedCandidateProjects.has(gid);
                     return (
                       <div
                         key={gid}
@@ -9497,7 +9497,15 @@ if (cached?.data && cached?.settings) {
                       >
                         <div className="df-project-group-header">
                           <span className="df-project-group-dot" style={{ background: projectColorInk(projectColor) }} />
-                          {compactLayout ? <button type="button" className="df-project-group-name df-project-group-toggle" aria-expanded={!collapsed} onClick={() => setCollapsedCandidateProjects((previous) => { const next = new Set(previous); if (next.has(gid)) next.delete(gid); else next.add(gid); return next; })}><span>{projectTitle}</span><UiChevronDownIcon size={14} style={{ transform: collapsed ? "rotate(-90deg)" : undefined }} /></button> : <span className="df-project-group-name">{projectTitle}</span>}
+                          <button type="button" className="df-project-group-name df-project-group-toggle" aria-expanded={!collapsed} onClick={() => setCollapsedCandidateProjects((previous) => {
+                            const next = new Set(previous);
+                            if (next.has(gid)) next.delete(gid);
+                            else next.add(gid);
+                            return next;
+                          })}>
+                            <span>{projectTitle}</span>
+                            <UiChevronDownIcon size={14} style={{ transform: collapsed ? "rotate(-90deg)" : undefined }} />
+                          </button>
                           {!productAiPresentation && <span className="df-project-group-actions">
                             {!compactLayout && <IconButton
                               className="df-project-group-action"

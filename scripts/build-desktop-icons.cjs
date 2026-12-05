@@ -9,7 +9,8 @@ const SOURCE_SVG = path.join(ROOT, "assets", "brand", "v1.0", "navopath-icon-tra
 const PUBLIC_PNG = path.join(ROOT, "public", "navopath-icon.png");
 const BUILD_ICO = path.join(ROOT, "build", "icon.ico");
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
-const PNG_SIZE = 512;
+const PNG_SIZE = 1024;
+const PUBLIC_VARIANTS = [[180, "icon.png"], [192, "icon-192.png"]];
 
 function extractPaths(svgText) {
   const paths = [...svgText.matchAll(/<path\b[^>]*>/g)].map((match) => match[0]);
@@ -113,13 +114,18 @@ app.whenReady().then(async () => {
     const svgText = fs.readFileSync(SOURCE_SVG, "utf8");
     const paths = extractPaths(svgText);
 
-    // Master 512x512 transparent PNG (tight brand framing, zero extra padding washout)
-    const png512 = await renderSvgToPng(
+    // Keep touch, PWA, and the core icon aligned to the same approved geometry.
+    const masterPng = await renderSvgToPng(
       win,
       buildTightSvg(paths, PNG_SIZE, { paddingRatio: 0.045, outlineUnits: 0 }),
       PNG_SIZE,
     );
-    fs.writeFileSync(PUBLIC_PNG, png512);
+    fs.writeFileSync(PUBLIC_PNG, masterPng);
+    fs.copyFileSync(SOURCE_SVG, path.join(ROOT, "public", "favicon.svg"));
+    for (const [size, file] of PUBLIC_VARIANTS) {
+      const png = await renderSvgToPng(win, buildTightSvg(paths, size), size);
+      fs.writeFileSync(path.join(ROOT, "public", file), png);
+    }
 
     // Multi-size Windows ICO frames with crisp #242321 contour on small frames (16..40px)
     const icoBuffers = [];
@@ -181,7 +187,7 @@ app.whenReady().then(async () => {
     console.log(
       JSON.stringify({
         ok: true,
-        pngBytes: png512.length,
+        pngBytes: masterPng.length,
         icoBytes: ico.length,
         icoSizes: ICO_SIZES,
       }),

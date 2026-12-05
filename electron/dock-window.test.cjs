@@ -450,12 +450,36 @@ test("advanced tab width clamps, persists, and updates the handle painting geome
   assert.equal(setup(undefined, saved()).preferences().handleWidth, 12);
 });
 
-test("the edge tab keeps its full hit corridor visibly discoverable", () => {
-  assert.match(dockHandleHtml, /--dock-hit-width, 36px/);
-  assert.match(dockHandleHtml, /--dock-visible-width, 8px/);
-  assert.ok(dockHandleHtml.includes("rgba(88,77,61,.12)"));
-  assert.ok(dockHandleHtml.includes("rgba(217,214,207,.16)"));
-  assert.doesNotMatch(dockHandleHtml, /mask-image:/);
+test("the narrow grip is painted separately from the transparent hit corridor", () => {
+  const button = dockHandleHtml.match(/\bbutton\s*\{([^}]+)}/)[1];
+  const grip = dockHandleHtml.match(/button::before\s*\{([^}]+)}/)[1];
+  assert.match(button, /--dock-hit-width, 36px/);
+  assert.match(button, /background: transparent/);
+  assert.doesNotMatch(button, /mask-image/);
+  assert.match(grip, /--dock-visible-width, 8px/);
+  assert.match(grip, /mask-image: linear-gradient/);
+  assert.match(grip, /pointer-events: none/);
+  assert.match(dockHandleHtml, /html\[data-side="right"\] button::before \{ left: auto; right: 0; \}/);
+});
+
+test("the unpainted side of the tab still opens Dock on both edges", () => {
+  for (const side of ["left", "right"]) {
+    for (const activation of ["hover", "click"]) {
+      const { win, set, preferences, tick, handleAction, handles } = setup();
+      preferences({ activation });
+      set(side);
+      const handle = handles.at(-1).bounds;
+      const point = { x: handle.x + (side === "left" ? 26 : 10), y: handle.y + 20 };
+      assert.equal(win.visible, false);
+      tick(point);
+      if (activation === "hover") tick(point, 250);
+      else {
+        handleAction("press");
+        handleAction("release");
+      }
+      assert.equal(win.visible, true);
+    }
+  }
 });
 
 test("a resized Dock stays open when triggered from the part of the tab beyond the panel", () => {
