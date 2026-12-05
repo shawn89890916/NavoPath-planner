@@ -115,7 +115,9 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     expect(masterIcon).toContain("#242321");
     expect(masterWordmark).toContain('viewBox="0 0 1600 639"');
 
-    expect(read("public/favicon.svg")).toBe(masterIcon);
+    expect(existsSync(resolve(process.cwd(), "public/favicon.svg"))).toBe(false);
+    expect(existsSync(resolve(process.cwd(), "public/icon.png"))).toBe(false);
+    expect(readFileSync(resolve(process.cwd(), "public/navopath-icon.png"))).toEqual(readFileSync(resolve(process.cwd(), "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png")));
     expect(existsSync(resolve(process.cwd(), "public/navopath-wordmark.svg"))).toBe(false);
     expect(existsSync(resolve(process.cwd(), "public/navopath-icon.png"))).toBe(true);
     expect(existsSync(resolve(process.cwd(), "public/icon-192.png"))).toBe(true);
@@ -123,14 +125,15 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     for (const { src, sizes } of manifest.icons) {
       const png = readFileSync(resolve(process.cwd(), "public", src.split("?")[0]));
       expect(sizes).toBe(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
-      expect(src).toContain("?v=navo-n1");
+      expect(src).toContain("?v=navo-n2");
     }
     expect(read("electron/main.cjs")).not.toContain("desktop-icon.ico");
     expect(existsSync(resolve(process.cwd(), "build/icon.ico"))).toBe(true);
 
     const html = read("index.html");
-    expect(html).toContain('href="%BASE_URL%navopath-icon.png?v=navo-n1"');
-    expect(html).toContain('href="%BASE_URL%manifest.webmanifest?v=navo-n1"');
+    expect(html).toContain('href="%BASE_URL%navopath-icon.png?v=navo-n2"');
+    expect(html).toContain('rel="apple-touch-icon" href="%BASE_URL%navopath-icon.png?v=navo-n2"');
+    expect(html).toContain('href="%BASE_URL%manifest.webmanifest?v=navo-n2"');
 
     const landing = read("src/LandingPage.tsx");
     expect(landing).not.toContain("BrandWordmark");

@@ -5,64 +5,11 @@ const pngToIcoModule = require("png-to-ico");
 const pngToIco = pngToIcoModule.default || pngToIcoModule;
 
 const ROOT = path.resolve(__dirname, "..");
-const SOURCE_SVG = path.join(ROOT, "assets", "brand", "v1.0", "navopath-icon-transparent.svg");
 const PUBLIC_PNG = path.join(ROOT, "public", "navopath-icon.png");
 const BUILD_ICO = path.join(ROOT, "build", "icon.ico");
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
-const PNG_SIZE = 1024;
-const PUBLIC_VARIANTS = [[180, "icon.png"], [192, "icon-192.png"]];
 
-function extractPaths(svgText) {
-  const paths = [...svgText.matchAll(/<path\b[^>]*>/g)].map((match) => match[0]);
-  if (paths.length < 2) {
-    throw new Error(`Expected white and extrusion paths in ${SOURCE_SVG}`);
-  }
-  const whitePath = paths[0];
-  const dMatch = whitePath.match(/\bd="([^"]+)"/);
-  if (!dMatch) {
-    throw new Error(`Missing path data in ${SOURCE_SVG}`);
-  }
-  return {
-    whitePath,
-    extrusionPath: paths[1],
-    outerPathData: dMatch[1],
-  };
-}
-
-function buildTightSvg({ whitePath, extrusionPath, outerPathData }, size, { paddingRatio = 0.045, outlineUnits = 0 } = {}) {
-  // Raw bounds of navopath-icon-transparent.svg geometry before viewBox transform:
-  // x: [-0.58, 640.44] (w = 641.02), y: [-0.60, 599.04] (h = 599.64)
-  const rawMinX = -0.58;
-  const rawMinY = -0.60;
-  const rawWidth = 641.02;
-  const rawHeight = 599.64;
-  const box = 1024;
-  const targetSpan = box * (1 - paddingRatio * 2);
-  const scale = targetSpan / rawWidth;
-  const tx = (box - rawWidth * scale) / 2 - rawMinX * scale;
-  const ty = (box - rawHeight * scale) / 2 - rawMinY * scale;
-  const contourStroke = outlineUnits > 0
-    ? `<path fill="#242321" stroke="#242321" stroke-width="${outlineUnits}" stroke-linejoin="round" stroke-linecap="round" d="${outerPathData}"/>`
-    : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${box} ${box}">
-<g transform="translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${scale.toFixed(6)})">
-${contourStroke}
-${whitePath}
-${extrusionPath}
-</g>
-</svg>`;
-}
-
-function outlineUnitsForSize(size) {
-  if (size <= 16) return 38;
-  if (size <= 20) return 30;
-  if (size <= 24) return 24;
-  if (size <= 32) return 18;
-  if (size <= 40) return 10;
-  return 0;
-}
-
-async function renderSvgToPng(win, svgMarkup, size) {
+async function resizeBrandPng(win, source, size) {
   const dataUrl = await win.webContents.executeJavaScript(`new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -88,8 +35,8 @@ async function renderSvgToPng(win, svgMarkup, size) {
       }
       resolve(canvas.toDataURL("image/png"));
     };
-    img.onerror = () => reject(new Error("Failed to load SVG at size ${size}"));
-    img.src = ${JSON.stringify(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`)};
+    img.onerror = () => reject(new Error("Failed to load NavoPath PNG at size ${size}"));
+    img.src = ${JSON.stringify(source)};
   })`);
   const base64 = dataUrl.replace(/^data:image\/png;base64,/, "");
   return Buffer.from(base64, "base64");
@@ -99,8 +46,8 @@ app.disableHardwareAcceleration();
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    width: PNG_SIZE,
-    height: PNG_SIZE,
+    width: 320,
+    height: 320,
     show: false,
     webPreferences: {
       contextIsolation: true,
@@ -111,36 +58,14 @@ app.whenReady().then(async () => {
   await win.loadURL("about:blank");
 
   try {
-    const svgText = fs.readFileSync(SOURCE_SVG, "utf8");
-    const paths = extractPaths(svgText);
-
-    // Keep touch, PWA, and the core icon aligned to the same approved geometry.
-    const masterPng = await renderSvgToPng(
-      win,
-      buildTightSvg(paths, PNG_SIZE, { paddingRatio: 0.045, outlineUnits: 0 }),
-      PNG_SIZE,
-    );
-    fs.writeFileSync(PUBLIC_PNG, masterPng);
-    fs.copyFileSync(SOURCE_SVG, path.join(ROOT, "public", "favicon.svg"));
-    for (const [size, file] of PUBLIC_VARIANTS) {
-      const png = await renderSvgToPng(win, buildTightSvg(paths, size), size);
-      fs.writeFileSync(path.join(ROOT, "public", file), png);
-    }
-
-    // Multi-size Windows ICO frames with crisp #242321 contour on small frames (16..40px)
+    // The approved production PNG is immutable input; platform sizes are
+    // exports of those exact pixels, never sourced from archived artwork.
+    const masterPng = fs.readFileSync(PUBLIC_PNG);
+    const source = `data:image/png;base64,${masterPng.toString("base64")}`;
+    const pwaIcon = await resizeBrandPng(win, source, 192);
+    fs.writeFileSync(path.join(ROOT, "public", "icon-192.png"), pwaIcon);
     const icoBuffers = [];
-    for (const size of ICO_SIZES) {
-      const paddingRatio = size <= 32 ? 0.075 : 0.055;
-      const buf = await renderSvgToPng(
-        win,
-        buildTightSvg(paths, size, {
-          paddingRatio,
-          outlineUnits: outlineUnitsForSize(size),
-        }),
-        size,
-      );
-      icoBuffers.push(buf);
-    }
+    for (const size of ICO_SIZES) icoBuffers.push(await resizeBrandPng(win, source, size));
 
     const previewArgIndex = process.argv.indexOf("--preview");
     if (previewArgIndex >= 0 && process.argv[previewArgIndex + 1]) {

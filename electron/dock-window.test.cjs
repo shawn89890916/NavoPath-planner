@@ -365,7 +365,7 @@ test("click mode ignores hovering, clicks focus the panel, and dragging saves po
   assert.equal(win.visible, false);
   assert.equal(handle.visible, true);
   assert.ok(preferences().position < 30);
-  assert.deepEqual(saved(), preferences());
+  assert.deepEqual(saved(), { ...preferences(), dockGripVersion: 1 });
   handleAction("press");
   handleAction("release");
   assert.equal(win.visible, true);
@@ -397,12 +397,12 @@ test("preferences clamp geometry, survive a new service, and retain unrelated fi
   const { win, set, preferences, saved, event } = setup();
   set("left");
   preferences({ activation: "click", handleHeight: 99999, position: -20, panelHeight: 60 });
-  assert.deepEqual(preferences(), { activation: "click", handleWidth: 8, handleHeight: 8192, position: 0, panelHeight: 60 });
+  assert.deepEqual(preferences(), { activation: "click", handleWidth: 5, handleHeight: 8192, position: 0, panelHeight: 60 });
   assert.equal(win.bounds.height, 516);
   assert.equal(win.bounds.y, 40);
   preferences({ position: 100 });
   assert.equal(win.bounds.y + win.bounds.height, 900);
-  assert.deepEqual(setup(undefined, saved()).preferences(), saved());
+  assert.deepEqual(setup(undefined, saved()).preferences(), preferences());
   assert.deepEqual(normalizeDockPreferences(null), normalizeDockPreferences({}));
   assert.equal(normalizeDockPreferences({ panelHeight: NaN }).panelHeight, 100);
   assert.equal(normalizeDockPreferences({ handleHeight: Infinity }).handleHeight, 64);
@@ -444,20 +444,30 @@ test("advanced tab width clamps, persists, and updates the handle painting geome
   assert.equal(saved().handleWidth, 12);
   assert.equal(handles[0].bounds.width, 36);
   assert.ok(handles[0].webContents.sent.some(([channel, value]) => channel === "dock-handle:set-geometry" && value.visibleWidth === 12 && value.width === 36));
-  assert.equal(normalizeDockPreferences({ handleWidth: 0 }).handleWidth, 6);
+  assert.equal(normalizeDockPreferences({ handleWidth: 0 }).handleWidth, 5);
   assert.equal(normalizeDockPreferences({ handleWidth: 999 }).handleWidth, 24);
-  assert.equal(normalizeDockPreferences({ handleWidth: NaN }).handleWidth, 8);
+  assert.equal(normalizeDockPreferences({ handleWidth: NaN }).handleWidth, 5);
   assert.equal(setup(undefined, saved()).preferences().handleWidth, 12);
 });
 
-test("the narrow grip is painted separately from the transparent hit corridor", () => {
+test("restores the classic 5px grip for previous default widths without discarding custom settings", () => {
+  const old = { handleWidth: 8, handleHeight: 128, position: 22, activation: "click", panelHeight: 75 };
+  const { preferences, saved } = setup(undefined, old);
+  assert.deepEqual(preferences(), { ...old, handleWidth: 5 });
+  assert.equal(setup(undefined, { ...old, handleWidth: 14 }).preferences().handleWidth, 14);
+  preferences({ handleWidth: 8 });
+  assert.equal(setup(undefined, saved()).preferences().handleWidth, 8);
+});
+
+test("the original v1.4.11 grip is painted separately from the transparent hit corridor", () => {
   const button = dockHandleHtml.match(/\bbutton\s*\{([^}]+)}/)[1];
   const grip = dockHandleHtml.match(/button::before\s*\{([^}]+)}/)[1];
   assert.match(button, /--dock-hit-width, 36px/);
   assert.match(button, /background: transparent/);
   assert.doesNotMatch(button, /mask-image/);
-  assert.match(grip, /--dock-visible-width, 8px/);
-  assert.match(grip, /mask-image: linear-gradient/);
+  assert.match(grip, /--dock-visible-width, 5px/);
+  assert.match(grip, /border: 1px solid #584d3d40; border-radius: 4px; background: #b9b3a8/);
+  assert.doesNotMatch(grip, /mask-image|gradient/);
   assert.match(grip, /pointer-events: none/);
   assert.match(dockHandleHtml, /html\[data-side="right"\] button::before \{ left: auto; right: 0; \}/);
 });

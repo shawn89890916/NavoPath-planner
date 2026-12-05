@@ -2,6 +2,23 @@
 
 ## 2026-12-05
 
+### Desktop · 2.0.0 Beta 34
+
+#### 新增
+
+- 桌面任务区按项目分组时可逐个收起和展开项目。把任务拖到收起的项目上时会暂时展开，便于放入。
+
+#### 修复
+
+- Windows 应用窗口、托盘和通知统一使用随应用分发的新 N 图标，不再从设备读取旧图标覆盖。
+- Dock 恢复最早版本的实底细把手，保留较宽的鼠标悬停与点击范围。
+
+### Web
+
+#### 修复
+
+- 浏览器标签页、添加至主屏幕和已安装的网页版统一使用 NavoPath 的 N 图标。
+
 ### Desktop · 2.0.0 Beta 33
 
 #### 修复
@@ -3329,6 +3346,23 @@
 # NavoPath Changelog
 
 ## 2026-12-05
+
+### Desktop · 2.0.0 Beta 34
+
+#### Added
+
+- Expand and collapse individual project groups in desktop Tasks. Dragging a task over a collapsed project temporarily expands it.
+
+#### Fixed
+
+- Windows windows, tray and notifications now use the N icon shipped with the app instead of an older icon from the device.
+- Restored the original solid, slim Dock grip while keeping the wider hover and click area.
+
+### Web
+
+#### Fixed
+
+- Browser tabs, home screen shortcuts and installed web apps now use the same NavoPath N icon.
 
 ### Desktop · 2.0.0 Beta 33
 

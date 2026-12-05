@@ -1,8 +1,9 @@
 const { DEFAULT_COMPACT_WIDTH } = require("./compact-window.cjs");
 const DOCK_PREFERENCE_LIMITS = require("./dock-preference-limits.json");
 
-const DEFAULT_DOCK_PREFERENCES = { activation: "hover", handleWidth: 8, handleHeight: 64, position: 65, panelHeight: 100 };
+const DEFAULT_DOCK_PREFERENCES = { activation: "hover", handleWidth: 5, handleHeight: 64, position: 65, panelHeight: 100 };
 const DOCK_HANDLE_HIT_WIDTH = 36;
+const DOCK_GRIP_VERSION = 1;
 
 function normalizeDockPreferences(value = {}) {
   if (!value || typeof value !== "object") value = {};
@@ -62,7 +63,10 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
   const docked = new Map();
   const windowRoles = new WeakMap();
   const stored = readPreferences();
-  let preferences = normalizeDockPreferences(stored);
+  // The former 8px default was saved along with unrelated Dock settings.
+  // Once the classic grip has been saved, respect an explicit 8px selection.
+  const usesPreviousDefault = stored?.dockGripVersion === undefined && stored?.handleWidth === 8;
+  let preferences = normalizeDockPreferences(usesPreviousDefault ? { ...stored, handleWidth: DEFAULT_DOCK_PREFERENCES.handleWidth } : stored);
   let windowModes = Object.fromEntries(["main", "compact"].flatMap((role) => {
     const mode = readWindowMode(stored?.windowModes?.[role]);
     return mode ? [[role, mode]] : [];
@@ -70,7 +74,8 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
   let hoverTimer = null;
 
   function persist(nextPreferences, nextModes) {
-    writePreferences(Object.keys(nextModes).length ? { ...nextPreferences, windowModes: nextModes } : nextPreferences);
+    const snapshot = { ...nextPreferences, dockGripVersion: DOCK_GRIP_VERSION };
+    writePreferences(Object.keys(nextModes).length ? { ...snapshot, windowModes: nextModes } : snapshot);
     preferences = nextPreferences;
     windowModes = nextModes;
   }
