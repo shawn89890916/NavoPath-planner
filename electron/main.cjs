@@ -240,11 +240,7 @@ function showMainWindow() {
 }
 
 function resolveDesktopIconPath({ preferIco = process.platform === "win32" } = {}) {
-  if (preferIco && process.platform === "win32") {
-    // Keep per-device artwork in the profile, outside the files replaced by updates.
-    const profileIcon = path.join(app.getPath("userData"), "desktop-icon.ico");
-    if (fs.existsSync(profileIcon) && !nativeImage.createFromPath(profileIcon).isEmpty()) return profileIcon;
-  }
+  // Always use the shipped mark. Do not select old files from the profile.
   const icoCandidates = app.isPackaged
     ? [
         path.join(process.resourcesPath || "", "icon.ico"),

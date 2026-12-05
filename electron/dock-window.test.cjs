@@ -211,7 +211,7 @@ test("closing a compact window clears only that window's saved Dock mode", () =>
   assert.equal(restored.get(), "left");
 });
 
-test("only dwelling inside the 36px edge hit target opens the panel, with a grace period on leaving", () => {
+test("only dwelling inside the 24px edge hit target opens the panel, with a grace period on leaving", () => {
   const { win, set, tick, polling } = setup();
   set("left");
   assert.equal(polling(), true);
@@ -221,12 +221,12 @@ test("only dwelling inside the 36px edge hit target opens the panel, with a grac
   assert.equal(win.visible, false);
   tick({ x: -1600, y: 100 }, 500);
   assert.equal(win.visible, false);
-  tick({ x: -1563, y: 580 }, 500);
+  tick({ x: -1576, y: 580 }, 500);
   assert.equal(win.visible, false);
-  tick({ x: -1565, y: 580 });
-  tick({ x: -1565, y: 580 }, 199);
+  tick({ x: -1577, y: 580 });
+  tick({ x: -1577, y: 580 }, 199);
   assert.equal(win.visible, false);
-  tick({ x: -1565, y: 580 }, 1);
+  tick({ x: -1577, y: 580 }, 1);
   assert.equal(win.visible, true);
   assert.equal(win.focused, undefined);
   assert.equal(win.alwaysOnTop, true);
@@ -239,6 +239,19 @@ test("only dwelling inside the 36px edge hit target opens the panel, with a grac
   assert.equal(win.alwaysOnTop, false);
   set(null);
   assert.equal(polling(), false);
+});
+
+test("both visible screen edges still open the Dock; adjacent desktop stays interactive", () => {
+  for (const [side, edge, outside] of [["left", -1600, -1576], ["right", -1, -25]]) {
+    const { win, set, tick } = setup();
+    set(side);
+    tick({ x: outside, y: 580 });
+    tick({ x: outside, y: 580 }, 600);
+    assert.equal(win.visible, false, side);
+    tick({ x: edge, y: 580 });
+    tick({ x: edge, y: 580 }, 200);
+    assert.equal(win.visible, true, side);
+  }
 });
 
 test("悬停展开恢复最小化窗口，并在非激活显示后重新提升层级", () => {
@@ -353,8 +366,8 @@ test("click mode ignores hovering, clicks focus the panel, and dragging saves po
   set("left");
   const handle = handles[0];
   assert.equal(handle.visible, true);
-  assert.deepEqual(handle.bounds, { x: -1600, y: 557, width: 36, height: 64 });
-  assert.deepEqual(handle.shape, [{ x: 0, y: 0, width: 36, height: 64 }]);
+  assert.deepEqual(handle.bounds, { x: -1600, y: 557, width: 24, height: 64 });
+  assert.deepEqual(handle.shape, [{ x: 0, y: 0, width: 24, height: 64 }]);
   assert.ok(handle.webContents.sent.some(([channel, side]) => channel === "dock-handle:set-side" && side === "left"));
   tick({ x: -1598, y: 580 });
   tick({ x: -1598, y: 580 }, 1000);
@@ -365,7 +378,7 @@ test("click mode ignores hovering, clicks focus the panel, and dragging saves po
   assert.equal(win.visible, false);
   assert.equal(handle.visible, true);
   assert.ok(preferences().position < 30);
-  assert.deepEqual(saved(), preferences());
+  assert.deepEqual(saved(), { ...preferences(), dockGripVersion: 1 });
   handleAction("press");
   handleAction("release");
   assert.equal(win.visible, true);
@@ -397,19 +410,19 @@ test("preferences clamp geometry, survive a new service, and retain unrelated fi
   const { win, set, preferences, saved, event } = setup();
   set("left");
   preferences({ activation: "click", handleHeight: 99999, position: -20, panelHeight: 60 });
-  assert.deepEqual(preferences(), { activation: "click", handleWidth: 8, handleHeight: 8192, position: 0, panelHeight: 60 });
+  assert.deepEqual(preferences(), { activation: "click", handleWidth: 5, handleHeight: 8192, position: 0, panelHeight: 60 });
   assert.equal(win.bounds.height, 516);
   assert.equal(win.bounds.y, 40);
   preferences({ position: 100 });
   assert.equal(win.bounds.y + win.bounds.height, 900);
-  assert.deepEqual(setup(undefined, saved()).preferences(), saved());
+  assert.deepEqual(setup(undefined, saved()).preferences(), preferences());
   assert.deepEqual(normalizeDockPreferences(null), normalizeDockPreferences({}));
   assert.equal(normalizeDockPreferences({ panelHeight: NaN }).panelHeight, 100);
   assert.equal(normalizeDockPreferences({ handleHeight: Infinity }).handleHeight, 64);
   assert.throws(() => preferences({}, { role: "widget", win }), /application window/);
   assert.throws(() => preferences(null, event), /Invalid dock preferences/);
   const area = { x: -300, y: -200, width: 300, height: 40 };
-  assert.deepEqual(dockHandleBounds(area, "right", preferences()), { x: -36, y: -200, width: 36, height: 40 });
+  assert.deepEqual(dockHandleBounds(area, "right", preferences()), { x: -24, y: -200, width: 24, height: 40 });
 });
 
 test("handle IPC rejects app renderers and subframes, and closed owners destroy their handles", () => {
@@ -442,20 +455,54 @@ test("advanced tab width clamps, persists, and updates the handle painting geome
   preferences({ handleWidth: 12 });
   assert.equal(preferences().handleWidth, 12);
   assert.equal(saved().handleWidth, 12);
-  assert.equal(handles[0].bounds.width, 36);
-  assert.ok(handles[0].webContents.sent.some(([channel, value]) => channel === "dock-handle:set-geometry" && value.visibleWidth === 12 && value.width === 36));
-  assert.equal(normalizeDockPreferences({ handleWidth: 0 }).handleWidth, 6);
+  assert.equal(handles[0].bounds.width, 24);
+  assert.ok(handles[0].webContents.sent.some(([channel, value]) => channel === "dock-handle:set-geometry" && value.visibleWidth === 12 && value.width === 24));
+  assert.equal(normalizeDockPreferences({ handleWidth: 0 }).handleWidth, 5);
   assert.equal(normalizeDockPreferences({ handleWidth: 999 }).handleWidth, 24);
-  assert.equal(normalizeDockPreferences({ handleWidth: NaN }).handleWidth, 8);
+  assert.equal(normalizeDockPreferences({ handleWidth: NaN }).handleWidth, 5);
   assert.equal(setup(undefined, saved()).preferences().handleWidth, 12);
 });
 
-test("the edge tab keeps its full hit corridor visibly discoverable", () => {
-  assert.match(dockHandleHtml, /--dock-hit-width, 36px/);
-  assert.match(dockHandleHtml, /--dock-visible-width, 8px/);
-  assert.ok(dockHandleHtml.includes("rgba(88,77,61,.12)"));
-  assert.ok(dockHandleHtml.includes("rgba(217,214,207,.16)"));
-  assert.doesNotMatch(dockHandleHtml, /mask-image:/);
+test("restores the classic 5px grip for previous default widths without discarding custom settings", () => {
+  const old = { handleWidth: 8, handleHeight: 128, position: 22, activation: "click", panelHeight: 75 };
+  const { preferences, saved } = setup(undefined, old);
+  assert.deepEqual(preferences(), { ...old, handleWidth: 5 });
+  assert.equal(setup(undefined, { ...old, handleWidth: 14 }).preferences().handleWidth, 14);
+  preferences({ handleWidth: 8 });
+  assert.equal(setup(undefined, saved()).preferences().handleWidth, 8);
+});
+
+test("the original v1.4.11 grip is painted separately from the transparent hit corridor", () => {
+  const button = dockHandleHtml.match(/\bbutton\s*\{([^}]+)}/)[1];
+  const grip = dockHandleHtml.match(/button::before\s*\{([^}]+)}/)[1];
+  assert.match(button, /--dock-hit-width, 24px/);
+  assert.match(button, /background: transparent/);
+  assert.doesNotMatch(button, /mask-image/);
+  assert.match(grip, /--dock-visible-width, 5px/);
+  assert.match(grip, /border: 1px solid #584d3d40; border-radius: 4px; background: #b9b3a8/);
+  assert.doesNotMatch(grip, /mask-image|gradient/);
+  assert.match(grip, /pointer-events: none/);
+  assert.match(dockHandleHtml, /html\[data-side="right"\] button::before \{ left: auto; right: 0; \}/);
+});
+
+test("the unpainted side of the tab still opens Dock on both edges", () => {
+  for (const side of ["left", "right"]) {
+    for (const activation of ["hover", "click"]) {
+      const { win, set, preferences, tick, handleAction, handles } = setup();
+      preferences({ activation });
+      set(side);
+      const handle = handles.at(-1).bounds;
+      const point = { x: handle.x + (side === "left" ? 22 : 10), y: handle.y + 20 };
+      assert.equal(win.visible, false);
+      tick(point);
+      if (activation === "hover") tick(point, 250);
+      else {
+        handleAction("press");
+        handleAction("release");
+      }
+      assert.equal(win.visible, true);
+    }
+  }
 });
 
 test("a resized Dock stays open when triggered from the part of the tab beyond the panel", () => {

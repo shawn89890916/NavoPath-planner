@@ -7,23 +7,27 @@
   <style>
     :root { color-scheme: light dark; }
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-    button { display: block; padding: 0; width: var(--dock-hit-width, 36px); height: var(--dock-hit-height, 64px); border: 0;
-      border-radius: 0 7px 7px 0;
-      background: linear-gradient(to right, #584d3d 0 var(--dock-visible-width, 8px), rgba(88,77,61,.12) var(--dock-visible-width, 8px) 100%);
-      opacity: .72; cursor: pointer; touch-action: none;
-      transition: opacity 140ms ease; }
-    html[data-side="right"] button {
-      border-radius: 7px 0 0 7px;
-      background: linear-gradient(to left, #584d3d 0 var(--dock-visible-width, 8px), rgba(88,77,61,.12) var(--dock-visible-width, 8px) 100%);
+    button {
+      position: relative; display: block; padding: 0;
+      width: var(--dock-hit-width, 24px); height: var(--dock-hit-height, 64px);
+      border: 0; background: transparent; cursor: pointer; touch-action: none;
     }
-    button:hover, button:focus-visible { opacity: 1; outline: none; }
+    /* The original v1.4.11 button paint, inside a larger transparent hit target. */
+    button::before {
+      content: ""; position: absolute; inset-block: 0; left: 0;
+      box-sizing: border-box; width: min(100%, var(--dock-visible-width, 5px));
+      border: 1px solid #584d3d40; border-radius: 4px; background: #b9b3a8;
+      pointer-events: none; transition: background 140ms ease;
+    }
+    html[data-side="right"] button::before { left: auto; right: 0; }
+    button:hover::before, button:focus-visible::before { background: #584d3d; }
+    button:focus-visible { outline: none; }
     button:active { cursor: ns-resize; }
     @media (prefers-color-scheme: dark) {
-      button { background: linear-gradient(to right, #d9d6cf 0 var(--dock-visible-width, 8px), rgba(217,214,207,.16) var(--dock-visible-width, 8px) 100%); opacity: .68; }
-      html[data-side="right"] button { background: linear-gradient(to left, #d9d6cf 0 var(--dock-visible-width, 8px), rgba(217,214,207,.16) var(--dock-visible-width, 8px) 100%); }
-      button:hover, button:focus-visible { opacity: .94; }
+      button::before { background: #77746f; border-color: #eee9df40; }
+      button:hover::before, button:focus-visible::before { background: #eee9df; }
     }
-    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { button::before { transition: none; } }
   </style>
 </head>
 <body><button aria-label="Open NavoPath Dock" title="NavoPath · Hover or click to open · Drag to move"></button></body>
