@@ -353,3 +353,68 @@
   :is(.df-settings-surface, .df-extension-market--plugins) { --settings-panel-gutter: 20px; }
 }
 #root .df-app .df-settings-surface .df-settings-detail-shell > .df-settings-content { padding-inline: var(--settings-panel-gutter); }
+
+/* Apply the same quiet actions to the Settings panel, not just the market. */
+#root .df-app .df-settings-surface .df-settings-action:not([class~="ui-button--danger"]) {
+  border-color: transparent;
+}
+#root .df-app .df-settings-surface .df-settings-action:not([class~="ui-button--danger"]):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--paper-note);
+}
+#root .df-app .df-settings-surface .df-settings-action[class~="ui-button--primary"]:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-active) 12%, var(--surface-card));
+}
+#root .df-app .df-settings-surface .df-settings-action:focus-visible {
+  outline: 2px solid var(--border-focus, currentColor);
+  outline-offset: 2px;
+}
+#root .df-app .df-settings-surface .df-update-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+#root .df-app .df-settings-surface .df-update-card > progress { grid-column: 1 / -1; }
+#root .df-app .df-settings-surface .df-update-card > a {
+  min-block-size: 32px;
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 0;
+}
+@media (forced-colors: active) {
+  #root .df-app .df-settings-surface .df-settings-action:not([class~="ui-button--danger"]) { border-color: ButtonText; }
+}
+
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-extension-search .df-settings-input {
+  flex: 1 1 0;
+  max-inline-size: none;
+  inline-size: 100%;
+  padding-inline-start: 38px;
+}
+
+/* Match the market's simple search rail and avoid nesting list cards. */
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] > .df-settings-group-body {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-extension-search {
+  max-inline-size: none;
+}
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-extension-installed-item .df-settings-row {
+  padding-block: 10px;
+}
+#root .df-app .df-settings-surface .df-installed-plugin-tools summary { border-color: transparent; }
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] > .df-settings-group-head {
+  padding-inline: 0;
+}
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(.df-settings-action ~ .df-settings-action)) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+}
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(.df-settings-action ~ .df-settings-action)) > .df-settings-row-control {
+  grid-area: 1 / 2;
+  justify-content: flex-end;
+  gap: 4px;
+}
+#root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-settings-row--actions:not(:has(.df-settings-action ~ .df-settings-action)) > .df-settings-row-trailing { grid-area: 1 / 3; }

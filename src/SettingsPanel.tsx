@@ -973,7 +973,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
             <SettingSection variant="grouped" anchor="portrait-window" title={lang === "zh" ? "竖屏小窗" : "Portrait window"}>
               <SettingRow
                 title={lang === "zh" ? "窗口操作" : "Window controls"}
-                description={lang === "zh" ? "在独立窗口中打开完整应用的竖屏布局，不影响「正在做」小组件。" : "Open the complete app in an independent portrait layout without affecting the current-task widget."}
+                controlLayout="inline"
                 control={<><SettingActionButton disabled={!Boolean(window.desktopApi?.compactWindow)} onClick={() => { void window.desktopApi?.compactWindow?.open({ alwaysOnTop: settings.compactWindowAlwaysOnTop !== false }); }}>{lang === "zh" ? "打开" : "Open"}</SettingActionButton><SettingActionButton disabled={!Boolean(window.desktopApi?.compactWindow)} onClick={() => { void window.desktopApi?.compactWindow?.close(); }}>{lang === "zh" ? "关闭" : "Close"}</SettingActionButton></>}
               />
               <SettingRow
