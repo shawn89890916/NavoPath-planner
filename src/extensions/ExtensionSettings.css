@@ -172,3 +172,36 @@
     scroll-padding-block-end: var(--settings-market-bottom);
   }
 }
+
+/* NavoPath button language: no resting or hover stroke. The market is the
+   rollout reference; other legacy surfaces keep their current treatment. */
+.df-extension-market--plugins :is(.ui-button, .ui-icon-button) { border-color: transparent; }
+.df-extension-market--plugins .ui-button[class~="ui-button--primary"]:not(:disabled) {
+  border-color: transparent;
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--accent-active) 12%, var(--surface-card));
+}
+.df-extension-market--plugins :is(.ui-button, .ui-icon-button):hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--text-main);
+  background: var(--paper-note);
+}
+.df-extension-market--plugins .ui-button[class~="ui-button--primary"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-active) 18%, var(--surface-card));
+}
+.df-extension-market--plugins :is(.ui-button, .ui-icon-button):focus-visible {
+  border-color: transparent;
+  outline: 2px solid var(--border-focus, currentColor);
+  outline-offset: 2px;
+}
+.df-extension-market--plugins .df-extension-market-toolbar :is(.df-settings-input, .df-settings-select) {
+  border-color: transparent;
+  background-color: var(--paper-note);
+}
+.df-extension-market--plugins .df-extension-market-toolbar :is(.df-settings-input, .df-settings-select):focus-visible {
+  outline: 2px solid var(--border-focus, currentColor);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .df-extension-market--plugins :is(.ui-button, .ui-icon-button, .df-settings-input, .df-settings-select) { border-color: ButtonText; }
+}
