@@ -185,33 +185,6 @@
   border-style: solid;
   transform: scale(1.15);
 }
-.df-theme-setting .df-project-color-picker button {
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  min-height: 20px;
-}
-.df-theme-setting .df-project-color-custom {
-  opacity: 1;
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  min-height: 20px;
-}
-.df-theme-setting .df-project-color-custom input {
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  min-height: 20px;
-}
-.df-theme-setting .df-project-color-custom span {
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  min-height: 20px;
-  border-style: dashed;
-  background: var(--project-color);
-}
 .df-project-popover > button:active {
   transform: var(--ix-press);
   background: color-mix(in srgb, var(--mode-primary) 14%, transparent);
@@ -251,17 +224,7 @@
   opacity: 1;
   filter: none;
 }
-.df-app .df-theme-setting > div > span {
-  background-color: var(--project-color, var(--mode-primary));
-  background-image: none;
-  opacity: 1;
-  filter: none;
-}
 .df-app .df-project-color-dot.color-light {
-  border-color: #475569;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), inset 0 0 0 1px rgba(15, 23, 42, .12);
-}
-.df-app .df-theme-setting > div > span.color-light {
   border-color: #475569;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), inset 0 0 0 1px rgba(15, 23, 42, .12);
 }
@@ -359,35 +322,6 @@
   padding-left: 18px;
   color: var(--df-muted);
 }
-.df-theme-setting > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.df-theme-setting strong {
-  font-size: 12px;
-  font-weight: 600;
-}
-.df-theme-setting > div > span:hover {
-  transform: scale(1.15);
-}
-.df-theme-setting > div > span {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--project-color);
-  border: 2px solid color-mix(in srgb, var(--project-color) 55%, #9CA3AF);
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: transform .15s;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--project-color) 22%, transparent);
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-theme-setting > div > span.color-light {
-  border-color: #1e293b;
-  box-shadow: 0 0 0 3px rgba(17,24,39,.12);
-}
 .df-settings-avatar {
   width: 36px;
   height: 36px;
@@ -451,9 +385,6 @@
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app.theme-dark .df-utility-body {
-  color: var(--text-main);
-}
-.df-app.theme-dark .df-theme-setting strong {
   color: var(--text-main);
 }
 .df-app.theme-dark .df-utility-body p {
@@ -6440,25 +6371,6 @@ body:has(:active)::-webkit-scrollbar-thumb {
 }
 /* === Batch UI fixes === */
 /* Remove shadow from accent color picker */
-.df-theme-setting .df-project-color-picker {
-  padding: 7px;
-  gap: 5px;
-  border-color: color-mix(in srgb, var(--accent-active) 18%, var(--border-soft));
-  background: var(--bg-surface);
-  justify-content: flex-start;
-  width: max-content;
-  max-width: 100%;
-  border-radius: var(--radius-card);
-  box-shadow: none;
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-theme-setting button {
-  box-shadow: none;
-}
-.df-theme-setting span[style*="--project-color"] {
-  box-shadow: none;
-  border: 1px solid var(--border-soft);
-}
 /* 3-day view: fix checkbox overlapping task name */
 .df-time-block .df-block-check {
   flex-shrink: 0;
@@ -6523,11 +6435,6 @@ body:has(:active)::-webkit-scrollbar-thumb {
   color: var(--text-main);
 }
 .df-app.theme-dark .df-utility-select {
-  color: var(--text-main);
-}
-.df-app.theme-dark .df-theme-setting {
-  background: var(--surface-card);
-  border: 1px solid color-mix(in srgb, var(--accent-active) 24%, rgba(255,255,255,0.10));
   color: var(--text-main);
 }
 .df-app.theme-dark .df-settings-profile {
@@ -6732,11 +6639,6 @@ body:has(:active)::-webkit-scrollbar-thumb {
 }
 .df-app.theme-dark .df-settings-nav button:focus-visible {
   outline: 1px solid var(--text-muted);
-}
-.df-app.theme-dark .df-theme-setting .df-project-color-picker {
-  background: var(--surface-card);
-  border: 1px solid var(--border-soft);
-  border-color: var(--border-soft);
 }
 /* ===== Fix: Quick-add confirm button styling (overrides historical stylesheet) ===== */
 .df-app.theme-dark .df-quick-add-confirm:not(:disabled) {
@@ -7943,11 +7845,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   background: transparent;
   border: 0; border-radius: 0; border-bottom: 1px solid var(--paper-rule); box-shadow: none;
 }
-.df-theme-setting {
-  display: grid;
-  gap: 6px; padding: 14px 0;
-  border: 0; border-radius: 0;
-  background: transparent; border-bottom: 1px solid var(--paper-rule); box-shadow: none; }
 .df-utility-select {
   display: grid;
   gap: 4px; padding: 10px 0;
@@ -8030,8 +7927,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 }
 .df-dialog-danger:hover:not(:disabled) { background: rgba(201, 111, 91, 0.08); }
 .df-dialog-danger:disabled { opacity: .45; cursor: not-allowed; }
-@media (max-width: 640px) {
-}
 .df-app .df-task-detail.df-drawer {
   width: min(560px,94vw); padding: 30px 28px; border-radius: var(--paper-radius-soft) 0 0 var(--paper-radius-soft);
   background: var(--surface-main); border-color: var(--paper-rule-strong); box-shadow: var(--paper-float-shadow); corner-shape: var(--corner-shape, squircle);
@@ -9963,10 +9858,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   padding-top: 14px;
   padding-bottom: 14px;
 }
-.df-app .df-theme-setting {
-  padding-top: 14px;
-  padding-bottom: 14px;
-}
 .df-app .df-settings-profile {
   padding: 8px 0;
   border: 0;
@@ -11247,25 +11138,6 @@ body.df-timeline-pointer-drag * {
   color: var(--text-main);
   background: var(--surface-card);
   border-color: var(--paper-rule);
-}
-.df-app .df-theme-setting .df-project-color-picker {
-  background-image: none;
-  box-shadow: none;
-  filter: none;
-}
-.df-app .df-theme-setting .df-project-color-custom {
-  background-image: none;
-  box-shadow: none;
-  filter: none;
-}
-.df-app .df-theme-setting .df-project-color-picker button {
-  background-image: none;
-  box-shadow: none;
-  filter: none;
-}
-.df-app .df-theme-setting .df-project-color-custom span {
-  background-image: none;
-  box-shadow: none;
 }
 .df-app .df-settings-content {
   container: settings-content / inline-size;
@@ -12827,26 +12699,6 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   }
 }
 /* Keep the direct accent controls visually flat in every theme state. */
-#root .df-app .df-theme-setting .df-project-color-picker button {
-  background-image: none;
-  box-shadow: none;
-}
-#root .df-app .df-theme-setting .df-project-color-picker button:hover {
-  background-image: none;
-  box-shadow: none;
-}
-#root .df-app .df-theme-setting .df-project-color-picker button:focus-visible {
-  background-image: none;
-  box-shadow: none;
-}
-#root .df-app .df-theme-setting .df-project-color-picker button:active {
-  background-image: none;
-  box-shadow: none;
-}
-#root .df-app .df-theme-setting .df-project-color-custom span {
-  background-image: none;
-  box-shadow: none;
-}
 #root .df-app .df-candidate-list .df-task-card {
   touch-action: pan-y;
 }
@@ -19014,61 +18866,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   padding: 0 24px 24px;
   background: transparent;
 }
-#root .df-app .df-theme-accent-setting {
-  display: grid;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 0 14px;
-}
-#root .df-app .df-theme-accent-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-#root .df-app .df-theme-accent-heading strong {
-  color: var(--text-main);
-  font: 600 13px/1.35 var(--paper-sans);
-}
-#root .df-app .df-theme-accent-current {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  border: 2px solid color-mix(in srgb, var(--project-color) 55%, var(--text-faint));
-  border-radius: var(--radius-detail);
-  background: var(--project-color);
-}
-#root .df-app .df-theme-accent-setting .df-project-color-picker {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 12px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 14px;
-  border: 1px solid var(--paper-rule-strong);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--surface-main) 88%, var(--bg-app));
-  box-shadow: none;
-  corner-shape: var(--corner-shape, squircle);
-}
-#root .df-app .df-theme-accent-setting .df-project-color-picker > button,
-#root .df-app .df-theme-accent-setting .df-project-color-custom,
-#root .df-app .df-theme-accent-setting .df-project-color-custom input,
-#root .df-app .df-theme-accent-setting .df-project-color-custom span {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
-}
-#root .df-app .df-theme-accent-setting .df-project-color-picker > button[aria-label] {
-  border-radius: 50%;
-}
-#root .df-app .df-theme-accent-setting .df-project-color-picker > button.active {
-  outline: 2px solid var(--text-main);
-  outline-offset: 3px;
-  box-shadow: none;
-}
 @media (orientation: portrait),
        (max-width: 980px) and (orientation: landscape) {
   .df-mobile-dock--viewport {
@@ -19245,10 +19042,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--bg-app) 78%, var(--surface-main));
   }
-  #root .df-app .df-theme-accent-setting .df-project-color-picker {
-    gap: 14px;
-    padding: 14px 12px;
-  }
 }
 /* Compact settings follow the reference pattern: a quiet page ground, a
    readable account header, section labels outside white row groups, and one
@@ -19302,9 +19095,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-settings-shell > .df-settings-content {
     padding: 0 16px calc(32px + env(safe-area-inset-bottom));
     background: var(--bg-app);
-  }
-  #root .df-app .df-settings-shell > .df-settings-content .df-theme-accent-setting {
-    padding: 14px 0 16px;
   }
 }
 /* Settings home: open with a short list of immediate controls, then route

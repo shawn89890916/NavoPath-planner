@@ -62,7 +62,7 @@ export async function exerciseSettings({layoutOnly=false}={}){
     for(const el of f.querySelectorAll(".df-settings-row,.df-settings-row-control,.df-settings-group-body"))assert(el.scrollWidth<=el.clientWidth+1,"Overflow "+el.className+" "+el.scrollWidth+"/"+el.clientWidth+" viewport="+innerWidth+" radius="+r);
     const pane=f.querySelector(".fixture-pane");
     const paneWidth=pane.getBoundingClientRect().width-parseFloat(getComputedStyle(pane).paddingLeft)-parseFloat(getComputedStyle(pane).paddingRight);
-    for(const [name,threshold] of [["field",360],["inline",0],["compound",480]]){
+    for(const [name,threshold] of [["field",360],["inline",0],["compound",0]]){
       const prefix=pick("pilot-"+name);
       const label=box(f,prefix+" .df-settings-row-label");
       const control=box(f,prefix+" .df-settings-row-control");

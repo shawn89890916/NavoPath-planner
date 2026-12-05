@@ -200,22 +200,18 @@
 #root .df-app .df-settings-row[data-control-layout="inline"] {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-/* The slot defines the alignment, not the field width. A short select can
-   size to its longest option; a slider keeps a usable, bounded track. */
-#root .df-app .df-settings-row[data-control-layout="field"] > .df-settings-row-control > .df-settings-select {
+/* Keep the label and value on one row, with compact fields on the trailing axis. */
+#root .df-app .df-settings-row:is([data-control-layout="field"], [data-control-layout="inline"]) > .df-settings-row-control > .df-settings-select {
   inline-size: auto;
   min-inline-size: min(120px, 100%);
   max-inline-size: min(220px, 100%);
 }
-@container settings-content (max-width: 480px) {
-  #root .df-app .df-settings-row[data-control-layout="compound"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  #root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control {
-    justify-content: flex-start;
-    max-width: var(--settings-control-width, 220px);
-  }
+#root .df-app .df-settings-row[data-control-layout="compound"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(56%, 220px));
+  column-gap: var(--space-2);
 }
+#root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-range-control { flex: 1 1 0; }
+#root .df-app .df-settings-row[data-control-layout="compound"] > .df-settings-row-control > .df-settings-number-wrap { flex: 0 0 min(72px, 55%); }
 @container settings-content (max-width: 360px) {
   #root .df-app .df-settings-row[data-control-layout="field"] {
     grid-template-columns: minmax(0, 1fr);
@@ -237,3 +233,59 @@
   appearance: none;
   margin: 0;
 }
+
+/* Settings chrome uses equal physical targets. Keep the visible marks smaller
+   than the targets so the palette and close control don't look like fields. */
+#root .df-app .df-settings-header-actions > .ui-icon-button--close {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  max-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline-offset: -4px;
+  corner-shape: round;
+}
+.df-settings-accent-swatches { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+#root .df-app .df-settings-accent-swatches > .df-settings-accent-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  inline-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  max-block-size: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline-offset: -3px;
+  cursor: pointer;
+}
+.df-settings-accent-swatch > span {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--text-main);
+  pointer-events: none;
+}
+.df-settings-accent-swatch:is([aria-pressed="true"], [data-selected="true"]) > span {
+  outline: 2px solid var(--text-main);
+  outline-offset: 2px;
+}
+.df-settings-accent-swatch > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.df-settings-accent-swatch:has(> input:focus-visible) { outline: 2px solid var(--border-focus); }
+.df-settings-accent-swatch[data-selected="true"] > span > svg { color: white; mix-blend-mode: difference; }
