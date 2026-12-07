@@ -2,11 +2,14 @@ import type { PluginMcpDeclaration } from "../../shared/pluginMcp";
 
 export type ExtensionKind = "plugin" | "theme";
 export type ExtensionPlatform = "desktop" | "web" | "mobile";
-export interface ThemeOption { key: string; label: string; type: "color" | "number" | "string" | "boolean"; variable: string; default: string | number | boolean; min?: number; max?: number }
+export type ThemeSurfaceEngine = "liquid-glass";
+export interface ThemeOption { key: string; label: string; type: "color" | "number" | "string" | "boolean"; variable: string; default: string | number | boolean; min?: number; max?: number; step?: number }
 export interface ExtensionManifest {
   id: string; name: string; description: string; author: string; version: string;
   kind: ExtensionKind; apiVersion: number; minAppVersion: string; platforms: ExtensionPlatform[];
   main?: string; desktop?: string; styles?: string; preview?: string; previews?: { light: string; dark: string }; options?: ThemeOption[];
+  /** Optional declarative surface renderer for themes (never executable code). */
+  surfaceEngine?: ThemeSurfaceEngine;
   /** Optional square, single-color SVG used by the market and host launcher. */
   icon?: string;
   repository?: string; license?: string;
