@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-07
+
+### Theme · liquid-glass · 1.0.0
+
+#### 新增
+
+- 在外观市场上架官方「Liquid Glass」主题，提供 Daylight 与 Obsidian 双模式配色，并支持在设置中实时调节光学反射、模糊与阴影效果（需 NavoPath 2.0.0 Beta 38 及以上版本）。
+
 ## 2026-12-03
 
 ### Desktop · 2.0.0 Beta 30
@@ -3265,6 +3273,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-07
+
+### Theme · liquid-glass · 1.0.0
+
+#### Added
+
+- Publish the official Liquid Glass theme in the Appearance Marketplace with Daylight and Obsidian palettes and live theme settings for optical accents, blur frost, and shadows (requires NavoPath 2.0.0 Beta 38 or later).
 
 ## 2026-12-03
 
