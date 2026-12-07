@@ -47,6 +47,7 @@ export const defaultSettings: Settings = {
   dailyFocusTime: "20:00",
   weekStartsOn: 0,
   theme: "light",
+  surfaceStyle: "flat",
   typographyStyle: "editorial",
   workspaceCornerRadius: WORKSPACE_CORNER_RADIUS.defaultValue,
   accentColor: "",
@@ -319,6 +320,7 @@ export function normalizeSettings(value: unknown): Settings {
   normalized.workspaceGuideStep = allowedValue(normalized.workspaceGuideStep, WORKSPACE_GUIDE_STEPS, defaults.workspaceGuideStep!);
   normalized.weekStartsOn = allowedValue(normalized.weekStartsOn, [0, 1], defaults.weekStartsOn);
   normalized.theme = allowedValue(normalized.theme, ["light", "dark"], defaults.theme);
+  normalized.surfaceStyle = allowedValue(normalized.surfaceStyle, ["flat", "liquid-glass"], defaults.surfaceStyle!);
   normalized.typographyStyle = allowedValue(normalized.typographyStyle, ["editorial", "balanced", "sans"], defaults.typographyStyle);
   normalized.aiTone = allowedValue(normalized.aiTone, ["direct", "gentle", "strict"], defaults.aiTone);
   normalized.taskNoteDisplay = allowedValue(normalized.taskNoteDisplay, ["summary", "collapsed", "full"], defaults.taskNoteDisplay);

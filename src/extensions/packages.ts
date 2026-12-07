@@ -77,7 +77,8 @@ export function validateManifest(input: unknown): ExtensionManifest {
   if (input.mcp !== undefined && (input.kind !== "plugin" || !isPluginMcpDeclaration(input.mcp))) throw new Error("Invalid MCP settings declaration");
   if (input.kind === "plugin" && !input.main) throw new Error("Plugin main.js is required");
   if (input.kind === "theme" && (input.main || input.desktop)) throw new Error("Themes contain CSS and resources only");
-  if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 100 || input.options.some((o: any) => !isRecord(o) || !safeId(o.key) || typeof o.label !== "string" || !/^--[a-z][a-z0-9-]*$/.test(o.variable) || !["color", "number", "string", "boolean"].includes(o.type) || !["string", "number", "boolean"].includes(typeof o.default)))) throw new Error("Invalid theme options");
+  if (input.surfaceEngine !== undefined && (input.kind !== "theme" || input.surfaceEngine !== "liquid-glass")) throw new Error("Invalid theme surface engine");
+  if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 100 || input.options.some((o: any) => !isRecord(o) || !safeId(o.key) || typeof o.label !== "string" || !/^--[a-z][a-z0-9-]*$/.test(o.variable) || !["color", "number", "string", "boolean"].includes(o.type) || !["string", "number", "boolean"].includes(typeof o.default) || (o.step !== undefined && (o.type !== "number" || typeof o.step !== "number" || !Number.isFinite(o.step) || o.step <= 0))))) throw new Error("Invalid theme options");
   if (input.settingsOptions !== undefined && (input.kind !== "plugin" || !validPluginSettingOptions(input.settingsOptions))) throw new Error("Invalid plugin settings options");
   return structuredClone(input) as ExtensionManifest;
 }

@@ -327,6 +327,109 @@
     },
     {
       "manifest": {
+        "author": "NavoPath",
+        "version": "1.0.0",
+        "apiVersion": 1,
+        "minAppVersion": "2.0.0-beta.38",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "theme",
+        "surfaceEngine": "liquid-glass",
+        "styles": "styles.css",
+        "preview": "preview-light.png",
+        "id": "liquid-glass",
+        "name": "Liquid Glass",
+        "description": "WebGL2 optical refraction, chromatic rim dispersion, travelling lens tabs, and spring-physics glass controls paired with luminous daylight and obsidian backdrops.",
+        "options": [
+          {
+            "key": "accent",
+            "label": "Light accent tint",
+            "type": "color",
+            "variable": "--lg-accent",
+            "default": "#2D7FF9"
+          },
+          {
+            "key": "dark-accent",
+            "label": "Dark accent tint",
+            "type": "color",
+            "variable": "--lg-dark-accent",
+            "default": "#64A8FF"
+          },
+          {
+            "key": "refraction",
+            "label": "Rim refraction",
+            "type": "number",
+            "variable": "--lg-refraction",
+            "default": 1,
+            "min": 0.4,
+            "max": 1.8,
+            "step": 0.05
+          },
+          {
+            "key": "frost",
+            "label": "Surface frost (px)",
+            "type": "number",
+            "variable": "--lg-frost",
+            "default": 3,
+            "min": 0,
+            "max": 12,
+            "step": 0.5
+          },
+          {
+            "key": "dispersion",
+            "label": "Chromatic dispersion",
+            "type": "number",
+            "variable": "--lg-dispersion",
+            "default": 0.14,
+            "min": 0,
+            "max": 0.4,
+            "step": 0.02
+          },
+          {
+            "key": "saturation",
+            "label": "Backdrop vibrancy",
+            "type": "number",
+            "variable": "--lg-saturation",
+            "default": 1.35,
+            "min": 0.8,
+            "max": 2,
+            "step": 0.05
+          },
+          {
+            "key": "pull",
+            "label": "Gel drag-pull physics",
+            "type": "boolean",
+            "variable": "--lg-pull",
+            "default": true
+          },
+          {
+            "key": "quick-tempo",
+            "label": "Snappy spring tempo",
+            "type": "boolean",
+            "variable": "--lg-quick-tempo",
+            "default": false
+          }
+        ],
+        "previews": {
+          "light": "preview-light.png",
+          "dark": "preview-dark.png"
+        }
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/liquid-glass.navopackage.json",
+      "sha256": "24a3459f56f2755e7ce98e9d86a1725b09ce5ee8e719d26db19ab3aafb04846f",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/liquid-glass.png",
+      "previewUrls": {
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/liquid-glass-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/liquid-glass-dark.png"
+      }
+    },
+    {
+      "manifest": {
         "id": "list",
         "name": "List",
         "description": "Review, filter and reorder tasks in a compact list.",

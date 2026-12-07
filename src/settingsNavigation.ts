@@ -42,6 +42,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("shortcuts", { category: "general" }, "快捷键", "Shortcuts", "keyboard hotkeys help 帮助"),
   entry("restart-onboarding", { category: "general" }, "重新开始新手指南", "Restart onboarding guide", "tutorial 引导"),
 
+  entry("surface-style", { category: "appearance" }, "界面风格", "Surface style", "flat liquid glass 扁平 液态玻璃 材质 ocean graphite linen"),
   entry("theme", { category: "appearance" }, "界面模式", "Interface mode", "light dark 浅色 深色 主题"),
   entry("themes", { category: "appearance" }, "社区主题", "Community themes", "theme market import options 主题 市场 导入 选项"),
   entry("typography", { category: "appearance" }, "字体风格", "Typography", "serif sans 衬线 无衬线"),

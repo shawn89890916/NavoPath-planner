@@ -3505,6 +3505,17 @@ if (cached?.data && cached?.settings) {
       displaySeconds: tick.displaySeconds,
     });
   }, [widgetTimerRuntime, widgetTimerPreferences]);
+  const surfaceActiveRef = useRef(false);
+  useEffect(() => {
+    const active = settings?.surfaceStyle === "liquid-glass";
+    if (!active && !surfaceActiveRef.current) return;
+    surfaceActiveRef.current = active;
+    let cancelled = false;
+    void import("./extensions/themeSurface").then((surface) => {
+      if (!cancelled) surface.setPreferenceSurfaceEngine(active ? "liquid-glass" : null);
+    });
+    return () => { cancelled = true; };
+  }, [settings?.surfaceStyle]);
   useEffect(() => {
     if (!settings) return;
     document.body.dataset.navopathBaseTheme = settings.theme;
@@ -4681,6 +4692,7 @@ if (cached?.data && cached?.settings) {
       appearance: normalizeWidgetAppearance(settings?.widgetAppearance),
       appearanceConfigured: settings?.widgetAppearanceMigrated === true,
       theme: settings?.theme === "dark" ? "dark" : "light",
+      surfaceStyle: settings?.surfaceStyle || "flat",
       timerModes: getTimerModes(),
       extensionTheme: extensionService.getActiveThemeDescriptor(),
       timerCountsAsWork: widgetTimerTick.countsAsWork,
@@ -5151,7 +5163,7 @@ if (cached?.data && cached?.settings) {
   useEffect(() => {
     if (!timerOwnerRef.current?.isOwner()) return;
     const snapshot = buildWidgetSnapshot(); timerOwnerRef.current.publish(snapshot); if (widgetEnabled) window.desktopApi?.widget?.pushSnapshot(snapshot);
-  }, [timerElapsed, timerRunning, timerTaskId, data, settings?.widgetAlwaysOnTop, settings?.widgetAppearance, settings?.widgetAppearanceMigrated, settings?.theme, widgetTimerPreferences, widgetTimerRuntime, widgetPopoverOpen, lang, extensionSnapshot, ownsTimerClock]);
+  }, [timerElapsed, timerRunning, timerTaskId, data, settings?.widgetAlwaysOnTop, settings?.widgetAppearance, settings?.widgetAppearanceMigrated, settings?.theme, settings?.surfaceStyle, widgetTimerPreferences, widgetTimerRuntime, widgetPopoverOpen, lang, extensionSnapshot, ownsTimerClock]);
 
   useEffect(() => {
     const running = widgetTimerPreferences.mode === "stopwatch" ? timerRunning : widgetTimerRuntime.running;

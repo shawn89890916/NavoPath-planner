@@ -332,7 +332,7 @@ export function WidgetPopoverView({ snapshot, onClosePopover, onCloseWidget, onS
 
 const EMPTY_SNAPSHOT: WidgetSnapshot = {
   taskTitle: "", elapsedSeconds: 0, timerRunning: false, candidateCount: 0, lang: "zh", alwaysOnTop: true,
-  appearance: DEFAULT_WIDGET_APPEARANCE, appearanceConfigured: false, theme: "light",
+  appearance: DEFAULT_WIDGET_APPEARANCE, appearanceConfigured: false, theme: "light", surfaceStyle: "flat",
   timerPreferences: DEFAULT_WIDGET_TIMER_PREFERENCES,
   timerRuntime: { mode: "stopwatch", phase: "stopwatch", running: false, round: 1, phaseStartedAt: 0, pausedAt: 0 },
   timerDisplaySeconds: 0, timerPhase: "stopwatch", popoverOpen: false,
@@ -343,6 +343,18 @@ function useWidgetSnapshot() {
   const migrationAttemptedRef = useRef(false);
   const send = useCallback((action: WidgetAction) => getWidgetApi()?.sendAction(action), []);
   const themeSignature = JSON.stringify(snapshot.extensionTheme);
+  useEffect(() => {
+    let cancelled = false;
+    let resetSurface: (() => void) | undefined;
+    if (snapshot.surfaceStyle === "liquid-glass") {
+      void import("../extensions/themeSurface").then((surface) => {
+        if (cancelled) return;
+        surface.setPreferenceSurfaceEngine("liquid-glass");
+        resetSurface = () => surface.setPreferenceSurfaceEngine(null);
+      }).catch(error => console.warn("[liquid-glass] widget surface", error));
+    }
+    return () => { cancelled = true; resetSurface?.(); };
+  }, [snapshot.surfaceStyle]);
   useEffect(() => {
     document.body.dataset.navopathBaseTheme = snapshot.theme;
     document.documentElement.dataset.theme = snapshot.theme;

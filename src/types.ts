@@ -545,6 +545,7 @@ export interface Settings {
   weekStartsOn: 0 | 1;
   theme: "light" | "dark";
   baseMode?: "light" | "dark" | "system";
+  surfaceStyle?: "flat" | "liquid-glass";
   extensions?: ExtensionPreferences;
   extensionMcpAccess?: PluginMcpAccess;
   extensionConfigs?: Record<string, Record<string, unknown>>;
@@ -790,6 +791,7 @@ export interface WidgetSnapshot {
   appearance: WidgetAppearance;
   appearanceConfigured: boolean;
   theme: "light" | "dark";
+  surfaceStyle?: "flat" | "liquid-glass";
   timerModes?: Array<{ mode: string; zh: string; en: string; description?: { zh: string; en: string } }>;
   timerCountsAsWork?: boolean;
   timerSnapshotAt?: number;

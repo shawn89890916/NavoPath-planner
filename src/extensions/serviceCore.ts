@@ -5,7 +5,7 @@ import { compatibility, compareVersions, defaultExtensionPreferences, isRecord, 
 import { cacheDelete, cacheEntries, cacheGet, cachePut } from "./cache";
 import { emitPluginEvent, subscribePluginEvent, loadPlugin, type LoadedPlugin } from "./runtime";
 import { fetchExtensionBytes, getExtensionValue, getPrivatePackage, putPrivatePackage, removeExtensionValue, setExtensionValue, subscribeExtensionValues, versionedBackend } from "./transport";
-import { applyExtensionTheme } from "./theme";
+import { applyExtensionTheme, type ThemeCleanup } from "./theme";
 import { getAppHeaderPlugins, moveCompactPlugin } from "./compactDock";
 import type { CompactPluginPlacement } from "./model";
 
@@ -41,8 +41,9 @@ export class ExtensionService {
   private loaded = new Map<string, { hash: string; plugin: Pick<LoadedPlugin, "iconUrl" | "dispose" | "configChanged">; config: string }>();
   private failed = new Set<string>();
   private commands = new Map<string, { name: string; run: () => void | Promise<void>; shortcut?: string }>();
-  private themeCleanup: Dispose = () => {};
+  private themeCleanup: ThemeCleanup = () => {};
   private themeSignature = "";
+  private themePackageSignature = "";
   private reconcileTail: Promise<void> = Promise.resolve();
   private operationTail: Promise<unknown> = Promise.resolve();
   private unbindStorage: Dispose = () => {};
@@ -129,7 +130,7 @@ export class ExtensionService {
       this.ready = false; this.bridgeDiscoveryChecked = false; this.account = account;
       this.catalogRequest = undefined; this.updateRequest = undefined; this.batchRequest = undefined; this.lastCheck = 0;
       for (const { plugin } of this.loaded.values()) await plugin.dispose(); this.loaded.clear();
-      await this.themeCleanup(); this.themeSignature = "";
+      await this.themeCleanup(); this.themeSignature = ""; this.themePackageSignature = "";
       await this.unbindStorage();
       this.failed.clear(); this.commands.clear();
       this.host = host;
@@ -994,10 +995,18 @@ export class ExtensionService {
         statuses[item.key] ||= active ? "运行中 / Running" : this.snapshot.status[item.key] || "加载失败，请重新启用 / Load failed; re-enable to retry";
       }
       const selected = !this.snapshot.safeMode && prefs.activeTheme ? prefs.installed[prefs.activeTheme] : undefined;
-      const signature = selected && !compatibility(selected.manifest, platform()) ? `${selected.key}:${selected.sha256}:${JSON.stringify(this.getConfig(selected.key))}` : "";
+      const packageSignature = selected && !compatibility(selected.manifest, platform()) ? `${selected.key}:${selected.sha256}` : "";
+      const options = selected ? this.getConfig(selected.key) : {};
+      const signature = packageSignature ? `${packageSignature}:${JSON.stringify(options)}` : "";
       if (signature !== this.themeSignature) {
-        await this.themeCleanup(); this.themeCleanup = () => {}; this.themeSignature = "";
-        if (selected && signature) { try { this.themeCleanup = applyExtensionTheme(await readPackage(await this.packageBytes(selected)), this.getConfig(selected.key)); this.themeSignature = signature; statuses[selected.key] = "当前主题 / Active theme"; } catch (error) { statuses[selected.key] = errorText(error); } }
+        if (packageSignature && packageSignature === this.themePackageSignature && this.themeCleanup.updateOptions) {
+          this.themeCleanup.updateOptions(options);
+          this.themeSignature = signature;
+          statuses[selected!.key] = "当前主题 / Active theme";
+        } else {
+          await this.themeCleanup(); this.themeCleanup = () => {}; this.themeSignature = ""; this.themePackageSignature = "";
+          if (selected && signature) { try { this.themeCleanup = applyExtensionTheme(await readPackage(await this.packageBytes(selected)), options); this.themeSignature = signature; this.themePackageSignature = packageSignature; statuses[selected.key] = "当前主题 / Active theme"; } catch (error) { statuses[selected.key] = errorText(error); } }
+        }
       }
       this.setSnapshot({ status: statuses });
     } finally {

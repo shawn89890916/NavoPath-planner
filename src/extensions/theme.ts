@@ -1,4 +1,9 @@
 import type { ExtensionPackage, PackageFile, ThemeOption } from "./types";
+import { setExtensionThemeSurface, updateExtensionThemeSurfaceOptions } from "./themeSurface";
+
+export type ThemeCleanup = (() => void) & {
+  updateOptions?: (nextOptions: Record<string, unknown>) => void;
+};
 
 const MIME: Record<string, string> = { svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf" };
 
@@ -20,8 +25,15 @@ function optionValue(option: ThemeOption, value: unknown): string {
   return /[;{}<>]/.test(text) ? String(option.default) : text;
 }
 
+function customOptionsCss(pkg: ExtensionPackage, options: Record<string, unknown>): string {
+  return `body, .df-app, .df-mobile-dock, .df-mobile-floating-actions, .df-widget-root, .df-widget-popover-root {${(pkg.manifest.options ?? [])
+    .filter((option) => /^--[a-zA-Z][\w-]*$/.test(option.variable))
+    .map((option) => `${option.variable}:${optionValue(option, options[option.key] ?? option.default)}`)
+    .join(";")}}`;
+}
+
 /** Community CSS follows the base stylesheet; explicit workspace choices stay inline. */
-export function applyExtensionTheme(pkg: ExtensionPackage | null, options: Record<string, unknown>): () => void {
+export function applyExtensionTheme(pkg: ExtensionPackage | null, options: Record<string, unknown>): ThemeCleanup {
   if (!pkg || pkg.manifest.kind !== "theme" || !pkg.manifest.styles) return () => {};
   const stylesheet = pkg.files[pkg.manifest.styles];
   if (!stylesheet || stylesheet.encoding !== "utf8") return () => {};
@@ -43,10 +55,18 @@ export function applyExtensionTheme(pkg: ExtensionPackage | null, options: Recor
   style.textContent = css;
   const custom = document.createElement("style");
   custom.dataset.navopathExtensionOptions = pkg.manifest.id;
-  custom.textContent = `body, .df-app, .df-mobile-dock, .df-mobile-floating-actions, .df-widget-root, .df-widget-popover-root {${(pkg.manifest.options ?? [])
-    .filter((option) => /^--[a-zA-Z][\w-]*$/.test(option.variable))
-    .map((option) => `${option.variable}:${optionValue(option, options[option.key] ?? option.default)}`)
-    .join(";")}}`;
+  custom.textContent = customOptionsCss(pkg, options);
   document.head.append(style, custom);
-  return () => { style.remove(); custom.remove(); for (const url of urls.values()) URL.revokeObjectURL(url); };
+  setExtensionThemeSurface(pkg.manifest.surfaceEngine ?? null, pkg.manifest.id, options);
+  const cleanup: ThemeCleanup = () => {
+    style.remove();
+    custom.remove();
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+    setExtensionThemeSurface(null, null, {});
+  };
+  cleanup.updateOptions = (nextOptions: Record<string, unknown>) => {
+    custom.textContent = customOptionsCss(pkg, nextOptions);
+    updateExtensionThemeSurfaceOptions(nextOptions);
+  };
+  return cleanup;
 }

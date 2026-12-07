@@ -839,6 +839,19 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
 
             {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "界面" : "Interface"}>
               <SettingRow
+                anchor="surface-style" controlLayout="inline"
+                title={lang === "zh" ? "界面风格" : "Surface style"}
+                control={<SettingSelect<"flat" | "liquid-glass">
+                  value={settings.surfaceStyle || "flat"}
+                  ariaLabel={lang === "zh" ? "界面风格" : "Surface style"}
+                  onChange={surfaceStyle => onSave({ surfaceStyle })}
+                  options={[
+                    { value: "flat", label: lang === "zh" ? "扁平化" : "Flat" },
+                    { value: "liquid-glass", label: "Liquid Glass" },
+                  ]}
+                />}
+              />
+              <SettingRow
                 anchor="theme" controlLayout="inline"
                 title={t(lang, "settings.uiMode")}
                 control={<SettingSelect<"light" | "dark" | "system">

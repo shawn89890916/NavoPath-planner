@@ -163,4 +163,10 @@ describe("plugin settings normalization", () => {
     expect(normalizeSettings({ avatarDataUrl: validAvatar }).avatarDataUrl).toBe(validAvatar);
     expect(normalizeSettings({ avatarDataUrl: "data:image/svg+xml;base64,AAAA" }).avatarDataUrl).toBe("");
   });
+
+  it("defaults surfaceStyle to flat and preserves liquid-glass", () => {
+    expect(normalizeSettings({}).surfaceStyle).toBe("flat");
+    expect(normalizeSettings({ surfaceStyle: "liquid-glass" }).surfaceStyle).toBe("liquid-glass");
+    expect(normalizeSettings({ surfaceStyle: "neon" }).surfaceStyle).toBe("flat");
+  });
 });

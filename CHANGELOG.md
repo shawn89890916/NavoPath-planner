@@ -1,5 +1,20 @@
 # NavoPath 更新日志
 
+## 2026-12-07
+
+### Desktop · 2.0.0 Beta 38
+
+#### 新增
+
+- 在「设置 > 外观 > 界面」新增界面风格选项，支持在「扁平化」与「Liquid Glass」之间切换；启用 Liquid Glass 时，Ocean、Graphite、Linen 等配色主题均可与之共存。
+- 新增按需加载的液态玻璃渲染支持，在主工作区、设置与桌面小组件中为按钮、卡片、弹窗、分段切换器、输入框、开关、滑块与任务勾选框提供实时折射与光学交互，并支持主题数值参数的滑块实时调节。
+
+### Theme · liquid-glass · 1.0.0
+
+#### 新增
+
+- 在外观市场上架官方「Liquid Glass」主题，提供 Daylight 与 Obsidian 双模式配色，并支持在设置中实时调节光学反射、模糊与阴影效果（需 NavoPath 2.0.0 Beta 38 及以上版本）。
+
 ## 2026-12-05
 
 ### Desktop · 2.0.0 Beta 37
@@ -3365,6 +3380,21 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-07
+
+### Desktop · 2.0.0 Beta 38
+
+#### Added
+
+- Add a Surface style setting under Settings > Appearance > Interface to switch between Flat and Liquid Glass; existing color themes such as Ocean, Graphite, and Linen continue to work alongside Liquid Glass.
+- Add an on-demand Liquid Glass rendering engine across the main workspace, settings, and desktop widget for real-time refraction and optical interaction on buttons, cards, dialogs, segmented switches, inputs, toggles, sliders, and task checkboxes, along with live slider controls for stepped theme options.
+
+### Theme · liquid-glass · 1.0.0
+
+#### Added
+
+- Publish the official Liquid Glass theme in the Appearance Marketplace with Daylight and Obsidian palettes and live theme settings for optical accents, blur frost, and shadows (requires NavoPath 2.0.0 Beta 38 or later).
 
 ## 2026-12-05
 

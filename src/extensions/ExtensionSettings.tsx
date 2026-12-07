@@ -1,7 +1,7 @@
 import { pluginMcpGrant, SCHEDULE_TEMPLATE_PLUGIN, type PluginMcpAccess } from "../../shared/pluginMcp";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Language } from "../types";
-import { SettingActionButton, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingTextInput, SettingToggle } from "../components/SettingsControls";
+import { SettingActionButton, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingSlider, SettingTextInput, SettingToggle } from "../components/SettingsControls";
 import { EmptyState } from "../components/EmptyState";
 import { ActionDisclosure, Button, CloseButton, IconButton, Modal } from "../components/UiPrimitives";
 import { UiPlusIcon, UiRefreshIcon, UiSearchIcon } from "../components/UiIcons";
@@ -23,7 +23,14 @@ function ExtensionOptionControl({ option, value, onChange, disabled }: { option:
   if (option.type === "select") return <SettingSelect value={option.choices.some(choice => choice.value === value) ? String(value) : option.default} options={option.choices} ariaLabel={option.label} disabled={disabled} onChange={onChange} />;
   if (option.type === "boolean") return <SettingToggle checked={typeof value === "boolean" ? value : Boolean(option.default)} ariaLabel={option.label} disabled={disabled} onChange={onChange} />;
   if (option.type === "color") return <SettingColorInput value={typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : String(option.default)} ariaLabel={option.label} disabled={disabled} onChange={onChange} />;
-  if (option.type === "number") return <SettingNumberInput value={typeof value === "number" && Number.isFinite(value) ? value : Number(option.default)} min={option.min} max={option.max} step={"step" in option ? option.step : undefined} ariaLabel={option.label} disabled={disabled} commitOnBlur onChange={next => onChange(Math.min(option.max ?? Infinity, Math.max(option.min ?? -Infinity, next)))} />;
+  if (option.type === "number") {
+    const numValue = typeof value === "number" && Number.isFinite(value) ? value : Number(option.default);
+    const step = "step" in option ? option.step : undefined;
+    if (option.min !== undefined && option.max !== undefined && typeof step === "number" && step > 0) {
+      return <SettingSlider value={numValue} min={option.min} max={option.max} step={step} ariaLabel={option.label} displayValue={String(Number(numValue.toFixed(2)))} onChange={next => onChange(Math.min(option.max!, Math.max(option.min!, next)))} />;
+    }
+    return <SettingNumberInput value={numValue} min={option.min} max={option.max} step={step} ariaLabel={option.label} disabled={disabled} commitOnBlur onChange={next => onChange(Math.min(option.max ?? Infinity, Math.max(option.min ?? -Infinity, next)))} />;
+  }
   return <SettingTextInput value={typeof value === "string" ? value : String(option.default)} ariaLabel={option.label} disabled={disabled} onChange={next => onChange(next.slice(0, 10000))} />;
 }
 

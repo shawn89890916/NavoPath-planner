@@ -109,4 +109,26 @@ describe("community extension packages", () => {
     const reinstalled = { ...item, updatedAt: "2026-11-03T00:00:00Z" };
     expect(mergeExtensionPreferences(local, { installed: { [item.key]: reinstalled } }).installed[item.key]).toEqual(reinstalled);
   });
+  it("validates declarative theme surfaceEngine and stepped numeric theme options", () => {
+    const theme = JSON.parse(linenPackageText);
+    theme.manifest.surfaceEngine = "liquid-glass";
+    theme.manifest.options = [
+      { key: "refraction", label: "Refraction", type: "number", variable: "--lg-refraction", default: 1, min: 0.4, max: 1.8, step: 0.05 },
+    ];
+    expect(parsePackage(strToU8(JSON.stringify(theme))).manifest.surfaceEngine).toBe("liquid-glass");
+
+    const badEngine = JSON.parse(linenPackageText);
+    badEngine.manifest.surfaceEngine = "custom-js";
+    expect(() => parsePackage(strToU8(JSON.stringify(badEngine)))).toThrow("surface engine");
+
+    const badStep = JSON.parse(linenPackageText);
+    badStep.manifest.options = [
+      { key: "refraction", label: "Refraction", type: "number", variable: "--lg-refraction", default: 1, min: 0.4, max: 1.8, step: 0 },
+    ];
+    expect(() => parsePackage(strToU8(JSON.stringify(badStep)))).toThrow("Invalid theme options");
+
+    const plugin = JSON.parse(weatherPackageText);
+    plugin.manifest.surfaceEngine = "liquid-glass";
+    expect(() => parsePackage(strToU8(JSON.stringify(plugin)))).toThrow("surface engine");
+  });
 });

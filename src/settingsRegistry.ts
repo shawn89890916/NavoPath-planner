@@ -16,6 +16,7 @@ export interface RegisteredPreference {
 const definitions = [
   ["language", "language", "basic"],
   ["notification-badge", "showInAppNotificationBadge", "basic"],
+  ["surface-style", "surfaceStyle", "basic"],
   ["typography", "typographyStyle", "basic"],
   ["corner-radius", "workspaceCornerRadius", "basic"],
   ["timeline-font", "timelineFontScale", "advanced"],
@@ -90,6 +91,7 @@ export function registeredPreferenceValue(pref: RegisteredPreference, settings: 
   const names: Record<string, [string, string]> = {
     zh: ["中文", "Chinese"], en: ["英语", "English"],
     light: ["浅色", "Light"], dark: ["深色", "Dark"], system: ["跟随系统", "System"],
+    flat: ["扁平化", "Flat"], "liquid-glass": ["Liquid Glass", "Liquid Glass"],
     editorial: ["编辑衬线", "Editorial Serif"], balanced: ["平衡混排", "Balanced"], sans: ["现代无衬线", "Modern Sans"],
     daily: ["单日", "Day"], "3day": ["三日", "3 days"], weekly: ["周", "Week"], month: ["月", "Month"],
     today: ["今天", "Today"], thisWeek: ["本周", "This week"], thisMonth: ["本月", "This month"], all: ["全部", "All"],
