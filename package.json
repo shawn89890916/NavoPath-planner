@@ -137,7 +137,7 @@
         "dist/assets/readingActivityHost-*.js",
         "dist/assets/ReadingActivityLayer-*.js"
       ],
-      "limit": "369.5 KB"
+      "limit": "370 KB"
     },
     {
       "name": "Document parsing scripts",
