@@ -52,7 +52,7 @@ jobs:
           New-Item -ItemType Directory -Path $base | Out-Null
           $runId = '47984422902'
           $run = gh run view $runId --json headSha | ConvertFrom-Json
-          if (-not $run.headSha.StartsWith('39e8707b')) { throw "Unexpected candidate commit $($run.headSha)" }
+          if ($run.headSha -ne '39e8707bfee620edfa0b7caedef3de34dbf9358e') { throw "Unexpected candidate commit $($run.headSha)" }
           gh run watch $runId --exit-status --interval 15
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           gh run download $runId --pattern 'navopath-desktop-smoke-*' --dir $base
@@ -61,7 +61,7 @@ jobs:
           if (-not $artifacts) { throw 'Missing candidate artifact' }
           . .github/xia111-qa/install.ps1 $artifacts
           $env:XIA_PACKAGE_FILE = Join-Path $base 'liquid-glass.navopackage.json'
-          gh api 'repos/shawn89890916/NavoPath-planner/contents/public/extensions/packages/liquid-glass.navopackage.json?ref=39e8707b' -H 'Accept: application/vnd.github.raw+json' | Set-Content -LiteralPath $env:XIA_PACKAGE_FILE
+          gh api 'repos/shawn89890916/NavoPath-planner/contents/public/extensions/packages/liquid-glass.navopackage.json?ref=39e8707bfee620edfa0b7caedef3de34dbf9358e' -H 'Accept: application/vnd.github.raw+json' | Set-Content -LiteralPath $env:XIA_PACKAGE_FILE
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node .github/xia111-qa/accept.cjs candidate
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

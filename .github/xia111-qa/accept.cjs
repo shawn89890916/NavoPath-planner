@@ -16,6 +16,7 @@ async function launch(version) {
   const app = await _electron.launch({ executablePath, args: ["--user-data-dir=" + profile], timeout: 45_000 });
   try {
     const loaded = await app.evaluate(({ app }) => ({ version: app.getVersion(), packaged: app.isPackaged, profile: app.getPath("userData") }));
+    console.log("Installed build", loaded.version);
     assert.equal(loaded.version, version);
     assert.equal(loaded.packaged, true);
     assert.equal(path.resolve(loaded.profile).toLowerCase(), path.resolve(profile).toLowerCase());
@@ -149,13 +150,31 @@ async function verify() {
     await widget.locator(".df-widget-root").waitFor();
     await widget.waitForFunction(() => document.documentElement.dataset.navopathThemeEngine === "liquid-glass");
     await capture(widget, "widget");
+    const popoverWait = app.waitForEvent("window");
+    await page.evaluate(() => window.desktopApi.widget.togglePopover());
+    const popover = await popoverWait;
+    await popover.locator(".df-widget-popover-root").waitFor();
+    await popover.locator(".df-widget-mode-switch canvas[data-glass-canvas]").waitFor({ state: "attached" });
+    await capture(popover, "widget-controls");
     await page.evaluate(() => window.desktopApi.widget.close());
 
-    await page.evaluate(() => window.desktopApi.dockWindow.setSide("right"));
+    await page.getByRole("button", { name: "Choose a Dock side", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Dock to right edge", exact: true }).click();
+    const handle = await app.waitForEvent("window", { predicate: item => item.url().includes("dock-handle.html"), timeout: 4000 })
+      .catch(() => app.windows().find(item => item.url().includes("dock-handle.html")));
+    assert(handle, "Native Dock edge handle missing");
+    const cursor = await app.evaluate(({ BrowserWindow, screen }) => {
+      const window = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().includes("dock-handle.html"));
+      const bounds = window.getBounds();
+      const { bounds: display, workArea } = screen.getDisplayMatching(bounds);
+      return screen.dipToScreenPoint({ x: display.x + display.width - 16, y: workArea.y + Math.round(workArea.height * 0.22) });
+    });
+    const moveCursor = path.join(__dirname, "cursor.ps1");
+    execFileSync("pwsh.exe", ["-NoProfile", "-File", moveCursor, "-X", String(cursor.x), "-Y", String(cursor.y)], { windowsHide: true });
+    await handle.getByRole("button").click();
+    await page.waitForFunction(() => document.querySelector(".df-app")?.dataset.workspaceLayout === "dock-right");
     assert.equal(await page.evaluate(() => window.desktopApi.dockWindow.getSide()), "right");
-    const handle = app.windows().find(item => item.url().includes("dock-handle.html"));
-    if (handle) await handle.locator("button").first().click().catch(() => {});
-    await page.locator(".df-app.is-desktop-docked").waitFor({ state: "attached" });
     await capture(page, "right-dock");
   } finally {
     await app.close();
