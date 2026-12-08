@@ -89,11 +89,6 @@ html[data-navopath-theme-engine="liquid-glass"] :is(
   color: var(--accent-on, #ffffff);
 }
 
-/* Ensure label/icon content renders cleanly above the -1 z-index glass canvas */
-html[data-navopath-theme-engine="liquid-glass"] [data-glass-host] {
-  z-index: 0;
-}
-
 html[data-navopath-theme-engine="liquid-glass"] [data-glass-host][data-glass-tone="dark"] {
   color: #ffffff;
 }
@@ -203,20 +198,48 @@ html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-quick-add :is(
   }
 }
 
-/* Travel (GlassLens) on segmented switchers */
-html[data-navopath-theme-engine="liquid-glass"] :is(.df-view-switch-vertical, .df-segment, .df-widget-mode-switch) {
-  border-radius: var(--lg-pill-radius);
+/* The DOM owns the control labels and resting selection. The lens draws behind them while moving. */
+html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-view-switch-vertical[data-glass-host] {
+  align-self: start;
+  height: max-content;
+  overflow: visible;
   padding: 4px;
+  border-radius: var(--lg-card-radius);
+  background: var(--surface-main);
+  box-shadow: 0 0 0 1px var(--border-subtle);
 }
 
-html[data-navopath-theme-engine="liquid-glass"] :is(.df-view-switch-vertical, .df-segment, .df-widget-mode-switch) > :is(button, .ui-choice-item) {
+html[data-navopath-theme-engine="liquid-glass"] :is(.df-view-switch-vertical, .df-segment, .df-widget-mode-switch)[data-glass-host]
+  > :is(button, .ui-choice-item) {
   position: relative;
   z-index: 2;
-  border-radius: var(--lg-pill-radius);
 }
 
-html[data-navopath-theme-engine="liquid-glass"] [data-glass-moving] > .ui-selection-indicator {
+html[data-navopath-theme-engine="liquid-glass"] .df-view-switch-vertical[data-glass-host] > button {
+  pointer-events: auto;
+  border-radius: min(var(--lg-card-radius), 16px);
+}
+
+html[data-navopath-theme-engine="liquid-glass"] .df-view-switch-vertical[data-glass-host] > .ui-choice-selection-indicator {
+  border-radius: min(var(--lg-card-radius), 16px);
+  background: var(--surface-tint, var(--surface-raised));
+}
+
+html[data-navopath-theme-engine="liquid-glass"] [data-glass-moving] > .ui-choice-selection-indicator {
   opacity: 0;
+  transition: none;
+}
+
+html[data-navopath-theme-engine="liquid-glass"] :is([data-glass-host], [data-glass-control-host], [data-glass-host] button):focus-visible {
+  outline: 2px solid var(--border-focus, var(--accent-active));
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+html[data-navopath-theme-engine="liquid-glass"][data-motion-preference="off"] :is(
+  [data-glass-host], [data-glass-control-host], [data-glass-host] .ui-choice-selection-indicator
+) {
+  animation: none;
   transition: none;
 }
 
