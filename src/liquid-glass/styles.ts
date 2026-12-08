@@ -36,50 +36,32 @@ ${TEMPO_CSS}
 export const BASE_LIQUID_GLASS_CSS = `
 html[data-navopath-theme-engine="liquid-glass"] {
   --lg-pill-radius: 999px;
-  --lg-card-radius: 26px;
-  --lg-dialog-radius: 28px;
-  --lg-input-radius: 14px;
-  --lg-fallback-bg-light: rgba(255, 255, 255, 0.72);
-  --lg-fallback-bg-dark: rgba(40, 40, 44, 0.62);
-  --lg-fallback-border-light: rgba(255, 255, 255, 0.72);
-  --lg-fallback-border-dark: rgba(255, 255, 255, 0.28);
+  --lg-card-radius: clamp(8px, var(--workspace-corner-radius, 20px), 32px);
+  --lg-dialog-radius: clamp(12px, calc(var(--workspace-corner-radius, 20px) + 4px), 36px);
+  --lg-input-radius: clamp(4px, var(--workspace-corner-radius, 14px), 24px);
+  --lg-control-edge: #756b60;
+}
+
+html[data-navopath-theme-engine="liquid-glass"]:is([data-theme="dark"], :has(body[data-navopath-base-theme="dark"])),
+html[data-navopath-theme-engine="liquid-glass"] :is(.theme-dark, [data-theme="dark"]) {
+  --lg-control-edge: #ad9f90;
 }
 
 /* Real-DOM atmospheric backdrops so dom-snapshot.ts refracts light and color (never ::before/::after). */
 html[data-navopath-theme-engine="liquid-glass"] .df-app {
   background-color: var(--bg-app);
   background-image:
-    radial-gradient(64% 52% at 14% 6%, color-mix(in srgb, var(--accent-active) 16%, transparent) 0%, transparent 72%),
-    radial-gradient(52% 48% at 88% 12%, color-mix(in srgb, var(--accent-active) 12%, var(--surface-raised)) 0%, transparent 74%),
-    radial-gradient(58% 46% at 52% 96%, color-mix(in srgb, var(--accent-active) 10%, transparent) 0%, transparent 76%),
-    linear-gradient(160deg, var(--bg-app) 0%, var(--bg-app-soft) 55%, var(--bg-app) 100%);
+    radial-gradient(64% 52% at 14% 6%, color-mix(in srgb, var(--accent-active) 6%, transparent), transparent 72%),
+    linear-gradient(160deg, var(--bg-app), var(--bg-app-soft), var(--bg-app));
 }
 
 html[data-navopath-theme-engine="liquid-glass"] .df-header {
-  background-color: transparent;
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--bg-app) 84%, transparent) 0%,
-    color-mix(in srgb, var(--bg-app) 46%, transparent) 78%,
-    transparent 100%
-  );
-  border-bottom-color: color-mix(in srgb, var(--border-subtle) 55%, transparent);
+  background-color: var(--bg-app);
+  border-bottom-color: var(--border-subtle);
 }
 
 html[data-navopath-theme-engine="liquid-glass"] .df-header-fade {
   opacity: 0;
-}
-
-/* Keep >= 8px separation between glass buttons in toolbars per layout.md */
-html[data-navopath-theme-engine="liquid-glass"] .df-header-right,
-html[data-navopath-theme-engine="liquid-glass"] .df-extension-header,
-html[data-navopath-theme-engine="liquid-glass"] .df-extension-header-content,
-html[data-navopath-theme-engine="liquid-glass"] .df-settings-extension-tools,
-html[data-navopath-theme-engine="liquid-glass"] .df-settings-row-control,
-html[data-navopath-theme-engine="liquid-glass"] .df-panel-title > div,
-html[data-navopath-theme-engine="liquid-glass"] .df-project-group-actions,
-html[data-navopath-theme-engine="liquid-glass"] .df-quick-add {
-  gap: max(8px, var(--space-2, 8px));
 }
 
 /* Plain, high-contrast workspace panels with subtle translucent polish */
@@ -87,100 +69,24 @@ html[data-navopath-theme-engine="liquid-glass"] .df-candidate-panel,
 html[data-navopath-theme-engine="liquid-glass"] .df-timeline-panel,
 html[data-navopath-theme-engine="liquid-glass"] .df-utility-panel,
 html[data-navopath-theme-engine="liquid-glass"] .df-drawer {
-  background-color: color-mix(in srgb, var(--surface-main) 90%, transparent);
+  background-color: var(--surface-main);
 }
 
 html[data-navopath-theme-engine="liquid-glass"] .df-settings-group--grouped > .df-settings-group-body,
 html[data-navopath-theme-engine="liquid-glass"] .df-settings-home-card,
 html[data-navopath-theme-engine="liquid-glass"] .df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *)) {
-  background: color-mix(in srgb, var(--settings-group-surface, var(--surface-card)) 88%, transparent);
-  border-radius: 20px;
+  background: var(--settings-group-surface, var(--surface-card));
+  border-radius: var(--lg-card-radius);
 }
 
-/* Clear glass controls & fallback before WebGL2 readiness */
+/* Tinted FAB and confirmation fills sampled by GlassLayer. */
 html[data-navopath-theme-engine="liquid-glass"] :is(
-  .ui-button,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-add-fab,
-  .df-ai-fab,
-  .df-mobile-quick-add-fab,
-  .df-quick-add-submit,
-  .df-quick-project-trigger
-) {
+  .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .ui-button--primary
+)[data-glass-host] {
   border-radius: var(--lg-pill-radius);
-  corner-shape: round;
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] :is(
-  .ui-button--secondary,
-  .ui-button--ghost,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-quick-project-trigger
-):not([data-glass-ready]) {
-  background-color: var(--lg-fallback-bg-light);
-  border: 1px solid var(--lg-fallback-border-light);
-  color: var(--text-main);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] .theme-dark :is(
-  .ui-button--secondary,
-  .ui-button--ghost,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-quick-project-trigger
-):not([data-glass-ready]),
-html[data-navopath-theme-engine="liquid-glass"][data-theme="dark"] :is(
-  .ui-button--secondary,
-  .ui-button--ghost,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-quick-project-trigger
-):not([data-glass-ready]) {
-  background-color: var(--lg-fallback-bg-dark);
-  border-color: var(--lg-fallback-border-dark);
-}
-
-/* Tinted primary/danger/FAB fills sampled by GlassLayer(material="tinted") */
-html[data-navopath-theme-engine="liquid-glass"] :is(.ui-button--primary, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab):not(:disabled),
-html[data-navopath-theme-engine="liquid-glass"] #root .df-app :is(.df-quick-add-submit, .df-add-fab, .df-ai-fab):not(:disabled) {
   background: var(--accent-active);
-  background-image: none;
   border-color: var(--accent-active);
   color: var(--accent-on, #ffffff);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-quick-project-trigger:not([data-glass-ready]) {
-  background: var(--lg-fallback-bg-light);
-  background-image: none;
-  border-color: var(--lg-fallback-border-light);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] #root .df-app.theme-dark .df-quick-project-trigger:not([data-glass-ready]) {
-  background: var(--lg-fallback-bg-dark);
-  border-color: var(--lg-fallback-border-dark);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] .ui-button--danger:not(:disabled) {
-  background-color: var(--danger-ink, #c94a42);
-  border-color: var(--danger-ink, #c94a42);
-  color: #ffffff;
-}
-
-/* Ensure label/icon content renders cleanly above the -1 z-index glass canvas */
-html[data-navopath-theme-engine="liquid-glass"] [data-glass-host] {
-  z-index: 0;
 }
 
 html[data-navopath-theme-engine="liquid-glass"] [data-glass-host][data-glass-tone="dark"] {
@@ -191,7 +97,7 @@ html[data-navopath-theme-engine="liquid-glass"] [data-glass-host][data-glass-ton
   color: var(--text-main);
 }
 
-html[data-navopath-theme-engine="liquid-glass"] :is(.ui-button--primary, .ui-button--danger, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .df-quick-add-submit)[data-glass-host] {
+html[data-navopath-theme-engine="liquid-glass"] :is(.ui-button--primary, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab)[data-glass-host] {
   color: var(--accent-on, #ffffff);
 }
 
@@ -221,7 +127,7 @@ html[data-navopath-theme-engine="liquid-glass"] .df-mobile-dock {
   -webkit-backdrop-filter: blur(14px) saturate(1.45);
 }
 
-/* Type (GlassInput) — frosted CSS glass & invalid shake on native inputs/selects */
+/* Native input shape and invalid feedback. */
 @keyframes navopath-glass-shake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-5px); }
@@ -233,10 +139,6 @@ html[data-navopath-theme-engine="liquid-glass"] .df-mobile-dock {
 html[data-navopath-theme-engine="liquid-glass"] :is(.ui-input, .df-settings-select, .df-settings-input, .df-settings-number) {
   border-radius: var(--lg-input-radius);
   corner-shape: round;
-  background-color: color-mix(in srgb, var(--surface-raised) 78%, transparent);
-  backdrop-filter: blur(14px) saturate(1.45);
-  -webkit-backdrop-filter: blur(14px) saturate(1.45);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 html[data-navopath-theme-engine="liquid-glass"] :is(.ui-input, .df-settings-input, .df-settings-number)[aria-invalid="true"] {
@@ -258,24 +160,90 @@ html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-settings-numbe
   padding-inline-end: 2.6em;
 }
 
-/* Travel (GlassLens) on segmented switchers */
-html[data-navopath-theme-engine="liquid-glass"] :is(.df-view-switch-vertical, .df-segment, .df-widget-mode-switch) {
-  border-radius: var(--lg-pill-radius);
-  padding: 4px;
+/* Keep the search label and trailing filter legible in the existing settings rail. */
+html[data-navopath-theme-engine="liquid-glass"] .df-settings-search-bar {
+  --lg-settings-search-height: 38px;
+  gap: 4px;
 }
 
-html[data-navopath-theme-engine="liquid-glass"] :is(.df-view-switch-vertical, .df-segment, .df-widget-mode-switch) > :is(button, .ui-choice-item) {
+html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-settings-search-bar > .df-settings-input {
+  block-size: var(--lg-settings-search-height);
+  padding-inline: 6px;
+  font-size: 12px;
+}
+
+html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-settings-search-bar > .ui-icon-button {
+  inline-size: var(--lg-settings-search-height);
+  block-size: var(--lg-settings-search-height);
+}
+
+html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-quick-add {
+  --lg-quick-add-height: 38px;
+  align-items: center;
+}
+
+html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-quick-add > input,
+html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-quick-add :is(.df-quick-project-trigger, .df-quick-add-submit) {
+  height: var(--lg-quick-add-height);
+  min-height: var(--lg-quick-add-height);
+  margin-block: 0;
+}
+
+@media (pointer: coarse) {
+  html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-quick-add {
+    --lg-quick-add-height: 44px;
+  }
+  html[data-navopath-theme-engine="liquid-glass"] .df-settings-search-bar {
+    --lg-settings-search-height: 44px;
+  }
+}
+
+/* The DOM owns the control labels and resting selection. The lens draws behind them while moving. */
+html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-view-switch-vertical[data-glass-host] {
+  align-self: start;
+  height: max-content;
+  overflow: visible;
+  padding: 4px;
+  border-radius: var(--lg-card-radius);
+  background: var(--surface-main);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+html[data-navopath-theme-engine="liquid-glass"] :is(.df-view-switch-vertical, .df-segment, .df-widget-mode-switch)[data-glass-host]
+  > :is(button, .ui-choice-item) {
   position: relative;
   z-index: 2;
-  border-radius: var(--lg-pill-radius);
 }
 
-html[data-navopath-theme-engine="liquid-glass"] [data-glass-moving] > .ui-selection-indicator {
+html[data-navopath-theme-engine="liquid-glass"] .df-view-switch-vertical[data-glass-host] > button {
+  pointer-events: auto;
+  border-radius: min(var(--lg-card-radius), 16px);
+}
+
+html[data-navopath-theme-engine="liquid-glass"] .df-view-switch-vertical[data-glass-host] > .ui-choice-selection-indicator {
+  border-radius: min(var(--lg-card-radius), 16px);
+  background: var(--surface-tint, var(--surface-raised));
+}
+
+html[data-navopath-theme-engine="liquid-glass"] [data-glass-moving] > .ui-choice-selection-indicator {
   opacity: 0;
   transition: none;
 }
 
-/* Controls (WebGL2 Switch, RangeSlider, TaskCheckbox) */
+html[data-navopath-theme-engine="liquid-glass"] :is([data-glass-host], [data-glass-control-host], [data-glass-host] button):focus-visible {
+  outline: 2px solid var(--border-focus, var(--accent-active));
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+html[data-navopath-theme-engine="liquid-glass"][data-motion-preference="off"] :is(
+  [data-glass-host], [data-glass-control-host], [data-glass-host] .ui-choice-selection-indicator
+) {
+  animation: none;
+  transition: none;
+}
+
+/* Controls (WebGL2 Switch and RangeSlider) */
 html[data-navopath-theme-engine="liquid-glass"] .df-settings-toggle[data-glass-control-ready] {
   overflow: visible;
 }
@@ -308,23 +276,11 @@ html[data-navopath-theme-engine="liquid-glass"] .df-settings-range-control[data-
   border-radius: 999px;
 }
 
-html[data-navopath-theme-engine="liquid-glass"] .df-task-block-check[data-glass-control-ready] {
-  position: relative;
-  overflow: visible;
-  border-color: transparent !important;
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-html[data-navopath-theme-engine="liquid-glass"] .df-task-block-check[data-glass-control-ready] > svg {
-  opacity: 0;
-}
-
 /* Desktop Widget atmospheric backdrop */
 html[data-navopath-theme-engine="liquid-glass"] .df-widget-root,
 html[data-navopath-theme-engine="liquid-glass"] .df-widget-popover-root {
   background-image:
-    radial-gradient(80% 70% at 15% 15%, color-mix(in srgb, var(--accent-active) 18%, transparent), transparent 72%),
-    radial-gradient(70% 70% at 88% 85%, color-mix(in srgb, var(--accent-active) 12%, transparent), transparent 74%);
+    radial-gradient(80% 70% at 15% 15%, color-mix(in srgb, var(--accent-active) 6%, transparent), transparent 72%),
+    radial-gradient(70% 70% at 88% 85%, color-mix(in srgb, var(--accent-active) 4%, transparent), transparent 74%);
 }
 `;

@@ -1,5 +1,23 @@
 # NavoPath 更新日志
 
+## 2026-12-08
+
+### Desktop · 2.0.0 Beta 39
+
+#### 改进
+
+- 液态玻璃模式中的悬浮操作、浮层和独立控件保留玻璃效果。任务列表、快捷输入和普通按钮恢复清晰的平面样式。
+
+#### 修复
+
+- 修正浅色及深色布局的设置搜索框截断、快捷输入栏对齐和时间轴切换器裁切。支持使用方向键或拖动切换时间轴视图，并遵循减弱动效设置。
+
+### Theme · liquid-glass · 1.1.0
+
+#### 改进
+
+- Liquid Glass 主题新增「清透纸面」与「冰透清蓝」，可即时切换并分别调整浅色强调色、深色强调色和磨砂强度。需要 NavoPath 2.0.0 Beta 39 或更新版本。
+
 ## 2026-12-07
 
 ### Desktop · 2.0.0 Beta 38
@@ -3380,6 +3398,24 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-08
+
+### Desktop · 2.0.0 Beta 39
+
+#### Improved
+
+- Liquid Glass keeps glass on floating actions, overlays, and standalone controls, while task lists, quick entry, and standard buttons use flat controls.
+
+#### Fixed
+
+- Fix clipped settings search text, quick entry alignment, and timeline switcher clipping in light and dark modes. The timeline switcher responds to arrow keys and dragging and respects reduced motion.
+
+### Theme · liquid-glass · 1.1.0
+
+#### Improved
+
+- Liquid Glass adds Paper Glass and Frost Glass presets with live switching, separate light and dark accents, and adjustable frost. Requires NavoPath 2.0.0 Beta 39 or later.
 
 ## 2026-12-07
 

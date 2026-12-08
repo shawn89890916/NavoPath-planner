@@ -16,113 +16,7 @@ function cornerOf(el: Element, w: number, h: number) {
   return v.endsWith("%") ? (Math.min(w, h) * parseFloat(v)) / 100 : parseFloat(v) || 0;
 }
 
-const svgCache = new WeakMap<Element, Map<string, HTMLImageElement>>();
-
-function drawSvg(
-  ctx: CanvasRenderingContext2D,
-  el: SVGSVGElement,
-  color: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  redraw: () => void,
-) {
-  let byColor = svgCache.get(el);
-  if (!byColor) svgCache.set(el, (byColor = new Map()));
-  let img = byColor.get(color);
-  if (!img) {
-    const clone = el.cloneNode(true) as SVGSVGElement;
-    clone.removeAttribute("class");
-    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    clone.setAttribute("width", String(w));
-    clone.setAttribute("height", String(h));
-    clone.style.color = color;
-    img = new Image();
-    img.onload = redraw;
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`;
-    byColor.set(color, img);
-  }
-  if (img.complete && img.naturalWidth) ctx.drawImage(img, x, y, w, h);
-}
-
-const isVisibleColor = (c: string) =>
-  !!c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c) && !/\/\s*0\)$/.test(c);
-
-function paintOptions(
-  back: CanvasRenderingContext2D,
-  front: CanvasRenderingContext2D,
-  root: HTMLElement,
-  selectedColor: string,
-  through: (own: string) => string,
-  redraw: () => void,
-) {
-  const o = root.getBoundingClientRect();
-  let lang: string | undefined;
-  try {
-    lang = Intl.getCanonicalLocales(document.documentElement.lang)[0];
-  } catch {
-    // ignore
-  }
-  const walk = (el: Element) => {
-    if (el instanceof HTMLCanvasElement || el.hasAttribute("data-glass-highlight") || el.classList.contains("ui-selection-indicator")) {
-      return;
-    }
-    const st = getComputedStyle(el);
-    if (st.display === "none" || st.visibility === "hidden") return;
-    const r = el.getBoundingClientRect();
-    const x = r.left - o.left;
-    const y = r.top - o.top;
-    if (el instanceof SVGSVGElement) {
-      if (r.width < 1 || r.height < 1) return;
-      drawSvg(back, el, through(st.color), x, y, r.width, r.height, redraw);
-      drawSvg(front, el, selectedColor, x, y, r.width, r.height, redraw);
-      return;
-    }
-    if (st.display !== "contents" && r.width > 1 && r.height > 1 && el !== root) {
-      const radius = Math.min(parseFloat(st.borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
-      if (isVisibleColor(st.backgroundColor)) {
-        back.beginPath();
-        back.roundRect(x, y, r.width, r.height, radius);
-        back.fillStyle = st.backgroundColor;
-        back.fill();
-      }
-    }
-    for (const n of el.childNodes) {
-      if (n instanceof Element) walk(n);
-      else if (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) {
-        const range = document.createRange();
-        range.selectNodeContents(n);
-        const m = range.getBoundingClientRect();
-        if (m.width < 1) continue;
-        const raw = n.textContent.trim();
-        const text =
-          st.textTransform === "uppercase"
-            ? raw.toLocaleUpperCase(lang)
-            : st.textTransform === "lowercase"
-              ? raw.toLocaleLowerCase(lang)
-              : raw;
-        for (const [ctx, color] of [
-          [back, through(st.color)],
-          [front, selectedColor],
-        ] as const) {
-          ctx.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
-          ctx.letterSpacing = st.letterSpacing === "normal" ? "0px" : st.letterSpacing;
-          ctx.textAlign = "left";
-          ctx.textBaseline = "alphabetic";
-          const mt = ctx.measureText(text);
-          ctx.fillStyle = color;
-          ctx.fillText(
-            text,
-            m.left - o.left,
-            m.top - o.top + (m.height - mt.fontBoundingBoxAscent - mt.fontBoundingBoxDescent) / 2 + mt.fontBoundingBoxAscent,
-          );
-        }
-      }
-    }
-  };
-  walk(root);
-}
+const ITEM_SELECTOR = "button, .ui-choice-item, [role='radio'], [role='tab']";
 
 export interface GlassLensController {
   updateConfig(config: LiveLiquidGlassConfig): void;
@@ -156,8 +50,6 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
   let graceTimer = 0;
   let color: Rgb = [1, 1, 1];
   let surface: Rgb = [1, 1, 1];
-  let selectedColor = "inherit";
-  let through = (own: string) => own;
 
   const mx: Spring = { x: 0, v: 0 };
   const my: Spring = { x: 0, v: 0 };
@@ -167,8 +59,11 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
   const press: Spring = { x: 0, v: 0 };
   const bud: Spring = { x: 1, v: 0 };
 
+  const vertical = root.classList.contains("df-view-switch-vertical");
   const items = () =>
-    Array.from(root.querySelectorAll<HTMLElement>(":scope > button, :scope > .ui-choice-item, :scope > [role='radio'], :scope > [role='tab']"));
+    Array.from(root.children).filter((el): el is HTMLElement =>
+      el instanceof HTMLElement && el.matches(ITEM_SELECTOR) && !el.matches(":disabled, [aria-disabled='true']"),
+    );
 
   const activeItem = () =>
     items().find(
@@ -220,20 +115,14 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   };
 
+  let trackFill = "transparent";
   const sampleColors = (chosen: HTMLElement | null) => {
     const s = engine.resolveColor(surfaceColorOf(root));
     surface = [s[0], s[1], s[2]];
-    const indicator = root.querySelector<HTMLElement>(".ui-selection-indicator");
-    const cRaw = indicator
-      ? getComputedStyle(indicator).backgroundColor
-      : chosen
-        ? getComputedStyle(chosen).backgroundColor
-        : getComputedStyle(root).getPropertyValue("--accent-active") || "#ffffff";
-    const resolved = engine.resolveColor(isVisibleColor(cRaw) ? cRaw : "#ffffff");
-    color = [resolved[0], resolved[1], resolved[2]];
-    selectedColor = chosen ? getComputedStyle(chosen).color : getComputedStyle(root).color;
-    const lum = 0.2126 * surface[0] + 0.7152 * surface[1] + 0.0722 * surface[2];
-    through = (own) => (lum > 0.5 ? own : own);
+    trackFill = surfaceColorOf(root);
+    const st = getComputedStyle(chosen ?? root);
+    const fill = engine.resolveColor(st.getPropertyValue("--surface-tint").trim() || st.getPropertyValue("--surface-raised").trim());
+    color = fill[3] > 0 ? [fill[0], fill[1], fill[2]] : surface;
   };
 
   const sync = (slide: boolean) => {
@@ -246,23 +135,18 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
     const next = boxOf(chosen);
     if (next.w < 2 || next.h < 2) return;
     sampleColors(chosen);
-    const same = target && Math.abs(target.x - next.x) < 1 && Math.abs(target.y - next.y) < 1 && Math.abs(target.w - next.w) < 1;
+    const same = target && Math.abs(target.x - next.x) < 1 && Math.abs(target.y - next.y) < 1 &&
+      Math.abs(target.w - next.w) < 1 && Math.abs(target.h - next.h) < 1;
     target = next;
-    if (!slide || config.reducedMotion || !active) {
-      if (!slide || config.reducedMotion) {
-        mx.x = next.x;
-        my.x = next.y;
-        mw.x = next.w;
-        mh.x = next.h;
-        mr.x = next.r ?? next.h / 2;
-        mx.v = my.v = mw.v = mh.v = mr.v = 0;
-        if (slide && !config.reducedMotion) {
-          active = true;
-          root.dataset.glassMoving = "";
-          engine.wake();
-        }
-        return;
-      }
+    if (!slide || config.reducedMotion) {
+      mx.x = next.x;
+      my.x = next.y;
+      mw.x = next.w;
+      mh.x = next.h;
+      mr.x = next.r ?? next.h / 2;
+      mx.v = my.v = mw.v = mh.v = mr.v = 0;
+      if (config.reducedMotion) stop();
+      return;
     }
     if (!same) {
       active = true;
@@ -290,10 +174,12 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
       let goal: Box = target;
       if (dragX !== null) {
         const all = options();
-        const near = nearest(dragX, dragY ?? my.x);
+        const y = dragY ?? my.x;
+        const near = nearest(dragX, y);
         if (near && all.length) {
-          const xs = all.map((o) => o.x);
-          goal = { x: clamp(dragX, Math.min(...xs), Math.max(...xs)), y: near.y, w: near.w, h: near.h, r: target.r };
+          const positions = all.map((o) => vertical ? o.y : o.x);
+          const position = clamp(vertical ? y : dragX, Math.min(...positions), Math.max(...positions));
+          goal = { x: vertical ? near.x : position, y: vertical ? position : near.y, w: near.w, h: near.h, r: near.r };
         }
       } else if (apart) {
         goal = { x: mx.x, y: my.x, w: mw.x, h: mh.x, r: target.r };
@@ -364,16 +250,12 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
         screenX: rb.left + mx.x,
         screenY: rb.top + my.x,
         refraction: {
-          paint: (back, front) => {
-            back.translate(padX, padTop);
-            front.translate(padX, padTop);
-            paintOptions(back, front, root, selectedColor, through, () => {
-              view.dirty = true;
-              engine.wake();
-            });
+          paint: (back) => {
+            back.fillStyle = trackFill;
+            back.fillRect(padX, padTop, root.offsetWidth, root.offsetHeight);
           },
-          refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc) * config.refraction,
-          magnify: 0.12 * pc,
+          refract: lerp(6, 26, pc) * OPTICS * lerp(0.06, 1, pc) * config.refraction,
+          magnify: 0,
           dispersion: config.dispersion * pc,
           blurCenter: lerp(0.35, 4, frost),
           blurEdge: lerp(2.2, 4, frost),
@@ -403,8 +285,8 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
 
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0 || finger !== -1) return;
-    const hit = (e.target as Element)?.closest("button, .ui-choice-item, [role='radio'], [role='tab']") as HTMLElement | null;
-    if (!hit || !root.contains(hit)) return;
+    const hit = e.target instanceof Element ? e.target.closest<HTMLElement>(ITEM_SELECTOR) : null;
+    if (!hit || !items().includes(hit)) return;
     finger = e.pointerId;
     byKey = false;
     clearTimeout(holdTimer);
@@ -413,6 +295,10 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
     const x = e.clientX - rb.left;
     const y = e.clientY - rb.top;
     const current = activeItem();
+    if (config.reducedMotion) {
+      pressed = true;
+      return;
+    }
     if (hit === current) {
       pressed = true;
       sync(false);
@@ -454,7 +340,7 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
     if (e.pointerId !== finger) return;
     clearTimeout(holdTimer);
     finger = -1;
-    if (pressed && dragX !== null) {
+    if (e.type !== "pointercancel" && pressed && dragX !== null) {
       const near = nearest(dragX, dragY ?? my.x);
       if (near && near.el !== activeItem()) near.el.click();
     }
@@ -472,8 +358,16 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
     engine.wake();
   };
 
-  const onKeyDown = () => {
+  const onKeyDown = (e: KeyboardEvent) => {
     byKey = true;
+    if (!vertical || e.defaultPrevented || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    const choices = items();
+    const index = choices.findIndex((choice) => choice === e.target);
+    if (index < 0) return;
+    e.preventDefault();
+    const next = choices[(index + (e.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length];
+    next.focus();
+    next.click();
   };
 
   let lastKey = "";
