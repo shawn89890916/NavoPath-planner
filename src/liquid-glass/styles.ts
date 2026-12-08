@@ -39,10 +39,6 @@ html[data-navopath-theme-engine="liquid-glass"] {
   --lg-card-radius: 26px;
   --lg-dialog-radius: 28px;
   --lg-input-radius: 14px;
-  --lg-fallback-bg-light: rgba(255, 255, 255, 0.72);
-  --lg-fallback-bg-dark: rgba(40, 40, 44, 0.62);
-  --lg-fallback-border-light: rgba(255, 255, 255, 0.72);
-  --lg-fallback-border-dark: rgba(255, 255, 255, 0.28);
 }
 
 /* Real-DOM atmospheric backdrops so dom-snapshot.ts refracts light and color (never ::before/::after). */
@@ -70,18 +66,6 @@ html[data-navopath-theme-engine="liquid-glass"] .df-header-fade {
   opacity: 0;
 }
 
-/* Keep >= 8px separation between glass buttons in toolbars per layout.md */
-html[data-navopath-theme-engine="liquid-glass"] .df-header-right,
-html[data-navopath-theme-engine="liquid-glass"] .df-extension-header,
-html[data-navopath-theme-engine="liquid-glass"] .df-extension-header-content,
-html[data-navopath-theme-engine="liquid-glass"] .df-settings-extension-tools,
-html[data-navopath-theme-engine="liquid-glass"] .df-settings-row-control,
-html[data-navopath-theme-engine="liquid-glass"] .df-panel-title > div,
-html[data-navopath-theme-engine="liquid-glass"] .df-project-group-actions,
-html[data-navopath-theme-engine="liquid-glass"] .df-quick-add {
-  gap: max(8px, var(--space-2, 8px));
-}
-
 /* Plain, high-contrast workspace panels with subtle translucent polish */
 html[data-navopath-theme-engine="liquid-glass"] .df-candidate-panel,
 html[data-navopath-theme-engine="liquid-glass"] .df-timeline-panel,
@@ -97,85 +81,14 @@ html[data-navopath-theme-engine="liquid-glass"] .df-settings-disclosure:not(:whe
   border-radius: 20px;
 }
 
-/* Clear glass controls & fallback before WebGL2 readiness */
+/* Tinted FAB and confirmation fills sampled by GlassLayer. */
 html[data-navopath-theme-engine="liquid-glass"] :is(
-  .ui-button,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-add-fab,
-  .df-ai-fab,
-  .df-mobile-quick-add-fab,
-  .df-quick-add-submit,
-  .df-quick-project-trigger
-) {
+  .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .ui-button--primary
+)[data-glass-host] {
   border-radius: var(--lg-pill-radius);
-  corner-shape: round;
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] :is(
-  .ui-button--secondary,
-  .ui-button--ghost,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-quick-project-trigger
-):not([data-glass-ready]) {
-  background-color: var(--lg-fallback-bg-light);
-  border: 1px solid var(--lg-fallback-border-light);
-  color: var(--text-main);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] .theme-dark :is(
-  .ui-button--secondary,
-  .ui-button--ghost,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-quick-project-trigger
-):not([data-glass-ready]),
-html[data-navopath-theme-engine="liquid-glass"][data-theme="dark"] :is(
-  .ui-button--secondary,
-  .ui-button--ghost,
-  .ui-icon-button,
-  .df-user-avatar,
-  .df-extension-header-launcher,
-  .df-brand-ai-button,
-  .df-quick-project-trigger
-):not([data-glass-ready]) {
-  background-color: var(--lg-fallback-bg-dark);
-  border-color: var(--lg-fallback-border-dark);
-}
-
-/* Tinted primary/danger/FAB fills sampled by GlassLayer(material="tinted") */
-html[data-navopath-theme-engine="liquid-glass"] :is(.ui-button--primary, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab):not(:disabled),
-html[data-navopath-theme-engine="liquid-glass"] #root .df-app :is(.df-quick-add-submit, .df-add-fab, .df-ai-fab):not(:disabled) {
   background: var(--accent-active);
-  background-image: none;
   border-color: var(--accent-active);
   color: var(--accent-on, #ffffff);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-quick-project-trigger:not([data-glass-ready]) {
-  background: var(--lg-fallback-bg-light);
-  background-image: none;
-  border-color: var(--lg-fallback-border-light);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] #root .df-app.theme-dark .df-quick-project-trigger:not([data-glass-ready]) {
-  background: var(--lg-fallback-bg-dark);
-  border-color: var(--lg-fallback-border-dark);
-}
-
-html[data-navopath-theme-engine="liquid-glass"] .ui-button--danger:not(:disabled) {
-  background-color: var(--danger-ink, #c94a42);
-  border-color: var(--danger-ink, #c94a42);
-  color: #ffffff;
 }
 
 /* Ensure label/icon content renders cleanly above the -1 z-index glass canvas */
@@ -191,7 +104,7 @@ html[data-navopath-theme-engine="liquid-glass"] [data-glass-host][data-glass-ton
   color: var(--text-main);
 }
 
-html[data-navopath-theme-engine="liquid-glass"] :is(.ui-button--primary, .ui-button--danger, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .df-quick-add-submit)[data-glass-host] {
+html[data-navopath-theme-engine="liquid-glass"] :is(.ui-button--primary, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab)[data-glass-host] {
   color: var(--accent-on, #ffffff);
 }
 
@@ -221,7 +134,7 @@ html[data-navopath-theme-engine="liquid-glass"] .df-mobile-dock {
   -webkit-backdrop-filter: blur(14px) saturate(1.45);
 }
 
-/* Type (GlassInput) — frosted CSS glass & invalid shake on native inputs/selects */
+/* Native input shape and invalid feedback. */
 @keyframes navopath-glass-shake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-5px); }
@@ -233,10 +146,6 @@ html[data-navopath-theme-engine="liquid-glass"] .df-mobile-dock {
 html[data-navopath-theme-engine="liquid-glass"] :is(.ui-input, .df-settings-select, .df-settings-input, .df-settings-number) {
   border-radius: var(--lg-input-radius);
   corner-shape: round;
-  background-color: color-mix(in srgb, var(--surface-raised) 78%, transparent);
-  backdrop-filter: blur(14px) saturate(1.45);
-  -webkit-backdrop-filter: blur(14px) saturate(1.45);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 html[data-navopath-theme-engine="liquid-glass"] :is(.ui-input, .df-settings-input, .df-settings-number)[aria-invalid="true"] {
@@ -275,7 +184,7 @@ html[data-navopath-theme-engine="liquid-glass"] [data-glass-moving] > .ui-select
   transition: none;
 }
 
-/* Controls (WebGL2 Switch, RangeSlider, TaskCheckbox) */
+/* Controls (WebGL2 Switch and RangeSlider) */
 html[data-navopath-theme-engine="liquid-glass"] .df-settings-toggle[data-glass-control-ready] {
   overflow: visible;
 }
@@ -306,18 +215,6 @@ html[data-navopath-theme-engine="liquid-glass"] .df-settings-range-control[data-
   outline: 2px solid var(--border-focus, var(--accent-active));
   outline-offset: 4px;
   border-radius: 999px;
-}
-
-html[data-navopath-theme-engine="liquid-glass"] .df-task-block-check[data-glass-control-ready] {
-  position: relative;
-  overflow: visible;
-  border-color: transparent !important;
-  background-color: transparent !important;
-  box-shadow: none !important;
-}
-
-html[data-navopath-theme-engine="liquid-glass"] .df-task-block-check[data-glass-control-ready] > svg {
-  opacity: 0;
 }
 
 /* Desktop Widget atmospheric backdrop */

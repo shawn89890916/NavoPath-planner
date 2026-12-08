@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountLiquidGlassHost } from "./host";
+import * as layers from "./attachLayer";
+import * as lenses from "./attachLens";
+import * as controls from "./attachControls";
 
 function createDomStub() {
   const headChildren: any[] = [];
@@ -34,7 +37,7 @@ function createDomStub() {
       return this.attrs.get(name) ?? null;
     }
     hasAttribute(name: string) {
-      return this.attrs.has(name);
+      return this.attrs.has(name) || Object.keys(this.dataset).some((key) => "data-" + key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()) === name);
     }
     append(...nodes: FakeElement[]) {
       for (const node of nodes) this.appendChild(node);
@@ -53,19 +56,28 @@ function createDomStub() {
       if (headIdx >= 0) headChildren.splice(headIdx, 1);
     }
     matches(selector: string): boolean {
-      return selector
-        .split(",")
-        .map((s) => s.trim())
-        .some((part) => {
-          if (part.startsWith(".")) {
-            const cls = part.slice(1).split("[")[0];
-            return this.classes.has(cls);
+      return selector.replace(/:is\(([^)]+)\)/g, (_, group: string) => group.replaceAll(", ", "|"))
+        .split(",").some((part) => {
+          const tokens = part.trim().split(/ +(?=[.\w:[-])/);
+          const item = tokens.pop()!;
+          const attr = item.match(/\[([^=\]]+)(?:=["']?([^"'\]]+)["']?)?\]/);
+          if (attr && (attr[2] ? this.getAttribute(attr[1]) !== attr[2] : !this.hasAttribute(attr[1]))) return false;
+          if (item === ":disabled") return this.hasAttribute("disabled");
+          if (item.startsWith(".") || item.includes(".")) {
+            const [tag, cls] = item.split(".");
+            if (tag && tag.toUpperCase() !== this.tagName) return false;
+            if (!this.classes.has(cls.split("[")[0])) return false;
+          } else if (!attr && item.toUpperCase() !== this.tagName) {
+            return false;
           }
-          return false;
+          return !tokens.length || Boolean(this.parentElement?.closest(tokens.join(" ").replaceAll("|", ",")));
         });
     }
-    closest() {
-      return null;
+    closest(selector: string): FakeElement | null {
+      return this.matches(selector) ? this : this.parentElement?.closest(selector) ?? null;
+    }
+    contains(other: FakeElement): boolean {
+      return this === other || this.children.some((child) => child.contains(other));
     }
     querySelectorAll<T = FakeElement>(selector: string): T[] {
       const results: FakeElement[] = [];
@@ -142,6 +154,7 @@ function createDomStub() {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -170,4 +183,56 @@ describe("LiquidGlassHost lifecycle and guardrails", () => {
     host.dispose();
     expect(headChildren).toHaveLength(0);
   });
+});
+
+it("mounts only opted-in surfaces, skipping disabled and nested controls", () => {
+  const { body, FakeButtonElement, FakeInputElement } = createDomStub();
+  const make = <T extends typeof FakeButtonElement>(Element: T, tag: string, className: string) => {
+    const el = new Element(tag);
+    el.setAttribute("class", className);
+    return el;
+  };
+  const button = (className: string) => make(FakeButtonElement, "button", className);
+  const container = (className: string) => make(FakeButtonElement, "div", className);
+  const layer = vi.spyOn(layers, "attachGlassLayer").mockImplementation((el) => {
+    el.dataset.glassHost = "";
+    return { invalidate() {}, updateConfig() {}, dispose() { delete el.dataset.glassHost; } };
+  });
+  const lens = vi.spyOn(lenses, "attachGlassLens").mockReturnValue({ updateConfig() {}, dispose() {} });
+  const toggle = vi.spyOn(controls, "attachGlassSwitch").mockReturnValue({ updateConfig() {}, dispose() {} });
+  const slider = vi.spyOn(controls, "attachGlassSlider").mockReturnValue({ updateConfig() {}, dispose() {} });
+
+  const fab = button("df-add-fab");
+  const disabledFab = button("df-ai-fab");
+  disabledFab.setAttribute("disabled", "");
+  const disabledMobileFab = button("df-mobile-quick-add-fab");
+  disabledMobileFab.setAttribute("aria-disabled", "true");
+  const segment = container("df-view-switch-vertical");
+  const empty = container("df-empty-state-actions");
+  const confirm = button("ui-button ui-button--primary");
+  empty.append(confirm);
+  const dialog = container("ui-modal df-dialog");
+  dialog.append(button("ui-button ui-button--primary"), container("ui-popover"), button("df-add-fab"));
+  const composer = container("df-quick-composer");
+  composer.append(button("ui-button--primary df-quick-add-submit"), button("df-quick-project-trigger"));
+  const settings = button("df-settings-toggle");
+  settings.setAttribute("role", "switch");
+  const range = make(FakeInputElement, "input", "df-settings-range");
+  range.setAttribute("type", "range");
+  const card = container("df-mobile-more-menu");
+  body.append(
+    fab, disabledFab, disabledMobileFab, segment, empty, dialog, composer, settings, range, card,
+    button("df-task-block-check"), button("ui-icon-button"), button("ui-button--primary"),
+    button("ui-button--ghost"), button("df-settings-toggle"), button("df-brand-ai-button"),
+  );
+  const host = mountLiquidGlassHost();
+  expect(layer.mock.calls.map(([el, preset]) => [el, preset])).toEqual([
+    [fab, "button-tinted"], [confirm, "button-tinted"], [dialog, "dialog"], [card, "card"],
+  ]);
+  expect(lens.mock.calls.map(([el]) => el)).toEqual([segment]);
+  expect(toggle.mock.calls.map(([el]) => el)).toEqual([settings]);
+  expect(slider.mock.calls.map(([el]) => el)).toEqual([range]);
+  host.dispose();
+  expect(settings.dataset.glassControlHost).toBeUndefined();
+  expect(range.dataset.glassControlHost).toBeUndefined();
 });

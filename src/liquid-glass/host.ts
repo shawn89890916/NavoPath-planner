@@ -1,13 +1,13 @@
 import type { ThemeSurfaceController } from "../extensions/themeSurface";
-import { attachGlassCheckbox, attachGlassSlider, attachGlassSwitch, type GlassControlController } from "./attachControls";
+import { attachGlassSlider, attachGlassSwitch, type GlassControlController } from "./attachControls";
 import { attachGlassLayer, type GlassLayerController, type GlassLayerPreset, type LiveLiquidGlassConfig } from "./attachLayer";
 import { attachGlassLens, type GlassLensController } from "./attachLens";
 import { setGlassTempo } from "./engine";
 import { BASE_LIQUID_GLASS_CSS, GLASS_CSS } from "./styles";
 
 type MountedBinding = {
-  kind: "layer" | "lens" | "switch" | "slider" | "checkbox";
   controller: GlassLayerController | GlassLensController | GlassControlController;
+  spec: GlassBinding;
 };
 
 function numOption(options: Record<string, unknown>, key: string, fallback: number, min: number, max: number): number {
@@ -39,82 +39,38 @@ function buildConfig(options: Record<string, unknown>): LiveLiquidGlassConfig {
   };
 }
 
-function classifyElement(el: Element): { kind: MountedBinding["kind"]; preset?: GlassLayerPreset } | null {
-  if (!(el instanceof HTMLElement)) return null;
-  if (el.hasAttribute("data-glass-canvas") || el.closest("[data-glass-skip]")) return null;
-
-  // Nested menu items inside GlassCard popovers must NOT receive individual glass layers (layout.md).
-  if (
-    el.matches(".ui-action-disclosure-panel > .ui-button, .df-mobile-menu-item, .ui-button--text, .ui-selection-indicator")
-  ) {
-    return null;
-  }
-
-  if (el.matches(".df-settings-toggle[role='switch']") && el instanceof HTMLButtonElement) {
-    return { kind: "switch" };
-  }
-  if (el.matches(".df-settings-range") && el instanceof HTMLInputElement) {
-    return { kind: "slider" };
-  }
-  if (el.matches(".df-task-block-check") && el instanceof HTMLButtonElement) {
-    return { kind: "checkbox" };
-  }
-  if (el.matches(".df-view-switch-vertical, .df-segment, .df-widget-mode-switch")) {
-    return { kind: "lens" };
-  }
-  if (el.matches(".ui-modal, .df-dialog")) {
-    return { kind: "layer", preset: "dialog" };
-  }
-  if (el.matches(".df-toast")) {
-    return { kind: "layer", preset: "toast" };
-  }
-  if (el.matches(".ui-popover, .ui-action-disclosure-panel, .df-brand-dock-menu, .df-mobile-more-menu, .df-mobile-dock")) {
-    return { kind: "layer", preset: "card" };
-  }
-  if (el.matches(".df-extension-search, .df-settings-color-field, .df-quick-composer")) {
-    return { kind: "layer", preset: "input" };
-  }
-  if (el.matches(".ui-button--primary, .ui-button--danger, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .df-quick-add-submit")) {
-    return { kind: "layer", preset: "button-tinted" };
-  }
-  if (el.matches(".ui-icon-button, .df-user-avatar, .df-extension-header-launcher, .df-brand-ai-button")) {
-    return { kind: "layer", preset: "icon-clear" };
-  }
-  if (el.matches(".ui-button--secondary, .ui-button--ghost, .df-quick-project-trigger")) {
-    return { kind: "layer", preset: "button-clear" };
-  }
-  return null;
-}
+const FAB_SELECTOR = ".df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab";
+const CONFIRM_SELECTOR = ":is(.ui-modal, .df-dialog, .df-empty-state-actions) .ui-button--primary";
+const CARD_SELECTOR = ".ui-popover, .ui-action-disclosure-panel, .df-brand-dock-menu, .df-mobile-more-menu, .df-mobile-dock";
+const DIALOG_SELECTOR = ".ui-modal, .df-dialog";
+const LENS_SELECTOR = ".df-view-switch-vertical, .df-segment, .df-widget-mode-switch";
+const SWITCH_SELECTOR = "button.df-settings-toggle[role='switch']";
+const SLIDER_SELECTOR = "input.df-settings-range[type='range']";
+const DISABLED_SELECTOR = ':disabled, [aria-disabled="true"]';
+const HOST_SELECTOR = "[data-glass-host], [data-glass-control-host]";
 
 const TARGET_SELECTOR = [
-  ".ui-button",
-  ".ui-icon-button",
-  ".df-user-avatar",
-  ".df-extension-header-launcher",
-  ".df-brand-ai-button",
-  ".df-add-fab",
-  ".df-ai-fab",
-  ".df-mobile-quick-add-fab",
-  ".df-quick-add-submit",
-  ".df-quick-project-trigger",
-  ".ui-popover",
-  ".ui-action-disclosure-panel",
-  ".df-brand-dock-menu",
-  ".df-mobile-more-menu",
-  ".df-mobile-dock",
-  ".df-toast",
-  ".ui-modal",
-  ".df-dialog",
-  ".df-extension-search",
-  ".df-settings-color-field",
-  ".df-quick-composer",
-  ".df-view-switch-vertical",
-  ".df-segment",
-  ".df-widget-mode-switch",
-  ".df-settings-toggle[role='switch']",
-  ".df-settings-range",
-  ".df-task-block-check",
+  FAB_SELECTOR, CONFIRM_SELECTOR, CARD_SELECTOR, DIALOG_SELECTOR, ".df-toast",
+  LENS_SELECTOR, SWITCH_SELECTOR, SLIDER_SELECTOR,
 ].join(",");
+
+type GlassBinding =
+  | { kind: "layer"; preset: GlassLayerPreset }
+  | { kind: "lens" | "switch" | "slider" };
+
+function classifyElement(el: HTMLElement): GlassBinding | null {
+  if (el.closest("[data-glass-skip], .df-quick-composer") || el.matches(DISABLED_SELECTOR)) return null;
+  if (el.parentElement?.closest(HOST_SELECTOR)) return null;
+
+  if (el.matches(SWITCH_SELECTOR)) return { kind: "switch" };
+  if (el.matches(SLIDER_SELECTOR)) return { kind: "slider" };
+  if (el.matches(LENS_SELECTOR)) return { kind: "lens" };
+  if (el.matches(DIALOG_SELECTOR)) return { kind: "layer", preset: "dialog" };
+  if (el.matches(".df-toast")) return { kind: "layer", preset: "toast" };
+  if (el.matches(CARD_SELECTOR)) return { kind: "layer", preset: "card" };
+  if (el.matches(FAB_SELECTOR) || el.matches(CONFIRM_SELECTOR)) return { kind: "layer", preset: "button-tinted" };
+  return null;
+}
 
 export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {}): ThemeSurfaceController {
   if (typeof document === "undefined") {
@@ -136,12 +92,26 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
 
   const bindings = new Map<HTMLElement, MountedBinding>();
 
-  const bindElement = (el: HTMLElement) => {
-    if (bindings.has(el)) return;
+  const unbindElement = (el: HTMLElement) => {
+    const binding = bindings.get(el);
+    if (!binding) return;
+    binding.controller.dispose();
+    delete el.dataset.glassControlHost;
+    bindings.delete(el);
+  };
+
+  const reconcileElement = (el: HTMLElement) => {
     const spec = classifyElement(el);
-    if (!spec) return;
+    const bound = bindings.get(el);
+    if (!spec) {
+      unbindElement(el);
+      return;
+    }
+    if (bound?.spec.kind === spec.kind && (spec.kind !== "layer" || (bound.spec.kind === "layer" && bound.spec.preset === spec.preset))) return;
+    if (bound) unbindElement(el);
+
     let controller: MountedBinding["controller"] | null = null;
-    if (spec.kind === "layer" && spec.preset) {
+    if (spec.kind === "layer") {
       controller = attachGlassLayer(el, spec.preset, config);
     } else if (spec.kind === "lens") {
       controller = attachGlassLens(el, config);
@@ -149,64 +119,64 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
       controller = attachGlassSwitch(el, config);
     } else if (spec.kind === "slider" && el instanceof HTMLInputElement) {
       controller = attachGlassSlider(el, config);
-    } else if (spec.kind === "checkbox" && el instanceof HTMLButtonElement) {
-      controller = attachGlassCheckbox(el, config);
     }
-    if (controller) bindings.set(el, { kind: spec.kind, controller });
-  };
-
-  const unbindSubtree = (node: Node) => {
-    if (!(node instanceof HTMLElement)) return;
-    const direct = bindings.get(node);
-    if (direct) {
-      direct.controller.dispose();
-      bindings.delete(node);
-    }
-    for (const child of node.querySelectorAll<HTMLElement>(TARGET_SELECTOR)) {
-      const bound = bindings.get(child);
-      if (bound) {
-        bound.controller.dispose();
-        bindings.delete(child);
-      }
-    }
+    if (!controller) return;
+    if (spec.kind === "switch" || spec.kind === "slider") el.dataset.glassControlHost = "";
+    bindings.set(el, { controller, spec });
   };
 
   const scanSubtree = (root: ParentNode) => {
-    if (root instanceof HTMLElement && root.matches(TARGET_SELECTOR)) {
-      bindElement(root);
+    if (root instanceof HTMLElement && (bindings.has(root) || root.matches(TARGET_SELECTOR))) {
+      reconcileElement(root);
     }
     for (const el of root.querySelectorAll<HTMLElement>(TARGET_SELECTOR)) {
-      bindElement(el);
+      reconcileElement(el);
+    }
+    for (const el of bindings.keys()) {
+      if (root.contains(el) && !el.matches(TARGET_SELECTOR)) unbindElement(el);
     }
   };
 
   scanSubtree(document.body);
 
-  let pendingScan = false;
-  const queuedRoots = new Set<ParentNode>();
+  let scanRaf = 0;
+  const queuedRoots = new Set<HTMLElement>();
   const flushScan = () => {
-    pendingScan = false;
+    scanRaf = 0;
+    for (const el of bindings.keys()) {
+      if (!el.isConnected) unbindElement(el);
+    }
     for (const root of queuedRoots) {
-      if ((root as Node).isConnected) scanSubtree(root);
+      if (root.isConnected) scanSubtree(root);
     }
     queuedRoots.clear();
   };
 
   const domObserver = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
-      for (const removed of mutation.removedNodes) unbindSubtree(removed);
+      if (mutation.type === "attributes" && mutation.target instanceof HTMLElement) {
+        queuedRoots.add(mutation.target);
+      }
+      for (const removed of mutation.removedNodes) {
+        if (!(removed instanceof HTMLElement) || removed.hasAttribute("data-glass-canvas")) continue;
+        for (const el of bindings.keys()) {
+          if (removed.contains(el)) unbindElement(el);
+        }
+      }
       for (const added of mutation.addedNodes) {
         if (added instanceof HTMLElement && !added.hasAttribute("data-glass-canvas")) {
           queuedRoots.add(added);
         }
       }
     }
-    if (queuedRoots.size && !pendingScan) {
-      pendingScan = true;
-      window.requestAnimationFrame(flushScan);
-    }
+    if (queuedRoots.size && !scanRaf) scanRaf = window.requestAnimationFrame(flushScan);
   });
-  domObserver.observe(document.body, { childList: true, subtree: true });
+  domObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class", "aria-disabled", "disabled", "role", "type", "data-glass-skip"],
+  });
 
   let invalidateRaf = 0;
   let settleTimer = 0;
@@ -258,16 +228,14 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
       }
     },
     dispose() {
+      if (scanRaf) window.cancelAnimationFrame(scanRaf);
       if (invalidateRaf) window.cancelAnimationFrame(invalidateRaf);
       if (settleTimer) window.clearTimeout(settleTimer);
       domObserver.disconnect();
       themeObserver.disconnect();
       reducedMedia?.removeEventListener?.("change", invalidateAll);
       queuedRoots.clear();
-      for (const { controller } of bindings.values()) {
-        controller.dispose();
-      }
-      bindings.clear();
+      for (const el of bindings.keys()) unbindElement(el);
       setGlassTempo("default");
       coreStyle.remove();
       baseStyle.remove();
