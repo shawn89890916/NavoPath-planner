@@ -197,9 +197,9 @@
     {
       "manifest": {
         "author": "NavoPath",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "apiVersion": 1,
-        "minAppVersion": "2.0.0-beta.38",
+        "minAppVersion": "2.0.0-beta.39",
         "platforms": [
           "desktop",
           "web",
@@ -213,75 +213,48 @@
         "preview": "preview-light.png",
         "id": "liquid-glass",
         "name": "Liquid Glass",
-        "description": "WebGL2 optical refraction, chromatic rim dispersion, travelling lens tabs, and spring-physics glass controls paired with luminous daylight and obsidian backdrops.",
+        "description": "Choose warm Paper Glass or cool Frost Glass, with light and dark accent colors and adjustable frost.",
         "options": [
           {
+            "key": "preset",
+            "label": "Glass style · 视觉基调",
+            "type": "select",
+            "variable": "--lg-preset",
+            "default": "paper",
+            "choices": [
+              {
+                "value": "paper",
+                "label": "Paper Glass · 清透纸面"
+              },
+              {
+                "value": "frost",
+                "label": "Frost Glass · 冰透清蓝"
+              }
+            ]
+          },
+          {
             "key": "accent",
-            "label": "Light accent tint",
+            "label": "Light accent · 浅色强调色",
             "type": "color",
             "variable": "--lg-accent",
-            "default": "#2D7FF9"
+            "default": "#584D3D"
           },
           {
             "key": "dark-accent",
-            "label": "Dark accent tint",
+            "label": "Dark accent · 深色强调色",
             "type": "color",
             "variable": "--lg-dark-accent",
-            "default": "#64A8FF"
-          },
-          {
-            "key": "refraction",
-            "label": "Rim refraction",
-            "type": "number",
-            "variable": "--lg-refraction",
-            "default": 1,
-            "min": 0.4,
-            "max": 1.8,
-            "step": 0.05
+            "default": "#A9A49B"
           },
           {
             "key": "frost",
-            "label": "Surface frost (px)",
+            "label": "Glass frost · 磨砂强度",
             "type": "number",
             "variable": "--lg-frost",
             "default": 3,
             "min": 0,
-            "max": 12,
+            "max": 7,
             "step": 0.5
-          },
-          {
-            "key": "dispersion",
-            "label": "Chromatic dispersion",
-            "type": "number",
-            "variable": "--lg-dispersion",
-            "default": 0.14,
-            "min": 0,
-            "max": 0.4,
-            "step": 0.02
-          },
-          {
-            "key": "saturation",
-            "label": "Backdrop vibrancy",
-            "type": "number",
-            "variable": "--lg-saturation",
-            "default": 1.35,
-            "min": 0.8,
-            "max": 2,
-            "step": 0.05
-          },
-          {
-            "key": "pull",
-            "label": "Gel drag-pull physics",
-            "type": "boolean",
-            "variable": "--lg-pull",
-            "default": true
-          },
-          {
-            "key": "quick-tempo",
-            "label": "Snappy spring tempo",
-            "type": "boolean",
-            "variable": "--lg-quick-tempo",
-            "default": false
           }
         ],
         "previews": {
@@ -290,7 +263,7 @@
         }
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/packages/liquid-glass.navopackage.json",
-      "sha256": "24a3459f56f2755e7ce98e9d86a1725b09ce5ee8e719d26db19ab3aafb04846f",
+      "sha256": "9e28e4c1c1aa2c428c4438a21a473ebe84cdd99a545b0bcac7f49969e936317c",
       "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/liquid-glass.png",
       "previewUrls": {
         "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/previews/liquid-glass-light.png",

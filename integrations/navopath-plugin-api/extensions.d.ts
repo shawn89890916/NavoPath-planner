@@ -3,7 +3,11 @@ import type { PluginMcpDeclaration } from "../../shared/pluginMcp";
 export type ExtensionKind = "plugin" | "theme";
 export type ExtensionPlatform = "desktop" | "web" | "mobile";
 export type ThemeSurfaceEngine = "liquid-glass";
-export interface ThemeOption { key: string; label: string; type: "color" | "number" | "string" | "boolean"; variable: string; default: string | number | boolean; min?: number; max?: number; step?: number }
+type SelectOption = { type: "select"; default: string; choices: { value: string; label: string }[] };
+export type ThemeOption = { key: string; label: string; variable: string } & (
+  | { type: "color" | "number" | "string" | "boolean"; default: string | number | boolean; min?: number; max?: number; step?: number }
+  | SelectOption
+);
 export interface ExtensionManifest {
   id: string; name: string; description: string; author: string; version: string;
   kind: ExtensionKind; apiVersion: number; minAppVersion: string; platforms: ExtensionPlatform[];

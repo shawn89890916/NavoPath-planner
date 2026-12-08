@@ -9,6 +9,29 @@ export const MAX_EXPANDED_BYTES = 32 * 1024 * 1024;
 export const isRecord = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
 const safeId = (value: unknown) => typeof value === "string" && /^[a-z0-9][a-z0-9._-]{0,79}$/.test(value) && !["constructor", "prototype", "__proto__"].includes(value);
 export function safePath(path: string): boolean { return !!path && path.length < 240 && !path.startsWith("/") && !path.includes("\\") && !path.includes(":") && path.split("/").every(part => part && part !== "." && part !== ".." && !["__proto__", "constructor", "prototype"].includes(part)); }
+function validSelectOption(option: Record<string, unknown>, cssTokens = false): boolean {
+  if (typeof option.default !== "string" || option.default.length > 1000 ||
+    !Array.isArray(option.choices) || !option.choices.length || option.choices.length > 100) return false;
+  const values = new Set<string>();
+  for (const choice of option.choices) {
+    if (!isRecord(choice) || typeof choice.value !== "string" || choice.value.length > 1000 ||
+      typeof choice.label !== "string" || choice.label.length > 200 || !choice.label.trim() ||
+      values.has(choice.value) || (cssTokens && !/^[a-z][a-z0-9-]{0,79}$/.test(choice.value))) return false;
+    values.add(choice.value);
+  }
+  return values.has(option.default);
+}
+
+function validThemeOption(option: unknown): boolean {
+  if (!isRecord(option) || !safeId(option.key) || typeof option.label !== "string" ||
+    typeof option.variable !== "string" || !/^--[a-z][a-z0-9-]*$/.test(option.variable)) return false;
+  if (option.type === "select") return option.step === undefined && validSelectOption(option, true);
+  return ["color", "number", "string", "boolean"].includes(option.type) &&
+    ["string", "number", "boolean"].includes(typeof option.default) &&
+    (option.step === undefined || (option.type === "number" && typeof option.step === "number" &&
+      Number.isFinite(option.step) && option.step > 0));
+}
+
 export function validateManifest(input: unknown): ExtensionManifest {
   if (!isRecord(input) || !safeId(input.id) || !["plugin", "theme"].includes(input.kind) || input.apiVersion !== 1) throw new Error("Invalid extension manifest / 插件声明无效");
   for (const key of ["name", "description", "author", "version", "minAppVersion"]) if (typeof input[key] !== "string" || !input[key].trim() || input[key].length > 2000) throw new Error(`Invalid manifest ${key}`);
@@ -22,7 +45,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
   if (input.kind === "plugin" && !input.main) throw new Error("Plugin main.js is required");
   if (input.kind === "theme" && (input.main || input.desktop)) throw new Error("Themes contain CSS and resources only");
   if (input.surfaceEngine !== undefined && (input.kind !== "theme" || input.surfaceEngine !== "liquid-glass")) throw new Error("Invalid theme surface engine");
-  if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 100 || input.options.some((o: any) => !isRecord(o) || !safeId(o.key) || typeof o.label !== "string" || !/^--[a-z][a-z0-9-]*$/.test(o.variable) || !["color", "number", "string", "boolean"].includes(o.type) || !["string", "number", "boolean"].includes(typeof o.default) || (o.step !== undefined && (o.type !== "number" || typeof o.step !== "number" || !Number.isFinite(o.step) || o.step <= 0))))) throw new Error("Invalid theme options");
+  if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 100 || input.options.some(option => !validThemeOption(option)))) throw new Error("Invalid theme options");
   return structuredClone(input) as ExtensionManifest;
 }
 export function compareVersions(a: string, b: string): number {
