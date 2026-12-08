@@ -1,23 +1,35 @@
-/* Liquid Glass: luminous Daylight and Obsidian palettes tuned for WebGL2 refraction. */
-body[data-navopath-base-theme="light"],
-.df-app.theme-light,
-.df-mobile-dock.theme-light,
-.df-mobile-floating-actions.theme-light,
-.df-widget-root[data-theme="light"],
-.df-widget-popover-root[data-theme="light"] {
-  --bg-app: #E8F1FC;
+/* Paper Glass keeps the planner's built-in paper and graphite surfaces. */
+html[data-navopath-theme-preset="paper"] :is(body[data-navopath-base-theme="light"], .theme-light, [data-theme="light"]) {
+  --accent-active: var(--lg-accent, #584D3D);
+  --glass-tint: #F6F2EA;
+}
+
+html[data-navopath-theme-preset="paper"] :is(body[data-navopath-base-theme="dark"], .theme-dark, [data-theme="dark"]) {
+  --accent-active: var(--lg-dark-accent, #A9A49B);
+  --glass-tint: #201E1A;
+}
+
+/* Frost Glass adds a cool cast to the paper, sky-blue reflected light, and neutral ink. */
+html[data-navopath-theme-preset="frost"] :is(
+  body[data-navopath-base-theme="light"],
+  .df-app.theme-light,
+  .df-mobile-dock.theme-light,
+  .df-mobile-floating-actions.theme-light,
+  .df-widget-root[data-theme="light"],
+  .df-widget-popover-root[data-theme="light"]
+) {
+  --bg-app: #EDF3F9;
   --bg-app-soft: #EEF4FB;
-  --surface-main: #F7FAFF;
+  --surface-main: #F3F7FC;
   --surface-raised: #FFFFFF;
-  --surface-card: #FBFDFF;
+  --surface-card: #F8FBFE;
   --surface-tint: #ECF3FC;
-  --timeline-paper: #F7FAFF;
+  --timeline-paper: #F3F7FC;
   --text-main: #182334;
   --text-muted: #506077;
   --text-faint: #67778F;
   --border-soft: rgba(45, 82, 130, 0.22);
   --border-subtle: rgba(45, 82, 130, 0.12);
-  --header-bg: transparent;
   --header-border: rgba(45, 82, 130, 0.12);
   --header-fg: #182334;
   --header-fg-muted: #506077;
@@ -26,28 +38,29 @@ body[data-navopath-base-theme="light"],
   --accent-active: var(--lg-accent, #2D7FF9);
   --accent-rgb: 45, 127, 249;
   --accent-on: #FFFFFF;
-  --paper-sans: "SF Pro Text", "Segoe UI", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --glass-tint: #F0F7FF;
 }
 
-body[data-navopath-base-theme="dark"],
-.df-app.theme-dark,
-.df-mobile-dock.theme-dark,
-.df-mobile-floating-actions.theme-dark,
-.df-widget-root[data-theme="dark"],
-.df-widget-popover-root[data-theme="dark"] {
-  --bg-app: #0A0F18;
+html[data-navopath-theme-preset="frost"] :is(
+  body[data-navopath-base-theme="dark"],
+  .df-app.theme-dark,
+  .df-mobile-dock.theme-dark,
+  .df-mobile-floating-actions.theme-dark,
+  .df-widget-root[data-theme="dark"],
+  .df-widget-popover-root[data-theme="dark"]
+) {
+  --bg-app: #111923;
   --bg-app-soft: #101724;
-  --surface-main: #131B29;
+  --surface-main: #151F2C;
   --surface-raised: #1B2537;
   --surface-card: #172131;
   --surface-tint: #101724;
-  --timeline-paper: #131B29;
+  --timeline-paper: #151F2C;
   --text-main: #ECF2FA;
   --text-muted: #A7B7CC;
   --text-faint: #7E91AA;
   --border-soft: rgba(164, 194, 232, 0.24);
   --border-subtle: rgba(164, 194, 232, 0.12);
-  --header-bg: transparent;
   --header-border: rgba(164, 194, 232, 0.12);
   --header-fg: #ECF2FA;
   --header-fg-muted: #A7B7CC;
@@ -55,37 +68,6 @@ body[data-navopath-base-theme="dark"],
   --input-border: rgba(164, 194, 232, 0.22);
   --accent-active: var(--lg-dark-accent, #64A8FF);
   --accent-rgb: 100, 168, 255;
-  --accent-on: #091322;
-  --paper-sans: "SF Pro Text", "Segoe UI", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-}
-
-/* Vivid real-DOM atmospheric light pools for clear glass rim refraction & mirror reflection */
-.df-app.theme-light {
-  background-image:
-    radial-gradient(56% 48% at 12% 8%, color-mix(in srgb, var(--lg-accent, #2D7FF9) 24%, transparent) 0%, transparent 72%),
-    radial-gradient(48% 44% at 88% 10%, rgba(168, 212, 255, 0.42) 0%, transparent 74%),
-    radial-gradient(50% 44% at 72% 88%, rgba(255, 224, 196, 0.36) 0%, transparent 74%),
-    linear-gradient(158deg, #EAF2FD 0%, #F4F8FF 52%, #EBF1FA 100%);
-}
-
-.df-app.theme-dark {
-  background-image:
-    radial-gradient(58% 48% at 14% 8%, color-mix(in srgb, var(--lg-dark-accent, #64A8FF) 22%, transparent) 0%, transparent 72%),
-    radial-gradient(48% 44% at 86% 12%, rgba(84, 128, 220, 0.24) 0%, transparent 74%),
-    radial-gradient(52% 46% at 64% 92%, rgba(112, 92, 196, 0.18) 0%, transparent 74%),
-    linear-gradient(160deg, #090E17 0%, #0E1624 54%, #0A101A 100%);
-}
-
-/* Crisp fallback frost before WebGL2 readiness or when WebGL2 is unavailable */
-.df-app.theme-light :is(.ui-popover, .ui-modal, .df-dialog, .df-toast) {
-  background-color: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-}
-
-.df-app.theme-dark :is(.ui-popover, .ui-modal, .df-dialog, .df-toast) {
-  background-color: rgba(24, 32, 46, 0.72);
-  border-color: rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  --accent-on: #090E16;
+  --glass-tint: #1B2C41;
 }

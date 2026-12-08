@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-08
+
+### Theme · liquid-glass · 1.1.0
+
+#### 改进
+
+- Liquid Glass 主题新增「清透纸面」与「冰透清蓝」，可即时切换并分别调整浅色强调色、深色强调色和磨砂强度。需要 NavoPath 2.0.0 Beta 39 或更新版本。
+
 ## 2026-12-07
 
 ### Theme · liquid-glass · 1.0.0
@@ -3273,6 +3281,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-08
+
+### Theme · liquid-glass · 1.1.0
+
+#### Improved
+
+- Liquid Glass adds Paper Glass and Frost Glass presets with live switching, separate light and dark accents, and adjustable frost. Requires NavoPath 2.0.0 Beta 39 or later.
 
 ## 2026-12-07
 

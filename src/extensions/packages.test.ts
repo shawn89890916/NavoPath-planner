@@ -97,4 +97,16 @@ describe("community extension packages", () => {
     plugin.manifest.surfaceEngine = "liquid-glass";
     expect(() => parsePackage(strToU8(JSON.stringify(plugin)))).toThrow("surface engine");
   });
+  it("validates theme selections using declared CSS-safe choices", () => {
+    const pkg = JSON.parse(officialPackageTexts.linen);
+    const choice = { key: "preset", label: "Style", type: "select", variable: "--paper-style", default: "paper",
+      choices: [{ value: "paper", label: "Paper" }, { value: "frost", label: "Frost" }] };
+    const read = (option: unknown) => parsePackage(strToU8(JSON.stringify({
+      ...pkg, manifest: { ...pkg.manifest, options: [option] },
+    })));
+    expect(read(choice).manifest.options).toEqual([choice]);
+    expect(() => read({ ...choice, default: "unknown" })).toThrow("Invalid theme options");
+    expect(() => read({ ...choice, choices: [choice.choices[0], choice.choices[0]] })).toThrow("Invalid theme options");
+    expect(() => read({ ...choice, choices: [...choice.choices, { value: "a;b", label: "Unsafe" }] })).toThrow("Invalid theme options");
+  });
 });
