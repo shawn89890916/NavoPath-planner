@@ -161,6 +161,12 @@ html[data-navopath-theme-engine="liquid-glass"] #root .df-app .df-settings-numbe
 }
 
 /* Keep the search label and trailing filter legible in the existing settings rail. */
+@media (min-width: 981px) and (orientation: landscape) {
+  html[data-navopath-theme-engine="liquid-glass"] .df-app .df-settings-shell {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+}
+
 html[data-navopath-theme-engine="liquid-glass"] .df-settings-search-bar {
   --lg-settings-search-height: 38px;
   gap: 4px;

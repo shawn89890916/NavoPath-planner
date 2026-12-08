@@ -10,7 +10,7 @@
 
 #### 修复
 
-- 修正浅色及深色布局的设置搜索框截断、快捷输入栏对齐和时间轴切换器裁切。支持使用方向键或拖动切换时间轴视图，并遵循减弱动效设置。
+- 修正浅色及深色模式下的设置搜索框文字截断、快捷输入栏对齐和时间轴切换器裁切。支持使用方向键或拖动切换时间轴视图，并遵循减弱动效设置。
 
 ### Theme · liquid-glass · 1.1.0
 
@@ -3409,7 +3409,7 @@
 
 #### Fixed
 
-- Fix clipped settings search text, quick entry alignment, and timeline switcher clipping in light and dark modes. The timeline switcher responds to arrow keys and dragging and respects reduced motion.
+- Fix settings search text clipping, quick entry alignment, and timeline switcher clipping in both light and dark modes. The timeline switcher responds to arrow keys and dragging and respects reduced motion.
 
 ### Theme · liquid-glass · 1.1.0
 
