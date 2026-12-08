@@ -12522,6 +12522,16 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   border-right: 0;
 }
 .df-settings-rail .df-settings-nav { flex: 1 0 auto; }
+/* Keep Settings scrollable without showing scrollbars in any nested pane. */
+#root .df-app .df-settings-surface,
+#root .df-app .df-settings-surface * {
+  scrollbar-width: none;
+}
+#root .df-app .df-settings-surface::-webkit-scrollbar,
+#root .df-app .df-settings-surface *::-webkit-scrollbar {
+  display: none;
+}
+#root .df-app .df-settings-surface .df-settings-content { scrollbar-gutter: auto; }
 .df-plugin-update-notice { display:flex; flex:0 0 auto; align-items:center; gap:10px; width:100%; margin-top:auto; padding:12px 10px; border:1px solid var(--paper-rule); border-radius:var(--radius-control); color:var(--text-main); text-align:left; background:var(--surface-main); font:400 12px/1.4 var(--paper-sans); cursor:pointer; }
 .df-plugin-update-notice:hover { background:var(--paper-note); }
 .df-plugin-update-notice:focus-visible { outline:2px solid var(--accent-active); outline-offset:2px; }

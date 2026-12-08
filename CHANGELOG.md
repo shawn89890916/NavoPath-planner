@@ -2,6 +2,12 @@
 
 ## 2026-12-08
 
+### Desktop · 2.0.0 Beta 40
+
+#### 改进
+
+- 设置窗口隐藏所有滚动条，同时保留滚轮、触控板和触摸滚动。
+
 ### Desktop · 2.0.0 Beta 39
 
 #### 改进
@@ -3400,6 +3406,12 @@
 # NavoPath Changelog
 
 ## 2026-12-08
+
+### Desktop · 2.0.0 Beta 40
+
+#### Improved
+
+- Hide all scrollbars in Settings while keeping wheel, trackpad, and touch scrolling available.
 
 ### Desktop · 2.0.0 Beta 39
 
