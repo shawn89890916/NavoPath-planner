@@ -63,7 +63,7 @@ export type GlassOptics = {
   };
 };
 
-export type GlassLayerPreset = "button-clear" | "button-tinted" | "icon-clear" | "card" | "dialog" | "input" | "toast";
+export type GlassLayerPreset = "button-tinted" | "card" | "dialog" | "toast";
 
 export type LiveLiquidGlassConfig = {
   refraction: number;
@@ -77,8 +77,8 @@ export type LiveLiquidGlassConfig = {
 /** Exact GlassCard optics from `glass-card.tsx` */
 const CARD_OPTICS: GlassOptics = {
   bendMode: "radial",
-  borderColor: "#000000",
-  borderAlpha: 0,
+  borderColor: "#756b60",
+  borderAlpha: 0.26,
   borderWidth: 0.95,
   outlineColor: "#000000",
   outlineAlpha: 0,
@@ -96,10 +96,9 @@ const CARD_OPTICS: GlassOptics = {
   shadow: 0.75,
   shadowFlush: true,
   dark: {
-    tintColor: "#282828",
-    tint: 0.62,
-    borderColor: "#ffffff",
-    borderAlpha: 0.45,
+    tint: 0.83,
+    borderColor: "#ad9f90",
+    borderAlpha: 0.42,
     outlineColor: "#000000",
     outlineAlpha: 0.17,
   },
@@ -114,12 +113,9 @@ const PRESET_CONFIG: Record<
   GlassLayerPreset,
   { material: GlassMaterial; tint: number; blur: number; swell: boolean; pull: boolean; live: boolean; shadow: boolean }
 > = {
-  "button-clear": { material: "clear", tint: 0.56, blur: 0, swell: true, pull: true, live: false, shadow: true },
   "button-tinted": { material: "tinted", tint: 0.6, blur: 0, swell: true, pull: true, live: false, shadow: true },
-  "icon-clear": { material: "clear", tint: 0.52, blur: 0, swell: true, pull: true, live: false, shadow: true },
   card: { material: "clear", tint: 0.85, blur: 3, swell: false, pull: false, live: false, shadow: false },
-  dialog: { material: "clear", tint: 0.72, blur: 10.25, swell: false, pull: false, live: false, shadow: false },
-  input: { material: "clear", tint: 0.74, blur: 3.5, swell: false, pull: false, live: false, shadow: false },
+  dialog: { material: "clear", tint: 0.86, blur: 7, swell: false, pull: false, live: false, shadow: false },
   toast: { material: "clear", tint: 0.82, blur: 4, swell: false, pull: false, live: true, shadow: false },
 };
 
@@ -249,15 +245,6 @@ export function attachGlassLayer(
         saturation: Math.max(0.8, config.saturation * 1.1),
       };
     }
-    if (preset === "input") {
-      return {
-        refraction: 0.75 * config.refraction,
-        dispersion: config.dispersion * 0.5,
-        saturation: config.saturation,
-        light: 0.45,
-        shadow: 0.45,
-      };
-    }
     return {
       refraction: config.refraction,
       dispersion: config.dispersion,
@@ -265,17 +252,9 @@ export function attachGlassLayer(
     };
   };
 
-  const effectiveTint = () => {
-    if (preset === "dialog") return 0.72;
-    if (preset === "card" || preset === "toast") return spec.tint;
-    if (preset === "input") return spec.tint;
-    return spec.tint;
-  };
-
   const effectiveBlur = () => {
-    if (preset === "dialog") return Math.max(8, config.frost * 2.5);
+    if (preset === "dialog") return Math.max(5, config.frost * 1.8);
     if (preset === "card" || preset === "toast") return config.frost;
-    if (preset === "input") return Math.max(2.5, config.frost);
     return 0;
   };
 
@@ -356,7 +335,9 @@ export function attachGlassLayer(
             getComputedStyle(host).getPropertyValue("--glass-tint").trim() ||
             (lightSurface ? "" : o.dark?.tintColor ?? "");
           const t = custom ? engine.resolveColor(custom) : null;
-          const tc: Rgb = t ? [t[0], t[1], t[2]] : lightSurface ? [1, 1, 1] : [0, 0, 0];
+          const themeTint = engine.resolveColor(getComputedStyle(host).getPropertyValue("--surface-raised").trim() ||
+            (lightSurface ? "#f8f7f3" : "#191919"));
+          const tc: Rgb = t ? [t[0], t[1], t[2]] : [themeTint[0], themeTint[1], themeTint[2]];
           const tone = 0.2126 * tc[0] + 0.7152 * tc[1] + 0.0722 * tc[2] > 0.5 ? "light" : "dark";
           if (host.dataset.glassTone !== tone) host.dataset.glassTone = tone;
           darkGlass = tone === "dark";
@@ -408,7 +389,7 @@ export function attachGlassLayer(
       }
 
       const o = resolvedOptics();
-      const tint = effectiveTint();
+      const tint = spec.tint;
       const blur = effectiveBlur();
       const p = clamp(press.x, -0.12, 1.15);
       const s = Math.max(0.5, scale.x);
