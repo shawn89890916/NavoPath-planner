@@ -7,6 +7,8 @@ const { _electron } = require(path.join(process.env.XIA_TOOLS, "node_modules/pla
 
 const stage = process.argv[2];
 const expected = process.env.XIA_EXPECT_VERSION;
+const hasPresets = expected === "2.0.0-beta.39";
+const marker = "xia111-upgrade-fixture";
 const executablePath = process.env.XIA_EXECUTABLE;
 const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, "xia111-profile-"));
 const evidence = path.join(process.env.RUNNER_TEMP, "xia111-evidence");
@@ -52,6 +54,7 @@ async function upgrade() {
   const { exited } = await simulateUserConfirmation(app, log);
   const page = await app.firstWindow();
   await page.waitForFunction(() => window.desktopApi?.checkForUpdates);
+  await page.evaluate((key) => localStorage.setItem(key, "saved-before-update"), marker);
   assert.equal(await page.evaluate(() => window.desktopApi.getAcceptBetaUpdates()), false);
   await page.evaluate(async () => {
     await window.desktopApi.setAcceptBetaUpdates(true);
@@ -108,8 +111,11 @@ async function installTheme(page) {
   const select = page.getByRole("combobox", { name: "Current theme", exact: true });
   await select.locator("option").filter({ hasText: "Liquid Glass" }).waitFor({ state: "attached" });
   await select.selectOption({ label: "Liquid Glass" });
-  if (stage === "candidate") {
-    await page.getByRole("combobox", { name: /Glass style/ }).selectOption("frost");
+  if (hasPresets) {
+    const style = page.getByRole("combobox", { name: /Glass style/ });
+    await style.selectOption("paper");
+    await page.waitForFunction(() => document.documentElement.dataset.navopathThemePreset === "paper");
+    await style.selectOption("frost");
     await page.waitForFunction(() => document.documentElement.dataset.navopathThemePreset === "frost");
   }
   await page.waitForFunction(() => document.documentElement.dataset.navopathThemeEngine === "liquid-glass");
@@ -134,16 +140,23 @@ async function verify() {
   if (stage === "upgrade") await upgrade();
   const app = await launch(expected);
   try {
+    if (stage === "upgrade") {
+      const after = await app.firstWindow();
+      await after.waitForURL(url => url.protocol === "file:");
+      await after.waitForFunction(() => window.desktopApi?.getAcceptBetaUpdates);
+      assert.equal(await after.evaluate((key) => localStorage.getItem(key), marker), "saved-before-update");
+      assert.equal(await after.evaluate(() => window.desktopApi.getAcceptBetaUpdates()), true);
+    }
     const page = await workspace(app);
     page.setDefaultTimeout(15_000);
     assert.equal((await capture(page, "main-flat")).canvas, 0);
     await installTheme(page);
     await page.locator("canvas[data-glass-canvas]").first().waitFor({ state: "attached" });
     const main = await capture(page, "main-glass");
-    if (stage === "candidate") assert(main.canvas <= 12, "Main workspace canvas budget");
+    if (hasPresets) assert(main.canvas <= 12, "Main workspace canvas budget");
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.navopathThemeEngine === "liquid-glass");
-    if (stage === "candidate") assert.equal(await page.evaluate(() => document.documentElement.dataset.navopathThemePreset), "frost");
+    if (hasPresets) assert.equal(await page.evaluate(() => document.documentElement.dataset.navopathThemePreset), "frost");
     const widgetWait = app.waitForEvent("window", { predicate: window => !window.url().includes("dock-handle") });
     await page.evaluate(() => window.desktopApi.widget.open());
     const widget = await widgetWait;
@@ -155,6 +168,7 @@ async function verify() {
     const popover = await popoverWait;
     await popover.locator(".df-widget-popover-root").waitFor();
     await popover.locator(".df-widget-mode-switch canvas[data-glass-canvas]").waitFor({ state: "attached" });
+    await delay(500);
     await capture(popover, "widget-controls");
     await page.evaluate(() => window.desktopApi.widget.close());
 

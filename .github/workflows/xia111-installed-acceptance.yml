@@ -6,14 +6,14 @@ permissions:
   contents: read
   actions: read
 jobs:
-  published-beta-38:
+  published-beta-39:
     runs-on: windows-latest
     timeout-minutes: 18
     env:
       GH_TOKEN: ${{ github.token }}
       XIA_MODE: upgrade
-      XIA_INSTALL_VERSION: 2.0.0-beta.37
-      XIA_EXPECT_VERSION: 2.0.0-beta.38
+      XIA_INSTALL_VERSION: 2.0.0-beta.38
+      XIA_EXPECT_VERSION: 2.0.0-beta.39
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -21,6 +21,21 @@ jobs:
           node-version: 24
       - shell: pwsh
         run: |
+          $limit = [DateTimeOffset]::UtcNow.AddMinutes(7)
+          $expectedHash = '9e28e4c1c1aa2c428c4438a21a473ebe84cdd99a545b0bcac7f49969e936317c'
+          $theme = $null
+          do {
+            try {
+              $live = Invoke-RestMethod 'https://navopath.com/extensions/catalog.json' -Headers @{'Cache-Control'='no-cache'} -TimeoutSec 15
+              $theme = @($live.packages | Where-Object { $_.manifest.id -eq 'liquid-glass' -and $_.manifest.version -eq '1.1.0' -and $_.sha256 -eq $expectedHash }) | Select-Object -First 1
+            } catch { Write-Host "Waiting for the marketplace to respond: $($_.Exception.Message)" }
+            if (-not $theme) { Start-Sleep -Seconds 10 }
+          } until ($theme -or [DateTimeOffset]::UtcNow -ge $limit)
+          if (-not $theme) { throw 'The 1.1.0 release is missing from the live Appearance Marketplace' }
+          $bytes = [System.Net.Http.HttpClient]::new().GetByteArrayAsync($theme.downloadUrl).GetAwaiter().GetResult()
+          $actualHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+          if ($actualHash -ne $expectedHash) { throw 'The live Liquid Glass package failed SHA-256 verification' }
+          Write-Host "Live Liquid Glass 1.1.0 SHA-256: $actualHash"
           $base = Join-Path $env:RUNNER_TEMP 'xia111-published'
           New-Item -ItemType Directory -Path $base | Out-Null
           gh release download "v$env:XIA_INSTALL_VERSION" --dir $base --pattern 'beta.yml' --pattern 'NavoPath-Setup.exe'
@@ -31,44 +46,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xia111-published-beta38
+          name: xia111-published-beta39
           path: ${{ runner.temp }}/xia111-evidence
           if-no-files-found: ignore
-  candidate-beta-39:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    env:
-      GH_TOKEN: ${{ github.token }}
-      XIA_INSTALL_VERSION: 2.0.0-beta.39
-      XIA_EXPECT_VERSION: 2.0.0-beta.39
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - shell: pwsh
-        run: |
-          $base = Join-Path $env:RUNNER_TEMP 'xia111-candidate'
-          New-Item -ItemType Directory -Path $base | Out-Null
-          $runId = '47984422902'
-          $run = gh run view $runId --json headSha | ConvertFrom-Json
-          if ($run.headSha -ne '39e8707bfee620edfa0b7caedef3de34dbf9358e') { throw "Unexpected candidate commit $($run.headSha)" }
-          gh run watch $runId --exit-status --interval 15
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh run download $runId --pattern 'navopath-desktop-smoke-*' --dir $base
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $artifacts = Get-ChildItem -LiteralPath $base -Directory | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $artifacts) { throw 'Missing candidate artifact' }
-          . .github/xia111-qa/install.ps1 $artifacts
-          $env:XIA_PACKAGE_FILE = Join-Path $base 'liquid-glass.navopackage.json'
-          gh api 'repos/shawn89890916/NavoPath-planner/contents/public/extensions/packages/liquid-glass.navopackage.json?ref=39e8707bfee620edfa0b7caedef3de34dbf9358e' -H 'Accept: application/vnd.github.raw+json' | Set-Content -LiteralPath $env:XIA_PACKAGE_FILE
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node .github/xia111-qa/accept.cjs candidate
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: xia111-candidate-beta39
-          path: ${{ runner.temp }}/xia111-evidence
-          if-no-files-found: ignore
-
