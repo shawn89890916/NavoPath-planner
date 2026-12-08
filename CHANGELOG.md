@@ -2,6 +2,16 @@
 
 ## 2026-12-08
 
+### Desktop · 2.0.0 Beta 39
+
+#### 改进
+
+- 液态玻璃模式中的悬浮操作、浮层和独立控件保留玻璃效果。任务列表、快捷输入和普通按钮恢复清晰的平面样式。
+
+#### 修复
+
+- 修正浅色及深色模式下的设置搜索框文字截断、快捷输入栏对齐和时间轴切换器裁切。支持使用方向键或拖动切换时间轴视图，并遵循减弱动效设置。
+
 ### Theme · liquid-glass · 1.1.0
 
 #### 改进
@@ -3283,6 +3293,16 @@
 # NavoPath Changelog
 
 ## 2026-12-08
+
+### Desktop · 2.0.0 Beta 39
+
+#### Improved
+
+- Liquid Glass keeps glass on floating actions, overlays, and standalone controls, while task lists, quick entry, and standard buttons use flat controls.
+
+#### Fixed
+
+- Fix settings search text clipping, quick entry alignment, and timeline switcher clipping in both light and dark modes. The timeline switcher responds to arrow keys and dragging and respects reduced motion.
 
 ### Theme · liquid-glass · 1.1.0
 
