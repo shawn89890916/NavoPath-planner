@@ -29,11 +29,12 @@ function isReducedMotion(): boolean {
 }
 
 function buildConfig(options: Record<string, unknown>): LiveLiquidGlassConfig {
+  const frostPreset = options.preset === "frost";
   return {
-    refraction: numOption(options, "refraction", 1, 0.4, 1.8),
+    refraction: numOption(options, "refraction", frostPreset ? 0.95 : 0.75, 0.4, 1.8),
     frost: numOption(options, "frost", 3, 0, 12),
-    dispersion: numOption(options, "dispersion", 0.14, 0, 0.4),
-    saturation: numOption(options, "saturation", 1.35, 0.8, 2),
+    dispersion: numOption(options, "dispersion", frostPreset ? 0.11 : 0.05, 0, 0.4),
+    saturation: numOption(options, "saturation", frostPreset ? 1.12 : 1, 0.8, 2),
     pull: boolOption(options, "pull", true),
     reducedMotion: isReducedMotion(),
   };

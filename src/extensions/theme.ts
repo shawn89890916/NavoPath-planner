@@ -14,6 +14,9 @@ function fileBlob(path: string, file: PackageFile) {
 }
 
 function optionValue(option: ThemeOption, value: unknown): string {
+  if (option.type === "select") {
+    return option.choices.find(choice => choice.value === value)?.value ?? option.default;
+  }
   if (option.type === "number") {
     const number = Number(value);
     if (!Number.isFinite(number)) return String(option.default);
@@ -30,6 +33,22 @@ function customOptionsCss(pkg: ExtensionPackage, options: Record<string, unknown
     .filter((option) => /^--[a-zA-Z][\w-]*$/.test(option.variable))
     .map((option) => `${option.variable}:${optionValue(option, options[option.key] ?? option.default)}`)
     .join(";")}}`;
+}
+
+function syncThemePreset(pkg: ExtensionPackage, options: Record<string, unknown>) {
+  const preset = pkg.manifest.options?.find(option => option.key === "preset" && option.type === "select");
+  const dataset = document.documentElement.dataset;
+  if (preset) dataset.navopathThemePreset = optionValue(preset, options.preset);
+  else delete dataset.navopathThemePreset;
+}
+
+function surfaceOptions(pkg: ExtensionPackage, options: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries((pkg.manifest.options ?? []).map(option => {
+    const value = options[option.key] ?? option.default;
+    if (option.type === "number") return [option.key, Number(optionValue(option, value))];
+    if (option.type === "select") return [option.key, optionValue(option, value)];
+    return [option.key, value];
+  }));
 }
 
 /** Community CSS follows the base stylesheet; explicit workspace choices stay inline. */
@@ -57,16 +76,19 @@ export function applyExtensionTheme(pkg: ExtensionPackage | null, options: Recor
   custom.dataset.navopathExtensionOptions = pkg.manifest.id;
   custom.textContent = customOptionsCss(pkg, options);
   document.head.append(style, custom);
-  setExtensionThemeSurface(pkg.manifest.surfaceEngine ?? null, pkg.manifest.id, options);
+  syncThemePreset(pkg, options);
+  setExtensionThemeSurface(pkg.manifest.surfaceEngine ?? null, pkg.manifest.id, surfaceOptions(pkg, options));
   const cleanup: ThemeCleanup = () => {
     style.remove();
     custom.remove();
     for (const url of urls.values()) URL.revokeObjectURL(url);
+    delete document.documentElement.dataset.navopathThemePreset;
     setExtensionThemeSurface(null, null, {});
   };
   cleanup.updateOptions = (nextOptions: Record<string, unknown>) => {
     custom.textContent = customOptionsCss(pkg, nextOptions);
-    updateExtensionThemeSurfaceOptions(nextOptions);
+    syncThemePreset(pkg, nextOptions);
+    updateExtensionThemeSurfaceOptions(surfaceOptions(pkg, nextOptions));
   };
   return cleanup;
 }

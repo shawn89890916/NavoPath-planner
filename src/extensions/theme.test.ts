@@ -23,6 +23,9 @@ describe("community theme resources and options", () => {
       manifest: { id: "paper", kind: "theme", name: "Paper", description: "Paper", author: "Test", version: "1.0.0", apiVersion: 1, minAppVersion: "1.0.0", platforms: ["web"], surfaceEngine: "liquid-glass", styles: "css/theme.css", options: [
         { key: "scale", label: "Scale", type: "number", variable: "--paper-scale", default: 1, min: 0.5, max: 2, step: 0.1 },
         { key: "ink", label: "Ink", type: "color", variable: "--paper-ink", default: "#27231E" },
+        { key: "preset", label: "Style", type: "select", variable: "--paper-style", default: "paper", choices: [
+          { value: "paper", label: "Paper" }, { value: "frost", label: "Frost" },
+        ] },
       ] },
       files: { "css/theme.css": { encoding: "utf8", data: '.df-app { background: url("../assets/paper.svg"); }' }, "assets/paper.svg": { encoding: "utf8", data: "<svg/>" } },
     };
@@ -33,12 +36,18 @@ describe("community theme resources and options", () => {
     expect(appended[1].textContent).toContain("--paper-ink:#27231E");
     expect(dataset.navopathThemeEngine).toBe("liquid-glass");
     expect(getEffectiveSurfaceEngine()).toBe("liquid-glass");
+    expect(dataset.navopathThemePreset).toBe("paper");
 
-    dispose.updateOptions?.({ scale: 1.4, ink: "#123456" });
+    dispose.updateOptions?.({ scale: 1.4, ink: "#123456", preset: "frost" });
+    expect(dataset.navopathThemePreset).toBe("frost");
+    expect(appended[1].textContent).toContain("--paper-style:frost");
     expect(appended[1].textContent).toContain("--paper-scale:1.4");
     expect(appended[1].textContent).toContain("--paper-ink:#123456");
 
+    dispose.updateOptions?.({ preset: "unknown" });
+    expect(dataset.navopathThemePreset).toBe("paper");
     dispose();
+    expect(dataset.navopathThemePreset).toBeUndefined();
     expect(appended.every((node) => node.remove.mock.calls.length === 1)).toBe(true);
     expect(revoke).toHaveBeenCalledWith("blob:theme-texture");
     expect(dataset.navopathThemeEngine).toBeUndefined();

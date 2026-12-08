@@ -109,6 +109,19 @@ describe("community extension packages", () => {
     const reinstalled = { ...item, updatedAt: "2026-11-03T00:00:00Z" };
     expect(mergeExtensionPreferences(local, { installed: { [item.key]: reinstalled } }).installed[item.key]).toEqual(reinstalled);
   });
+  it("validates theme selections using declared CSS-safe choices", () => {
+    const pkg = JSON.parse(linenPackageText);
+    const choice = { key: "preset", label: "Style", type: "select", variable: "--paper-style", default: "paper",
+      choices: [{ value: "paper", label: "Paper" }, { value: "frost", label: "Frost" }] };
+    const read = (option: unknown) => parsePackage(strToU8(JSON.stringify({
+      ...pkg, manifest: { ...pkg.manifest, options: [option] },
+    })));
+    expect(read(choice).manifest.options).toEqual([choice]);
+    expect(() => read({ ...choice, default: "unknown" })).toThrow("Invalid theme options");
+    expect(() => read({ ...choice, choices: [choice.choices[0], choice.choices[0]] })).toThrow("Invalid theme options");
+    expect(() => read({ ...choice, choices: [...choice.choices, { value: "a;b", label: "Unsafe" }] })).toThrow("Invalid theme options");
+  });
+
   it("validates declarative theme surfaceEngine and stepped numeric theme options", () => {
     const theme = JSON.parse(linenPackageText);
     theme.manifest.surfaceEngine = "liquid-glass";
