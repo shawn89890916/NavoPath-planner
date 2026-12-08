@@ -2,6 +2,12 @@
 
 ## 2026-12-08
 
+### Desktop · 2.0.0 Beta 40
+
+#### 改进
+
+- 设置窗口隐藏所有滚动条，同时保留滚轮、触控板和触摸滚动。
+
 ### Desktop · 2.0.0 Beta 39
 
 #### 改进
@@ -20,13 +26,110 @@
 
 ## 2026-12-07
 
+### Desktop · 2.0.0 Beta 38
+
+#### 新增
+
+- 在「设置 > 外观 > 界面」新增界面风格选项，支持在「扁平化」与「Liquid Glass」之间切换；启用 Liquid Glass 时，Ocean、Graphite、Linen 等配色主题均可与之共存。
+- 新增按需加载的液态玻璃渲染支持，在主工作区、设置与桌面小组件中为按钮、卡片、弹窗、分段切换器、输入框、开关、滑块与任务勾选框提供实时折射与光学交互，并支持主题数值参数的滑块实时调节。
+
 ### Theme · liquid-glass · 1.0.0
 
 #### 新增
 
 - 在外观市场上架官方「Liquid Glass」主题，提供 Daylight 与 Obsidian 双模式配色，并支持在设置中实时调节光学反射、模糊与阴影效果（需 NavoPath 2.0.0 Beta 38 及以上版本）。
 
+## 2026-12-05
+
+### Desktop · 2.0.0 Beta 37
+
+#### 修复
+
+- Windows 应用内和系统使用已批准的 NavoPath Brand 1.0 图标，不再显示旧 N 图标。
+- 修正插件管理偏好的悬停范围，连接按钮和插件开关在窄窗口中保持对齐。
+
+### Desktop · 2.0.0 Beta 36
+
+#### 改进
+
+- 通用设置的版本号和检查更新按钮并排显示，竖屏小窗的操作按钮不再描边。
+- 已安装插件列表减少重复简介，搜索栏与列表对齐，常用操作和开关放在同一行。
+
+### Desktop · 2.0.0 Beta 35
+
+#### 改进
+
+- 简化桌面和竖屏设置，常用按钮默认不描边，表单控件对齐，去掉重复说明。
+- 插件市场现在区分官方与社区插件，搜索更集中，排序和筛选收进菜单，安装前可查看详情。
+
+### Desktop · 2.0.0 Beta 34
+
+#### 新增
+
+- 桌面任务区按项目分组时可逐个收起和展开项目。把任务拖到收起的项目上时会暂时展开，便于放入。
+
+#### 修复
+
+- Windows 应用窗口、托盘和通知统一使用随应用分发的新 N 图标，不再从设备读取旧图标覆盖。
+- Dock 恢复最早版本的实底细把手，缩小透明感应区，减少屏幕边缘的误触。
+
+### Desktop · 2.0.0 Beta 33
+
+#### 修复
+
+- 桌面的候选任务短行更紧凑，长标题会省略，时长和安排按钮保持可见。Dock 和竖屏候选标题最多显示两行，触控复选和安排按钮保留完整命中区。
+- Dock 的新增、排程和撤回提示显示在任务列表下方，仅在提示出现时让位，任务和添加阅读控件保持可见。打开活动历史后，键盘焦点进入面板。
+- 竖屏的安排和撤回提示在两个悬浮按钮之间同行显示，上下对齐，间距和屏边一致，不挤动时间轴；可撤回与已撤回的提示共用任务块样式；负一屏打开时提示仍放在任务列表下方。候选任务预览对准所选时段，不再建议或接受已经过去的时间。
+- 负一屏的视图菜单为项目树和缺少图标的视图补齐图标，项目折叠按钮统一靠右。
+- 候选区、项目树、时间轴和排程预览统一任务标题的字号与字重，空间不足的短时间块保留小一档。
+
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 32
+
+#### 改进
+
+- 本地 Runtime 2 预览支持独立更新习惯编辑器的字段、选项与保存规则。已保存的习惯可继续编辑。
+
+### Plugin · habits · 2.0.0-beta.2
+
+#### 改进
+
+- 习惯详情的表单配置和保存规则可随 Habits 更新，保留备注、日期范围、归属项目和已记录的打卡。
+
+### Desktop · 2.0.0 Beta 31
+
+#### 修复
+
+- 桌面设置中的「查看发布说明」现在会在默认浏览器打开官网更新日志。
+- 课表插件 1.0.4 的设置页可直接调整重叠任务不透明度，无需重装。课程背景和排程任务左缘对齐时间网格。
+- 移除添加阅读下拉框的重复边框，修正插件设置的悬停背景和 Dock 对齐，中文界面显示已知插件的中文名。
+- 普通窗口和 Dock 使用相同的应用图标，深色界面不再反转图标颜色。
+- 统一 Windows 任务栏名称和提醒图标；修复部分安装版快捷方式缺少通知标识的问题，保留已设置的自定义图标。
+
+### Plugin · habits · 2.0.0-beta.1
+
+#### 新增
+
+- Habits 的日期规则可通过本地预览独立更新，已有打卡、排程和计时记录继续可用。
+
+### Plugin · class-timetable · 1.0.4
+
+#### 改进
+
+- 课程块统一为暖纸色实底，支持调整重叠任务透明度（80%–100%，默认 100%）。
+
+### Plugin · countdown · 2.0.0
+
+#### 改进
+
+- 倒计时可独立更新。运行中的会话继续按原任务截止时间计时，超时后累计实际用时。
+
+### Plugin · flowtime · 2.0.0
+
+#### 改进
+
+- Flowtime 提供独立入口并可独立更新，从正计时读取专注时长并给出休息建议。
 
 ### Desktop · 2.0.0 Beta 30
 
@@ -3294,6 +3397,12 @@
 
 ## 2026-12-08
 
+### Desktop · 2.0.0 Beta 40
+
+#### Improved
+
+- Hide all scrollbars in Settings while keeping wheel, trackpad, and touch scrolling available.
+
 ### Desktop · 2.0.0 Beta 39
 
 #### Improved
@@ -3312,13 +3421,110 @@
 
 ## 2026-12-07
 
+### Desktop · 2.0.0 Beta 38
+
+#### Added
+
+- Add a Surface style setting under Settings > Appearance > Interface to switch between Flat and Liquid Glass; existing color themes such as Ocean, Graphite, and Linen continue to work alongside Liquid Glass.
+- Add an on-demand Liquid Glass rendering engine across the main workspace, settings, and desktop widget for real-time refraction and optical interaction on buttons, cards, dialogs, segmented switches, inputs, toggles, sliders, and task checkboxes, along with live slider controls for stepped theme options.
+
 ### Theme · liquid-glass · 1.0.0
 
 #### Added
 
 - Publish the official Liquid Glass theme in the Appearance Marketplace with Daylight and Obsidian palettes and live theme settings for optical accents, blur frost, and shadows (requires NavoPath 2.0.0 Beta 38 or later).
 
+## 2026-12-05
+
+### Desktop · 2.0.0 Beta 37
+
+#### Fixed
+
+- Use the approved NavoPath Brand 1.0 icon in the Windows app and system surfaces instead of the old N mark.
+- Fix the plugin preferences hover area and keep connection actions aligned with the plugin switches in narrow windows.
+
+### Desktop · 2.0.0 Beta 36
+
+#### Improved
+
+- General settings keeps the current version next to the update action, with borderless portrait-window actions.
+- The installed plugin list trims repeated descriptions, aligns search with the list, and brings common actions and switches onto one row.
+
+### Desktop · 2.0.0 Beta 35
+
+#### Improved
+
+- Simplified desktop and compact Settings with borderless everyday actions, aligned controls, and less redundant text.
+- The plugin marketplace separates official and community plugins, keeps search prominent, groups sorting and filters in a menu, and shows details before installation.
+
+### Desktop · 2.0.0 Beta 34
+
+#### Added
+
+- Expand and collapse individual project groups in desktop Tasks. Dragging a task over a collapsed project temporarily expands it.
+
+#### Fixed
+
+- Windows windows, tray and notifications now use the N icon shipped with the app instead of an older icon from the device.
+- Restored the original solid, slim Dock grip and narrowed its invisible hover area to reduce accidental activation.
+
+### Desktop · 2.0.0 Beta 33
+
+#### Fixed
+
+- Short candidate rows are more compact on desktop, and long titles truncate so duration and scheduling controls stay visible. Dock and portrait titles show up to two lines, with full touch targets for completion and scheduling.
+- Dock feedback for adding, scheduling, and undoing takes up space below the list only while visible, keeping tasks and Add Reading controls in view. Opening Activity History moves keyboard focus into the panel.
+- Portrait scheduling feedback keeps Undo on the same line between the floating controls, matching their height and the screen-edge gutters without shifting the timeline. It uses the same task-card styling before and after Undo and stays below the task list while the side panel is open. Candidate previews align with the selected slot and no longer suggest or accept times that have already passed.
+- The side-workspace view menu shows icons for Tree and views without custom icons; project collapse buttons align to the right.
+- Candidate, Tree, timeline and placement previews share one task-title size and weight, with a smaller size reserved for short timeline blocks.
+
 ## 2026-12-03
+
+### Desktop · 2.0.0 Beta 32
+
+#### Improved
+
+- The local Runtime 2 preview supports independent updates to the habit editor’s fields, options, and save rules. Existing habits remain editable.
+
+### Plugin · habits · 2.0.0-beta.2
+
+#### Improved
+
+- Habits updates can change the detail form and save rules while preserving notes, date ranges, assigned projects, and existing check-ins.
+
+### Desktop · 2.0.0 Beta 31
+
+#### Fixed
+
+- View release notes in desktop settings now opens the website changelog in your default browser.
+- Adjust overlapping task opacity directly in Class Timetable 1.0.4 settings without reinstalling. Class backgrounds and scheduled tasks align to the left edge of the time grid.
+- Remove the extra border from the Add Reading selector, fix plugin settings hover and Dock alignment, and show localized names for known plugins in the Chinese interface.
+- Use the same app icon in the main window and Dock without inverting it in dark mode.
+- Use consistent Windows taskbar names and notification icons, and repair missing notification identity in affected installed shortcuts without replacing custom icons.
+
+### Plugin · habits · 2.0.0-beta.1
+
+#### Added
+
+- Habits calendar rules can update independently in the local preview. Existing check-ins, schedules, and tracked time remain available.
+
+### Plugin · class-timetable · 1.0.4
+
+#### Improved
+
+- Course blocks use a consistent warm-paper solid fill, with adjustable opacity for overlapping tasks (80–100%, 100% by default).
+
+### Plugin · countdown · 2.0.0
+
+#### Improved
+
+- Countdown can update independently. Active sessions keep their original task deadline and record work beyond it.
+
+### Plugin · flowtime · 2.0.0
+
+#### Improved
+
+- Flowtime can be opened and updated independently. It suggests breaks based on the existing stopwatch.
 
 ### Desktop · 2.0.0 Beta 30
 
