@@ -11,6 +11,7 @@
 #### 修复
 
 - 修正搜索引擎站点地图，改善首页小字对比度，并缩小浏览器图标。
+- 首页的 Windows 下载按钮现在打开 NavoPath 官方下载页，无需先访问 GitHub。
 
 ### Theme · retro-98 · 1.1.0
 
@@ -3442,6 +3443,7 @@
 #### Fixed
 
 - Fixed the search-engine sitemap, improved small-text contrast on the homepage, and reduced the browser icon size.
+- The Windows download button on the homepage now opens the official NavoPath download page without sending you to GitHub first.
 
 ### Theme · retro-98 · 1.1.0
 
