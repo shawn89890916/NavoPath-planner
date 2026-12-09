@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/weread-activity-tracking
+      - dot/beta44-windows-install-final
     paths:
       - "src/reading/**"
       - "electron/**"
@@ -26,6 +27,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Verify exact candidate source
+        shell: pwsh
+        run: |
+          if ((git rev-parse 'HEAD^') -ne '1bbc936ef4d2e14731ce4b959ff1653905fb678a') { throw 'This is not the audited Beta 44 candidate.' }
+          $files = @(git diff --name-only 'HEAD^' HEAD)
+          if ($files.Count -ne 1 -or $files[0] -ne '.github/workflows/desktop-beta-smoke-build.yml') { throw 'Unexpected product changes on the QA branch.' }
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -38,6 +48,55 @@ jobs:
 
       - name: Build desktop package without publishing
         run: npm run dist
+
+      - name: Install and start Beta 44 on Windows
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use a disposable GitHub-hosted runner.' }
+          $ErrorActionPreference = 'Stop'
+          $install = Join-Path $env:RUNNER_TEMP ('navopath-beta44-install-' + $env:GITHUB_RUN_ID)
+          $profile = Join-Path $env:RUNNER_TEMP ('navopath-beta44-profile-' + $env:GITHUB_RUN_ID)
+          New-Item -ItemType Directory -Path $install, $profile -Force | Out-Null
+          $installer = Start-Process 'D:/navopath-build/NavoPath-Setup.exe' -ArgumentList "/S /currentuser /D=$install" -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Installer failed with $($installer.ExitCode)." }
+          $exe = Join-Path $install 'NavoPath.exe'
+          $asar = Join-Path $install 'resources/app.asar'
+          if (!(Test-Path $exe) -or !(Test-Path $asar)) { throw 'Installed executable or app.asar missing.' }
+          $installed = node -e "const asar=require('@electron/asar'); console.log(JSON.parse(asar.extractFile(process.argv[1], 'package.json')).version)" "$asar"
+          if ($LASTEXITCODE -ne 0 -or $installed -ne '2.0.0-beta.44') { throw "Wrong installed application version: $installed" }
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--user-data-dir=$profile", "--remote-debugging-port=19044", "--remote-debugging-address=127.0.0.1") -PassThru
+          try {
+            $target = $null
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 2
+              $proc.Refresh()
+              if ($proc.HasExited) { throw "Installed app exited with $($proc.ExitCode)." }
+              try {
+                $target = @(Invoke-RestMethod -Uri 'http://127.0.0.1:19044/json/list' -TimeoutSec 3) | Where-Object { $_.type -eq 'page' -and $_.title -match 'NavoPath' -and $_.url -notmatch '^(about:|chrome-error:)' } | Select-Object -First 1
+              } catch { }
+              if ($target) { break }
+            }
+            if (!$target) { throw 'No healthy NavoPath renderer appeared.' }
+            $env:NAVO_QA_WS = $target.webSocketDebuggerUrl
+            @'
+          const ws = new WebSocket(process.env.NAVO_QA_WS);
+          const limit = setTimeout(() => { console.error("Renderer did not finish booting"); process.exit(1); }, 25000);
+          let id = 0;
+          function probe() {
+            ws.send(JSON.stringify({id:++id, method:"Runtime.evaluate", params:{expression:"document.readyState === 'complete' && Boolean(document.querySelector('#root')?.textContent?.trim())", returnByValue:true}}));
+          }
+          ws.addEventListener("open",probe);
+          ws.addEventListener("message", event => {
+            const result=JSON.parse(event.data);
+            if(!result.id)return;
+            if(result.result?.result?.value===true){clearTimeout(limit); console.log("Installed UI booted with a populated renderer");ws.close();}else setTimeout(probe,500);
+          });
+          ws.addEventListener("error", () => { console.error("Could not inspect the local renderer");process.exit(1); });
+          '@ | node --input-type=module -
+            if ($LASTEXITCODE -ne 0) { throw 'Installed renderer failed startup acceptance.' }
+          } finally {
+            if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+          }
 
       - name: Upload desktop test package
         uses: actions/upload-artifact@v4
