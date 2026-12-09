@@ -367,9 +367,12 @@ export function TaskCheckbox({
     return () => animation.cancel();
   }, [checked]);
   const priorityColor = `var(--task-priority-${priority || "normal"})`;
+  const rest = !checked && !returned;
+  const checkBase = rest ? "var(--navo-check-surface, var(--task-check-base, transparent))" : "transparent";
   const priorityFill = priority
-    ? `color-mix(in srgb, ${priorityColor} ${priority === "medium" ? 10 : priority === "high" ? 9 : 6}%, transparent)`
-    : "transparent";
+    ? `color-mix(in srgb, ${priorityColor} ${priority === "medium" ? 10 : priority === "high" ? 9 : 6}%, ${checkBase})`
+    : checkBase;
+  const stroke = rest && !priority ? `var(--navo-check-stroke, ${priorityColor})` : priorityColor;
   const priorityLabel = priority === undefined ? undefined : lang === "zh"
     ? `优先级：${priority === "high" ? "高" : priority === "medium" ? "中" : priority === "low" ? "低" : "未设置"}`
     : `Priority: ${priority === "high" ? "High" : priority === "medium" ? "Medium" : priority === "low" ? "Low" : "Unset"}`;
@@ -389,7 +392,7 @@ export function TaskCheckbox({
         ].filter(Boolean).join(" ")}
         style={{
           "--task-checkbox-color": priorityColor,
-          borderColor: priorityColor,
+          borderColor: stroke,
           color: priorityColor,
           backgroundColor: priorityFill,
         } as CSSProperties}

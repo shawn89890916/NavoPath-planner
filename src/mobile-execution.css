@@ -386,6 +386,25 @@
     }
   }
 }
+/* Native mouse Dock shares landscape's compact candidate density.
+   Let a second title line grow the row; keep phone and touch Dock hit areas. */
+@media (hover: hover) and (pointer: fine) {
+  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card[data-kind="task"]:not(.overdue) {
+    --dock-candidate-control-height: 34px;
+    --task-padding-y: 3.5px;
+    padding-block: var(--task-padding-y);
+  }
+  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card[data-kind="task"]:not(.overdue) .df-candidate-row {
+    grid-template-rows: minmax(var(--dock-candidate-control-height), auto);
+  }
+  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card[data-kind="task"]:not(.overdue) :is(.df-task-checkbox-wrap, .df-candidate-mobile-schedule, .df-duration-pill, .df-tree-icon-button, .df-icon-button) {
+    height: var(--dock-candidate-control-height);
+    min-height: var(--dock-candidate-control-height);
+  }
+  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card[data-kind="task"]:not(.overdue) .df-block-check::before {
+    height: var(--dock-candidate-control-height);
+  }
+}
 @media (pointer: coarse) {
   #root .df-app.mode-execute .df-candidate-list .df-candidate-task-row > .df-task-card[data-kind="task"] {
     --candidate-check-size: 44px;

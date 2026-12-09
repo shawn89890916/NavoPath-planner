@@ -39,9 +39,9 @@ describe("portrait mobile navigation", () => {
     expect(mobileStyles).toContain("border-radius: var(--radius-card) var(--radius-card) 0 0;");
   });
 
-  it("uses an iOS-sized switch while keeping the active theme accent", () => {
-    expect(settingsStyles).toContain("--switch-width: 51px;");
+  it("uses an elongated touch switch while keeping the active theme accent", () => {
+    expect(settingsStyles).toContain("--switch-width: 71px;");
     expect(settingsStyles).toContain("--switch-track: 31px;");
-    expect(settingsStyles).toContain("background: var(--accent-active);");
+    expect(settingsStyles).toContain("background: var(--navo-switch-on, var(--accent-active));");
   });
 });

@@ -1,0 +1,91 @@
+/* One rail/selection shape. Themes set the material, not the gesture. */
+:is(#root .df-app, #root, .landing-auth-card, .df-widget-popover-root) .np-segmented.np-segmented {
+  --np-segment-height: 34px;
+  --np-segment-half: 17;
+  --np-segment-inset: 4px;
+  --np-segment-outer: min(var(--np-corner), calc(var(--np-segment-half) * 1px + var(--np-segment-inset)));
+  --np-segment-inner: max(0px, calc(var(--np-segment-outer) - var(--np-segment-inset)));
+  --np-segment-ink: var(--text-main, var(--widget-ink, #26231f));
+  --np-segment-paper: var(--surface-main, var(--widget-bg, #f9f7f2));
+  --np-segment-selected: var(--navo-segment-selected, color-mix(in srgb, var(--accent-active, var(--np-segment-ink)) 17%, var(--np-segment-paper)));
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: var(--np-segment-inset);
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--np-segment-outer);
+  corner-shape: round;
+  background: var(--navo-segment-track, var(--surface-raised, var(--np-segment-paper)));
+  box-shadow: none;
+  pointer-events: auto;
+
+  &:not(.df-view-switch-vertical) { position: relative; }
+  &[data-axis="vertical"] { flex-direction: column; align-items: stretch; touch-action: pan-x pinch-zoom; }
+  &[data-axis="horizontal"]:not(.df-segment) { overflow-x: auto; scrollbar-width: none; }
+  &.df-detail-type-segment { max-width: calc(100% - 52px); }
+  &.df-view-switch-vertical { align-self: start; height: fit-content; }
+  &.df-focus-mode-switch { justify-self: center; }
+  &.df-widget-mode-switch { flex: 0 0 auto; }
+  &:is(.df-auth-tabs, .landing-auth-tabs) { margin-bottom: 18px; }
+
+  & > .np-segmented-option:is(button, .active, :hover, :active) {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    pointer-events: auto;
+    min-height: var(--np-segment-height);
+    min-width: var(--np-segment-height);
+    height: auto;
+    padding: 4px 10px;
+    width: auto;
+    color: var(--text-muted, var(--widget-muted, #71675a));
+    border: 0;
+    border-radius: var(--np-segment-inner);
+    corner-shape: round;
+    background: transparent;
+    box-shadow: none;
+    font: 630 13px/1.2 var(--paper-sans, system-ui);
+    letter-spacing: normal;
+    text-decoration: none;
+    text-shadow: none;
+    user-select: none;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  &[data-axis="vertical"] > .np-segmented-option { min-width: 44px; }
+  &[data-axis="horizontal"] > .np-segmented-option.active,
+  &.df-segment > .np-segmented-option { touch-action: pan-y pinch-zoom; }
+  & > .np-segmented-option.active { color: var(--navo-segment-selected-text, var(--np-segment-ink)); }
+  &:not([data-segment-dragging]) > .np-segmented-option:not(.active):hover {
+    color: var(--np-segment-ink);
+    background: var(--navo-segment-hover, color-mix(in srgb, var(--np-segment-ink) 6%, transparent));
+  }
+  & > .np-segmented-option:disabled { opacity: .45; cursor: default; }
+  & > .np-segmented-option:focus-visible { outline: 2px solid var(--navo-segment-focus, var(--border-focus, currentColor)); outline-offset: -2px; }
+  & > .np-segmented-indicator {
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: var(--np-segment-inner);
+    corner-shape: round;
+    display: none;
+  }
+  &[data-segment-dragging] > .np-segmented-indicator { display: block; }
+  & > .np-segmented-indicator,
+  &:not([data-segment-dragging], [data-glass-moving]) > .np-segmented-option.active {
+    background: var(--np-segment-selected);
+    box-shadow: var(--navo-segment-selected-shadow, none);
+  }
+  @media (pointer: coarse), (max-width: 620px) {
+    --np-segment-height: 44px;
+    --np-segment-half: 22;
+  }
+  @media (forced-colors: active) {
+    & > :is(.np-segmented-indicator, .np-segmented-option.active) { outline: 1px solid Highlight; outline-offset: -1px; }
+  }
+}

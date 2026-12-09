@@ -1,0 +1,17 @@
+{
+  "id": "neumorphic",
+  "kind": "theme",
+  "name": "Neumorphic · 新拟态",
+  "description": "Soft relief, recessed controls and tactile press feedback in light and dark. 浅深双色、柔和浮雕与按下内凹，不改变界面布局。",
+  "author": "NavoPath",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minAppVersion": "2.0.0-beta.40",
+  "platforms": ["desktop", "web", "mobile"],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "styles": "styles.css",
+  "icon": "icon.svg",
+  "preview": "preview-light.png",
+  "previews": { "light": "preview-light.png", "dark": "preview-dark.png" }
+}

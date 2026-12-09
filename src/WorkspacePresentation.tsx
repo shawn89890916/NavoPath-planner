@@ -898,7 +898,7 @@ export function TimeBlock({ task, blockRef, resolvedUnfinished, engagementEnable
             left: Math.max(8, projectBtnRef.current.getBoundingClientRect().right - 220),
           } as CSSProperties}>
             <button type="button" onClick={() => { onProjectChange(""); setProjectOpen(false); }}>{t(lang, "timeBlock.unassigned")}</button>
-            {projects.map((project) => <ProjectChoice key={project.id} project={project} onChoose={() => { onProjectChange(project.id); setProjectOpen(false); }} onColorChange={(color) => onProjectColorChange(project.id, color)} />)}
+            {projects.map((project) => <ProjectChoice key={project.id} project={project} selected={String(project.id) === String(task.projectId)} onChoose={() => { onProjectChange(project.id); setProjectOpen(false); }} onColorChange={(color) => onProjectColorChange(project.id, color)} />)}
             <ProjectCreateRow lang={lang} value={newProjectTitle} onValueChange={setNewProjectTitle} onCreate={() => { onCreateProject(newProjectTitle); setNewProjectTitle(""); setProjectOpen(false); }} />
           </div>
         </div>,
@@ -963,12 +963,12 @@ export function ProjectCreateRow({ lang, value, onValueChange, onCreate, childre
   );
 }
 
-export function ProjectChoice({ project, onChoose, onColorChange }: { project: Project; onChoose: () => void; onColorChange: (color: string) => void }) {
+export function ProjectChoice({ project, selected, onChoose, onColorChange }: { project: Project; selected?: boolean; onChoose: () => void; onColorChange: (color: string) => void }) {
   const [colorOpen, setColorOpen] = useState(false);
   const color = project.color || categories[project.category].color;
   return (
     <div className="df-project-choice">
-      <button type="button" onClick={onChoose}># {project.title}</button>
+      <button type="button" aria-pressed={selected} onClick={onChoose}># {project.title}</button>
       <span className="df-project-color-menu" onClick={(event) => event.stopPropagation()}>
         <button type="button" className="df-project-color-dot-button" aria-label={`${project.title} color`} onClick={() => setColorOpen((open) => !open)}><span className="df-project-color-dot" style={{ "--project-color": projectColorInk(color) } as CSSProperties} /></button>
         {colorOpen && <ProjectColorPicker value={color} onChange={(nextColor) => { onColorChange(nextColor); }} compact />}

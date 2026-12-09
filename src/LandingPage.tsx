@@ -1,3 +1,4 @@
+import { SegmentedControl } from "./components/SegmentedControl";
 import { ProductMenu, SiteLanguageSwitch } from "./components/ProductMenu";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ProductIcon } from "./WorkspacePresentation";
@@ -115,7 +116,9 @@ function AuthDialog({ lang, workspace, onClose, onLogin, onResend, onContinueAft
       <div className="landing-auth-brand"><ProductIcon />{workspace ? <h2 id="workspace-auth-title">NavoPath</h2> : <span className="landing-auth-label">{text.account}</span>}</div>
       {forgotPassword ? <PasswordResetRequest lang={lang} email={email} onRequest={onForgotPassword} onBack={() => setForgotPassword(false)} landing showEmailPrompt={!workspace} /> : <>
         {!workspace && <h2>{authIntent === "signin" ? text.welcome : text.begin}</h2>}
-        <div className="landing-auth-tabs"><button type="button" aria-pressed={authIntent === "signin"} className={authIntent === "signin" ? "active" : ""} onClick={() => { if (authIntent !== "signin") setPrivacyAccepted(false); setAuthIntent("signin"); }}>{text.signIn}</button><button type="button" aria-pressed={authIntent === "signup"} className={authIntent === "signup" ? "active" : ""} onClick={() => { if (authIntent !== "signup") setPrivacyAccepted(false); setAuthIntent("signup"); }}>{text.signUp}</button></div>
+        <SegmentedControl className="landing-auth-tabs" label={lang === "zh" ? "账户操作" : "Account action"} value={authIntent}
+          items={[{ value: "signin", label: text.signIn }, { value: "signup", label: text.signUp }]}
+          onChange={next => { setPrivacyAccepted(false); setAuthIntent(next); }} />
         <form autoComplete="on" onSubmit={(event) => { event.preventDefault(); if (!busy && privacyAccepted && !passwordMismatch) { setAuthPersistencePreference(savePassword); onLogin(email.trim(), password, displayName.trim(), authIntent, "light", privacyAccepted); } }}>
           {authIntent === "signup" && <input name="name" aria-label={text.name} autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder={text.name} maxLength={64} />}
           <input name="email" aria-label={text.email} autoComplete="username" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder={text.email} required />

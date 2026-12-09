@@ -104,21 +104,6 @@
 .df-extension-market--plugins > :is(.df-extension-market-head, .df-extension-market-toolbar, .df-extension-update-strip, .df-extension-market-body) {
   padding-inline: var(--settings-panel-gutter);
 }
-.df-extension-market--plugins .df-extension-market-head > .ui-icon-button--close {
-  box-sizing: border-box;
-  flex: 0 0 44px;
-  inline-size: 44px;
-  min-inline-size: 44px;
-  max-inline-size: 44px;
-  block-size: 44px;
-  min-block-size: 44px;
-  max-block-size: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  corner-shape: round;
-  outline-offset: -4px;
-}
 .df-extension-market--plugins > .df-extension-market-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -173,27 +158,6 @@
   }
 }
 
-/* NavoPath button language: no resting or hover stroke. The market is the
-   rollout reference; other legacy surfaces keep their current treatment. */
-.df-extension-market--plugins :is(.ui-button, .ui-icon-button) { border-color: transparent; }
-.df-extension-market--plugins .ui-button[class~="ui-button--primary"]:not(:disabled) {
-  border-color: transparent;
-  color: var(--text-main);
-  background: color-mix(in srgb, var(--accent-active) 12%, var(--surface-card));
-}
-.df-extension-market--plugins :is(.ui-button, .ui-icon-button):hover:not(:disabled) {
-  border-color: transparent;
-  color: var(--text-main);
-  background: var(--paper-note);
-}
-.df-extension-market--plugins .ui-button[class~="ui-button--primary"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-active) 18%, var(--surface-card));
-}
-.df-extension-market--plugins :is(.ui-button, .ui-icon-button):focus-visible {
-  border-color: transparent;
-  outline: 2px solid var(--border-focus, currentColor);
-  outline-offset: 2px;
-}
 .df-extension-market--plugins .df-extension-market-toolbar :is(.df-settings-input, .df-settings-select) {
   border-color: transparent;
   background-color: var(--paper-note);
@@ -203,15 +167,14 @@
   outline-offset: 2px;
 }
 @media (forced-colors: active) {
-  .df-extension-market--plugins :is(.ui-button, .ui-icon-button, .df-settings-input, .df-settings-select) { border-color: ButtonText; }
+  .df-extension-market--plugins :is(.df-settings-input, .df-settings-select) { border-color: ButtonText; }
 }
 
 /* Discovery preview: one search rail and flat listings, with the tools off the main path. */
 .ui-modal.df-extension-market--plugins { container-type: inline-size; }
 .df-extension-market--plugins > .df-extension-market-toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; position: relative; z-index: 1; }
 .df-extension-market-tools { display: flex; align-items: center; gap: 4px; }
-.df-extension-market--plugins .df-extension-market-tools :is(.ui-icon-button, summary),
-.df-extension-market--plugins .df-extension-market-row footer > .ui-icon-button { inline-size: 44px; min-inline-size: 44px; block-size: 44px; padding: 0; }
+.df-extension-market--plugins .df-extension-market-tools summary { inline-size: 44px; min-inline-size: 44px; block-size: 44px; padding: 0; }
 .df-extension-market--plugins .df-extension-market-tools summary { border-color: transparent; }
 .df-extension-market--plugins .df-extension-market-filter-fields { display: grid; justify-content: stretch; padding: 6px; min-inline-size: 170px; }
 .df-extension-market--plugins .df-extension-market-filter-fields .df-extension-market-filter { justify-content: space-between; }
@@ -240,3 +203,10 @@
   box-shadow: var(--paper-float-shadow);
 }
 .df-extension-market-tools .ui-action-disclosure[data-menu-placement="above"] > .ui-action-disclosure-panel { inset: auto 0 calc(100% + 4px) auto; }
+
+/* Installation is the primary action when viewing a product detail. */
+.ui-modal.df-extension-market:has(> .df-extension-market-body > .df-extension-detail) .df-extension-update-strip {
+  --navo-action-primary: transparent;
+  --navo-action-primary-hover: var(--navo-action-hover, var(--paper-note));
+  --navo-action-primary-text: var(--text-muted);
+}

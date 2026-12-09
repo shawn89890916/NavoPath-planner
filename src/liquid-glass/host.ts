@@ -1,6 +1,7 @@
+import { attachGlassCheckbox } from "./attachCheckbox";
 import type { ThemeSurfaceController } from "../extensions/themeSurface";
-import { attachGlassSlider, attachGlassSwitch, type GlassControlController } from "./attachControls";
-import { attachGlassLayer, type GlassLayerController, type GlassLayerPreset, type LiveLiquidGlassConfig } from "./attachLayer";
+import { attachGlassSwitch, type GlassControlController } from "./attachControls";
+import { attachGlassLayer, type GlassLayerController, type LiveLiquidGlassConfig } from "./attachLayer";
 import { attachGlassLens, type GlassLensController } from "./attachLens";
 import { setGlassTempo } from "./engine";
 import { BASE_LIQUID_GLASS_CSS, GLASS_CSS } from "./styles";
@@ -40,36 +41,22 @@ function buildConfig(options: Record<string, unknown>): LiveLiquidGlassConfig {
   };
 }
 
-const FAB_SELECTOR = ".df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab";
-const CONFIRM_SELECTOR = ":is(.ui-modal, .df-dialog, .df-empty-state-actions) .ui-button--primary";
-const CARD_SELECTOR = ".ui-popover, .ui-action-disclosure-panel, .df-brand-dock-menu, .df-mobile-more-menu, .df-mobile-dock";
-const DIALOG_SELECTOR = ".ui-modal, .df-dialog";
-const LENS_SELECTOR = ".df-view-switch-vertical, .df-segment, .df-widget-mode-switch";
+const BUTTON_SELECTOR = ".df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .ui-button--primary, [data-glass-press]";
+const LENS_SELECTOR = ".np-segmented, .df-view-switch-vertical, .df-segment, .df-widget-mode-switch";
 const SWITCH_SELECTOR = "button.df-settings-toggle[role='switch']";
-const SLIDER_SELECTOR = "input.df-settings-range[type='range']";
-const DISABLED_SELECTOR = ':disabled, [aria-disabled="true"]';
+const CHECKBOX_SELECTOR = "button.df-task-block-check";
+const TARGET_SELECTOR = [BUTTON_SELECTOR, LENS_SELECTOR, SWITCH_SELECTOR, CHECKBOX_SELECTOR].join(",");
 const HOST_SELECTOR = "[data-glass-host], [data-glass-control-host]";
 
-const TARGET_SELECTOR = [
-  FAB_SELECTOR, CONFIRM_SELECTOR, CARD_SELECTOR, DIALOG_SELECTOR, ".df-toast",
-  LENS_SELECTOR, SWITCH_SELECTOR, SLIDER_SELECTOR,
-].join(",");
-
-type GlassBinding =
-  | { kind: "layer"; preset: GlassLayerPreset }
-  | { kind: "lens" | "switch" | "slider" };
+type GlassBinding = { kind: "press" | "lens" | "switch" | "checkbox" };
 
 function classifyElement(el: HTMLElement): GlassBinding | null {
-  if (el.closest("[data-glass-skip], .df-quick-composer") || el.matches(DISABLED_SELECTOR)) return null;
+  if (el.closest("[data-glass-skip], .df-quick-composer") || el.matches(':disabled,[aria-disabled="true"]')) return null;
   if (el.parentElement?.closest(HOST_SELECTOR)) return null;
-
+  if (el.matches(CHECKBOX_SELECTOR)) return { kind: "checkbox" };
   if (el.matches(SWITCH_SELECTOR)) return { kind: "switch" };
-  if (el.matches(SLIDER_SELECTOR)) return { kind: "slider" };
   if (el.matches(LENS_SELECTOR)) return { kind: "lens" };
-  if (el.matches(DIALOG_SELECTOR)) return { kind: "layer", preset: "dialog" };
-  if (el.matches(".df-toast")) return { kind: "layer", preset: "toast" };
-  if (el.matches(CARD_SELECTOR)) return { kind: "layer", preset: "card" };
-  if (el.matches(FAB_SELECTOR) || el.matches(CONFIRM_SELECTOR)) return { kind: "layer", preset: "button-tinted" };
+  if (el.matches(BUTTON_SELECTOR)) return { kind: "press" };
   return null;
 }
 
@@ -108,21 +95,21 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
       unbindElement(el);
       return;
     }
-    if (bound?.spec.kind === spec.kind && (spec.kind !== "layer" || (bound.spec.kind === "layer" && bound.spec.preset === spec.preset))) return;
+    if (bound?.spec.kind === spec.kind) return;
     if (bound) unbindElement(el);
 
     let controller: MountedBinding["controller"] | null = null;
-    if (spec.kind === "layer") {
-      controller = attachGlassLayer(el, spec.preset, config);
+    if (spec.kind === "press") {
+      controller = attachGlassLayer(el, "button-press", config);
     } else if (spec.kind === "lens") {
       controller = attachGlassLens(el, config);
     } else if (spec.kind === "switch" && el instanceof HTMLButtonElement) {
       controller = attachGlassSwitch(el, config);
-    } else if (spec.kind === "slider" && el instanceof HTMLInputElement) {
-      controller = attachGlassSlider(el, config);
+    } else if (spec.kind === "checkbox" && el instanceof HTMLButtonElement) {
+      controller = attachGlassCheckbox(el, config);
     }
     if (!controller) return;
-    if (spec.kind === "switch" || spec.kind === "slider") el.dataset.glassControlHost = "";
+    if (spec.kind === "switch") el.dataset.glassControlHost = "";
     bindings.set(el, { controller, spec });
   };
 

@@ -36,7 +36,8 @@ import { createPortal, flushSync } from "react-dom";
 import { runMotionTransition } from "./motion";
 import { saveFeedbackLabel, type SavePhase } from "./motion/feedback";
 import { SelectionIndicator } from "./components/SelectionIndicator";
-import { getDefaultSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
+import { getDefaultSettings } from "./defaultSettings";
+const ThemePresetSettings = lazy(() => import("./components/ThemePresetSettings"));
 import { uid } from "./utils/ids";
 const localStorage = getWorkspaceStorage();
 
@@ -126,7 +127,7 @@ function ExternalCalendarManager({ lang }: { lang: Language }) {
     {supported && <div className="df-external-calendar-connect">
       <input ref={calendarNameRef} aria-label={lang === "zh" ? "日历名称" : "Calendar name"} value={name} maxLength={120} onChange={(event) => setName(event.target.value)} placeholder={lang === "zh" ? "日历名称" : "Calendar name"} />
       <input value={url} type="url" inputMode="url" onChange={(event) => setUrl(event.target.value)} placeholder="https://…/calendar.ics" />
-      <button type="button" disabled={Boolean(busyId) || sources.length >= 10 || !name.trim() || !url.trim()} onClick={async () => {
+      <Button variant="primary" disabled={Boolean(busyId) || sources.length >= 10 || !name.trim() || !url.trim()} onClick={async () => {
         if (!api.connectExternalCalendar) return;
         setBusyId("connect"); setError("");
         try {
@@ -134,7 +135,7 @@ function ExternalCalendarManager({ lang }: { lang: Language }) {
           setName(""); setUrl(""); await load(); changed();
         } catch (caught) { setError(calendarFeedErrorMessage(caught, lang)); }
         finally { setBusyId(""); }
-      }}>{busyId === "connect" ? (lang === "zh" ? "连接中…" : "Connecting…") : (lang === "zh" ? "连接" : "Connect")}</button>
+      }}>{busyId === "connect" ? (lang === "zh" ? "连接中…" : "Connecting…") : (lang === "zh" ? "连接" : "Connect")}</Button>
     </div>}
     {error && <p className="df-mcp-status error" role="alert">{error}</p>}
     {!supported && <p className="df-mcp-status muted">{lang === "zh" ? "当前环境不可用" : "Unavailable in this environment"}</p>}
@@ -142,8 +143,8 @@ function ExternalCalendarManager({ lang }: { lang: Language }) {
     <div className="df-external-calendar-list">{sources.map((source) => <article key={source.id} className={`df-external-calendar-source ${source.syncStatus}`}>
       <div><strong>{source.name}</strong><code>{source.displayUrl}</code><small>{source.syncStatus === "error" ? source.syncError : source.lastSyncedAt ? `${lang === "zh" ? "上次同步" : "Last synced"} ${new Date(source.lastSyncedAt).toLocaleString()}` : (lang === "zh" ? "等待首次同步" : "Waiting for first sync")}</small></div>
       <div>
-        <button type="button" disabled={Boolean(busyId)} onClick={async () => { if (!api.refreshExternalCalendar) return; setBusyId(source.id); setError(""); try { await api.refreshExternalCalendar(source.id, true); await load(); changed(); } catch (caught) { setError(calendarFeedErrorMessage(caught, lang)); } finally { setBusyId(""); } }}>{busyId === source.id ? "…" : (lang === "zh" ? "同步" : "Sync")}</button>
-        {confirmRemoveId === source.id ? <><button type="button" onClick={() => setConfirmRemoveId("")}>{lang === "zh" ? "取消" : "Cancel"}</button><button type="button" className="danger-lite" disabled={Boolean(busyId)} onClick={async () => { if (!api.removeExternalCalendar) return; setBusyId(source.id); try { await api.removeExternalCalendar(source.id); setConfirmRemoveId(""); await load(); changed(); } catch (caught) { setError(calendarFeedErrorMessage(caught, lang)); } finally { setBusyId(""); } }}>{lang === "zh" ? "确认移除" : "Confirm removal"}</button></> : <button type="button" onClick={() => setConfirmRemoveId(source.id)}>{lang === "zh" ? "移除" : "Remove"}</button>}
+        <Button disabled={Boolean(busyId)} onClick={async () => { if (!api.refreshExternalCalendar) return; setBusyId(source.id); setError(""); try { await api.refreshExternalCalendar(source.id, true); await load(); changed(); } catch (caught) { setError(calendarFeedErrorMessage(caught, lang)); } finally { setBusyId(""); } }}>{busyId === source.id ? "…" : (lang === "zh" ? "同步" : "Sync")}</Button>
+        {confirmRemoveId === source.id ? <><Button onClick={() => setConfirmRemoveId("")}>{lang === "zh" ? "取消" : "Cancel"}</Button><Button variant="danger" disabled={Boolean(busyId)} onClick={async () => { if (!api.removeExternalCalendar) return; setBusyId(source.id); try { await api.removeExternalCalendar(source.id); setConfirmRemoveId(""); await load(); changed(); } catch (caught) { setError(calendarFeedErrorMessage(caught, lang)); } finally { setBusyId(""); } }}>{lang === "zh" ? "确认移除" : "Confirm removal"}</Button></> : <Button onClick={() => setConfirmRemoveId(source.id)}>{lang === "zh" ? "移除" : "Remove"}</Button>}
       </div>
     </article>)}</div>
   </section>;
@@ -837,20 +838,8 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               />
             </SettingSection>}
 
+            {settingsTarget.category === "appearance" && <div tabIndex={-1} data-settings-anchor={settingsTarget.anchor && ["corner-radius", "surface-style"].includes(settingsTarget.anchor) ? settingsTarget.anchor : undefined}><Suspense fallback={null}><ThemePresetSettings lang={lang} settings={settings} busy={extensionSnapshot.busy} onSave={onSave} /></Suspense></div>}
             {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "界面" : "Interface"}>
-              <SettingRow
-                anchor="surface-style" controlLayout="inline"
-                title={lang === "zh" ? "界面风格" : "Surface style"}
-                control={<SettingSelect<"flat" | "liquid-glass">
-                  value={settings.surfaceStyle || "flat"}
-                  ariaLabel={lang === "zh" ? "界面风格" : "Surface style"}
-                  onChange={surfaceStyle => onSave({ surfaceStyle })}
-                  options={[
-                    { value: "flat", label: lang === "zh" ? "扁平化" : "Flat" },
-                    { value: "liquid-glass", label: "Liquid Glass" },
-                  ]}
-                />}
-              />
               <SettingRow
                 anchor="theme" controlLayout="inline"
                 title={t(lang, "settings.uiMode")}
@@ -877,17 +866,6 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                     { value: "sans", label: lang === "zh" ? "现代无衬线" : "Modern Sans" },
                   ]}
                 />}
-              />
-              <SettingRow
-                anchor="corner-radius" controlLayout="compound"
-                title={lang === "zh" ? "界面圆角" : "Corner radius"}
-                control={<><SettingSlider value={settings.workspaceCornerRadius ?? WORKSPACE_CORNER_RADIUS.defaultValue}
-                  min={WORKSPACE_CORNER_RADIUS.min} max={WORKSPACE_CORNER_RADIUS.max}
-                  ariaLabel={lang === "zh" ? "调整界面圆角" : "Adjust corner radius"}
-                  onChange={workspaceCornerRadius => onSave({ workspaceCornerRadius })} />
-                  <SettingNumberInput value={settings.workspaceCornerRadius ?? WORKSPACE_CORNER_RADIUS.defaultValue} min={WORKSPACE_CORNER_RADIUS.min} max={WORKSPACE_CORNER_RADIUS.max} step={1} suffix="px" commitOnBlur
-                    ariaLabel={lang === "zh" ? "界面圆角（像素）" : "Corner radius (pixels)"} onChange={workspaceCornerRadius => onSave({ workspaceCornerRadius: Math.min(WORKSPACE_CORNER_RADIUS.max, Math.max(WORKSPACE_CORNER_RADIUS.min, Math.round(workspaceCornerRadius))) })} />
-                </>}
               />
               {settings.theme !== "dark" && <SettingRow anchor="accent-colors" layout="stacked"
                 title={lang === "zh" ? "强调色" : "Accent color"}
@@ -918,7 +896,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               />
             </SettingSection>}
 
-            {settingsTarget.category === "appearance" && <SettingDisclosure title={lang === "zh" ? "社区主题" : "Community themes"} open={Boolean(expandedSettings["themes"])} onToggle={open => setExpandedSettings(previous => previous["themes"] === open ? previous : { ...previous, "themes": open })}><div data-settings-anchor="themes" tabIndex={-1}><Suspense fallback={null}><ExtensionSettings lang={lang} kind="theme" /></Suspense></div></SettingDisclosure>}
+            {settingsTarget.category === "appearance" && <SettingDisclosure title={lang === "zh" ? "社区主题" : "Community themes"} open={Boolean(expandedSettings["themes"])} onToggle={open => setExpandedSettings(previous => previous["themes"] === open ? previous : { ...previous, "themes": open })}><div data-settings-anchor="themes" tabIndex={-1}><Suspense fallback={null}><ExtensionSettings lang={lang} kind="theme" themePresetManaged /></Suspense></div></SettingDisclosure>}
             {settingsTarget.category === "workflow" && <SettingSection variant="grouped" anchor="execution-defaults" title={lang === "zh" ? "时间轴" : "Timeline"}>
               <SettingRow
                 anchor="default-timeline"

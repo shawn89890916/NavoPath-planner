@@ -1,0 +1,130 @@
+/* Optional, declarative material. NavoPath still owns every control's radius and layout. */
+:is(body[data-navopath-base-theme="light"], .df-app.theme-light, .df-mobile-dock.theme-light,
+    .df-mobile-floating-actions.theme-light, .df-widget-root[data-theme="light"], .df-widget-popover-root[data-theme="light"]) {
+  --bg-app: #E7EBF1;
+  --bg-app-soft: #E2E8F0;
+  --surface-main: #EDF0F5;
+  --surface-raised: #F2F5F9;
+  --surface-card: #EFF2F7;
+  --surface-tint: #DEE5EE;
+  --timeline-paper: #F0F3F8;
+  --text-main: #222D3B;
+  --text-muted: #49596D;
+  --text-faint: #53637A;
+  --border-soft: #9AA7B8;
+  --border-subtle: #C8D0DC;
+  --header-bg: #E7EBF1;
+  --header-border: #C8D0DC;
+  --header-fg: #222D3B;
+  --header-fg-muted: #49596D;
+  --input-bg: #E6EBF2;
+  --input-border: #9AA7B8;
+  --accent-active: #2D517C;
+  --accent-on: #FFFFFF;
+  --accent-rgb: 45, 81, 124;
+  --neo-focus: #295C94;
+  --neo-hover: #DEEBF9;
+  --neo-track: #E0E6EF;
+  --neo-selected: #F8FAFD;
+  --neo-light: #FFFFFFB8;
+  --neo-dark: #586E8C40;
+  --neo-inset-dark: #586E8C55;
+  --neo-active-wash: #DAE3EE;
+}
+:is(body[data-navopath-base-theme="dark"], .df-app.theme-dark, .df-mobile-dock.theme-dark,
+    .df-mobile-floating-actions.theme-dark, .df-widget-root[data-theme="dark"], .df-widget-popover-root[data-theme="dark"]) {
+  --bg-app: #1C242F;
+  --bg-app-soft: #1A222C;
+  --surface-main: #252F3C;
+  --surface-raised: #2D3A49;
+  --surface-card: #293543;
+  --surface-tint: #202B39;
+  --timeline-paper: #212C39;
+  --text-main: #F1F5FC;
+  --text-muted: #BBC9DD;
+  --text-faint: #ACBCD3;
+  --border-soft: #718298;
+  --border-subtle: #48576B;
+  --header-bg: #1C242F;
+  --header-border: #48576B;
+  --header-fg: #F1F5FC;
+  --header-fg-muted: #BBC9DD;
+  --input-bg: #1F2A37;
+  --input-border: #718298;
+  --accent-active: #ACCBF5;
+  --accent-on: #17283D;
+  --accent-rgb: 172, 203, 245;
+  --neo-focus: #B6D5FE;
+  --neo-hover: #354862;
+  --neo-track: #202A36;
+  --neo-selected: #394A61;
+  --neo-light: #7188A455;
+  --neo-dark: #070D17A0;
+  --neo-inset-dark: #070D17BB;
+  --neo-active-wash: #27364A;
+}
+:where(body[data-navopath-base-theme], .df-app, .df-mobile-dock, .df-mobile-floating-actions,
+       .df-widget-root, .df-widget-popover-root) {
+  --neo-relief: -2px -2px 5px var(--neo-light), 3px 4px 8px var(--neo-dark);
+  --neo-recess: inset 2px 2px 4px var(--neo-inset-dark), inset -2px -2px 4px var(--neo-light);
+  --neo-pressed: inset 2px 2px 4px var(--neo-inset-dark);
+  --navo-control-focus: var(--neo-focus);
+  --navo-segment-focus: var(--neo-focus);
+  --navo-segment-track: var(--neo-track);
+  --navo-segment-selected: var(--neo-selected);
+  --navo-segment-selected-text: var(--text-main);
+  --navo-segment-hover: var(--neo-hover);
+  --navo-float-surface: var(--surface-raised);
+  --navo-float-hover: var(--neo-hover);
+  --navo-row-selected: var(--neo-hover);
+}
+
+/* Depth belongs to interactive states, not to every visible rectangle. */
+:is(#root .df-app, #root, .df-widget-popover-root) .np-segmented.np-segmented {
+  box-shadow: var(--neo-recess);
+}
+:is(#root .df-app, #root, .df-widget-popover-root) .np-segmented.np-segmented[data-segment-dragging] > .np-segmented-indicator,
+:is(#root .df-app, #root, .df-widget-popover-root) .np-segmented.np-segmented:not([data-segment-dragging]) > .np-segmented-option.active {
+  box-shadow: var(--neo-relief);
+}
+#root .df-app :is(.df-add-fab, .df-ai-fab),
+#root .df-app button:is(.df-add-fab, .df-ai-fab):is(:hover, :focus-visible):where(:not(:active)),
+.df-mobile-floating-actions :is(.df-mobile-quick-add-fab, .df-mobile-candidates-trigger) {
+  box-shadow: var(--neo-relief);
+}
+#root .df-app .df-settings-toggle::before {
+  box-shadow: var(--neo-recess);
+}
+#root .df-app .df-settings-toggle[data-state="on"]::before {
+  box-shadow: var(--neo-pressed);
+}
+#root .df-app .df-settings-toggle .df-settings-toggle-knob {
+  box-shadow: var(--neo-relief);
+}
+
+/* Keep menu items, draggable rows and the segmented indicator still. */
+:is(#root .df-app, .df-mobile-floating-actions, .df-widget-root, .df-widget-popover-root)
+button:is(.ui-button, .ui-icon-button, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .df-mobile-candidates-trigger, .df-widget-icon-btn):where(:not(.np-segmented-option, .ui-choice-item, .ui-action-disclosure-panel *, .ui-narrow-menu *, [draggable="true"], [data-glass-ready], [aria-disabled="true"], :disabled)):active {
+  transform: translateY(1px);
+  box-shadow: var(--neo-pressed);
+}
+#root .df-app :not(.ui-action-disclosure-panel, .ui-narrow-menu)
+  > .ui-button:where(:not(.ui-button--primary, .ui-button--danger, .ui-choice-item, :disabled)):active {
+  background-color: var(--neo-active-wash);
+}
+#root .df-app :is(.ui-button, .ui-icon-button, .df-add-fab, .df-ai-fab):focus-visible:not(:disabled),
+.df-mobile-floating-actions :is(.df-mobile-quick-add-fab, .df-mobile-candidates-trigger):focus-visible {
+  outline-color: var(--neo-focus);
+}
+@media (forced-colors: active) {
+  #root .df-app :is(.ui-button, .ui-icon-button, .df-add-fab, .df-ai-fab):focus-visible,
+  .df-mobile-floating-actions :is(.df-mobile-quick-add-fab, .df-mobile-candidates-trigger):focus-visible {
+    outline-color: Highlight;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#root .df-app, .df-mobile-floating-actions, .df-widget-root, .df-widget-popover-root)
+  button:is(.ui-button, .ui-icon-button, .df-add-fab, .df-ai-fab, .df-mobile-quick-add-fab, .df-mobile-candidates-trigger, .df-widget-icon-btn):active {
+    transform: none;
+  }
+}

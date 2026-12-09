@@ -36,18 +36,16 @@ function drawControlEdge(
   y: number,
   width: number,
   height: number,
+  radius = height / 2,
 ) {
   const outset = 1.25;
-  roundRect(bg, x - width / 2 - outset, y - height / 2 - outset, width + outset * 2, height + outset * 2, height / 2 + outset);
+  roundRect(bg, x - width / 2 - outset, y - height / 2 - outset, width + outset * 2, height + outset * 2, radius + outset);
   bg.strokeStyle = getComputedStyle(host).getPropertyValue("--lg-control-edge").trim();
   bg.lineWidth = 1.5;
   bg.stroke();
 }
 
 // ── Switch (Flip) ────────────────────────────────────────────────────────────
-const SWITCH_TRACK = { w: 137, h: 60 };
-const SWITCH_KNOB = { w: 81, h: 51 };
-const SWITCH_PAD = (SWITCH_TRACK.h - SWITCH_KNOB.h) / 2;
 const SWITCH_MARGIN = { x: 60, top: 50, bottom: 130 };
 const SWITCH_FLICK = { speed: 0.11, window: 80 };
 
@@ -56,12 +54,24 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
   let disposed = false;
   let viewHandle: GlassViewHandle | null = null;
 
-  const h = Math.max(22, button.offsetHeight ? Math.min(28, button.offsetHeight - 8) : 24);
-  const unit = h / SWITCH_TRACK.h;
-  const w = SWITCH_TRACK.w * unit;
-  const travel = SWITCH_TRACK.w - SWITCH_KNOB.w - SWITCH_PAD * 2;
-  const leftOffset = (button.offsetWidth - w) / 2;
-  const topOffset = (button.offsetHeight - h) / 2;
+  const measure = () => {
+    const style = getComputedStyle(button);
+    const read = (key: string, fallback: number) => parseFloat(style.getPropertyValue(key)) || fallback;
+    const w = read("--switch-width", 55);
+    const h = read("--switch-track", 24);
+    const knob = { w: read("--switch-thumb-width", 32), h: read("--switch-thumb-height", 20) };
+    const pad = read("--switch-inset", 2);
+    const unit = h / 60;
+    return {
+      w, h, knob, pad, unit,
+      travel: Math.max(1, w - knob.w - 2 * pad),
+      left: (button.offsetWidth - w) / 2 - SWITCH_MARGIN.x * unit,
+      top: (button.offsetHeight - h) / 2 - SWITCH_MARGIN.top * unit,
+      canvasWidth: w + 2 * SWITCH_MARGIN.x * unit,
+      canvasHeight: h + (SWITCH_MARGIN.top + SWITCH_MARGIN.bottom) * unit,
+    };
+  };
+  let metrics = measure();
 
   const isOn = () => button.getAttribute("aria-checked") === "true" || button.dataset.state === "on";
   const sim = {
@@ -75,12 +85,22 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
   const canvas = document.createElement("canvas");
   canvas.dataset.glassCanvas = "true";
   canvas.setAttribute("aria-hidden", "true");
-  canvas.style.cssText = `position:absolute;pointer-events:none;left:${leftOffset - SWITCH_MARGIN.x * unit}px;top:${topOffset - SWITCH_MARGIN.top * unit}px;width:${(SWITCH_TRACK.w + SWITCH_MARGIN.x * 2) * unit}px;height:${(SWITCH_TRACK.h + SWITCH_MARGIN.top + SWITCH_MARGIN.bottom) * unit}px;`;
+  canvas.style.cssText = "position:absolute;pointer-events:none;visibility:hidden";
+  const sizeCanvas = () => Object.assign(canvas.style, {
+    left: `${metrics.left}px`, top: `${metrics.top}px`,
+    width: `${metrics.canvasWidth}px`, height: `${metrics.canvasHeight}px`,
+  });
+  sizeCanvas();
   button.appendChild(canvas);
 
-  const localX = (e: PointerEvent) => e.clientX - button.getBoundingClientRect().left - leftOffset;
+  const localX = (e: PointerEvent) => e.clientX - button.getBoundingClientRect().left;
+  let suppressClick = false;
+  const onClickCapture = (e: MouseEvent) => {
+    if (suppressClick && e.detail > 0) { e.preventDefault(); e.stopImmediatePropagation(); }
+  };
   const onDown = (e: PointerEvent) => {
-    if (button.disabled || e.button !== 0 || drag) return;
+    suppressClick = false;
+    if (config.reducedMotion || button.disabled || e.button !== 0 || drag) return;
     sim.pressed = true;
     const x = localX(e);
     drag = { id: e.pointerId, startX: x, startPos: isOn() ? 1 : 0, moved: false, trail: [{ x, t: e.timeStamp }] };
@@ -94,7 +114,7 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
     const dx = x - drag.startX;
     if (!drag.moved && Math.abs(dx) < 3) return;
     drag.moved = true;
-    sim.dragPos = saturate(drag.startPos + dx / (travel * unit));
+    sim.dragPos = saturate(drag.startPos + dx / metrics.travel);
     viewHandle?.invalidate();
   };
   const onUp = (e: PointerEvent) => {
@@ -103,6 +123,7 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
     drag = null;
     sim.pressed = false;
     if (activeDrag && activeDrag.moved && e.type !== "pointercancel") {
+      suppressClick = true;
       const first = activeDrag.trail[0];
       const span = e.timeStamp - first.t;
       const speed = span > 0 && span <= SWITCH_FLICK.window * 2 ? (localX(e) - first.x) / span : 0;
@@ -113,6 +134,7 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
     viewHandle?.invalidate();
   };
 
+  button.addEventListener("click", onClickCapture, true);
   button.addEventListener("pointerdown", onDown);
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
@@ -120,49 +142,70 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
 
   const mo = new MutationObserver(() => viewHandle?.invalidate());
   mo.observe(button, { attributes: true, attributeFilter: ["aria-checked", "data-state", "disabled"] });
+  const ro = new ResizeObserver(() => {
+    metrics = measure();
+    sizeCanvas();
+    viewHandle?.invalidate();
+  });
+  ro.observe(button);
+
 
   void getGlassRuntime()
     .then((runtime) =>
       runtime.createView(canvas, () => ({
-        width: (SWITCH_TRACK.w + SWITCH_MARGIN.x * 2) * unit,
-        height: (SWITCH_TRACK.h + SWITCH_MARGIN.top + SWITCH_MARGIN.bottom) * unit,
-        unit,
+        width: metrics.canvasWidth,
+        height: metrics.canvasHeight,
+        unit: metrics.unit,
         cursorLight: true,
         step(dt, reducedMotion) {
           const target = sim.dragPos ?? (isOn() ? 1 : 0);
           if (reducedMotion || config.reducedMotion) {
             sim.pos = { x: target, v: 0 };
-            sim.press = { x: sim.pressed ? 1 : 0, v: 0 };
+            sim.press = { x: 0, v: 0 };
+            delete button.dataset.glassControlMoving;
+            canvas.style.visibility = "hidden";
             return false;
           }
           const travelling = sim.dragPos === null && Math.abs(sim.pos.x - target) > 0.08;
           const a = sim.dragPos !== null ? stepSpring(sim.pos, target, 40, 1, dt) : stepSpring(sim.pos, target, 15, 0.7, dt);
           const b = stepSpring(sim.press, sim.pressed || travelling ? 1 : 0, PRESS.omega, PRESS.zeta, dt);
+          const moving = sim.pressed || a || b;
+          if (viewHandle && moving) button.dataset.glassControlMoving = "";
+          else delete button.dataset.glassControlMoving;
+          canvas.style.visibility = viewHandle && moving ? "" : "hidden";
           return a || b;
         },
         draw(bg, _fg, tokens) {
+          const { w, h, knob, pad, unit, travel } = metrics;
           const accent = readThemeAccent(button, tokens.accent);
           button.style.setProperty("--glass-surface", readThemeSurface(button, tokens.surface));
-          const edge = getComputedStyle(button).getPropertyValue("--lg-control-edge").trim();
+          const style = getComputedStyle(button);
+          const edge = style.getPropertyValue("--lg-control-edge").trim();
+          const trackRadius = parseFloat(getComputedStyle(button, "::before").borderTopLeftRadius) || 0;
+          const thumb = button.querySelector(".df-settings-toggle-knob");
+          const thumbRadius = thumb ? parseFloat(getComputedStyle(thumb).borderTopLeftRadius) || 0 : Math.max(0, trackRadius - pad);
           drawTrack(bg, {
             x: SWITCH_MARGIN.x * unit,
-            y: (SWITCH_MARGIN.top + SWITCH_TRACK.h / 2) * unit,
+            y: SWITCH_MARGIN.top * unit + h / 2,
             length: w,
             height: h,
-            fillEnd: (SWITCH_MARGIN.x + SWITCH_TRACK.w) * unit,
+            radius: trackRadius,
+            fillEnd: SWITCH_MARGIN.x * unit + w,
             track: edge,
             accent,
             fillOpacity: saturate(sim.pos.x),
           });
-          const lensScale = 1.55;
-          const k = (SWITCH_KNOB.h * lensScale) / 120;
+          const lensScale = 1.16;
+          const k = (knob.h * lensScale) / (120 * unit);
           const o = { ...scaleOptics(sliderOptics, k), refraction: 26 * config.refraction, dispersion: config.dispersion, cornerRadius: 999 };
-          const lens = pressedLens(sim.press.x, SWITCH_KNOB, { w: SWITCH_KNOB.w * lensScale, h: SWITCH_KNOB.h * lensScale }, 1, o);
-          const x = SWITCH_MARGIN.x + SWITCH_PAD + SWITCH_KNOB.w / 2 + sim.pos.x * travel;
-          const y = SWITCH_MARGIN.top + SWITCH_TRACK.h / 2;
-          drawControlEdge(bg, button, x * unit, y * unit, lens.hx * 2 * unit, lens.hy * 2 * unit);
+          const rest = { w: knob.w / unit, h: knob.h / unit };
+          const lens = pressedLens(sim.press.x, rest, { w: rest.w * lensScale, h: rest.h * lensScale }, 1, o);
+          const x = SWITCH_MARGIN.x + (pad + knob.w / 2 + sim.pos.x * travel) / unit;
+          const y = SWITCH_MARGIN.top + h / (2 * unit);
+          drawControlEdge(bg, button, x * unit, y * unit, lens.hx * 2 * unit, lens.hy * 2 * unit, thumbRadius);
           return {
             ...lens,
+            radius: Math.min(lens.hx, lens.hy, thumbRadius / unit),
             x,
             y,
             stretchX: 1,
@@ -196,11 +239,14 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
       viewHandle?.dispose();
       viewHandle = null;
       mo.disconnect();
+      ro.disconnect();
+      button.removeEventListener("click", onClickCapture, true);
       button.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       delete button.dataset.glassControlReady;
+      delete button.dataset.glassControlMoving;
       button.style.removeProperty("--glass-surface");
       canvas.remove();
     },

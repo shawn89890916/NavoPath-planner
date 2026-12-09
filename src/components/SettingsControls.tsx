@@ -341,12 +341,9 @@ export function SettingActionButton({
   tone?: "secondary" | "primary" | "danger";
   ariaLabel?: string;
 }) {
-  const variant = tone === "danger" ? "danger" : tone === "primary" ? "primary" : "secondary";
-
   return (
     <Button
-      type="button"
-      variant={variant}
+      variant={tone}
       className="df-settings-action"
       aria-label={ariaLabel}
       disabled={disabled}

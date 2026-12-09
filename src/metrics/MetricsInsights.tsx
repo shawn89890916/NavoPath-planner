@@ -1,4 +1,5 @@
-import React,{ useEffect, useMemo, useState } from "react";
+import { SegmentedControl } from "../components/SegmentedControl";
+import React,{ useEffect, useId, useMemo, useState } from "react";
 import type { PlannerData, Language } from "../types";
 import type { ReadingLibrary } from "../reading/model";
 const ReadingMetrics = React.lazy(() => import("../reading/ReadingMetrics"));
@@ -83,6 +84,8 @@ function ScopedMetricsInsights(props:Props) {
     void load().catch(()=>{if(!controller.signal.aborted){setEvents([]);setPlans([]);setObserved(null);setLoaded({key:requestKey,state:"error"});}});
     return()=>controller.abort();
   },[requestKey,p.data,p.allocation.range]);
+  const tabsId = useId();
+  const panelId = tabsId + "-panel";
   const tabs: [View,string][]=[["overview",t("概览","Overview")],["allocation",t("分布","Allocation")],["time",t("时间","Time")],["execution",t("执行","Execution")],["engagement",t("投入度","Engagement")],["projects",t("项目","Projects")],["history",t("历史","History")]];
   const historyRows=historyState==="ready"&&view==="history"?events.slice(0,historyLimit):[];
   const taskTitles=useMemo(()=>{
@@ -98,7 +101,8 @@ function ScopedMetricsInsights(props:Props) {
   function changeOrder(delta:number){const at=savedViews.findIndex(x=>x.id===selectedSaved),to=at+delta;if(at<0||to<0||to>=savedViews.length)return;const next=[...savedViews];[next[at],next[to]]=[next[to],next[at]];persistViews(next);}
   const action=(label:string,fn:()=>void,disabled=false)=><button type="button" className="df-metrics-text-action" disabled={disabled} onClick={fn}>{label}</button>;
   return <>
-    <nav className="df-metric-insight-tabs" aria-label={t("统计视图","Metrics views")}>{tabs.map(([id,label])=><button type="button" key={id} className="df-metrics-text-action" aria-pressed={view===id} onClick={()=>setView(id)}>{label}</button>)}</nav>
+    <SegmentedControl label={t("统计视图","Metrics views")} value={view} items={tabs.map(([value,label])=>({value,label}))}
+      tabs={{idPrefix:tabsId,panelId}} onChange={setView} />
     {p.scope&&<details className="df-metric-saved-views"><summary>{t("保存的统计视图","Saved metrics views")}</summary><div className="df-metric-insight-actions">
       <select aria-label={t("选择统计视图","Select a saved view")} value={selectedSaved} onChange={e=>{const saved=savedViews.find(x=>x.id===e.target.value);if(saved)applySaved(saved);else {setSelectedSaved("");setViewName("");}}}><option value="">{t("自定义视图","Custom view")}</option>{savedViews.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
       <input aria-label={t("视图名称","View name")} placeholder={t("视图名称","View name")} maxLength={80} value={viewName} onChange={e=>setViewName(e.target.value)}/>
@@ -112,6 +116,7 @@ function ScopedMetricsInsights(props:Props) {
       {action(t("本月投入度","Monthly engagement"),()=>{setView("engagement");p.onApplyQuery({...p.query,range:"thisMonth",completion:"all"});})}
       {saveViewError&&<span role="alert">{t("无法保存视图","Could not save view")}</span>}
     </div></details>}
+    <div id={panelId} role="tabpanel" aria-labelledby={tabsId+"-"+view} tabIndex={0}>
     {view==="allocation"?<React.Suspense fallback={<p role="status">{t("正在加载分布…","Loading allocation…")}</p>}><MetricsAllocation lang={p.lang} engagementEnabled={p.engagementEnabled} metricsResult={allocation} display={p.query.display} onAdjustRange={()=>p.onApplyQuery({...p.query,range:"today"})}/></React.Suspense>:<section className="df-metric-insight-content">
       {view==="overview"&&<React.Suspense fallback={<p role="status">{t("正在加载概览…","Loading overview…")}</p>}><MetricsReview data={p.data} allocation={allocation} result={result} query={p.query} dayStartMinutes={dayStartMinutes} weekStartsOn={weekStartsOn} lang={p.lang} onApplyQuery={p.onApplyQuery}/>{pluginFacts && <PluginMetrics facts={pluginFacts} lang={p.lang}/>}{p.readingLibrary && <React.Suspense fallback={null}><ReadingMetrics account={p.scope} library={p.readingLibrary} allocation={allocation} trackedEntries={result.trackedEntries} lang={p.lang} /></React.Suspense>}</React.Suspense>}
       {view==="time"&&<React.Suspense fallback={<p role="status">{t("正在加载时间统计…","Loading time statistics…")}</p>}><MetricsTimeSeries data={p.data} allocation={allocation} result={result} dayStartMinutes={dayStartMinutes} weekStartsOn={weekStartsOn} lang={p.lang} chart={timeChart} grain={grain} setChart={setTimeChart} setGrain={setGrain}/></React.Suspense>}
@@ -128,5 +133,6 @@ function ScopedMetricsInsights(props:Props) {
         </>}
       </>}
     </section>}
+    </div>
   </>;
 }

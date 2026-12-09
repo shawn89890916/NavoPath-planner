@@ -23,7 +23,7 @@ export async function exerciseConnections(){
   function Fixture(){
     const [anchor,setAnchor]=useState(),[theme,setTheme]=useState("light");
     window.connectionFixture={setAnchor,setTheme};
-    return React.createElement("main",{id:"fixture",className:theme==="dark"?"theme-dark":""},React.createElement(ConnectionProviders,{lang:"en",anchor,onSelect:setAnchor,errorMessage:String,caldav:React.createElement("p",null,"CALDAV"),externalCalendar:React.createElement("p",null,"EXTERNAL"),mcp:React.createElement("p",null,"MCP"),bridge:React.createElement("p",null,"BRIDGE")}));
+    return React.createElement("main",{id:"fixture",className:theme==="dark"?"df-app df-settings-surface theme-dark":"df-app df-settings-surface theme-light"},React.createElement(ConnectionProviders,{lang:"en",anchor,onSelect:setAnchor,errorMessage:String,caldav:React.createElement("p",null,"CALDAV"),externalCalendar:React.createElement("p",null,"EXTERNAL"),mcp:React.createElement("p",null,"MCP"),bridge:React.createElement("p",null,"BRIDGE")}));
   }
   const root=createRoot(document.getElementById("root"));root.render(React.createElement(Fixture));
   const bounds=()=>{const el=document.getElementById("fixture");assert(el.scrollWidth<=el.clientWidth+2,"Connection page horizontal overflow "+el.scrollWidth+"/"+el.clientWidth);

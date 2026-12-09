@@ -1,3 +1,4 @@
+import { normalizeThemeCorners, themeCorners } from "./themeCorners";
 import { WORKSPACE_GUIDE_STEPS } from "./onboarding";
 import { isSafePluginConfigKey, normalizePluginMcpAccess } from "../shared/pluginMcp";
 import type { Settings } from "./types";
@@ -50,6 +51,7 @@ export const defaultSettings: Settings = {
   surfaceStyle: "flat",
   typographyStyle: "editorial",
   workspaceCornerRadius: WORKSPACE_CORNER_RADIUS.defaultValue,
+  themeCornerRadii: {},
   accentColor: "",
   executeAccentColor: "",
   planningAccentColor: "",
@@ -398,6 +400,13 @@ export function normalizeSettings(value: unknown): Settings {
   normalized.workspaceCornerRadius = typeof cornerRadius === "number" && Number.isFinite(cornerRadius)
     ? Math.min(WORKSPACE_CORNER_RADIUS.max, Math.max(WORKSPACE_CORNER_RADIUS.min, Math.round(cornerRadius)))
     : defaults.workspaceCornerRadius;
+  const themeCornerRadii = normalizeThemeCorners(stored.themeCornerRadii);
+  // Carry over an explicit old value once, scoped only to the theme used at migration.
+  if (!isRecord(stored.themeCornerRadii) && normalized.workspaceCornerRadius !== WORKSPACE_CORNER_RADIUS.defaultValue) {
+    themeCornerRadii[themeCorners(normalized as unknown as Settings).id] = Number(normalized.workspaceCornerRadius);
+  }
+  normalized.themeCornerRadii = themeCornerRadii;
+  delete normalized.themePressEffects;
   if (stored.timelineFontScale !== undefined) {
     normalized.timelineFontScale = typeof stored.timelineFontScale === "number" && Number.isFinite(stored.timelineFontScale)
       ? Math.min(1.3, Math.max(0.85, stored.timelineFontScale))

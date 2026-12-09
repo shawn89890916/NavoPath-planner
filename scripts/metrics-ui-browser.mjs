@@ -36,11 +36,11 @@ export async function exerciseUi(){
   function Fixture(){
     const [q,setQ]=useState(query),[account,setAccount]=useState(scope),[theme,setTheme]=useState("light");
     window.metricsFixture={setAccount,setTheme};
-    return React.createElement("main",{id:"fixture",className:theme==="dark"?"theme-dark":""},React.createElement(MetricsInsights,{scope:account,data,referenceDate:"2026-11-26",dayStartTime:"00:00",weekStartsOn:1,engagementEnabled:true,projectIds:q.projects,habitMode:q.habit,completion:q.completion,lang:"en",query:q,onApplyQuery:setQ}));
+    return React.createElement("main",{id:"fixture",className:theme==="dark"?"df-app theme-dark":"df-app theme-light"},React.createElement(MetricsInsights,{scope:account,data,referenceDate:"2026-11-26",dayStartTime:"00:00",weekStartsOn:1,engagementEnabled:true,projectIds:q.projects,habitMode:q.habit,completion:q.completion,lang:"en",query:q,onApplyQuery:setQ}));
   }
   const root=createRoot(document.getElementById("root"));root.render(React.createElement(Fixture));
-  await wait(()=>document.querySelector("nav.df-metric-insight-tabs"),"Metrics tabs not mounted");
-  const selectView=async(name,title)=>{await click(name,document.querySelector("nav.df-metric-insight-tabs"));await wait(()=>heading(title),"View did not load: "+title);};
+  await wait(()=>document.querySelector("[role=tablist][data-np-segmented]"),"Metrics tabs not mounted");
+  const selectView=async(name,title)=>{await click(name,document.querySelector("[role=tablist][data-np-segmented]"));await wait(()=>heading(title),"View did not load: "+title);};
   const checkGeometry=()=>{
     const shell=document.getElementById("fixture"),outer=shell.getBoundingClientRect();
     assert(shell.scrollWidth<=shell.clientWidth+2,"Metrics panel escaped horizontal bounds "+shell.scrollWidth+"/"+shell.clientWidth);
@@ -69,14 +69,23 @@ export async function exerciseUi(){
   await selectView("Overview","Selected range");checkGeometry();
   await selectView("Execution","First observed daily plan");await wait(()=>document.querySelector(".df-metric-insight-scatter circle"),"Observed execution scatter missing");
   const circle=document.querySelector(".df-metric-insight-scatter circle"),cx=circle.getAttribute("cx");
-  await click("Last observed schedule");await wait(()=>button("Last observed schedule")?.getAttribute("aria-pressed")==="true","Scatter reference did not switch");assert(cx===document.querySelector(".df-metric-insight-scatter circle").getAttribute("cx"),"Unchanged schedule should have identical point");checkGeometry();
+  await click("Last observed schedule");await wait(()=>button("Last observed schedule")?.getAttribute("aria-checked")==="true","Scatter reference did not switch");assert(cx===document.querySelector(".df-metric-insight-scatter circle").getAttribute("cx"),"Unchanged schedule should have identical point");checkGeometry();
   await selectView("History","Local detailed history");await wait(()=>document.querySelector(".df-metric-insight-history details"),"Recorded history not visible");
   const saved=document.querySelector(".df-metric-saved-views");saved.open=true;const input=saved.querySelector("input");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Fixture only");input.dispatchEvent(new Event("input",{bubbles:true}));
   await wait(()=>!button("Save as new",saved).disabled,"Saved-view input not accepted");await click("Save as new",saved);await wait(()=>readSavedViews(scope).some(v=>v.name==="Fixture only"),"Saved view not persisted");
+  await selectView("Time","Time trend");await click("Calendar heatmap");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Calendar preset");input.dispatchEvent(new Event("input",{bubbles:true}));
+  await click("Save as new",saved);
+  const preset=await wait(()=>readSavedViews(scope).find(v=>v.name==="Calendar preset"),"Calendar preset not persisted");
+  await click("Table");await selectView("Overview","Selected range");
+  const picker=saved.querySelector("select");
+  picker.value="";picker.dispatchEvent(new Event("change",{bubbles:true}));
+  picker.value=preset.id;picker.dispatchEvent(new Event("change",{bubbles:true}));
+  await wait(()=>button("Time")?.getAttribute("aria-selected")==="true"&&button("Calendar heatmap")?.getAttribute("aria-checked")==="true","Restored view/chart selections did not follow the preset");
   window.metricsFixture.setAccount(other);await wait(()=>document.querySelector(".df-metric-saved-views select")?.options.length===1,"Account switch leaked saved view");
   await selectView("Projects","Project comparison");
-  const keyButton=await wait(()=>button("Time",document.querySelector("nav")),"Keyboard target missing");keyButton.focus();
+  const keyButton=await wait(()=>button("Time",document.querySelector("[role=tablist][data-np-segmented]")),"Keyboard target missing");keyButton.focus();
   window.verifyMetricsKeyboard=async()=>{await wait(()=>heading("Time trend"),"Keyboard did not activate Time tab");checkGeometry();return true;};
   return {width:innerWidth,height:innerHeight,projectDrilldown:true,csv:true,history:true,accountIsolation:true,themeGeometry:true,views:6};
 }

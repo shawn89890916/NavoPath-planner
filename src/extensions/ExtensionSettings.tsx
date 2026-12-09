@@ -63,9 +63,10 @@ function ThemePreview({ entry, lang, mode }: { entry: CatalogEntry; lang: Langua
   </div>;
 }
 
-export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mcpAccess, onMcpAccessChange, inlineSettings, inlineTarget, inlineAnchor, settingsOwner, settingsAnchor, openMarket, onCloseMarket, onSelectOwner, onManageConnection }: {
+export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mcpAccess, onMcpAccessChange, inlineSettings, inlineTarget, inlineAnchor, settingsOwner, settingsAnchor, openMarket, onCloseMarket, onSelectOwner, onManageConnection, themePresetManaged }: {
   lang: Language;
   kind: ExtensionKind;
+  themePresetManaged?: boolean;
   settingsPageId?: string | null;
   onSelectPage?: (id: string | null) => void;
   settingsOwner?: string;
@@ -367,7 +368,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         })}
       </SettingSection>}
       {!plugin && active && Boolean(active.manifest.options?.length) && <SettingSection variant="grouped" title={text("主题选项", "Theme options")}>
-        {active.manifest.options!.map((option) => <SettingRow key={option.key} title={option.label} control={<ExtensionOptionControl option={option} value={extensionService.getConfig(active.key)[option.key] ?? option.default} onChange={(value) => void run(() => extensionService.saveConfig(active.key, { [option.key]: value }))} />} />)}
+        {active.manifest.options!.filter(option => !themePresetManaged || option.key !== "preset").map((option) => <SettingRow key={option.key} title={option.label} control={<ExtensionOptionControl option={option} value={extensionService.getConfig(active.key)[option.key] ?? option.default} onChange={(value) => void run(() => extensionService.saveConfig(active.key, { [option.key]: value }))} />} />)}
         <SettingRow title={text("恢复主题选项", "Restore theme options")} control={<SettingActionButton onClick={() => void run(() => extensionService.saveConfig(active.key, Object.fromEntries(active.manifest.options!.map((option) => [option.key, option.default]))))}>{text("恢复默认", "Restore defaults")}</SettingActionButton>} />
       </SettingSection>}
     </>}

@@ -1,3 +1,4 @@
+import { SegmentedControl } from "../components/SegmentedControl";
 import { lazy,Suspense,useEffect,useMemo,useState } from "react";
 const MetricsProjectDetails=lazy(()=>import("./MetricsProjectDetails"));
 import type { Language,PlannerData } from "../types";
@@ -56,7 +57,7 @@ export default function MetricsBreakdown(p:Props){
   const sortLabel=(x:Sort)=>x==="scheduled"?t("排程","Scheduled"):x==="completed"?t("完成排程","Completed schedule"):x==="tracked"?t("计时","Tracked"):t("投入度","Rating");
   return <>
     <h3>{t("项目对比","Project comparison")}</h3><p>{t("按当前项目归属；已删除任务的存留计时使用记录中的归属。无计时或评分显示 —。点击项目展开明细。","Current project attribution; surviving time entries of deleted tasks use recorded attribution. Missing time or rating is —. Select a project for details.")}</p>
-    <div className="df-metric-insight-tabs">{(["scheduled","completed","tracked","rating"] as Sort[]).map(k=><button type="button" key={k} className="df-metrics-text-action" aria-pressed={sort===k} onClick={()=>{setSort(k);setPage(0);}}>{sortLabel(k)}</button>)}</div>
+    <SegmentedControl label={t("统计排序","Sort statistics")} value={sort} items={(["scheduled","completed","tracked","rating"] as Sort[]).map(value=>({value,label:sortLabel(value)}))} onChange={value=>{setSort(value);setPage(0);}} />
     {visible.map(x=><button type="button" className="df-metric-group-row" key={x.id} aria-pressed={selected===x.id} onClick={()=>{setSelected(id=>id===x.id?null:x.id);setDetailDate(null);}}><span>{label(x.id)}</span><progress max={max} value={val(x)??0}/><strong>{val(x)===null?"—":sort==="rating"?pct(val(x)):duration(val(x)!)}</strong></button>)}
     {!visible.length&&<p>{t("所选范围没有项目活动。","No project activity in this range.")}</p>}{pager(projects.length)}
     <div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("项目","Project")}</th><th>{t("排程","Scheduled")}</th><th>{t("完成","Completed")}</th><th>{t("计时","Tracked")}</th><th>{t("完成执行","Done / all")}</th><th>{t("评分覆盖","Rating coverage")}</th></tr></thead><tbody>{visible.map(x=>{const a=projectRatings.get(x.id)||empty;return <tr key={x.id}><td><button type="button" className="df-metrics-text-action" aria-pressed={selected===x.id} onClick={()=>{setSelected(id=>id===x.id?null:x.id);setDetailDate(null);}}>{label(x.id)}</button></td><td>{duration(x.scheduled)}</td><td>{duration(x.completed)}</td><td>{x.trackedSessions?duration(x.tracked):"—"}</td><td>{a.completedExecutions}/{x.executions}</td><td>{pct(ratingCoverage(a))}</td></tr>;})}</tbody></table></div>

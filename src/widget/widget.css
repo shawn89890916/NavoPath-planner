@@ -51,7 +51,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 .df-widget-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
   width: clamp(44px, 54cqh, 58px); height: clamp(44px, 54cqh, 58px); padding: 0;
-  border: 1px solid transparent; border-radius: clamp(9px, 13cqh, 15px); background: transparent;
+  border: 1px solid transparent; border-radius: var(--np-action-radius, 9px); background: transparent;
   color: var(--widget-muted); cursor: pointer; touch-action: manipulation; -webkit-app-region: no-drag;
   transition: color 160ms ease, background 160ms ease, border-color 160ms ease, transform 160ms ease;
   corner-shape: var(--corner-shape, squircle);
@@ -82,15 +82,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 .df-widget-opacity-heading { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .df-widget-opacity-heading output { color: var(--widget-muted); font: 12px "Cascadia Mono", Consolas, monospace; }
 .df-widget-popover-utilities { display: flex; justify-content: flex-end; gap: 2px; min-height: 44px; }
-.df-widget-popover-utilities .df-widget-icon-btn { width: 44px; height: 44px; border-radius: 8px; corner-shape: var(--corner-shape, squircle); }
-.df-widget-mode-switch { display: grid; grid-template-columns: repeat(3, 1fr); flex: 0 0 auto; min-width: 0; gap: 4px; }
-.df-widget-mode-switch button {
-  position: relative; min-width: 0; min-height: 44px; padding: 7px 3px; border: 1px solid var(--widget-border);
-  border-radius: 6px; background: transparent; color: var(--widget-muted); font: 600 12px/1.2 inherit; cursor: pointer;
-  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
-}
-.df-widget-mode-switch button.is-selected { color: var(--widget-ink); border-color: var(--widget-ink); }
-.df-widget-mode-switch button:hover { color: var(--widget-ink); }
+.df-widget-popover-utilities .df-widget-icon-btn { width: 44px; height: 44px; border-radius: var(--np-action-radius, 8px); corner-shape: var(--corner-shape, squircle); }
 .df-widget-mode-tooltip { position: fixed; z-index: 10; width: max-content; max-width: min(210px, calc(100vw - 12px)); max-height: calc(100vh - 12px); padding: 6px 8px; overflow: hidden; border: 0; border-radius: 7px; background: var(--widget-bg); color: var(--widget-muted); font-size: 11px; line-height: 1.4; pointer-events: none; corner-shape: var(--corner-shape, squircle); }
 .df-widget-timer-mode-label { color: var(--widget-muted); font-size: 12px; line-height: 1.3; }
 .df-widget-mode-details { display: none; }
@@ -99,7 +91,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 .df-widget-number-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; min-height: 44px; padding: 4px 8px; font-size: 13px; font-weight: 600; }
 .df-widget-number-row input { width: 74px; min-height: 44px; padding: 4px 7px; border: 1px solid var(--widget-border); border-radius: 7px; background: transparent; color: var(--widget-ink); font: 13px "Cascadia Mono", Consolas, monospace; corner-shape: var(--corner-shape, squircle); }
 .df-widget-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 4px; }
-.df-widget-presets button { min-height: 44px; border: 1px solid var(--widget-border); border-radius: 6px; background: transparent; color: var(--widget-muted); cursor: pointer; }
+.df-widget-presets button { min-height: 44px; border: 1px solid var(--widget-border); border-radius: var(--np-action-radius, 6px); background: transparent; color: var(--widget-muted); cursor: pointer; }
 .df-widget-presets button.is-selected { color: var(--widget-ink); border-color: var(--widget-ink); }
 .df-widget-opacity-row { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0; }
 .df-widget-opacity-row input { width: 100%; min-width: 0; min-height: 44px; margin: 0; -webkit-appearance: none; appearance: none; background: transparent; color: var(--widget-ink); accent-color: var(--widget-ink); cursor: pointer; touch-action: pan-x; }
@@ -108,7 +100,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 .df-widget-opacity-row input::-moz-range-track { height: 4px; border: 0; border-radius: 2px; background: var(--widget-ink); corner-shape: var(--corner-shape, squircle); }
 .df-widget-opacity-row input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--widget-ink); corner-shape: var(--corner-shape, squircle); }
 .df-widget-opacity-row input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--widget-ink); }
-.df-widget-popover-action { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--widget-ink); font: 600 13px inherit; cursor: pointer; corner-shape: var(--corner-shape, squircle); }
+.df-widget-popover-action { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 8px; border: 1px solid transparent; border-radius: var(--np-action-radius, 8px); background: transparent; color: var(--widget-ink); font: 600 13px inherit; cursor: pointer; corner-shape: var(--corner-shape, squircle); }
 .df-widget-timer-settings-view { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 8px; }
 .df-widget-timer-settings-view > .df-widget-mode-switch { flex: 0 0 auto; }
 .df-widget-schedule-guidance { padding: 6px 0; border-block: 1px solid var(--widget-border); }

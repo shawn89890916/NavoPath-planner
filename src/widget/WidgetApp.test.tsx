@@ -204,11 +204,11 @@ describe("WidgetPopoverView", () => {
     expect(html).not.toContain('>Save<');
   });
 
-  it("selects a mode through the tab interaction and reveals its inline details state", () => {
+  it("selects a mode through the tab interaction and reveals its inline details state", async () => {
     let selected = snapshot.timerPreferences.mode;
-    const tabs = TimerModeTabs({ lang: "en", mode: selected, onSelect: (mode) => { selected = mode; } });
-    const pomodoro = Children.toArray(tabs.props.children).find((child) => isValidElement<{ "data-mode": string }>(child) && child.props["data-mode"] === "pomodoro") as ReactElement<{ onClick: () => void }>;
-    pomodoro.props.onClick();
+    let tabs!: ReactTestRenderer;
+    await act(async () => { tabs = create(<TimerModeTabs lang="en" mode={selected} onSelect={mode => { selected = mode; }} />); });
+    await act(async () => { tabs.root.findByProps({ "data-mode": "pomodoro" }).props.onClick(); tabs.unmount(); });
     expect(selected).toBe("pomodoro");
     const html = renderToStaticMarkup(<WidgetTimerSettingsView snapshot={{ ...snapshot, timerPreferences: { ...snapshot.timerPreferences, mode: selected } }} onSave={() => undefined} onCancel={() => undefined} onReset={() => undefined} onSchedule={() => undefined} />);
     expect(html).toContain("Configure this mode in community plugin settings");
@@ -315,7 +315,7 @@ describe("WidgetPopoverView", () => {
 
   it("cuts off the visible panel directly below the timer tabs", () => {
     const html = renderToStaticMarkup(<WidgetTimerSettingsView snapshot={countdownWithoutDeadline} onSave={() => undefined} onCancel={() => undefined} onReset={() => undefined} onSchedule={() => undefined} />);
-    const tabs = html.indexOf('class="df-widget-mode-switch"');
+    const tabs = html.indexOf('class="np-segmented df-widget-mode-switch"');
     const detailsOpen = html.indexOf('class="df-widget-mode-details"');
     const guidance = html.indexOf('class="df-widget-schedule-guidance"');
     expect(tabs).toBeLessThan(detailsOpen);
@@ -349,14 +349,20 @@ describe("WidgetPopoverView", () => {
     expect((html.match(/tabindex="-1"/g) ?? [])).toHaveLength(2);
   });
 
-  it("wraps radiogroup keyboard selection in both directions", () => {
+  it("wraps radiogroup keyboard selection in both directions", async () => {
     expect(getAdjacentTimerMode("stopwatch", "ArrowRight")).toBe("pomodoro");
     expect(getAdjacentTimerMode("stopwatch", "ArrowLeft")).toBe("countdown");
     expect(getAdjacentTimerMode("pomodoro", "ArrowDown")).toBe("countdown");
     expect(getAdjacentTimerMode("pomodoro", "ArrowUp")).toBe("stopwatch");
     expect(getAdjacentTimerMode("pomodoro", "Enter")).toBeNull();
-    const source = readFileSync(new URL("./WidgetApp.tsx", import.meta.url), "utf8");
-    expect(source).toContain("onKeyDown={(event) => onKeyDown(event, itemMode)}");
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(<TimerModeTabs lang="en" mode="stopwatch" onSelect={() => {}} />); });
+    const group = renderer.root.findByProps({ role: "radiogroup" });
+    const options = ["stopwatch", "pomodoro", "countdown"].map(name => ({ focus() {}, click: () => picked.push(name) }));
+    const picked: string[] = [];
+    for (const key of ["ArrowLeft", "ArrowRight"]) group.props.onKeyDown({ key, target: options[0], currentTarget: { querySelectorAll: () => options }, preventDefault() {} });
+    expect(picked).toEqual(["countdown", "pomodoro"]);
+    await act(async () => renderer.unmount());
   });
 
   it("shows countdown presets only in the timer settings view", () => {
@@ -402,7 +408,8 @@ describe("WidgetPopoverView", () => {
     expect(css).toMatch(/\.df-widget-opacity-row input::\-webkit-slider-thumb\s*\{[^}]*\-webkit-appearance:\s*none[^}]*background:\s*var\(--widget-ink\)/);
     expect(css).toMatch(/\.df-widget-right\s*\{[^}]*align-items:\s*center/);
     expect(css).toMatch(/\.df-widget-mode-tooltip\s*\{[^}]*border:\s*0/);
-    expect(css).toMatch(/\.df-widget-mode-switch button\.is-selected\s*\{[^}]*border-color:\s*var\(--widget-ink\)/);
+    const segmentedCss = readFileSync(new URL("../components/SegmentedControl.css", import.meta.url), "utf8");
+    expect(segmentedCss).toContain("--navo-segment-selected");
     expect(css).toMatch(/\.df-widget-mode-details\s*\{[^}]*display:\s*none/);
     expect(css).toMatch(/\.df-widget-timer-settings-view\s*\{[^}]*min-height:\s*0/);
     expect(css).toMatch(/\.df-widget-timer-settings-view > \.df-widget-mode-switch\s*\{[^}]*flex:\s*0 0 auto/);

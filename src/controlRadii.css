@@ -1,0 +1,6 @@
+/* Use the same CSS-pixel arc on unrelated controls. Only clamp to the
+   available short side; nested surfaces subtract their actual inset. */
+:root, :is(.df-widget-root, .df-widget-popover-root) {
+  --np-corner: max(0px, var(--workspace-corner-radius, 64px));
+  --np-action-radius: var(--np-corner);
+}

@@ -1,3 +1,4 @@
+import { themeCorners } from "./themeCorners";
 import type { Language, Settings } from "./types";
 import { getDefaultSettings } from "./defaultSettings";
 import { SETTINGS_SEARCH_ENTRIES, type SettingsSearchEntry } from "./settingsNavigation";
@@ -18,7 +19,7 @@ const definitions = [
   ["notification-badge", "showInAppNotificationBadge", "basic"],
   ["surface-style", "surfaceStyle", "basic"],
   ["typography", "typographyStyle", "basic"],
-  ["corner-radius", "workspaceCornerRadius", "basic"],
+  ["corner-radius", "themeCornerRadii", "basic"],
   ["timeline-font", "timelineFontScale", "advanced"],
   ["default-timeline", "defaultTimelineView", "basic"],
   ["hide-completed", "hideCompleted", "basic"],
@@ -41,6 +42,7 @@ const definitions = [
 ] as const satisfies readonly (readonly [string, keyof Settings, PreferenceLevel])[];
 
 const defaults = getDefaultSettings();
+const equal = (key: keyof Settings, a: unknown, b: unknown) => key === "themeCornerRadii" ? JSON.stringify(a ?? {}) === JSON.stringify(b ?? {}) : Object.is(a, b);
 function searchFor(id: string): SettingsSearchEntry {
   const entry = SETTINGS_SEARCH_ENTRIES.find(item => item.id === id);
   if (!entry) throw new Error("Missing settings search entry: " + id);
@@ -64,7 +66,7 @@ export function getModifiedPreferences(settings: Settings): RegisteredPreference
     const actual = key === "baseMode" ? settings.baseMode || settings.theme : settings[key] ?? fallback;
     // For system mode, baseMode captures the choice; effective theme may change automatically.
     if (key === "theme" && settings.baseMode === "system") return false;
-    return !Object.is(actual, fallback);
+    return !equal(key, actual, fallback);
   }));
 }
 
@@ -85,7 +87,7 @@ export function registeredPreferenceValue(pref: RegisteredPreference, settings: 
     return [...new Set(colors)].join(" / ") || (zh ? "默认" : "Default");
   }
   if (typeof value === "boolean") return value ? (zh ? "开启" : "On") : (zh ? "关闭" : "Off");
-  if (pref.search.id === "corner-radius") return String(value) + " px";
+  if (pref.search.id === "corner-radius") return themeCorners(settings).value + " px";
   if (pref.search.id === "timeline-font") return Math.round(Number(value) * 100) + "%";
   if (pref.search.id === "schedule-buffer") return String(value) + (zh ? " 分钟" : " min");
   const names: Record<string, [string, string]> = {
@@ -109,7 +111,7 @@ export function recordPreferenceUndo(history: readonly PreferenceUndo[], setting
   const keys = Object.keys(patch) as (keyof Settings)[];
   if (!keys.length || keys.some(key => !registeredKeys.has(key))) return [...history];
   const before = Object.fromEntries(keys.map(key => [key, key === "baseMode" ? settings.baseMode || settings.theme : settings[key] ?? SETTINGS_REGISTRY.find(pref => key in pref.defaultPatch)?.defaultPatch[key]])) as Partial<Settings>;
-  if (keys.every(key => Object.is(before[key], patch[key]))) return [...history];
+  if (keys.every(key => equal(key, before[key], patch[key]))) return [...history];
   const last = history.at(-1);
   if (last && at - last.at < 600 && keys.length === Object.keys(last.after).length && keys.every(key => key in last.after)) {
     return [...history.slice(0, -1), { before: last.before, after: patch, at }];
@@ -117,5 +119,5 @@ export function recordPreferenceUndo(history: readonly PreferenceUndo[], setting
   return [...history.slice(-19), { before, after: patch, at }];
 }
 export function canUndoPreference(entry: PreferenceUndo | undefined, settings: Settings): boolean {
-  return Boolean(entry && (Object.keys(entry.after) as (keyof Settings)[]).every(key => Object.is(settings[key], entry.after[key])));
+  return Boolean(entry && (Object.keys(entry.after) as (keyof Settings)[]).every(key => equal(key, settings[key], entry.after[key])));
 }

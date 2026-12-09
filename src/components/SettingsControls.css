@@ -20,7 +20,8 @@
 :is(.df-settings-group--grouped > .df-settings-group-body, .df-settings-home-card, .df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *))) {
   background: var(--settings-group-surface, var(--surface-card));
   border: 1px solid var(--paper-rule);
-  border-radius: var(--radius-card);
+  border-radius: min(22px, var(--np-corner));
+  corner-shape: round;
   padding: 0 var(--settings-surface-inset, var(--settings-row-inset, 16px));
   box-sizing: border-box;
 }
@@ -37,7 +38,7 @@
   margin: 0 0 24px; min-width: 0;
 }
 .df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *)) > .df-settings-disclosure-toggle {
-  border-radius: var(--radius-card); padding-inline: var(--settings-row-inset, 16px);
+  border-radius: var(--np-corner); padding-inline: var(--settings-row-inset, 16px);
 }
 .df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *))[open] > .df-settings-disclosure-toggle {
   border-end-start-radius: 0; border-end-end-radius: 0;
@@ -47,7 +48,7 @@
 }
 .df-settings-disclosure[open] > .df-settings-disclosure-body { border-top: 1px solid var(--paper-rule); padding-block-end: 8px; }
 .df-settings-disclosure-body > .df-settings-group:last-child { margin-block-end: 0; }
-.df-settings-group--grouped > .df-settings-group-body > .df-settings-disclosure > .df-settings-disclosure-toggle { border-radius: var(--radius-control); }
+.df-settings-group--grouped > .df-settings-group-body > .df-settings-disclosure > .df-settings-disclosure-toggle { border-radius: var(--np-corner); }
 .df-settings-group--grouped > .df-settings-group-body > .df-settings-inline-preview { padding-bottom: 12px; }
 .df-settings-group--grouped > .df-settings-group-body > .df-settings-row--stacked { padding-block: 12px; }
 :is(.df-settings-group-body, .df-settings-disclosure-body) > :is(.df-settings-disclosure, .df-settings-row) + :is(.df-settings-row, .df-settings-disclosure) { border-top: 1px solid var(--paper-rule); }
@@ -61,7 +62,7 @@
 .df-settings-row-label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .df-settings-disclosure-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
-  min-height: 56px; padding: var(--space-2) 0; border-radius: var(--radius-control);
+  min-height: 56px; padding: var(--space-2) 0; border-radius: var(--np-corner);
   cursor: pointer; list-style: none;
 }
 .df-settings-disclosure-toggle::-webkit-details-marker { display: none; }
@@ -85,32 +86,35 @@
 .df-settings-row[data-disabled="true"] .df-settings-row-desc { color: var(--text-muted); }
 .df-settings-row[data-disabled="true"] .df-settings-row-control { pointer-events: none; }
 .df-settings-toggle, #root .df-app .df-settings-toggle {
-  --switch-width: 44px; --switch-track: 24px; --switch-thumb: 20px;
+  --switch-width: 55px; --switch-track: 24px;
+  --switch-thumb-width: 32px; --switch-thumb-height: 20px; --switch-inset: 2px;
+  --switch-track-radius: min(var(--np-corner), calc(var(--switch-track) / 2));
+  --switch-thumb-radius: max(0px, calc(var(--switch-track-radius) - var(--switch-inset)));
   position: relative; flex: 0 0 auto; box-sizing: border-box;
   width: var(--switch-width); min-width: var(--switch-width); height: 44px; min-height: 44px;
-  padding: 0; border: 0; border-radius: 999px; background: transparent; box-shadow: none;
+  padding: 0; border: 0; border-radius: var(--switch-track-radius); background: transparent; box-shadow: none;
   cursor: pointer; overflow: visible;
 }
 .df-settings-toggle::before {
-  content: ""; position: absolute; inset: 50% 0 auto; height: var(--switch-track);
-  transform: translateY(-50%); border: 1px solid var(--paper-rule-strong); border-radius: 999px;
-  background: color-mix(in srgb, var(--text-muted) 28%, var(--surface-main));
+  content: ""; position: absolute; inset: 50% 0 auto; height: var(--switch-track); box-sizing: border-box;
+  transform: translateY(-50%); border: 1px solid var(--paper-rule-strong); border-radius: var(--switch-track-radius); corner-shape: round;
+  background: var(--navo-switch-off, color-mix(in srgb, var(--text-muted) 28%, var(--surface-main)));
   transition: background-color var(--paper-motion); pointer-events: none;
 }
-.df-settings-toggle[data-state="on"]::before { background: var(--accent-active); border-color: var(--accent-active); }
+.df-settings-toggle[data-state="on"]::before { background: var(--navo-switch-on, var(--accent-active)); border-color: transparent; }
 .df-settings-toggle:hover:not(:disabled)::before { border-color: var(--text-muted); }
-.df-settings-toggle:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.df-settings-toggle:focus-visible { outline: 2px solid var(--navo-control-focus, var(--border-focus)); outline-offset: 2px; }
 .df-settings-toggle:disabled { opacity: .5; cursor: not-allowed; }
 .df-settings-toggle-knob {
-  position: absolute; top: 50%; left: 2px; width: var(--switch-thumb); height: var(--switch-thumb);
-  box-sizing: border-box; border: 1px solid var(--paper-rule-strong); border-radius: 50%;
-  background: var(--surface-main); transform: translateY(-50%); pointer-events: none;
+  position: absolute; top: 50%; left: var(--switch-inset); width: var(--switch-thumb-width); height: var(--switch-thumb-height);
+  box-sizing: border-box; border: 1px solid var(--paper-rule-strong); border-radius: var(--switch-thumb-radius); corner-shape: round;
+  background: var(--navo-switch-thumb, var(--surface-main)); transform: translateY(-50%); pointer-events: none;
   transition: transform var(--motion-layout) var(--motion-ease-settle);
 }
-.df-settings-toggle[data-state="on"] .df-settings-toggle-knob { transform: translate(calc(var(--switch-width) - var(--switch-thumb) - 4px), -50%); border-color: transparent; }
+.df-settings-toggle[data-state="on"] .df-settings-toggle-knob { transform: translate(calc(var(--switch-width) - var(--switch-thumb-width) - 2 * var(--switch-inset)), -50%); border-color: transparent; }
 #root .df-app :is(.df-settings-select, .df-settings-input, .df-settings-number, .df-settings-color-field) {
   min-width: 0; width: 100%; max-width: 220px; height: 38px; box-sizing: border-box;
-  padding: 0 var(--space-3); border: 1px solid var(--paper-rule); border-radius: var(--radius-control);
+  padding: 0 var(--space-3); border: 1px solid var(--paper-rule); border-radius: var(--radius-control); corner-shape: round;
   background-color: var(--surface-card); color: var(--text-main); font: 500 13px/1.4 var(--paper-sans);
   box-shadow: none; color-scheme: light;
   transition: border-color var(--paper-motion), background-color var(--paper-motion);
@@ -154,7 +158,7 @@
 #root .df-app .df-settings-accent-native .df-settings-select:hover,
 #root .df-app .df-settings-accent-native .df-settings-select:focus-visible { border-color: transparent; outline: 1px solid var(--accent-active); outline-offset: 2px; }
 @media (pointer: coarse) {
-  .df-settings-toggle, #root .df-app .df-settings-toggle { --switch-width: 51px; --switch-track: 31px; --switch-thumb: 27px; }
+  .df-settings-toggle, #root .df-app .df-settings-toggle { --switch-width: 71px; --switch-track: 31px; --switch-thumb-width: 42px; --switch-thumb-height: 27px; }
 }
 @media (max-width: 640px), (pointer: coarse) {
   #root .df-app :is(.df-settings-select, .df-settings-input, .df-settings-number, .df-settings-color-field) { height: 44px; }
@@ -305,23 +309,6 @@
   }
 }
 
-/* Settings chrome uses equal physical targets. Keep the visible marks smaller
-   than the targets so the palette and close control don't look like fields. */
-#root .df-app .df-settings-header-actions > .ui-icon-button--close {
-  box-sizing: border-box;
-  flex: 0 0 44px;
-  inline-size: 44px;
-  min-inline-size: 44px;
-  max-inline-size: 44px;
-  block-size: 44px;
-  min-block-size: 44px;
-  max-block-size: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  outline-offset: -4px;
-  corner-shape: round;
-}
 .df-settings-accent-swatches { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 #root .df-app .df-settings-accent-swatches > .df-settings-accent-swatch {
   position: relative;
@@ -337,7 +324,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   outline-offset: -3px;
   cursor: pointer;
 }
@@ -368,21 +355,6 @@
 }
 #root .df-app .df-settings-surface .df-settings-detail-shell > .df-settings-content { padding-inline: var(--settings-panel-gutter); }
 
-/* Apply the same quiet actions to the Settings panel, not just the market. */
-#root .df-app .df-settings-surface .df-settings-action:not([class~="ui-button--danger"]) {
-  border-color: transparent;
-}
-#root .df-app .df-settings-surface .df-settings-action:not([class~="ui-button--danger"]):hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--paper-note);
-}
-#root .df-app .df-settings-surface .df-settings-action[class~="ui-button--primary"]:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-active) 12%, var(--surface-card));
-}
-#root .df-app .df-settings-surface .df-settings-action:focus-visible {
-  outline: 2px solid var(--border-focus, currentColor);
-  outline-offset: 2px;
-}
 #root .df-app .df-settings-surface .df-update-card {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -394,9 +366,6 @@
   display: inline-flex;
   align-items: center;
   border-bottom: 0;
-}
-@media (forced-colors: active) {
-  #root .df-app .df-settings-surface .df-settings-action:not([class~="ui-button--danger"]) { border-color: ButtonText; }
 }
 
 #root .df-app .df-settings-surface [data-settings-anchor="installed-plugin-list"] .df-extension-search .df-settings-input {

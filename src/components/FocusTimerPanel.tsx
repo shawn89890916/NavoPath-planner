@@ -5,7 +5,7 @@ import { AnchoredNarrowMenu } from "./AnchoredNarrowMenu";
 import type { PomodoroClockFont } from "../widget/pomodoroAppearance";
 import { Button, Input } from "./UiPrimitives";
 import { EmptyState } from "./EmptyState";
-import { SelectionIndicator } from "./SelectionIndicator";
+import { SegmentedControl } from "./SegmentedControl";
 import { UiChevronDownIcon, UiPlusIcon } from "./UiIcons";
 
 type PomodoroControls = {
@@ -131,10 +131,8 @@ export function FocusTimerPanel({
 
   const canEndUnlinked = pomodoro?.started && pomodoro.runtime.unlinked;
   return <div className="df-focus-panel">
-    <div className="df-focus-mode-switch ui-choice-list ui-choice-list--inline ui-choice-list--motion-selection" role="group" aria-label={zh ? "计时模式" : "Timer mode"}>
-      <SelectionIndicator activeKey={[mode, lang, ...modes.map(item => item.mode)].join(":")} />
-      {modes.map(item => <Button key={item.mode} className="ui-choice-item" variant="ghost" aria-pressed={mode === item.mode} onClick={() => onModeChange(item.mode)}>{item[lang]}</Button>)}
-    </div>
+    <SegmentedControl className="df-focus-mode-switch" label={zh ? "计时模式" : "Timer mode"}
+      value={mode} items={modes.map(item=>({value:item.mode,label:item[lang]}))} onChange={onModeChange} />
     <div className="df-focus-clock">
       <div className="df-focus-timer-display" data-focus-clock-font={clockFont} style={{ "--focus-clock-characters": clock.length } as CSSProperties} role="timer">{clock}</div>
       {status && <div className="df-focus-mode-note" role="status">{status}</div>}

@@ -1,5 +1,15 @@
 # NavoPath 更新日志
 
+## 2026-12-09
+
+### Desktop · 2.0.0 Beta 41
+
+#### 改进
+
+- 统一按钮、分段切换、开关与勾选框的圆角；各主题预设可独立保存。
+- 液态玻璃分段切换和开关沿用控件形状，普通按钮不再使用新拟态下压效果。
+- 统一 Dock 与横屏候选任务的紧凑样式，保留触控命中区域。
+
 ## 2026-12-08
 
 ### Desktop · 2.0.0 Beta 40
@@ -3404,6 +3414,16 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-09
+
+### Desktop · 2.0.0 Beta 41
+
+#### Improved
+
+- Use a shared corner radius for buttons, segmented controls, switches, and checkboxes, configurable per theme preset.
+- Align Liquid Glass switch and segment animation with the control outline, and remove the old neumorphic press effect from standard buttons.
+- Align the compact candidate rows in Dock and desktop views without reducing touch targets.
 
 ## 2026-12-08
 

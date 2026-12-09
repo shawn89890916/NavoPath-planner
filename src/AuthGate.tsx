@@ -1,3 +1,4 @@
+import { SegmentedControl } from "./components/SegmentedControl";
 import { useState } from "react";
 import { t, type Language } from "./i18n";
 import { ProductIcon } from "./WorkspacePresentation";
@@ -32,10 +33,9 @@ export default function AuthGate(props: {
           <h1>NavoPath</h1>
         </div>
         {forgotPassword ? <PasswordResetRequest lang={props.lang} email={email} onRequest={props.onForgotPassword} onBack={() => setForgotPassword(false)} /> : <>
-        <div className="df-auth-tabs">
-          <button type="button" aria-pressed={intent === "signin"} className={intent === "signin" ? "active" : ""} onClick={() => { if (intent !== "signin") setPrivacyAccepted(false); setIntent("signin"); }}>{label("login")}</button>
-          <button type="button" aria-pressed={intent === "signup"} className={intent === "signup" ? "active" : ""} onClick={() => { if (intent !== "signup") setPrivacyAccepted(false); setIntent("signup"); }}>{label("register")}</button>
-        </div>
+        <SegmentedControl className="df-auth-tabs" label={props.lang === "zh" ? "账户操作" : "Account action"} value={intent}
+          items={[{ value: "signin", label: label("login") }, { value: "signup", label: label("register") }]}
+          onChange={next => { setPrivacyAccepted(false); setIntent(next); }} />
         <form onSubmit={(event) => {
           event.preventDefault();
           if (props.busy || !privacyAccepted || mismatch) return;

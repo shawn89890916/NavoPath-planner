@@ -3,6 +3,7 @@ import { mountLiquidGlassHost } from "./host";
 import * as layers from "./attachLayer";
 import * as lenses from "./attachLens";
 import * as controls from "./attachControls";
+import * as checkboxes from "./attachCheckbox";
 
 function createDomStub() {
   const headChildren: any[] = [];
@@ -220,18 +221,22 @@ it("mounts only opted-in surfaces, skipping disabled and nested controls", () =>
   const range = make(FakeInputElement, "input", "df-settings-range");
   range.setAttribute("type", "range");
   const card = container("df-mobile-more-menu");
+  const taskCheck = button("df-task-block-check");
+  const checkbox = vi.spyOn(checkboxes, "attachGlassCheckbox").mockReturnValue({ invalidate() {}, updateConfig() {}, dispose() {} });
   body.append(
     fab, disabledFab, disabledMobileFab, segment, empty, dialog, composer, settings, range, card,
-    button("df-task-block-check"), button("ui-icon-button"), button("ui-button--primary"),
+    taskCheck, button("ui-icon-button"), button("ui-button--primary"),
     button("ui-button--ghost"), button("df-settings-toggle"), button("df-brand-ai-button"),
   );
   const host = mountLiquidGlassHost();
   expect(layer.mock.calls.map(([el, preset]) => [el, preset])).toEqual([
-    [fab, "button-tinted"], [confirm, "button-tinted"], [dialog, "dialog"], [card, "card"],
+    [fab, "button-press"], [confirm, "button-press"], [dialog.children[0], "button-press"],
+    [dialog.children[2], "button-press"], [body.children.at(-4), "button-press"],
   ]);
   expect(lens.mock.calls.map(([el]) => el)).toEqual([segment]);
   expect(toggle.mock.calls.map(([el]) => el)).toEqual([settings]);
-  expect(slider.mock.calls.map(([el]) => el)).toEqual([range]);
+  expect(slider).not.toHaveBeenCalled();
+  expect(checkbox.mock.calls.map(([el]) => el)).toEqual([taskCheck]);
   host.dispose();
   expect(settings.dataset.glassControlHost).toBeUndefined();
   expect(range.dataset.glassControlHost).toBeUndefined();

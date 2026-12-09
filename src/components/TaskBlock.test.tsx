@@ -31,6 +31,17 @@ describe("TaskBlock shared component contract", () => {
     expect(markup).toContain(`border-color:var(--task-priority-${priority || "normal"})`);
   });
 
+  it("themes the unchecked face and outline independently without changing completion", () => {
+    const plain = renderToStaticMarkup(<TaskCheckbox lang="en" checked={false} />);
+    const high = renderToStaticMarkup(<TaskCheckbox lang="en" checked={false} priority="high" />);
+    const returned = renderToStaticMarkup(<TaskCheckbox lang="en" checked={false} returned />);
+    expect(plain).toContain("background-color:var(--navo-check-surface, var(--task-check-base, transparent))");
+    expect(plain).toContain("border-color:var(--navo-check-stroke, var(--task-priority-normal))");
+    expect(high).toContain("border-color:var(--task-priority-high)");
+    expect(high).toContain("color-mix(in srgb, var(--task-priority-high) 9%, var(--navo-check-surface, var(--task-check-base, transparent)))");
+    expect(returned).not.toContain("--navo-check-");
+  });
+
   it("does not assign task priority semantics to a habit checkbox", () => {
     const markup = renderToStaticMarkup(<TaskCheckbox lang="zh" checked={false} />);
     expect(markup).toContain('aria-label="标记为完成"');

@@ -1,4 +1,4 @@
-import { drawAround } from "./dom-snapshot";
+import { drawAround, drawDom } from "./dom-snapshot";
 import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from "./engine";
 import type { LiveLiquidGlassConfig } from "./attachLayer";
 
@@ -8,6 +8,7 @@ const TRAVEL_W = 0.12;
 const TRAVEL_H = 0.35;
 const HOLD = 100;
 const GRACE = 80;
+const CLICK_SECONDS = .28;
 
 type Box = { x: number; y: number; w: number; h: number; r: number | null };
 
@@ -40,7 +41,11 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
   let active = false;
   let pressed = false;
   let finger = -1;
+  let start: { x: number; y: number; open: () => void } | null = null;
+  const ownSelection = !root.hasAttribute("data-np-segmented");
   let byKey = false;
+  let plainClick = false;
+  let flight: { from: number[]; elapsed: number } | null = null;
   let dragX: number | null = null;
   let dragY: number | null = null;
   let apart = false;
@@ -59,7 +64,7 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
   const press: Spring = { x: 0, v: 0 };
   const bud: Spring = { x: 1, v: 0 };
 
-  const vertical = root.classList.contains("df-view-switch-vertical");
+  const vertical = root.dataset.axis === "vertical" || root.classList.contains("df-view-switch-vertical");
   const items = () =>
     Array.from(root.children).filter((el): el is HTMLElement =>
       el instanceof HTMLElement && el.matches(ITEM_SELECTOR) && !el.matches(":disabled, [aria-disabled='true']"),
@@ -107,6 +112,7 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
 
   const stop = () => {
     active = false;
+    flight = null;
     apart = false;
     leaving = false;
     wasTraveling = false;
@@ -125,7 +131,7 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
     color = fill[3] > 0 ? [fill[0], fill[1], fill[2]] : surface;
   };
 
-  const sync = (slide: boolean) => {
+  const sync = (slide: boolean, click = false) => {
     const chosen = activeItem();
     if (!chosen) {
       target = null;
@@ -145,15 +151,18 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
       mh.x = next.h;
       mr.x = next.r ?? next.h / 2;
       mx.v = my.v = mw.v = mh.v = mr.v = 0;
-      if (config.reducedMotion) stop();
+      stop();
       return;
     }
     if (!same) {
+      // A click is a continuous trip from the current visual position, not a drag or a new lens at the destination.
+      flight = click ? { from: [mx.x, my.x, mw.x, mh.x, mr.x], elapsed: 0 } : null;
       active = true;
       apart = false;
       leaving = false;
       bud.x = 1;
       bud.v = 0;
+      press.x = Math.max(press.x, .72);
       root.dataset.glassMoving = "";
       view.dirty = true;
       engine.wake();
@@ -184,13 +193,28 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
       } else if (apart) {
         goal = { x: mx.x, y: my.x, w: mw.x, h: mh.x, r: target.r };
       }
-      const spring = dragX !== null ? SPRINGS.drag : SPRINGS.slide;
-      const a = stepSpring(mx, goal.x, spring, dt);
-      const b = stepSpring(my, goal.y, spring, dt);
-      const c = stepSpring(mw, goal.w, spring, dt);
-      const d = stepSpring(mh, goal.h, spring, dt);
-      const f = goal.r !== null && stepSpring(mr, goal.r, spring, dt);
-      const traveling = dragX === null && Math.hypot(mx.x - goal.x, my.x - goal.y) > Math.max(target.w, 12) * 0.06;
+      const gliding = flight !== null;
+      let geometryMoving = false;
+      if (flight) {
+        flight.elapsed = Math.min(CLICK_SECONDS, flight.elapsed + dt);
+        const t = flight.elapsed / CLICK_SECONDS;
+        const eased = t * t * (3 - 2 * t);
+        [mx, my, mw, mh, mr].forEach((axis, i) => {
+          axis.x = lerp(flight!.from[i], [goal.x, goal.y, goal.w, goal.h, goal.r ?? goal.h / 2][i], eased);
+          axis.v = 0;
+        });
+        geometryMoving = t < 1;
+        if (!geometryMoving) flight = null;
+      } else {
+        const spring = dragX !== null ? SPRINGS.drag : SPRINGS.slide;
+        const a = stepSpring(mx, goal.x, spring, dt);
+        const b = stepSpring(my, goal.y, spring, dt);
+        const c = stepSpring(mw, goal.w, spring, dt);
+        const d = stepSpring(mh, goal.h, spring, dt);
+        const f = goal.r !== null && stepSpring(mr, goal.r, spring, dt);
+        geometryMoving = a || b || c || d || f;
+      }
+      const traveling = gliding ? geometryMoving : dragX === null && Math.hypot(mx.x - goal.x, my.x - goal.y) > Math.max(target.w, 12) * 0.06;
       if (wasTraveling && !traveling && !pressed && !apart && !leaving) engine.light(view, { brief: true });
       wasTraveling = traveling;
       const open = pressed || traveling || apart;
@@ -202,7 +226,7 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
         stop();
         return false;
       }
-      const moving = a || b || c || d || e || f || g;
+      const moving = geometryMoving || e || g;
       if (!moving && !pressed && !apart && !engine.lit(view)) stop();
       return moving;
     },
@@ -252,10 +276,17 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
         refraction: {
           paint: (back) => {
             back.fillStyle = trackFill;
-            back.fillRect(padX, padTop, root.offsetWidth, root.offsetHeight);
+            back.fillRect(0, 0, root.offsetWidth + 2 * padX, root.offsetHeight + padTop + padBottom);
+            if (pc < .05) return;
+            const left = rb.left - padX, top = rb.top - padTop;
+            drawDom(back, document.body, {
+              origin: { left, top },
+              region: { left, top, right: rb.right + padX, bottom: rb.bottom + padBottom },
+              skip: (el) => el === root || el.hasAttribute("data-glass-canvas"),
+            });
           },
           refract: lerp(6, 26, pc) * OPTICS * lerp(0.06, 1, pc) * config.refraction,
-          magnify: 0,
+          magnify: 0.12 * pc,
           dispersion: config.dispersion * pc,
           blurCenter: lerp(0.35, 4, frost),
           blurEdge: lerp(2.2, 4, frost),
@@ -284,11 +315,11 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
   root.appendChild(canvas);
 
   const onDown = (e: PointerEvent) => {
-    if (e.button !== 0 || finger !== -1) return;
+    if (!e.isPrimary || e.button !== 0 || finger !== -1) return;
     const hit = e.target instanceof Element ? e.target.closest<HTMLElement>(ITEM_SELECTOR) : null;
     if (!hit || !items().includes(hit)) return;
     finger = e.pointerId;
-    byKey = false;
+    byKey = plainClick = false;
     clearTimeout(holdTimer);
     clearTimeout(graceTimer);
     const rb = root.getBoundingClientRect();
@@ -306,8 +337,8 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
       root.dataset.glassMoving = "";
       engine.wake();
     } else {
-      holdTimer = window.setTimeout(() => {
-        if (finger !== e.pointerId) return;
+      const open = () => {
+        if (finger !== e.pointerId || pressed) return;
         const b = boxOf(hit);
         mx.x = b.x;
         my.x = b.y;
@@ -323,13 +354,19 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
         dragY = y;
         root.dataset.glassMoving = "";
         engine.wake();
-      }, HOLD);
+      };
+      start = { x: e.clientX, y: e.clientY, open };
+      // The shared control distinguishes click and drag at the same 6px gesture threshold.
+      // A stationary hold on a different segment must never pre-position the click lens.
+      if (ownSelection) holdTimer = window.setTimeout(open, HOLD);
     }
   };
 
   const onMove = (e: PointerEvent) => {
     if (e.pointerId !== finger) return;
+    if (!pressed && !ownSelection && start && Math.abs(vertical ? e.clientY - start.y : e.clientX - start.x) >= 6) start.open();
     if (!pressed) return;
+    flight = null;
     const rb = root.getBoundingClientRect();
     dragX = e.clientX - rb.left;
     dragY = e.clientY - rb.top;
@@ -339,8 +376,10 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
   const onUp = (e: PointerEvent) => {
     if (e.pointerId !== finger) return;
     clearTimeout(holdTimer);
+    plainClick = !ownSelection && e.type === "pointerup" && Boolean(start) && !pressed;
+    start = null;
     finger = -1;
-    if (e.type !== "pointercancel" && pressed && dragX !== null) {
+    if (ownSelection && e.type !== "pointercancel" && pressed && dragX !== null) {
       const near = nearest(dragX, dragY ?? my.x);
       if (near && near.el !== activeItem()) near.el.click();
     }
@@ -359,8 +398,17 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && finger !== -1) {
+      clearTimeout(holdTimer);
+      start = null;
+      finger = -1;
+      pressed = false;
+      dragX = dragY = null;
+      stop();
+      sync(false);
+    }
     byKey = true;
-    if (!vertical || e.defaultPrevented || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    if (!ownSelection || !vertical || e.defaultPrevented || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     const choices = items();
     const index = choices.findIndex((choice) => choice === e.target);
     if (index < 0) return;
@@ -377,8 +425,8 @@ export function attachGlassLens(root: HTMLElement, initialConfig: LiveLiquidGlas
     if (key !== lastKey) {
       const had = lastKey !== "";
       lastKey = key;
-      sync(had && !byKey);
-      byKey = false;
+      sync(had && !byKey, plainClick);
+      byKey = plainClick = false;
     }
   };
 

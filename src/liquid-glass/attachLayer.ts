@@ -63,7 +63,7 @@ export type GlassOptics = {
   };
 };
 
-export type GlassLayerPreset = "button-tinted" | "card" | "dialog" | "toast";
+export type GlassLayerPreset = "button-press" | "button-tinted" | "card" | "dialog" | "toast";
 
 export type LiveLiquidGlassConfig = {
   refraction: number;
@@ -113,6 +113,7 @@ const PRESET_CONFIG: Record<
   GlassLayerPreset,
   { material: GlassMaterial; tint: number; blur: number; swell: boolean; pull: boolean; live: boolean; shadow: boolean }
 > = {
+  "button-press": { material: "clear", tint: 0.32, blur: 0, swell: true, pull: false, live: false, shadow: false },
   "button-tinted": { material: "tinted", tint: 0.6, blur: 0, swell: true, pull: true, live: false, shadow: true },
   card: { material: "clear", tint: 0.85, blur: 3, swell: false, pull: false, live: false, shadow: false },
   dialog: { material: "clear", tint: 0.86, blur: 7, swell: false, pull: false, live: false, shadow: false },
@@ -170,6 +171,7 @@ export function attachGlassLayer(
   host: HTMLElement,
   preset: GlassLayerPreset,
   initialConfig: LiveLiquidGlassConfig,
+  options: { startPressed?: boolean } = {},
 ): GlassLayerController | null {
   if (host instanceof HTMLInputElement || host instanceof HTMLSelectElement || host instanceof HTMLTextAreaElement) {
     return null;
@@ -178,6 +180,7 @@ export function attachGlassLayer(
   if (!engine) return null;
 
   const spec = PRESET_CONFIG[preset];
+  const pressOnly = preset === "button-press";
   const clear = spec.material === "clear";
   const canvas = document.createElement("canvas");
   canvas.dataset.glassCanvas = "true";
@@ -202,7 +205,8 @@ export function attachGlassLayer(
   let colorT = 1;
   let unpaintable = false;
   let sampled = false;
-  let pressed = false;
+  let pressed = Boolean(options.startPressed);
+  let pressUntil = 0, releaseTimer = 0;
   let hovered = false;
   let ready = false;
   let unstretched = "";
@@ -288,6 +292,11 @@ export function attachGlassLayer(
     pull: spec.pull && spec.swell && config.pull,
     grow: 1,
     step: (dt, still) => {
+      if (pressOnly && !pressed && !view.held && Math.abs(press.x) < .001 && Math.abs(press.v) < .001 && ready) {
+        ready = false;
+        delete host.dataset.glassReady;
+        view.dirty = true;
+      }
       const reduced = still || config.reducedMotion;
       if (reduced) {
         press.x = growX.x = growY.x = press.v = growX.v = growY.v = 0;
@@ -312,6 +321,11 @@ export function attachGlassLayer(
     },
     lens: (refresh: boolean) => {
       if (!host.isConnected) return null;
+      if (pressOnly && (config.reducedMotion || (!pressed && !view.held && Math.abs(press.x) < .001 && Math.abs(press.v) < .001))) {
+        ready = false;
+        delete host.dataset.glassReady;
+        return null;
+      }
       if (refresh || !sampled) {
         w = host.offsetWidth;
         h = host.offsetHeight;
@@ -611,17 +625,26 @@ export function attachGlassLayer(
     },
   };
 
-  const onDown = () => {
-    if (!spec.swell || isDisabled()) return;
+  const onDown = (e: PointerEvent) => {
+    if (e.button !== 0 || !spec.swell || isDisabled()) return;
     pressed = true;
-    engine.wake();
+    if (pressOnly) {
+      clearTimeout(releaseTimer);
+      pressUntil = performance.now() + 125;
+      invalidateBackdrop();
+    }
+    else engine.wake();
   };
-  const onUp = () => {
-    pressed = false;
-    engine.wake();
+  const onUp = (event?: Event) => {
+    clearTimeout(releaseTimer);
+    const rest = () => { pressed = false; engine.wake(); };
+    if (!pressed) return;
+    if (pressOnly && event?.type !== "pointercancel" && event?.type !== "blur" && performance.now() < pressUntil) {
+      releaseTimer = window.setTimeout(rest, pressUntil - performance.now());
+    } else rest();
   };
   const onEnter = (e: PointerEvent) => {
-    if (!spec.swell || e.pointerType !== "mouse" || isDisabled()) return;
+    if (pressOnly || !spec.swell || e.pointerType !== "mouse" || isDisabled()) return;
     hovered = true;
     dirty();
   };
@@ -631,6 +654,21 @@ export function attachGlassLayer(
     dirty();
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!pressOnly || e.repeat || isDisabled() || (e.key !== " " && e.key !== "Enter")) return;
+    pressed = true;
+    clearTimeout(releaseTimer);
+    pressUntil = performance.now() + 125;
+    invalidateBackdrop();
+  };
+  const onKeyUp = (e: KeyboardEvent) => { if (e.key === " " || e.key === "Enter") onUp(); };
+  if (pressOnly) {
+    host.addEventListener("keydown", onKeyDown);
+    host.addEventListener("keyup", onKeyUp);
+    host.addEventListener("blur", onUp);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
   host.addEventListener("pointerdown", onDown);
   host.addEventListener("pointerup", onUp);
   host.addEventListener("pointercancel", onUp);
@@ -682,11 +720,19 @@ export function attachGlassLayer(
     dispose() {
       engine.remove(view);
       clearTimeout(page.timer);
+      clearTimeout(releaseTimer);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       io.disconnect();
       ro.disconnect();
       mo.disconnect();
       if (clear) window.removeEventListener("scroll", onScroll, { capture: true });
+      if (pressOnly) {
+        host.removeEventListener("keydown", onKeyDown);
+        host.removeEventListener("keyup", onKeyUp);
+        host.removeEventListener("blur", onUp);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+      }
       host.removeEventListener("pointerdown", onDown);
       host.removeEventListener("pointerup", onUp);
       host.removeEventListener("pointercancel", onUp);

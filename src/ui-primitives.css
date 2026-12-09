@@ -44,7 +44,7 @@
   min-height: 44px;
   padding-inline: var(--space-2);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--np-corner);
   text-align: start;
 }
 #root .df-app .df-candidate-panel .ui-action-disclosure-panel {
@@ -80,11 +80,6 @@
   background: var(--paper-note, rgba(88, 77, 61, .08));
 }
 
-.ui-button:active:not(:disabled),
-.ui-icon-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
 .ui-button:focus-visible,
 #root .df-app .ui-button:focus-visible {
   color: var(--color-ink, #584d3d);
@@ -118,6 +113,7 @@
   gap: 5px;
   min-height: 44px;
   min-width: 44px;
+  border-radius: var(--np-corner);
   padding-inline: 8px;
   border-color: transparent;
   background: transparent;
@@ -337,7 +333,6 @@
 .portfolio a.portfolio-primary-link:active,
 .portfolio .portfolio-contact a:active,
 .portfolio .portfolio-projects a:active {
-  transform: translateY(1px);
   box-shadow: none;
 }
 
@@ -365,8 +360,7 @@
 /* Application: secondary text, tabs, and toggles */
 .df-app .df-tabs button.active:hover,
 .df-app .df-view-switch-vertical button.active:hover,
-.df-app .df-segment button.active:hover,
-.df-app .df-auth-tabs button.active:hover {
+.df-app .df-segment button.active:hover {
   color: var(--navo-action-accent);
   border-color: var(--navo-action-accent);
   background: transparent;
@@ -397,50 +391,9 @@
 }
 
 /* Execute floating add follows the same quiet tool treatment as Ask Navo. */
-.df-app .df-add-fab,
-.df-app .df-add-fab:hover:not(:disabled) {
-  color: var(--navo-action-accent);
-  border: 1px solid var(--navo-action-rule);
-  border-radius: var(--paper-radius, 4px);
-  background: transparent;
-  box-shadow: none;
-  filter: none;
-  transform: none;
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-app.theme-dark .df-add-fab,
-.df-app:not(.theme-dark) .df-add-fab,
-.df-app.theme-dark .df-add-fab:hover:not(:disabled),
-.df-app:not(.theme-dark) .df-add-fab:hover:not(:disabled) {
-  color: var(--navo-action-muted);
-  border: 1px solid var(--navo-action-rule);
-  background: transparent;
-  box-shadow: none;
-  filter: none;
-  transform: none;
-}
-.df-app.theme-dark .df-ai-fab,
-.df-app:not(.theme-dark) .df-ai-fab,
-.df-app.theme-dark .df-ai-fab:hover:not(:disabled),
-.df-app:not(.theme-dark) .df-ai-fab:hover:not(:disabled) {
-  color: var(--navo-action-muted);
-  border: 1px solid var(--navo-action-rule);
-  border-radius: var(--radius-card);
-  background: transparent;
-  box-shadow: none;
-  filter: none;
-  transform: none;
-  corner-shape: var(--corner-shape, squircle);
-}
 .df-app .df-add-fab.i-plus::before {
   font-size: 24px;
   font-weight: 800;
-}
-.df-app .df-add-fab:active:not(:disabled),
-.df-app .df-ai-fab:active:not(:disabled),
-.df-app .df-date-arrow:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--navo-action-ink) 18%, transparent);
 }
 
 /* Application: restrained danger ink */
@@ -491,23 +444,10 @@
   border-color: var(--navo-action-rule);
   background: var(--navo-action-note);
 }
-.landing .landing-auth-tabs {
-  gap: 16px;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--navo-action-rule);
-  border-radius: 0;
-}
-.landing .landing-auth-tabs button,
 .landing .landing-auth-notice button {
   color: var(--navo-action-muted);
   border: 1px solid var(--navo-action-rule);
   border-radius: var(--radius-control);
-  background: transparent;
-}
-.landing .landing-auth-tabs button.active {
-  color: var(--navo-action-accent);
-  border-color: var(--navo-action-accent);
   background: transparent;
 }
 
@@ -628,10 +568,6 @@
 
 .df-app button:not(.df-project-color-picker button):active:not(:disabled) {
   background: transparent;
-  transform: translateY(1px);
-  box-shadow:
-    inset 0 1px 2px color-mix(in srgb, var(--text-main) 18%, transparent),
-    inset 1px 0 0 color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
 /* Project swatches intentionally retain their color fill. */
@@ -658,9 +594,6 @@
 
 #root .df-app button:active:not(:disabled) {
   background: transparent;
-  box-shadow:
-    inset 0 1px 2px color-mix(in srgb, var(--text-main) 18%, transparent),
-    inset 1px 0 0 color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
 #root .df-app .df-project-color-picker button,
@@ -723,18 +656,10 @@
   box-shadow: none;
   line-height: 1;
 }
-#root .df-app :is(
-  .df-panel-title .df-icon-action,
-  .df-icon-button,
-  .df-tabs button,
-  .df-view-switch-vertical button
-):active:not(:disabled) {
-  box-shadow: inset 0 1px 2px var(--pencil-press);
-}
 
 /* Shared option-list selection: a quiet, complete row highlight. */
 #root .df-app .ui-choice-list {
-  --ui-choice-radius: var(--radius-card);
+  --ui-choice-radius: var(--np-action-radius);
   --ui-choice-hover: color-mix(in srgb, var(--text-main) 4%, var(--timeline-paper, var(--surface-main)));
   --ui-choice-selected: color-mix(in srgb, var(--text-main) 5%, var(--timeline-paper, var(--surface-main)));
   gap: var(--space-1);
@@ -763,22 +688,10 @@
   background: transparent;
 }
 
-#root .df-app .df-view-switch-vertical.ui-choice-list--motion-selection > .ui-choice-item:is(.active, [aria-pressed="true"], :hover:not(:disabled)) {
-  background: transparent;
-  box-shadow: none;
-}
-
 #root .df-app .ui-choice-list.ui-choice-list--motion-selection > .ui-choice-item:is(.active, [aria-current="page"], [aria-selected="true"], [aria-pressed="true"], :hover:not(:disabled)) {
   background: transparent;
 }
 
-#root .df-app .ui-choice-list--inline {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: var(--space-1);
-  border: 0;
-}
 
 #root .df-app .ui-choice-list.ui-choice-list > .ui-choice-item {
   min-height: 40px;
@@ -820,7 +733,6 @@
 #root .df-app .ui-choice-list.ui-choice-list > .ui-choice-item:active:not(:disabled) {
   background: var(--ui-choice-selected);
   box-shadow: none;
-  transform: translateY(1px);
 }
 
 @media (pointer: coarse), (max-width: 620px) {
@@ -880,12 +792,8 @@
 }
 
 .ui-narrow-menu-layer .ui-narrow-menu > button:focus-visible {
-  outline: 1px solid var(--border-focus);
+  outline: 2px solid var(--navo-control-focus, var(--border-focus));
   outline-offset: -2px;
-}
-
-.ui-narrow-menu-layer .ui-narrow-menu > button:active {
-  transform: translateY(1px);
 }
 
 .ui-narrow-menu-layer .ui-narrow-menu > button svg {
@@ -922,3 +830,160 @@
 
 .ui-action-disclosure-panel { --surface-shift-y: -6px; transform-origin: top center; }
 .ui-action-disclosure[data-menu-placement="above"] > .ui-action-disclosure-panel { --surface-shift-y: 6px; transform-origin: bottom center; }
+
+:is(.df-app, .ui-modal.df-extension-market, .ui-modal.df-extension-info) {
+  --np-action-hover: var(--navo-action-hover, var(--paper-note));
+}
+/* Workspace action visuals do not set hit area, row geometry, or placement. */
+#root .df-app :is(
+  .df-header-right > .df-user-avatar,
+  .df-header .df-extension-header-launcher,
+  .df-panel-title :is(.df-candidate-header-icon, .df-ai-plan-title-icon),
+  .df-project-group-actions > .df-project-group-action,
+  .df-candidate-schedule-actions > :is(.icon-schedule, .df-candidate-mobile-schedule, .df-candidate-locate-action)
+) {
+  border-color: transparent;
+  border-radius: var(--np-action-radius);
+  corner-shape: round;
+  background: transparent;
+  &:hover:not(:disabled), &[aria-expanded="true"], &[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--np-action-hover);
+    color: var(--text-main);
+  }
+  &:focus-visible {
+    border-color: transparent;
+    outline: 2px solid var(--navo-action-focus, var(--border-focus, currentColor));
+    outline-offset: -2px;
+  }
+  &:active { transform: none; }
+  @media (forced-colors: active) {
+    &:focus-visible { outline-color: Highlight; }
+  }
+}
+
+/* Settings, connections and extension dialogs. Inputs and menu rows stay separate. */
+:is(#root .df-app .df-settings-surface, .ui-modal.df-extension-market, .ui-modal.df-extension-info) {
+
+  & :is(.ui-button, .ui-icon-button) {
+    border-color: transparent;
+    border-radius: var(--np-action-radius);
+    corner-shape: round;
+    box-shadow: none;
+    background: transparent;
+  }
+  & .ui-button { min-height: 34px; padding-inline: 10px; }
+  & [class~="ui-button--primary"]:not(:disabled) {
+    border-color: transparent;
+    background: var(--navo-action-primary, var(--accent-active));
+    color: var(--navo-action-primary-text, var(--accent-on));
+  }
+  & :is(.ui-button, .ui-icon-button):not([class~="ui-button--primary"], [class~="ui-button--danger"]):hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--np-action-hover);
+    color: var(--text-main);
+  }
+  & [class~="ui-button--primary"]:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--navo-action-primary-hover, color-mix(in srgb, var(--accent-active) 88%, var(--surface-main)));
+    color: var(--navo-action-primary-text, var(--accent-on));
+  }
+  & [class~="ui-button--danger"]:not(:disabled) { color: var(--danger-ink, #a62b35); }
+  & [class~="ui-button--danger"]:hover:not(:disabled) {
+    color: var(--danger-ink, #a62b35);
+    background: color-mix(in srgb, var(--danger-ink, #a62b35) 10%, transparent);
+  }
+  & :is(.ui-button, .ui-icon-button):focus-visible {
+    border-color: transparent;
+    outline: 2px solid var(--navo-action-focus, var(--border-focus, currentColor));
+    outline-offset: -2px;
+  }
+  & [class~="ui-button--primary"]:focus-visible:not(:disabled) {
+    outline-color: var(--navo-action-primary-text, var(--accent-on));
+  }
+  & :is(.ui-button, .ui-icon-button):active { transform: none; }
+
+  & .ui-icon-button--close {
+    flex: 0 0 44px;
+    inline-size: 44px;
+    min-inline-size: 44px;
+    block-size: 44px;
+    border-radius: var(--np-corner);
+    corner-shape: round;
+  }
+  @media (pointer: coarse), (max-width: 620px) {
+    & .ui-button { min-height: 44px; }
+    & .ui-icon-button { min-inline-size: 44px; min-block-size: 44px; }
+  }
+  @media (forced-colors: active) {
+    & [class~="ui-button--primary"]:not(:disabled) { color: HighlightText; background: Highlight; forced-color-adjust: none; }
+    & :is(.ui-button, .ui-icon-button):focus-visible { outline-color: Highlight; }
+    & [class~="ui-button--primary"]:focus-visible:not(:disabled) { outline-color: HighlightText; }
+  }
+}
+
+/* Selection styles are shared across hosts, not across interaction roles. */
+#root .df-app :is(.df-task-block-check, .df-project-group-toggle, .df-collapse-btn, .df-shelf-title-button, .df-compact-date-picker-trigger, .df-settings-home-entry):focus-visible,
+:is(.df-app, .ui-modal) .ui-action-disclosure > summary:focus-visible {
+  outline: 2px solid var(--navo-control-focus, var(--border-focus, currentColor));
+  outline-offset: -2px;
+}
+#root .df-app :is(.df-candidate-header-icon, .df-extension-header-launcher)[aria-pressed="true"] {
+  background: var(--navo-row-selected, var(--paper-note));
+}
+
+:is(.df-app, .ui-modal) .ui-action-disclosure > summary {
+  border-color: transparent;
+  border-radius: var(--np-corner);
+  corner-shape: round;
+}
+:is(.df-app, .ui-modal) .ui-action-disclosure[open] > summary,
+:is(.df-app, .ui-modal) .ui-action-disclosure > summary:hover {
+  background: var(--navo-action-hover, var(--paper-note));
+  color: var(--text-main);
+  text-decoration: none;
+}
+:is(.ui-action-disclosure-panel, .ui-narrow-menu) > button:is([aria-pressed="true"], [aria-selected="true"]) {
+  background: var(--navo-row-selected, var(--paper-note));
+}
+
+#root .df-app :is(.df-settings-home-entry, .df-settings-nav > .ui-choice-item, .df-settings-home-plugin-nav > .ui-choice-item, .df-project-group-toggle, .df-collapse-btn):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--navo-row-hover, var(--paper-note));
+}
+#root .df-app .df-settings-nav > .ui-choice-selection-indicator {
+  background: var(--navo-row-selected, var(--ui-choice-selected));
+}
+
+/* Floating actions track the workspace setting over its full range, without
+   changing their square hit boxes or sharing their shape with toolbars. */
+#root .df-app :is(.df-add-fab, .df-ai-fab),
+.df-mobile-floating-actions :is(.df-mobile-quick-add-fab, .df-mobile-candidates-trigger) {
+  border-radius: var(--np-corner);
+  corner-shape: round;
+  &:not(.df-mobile-candidates-trigger) { background: var(--navo-float-surface, var(--surface-raised)); }
+}
+
+#root .df-app :is(.df-add-fab, .df-ai-fab):hover:not(:disabled) {
+  background: var(--navo-float-hover, var(--surface-card));
+}
+#root .df-app :is(.df-add-fab, .df-ai-fab):focus-visible,
+.df-mobile-floating-actions .df-mobile-quick-add-fab:focus-visible {
+  outline: 2px solid var(--navo-control-focus, var(--border-focus, currentColor));
+  outline-offset: 2px;
+}
+
+
+/* The selected project keeps its check even when color editing is available. */
+:is(.df-project-popover, .df-project-popover-portal, .df-drawer-project-list) .df-project-choice > button[aria-pressed="true"],
+#root .df-app .df-mobile-date-grid > button[aria-pressed="true"] {
+  background: var(--navo-row-selected, var(--paper-note));
+}
+.df-project-choice > button[aria-pressed="true"]::after {
+  content: "✓";
+  margin-inline: 6px;
+}
+#root .df-app :is(.df-quick-project-trigger, .df-block-project, .df-compact-view-trigger):is(:hover, :focus-visible) {
+  background-color: var(--navo-action-hover, var(--paper-note));
+}
+#root .df-app .df-quick-project-trigger > svg:last-child { flex: none; margin-inline-start: auto; }

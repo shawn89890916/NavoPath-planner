@@ -94,7 +94,8 @@ const INCOMPLETE_LABELS = {
 };
 import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
-import { normalizeSettings, WORKSPACE_CORNER_RADIUS } from "./defaultSettings";
+import { normalizeSettings } from "./defaultSettings";
+import { themeCorners } from "./themeCorners";
 import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
 import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
@@ -110,7 +111,7 @@ import { extensionService } from "./extensions/service";
 const ExtensionHeader = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.ExtensionHeader })));
 const CompactPluginDock = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.CompactPluginDock })));
 import { emitPluginEvent, subscribePluginEvent } from "./extensions/runtime";
-import { SelectionIndicator } from "./components/SelectionIndicator";
+import { SegmentedControl } from "./components/SegmentedControl";
 import type { ExtensionHost } from "./extensions/types";
 import { normalizeWidgetAppearance } from "./widget/widgetPreferences";
 import { DEFAULT_WIDGET_RUNTIME, DEFAULT_WIDGET_TIMER_PREFERENCES, accumulateWidgetWorkTime, advanceTaskElapsedSeconds, advanceWidgetTimer, createWidgetTimerModeTransition, createDeadlineAlignedTimerRuntime, createWidgetTimerRuntime, getWidgetTimerNotificationDescriptor, getStopwatchTaskTimerAction, getWidgetTimerModeChangeTaskAction, getWidgetTimerSnapshotDisplaySeconds, normalizeStoredTaskTimer, normalizeWidgetTimerPreferences, normalizeWidgetTimerRuntime, preparePomodoroRuntime, resolvePomodoroSessionTaskId, resolveCountdownOverrun, resolveWidgetCountdownTarget, scheduleWidgetCountdown } from "./widget/widgetTimer";
@@ -3536,7 +3537,7 @@ if (cached?.data && cached?.settings) {
     revision: [data, settings?.hideCompleted, showScheduledCandidates, candidateDrawerOpen],
     blocked: !workspaceLoaded || workspaceSuspended || Boolean(drag || resizePreview || mobilePlacement),
   });
-  const workspaceCornerRadius = settings?.workspaceCornerRadius ?? WORKSPACE_CORNER_RADIUS.defaultValue;
+  const { value: workspaceCornerRadius } = themeCorners(settings ?? undefined);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--workspace-corner-radius", `${workspaceCornerRadius}px`);
@@ -4695,6 +4696,7 @@ if (cached?.data && cached?.settings) {
       surfaceStyle: settings?.surfaceStyle || "flat",
       timerModes: getTimerModes(),
       extensionTheme: extensionService.getActiveThemeDescriptor(),
+      workspaceCornerRadius,
       timerCountsAsWork: widgetTimerTick.countsAsWork,
       timerSnapshotAt: snapshotNow,
       timerSession: timerTaskId ? { taskId: timerTaskId, recordId: timerRecordRef.current, running: timerRunning } : undefined,
@@ -10871,15 +10873,10 @@ if (cached?.data && cached?.settings) {
                   </div>
                 )}
               </div>
-              {!productPresentation && <div className="df-view-switch-vertical ui-choice-list ui-choice-list--motion-selection" aria-label={t(lang, "timeline.switchView")}>
-                <SelectionIndicator activeKey={timelineView + ":" + lang} />
-                {([
-                  ["daily", viewLabel(lang, "daily")],
-                  ["3day", viewLabel(lang, "3day")],
-                  ["weekly", viewLabel(lang, "weekly")],
-                  ["month", viewLabel(lang, "month")]
-                ] as Array<[TimelineView, string]>).map(([view, label]) => <button type="button" key={view} className={"ui-choice-item" + (timelineView === view ? " active" : "")} aria-pressed={timelineView === view} onClick={() => changeTimelineView(view)}>{label}</button>)}
-              </div>}
+              {!productPresentation && !compactLayout && <SegmentedControl<TimelineView> className="df-view-switch-vertical"
+                vertical label={t(lang, "timeline.switchView")} value={timelineView}
+                items={(["daily", "3day", "weekly", "month"] as const).map(value => ({ value, label: viewLabel(lang, value) }))}
+                onChange={changeTimelineView} />}
             </div>
           </section>
         </ExecutionSplitLayout>
@@ -10928,7 +10925,7 @@ if (cached?.data && cached?.settings) {
       /></div>, document.body)}
 
       {drawerOpen && (!(compactLayout && mobileTaskSummary) || candidateDrawerOpen) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
-      {drawerOpen && <EditDrawer engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={saveData} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} />}
+      {drawerOpen && <EditDrawer habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={saveData} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} />}
       {!productAiPresentation && aiPanel && workspaceChatPanel && <div className="df-utility-backdrop" data-workspace-backdrop data-motion-closing={aiPresence.closing || undefined} onMouseDown={closeWorkspaceChat} />}
       {!productAiPresentation && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
@@ -11579,13 +11576,13 @@ function QuickProjectPicker(props: {
 
   return (
     <div ref={pickerRef} className="df-quick-project-picker" onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-      <button type="button" className="df-quick-project-trigger" onClick={() => props.onOpenChange(!props.open)}>
+      <button type="button" className="df-quick-project-trigger" aria-expanded={props.open} onClick={() => props.onOpenChange(!props.open)}>
         <span className="df-project-color-dot" style={{ "--project-color": projectColorInk(selectedColor) } as CSSProperties} />
-        <span>{selected ? `# ${selected.title}` : "#"}</span>
+        <span>{selected ? `# ${selected.title}` : "#"}</span><UiChevronDownIcon size={12} />
       </button>
       {props.open && <div className="df-project-popover df-quick-project-popover up ui-divided-list">
         <button type="button" onClick={() => { props.onChange(""); props.onOpenChange(false); }}>{t(props.lang, "timeBlock.unassigned")}</button>
-        {props.projects.map((project) => <ProjectChoice key={project.id} project={project} onChoose={() => { props.onChange(project.id); props.onOpenChange(false); }} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
+        {props.projects.map((project) => <ProjectChoice key={project.id} project={project} selected={selected === project} onChoose={() => { props.onChange(project.id); props.onOpenChange(false); }} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
         <ProjectCreateRow lang={props.lang} value={props.newTitle} onValueChange={props.onTitleChange} onCreate={props.onCreate}>
           <span className="df-create-color-wrap" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="df-project-color-dot-button" aria-label="新项目颜色" onClick={() => setNewColorOpen((v) => !v)}>
@@ -11651,7 +11648,7 @@ function AllDayBlock({ task, resolvedUnfinished, engagementEnabled, dragging, pr
               left: Math.max(8, projectBtnRef.current.getBoundingClientRect().right - 220),
             } as CSSProperties}>
               <button type="button" onClick={() => { onProjectChange(""); setProjectOpen(false); }}>{t(lang, "timeBlock.unassigned")}</button>
-              {projects.map((project) => <ProjectChoice key={project.id} project={project} onChoose={() => { onProjectChange(project.id); setProjectOpen(false); }} onColorChange={(color) => onProjectColorChange(project.id, color)} />)}
+              {projects.map((project) => <ProjectChoice key={project.id} project={project} selected={String(project.id) === String(task.projectId)} onChoose={() => { onProjectChange(project.id); setProjectOpen(false); }} onColorChange={(color) => onProjectColorChange(project.id, color)} />)}
               <ProjectCreateRow lang={lang} value={newProjectTitle} onValueChange={setNewProjectTitle} onCreate={() => { onCreateProject(newProjectTitle); setNewProjectTitle(""); setProjectOpen(false); }} />
             </div>
           </div>,
@@ -11681,12 +11678,14 @@ function NowLine({ extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT, highl
 
 function EditDrawer(props: {
   engagementEnabled?: boolean;
+  habitsEnabled: boolean;
   type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
   onEditSchedule: (taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) => string | undefined; weekStartsOn: 0 | 1;
   editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onReplanOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
   const dialog = useInAppDialog(props.lang);
   const [newProjectTitle, setNewProjectTitle] = useState("");
+  const keepCreateChooserFocus = useRef(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [durationPickerOpen, setDurationPickerOpen] = useState(false);
   const [detailPopoverPosition, setDetailPopoverPosition] = useState<CSSProperties>({ top: 0, left: 0, width: 280 });
@@ -11709,11 +11708,6 @@ function EditDrawer(props: {
   const zh = props.lang === "zh";
   const selectedProject = props.projects.find((project) => String(project.id) === String(f.projectId));
   const selectedProjectTitle = selectedProject?.title || (zh ? "未归属" : "Unassigned");
-  const addTypeHints: Record<AddType, string> = {
-    task: props.lang === "zh" ? "Task：需要完成的行动，可以安排到时间轴并标记完成。" : "Task: an action to complete, schedulable on the timeline and markable as done.",
-    project: props.lang === "zh" ? "Project：一组任务的长期目标，用颜色和重要度组织计划。" : "Project: a longer-term goal that groups tasks with color and priority context.",
-    habit: props.lang === "zh" ? "习惯：每天或每周重复的固定练习。" : "Habit: a recurring practice you want to keep on the day.",
-  };
   useEffect(() => {
     setRecurrenceOpen(false);
     setRecurrenceDraft(null);
@@ -11914,7 +11908,7 @@ function EditDrawer(props: {
               <header><strong>{t(props.lang, "drawer.assignProject")}</strong><span>{selectedProjectTitle}</span></header>
               <div className="df-drawer-project-list ui-divided-list">
                 <button onClick={() => chooseProject("")}>{t(props.lang, "drawer.unassigned")}</button>
-                {props.projects.map((project) => <ProjectChoice key={project.id} project={project} onChoose={() => chooseProject(project.id)} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
+                {props.projects.map((project) => <ProjectChoice key={project.id} project={project} selected={selectedProject === project} onChoose={() => chooseProject(project.id)} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
                 {allowCreate && <ProjectCreateRow lang={props.lang} value={newProjectTitle} onValueChange={setNewProjectTitle} onCreate={createAndSelectProject} />}
               </div>
             </section>
@@ -11977,19 +11971,18 @@ function EditDrawer(props: {
     return (
       <aside className="df-drawer df-task-detail df-entity-editor df-create-editor" onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} onClick={props.onClose} />
-        <div className="df-segment df-detail-type-segment" role="group" aria-label={zh ? "选择添加类型" : "Choose what to add"}>
-          {(["task", "project", "habit"] as const).map((option) => (
-            <button key={option} type="button" className={type === option ? "active" : ""} aria-pressed={type === option} title={addTypeHints[option]} onClick={() => {
-              if (type === option) return;
-              setProjectPickerOpen(false);
-              setDurationPickerOpen(false);
-              setNewProjectTitle("");
-              props.setType(option);
-            }}>{typeName(option)}</button>
-          ))}
-        </div>
+        <SegmentedControl className="df-segment df-detail-type-segment"
+          label={zh ? "选择添加类型" : "Choose what to add"} value={type}
+          items={(["task", "project", "habit"] as const).map(value => ({ value, label: typeName(value), disabled: value === "habit" && !props.habitsEnabled }))}
+          onChange={option => {
+            keepCreateChooserFocus.current = true;
+            setProjectPickerOpen(false);
+            setDurationPickerOpen(false);
+            setNewProjectTitle("");
+            props.setType(option);
+          }} />
         <section className="df-detail-hero-trevor">
-          <EditorTitle key={type} label={titlePlaceholder} autoFocus value={f.title} onChange={(event) => set("title", event.target.value)} onKeyDown={(event) => {
+          <EditorTitle key={type} label={titlePlaceholder} autoFocus={!keepCreateChooserFocus.current} value={f.title} onChange={(event) => set("title", event.target.value)} onKeyDown={(event) => {
             if (!isTask && event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault();
               props.onSave();

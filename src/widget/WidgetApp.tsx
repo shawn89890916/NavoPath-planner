@@ -1,4 +1,5 @@
-import React, { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SegmentedControl } from "../components/SegmentedControl";
+import React, { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WidgetAction, WidgetBounds, WidgetResizeFixedEdges, WidgetSnapshot, WidgetTimerMode, WidgetTimerPreferences } from "../types";
 import { UiIcon } from "../components/UiIconRegistry";
 import {
@@ -106,6 +107,7 @@ export function appearanceStyle(snapshot: WidgetSnapshot): CSSProperties {
   // follow the active community theme, while saved custom values stay explicit.
   const themed = (value: string, fallback: string, token: string) => snapshot.extensionTheme && value === fallback ? `var(${token}, ${value})` : value;
   return {
+    "--workspace-corner-radius": (snapshot.workspaceCornerRadius ?? 64) + "px",
     "--widget-bg": themed(colors.backgroundColor, defaults.backgroundColor, "--surface-card"),
     "--widget-opacity": String(appearance.opacity),
     "--widget-ink": themed(colors.fontColor, defaults.fontColor, "--text-main"),
@@ -248,14 +250,8 @@ export function requiresRunningTimerModeConfirmation(running: boolean, currentMo
 const formatClock = (value: Date) => `${String(value.getHours()).padStart(2, "0")}:${String(value.getMinutes()).padStart(2, "0")}`;
 
 export function TimerModeTabs({ lang, mode, onSelect }: { lang: WidgetSnapshot["lang"]; mode: WidgetTimerMode; onSelect: (mode: WidgetTimerMode) => void }) {
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, currentMode: WidgetTimerMode) => {
-    const nextMode = getAdjacentTimerMode(currentMode, event.key);
-    if (!nextMode) return;
-    event.preventDefault();
-    onSelect(nextMode);
-    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-mode="${nextMode}"]`)?.focus();
-  };
-  return <div className="df-widget-mode-switch" role="radiogroup" aria-label={lang === "zh" ? "计时模式" : "Timer mode"}>{getTimerModes().map(({ mode: itemMode, zh, en }) => <button key={itemMode} type="button" role="radio" aria-checked={mode === itemMode} data-mode={itemMode} tabIndex={mode === itemMode ? 0 : -1} className={mode === itemMode ? "is-selected" : ""} onClick={() => onSelect(itemMode)} onKeyDown={(event) => onKeyDown(event, itemMode)}>{lang === "zh" ? zh : en}</button>)}</div>;
+  return <SegmentedControl className="df-widget-mode-switch" label={lang === "zh" ? "计时模式" : "Timer mode"} value={mode}
+    items={getTimerModes().map(item => ({ value: item.mode, label: item[lang] }))} onChange={onSelect} />;
 }
 
 export function WidgetPopoverUtilities({ lang, alwaysOnTop, onResetTimer, onToggleAlwaysOnTop, onCloseWidget }: { lang: WidgetSnapshot["lang"]; alwaysOnTop: boolean; onResetTimer: () => void; onToggleAlwaysOnTop: () => void; onCloseWidget: () => void }) {
@@ -305,16 +301,13 @@ export function WidgetTimerSettingsView({ snapshot, onSave, onSchedule }: Widget
     setDraft(next);
     onSave(next);
   };
-  const onModeKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, mode: WidgetTimerMode) => {
-    const nextMode = getAdjacentTimerMode(mode, event.key, snapshot.timerModes || getTimerModes());
-    if (!nextMode) return;
-    event.preventDefault();
-    chooseMode(nextMode);
-    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-mode="${nextMode}"]`)?.focus();
-  };
   const modes = snapshot.timerModes || getTimerModes();
   return <section className="df-widget-timer-settings-view">
-    <div className="df-widget-mode-switch" role="radiogroup" aria-label={zh ? "计时模式" : "Timer mode"}>{modes.map(({ mode, zh: zhLabel, en }) => <button key={mode} type="button" role="radio" aria-checked={draft.mode === mode} data-mode={mode} tabIndex={draft.mode === mode ? 0 : -1} className={draft.mode === mode ? "is-selected" : ""} onPointerEnter={(event) => setModeTooltip({ mode, x: event.clientX, y: event.clientY })} onPointerMove={(event) => setModeTooltip({ mode, x: event.clientX, y: event.clientY })} onPointerLeave={() => setModeTooltip(null)} onClick={() => chooseMode(mode)} onKeyDown={(event) => onModeKeyDown(event, mode)}>{zh ? zhLabel : en}</button>)}</div>
+    <SegmentedControl className="df-widget-mode-switch" label={zh ? "计时模式" : "Timer mode"} value={draft.mode}
+      items={modes.map(item => {
+        const hover = (event: ReactPointerEvent<HTMLButtonElement>) => setModeTooltip({ mode: item.mode, x: event.clientX, y: event.clientY });
+        return { value: item.mode, label: item[snapshot.lang], pointer: { onPointerEnter: hover, onPointerMove: hover, onPointerLeave: () => setModeTooltip(null) } };
+      })} onChange={chooseMode} />
     {modeTooltip && <div ref={tooltipRef} className="df-widget-mode-tooltip" role="tooltip" style={{ left: tooltipPosition?.left ?? 0, top: tooltipPosition?.top ?? 0, visibility: tooltipPosition ? "visible" : "hidden" }}>{modes.find((item) => item.mode === modeTooltip.mode)?.description?.[snapshot.lang]}</div>}
     {draft.mode !== "stopwatch" && <div className="df-widget-mode-details"><div className="df-widget-mode-settings">
       {draft.mode !== "countdown" && <p className="df-widget-no-duration">{zh ? "在社区插件设置中配置此计时模式" : "Configure this mode in community plugin settings"}</p>}

@@ -25,10 +25,11 @@ export function drawTrack(
     track: string
     accent: string
     fillOpacity?: number
+    radius?: number
   },
 ) {
-  const { x, y, length, height, fillEnd } = o
-  roundRect(ctx, x, y - height / 2, length, height, height / 2)
+  const { x, y, length, height, fillEnd, radius = height / 2 } = o
+  roundRect(ctx, x, y - height / 2, length, height, radius)
   ctx.fillStyle = o.track
   ctx.fill()
 
@@ -36,7 +37,7 @@ export function drawTrack(
   if (fillEnd <= x || (o.fillOpacity ?? 1) <= 0) return
   ctx.save()
   ctx.globalAlpha = o.fillOpacity ?? 1
-  roundRect(ctx, x, y - height / 2, end - x, height, height / 2)
+  roundRect(ctx, x, y - height / 2, end - x, height, radius)
   ctx.fillStyle = o.accent
   ctx.fill()
   ctx.restore()
