@@ -764,6 +764,7 @@ export interface DesktopUpdateState {
   currentVersion: string;
   availableVersion: string;
   highlights?: { zh: string[]; en: string[] } | null;
+  currentHighlights?: { zh: string[]; en: string[] } | null;
   progress: number;
   message: string;
 }

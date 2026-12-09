@@ -39,4 +39,14 @@ function formatUpdateDetail(highlights, zh) {
   return [zh ? "本次更新" : "What's new", ...lines.map(line => "• " + line), "", end].join("\n");
 }
 
-module.exports = { MAX_HIGHLIGHTS, normalizeUpdateHighlights, formatUpdateDetail, plainText };
+function readInstalledHighlights(raw, version) {
+  if (typeof raw !== "string" || raw.length > 8192) return null;
+  try {
+    const notes = JSON.parse(raw);
+    return notes?.version === version ? normalizeUpdateHighlights(notes.highlights) : null;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { MAX_HIGHLIGHTS, normalizeUpdateHighlights, formatUpdateDetail, plainText, readInstalledHighlights };

@@ -974,7 +974,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
             </SettingSection>
             </>}
             {settingsTarget.category === "general" && isDesktopRuntime && <SettingSection variant="grouped" title={lang === "zh" ? "应用更新" : "App updates"}>
-              <div data-settings-anchor="updates" tabIndex={-1}><Suspense fallback={null}><DesktopUpdateControl lang={lang} /></Suspense></div>
+              <div data-settings-anchor="updates" tabIndex={-1}><Suspense fallback={null}><DesktopUpdateControl lang={lang} onNavigate={navigateSettings} /></Suspense></div>
               <div data-settings-anchor="beta-updates" tabIndex={-1}><Suspense fallback={null}><BetaUpdatePreference lang={lang} onSave={onSave} /></Suspense></div>
               </SettingSection>}
             {settingsTarget.category === "general" && isDesktopRuntime && <div data-settings-anchor="auto-launch" tabIndex={-1}><Suspense fallback={null}><AutoLaunchToggle lang={lang} /></Suspense></div>}
@@ -1303,7 +1303,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
             <ProductIcon compact />
             <strong>NavoPath {formatVersionLabel(APP_VERSION)}</strong>
             <small>{t(lang, "settings.lastUpdated")}</small>
-            <Suspense fallback={null}><DesktopUpdateControl lang={lang} /></Suspense>
+            <Suspense fallback={null}><DesktopUpdateControl lang={lang} onNavigate={navigateSettings} /></Suspense>
             <a className="df-settings-row" href="/changelog">
               <strong>{lang === "zh" ? "查看更新日志" : "View changelog"}</strong>
               <span aria-hidden="true">↗</span>

@@ -15,3 +15,12 @@ test("plain bilingual update highlights are short, unique and safe for display",
   assert.equal(normalizeUpdateHighlights({zh:["没有英文"]}), null);
   assert.doesNotMatch(formatUpdateDetail(null, true), /本次更新/);
 });
+
+test("installed highlights must match the running version; malformed data stays silent", () => {
+  const { readInstalledHighlights } = require("./update-highlights.cjs");
+  const highlights = { zh: ["圆角"], en: ["Corner radius"] };
+  const raw = JSON.stringify({ version: "2.0.0-beta.42", highlights });
+  assert.deepEqual(readInstalledHighlights(raw, "2.0.0-beta.42"), highlights);
+  assert.equal(readInstalledHighlights(raw, "2.0.0-beta.43"), null);
+  assert.equal(readInstalledHighlights("{", "2.0.0-beta.42"), null);
+});

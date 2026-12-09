@@ -1,10 +1,11 @@
 const { normalizeUpdateHighlights } = require("./update-highlights.cjs");
 
-function createDesktopUpdater({ isPackaged, currentVersion, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, defer = setImmediate }) {
+function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, defer = setImmediate }) {
   let acceptsBeta = acceptBetaUpdates === true;
   let state = {
     status: isPackaged ? "idle" : "unsupported",
     currentVersion,
+    currentHighlights: normalizeUpdateHighlights(currentHighlights),
     availableVersion: "",
     highlights: null,
     progress: 0,

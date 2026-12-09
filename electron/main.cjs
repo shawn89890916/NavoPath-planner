@@ -31,7 +31,7 @@ const {
   windowFromEvent,
 } = require("./window-lifecycle.cjs");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
-const { formatUpdateDetail } = require("./update-highlights.cjs");
+const { formatUpdateDetail, readInstalledHighlights } = require("./update-highlights.cjs");
 const { DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, applyWindowsTaskbarBrand, repairInstalledToastShortcut } = require("./desktop-brand.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode } = require("./device-preferences.cjs");
 
@@ -105,9 +105,18 @@ function isPrimaryWindowEvent(event) {
 
 const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const updatePreferencesPath = path.join(app.getPath("userData"), "update-preferences.json");
+function readCurrentUpdateHighlights() {
+  if (!app.isPackaged) return null;
+  try {
+    return readInstalledHighlights(fs.readFileSync(path.join(app.getAppPath(), "dist", "navopath-current-update.json"), "utf8"), app.getVersion());
+  } catch {
+    return null;
+  }
+}
 const desktopUpdater = createDesktopUpdater({
   isPackaged: app.isPackaged,
   currentVersion: app.getVersion(),
+  currentHighlights: readCurrentUpdateHighlights(),
   getUpdater: getAutoUpdater,
   acceptBetaUpdates: readAcceptBetaUpdates(updatePreferencesPath),
   persistAcceptBetaUpdates: (enabled) => writeAcceptBetaUpdates(updatePreferencesPath, enabled),

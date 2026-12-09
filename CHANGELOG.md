@@ -6,7 +6,7 @@
 
 #### 新增
 
-- 桌面更新提示直接展示本次版本的三条以内要点，设置页保留完整发布说明入口。
+- 桌面更新提示直接展示本次版本的三条以内要点，设置页保留完整发布说明入口，当前版本的圆角要点可直接跳到设置。
 
 #### 改进
 
@@ -3435,7 +3435,7 @@
 
 #### Added
 
-- Desktop update prompts show up to three highlights for the offered version, with full release notes still available in Settings.
+- Desktop update prompts show up to three highlights for the offered version, with full release notes and a shortcut to corner settings in Settings.
 
 #### Improved
 

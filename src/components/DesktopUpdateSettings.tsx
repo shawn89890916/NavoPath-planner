@@ -1,3 +1,5 @@
+import { desktopHighlightNavigation } from "../desktopHighlightNavigation";
+import type { SettingsTarget } from "../settingsNavigationCore";
 import { readAutoLaunchState, toggleAutoLaunchState } from "../desktopAutoLaunch";
 import { useEffect, useState } from "react";
 import type { DesktopUpdateState, Language, Settings } from "../types";
@@ -5,7 +7,7 @@ import { DESKTOP_DOWNLOAD_URL, DESKTOP_RELEASES_URL } from "../downloads";
 import { formatVersionLabel } from "../versionLabel";
 import { SettingActionButton, SettingRow, SettingToggle } from "./SettingsControls";
 
-export function DesktopUpdateControl({ lang }: { lang: Language }) {
+export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onNavigate?: (target: SettingsTarget) => void }) {
   const api = window.desktopApi;
   const [state, setState] = useState<DesktopUpdateState | null>(null);
   const updaterAvailable = Boolean(api);
@@ -31,6 +33,7 @@ export function DesktopUpdateControl({ lang }: { lang: Language }) {
     return "";
   })();
   const highlights = state && ["available", "downloading", "downloaded"].includes(state.status) ? state.highlights?.[lang === "zh" ? "zh" : "en"] : undefined;
+  const currentHighlights = state?.currentHighlights?.[lang === "zh" ? "zh" : "en"];
   const busy = !state || state.status === "checking" || state.status === "downloading";
   const actionLabel = state?.status === "downloaded"
     ? (lang === "zh" ? "重启并安装" : "Restart and install")
@@ -46,6 +49,13 @@ export function DesktopUpdateControl({ lang }: { lang: Language }) {
     {highlights?.length ? <div className="df-update-highlights">
       <strong>{lang === "zh" ? "本次更新" : "What's new"}</strong>
       <ul>{highlights.map(point => <li key={point}>{point}</li>)}</ul>
+    </div> : null}
+    {currentHighlights?.length ? <div className="df-update-highlights">
+      <strong>{lang === "zh" ? "当前版本亮点" : "Highlights in this version"}</strong>
+      <ul>{currentHighlights.map(point => {
+        const nav = onNavigate && desktopHighlightNavigation(point, lang === "zh" ? "zh" : "en");
+        return <li key={point}>{nav ? <>{nav.before}<button type="button" className="df-update-highlight-link" onClick={() => onNavigate(nav.target)}>{nav.label}</button>{nav.after}</> : point}</li>;
+      })}</ul>
     </div> : null}
     <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "查看发布说明" : "View release notes"}</a>
   </section>;
