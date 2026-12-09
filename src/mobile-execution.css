@@ -246,6 +246,11 @@
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-group-list:not(:empty) {
     margin-top: 4px;
   }
+  /* The list extends into the 14px seam fade. Keep row controls on the
+     shelf side of the foreground timeline, including their 44px hit area. */
+  #root .df-app[data-phone-execution] .is-mobile-candidates :is(.df-task-card, .reading-composer) {
+    padding-right: 22px;
+  }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-candidate-row {
     grid-template-columns: var(--candidate-check-size, clamp(24px, calc(var(--side-workspace-width) / 7), 32px)) minmax(0, 1fr) auto auto;
     grid-template-rows: minmax(36px, auto);
