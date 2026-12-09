@@ -2,6 +2,16 @@
 
 ## 2026-12-09
 
+### Web
+
+#### 新增
+
+- 网站新增双语服务条款和找不到页面时的返回入口；分享官网链接时会显示预览。
+
+#### 修复
+
+- 修正搜索引擎站点地图，改善首页小字对比度，并缩小浏览器图标。
+
 ### Theme · retro-98 · 1.1.0
 
 #### 改进
@@ -3422,6 +3432,16 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Web
+
+#### Added
+
+- Added bilingual terms and a useful page-not-found screen. Sharing the website link now includes a preview.
+
+#### Fixed
+
+- Fixed the search-engine sitemap, improved small-text contrast on the homepage, and reduced the browser icon size.
 
 ### Theme · retro-98 · 1.1.0
 

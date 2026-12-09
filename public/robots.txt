@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /app$
+Disallow: /app/
+Disallow: /oauth/
+Disallow: /product-demo/
+Sitemap: https://navopath.com/sitemap.xml
