@@ -1,3 +1,4 @@
+!ifndef BUILD_UNINSTALLER
 ; Keep the previous installed version for the first launch after an upgrade.
 ; This also works when the old app predates the post-update notice.
 Var navoPreviousVersion
@@ -18,3 +19,4 @@ Var navoPreviousVersion
     ClearErrors
   ${EndIf}
 !macroend
+!endif
