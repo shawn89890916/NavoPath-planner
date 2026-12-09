@@ -2,6 +2,12 @@
 
 ## 2026-12-09
 
+### Web
+
+#### 修复
+
+- 候选区的习惯标题与勾选框垂直居中；短日程块的勾选框不再被卡片底边裁切。
+
 ### Desktop · 2.0.0 Beta 44
 
 #### 新增
@@ -3465,6 +3471,12 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Web
+
+#### Fixed
+
+- Habit titles and checkboxes are vertically centered in the candidate list; short timeline blocks no longer clip the bottom of the checkbox.
 
 ### Desktop · 2.0.0 Beta 44
 

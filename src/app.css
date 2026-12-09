@@ -13373,6 +13373,9 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
  * only padding/density/height rules change.
  * ============================================================ */
 /* Candidate — default density. */
+.df-app .df-candidate-task-row > .df-task-block[data-task-variant="candidate"] {
+  align-content: center;
+}
 .df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] {
   --task-radius: min(22px, var(--np-corner));
   --corner-shape: round;
@@ -13486,8 +13489,10 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 }
 /* Short scheduled block — compact, centered, minimal content. */
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"] {
+  /* Preserve the time scale even below 16px; fit the square inside both border edges. */
+  --timeline-check-size: min(14px, max(2px, calc(var(--timeline-block-height, 16px) - 2px)));
   --task-padding-x: 6px;
-  --task-padding-y: 1px;
+  --task-padding-y: 0px;
   --task-align-items: center;
   --task-min-height: unset;
   min-height: unset;
@@ -13505,6 +13510,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   height: 100%;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"] .df-time-card-row {
+  grid-template-rows: minmax(0, 1fr);
   align-items: center;
   justify-content: start;
   height: 100%;
@@ -13515,20 +13521,20 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   height: 100%;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"] .df-task-block-check {
-  flex: 0 0 14px;
-  width: 14px;
-  height: 14px;
-  min-width: 14px;
-  min-height: 14px;
+  flex: 0 0 var(--timeline-check-size);
+  width: var(--timeline-check-size);
+  height: var(--timeline-check-size);
+  min-width: var(--timeline-check-size);
+  min-height: var(--timeline-check-size);
   margin-top: 0;
   border-width: 1.5px;
 }
 #root .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"] .df-block-check {
-  flex: 0 0 14px;
-  width: 14px;
-  height: 14px;
-  min-width: 14px;
-  min-height: 14px;
+  flex: 0 0 var(--timeline-check-size);
+  width: var(--timeline-check-size);
+  height: var(--timeline-check-size);
+  min-width: var(--timeline-check-size);
+  min-height: var(--timeline-check-size);
   margin-top: 0;
   border-width: 1.5px;
 }
@@ -13542,7 +13548,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   border-width: 1.5px;
 }
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"] .df-task-block-title {
-  font-size: var(--task-heading-short-size);
+  font-size: min(var(--task-heading-short-size), calc((var(--timeline-block-height, 16px) - 2px) / 1.15));
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
