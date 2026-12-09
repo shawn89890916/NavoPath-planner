@@ -18,6 +18,27 @@ describe("theme preset corners", () => {
     expect(themeCorners(normalizeSettings({}))).toEqual({ id: "flat", max: 64, value: 64 });
     expect(themeCorners(normalizeSettings({ surfaceStyle: "liquid-glass" }))).toEqual({ id: "liquid-glass", max: 80, value: 32 });
   });
+  it("defaults installed Neumorphism to 32 px without touching explicitly saved radii", () => {
+    const key = "official:neumorphic";
+    const manifest: ExtensionManifest = { ...glass, id: "neumorphic", name: "Neumorphism", options: undefined, surfaceEngine: undefined };
+    const installed = { ...extensions.installed, [key]: { ...extensions.installed["official:liquid-glass"], key, manifest } };
+    const base = normalizeSettings({ extensions: { ...extensions, installed, activeTheme: key } });
+    expect(themeCorners(base)).toEqual({ id: "theme/official:neumorphic", max: 64, value: 32 });
+    for (const value of [0, 46, 64]) {
+      const configured = normalizeSettings({ ...base, themeCornerRadii: { "theme/official:neumorphic": value } });
+      expect(themeCorners(configured).value).toBe(value);
+    }
+    expect(themeCorners({ ...base, extensions: { ...base.extensions!, activeTheme: null } }).value).toBe(64);
+  });
+  it("defaults Retro 98 to square corners without rewriting a custom value", () => {
+    const key = "official:retro-98";
+    const manifest: ExtensionManifest = { ...glass, id: "retro-98", name: "Retro 98", options: undefined, surfaceEngine: undefined };
+    const installed = { ...extensions.installed, [key]: { ...extensions.installed["official:liquid-glass"], key, manifest } };
+    const base = normalizeSettings({ extensions: { ...extensions, installed, activeTheme: key }, workspaceCornerRadius: 32 });
+    expect(themeCorners(base)).toEqual({ id: "theme/official:retro-98", max: 64, value: 0 });
+    const customized = normalizeSettings({ ...base, themeCornerRadii: { "theme/official:retro-98": 24 } });
+    expect(themeCorners(customized).value).toBe(24);
+  });
   it("keeps the saved Paper radius and hides the retired Frost preset", () => {
     const old = normalizeSettings({ extensions, extensionConfigs: { "official:liquid-glass": { preset: "frost", accent: "#123456" } }, themeCornerRadii: { "theme/official:liquid-glass/paper": 80, "theme/official:liquid-glass/frost": 0 } });
     expect(selectedThemePreset(old).options.map(option => option.value)).toEqual(["paper"]);

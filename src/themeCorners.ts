@@ -19,7 +19,8 @@ export function themeCorners(settings?: ThemeSettings) {
   const glass = settings?.surfaceStyle === "liquid-glass" || manifest?.surfaceEngine === "liquid-glass";
   const id = key && manifest ? "theme/" + key + (value ? "/" + value : "") : glass ? "liquid-glass" : "flat";
   const max = glass ? 80 : 64;
-  const defaultValue = glass ? 32 : 64;
+  const themeId = manifest?.kind === "theme" ? manifest.id : undefined;
+  const defaultValue = themeId === "retro-98" ? 0 : glass || themeId === "neumorphic" ? 32 : 64;
   const oldFrostRadius = isNavoLiquidGlass(manifest) && settings?.extensionConfigs?.[key]?.preset === "frost"
     ? settings.themeCornerRadii?.[`theme/${key}/frost`] : undefined;
   return { id, max, value: Math.min(max, settings?.themeCornerRadii?.[id] ?? oldFrostRadius ?? (isNavoLiquidGlass(manifest) ? settings?.themeCornerRadii?.["liquid-glass"] : undefined) ?? defaultValue) };

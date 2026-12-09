@@ -37,7 +37,7 @@ import { runMotionTransition } from "./motion";
 import { saveFeedbackLabel, type SavePhase } from "./motion/feedback";
 import { SelectionIndicator } from "./components/SelectionIndicator";
 import { getDefaultSettings } from "./defaultSettings";
-const ThemePresetSettings = lazy(() => import("./components/ThemePresetSettings"));
+import ThemePresetSettings from "./components/ThemePresetSettings";
 import { uid } from "./utils/ids";
 const localStorage = getWorkspaceStorage();
 
@@ -886,8 +886,8 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                   onChange={timelineFontScale => onSave({ timelineFontScale })} />}
               />
             </SettingSection>}
-            {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "高级外观" : "Advanced appearance"}>
-              <Suspense fallback={null}><ThemePresetSettings lang={lang} settings={settings} busy={extensionSnapshot.busy} onSave={onSave} /></Suspense>
+            {settingsTarget.category === "appearance" && <SettingDisclosure title={lang === "zh" ? "高级外观" : "Advanced appearance"}>
+              <ThemePresetSettings lang={lang} settings={settings} busy={extensionSnapshot.busy} onSave={onSave} />
               <SettingRow anchor="motion-preference" controlLayout="inline" title={lang === "zh" ? "动效强度" : "Motion intensity"}
                 control={<SettingSegments<MotionPreference>
                   value={motionPreference}
@@ -900,7 +900,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                   ]}
                 />}
               />
-            </SettingSection>}
+            </SettingDisclosure>}
 
             {settingsTarget.category === "workflow" && <SettingSection variant="grouped" anchor="execution-defaults" title={lang === "zh" ? "时间轴" : "Timeline"}>
               <SettingRow

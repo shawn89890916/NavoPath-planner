@@ -84,7 +84,7 @@ import { isOnboardingTask, onboardingBlock, onboardingStage, onboardingTarget, O
 import { ActionDisclosure, Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
 
 import { DateQuickPicker } from "./components/DateQuickPicker";
-import { TaskDetailSchedule, type TaskScheduleRange } from "./components/TaskDetailSchedule";
+import type { TaskScheduleRange } from "./components/TaskDetailSchedule";
 import { EditorActionRow, EditorConversion, EditorDate, EditorNotes, EditorRemove, EditorTitle } from "./components/EntityEditor";
 
 const INCOMPLETE_OUTCOMES = ["unfinished-return", "unfinished-stay", "skipped-return", "skipped-stay"] as const;
@@ -152,6 +152,7 @@ const PostUpdateNotice = lazy(() => loadDesktopControls().then(({ PostUpdateNoti
 const PluginGuidePageLazy = lazy(() => import("./PluginGuidePage"));
 const loadSettingsPanel = () => import("./SettingsPanel");
 const UtilityPanel = lazy(() => loadSettingsPanel().then((module) => ({ default: module.UtilityPanel })));
+const TaskDetailSchedule = lazy(() => import("./components/TaskDetailSchedule").then(({ TaskDetailSchedule }) => ({ default: TaskDetailSchedule })));
 const FocusTimerPanel = lazy(() => import("./components/FocusTimerPanel").then(({ FocusTimerPanel }) => ({ default: FocusTimerPanel })));
 const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistory"));
@@ -12125,9 +12126,9 @@ function EditDrawer(props: {
         {/* ── Hero title area ── */}
         <section className="df-detail-hero-trevor">
           <EditorTitle label={t(props.lang, "drawer.titlePlaceholder")} value={f.title} onChange={(event) => set("title", event.target.value)} />
-          {scheduleRange && <TaskDetailSchedule range={scheduleRange} today={props.today} weekStartsOn={props.weekStartsOn} lang={props.lang}
+          {scheduleRange && <Suspense fallback={null}><TaskDetailSchedule range={scheduleRange} today={props.today} weekStartsOn={props.weekStartsOn} lang={props.lang}
             countdown={!props.task.completed && (!scheduleRecord || scheduleRecord.executionStatus === "scheduled")}
-            onSave={(source, next, duration) => props.onEditSchedule(props.task!.id, source, next, duration, scheduleRecord?.id, props.editingOccurrence || undefined)} />}
+            onSave={(source, next, duration) => props.onEditSchedule(props.task!.id, source, next, duration, scheduleRecord?.id, props.editingOccurrence || undefined)} /></Suspense>}
         </section>
 
         <section className="df-editor-metadata">

@@ -4,9 +4,9 @@
       "id": "retro-98",
       "kind": "theme",
       "name": "Retro 98 · 经典 98",
-      "description": "Teal desktop, blue title bars, crisp bevels and square corners. 经典灰蓝、青绿色桌面与直角立体控件。",
+      "description": "Classic silver chrome, navy selection and square controls. 经典银灰窗口、深蓝选中态与直角控件。",
       "author": "NavoPath",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "apiVersion": 1,
       "minAppVersion": "2.0.0-beta.40",
       "platforms": [
@@ -23,14 +23,14 @@
         "dark": "preview-dark.png"
       }
     },
-    "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/retro-98.navopackage.json",
-    "sha256": "bcfa2d2be76aa956d79df03be3bcb711d58a54967c112504bc3ee2f1adbc0a3e",
-    "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/preview-light.png",
+    "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/6a6694d9bc6bb4b562ee192cedd6f485343d37db/theme-releases/retro-98/1.1.0/retro-98.navopackage.json",
+    "sha256": "d8f507a951adb304152b8d0307c76ca826248d6fbdc9b4a20b2558e7de4b3763",
+    "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/6a6694d9bc6bb4b562ee192cedd6f485343d37db/theme-releases/retro-98/1.1.0/preview-light.png",
     "previewUrls": {
-      "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/preview-light.png",
-      "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/preview-dark.png"
+      "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/6a6694d9bc6bb4b562ee192cedd6f485343d37db/theme-releases/retro-98/1.1.0/preview-light.png",
+      "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/6a6694d9bc6bb4b562ee192cedd6f485343d37db/theme-releases/retro-98/1.1.0/preview-dark.png"
     },
-    "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/icon.svg"
+    "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/6a6694d9bc6bb4b562ee192cedd6f485343d37db/theme-releases/retro-98/1.1.0/icon.svg"
   },
   {
     "manifest": {
