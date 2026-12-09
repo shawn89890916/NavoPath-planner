@@ -10,6 +10,10 @@
 - 液态玻璃分段切换和开关沿用控件形状，普通按钮不再使用新拟态下压效果。
 - 统一 Dock 与横屏候选任务的紧凑样式，保留触控命中区域。
 
+#### 修复
+
+- 修正右下角添加按钮的加号位置，使其在不同字体和缩放下保持居中。
+
 ## 2026-12-08
 
 ### Desktop · 2.0.0 Beta 40
@@ -3424,6 +3428,10 @@
 - Use a shared corner radius for buttons, segmented controls, switches, and checkboxes, configurable per theme preset.
 - Align Liquid Glass switch and segment animation with the control outline, and remove the old neumorphic press effect from standard buttons.
 - Align the compact candidate rows in Dock and desktop views without reducing touch targets.
+
+#### Fixed
+
+- Keep the floating Add icon centered regardless of font or zoom.
 
 ## 2026-12-08
 
