@@ -17726,11 +17726,23 @@ body.df-unified-dragging .df-unified-drag-overlay {
 #root .df-app .df-recurrence-editor-actions button.primary:hover { color: var(--accent-on); }
 /* Desktop add exposes the same task/project/habit choice available on portrait screens. */
 /* The two utility controls need a dependable paper backing in both themes. */
+/* Geometric plus: font ascenders, fallback fonts and zoom cannot shift its center. */
 #root .df-app .df-add-fab.i-plus::before {
+  content: "";
   display: block;
-  font-size: 29px;
-  line-height: 1;
-  transform: translateY(-1px);
+  width: 18px;
+  height: 18px;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  transform: none;
+  background:
+    linear-gradient(currentColor, currentColor) center / 18px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 18px no-repeat;
+}
+@media (forced-colors: active) {
+  #root .df-app .df-add-fab.i-plus::before { forced-color-adjust: none; color: ButtonText; }
 }
 #root .df-app .df-ai-fab.i-ai::before { font-size: 15px; letter-spacing: -.04em; }
 #root .df-app:not(.theme-dark) .df-add-fab { background: #fff; }
