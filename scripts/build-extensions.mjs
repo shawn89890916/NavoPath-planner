@@ -3,12 +3,17 @@ import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
-import { tsImport } from 'tsx/esm/api';
 import { fetchExtensionPackage } from '../electron/extension-download.cjs';
 
-const { validateManifest, publicHttps } = await tsImport('../src/extensions/packages.ts', import.meta.url);
-
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// Bundle the existing shared validator once; Node 24 cannot resolve its extensionless TS imports directly.
+const validator = await build({
+  entryPoints: [resolve(root, 'src/extensions/packages.ts')],
+  bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent',
+});
+const { validateManifest, publicHttps, readPackage } = await import(
+  'data:text/javascript;base64,' + Buffer.from(validator.outputFiles[0].contents).toString('base64')
+);
 const base = 'https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions';
 const check = process.argv.includes('--check');
 const catalog = { version: 1, name: 'NavoPath Community', packages: [] };
@@ -82,7 +87,6 @@ for (const entry of registry) {
   if (check) {
     const bytes = await fetchExtensionPackage(downloadUrl);
     if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw new Error(`Release hash mismatch: ${manifest.id}`);
-    const { readPackage } = await import('../src/extensions/packages.ts');
     const pkg = await readPackage(new Uint8Array(bytes));
     if (JSON.stringify(pkg.manifest) !== JSON.stringify(manifest)) throw new Error(`Release manifest mismatch: ${manifest.id}`);
   }
