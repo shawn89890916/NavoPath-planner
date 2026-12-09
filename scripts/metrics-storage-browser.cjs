@@ -192,20 +192,29 @@ async function runRenderer() {
         const group=document.querySelector(".df-settings-group--grouped > .df-settings-group-body");
         const select=group.querySelector("select"), nav=document.querySelector(".df-settings-nav > .ui-choice-item");
         const knob=group.querySelector(".df-settings-toggle-knob");
+        const toggle=knob.closest("[role=switch]");
+        const outline=()=>getComputedStyle(toggle,"::before");
         const round=el=>parseFloat(getComputedStyle(el).borderTopLeftRadius);
         const assert=(v,m)=>{if(!v)throw Error(m)};
         let results=[];
         for(const dark of [false,true]){
           if(dark){[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="深色")?.click();await wait(()=>document.querySelector(".theme-dark"));}
           const baseline=group.getBoundingClientRect();
+          const switchBox=toggle.getBoundingClientRect();
+          const thumbBox=knob.getBoundingClientRect();
           for(const r of [0,16,32,48,64]){
             nativeSet.call(input,String(r));input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));
             await wait(()=>document.documentElement.style.getPropertyValue("--workspace-corner-radius")===r+"px");
             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-            assert(Math.abs(round(group)-r)<.1,"Group radius "+round(group)+" at "+r);
+            assert(Math.abs(round(group)-Math.min(r,22))<.1,"Group radius "+round(group)+" at "+r);
             assert(Math.abs(round(select)-r)<.1,"Control radius "+round(select)+" at "+r);
             assert(Math.abs(round(nav)-r)<.1,"Navigation radius "+round(nav)+" at "+r);
-            assert(getComputedStyle(knob).borderTopLeftRadius==="50%","Switch geometry changed");
+            const trackRadius=Math.min(r,parseFloat(outline().height)/2);
+            assert(Math.abs(parseFloat(outline().borderTopLeftRadius)-trackRadius)<.1,"Switch track radius at "+r);
+            assert(Math.abs(round(knob)-Math.max(0,trackRadius-2))<.1,"Switch thumb radius at "+r);
+            const hit=toggle.getBoundingClientRect(), thumb=knob.getBoundingClientRect();
+            assert(hit.height>=44 && Math.abs(hit.width-switchBox.width)<1 && Math.abs(hit.height-switchBox.height)<1,"Switch hit geometry changed");
+            assert(Math.abs(thumb.width-thumbBox.width)<1 && Math.abs(thumb.height-thumbBox.height)<1,"Switch thumb geometry changed");
             const box=group.getBoundingClientRect();
             assert(Math.abs(box.width-baseline.width)<1 && Math.abs(box.height-baseline.height)<1,"Radius changed layout");
             assert(group.scrollWidth<=group.clientWidth+2,"Grouped settings overflow");
