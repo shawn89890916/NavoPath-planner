@@ -2,6 +2,18 @@
 
 ## 2026-12-09
 
+### Theme · liquid-glass · 1.2.0
+
+#### 改进
+
+- Liquid Glass 只保留清透纸面，浅色与深色仍可各自调整强调色，也能继续调整磨砂强度。
+
+### Theme · neumorphic · 1.0.0
+
+#### 新增
+
+- 社区外观新增新拟态主题，提供浅色和深色，可手动下载，不预装。
+
 ### Theme · retro-98 · 1.0.0
 
 #### 新增
@@ -3404,6 +3416,18 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Theme · liquid-glass · 1.2.0
+
+#### Improved
+
+- Liquid Glass now uses only Paper Glass. Light and dark accent colours and frost remain adjustable.
+
+### Theme · neumorphic · 1.0.0
+
+#### Added
+
+- Added the Neumorphic community theme in light and dark. It is available to download and is not preinstalled.
 
 ### Theme · retro-98 · 1.0.0
 
