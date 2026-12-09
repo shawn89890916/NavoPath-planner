@@ -31,6 +31,7 @@ const {
   windowFromEvent,
 } = require("./window-lifecycle.cjs");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
+const { formatUpdateDetail, readInstalledHighlights } = require("./update-highlights.cjs");
 const { DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, applyWindowsTaskbarBrand, repairInstalledToastShortcut } = require("./desktop-brand.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode } = require("./device-preferences.cjs");
 
@@ -104,24 +105,31 @@ function isPrimaryWindowEvent(event) {
 
 const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const updatePreferencesPath = path.join(app.getPath("userData"), "update-preferences.json");
+function readCurrentUpdateHighlights() {
+  if (!app.isPackaged) return null;
+  try {
+    return readInstalledHighlights(fs.readFileSync(path.join(app.getAppPath(), "dist", "navopath-current-update.json"), "utf8"), app.getVersion());
+  } catch {
+    return null;
+  }
+}
 const desktopUpdater = createDesktopUpdater({
   isPackaged: app.isPackaged,
   currentVersion: app.getVersion(),
+  currentHighlights: readCurrentUpdateHighlights(),
   getUpdater: getAutoUpdater,
   acceptBetaUpdates: readAcceptBetaUpdates(updatePreferencesPath),
   persistAcceptBetaUpdates: (enabled) => writeAcceptBetaUpdates(updatePreferencesPath, enabled),
   onState: (updateState) => {
     broadcastToLiveWindows(BrowserWindow.getAllWindows(), "updater:state", updateState);
   },
-  confirmUpdate: async (version) => {
+  confirmUpdate: async (version, highlights) => {
     const zh = app.getLocale().startsWith("zh");
     const options = {
       type: "info",
       title: zh ? "NavoPath 更新" : "NavoPath update",
-      message: zh ? `发现新版本 ${version.replace(/-beta(?:\.[0-9]+)?$/, " Beta")}` : `NavoPath ${version.replace(/-beta(?:\.[0-9]+)?$/, " Beta")} is available`,
-      detail: zh
-        ? "确认后将自动下载并安装更新，完成后重启 NavoPath。"
-        : "Confirm to download and install the update automatically, then restart NavoPath.",
+      message: zh ? `发现新版本 ${version.replace(/-beta\.([0-9]+)$/, " Beta $1")}` : `NavoPath ${version.replace(/-beta\.([0-9]+)$/, " Beta $1")} is available`,
+      detail: formatUpdateDetail(highlights, zh),
       buttons: zh ? ["确认更新", "稍后"] : ["Update now", "Later"],
       defaultId: 0,
       cancelId: 1,

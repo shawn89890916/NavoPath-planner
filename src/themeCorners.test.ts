@@ -14,16 +14,21 @@ const extensions = { ...defaultExtensionPreferences(), activeTheme: "official:li
   "official:liquid-glass": { key: "official:liquid-glass", sourceId: "official", enabled: true, installedAt: "2026-01-01", sha256: "a".repeat(64), manifest: glass },
 } };
 describe("theme preset corners", () => {
-  it("defaults to the maximum for each surface", () => {
+  it("defaults Liquid Glass to 32 px without reducing its 80 px range", () => {
     expect(themeCorners(normalizeSettings({}))).toEqual({ id: "flat", max: 64, value: 64 });
-    expect(themeCorners(normalizeSettings({ surfaceStyle: "liquid-glass" }))).toEqual({ id: "liquid-glass", max: 80, value: 80 });
+    expect(themeCorners(normalizeSettings({ surfaceStyle: "liquid-glass" }))).toEqual({ id: "liquid-glass", max: 80, value: 32 });
+  });
+  it("keeps 80 px and 0 px when explicitly saved", () => {
+    const base = normalizeSettings({ extensions, themeCornerRadii: { "theme/official:liquid-glass/paper": 80, "theme/official:liquid-glass/frost": 0 } });
+    expect(themeCorners(base).value).toBe(80);
+    expect(themeCorners({ ...base, extensionConfigs: { "official:liquid-glass": { preset: "frost" } } }).value).toBe(0);
   });
   it("preserves different values for defaults and the installed Paper and Frost presets across reload", () => {
     const a = normalizeSettings({ extensions, themeCornerRadii: { flat: 22, "theme/official:liquid-glass/paper": 38 } });
     expect(themeCorners(a).value).toBe(38);
     const b = normalizeSettings(JSON.parse(JSON.stringify(a)));
     const frost = { ...b, extensionConfigs: { "official:liquid-glass": { preset: "frost" } } };
-    expect(themeCorners(frost).value).toBe(80);
+    expect(themeCorners(frost).value).toBe(32);
     const updated = normalizeSettings({ ...frost, themeCornerRadii: { ...b.themeCornerRadii, [themeCorners(frost).id]: 56 } });
     expect(themeCorners(updated).value).toBe(56);
     expect(themeCorners({ ...updated, extensionConfigs: {} }).value).toBe(38);

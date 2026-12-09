@@ -63,3 +63,18 @@ test("rejects stale manifests, changed installer content and missing updater ass
   await rm(path.join(directory, "NavoPath-Setup.exe.blockmap"));
   await assert.rejects(prepareDesktopRelease(betaPkg, directory), /ENOENT/);
 });
+
+
+test("adds bounded bilingual highlights to both published manifests without changing verification", async (t) => {
+  const { directory, metadata } = await fixture(t);
+  const highlights = {zh:["新功能","修复","改进","不应出现"],en:["New","Fix","Improvement","Not displayed"]};
+  await prepareDesktopRelease(betaPkg, directory, highlights);
+  const beta = await readFile(path.join(directory, "beta.yml"), "utf8");
+  assert.equal(await readFile(path.join(directory, "latest.yml"), "utf8"), beta);
+  assert.match(beta, /navoReleaseHighlights:/);
+  assert.match(beta, /新功能/);
+  assert.match(beta, /Improvement/);
+  assert.doesNotMatch(beta, /不应出现|Not displayed/);
+  assert.equal(beta.match(/^sha512: (.*)$/m)[1], metadata.match(/^sha512: (.*)$/m)[1]);
+  await assert.rejects(prepareDesktopRelease(betaPkg, directory, {zh:["新功能"]}), /Chinese and English/);
+});

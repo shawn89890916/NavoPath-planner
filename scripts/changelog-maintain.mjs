@@ -412,6 +412,23 @@ function findComponentAcrossDates(partition, componentKey) {
   return null;
 }
 
+// One point per category before taking another from the same category.
+export function extractDesktopHighlightCandidates(source, tag) {
+  const entry = verifyReleaseEntry(validateChangelog(source), { tag });
+  const result = {};
+  const priority = ["Security & Compatibility", "Added", "Fixed", "Improved"];
+  const rank = name => { const i = priority.indexOf(name); return i < 0 ? priority.length : i; };
+  for (const lang of ["zh", "en"]) {
+    const groups = [...entry[lang].component.categories].sort((a, b) => rank(a.key) - rank(b.key));
+    result[lang] = [];
+    const length = Math.max(0, ...groups.map(group => group.bullets.length));
+    for (let i = 0; i < length && result[lang].length < 12; i++) {
+      for (const group of groups) if (group.bullets[i]) result[lang].push(group.bullets[i]);
+    }
+  }
+  return result;
+}
+
 export function extractDesktopReleaseNotes(source, tag, options = {}) {
   const parsed = validateChangelog(source);
   const { zh, en } = verifyReleaseEntry(parsed, { tag, packageVersion: options.packageVersion });

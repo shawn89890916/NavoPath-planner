@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, readFile, stat } from "node:fs/promises";
+import { copyFile, readFile, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { extractDesktopHighlightCandidates } from "./changelog-maintain.mjs";
 
 const require = createRequire(import.meta.url);
-const { load } = require("js-yaml");
+const { load, dump } = require("js-yaml");
+const { normalizeUpdateHighlights } = require("../electron/update-highlights.cjs");
 const root = fileURLToPath(new URL("../", import.meta.url));
 export const desktopReleaseAssets = ["latest.yml", "beta.yml", "NavoPath-Setup.exe", "NavoPath-Setup.exe.blockmap", "NavoPath-Portable.exe"];
 const approvedStableReleaseVersions = new Set(["1.6.0", "1.6.3"]);
@@ -23,7 +25,7 @@ export function assertDesktopReleasePolicy(pkg) {
   }
 }
 
-export async function prepareDesktopRelease(pkg, outputDir) {
+export async function prepareDesktopRelease(pkg, outputDir, highlights) {
   assertDesktopReleasePolicy(pkg);
   // electron-builder emits one channel manifest. Keep both channel manifests
   // describing this build so stable and opted-in clients can use the same assets.
@@ -38,6 +40,12 @@ export async function prepareDesktopRelease(pkg, outputDir) {
   const hash = createHash("sha512");
   for await (const chunk of createReadStream(installerPath)) hash.update(chunk);
   if (hash.digest("base64") !== installer.sha512) throw new Error("Desktop installer checksum does not match its manifest.");
+  if (highlights !== undefined) {
+    const safeHighlights = normalizeUpdateHighlights(highlights);
+    if (!safeHighlights) throw new Error("Desktop update highlights must contain Chinese and English release notes.");
+    metadata.navoReleaseHighlights = safeHighlights;
+    await writeFile(sourcePath, dump(metadata, { lineWidth: -1, noRefs: true }));
+  }
   await copyFile(sourcePath, path.join(outputDir, sourceName === "latest.yml" ? "beta.yml" : "latest.yml"));
   for (const name of desktopReleaseAssets) {
     if (!(await stat(path.join(outputDir, name))).size) throw new Error(`Desktop release asset is empty: ${name}`);
@@ -49,7 +57,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
   assertDesktopReleasePolicy(pkg);
   if (!process.argv.includes("--check-policy")) {
-    await prepareDesktopRelease(pkg, path.resolve(pkg.build.directories.output));
+    const changelog = await readFile(path.join(root, "CHANGELOG.md"), "utf8");
+    const highlights = extractDesktopHighlightCandidates(changelog, `v${pkg.version}`);
+    await prepareDesktopRelease(pkg, path.resolve(pkg.build.directories.output), highlights);
     console.log(`Prepared ${pkg.version}: ${desktopReleaseAssets.join(", ")}`);
   }
 }

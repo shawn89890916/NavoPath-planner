@@ -4,9 +4,14 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { desktopReleaseAssets } from "./prepare-desktop-release.mjs";
 
+const require = createRequire(import.meta.url);
+const { load } = require("js-yaml");
+const { normalizeUpdateHighlights } = require("../electron/update-highlights.cjs");
 const tag = process.argv[2];
+const requireHighlights = process.argv.includes("--require-highlights");
 if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.[1-9]\d*)?$/.test(tag || "")) {
   console.error("Usage: node scripts/verify-release.mjs <tag> (e.g. v1.5.2-beta.1)");
   process.exit(1);
@@ -52,6 +57,13 @@ try {
       execFileSync("gh", ["release", "download", tag, "--repo", repo, "--pattern", name, "--output", file], { stdio: "ignore" });
       const yml = readFileSync(file, "utf8");
       contents.push(yml);
+      const highlights = load(yml)?.navoReleaseHighlights;
+      if (requireHighlights) {
+        const normalized = normalizeUpdateHighlights(highlights);
+        if (!normalized || JSON.stringify(highlights) !== JSON.stringify(normalized)) fail(name + " has no valid bilingual update highlights");
+        else ok(name + " contains bilingual update highlights");
+      }
+
       if (yml.match(/^version:\s*(.+)$/m)?.[1]?.trim() !== expectedVersion) fail(`${name} version does not match ${tag}`);
       else ok(`${name} version matches ${tag}`);
       if (!/^sha512:\s*\S+/m.test(yml)) fail(`${name} is missing sha512`);

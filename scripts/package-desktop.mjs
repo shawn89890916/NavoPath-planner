@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
+import { extractDesktopHighlightCandidates } from "./changelog-maintain.mjs";
+import { normalizeUpdateHighlights } from "../electron/update-highlights.cjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -78,6 +80,12 @@ async function compressPayload(source) {
 }
 
 try {
+  // This file is packaged with the matching executable; no online fetch or release metadata trust is needed after upgrade.
+  const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const changelog = await readFile(new URL("../CHANGELOG.md", import.meta.url), "utf8");
+  const highlights = normalizeUpdateHighlights(extractDesktopHighlightCandidates(changelog, "v" + version));
+  if (!highlights) throw new Error("The installed desktop release needs bilingual highlights.");
+  await writeFile(new URL("../dist/navopath-current-update.json", import.meta.url), JSON.stringify({ version, highlights }) + "\n");
   await build({
     targets: Platform.WINDOWS.createTarget(["nsis", "portable"], Arch.x64),
     publish: "never",

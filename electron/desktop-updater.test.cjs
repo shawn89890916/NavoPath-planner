@@ -24,9 +24,9 @@ function harness(options = {}) {
     acceptBetaUpdates: options.acceptBetaUpdates,
     persistAcceptBetaUpdates: options.persistAcceptBetaUpdates,
     getUpdater: () => updater,
-    confirmUpdate: async (version) => {
+    confirmUpdate: async (version, highlights) => {
       calls.confirmations.push(version);
-      return options.confirm ? options.confirm() : true;
+      return options.confirm ? options.confirm(version, highlights) : true;
     },
     onState: (state) => calls.states.push(state),
     defer: (callback) => calls.deferred.push(callback),
@@ -233,4 +233,24 @@ test("installer errors are visible and permit a retry", async () => {
   await h.service.check(true);
   h.flush();
   assert.equal(h.calls.installs.length, 1);
+});
+
+test("shows only the offered version highlights and drops them when unavailable or legacy", async () => {
+  const seen = [];
+  let state = 0;
+  const h = harness({
+    check: (u) => {
+      if (++state === 1) u.emit("update-available", {version: "1.4.8", navoReleaseHighlights:{zh:["新功能"],en:["New feature"]}});
+      else if (state === 2) u.emit("update-not-available");
+      else u.emit("update-available", {version: "1.4.9", releaseNotes: "<script>untrusted</script>"});
+    },
+    confirm: (...args) => { seen.push(args); return false; },
+  });
+  await h.service.check();
+  assert.deepEqual(h.service.getState().highlights, {zh:["新功能"],en:["New feature"]});
+  await h.service.check();
+  assert.equal(h.service.getState().highlights, null);
+  await h.service.check();
+  assert.deepEqual(seen, [["1.4.8",{zh:["新功能"],en:["New feature"]}],["1.4.9",null]]);
+  assert.equal(h.calls.downloads, 0);
 });

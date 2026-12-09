@@ -2,6 +2,16 @@
 
 ## 2026-12-09
 
+### Desktop · 2.0.0 Beta 42
+
+#### 新增
+
+- 桌面更新提示直接展示本次版本的三条以内要点，设置页保留完整发布说明入口，当前版本的圆角要点可直接跳到设置。
+
+#### 改进
+
+- 液态玻璃默认圆角改为 32 px，上限仍为 80 px，已有自定义值不变。
+
 ### Desktop · 2.0.0 Beta 41
 
 #### 改进
@@ -3420,6 +3430,16 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Desktop · 2.0.0 Beta 42
+
+#### Added
+
+- Desktop update prompts show up to three highlights for the offered version, with full release notes and a shortcut to corner settings in Settings.
+
+#### Improved
+
+- Liquid Glass now defaults to a 32 px corner radius. The 80 px limit and saved choices are unchanged.
 
 ### Desktop · 2.0.0 Beta 41
 
