@@ -75,7 +75,6 @@
 .df-settings-row-title { color: var(--text-main); font: 500 14px/1.45 var(--paper-sans); overflow-wrap: anywhere; }
 .df-settings-row-desc { color: var(--text-muted); font: 400 12px/1.55 var(--paper-sans); text-wrap: pretty; overflow-wrap: anywhere; }
 .df-settings-row-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); min-width: 0; width: 100%; }
-.df-settings-toggle-status { color: var(--text-main); font: 600 12px/1.4 var(--paper-sans); white-space: nowrap; }
 #root .df-app .df-settings-row.df-settings-row--stacked { grid-template-columns: minmax(0, 1fr); align-items: start; row-gap: var(--space-3); }
 #root .df-app .df-settings-row--stacked > .df-settings-row-control { justify-content: flex-start; }
 .df-settings-row--stacked .df-ai-provider-settings { max-width: none; }
@@ -414,4 +413,36 @@
   color: var(--text-main);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+/* Fixed setting choices use the same rail and drag treatment as the workspace.
+   Give the rail room for its labels rather than the fixed native-select width. */
+#root .df-app .df-settings-row:has(> .df-settings-row-control > .df-settings-segments) {
+  grid-template-columns: minmax(0, 1fr) fit-content(70%);
+}
+@container settings-content (max-width: 410px) {
+  #root .df-app .df-settings-row:has(> .df-settings-row-control > .df-settings-segments) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #root .df-app .df-settings-row > .df-settings-row-control:has(> .df-settings-segments) {
+    justify-content: flex-start;
+  }
+}
+
+.df-settings-notice {
+  margin: 0 0 12px; padding: 8px 0;
+  color: var(--text-muted); font: 500 13px/1.5 var(--paper-sans);
+  overflow-wrap: anywhere; white-space: pre-line;
+}
+.df-settings-notice[role="alert"] { color: var(--danger-ink, var(--text-main)); }
+/* Paint the actionable summary itself, not an inset child or a pseudo hit area. */
+.df-settings-surface .df-settings-disclosure > .df-settings-disclosure-toggle {
+  inline-size: 100%; box-sizing: border-box;
+}
+.df-settings-surface .df-settings-disclosure:not(:where(.df-settings-group-body *, .df-settings-disclosure *)) > .df-settings-disclosure-toggle {
+  border-start-start-radius: min(22px, var(--np-corner));
+  border-start-end-radius: min(22px, var(--np-corner));
+}
+.df-settings-surface :is(.df-settings-extension-tools, .df-settings-row-control, .df-extension-market-tools) .ui-action-disclosure > summary {
+  inline-size: 100%; box-sizing: border-box;
 }

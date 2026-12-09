@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHORTCUTS, groupShortcutsByScope, isTypingContext } from "./shortcuts";
+import { SHORTCUTS, groupShortcutsByScope, isTypingContext, matchShortcut } from "./shortcuts";
 
 describe("shortcuts", () => {
   it("lists the supported shortcuts without the retired Planning shortcut", () => {
@@ -12,6 +12,19 @@ describe("shortcuts", () => {
     expect(isTypingContext({ tagName: "input" } as unknown as EventTarget)).toBe(true);
     expect(isTypingContext({ tagName: "div", isContentEditable: true } as unknown as EventTarget)).toBe(true);
     expect(isTypingContext({ tagName: "button" } as unknown as EventTarget)).toBe(false);
+  });
+
+  it("matches Ctrl or Cmd+Z only for fresh, unhandled non-editing events", () => {
+    const input = { tagName: "input" } as unknown as EventTarget;
+    const editor = { tagName: "span", isContentEditable: true } as unknown as EventTarget;
+    const event = (patch: Partial<KeyboardEvent> = {}) =>
+      ({ key: "z", ctrlKey: true, target: null, ...patch }) as KeyboardEvent;
+    expect(matchShortcut(event())?.id).toBe("undo-task-operation");
+    expect(matchShortcut(event({ ctrlKey: false, metaKey: true, key: "Z" }))?.id).toBe("undo-task-operation");
+    for (const patch of [{ ctrlKey: false }, { altKey: true }, { shiftKey: true }, { repeat: true },
+      { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }, { target: input }, { target: editor }]) {
+      expect(matchShortcut(event(patch))).toBeNull();
+    }
   });
 
   it("groups shortcut references by scope in registry order", () => {

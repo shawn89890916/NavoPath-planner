@@ -7246,6 +7246,9 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   flex: none;
   color: var(--text-muted);
 }
+#root .df-app .df-project-group-toggle:hover:not(:disabled) > svg {
+  color: var(--text-main);
+}
 #root .df-app .df-group-inline-action,
 .df-group-inline-action {
   flex: none;
@@ -12696,18 +12699,18 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   corner-shape: var(--corner-shape, squircle);
 }
 /* Hover — slightly stronger neutral border + slightly stronger bottom accent.
-   No dirty gray fill, no glow, no scale, no lift. */
+   Default keeps its surface; themes can supply a quiet hover tint. No glow, scale or lift. */
 .df-app .df-task-block[data-task-appearance]:hover {
   border-color: var(--task-border-hover);
   border-left-color: var(--task-project-color, var(--accent-active));
-  background-color: var(--task-bg);
+  background-color: var(--navo-task-row-hover, var(--task-bg));
   box-shadow: none;
   transform: none;
 }
 .df-app .df-task-block[data-task-appearance]:focus-within {
   border-color: var(--task-border-hover);
   border-left-color: var(--task-project-color, var(--accent-active));
-  background-color: var(--task-bg);
+  background-color: var(--navo-task-row-hover, var(--task-bg));
   box-shadow: none;
   transform: none;
 }

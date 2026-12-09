@@ -74,6 +74,25 @@ describe("extension settings surfaces", () => {
     expect(JSON.stringify(renderer!.toJSON())).toContain("theme example");
     expect(JSON.stringify(renderer!.toJSON())).not.toContain("Restricted mode");
   });
+  it("opens Appearance with the existing public catalog inline, defaulting to verified featured IDs", async () => {
+    state.snapshot.preferences.installed = {};
+    state.snapshot.catalog = [
+      ["official", "glass-copy", "A Glass"], ["community", "retro-98", "A Win98 copy"], ["official", "liquid-glass", "Liquid Glass"],
+      ["official", "neumorphic", "Neumorphism"], ["official", "retro-98", "Retro 98"],
+    ].map(([sourceId, id, name]) => ({ sourceId, downloadUrl: "https://example.com/theme.zip", sha256: "a".repeat(64),
+      manifest: { ...manifest("theme"), id, name, ...(id === "liquid-glass" ? { surfaceEngine: "liquid-glass" as const, description: "Frost Glass" } : {}) } }));
+    await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="theme" appearanceCatalog />); });
+    const offerings = () => renderer!.root.findAllByProps({ className: "df-extension-market-open" }).map(row => row.props["aria-label"]);
+    expect(service.refreshCatalog).toHaveBeenCalledOnce();
+    expect(service.install).not.toHaveBeenCalled();
+    expect(offerings().slice(0, 3)).toEqual(["View Retro 98", "View Neumorphism", "View Liquid Glass"]);
+    const sort = renderer!.root.findAllByType("select").find(node => node.props["aria-label"] === "Sort market")!;
+    await act(async () => sort.props.onChange({ target: { value: "name" } }));
+    expect(offerings()[0]).toBe("View A Glass");
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain("Frost Glass");
+    const current = renderer!.root.findAllByType("select").find(node => node.props["aria-label"] === "Current theme")!;
+    expect(current.findAllByType("option").map(option => option.children.join(""))).toEqual(["NavoPath default"]);
+  });
   it("shows update all only for available updates and delegates the batch to the host", async () => {
     await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" />); });
     const findButtons = (label: string) => renderer!.root.findAllByType("button").filter(button => button.children.includes(label));

@@ -3,7 +3,7 @@ import dockPreferenceLimits from "../../electron/dock-preference-limits.json";
 import type { DesktopDockPreferences, Language } from "../types";
 import { IconButton } from "./UiPrimitives";
 import { UiDockLeftIcon, UiDockRightIcon, UiInfoIcon } from "./UiIcons";
-import { SettingDescription, SettingDisclosure, SettingNumberInput, SettingRow, SettingSelect } from "./SettingsControls";
+import { SettingDescription, SettingDisclosure, SettingNumberInput, SettingRow, SettingSegments } from "./SettingsControls";
 
 export interface DockPoint {
   x: number;
@@ -133,7 +133,7 @@ export function DesktopDockSettings({ lang }: { lang: Language }) {
   return <>
     <SettingRow title={lang === "zh" ? "贴边栏触发方式" : "Dock activation"}
       description={lang === "zh" ? "从左上角 N 图标选择贴边方向；收起时可悬停或点击边缘小条展开，点击 Dock 窗口中的 N 图标即可恢复。" : "Choose a screen edge from the top-left N icon. Hover or click the edge tab to reopen; click N in the docked window to restore it."}
-      control={<SettingSelect value={pending.activation ?? preferences?.activation ?? "hover"} disabled={!preferences}
+      control={<SettingSegments value={pending.activation ?? preferences?.activation ?? "hover"} disabled={!preferences}
         ariaLabel={lang === "zh" ? "贴边栏触发方式" : "Dock activation"}
         onChange={(activation) => save({ activation })} options={[
           { value: "hover", label: lang === "zh" ? "悬停打开" : "Open on hover" },

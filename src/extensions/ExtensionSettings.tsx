@@ -1,7 +1,8 @@
+import { isNavoLiquidGlass } from "./themePresets";
 import { pluginMcpGrant, SCHEDULE_TEMPLATE_PLUGIN, type PluginMcpAccess } from "../../shared/pluginMcp";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Language } from "../types";
-import { SettingActionButton, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingSlider, SettingTextInput, SettingToggle } from "../components/SettingsControls";
+import { SettingActionButton, SettingNotice, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingSlider, SettingTextInput, SettingToggle } from "../components/SettingsControls";
 import { EmptyState } from "../components/EmptyState";
 import { ActionDisclosure, Button, CloseButton, IconButton, Modal } from "../components/UiPrimitives";
 import { UiPlusIcon, UiRefreshIcon, UiSearchIcon } from "../components/UiIcons";
@@ -63,10 +64,13 @@ function ThemePreview({ entry, lang, mode }: { entry: CatalogEntry; lang: Langua
   </div>;
 }
 
-export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mcpAccess, onMcpAccessChange, inlineSettings, inlineTarget, inlineAnchor, settingsOwner, settingsAnchor, openMarket, onCloseMarket, onSelectOwner, onManageConnection, themePresetManaged }: {
+export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mcpAccess, onMcpAccessChange, inlineSettings, inlineTarget, inlineAnchor, settingsOwner, settingsAnchor, openMarket, onCloseMarket, onSelectOwner, onManageConnection, themePresetManaged, appearanceCatalog, legacyLiquidGlass, onThemeSelection }: {
   lang: Language;
   kind: ExtensionKind;
   themePresetManaged?: boolean;
+  appearanceCatalog?: boolean;
+  legacyLiquidGlass?: boolean;
+  onThemeSelection?: (key: string | null) => void;
   settingsPageId?: string | null;
   onSelectPage?: (id: string | null) => void;
   settingsOwner?: string;
@@ -93,6 +97,8 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const [packageUrl, setPackageUrl] = useState("");
   const [expandedInline, setExpandedInline] = useState<string | undefined>(inlineTarget);
   const inlineRoot = useRef<HTMLDivElement>(null);
+  const themeCatalogRoot = useRef<HTMLElement>(null);
+  const installedThemeRoot = useRef<HTMLDivElement>(null);
   useEffect(() => { if (inlineTarget) setExpandedInline(inlineTarget); }, [inlineTarget, inlineAnchor]);
   useEffect(() => {
     if (!inlineTarget || expandedInline !== inlineTarget || !inlineAnchor) return;
@@ -106,13 +112,13 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const pageId = settingsPageId === undefined ? localPageId : settingsPageId;
   const setPageId = onSelectPage || setLocalPageId;
   const [onlyInstalled, setOnlyInstalled] = useState(false);
-  const [marketSort, setMarketSort] = useState("name");
+  const [marketSort, setMarketSort] = useState(kind === "theme" ? "featured" : "name");
   const [marketZh, setMarketZh] = useState<Record<string, string>>({});
   useEffect(() => {
     if (view === "market" && plugin && zh) void import("./marketLocaleZh.json").then(({ default: messages }) => setMarketZh(messages)).catch(() => {});
   }, [view, plugin, zh]);
   const marketSummary = (entry: CatalogEntry) =>
-    zh && entry.sourceId === "official" && Object.hasOwn(marketZh, entry.manifest.id)
+    isNavoLiquidGlass(entry.manifest) ? text("带折射和交互动效的清透主题。", "A clear theme with refractive interactions.") : zh && entry.sourceId === "official" && Object.hasOwn(marketZh, entry.manifest.id)
       ? marketZh[entry.manifest.id] : entry.manifest.description;
   const [marketTier, setMarketTier] = useState<"all" | PluginTier>("all");
   const [previewMode, setPreviewMode] = useState<PreviewMode>("split");
@@ -132,9 +138,14 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const toolbarOwners = plugin ? getAppHeaderPlugins(snapshot).owners : undefined;
   const matches = (item: (typeof installed)[number] | CatalogEntry) =>
     `${item.manifest.name} ${pluginDisplayName(item, "zh")} ${item.manifest.description} ${item.manifest.author}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const filtered = installed.filter(matches);
+  const filtered = appearanceCatalog ? installed : installed.filter(matches);
+  const featuredRank = (entry: CatalogEntry) => {
+    const index = entry.sourceId === "official" ? ["retro-98", "neumorphic", "liquid-glass"].indexOf(entry.manifest.id) : -1;
+    return index < 0 ? 3 : index;
+  };
   const catalog = snapshot.catalog.filter(entry => entry.manifest.kind === kind && (!plugin || marketTier === "all" || pluginTier(entry) === marketTier) && matches(entry) && (!onlyInstalled || installed.some(item => item.sourceId === entry.sourceId && item.manifest.id === entry.manifest.id))).sort((a, b) =>
-    marketSort === "downloads" ? (b.downloads ?? -1) - (a.downloads ?? -1)
+    marketSort === "featured" ? featuredRank(a) - featuredRank(b) || displayName(a).localeCompare(displayName(b), lang)
+      : marketSort === "downloads" ? (b.downloads ?? -1) - (a.downloads ?? -1)
       : marketSort === "updated" ? (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0)
       : marketSort === "author" ? a.manifest.author.localeCompare(b.manifest.author, lang) : displayName(a).localeCompare(displayName(b), lang));
   const installedGroups = plugin ? groupPluginTiers(filtered) : [{ tier: "community" as const, items: filtered }];
@@ -143,6 +154,12 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const selectedCatalog = snapshot.catalog.find(entry => `${entry.sourceId}:${entry.manifest.id}` === selectedCatalogKey && entry.manifest.kind === kind);
   const page = snapshot.settingsPages.find((item) => item.id === pageId);
   const active = installed.find((item) => item.key === preferences.activeTheme);
+  const installedGlass = installed.find(item => item.sourceId === "official" && isNavoLiquidGlass(item.manifest));
+  const legacyGlass = legacyLiquidGlass && !preferences.activeTheme && !installedGlass;
+  const chooseTheme = async (key: string | null) => {
+    await extensionService.selectTheme(key);
+    onThemeSelection?.(key);
+  };
   const updateCount = installed.filter((item) => snapshot.updates[item.key]).length;
   const batch = snapshot.updateBatch?.kind === kind ? snapshot.updateBatch : undefined;
   const batchRunning = Boolean(snapshot.updateBatch?.running);
@@ -176,8 +193,23 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
     finally { if (label) setPending(current => current === label ? "" : current); }
   }
   function navigate(next: typeof view) { if (view === "market" && next !== "market" && openMarket) onCloseMarket?.(); setView(next); setQuery(""); setMarketTier("all"); setSelectedCatalogKey(null); setConfirmation(null); setError(""); setNotice(""); }
-  function browseMarket() { navigate("market"); void run(() => extensionService.refreshCatalog()); }
+  function browseMarket() {
+    if (appearanceCatalog) {
+      setSelectedCatalogKey(null);
+      themeCatalogRoot.current?.scrollIntoView({ block: "start" });
+    } else navigate("market");
+    void run(() => extensionService.refreshCatalog());
+  }
+  function manageInstalled() {
+    if (!appearanceCatalog) { navigate("installed"); return; }
+    setSelectedCatalogKey(null);
+    installedThemeRoot.current?.scrollIntoView({ block: "start" });
+  }
+  useEffect(() => {
+    if (appearanceCatalog) void extensionService.refreshCatalog().catch(caught => setError(String(caught)));
+  }, [appearanceCatalog]);
   useEffect(() => { if (openMarket) { setView("market"); setSelectedCatalogKey(null); void extensionService.refreshCatalog().catch(caught => setError(String(caught))); } }, [openMarket]);
+  const feedback = <SettingNotice error={error || snapshot.error} status={pending || notice || ((view === "market" || appearanceCatalog) && catalogLoading ? text("正在刷新市场…", "Refreshing catalog…") : undefined)} />;
   const checkUpdatesButton = <SettingActionButton pending={Boolean(checkingUpdates)} disabled={batchRunning} onClick={() => void run(() => extensionService.checkUpdates())}>{checkLabel}</SettingActionButton>;
   const updateControls = (inMarket: boolean) => <div className="df-extension-update-strip">
     <div className="df-extension-update-copy" role="status" aria-live="polite">
@@ -197,8 +229,9 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   </div>;
   function statusLabel(value: string) { const parts = value.split(" / "); return parts.length === 2 ? parts[zh ? 0 : 1] : value; }
   useEffect(() => { if (pageId && !page) setPageId(null); }, [pageId, page]);
-  const search = <label className="df-extension-search"><UiSearchIcon size={16} /><SettingTextInput value={query} placeholder={view === "market" ? (plugin ? text("搜索插件…", "Search plugins…") : text("搜索名称、作者或描述…", "Search name, author or description…")) : text(plugin ? "搜索已安装的插件…" : "搜索已安装的主题…", plugin ? "Search installed plugins…" : "Search installed themes…")} ariaLabel={text("搜索扩展", "Search extensions")} onChange={setQuery} /></label>;
+  const search = <label className="df-extension-search"><UiSearchIcon size={16} /><SettingTextInput value={query} placeholder={view === "market" || appearanceCatalog ? (plugin ? text("搜索插件…", "Search plugins…") : text("搜索名称、作者或描述…", "Search name, author or description…")) : text(plugin ? "搜索已安装的插件…" : "搜索已安装的主题…", plugin ? "Search installed plugins…" : "Search installed themes…")} ariaLabel={text("搜索扩展", "Search extensions")} onChange={setQuery} /></label>;
   const marketSortControl = <SettingSelect value={marketSort} ariaLabel={text("市场排序", "Sort market")} options={[
+    ...(!plugin ? [{ value: "featured", label: text("推荐", "Featured") }] : []),
     { value: "name", label: text("按名称", "Name") }, { value: "author", label: text("按作者", "Author") },
     ...(plugin ? [{ value: "downloads", label: text("下载量", "Downloads") }, { value: "updated", label: text("最近上传", "Latest upload") }] : []),
   ]} onChange={setMarketSort} />;
@@ -242,8 +275,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
     const focusClockFont = ownerItem.key === POMODORO_EXTENSION_KEY ? normalizePomodoroClockFont(extensionService.getConfig(ownerItem.key).clockFont) : undefined;
     const fontLabel = text("计时数字字体", "Clock font");
     return <div className="df-extensions" ref={ownerRoot} aria-label={displayName(ownerItem)}>
-      {(error || snapshot.error) && <p className="df-extension-error" role="alert">{error || snapshot.error}</p>}
-      {(pending || notice) && <p className="df-extension-note" role="status">{pending || notice}</p>}
+      {feedback}
       {safeMode ? <p className="df-extension-note">{text("受限模式已开启，插件运行时暂停。", "Restricted mode is on; plugin runtime is paused.")}</p> : null}
       {native}
       {hasDeclared && <SettingSection variant="grouped">{declaredSettings(ownerItem)}</SettingSection>}
@@ -265,18 +297,71 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
           options={pomodoroClockFonts.map(option => ({ value: option.value, label: option[lang] }))}
           onChange={(value) => void run(() => extensionService.saveConfig(page.owner, { clockFont: normalizePomodoroClockFont(value) }), fontLabel)} />
       </>} />}
-      {error && <p className="df-extension-error" role="alert">{error}</p>}
+      {feedback}
       <ExtensionMount contribution={page} lang={lang} />
     </SettingSection></div>;
   }
 
+  const marketContent = <>
+      {!plugin && <label className="df-extension-preview-control"><span>{text("预览外观", "Preview appearance")}</span><SettingSelect value={previewMode} ariaLabel={text("预览外观", "Preview appearance")} options={[{ value: "split", label: text("浅色与深色", "Light and dark") }, { value: "light", label: text("浅色", "Light") }, { value: "dark", label: text("深色", "Dark") }]} onChange={value => setPreviewMode(value as PreviewMode)} /></label>}
+      {!selectedCatalog && <div className="df-extension-market-toolbar">
+        {search}
+        {plugin ? <div className="df-extension-market-tools">
+          <IconButton label={checkLabel} icon={<UiRefreshIcon size={18} />} disabled={Boolean(checkingUpdates) || batchRunning} onClick={() => void run(() => extensionService.checkUpdates())} />
+          <ActionDisclosure label={text("筛选和排序", "Filter and sort")}>
+            <div className="df-extension-market-filter-fields">
+              <SettingSelect value={marketTier} ariaLabel={text("插件分类", "Plugin category")} options={[{ value: "all", label: text("全部插件", "All plugins") }, { value: "official", label: text("官方", "Official") }, { value: "community", label: text("社区", "Community") }]} onChange={value => setMarketTier(value as "all" | PluginTier)} />
+              {marketSortControl}
+              {marketInstalledFilter}
+            </div>
+          </ActionDisclosure>
+        </div> : <>{marketInstalledFilter}{marketSortControl}{marketCount}</>}
+      </div>}
+      {!appearanceCatalog && updateControls(!plugin || Boolean(selectedCatalog))}
+      <div className="df-extension-market-body">
+        {selectedCatalog ? <article className="df-extension-detail">
+          <Button onClick={() => setSelectedCatalogKey(null)}>{text("返回市场", "Back to market")}</Button>
+          {!plugin && <ThemePreview entry={selectedCatalog} lang={lang} mode={previewMode} />}
+          <div className="df-extension-plugin-heading">{plugin && <PluginMarketIdentity entry={selectedCatalog} />}<div><h3>{displayName(selectedCatalog)}</h3><p className="df-extension-meta">{selectedCatalog.manifest.author} · v{selectedCatalog.manifest.version}{plugin && ` · ${tierLabel(pluginTier(selectedCatalog))}`}</p></div></div>
+          <p>{marketSummary(selectedCatalog)}</p>
+          <dl>{plugin && (() => { const stats = catalogStats(selectedCatalog, lang); return <><div><dt>{text("下载量", "Downloads")}</dt><dd>{stats.downloads}</dd></div><div><dt>{text("最新版上传", "Latest upload")}</dt><dd>{stats.published}</dd></div></>; })()}<div><dt>{text("来源", "Source")}</dt><dd>{preferences.sources.find(source => source.id === selectedCatalog.sourceId)?.name ?? selectedCatalog.sourceId}</dd></div><div><dt>{text("最低应用版本", "Requires NavoPath")}</dt><dd>{selectedCatalog.manifest.minAppVersion}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{selectedCatalog.manifest.platforms.join(" · ")}</dd></div></dl>
+          {installed.some(item => item.sourceId === selectedCatalog.sourceId && item.manifest.id === selectedCatalog.manifest.id) ? <Button onClick={manageInstalled}>{text("管理已安装", "Manage installed")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(selectedCatalog), text(`正在安装 ${displayName(selectedCatalog)}…`, `Installing ${displayName(selectedCatalog)}…`))}>{text("安装", "Install")}</Button>}
+        </article> : <>
+          {plugin && catalog.length === 0 && <div hidden>{marketCount}</div>}
+          {catalog.length === 0 && !catalogLoading && !error && !snapshot.error && (
+            <EmptyState announce title={query.trim() || onlyInstalled || (plugin && marketTier !== "all") ? text("没有找到匹配的扩展", "No matching extensions") : text("暂无可用扩展", "No extensions available")}>
+              {query.trim() || onlyInstalled || (plugin && marketTier !== "all")
+                ? <Button onClick={() => { setQuery(""); setOnlyInstalled(false); setMarketTier("all"); }}>{text("清除筛选", "Clear filters")}</Button>
+                : <Button onClick={() => navigate("sources")}>{text("管理来源", "Manage sources")}</Button>}
+            </EmptyState>
+          )}
+          {marketGroups.map((group, index) => <section key={group.tier} className="df-extension-tier" aria-label={plugin ? tierLabel(group.tier) : undefined}>
+            {plugin && <div className="df-extension-market-list-head"><h3 className="df-extension-tier-title">{tierLabel(group.tier)}</h3>{index === 0 && marketCount}</div>}
+            <div className={plugin ? "df-extension-market-list" : "df-extension-market-grid"}>{group.items.map(entry => {
+            const key = `${entry.sourceId}:${entry.manifest.id}`;
+            const existing = installed.find(item => item.sourceId === entry.sourceId && item.manifest.id === entry.manifest.id);
+            const source = preferences.sources.find(source => source.id === entry.sourceId)?.name ?? entry.sourceId;
+            return <article className={plugin ? "df-extension-market-row" : "df-extension-market-card"} key={key}>
+              <button type="button" className="df-extension-market-open" aria-label={text(`查看 ${displayName(entry)}`, `View ${displayName(entry)}`)} onClick={() => setSelectedCatalogKey(key)}>
+                {!plugin && <ThemePreview entry={entry} lang={lang} mode={previewMode} />}
+                {plugin ? <div className="df-extension-plugin-heading"><PluginMarketIdentity entry={entry} /><div>
+                  <h3>{displayName(entry)}</h3>
+                  <p>{marketSummary(entry)}</p>
+                </div></div> : <><h3>{displayName(entry)}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span>{!appearanceCatalog && <p>{marketSummary(entry)}</p>}</>}
+              </button>
+              <footer>{(!plugin) && <span className="df-extension-state">{existing ? text("已安装", "Installed") : source}</span>}{existing && snapshot.updates[existing.key] ? <Button disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(existing.key), text("正在更新…", "Updating…"))}>{batch?.running ? (batch.current === existing.key ? text("更新中…", "Updating…") : text("等待中", "Queued")) : text("更新", "Update")}</Button> : existing ? <Button onClick={manageInstalled}>{text("管理", "Manage")}</Button> : plugin ? <IconButton icon={<UiPlusIcon size={18} />} label={text(`安装 ${displayName(entry)}`, `Install ${displayName(entry)}`)} disabled={busy} onClick={() => setSelectedCatalogKey(key)} /> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(entry), text(`正在安装 ${displayName(entry)}…`, `Installing ${displayName(entry)}…`))}>{text("安装", "Install")}</Button>}</footer>
+            </article>;
+          })}</div></section>)}
+        </>}
+      </div>
+  </>;
+
   return <div className="df-extensions">
     <input ref={fileInput} className="df-extension-file" type="file" accept=".zip,.navopackage.json,application/zip,application/json" aria-label={text("导入扩展包", "Import extension package")} onChange={(event) => { const file = event.target.files?.[0]; if (file) void run(() => extensionService.importFile(file, kind), text("正在导入…", "Importing…")); event.target.value = ""; }} />
-    {(error || snapshot.error) && <p className="df-extension-error" role="alert">{error || snapshot.error}</p>}
-    <div className="df-extension-feedback" role="status">{pending || notice}</div>
+    {feedback}
     {(view === "installed" || view === "market") && <>
-      <div data-settings-anchor={plugin ? "plugins" : "themes"} tabIndex={-1} className={plugin ? "df-settings-extension-tools df-installed-plugin-tools" : "df-settings-extension-tools"}>
-        <span data-settings-anchor={plugin ? "plugin-market" : undefined} tabIndex={plugin ? -1 : undefined}><SettingActionButton tone="primary" onClick={browseMarket}>{text("浏览市场", "Browse market")}</SettingActionButton></span>
+      <div data-settings-anchor={plugin ? "plugins" : appearanceCatalog ? undefined : "themes"} tabIndex={-1} ref={!plugin ? installedThemeRoot : undefined} className={plugin ? "df-settings-extension-tools df-installed-plugin-tools" : "df-settings-extension-tools"}>
+        {!appearanceCatalog && <span data-settings-anchor={plugin ? "plugin-market" : undefined} tabIndex={plugin ? -1 : undefined}><SettingActionButton tone="primary" onClick={browseMarket}>{text("浏览市场", "Browse market")}</SettingActionButton></span>}
         <SettingActionButton onClick={() => fileInput.current?.click()}>{text("导入", "Import")}</SettingActionButton>
         <SettingActionButton pending={Boolean(checkingUpdates)} disabled={batchRunning} onClick={() => void run(async () => {
           await extensionService.checkUpdates();
@@ -289,17 +374,25 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         <ActionDisclosure label={text("更多安装方式", "More installation options")}><SettingActionButton onClick={() => navigate("url")}>{text("从网址安装", "Install from URL")}</SettingActionButton></ActionDisclosure>
       </div>
       {plugin && safeMode && <SettingRow title={text("受限模式已开启", "Restricted mode is on")} description={text("所有插件已暂停，安装与配置仍保留。", "Plugins are paused; installations and settings are preserved.")} control={<SettingActionButton onClick={() => void run(() => extensionService.setSafeMode(false))}>{text("退出受限模式", "Resume plugins")}</SettingActionButton>} />}
-      {!plugin && <SettingRow title={text("当前主题", "Current theme")} control={<SettingSelect value={preferences.activeTheme ?? ""} disabled={busy} ariaLabel={text("当前主题", "Current theme")} options={[{ value: "", label: text("NavoPath 默认", "NavoPath default") }, ...installed.map((item) => ({ value: item.key, label: displayName(item) }))]} onChange={(key) => void run(() => extensionService.selectTheme(key || null), text("正在切换主题…", "Applying theme…"))} />} />}
-      {(updateCount > 0 || batch || (snapshot.catalogStatus && snapshot.catalogStatus !== "idle")) && updateControls(false)}
-      <SettingSection variant="grouped" anchor={plugin ? "installed-plugin-list" : undefined} title={text(plugin ? "已安装插件" : "已安装主题", plugin ? "Installed plugins" : "Installed themes")}>
-        {installed.length > 0 && search}
+      {!plugin && <SettingSection title={text("主题", "Theme")}>
+        <SettingRow anchor="surface-style" title={text("当前主题", "Current theme")} controlLayout="inline"
+          control={<SettingSelect value={preferences.activeTheme ?? (legacyLiquidGlass ? installedGlass?.key ?? "legacy-glass" : "")}
+            disabled={busy} ariaLabel={text("当前主题", "Current theme")} options={[
+              { value: "", label: text("NavoPath 默认", "NavoPath default") },
+              ...(legacyGlass ? [{ value: "legacy-glass", label: "Liquid Glass" }] : []),
+              ...installed.map(item => ({ value: item.key, label: displayName(item) })),
+            ]} onChange={key => { if (key !== "legacy-glass") void run(() => chooseTheme(key || null), text("正在切换主题…", "Applying theme…")); }} />} />
+      </SettingSection>}
+      {(updateCount > 0 || batch || (!appearanceCatalog && snapshot.catalogStatus && snapshot.catalogStatus !== "idle")) && updateControls(false)}
+      <SettingSection variant="grouped" anchor={plugin ? "installed-plugin-list" : "installed-theme-list"} title={text(plugin ? "已安装插件" : "已安装主题", plugin ? "Installed plugins" : "Installed themes")}>
+        {!appearanceCatalog && installed.length > 0 && search}
         <div className="df-extension-list">
           {filtered.length === 0 && !error && !snapshot.error && (
             <EmptyState announce title={query.trim() ? text("没有找到匹配项", "No matches found")
               : text(plugin ? "还没有安装插件" : "还没有安装社区主题", plugin ? "No plugins installed yet" : "No community themes installed yet")}>
               {query.trim()
                 ? <Button onClick={() => setQuery("")}>{text("清除搜索", "Clear search")}</Button>
-                : <Button variant="primary" onClick={browseMarket}>{text("浏览市场", "Browse market")}</Button>}
+                : appearanceCatalog ? null : <Button variant="primary" onClick={browseMarket}>{text("浏览市场", "Browse market")}</Button>}
             </EmptyState>
           )}
           {installedGroups.map(group => <section key={group.tier} className="df-extension-tier" aria-label={plugin ? tierLabel(group.tier) : undefined}>
@@ -309,10 +402,10 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
             const selected = preferences.activeTheme === item.key;
             const inline = item.enabled ? (inlineSettings?.[item.key] ?? declaredSettings(item)) : undefined;
             const directSettings = Boolean(plugin && onSelectOwner && item.enabled);
-            return <div className="df-extension-installed-item" key={item.key}><SettingRow layout={plugin ? "actions" : "default"} trailing={plugin ? <SettingToggle checked={item.enabled} disabled={busy || safeMode || confirmation === item.key} ariaLabel={`${text("启用", "Enable")} ${displayName(item)}`} onChange={(enabled) => void run(() => extensionService.toggle(item.key, enabled), text("正在应用…", "Applying…"))} /> : undefined} title={displayName(item)} description={<>{!plugin && item.manifest.description}<span className="df-extension-meta">v{item.manifest.version}{!plugin && <> · {item.manifest.author} · {preferences.sources.find(source => source.id === item.sourceId)?.name ?? item.sourceId}</>}</span>{(!plugin || (snapshot.status[item.key] && snapshot.status[item.key] !== "运行中 / Running")) && <span className="df-extension-state">{plugin ? statusLabel(snapshot.status[item.key] || (item.enabled ? text("等待加载", "Awaiting activation") : text("已停用", "Disabled"))) : selected ? text("使用中", "Active") : text("已安装", "Installed")}</span>}</>} control={confirmation === item.key ? <><SettingActionButton disabled={busy} tone="danger" onClick={() => void run(async () => { await extensionService.uninstall(item.key); setConfirmation(null); }, text("正在卸载…", "Uninstalling…"))}>{text("确认卸载", "Confirm uninstall")}</SettingActionButton><SettingActionButton onClick={() => setConfirmation(null)}>{text("取消", "Cancel")}</SettingActionButton></> : <>
+            return <div className="df-extension-installed-item" key={item.key}><SettingRow layout={plugin ? "actions" : "default"} trailing={plugin ? <SettingToggle checked={item.enabled} disabled={busy || safeMode || confirmation === item.key} ariaLabel={`${text("启用", "Enable")} ${displayName(item)}`} onChange={(enabled) => void run(() => extensionService.toggle(item.key, enabled))} /> : undefined} title={displayName(item)} description={<>{!plugin && item.manifest.description}<span className="df-extension-meta">v{item.manifest.version}{!plugin && <> · {item.manifest.author} · {preferences.sources.find(source => source.id === item.sourceId)?.name ?? item.sourceId}</>}</span>{(!plugin || (item.enabled && snapshot.status[item.key] && snapshot.status[item.key] !== "运行中 / Running")) && <span className="df-extension-state">{plugin ? statusLabel(snapshot.status[item.key]) : selected ? text("使用中", "Active") : text("已安装", "Installed")}</span>}</>} control={confirmation === item.key ? <><SettingActionButton disabled={busy} tone="danger" onClick={() => void run(async () => { await extensionService.uninstall(item.key); setConfirmation(null); }, text("正在卸载…", "Uninstalling…"))}>{text("确认卸载", "Confirm uninstall")}</SettingActionButton><SettingActionButton onClick={() => setConfirmation(null)}>{text("取消", "Cancel")}</SettingActionButton></> : <>
               {plugin && item.key === "official:super-productivity-sync" && onManageConnection ? <SettingActionButton ariaLabel={text("管理连接", "Manage connection")} onClick={onManageConnection}>{text("管理连接", "Connection")}</SettingActionButton> : directSettings ? <SettingActionButton ariaLabel={text(`${displayName(item)} 设置`, `${displayName(item)} settings`)} onClick={() => onSelectOwner?.(item.key)}>{text("设置", "Settings")}</SettingActionButton> : <>{inline && <SettingActionButton ariaLabel={text(`${displayName(item)} 设置`, `${displayName(item)} settings`)} onClick={() => setExpandedInline(current => current === item.key ? undefined : item.key)}>{expandedInline === item.key ? text("收起", "Collapse") : text("设置", "Settings")}</SettingActionButton>}
               {pages.length > 0 ? pages.map((contribution) => <SettingActionButton key={contribution.id} ariaLabel={text(`${displayName(item)} ${inline ? "高级设置" : "设置"}`, `${displayName(item)} ${inline ? "advanced settings" : "settings"}`)} onClick={() => setPageId(contribution.id)}>{pages.length === 1 ? text(inline ? "高级设置" : "设置", inline ? "Advanced settings" : "Settings") : contribution.name}</SettingActionButton>) : plugin && item.enabled && !inline && <SettingActionButton ariaLabel={text(`${displayName(item)} 设置`, `${displayName(item)} settings`)} onClick={() => setFallbackSettingsKey(item.key)}>{text("设置", "Settings")}</SettingActionButton>}</>}
-              {!plugin && !selected && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.selectTheme(item.key), text("正在切换主题…", "Applying theme…"))}>{text("使用", "Use theme")}</SettingActionButton>}
+              {!plugin && !selected && <SettingActionButton disabled={busy} onClick={() => void run(() => chooseTheme(item.key), text("正在切换主题…", "Applying theme…"))}>{text("使用", "Use theme")}</SettingActionButton>}
               {snapshot.updates[item.key] && <SettingActionButton pending={pending === (zh ? "正在更新…" : "Updating…")} disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(item.key), text("正在更新…", "Updating…"))}>{pending === (zh ? "正在更新…" : "Updating…") ? text("正在更新…", "Updating…") : text("更新", "Update")}</SettingActionButton>}
               {plugin && item.enabled && !safeMode && snapshot.status[item.key] && snapshot.status[item.key] !== "运行中 / Running" && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.toggle(item.key, true))}>{text("重试", "Retry")}</SettingActionButton>}
               <ActionDisclosure label={text(`${displayName(item)} 更多操作`, `More actions for ${displayName(item)}`)}>
@@ -373,61 +466,12 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       </SettingSection>}
     </>}
     {(() => { const item = installed.find(candidate => candidate.key === fallbackSettingsKey); return <Modal open={Boolean(plugin && item)} label={item ? displayName(item) : text("插件设置", "Plugin settings")} className="df-extension-info" onClose={() => setFallbackSettingsKey(null)}><header><h2>{item ? displayName(item) : ""}</h2><CloseButton label={text("关闭", "Close")} onClick={() => setFallbackSettingsKey(null)} /></header>{item && <><p>{item.manifest.description}</p><dl><div><dt>{text("版本", "Version")}</dt><dd>{item.manifest.version}</dd></div><div><dt>{text("作者", "Author")}</dt><dd>{item.manifest.author}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{item.manifest.platforms.join(" · ")}</dd></div></dl><p className="df-extension-meta">{text("此插件没有可配置选项。它的入口和功能会显示在应用顶栏。", "This plugin has no configurable options. Its entry and features appear in the app toolbar.")}</p></>}</Modal>; })()}
-    <Modal open={view === "market"} label={text(plugin ? "插件市场" : "社区主题市场", plugin ? "Plugin market" : "Community theme market")} className={plugin ? "df-extension-market df-extension-market--plugins" : "df-extension-market"} onClose={() => navigate("installed")} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); navigate("installed"); } }}>
+    {appearanceCatalog && view === "installed" && <section ref={themeCatalogRoot} className="df-extension-market df-extension-market--inline" data-settings-anchor="themes" tabIndex={-1} aria-label={text("社区外观", "Community appearance")}>
+      <SettingSection title={text("社区外观", "Community appearance")}>{marketContent}</SettingSection>
+    </section>}
+    <Modal open={!appearanceCatalog && view === "market"} label={text(plugin ? "插件市场" : "社区主题市场", plugin ? "Plugin market" : "Community theme market")} className={plugin ? "df-extension-market df-extension-market--plugins" : "df-extension-market"} onClose={() => navigate("installed")} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); navigate("installed"); } }}>
       <header className="df-extension-market-head"><div><h2>{text(plugin ? "插件市场" : "社区主题", plugin ? "Plugin market" : "Community themes")}</h2></div><CloseButton label={text("关闭市场", "Close market")} onClick={() => navigate("installed")} /></header>
-      {!plugin && <label className="df-extension-preview-control"><span>{text("预览外观", "Preview appearance")}</span><SettingSelect value={previewMode} ariaLabel={text("预览外观", "Preview appearance")} options={[{ value: "split", label: text("浅色与深色", "Light and dark") }, { value: "light", label: text("浅色", "Light") }, { value: "dark", label: text("深色", "Dark") }]} onChange={value => setPreviewMode(value as PreviewMode)} /></label>}
-      {!selectedCatalog && <div className="df-extension-market-toolbar">
-        {search}
-        {plugin ? <div className="df-extension-market-tools">
-          <IconButton label={checkLabel} icon={<UiRefreshIcon size={18} />} disabled={Boolean(checkingUpdates) || batchRunning} onClick={() => void run(() => extensionService.checkUpdates())} />
-          <ActionDisclosure label={text("筛选和排序", "Filter and sort")}>
-            <div className="df-extension-market-filter-fields">
-              <SettingSelect value={marketTier} ariaLabel={text("插件分类", "Plugin category")} options={[{ value: "all", label: text("全部插件", "All plugins") }, { value: "official", label: text("官方", "Official") }, { value: "community", label: text("社区", "Community") }]} onChange={value => setMarketTier(value as "all" | PluginTier)} />
-              {marketSortControl}
-              {marketInstalledFilter}
-            </div>
-          </ActionDisclosure>
-        </div> : <>{marketInstalledFilter}{marketSortControl}{marketCount}</>}
-      </div>}
-      {updateControls(!plugin || Boolean(selectedCatalog))}
-      <div className="df-extension-market-body">
-        {(pending || notice || catalogLoading) && <p className="df-extension-note" role="status">{pending || notice || text("正在刷新市场…你可以继续浏览或返回。", "Refreshing catalog… You can keep browsing or go back.")}</p>}
-        {(error || snapshot.error) && <p className="df-extension-error" role="alert">{error || snapshot.error}</p>}
-        {selectedCatalog ? <article className="df-extension-detail">
-          <Button onClick={() => setSelectedCatalogKey(null)}>{text("返回市场", "Back to market")}</Button>
-          {!plugin && <ThemePreview entry={selectedCatalog} lang={lang} mode={previewMode} />}
-          <div className="df-extension-plugin-heading">{plugin && <PluginMarketIdentity entry={selectedCatalog} />}<div><h3>{displayName(selectedCatalog)}</h3><p className="df-extension-meta">{selectedCatalog.manifest.author} · v{selectedCatalog.manifest.version}{plugin && ` · ${tierLabel(pluginTier(selectedCatalog))}`}</p></div></div>
-          <p>{selectedCatalog.manifest.description}</p>
-          <dl>{plugin && (() => { const stats = catalogStats(selectedCatalog, lang); return <><div><dt>{text("下载量", "Downloads")}</dt><dd>{stats.downloads}</dd></div><div><dt>{text("最新版上传", "Latest upload")}</dt><dd>{stats.published}</dd></div></>; })()}<div><dt>{text("来源", "Source")}</dt><dd>{preferences.sources.find(source => source.id === selectedCatalog.sourceId)?.name ?? selectedCatalog.sourceId}</dd></div><div><dt>{text("最低应用版本", "Requires NavoPath")}</dt><dd>{selectedCatalog.manifest.minAppVersion}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{selectedCatalog.manifest.platforms.join(" · ")}</dd></div></dl>
-          {installed.some(item => item.sourceId === selectedCatalog.sourceId && item.manifest.id === selectedCatalog.manifest.id) ? <Button onClick={() => navigate("installed")}>{text("管理已安装", "Manage installed")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(selectedCatalog), text(`正在安装 ${displayName(selectedCatalog)}…`, `Installing ${displayName(selectedCatalog)}…`))}>{text("安装", "Install")}</Button>}
-        </article> : <>
-          {plugin && catalog.length === 0 && <div hidden>{marketCount}</div>}
-          {catalog.length === 0 && !catalogLoading && !error && !snapshot.error && (
-            <EmptyState announce title={query.trim() || onlyInstalled || (plugin && marketTier !== "all") ? text("没有找到匹配的扩展", "No matching extensions") : text("暂无可用扩展", "No extensions available")}>
-              {query.trim() || onlyInstalled || (plugin && marketTier !== "all")
-                ? <Button onClick={() => { setQuery(""); setOnlyInstalled(false); setMarketTier("all"); }}>{text("清除筛选", "Clear filters")}</Button>
-                : <Button onClick={() => navigate("sources")}>{text("管理来源", "Manage sources")}</Button>}
-            </EmptyState>
-          )}
-          {marketGroups.map((group, index) => <section key={group.tier} className="df-extension-tier" aria-label={plugin ? tierLabel(group.tier) : undefined}>
-            {plugin && <div className="df-extension-market-list-head"><h3 className="df-extension-tier-title">{tierLabel(group.tier)}</h3>{index === 0 && marketCount}</div>}
-            <div className={plugin ? "df-extension-market-list" : "df-extension-market-grid"}>{group.items.map(entry => {
-            const key = `${entry.sourceId}:${entry.manifest.id}`;
-            const existing = installed.find(item => item.sourceId === entry.sourceId && item.manifest.id === entry.manifest.id);
-            const source = preferences.sources.find(source => source.id === entry.sourceId)?.name ?? entry.sourceId;
-            return <article className={plugin ? "df-extension-market-row" : "df-extension-market-card"} key={key}>
-              <button type="button" className="df-extension-market-open" aria-label={text(`查看 ${displayName(entry)}`, `View ${displayName(entry)}`)} onClick={() => setSelectedCatalogKey(key)}>
-                {!plugin && <ThemePreview entry={entry} lang={lang} mode={previewMode} />}
-                {plugin ? <div className="df-extension-plugin-heading"><PluginMarketIdentity entry={entry} /><div>
-                  <h3>{displayName(entry)}</h3>
-                  <p>{marketSummary(entry)}</p>
-                </div></div> : <><h3>{displayName(entry)}</h3><span className="df-extension-meta">{entry.manifest.author} · v{entry.manifest.version}</span><p>{entry.manifest.description}</p></>}
-              </button>
-              <footer>{(!plugin) && <span className="df-extension-state">{existing ? text("已安装", "Installed") : source}</span>}{existing && snapshot.updates[existing.key] ? <Button disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(existing.key), text("正在更新…", "Updating…"))}>{batch?.running ? (batch.current === existing.key ? text("更新中…", "Updating…") : text("等待中", "Queued")) : text("更新", "Update")}</Button> : existing ? <Button onClick={() => navigate("installed")}>{text("管理", "Manage")}</Button> : plugin ? <IconButton icon={<UiPlusIcon size={18} />} label={text(`安装 ${displayName(entry)}`, `Install ${displayName(entry)}`)} disabled={busy} onClick={() => setSelectedCatalogKey(key)} /> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(entry), text(`正在安装 ${displayName(entry)}…`, `Installing ${displayName(entry)}…`))}>{text("安装", "Install")}</Button>}</footer>
-            </article>;
-          })}</div></section>)}
-        </>}
-      </div>
+      {marketContent}
     </Modal>
     {view === "url" && <SettingSection title={text("从网址安装", "Install from URL")} description={text("输入 HTTPS 扩展包地址或 GitHub 仓库地址。", "Enter an HTTPS package URL or GitHub repository URL.")}>
       {back}
@@ -442,6 +486,6 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         <SettingActionButton tone="primary" disabled={busy || !sourceUrl.trim()} onClick={() => void run(async () => { await extensionService.addSource(sourceUrl.trim(), sourceName.trim() || undefined); setSourceUrl(""); setSourceName(""); }, text("正在添加来源…", "Adding source…"))}>{text("添加来源", "Add source")}</SettingActionButton>
       </div>} />
     </SettingSection>}
-    <p className="df-extension-guide"><a href="/guidelines">{text("插件 API、设计规范与 MCP 文档", "Plugin API, design standards and MCP docs")}</a></p>
+    {plugin && <p className="df-extension-guide"><a href="/guidelines">{text("插件 API、设计规范与 MCP 文档", "Plugin API, design standards and MCP docs")}</a></p>}
   </div>;
 }

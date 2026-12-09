@@ -2,6 +2,30 @@
 
 ## 2026-12-09
 
+### Desktop · 2.0.0 Beta 44
+
+#### 新增
+
+- 按 Ctrl+Z 可通过活动历史撤回上一步操作；输入时仍使用普通文字撤销。
+
+#### 改进
+
+- 设置短选项用分段按钮。社区外观直接显示在外观页，优先推荐 Retro 98、新拟态与 Liquid Glass；列表适配当前主题。
+- 任务项目记住收起状态，重启后也不会展开。项目名称悬停时不再显示灰框；设置提示统一对齐，移除重复说明。
+- 本地保留最近 50 份自动备份。连续修改时批量写入，手动备份不计入这个上限。
+
+### Theme · liquid-glass · 1.2.0
+
+#### 改进
+
+- Liquid Glass 只保留清透纸面，浅色与深色仍可各自调整强调色，也能继续调整磨砂强度。
+
+### Theme · neumorphic · 1.0.0
+
+#### 新增
+
+- 社区外观新增新拟态主题，提供浅色和深色，可手动下载，不预装。
+
 ### Desktop · 2.0.0 Beta 43
 
 #### 新增
@@ -3436,6 +3460,30 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Desktop · 2.0.0 Beta 44
+
+#### Added
+
+- Press Ctrl+Z to undo the latest action through Activity history. Text fields still use their normal text undo.
+
+#### Improved
+
+- Short Settings choices use segmented controls. Community themes are visible directly in Appearance, with Retro 98, Neumorphic and Liquid Glass featured; lists adapt to the current theme.
+- Task projects stay collapsed after restarting. Hovering a project name no longer shows a grey box, and Settings feedback is aligned without redundant hints.
+- Keep the latest 50 automatic local backups. Continuous edits are written in batches, and manual backups do not count towards this limit.
+
+### Theme · liquid-glass · 1.2.0
+
+#### Improved
+
+- Liquid Glass now uses only Paper Glass. Light and dark accent colours and frost remain adjustable.
+
+### Theme · neumorphic · 1.0.0
+
+#### Added
+
+- Added the Neumorphic community theme in light and dark. It is available to download and is not preinstalled.
 
 ### Desktop · 2.0.0 Beta 43
 

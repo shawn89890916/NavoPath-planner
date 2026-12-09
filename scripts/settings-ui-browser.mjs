@@ -1,7 +1,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
-import {SettingSection,SettingRow,SettingToggle,SettingSelect,SettingTextInput,SettingColorInput,SettingNumberInput,SettingSlider,SettingActionButton,SettingDisclosure} from "../src/components/SettingsControls.tsx";
+import {SettingSection,SettingRow,SettingToggle,SettingSelect,SettingSegments,SettingTextInput,SettingColorInput,SettingNumberInput,SettingSlider,SettingActionButton,SettingDisclosure} from "../src/components/SettingsControls.tsx";
 import {ActionDisclosure} from "../src/components/UiPrimitives.tsx";
 import {DesktopDockSettings} from "../src/components/DesktopDockControls.tsx";
 import ReadingSettings from "../src/reading/ReadingSettings.tsx";
@@ -277,4 +277,25 @@ export async function exerciseSettings({layoutOnly=false}={}){
     for(const el of document.querySelectorAll(".reading-shelf,.reading-sync,.reading-book,.reading-week"))assert(el.scrollWidth<=el.clientWidth+2,"Reading shelf overflow at "+innerWidth);
   }finally{core.readingWeRead=original;window.desktopApi=oldDesktop;}
   root.unmount();style.remove();document.documentElement.style.removeProperty("--workspace-corner-radius");return {width:innerWidth,cases,sharedRadius:true,fieldAlignment:true,pluginSwitchAlignment:true,sectionHierarchy:true,dockNumberValidation:true,readingConnection:true,readingImport:true};
+}
+
+/** A browser driver can use real pointer events against the production rail and Dock row. */
+export function mountSettingsSegments() {
+  document.body.innerHTML='<div id="root"></div>';
+  const style=document.createElement("style");
+  style.textContent="html,body,#root{width:100%;margin:0;overflow:auto} #settings-fixture{width:100%;min-width:0;box-sizing:border-box;padding:16px} #settings-fixture .fixture-pane{width:100%;min-width:0;container:settings-content / inline-size;}";
+  document.head.append(style);
+  const root=createRoot(document.getElementById("root"));
+  let prefs={activation:"hover",handleHeight:64,handleWidth:3,position:65,panelHeight:100};
+  window.desktopApi={dockWindow:{getPreferences:async()=>prefs,setPreferences:async patch=>prefs={...prefs,...patch}}};
+  function Fixture(){
+    const [mode,setMode]=React.useState("system");
+    return h("div",{id:"settings-fixture",className:"df-app df-settings-surface mode-execute"},
+      h("main",{className:"fixture-pane"},
+        h(SettingSection,{title:"Appearance"},h(SettingRow,{title:"Color mode",control:h(SettingSegments,{ariaLabel:"Appearance",value:mode,onChange:setMode,options:[
+          {value:"light",label:"Light"},{value:"dark",label:"Dark"},{value:"system",label:"Follow system"}]})})),
+        h(SettingSection,{title:"Dock"},h(DesktopDockSettings,{lang:"en"})),
+        h(SettingDisclosure,{title:"More settings"},h(SettingRow,{title:"Extra option"}))));
+  }
+  flushSync(()=>root.render(h(Fixture)));
 }

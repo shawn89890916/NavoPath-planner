@@ -1,4 +1,5 @@
 import type { ExtensionPackage, PackageFile, ThemeOption } from "./types";
+import { compatibleThemeOptions } from "./themePresets";
 import { setExtensionThemeSurface, updateExtensionThemeSurfaceOptions } from "./themeSurface";
 
 export type ThemeCleanup = (() => void) & {
@@ -54,6 +55,7 @@ function surfaceOptions(pkg: ExtensionPackage, options: Record<string, unknown>)
 /** Community CSS follows the base stylesheet; explicit workspace choices stay inline. */
 export function applyExtensionTheme(pkg: ExtensionPackage | null, options: Record<string, unknown>): ThemeCleanup {
   if (!pkg || pkg.manifest.kind !== "theme" || !pkg.manifest.styles) return () => {};
+  options = compatibleThemeOptions(pkg.manifest, options);
   const stylesheet = pkg.files[pkg.manifest.styles];
   if (!stylesheet || stylesheet.encoding !== "utf8") return () => {};
   const urls = new Map<string, string>();
@@ -86,6 +88,7 @@ export function applyExtensionTheme(pkg: ExtensionPackage | null, options: Recor
     setExtensionThemeSurface(null, null, {});
   };
   cleanup.updateOptions = (nextOptions: Record<string, unknown>) => {
+    nextOptions = compatibleThemeOptions(pkg.manifest, nextOptions);
     custom.textContent = customOptionsCss(pkg, nextOptions);
     syncThemePreset(pkg, nextOptions);
     updateExtensionThemeSurfaceOptions(surfaceOptions(pkg, nextOptions));

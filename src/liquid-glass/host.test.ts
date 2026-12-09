@@ -123,6 +123,7 @@ function createDomStub() {
     },
   };
 
+  vi.stubGlobal("Element", FakeElement);
   vi.stubGlobal("HTMLElement", FakeElement);
   vi.stubGlobal("HTMLButtonElement", FakeButtonElement);
   vi.stubGlobal("HTMLInputElement", FakeInputElement);
@@ -240,4 +241,40 @@ it("mounts only opted-in surfaces, skipping disabled and nested controls", () =>
   host.dispose();
   expect(settings.dataset.glassControlHost).toBeUndefined();
   expect(range.dataset.glassControlHost).toBeUndefined();
+});
+
+
+it("mounts a single transient list press layer, leaves idle rows plain, and skips reduced motion", () => {
+  vi.useFakeTimers();
+  try {
+    const { body, FakeButtonElement } = createDomStub();
+    const row = new FakeButtonElement("button");
+    const second = new FakeButtonElement("button");
+    row.setAttribute("class", "ui-choice-item");
+    second.setAttribute("class", "df-settings-home-entry");
+    body.append(row, second);
+    const disposeLayer = vi.fn();
+    const layer = vi.spyOn(layers, "attachGlassLayer").mockReturnValue({ invalidate() {}, updateConfig() {}, dispose: disposeLayer });
+    const host = mountLiquidGlassHost();
+    const captured = (type: string) => vi.mocked(window.addEventListener).mock.calls.find(([name]) => name === type)?.[1] as EventListener;
+    expect(layer).not.toHaveBeenCalled();
+    captured("pointerdown")({type:"pointerdown", button:1, target:row} as unknown as PointerEvent);
+    expect(layer).not.toHaveBeenCalled();
+    captured("pointerdown")({type:"pointerdown", button:0, target:row} as unknown as PointerEvent);
+    expect(layer).toHaveBeenLastCalledWith(row,"button-press",expect.any(Object));
+    captured("keydown")({type:"keydown", key:"Enter", repeat:false, target:second} as unknown as KeyboardEvent);
+    expect(disposeLayer).toHaveBeenCalledTimes(1);
+    expect(layer).toHaveBeenLastCalledWith(second,"button-press",expect.any(Object));
+    captured("keyup")({type:"keyup", key:"Enter",target:second} as unknown as KeyboardEvent);
+    vi.advanceTimersByTime(500);
+    expect(disposeLayer).toHaveBeenCalledTimes(2);
+    document.documentElement.dataset.motionPreference="off";
+    host.updateOptions({});
+    captured("pointerdown")({type:"pointerdown", button:0, target:row} as unknown as PointerEvent);
+    expect(layer).toHaveBeenCalledTimes(2);
+    host.dispose();
+    expect(window.removeEventListener).toHaveBeenCalledWith("pointerdown",captured("pointerdown"),true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

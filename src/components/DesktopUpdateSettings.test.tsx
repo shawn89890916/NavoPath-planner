@@ -1,6 +1,6 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BetaUpdatePreference } from "./DesktopUpdateSettings";
+import { AutoLaunchToggle, BetaUpdatePreference } from "./DesktopUpdateSettings";
 
 let renderer: ReactTestRenderer | undefined;
 afterEach(async () => { if (renderer) await act(async () => renderer!.unmount()); renderer = undefined; vi.unstubAllGlobals(); });
@@ -32,5 +32,23 @@ describe("Beta update preference", () => {
     expect(renderer!.root.findByProps({ role: "switch" }).props["aria-checked"]).toBe(false);
     expect(onSave).not.toHaveBeenCalled();
     expect(JSON.stringify(renderer!.toJSON())).toContain("Could not save update preferences");
+  });
+});
+
+
+describe("Launch at startup", () => {
+  it("uses the switch as its success feedback and announces only failures", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const setAutoLaunch = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(Error("Not saved"));
+    vi.stubGlobal("window", { desktopApi: { getAutoLaunch: async () => false, setAutoLaunch } });
+    await act(async () => { renderer = create(<AutoLaunchToggle lang="en" />); });
+    const toggle = () => renderer!.root.findByProps({ role: "switch" });
+    expect(renderer!.root.findAllByProps({ role: "status" })).toHaveLength(0);
+    await act(async () => toggle().props.onClick());
+    expect(toggle().props["aria-checked"]).toBe(true);
+    expect(renderer!.root.findAllByProps({ role: "status" })).toHaveLength(0);
+    await act(async () => toggle().props.onClick());
+    expect(toggle().props["aria-checked"]).toBe(true);
+    expect(renderer!.root.findByProps({ role: "alert" }).children).toEqual(["Could not change launch at startup. Try again."]);
   });
 });

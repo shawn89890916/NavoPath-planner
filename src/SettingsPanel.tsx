@@ -30,7 +30,7 @@ import { preparePlannerDataRestore } from "./syncMerge";
 import { MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
-import { SettingSection, SettingRow, SettingToggle, SettingSelect, SettingNumberInput, SettingSlider, SettingTextInput, SettingColorInput, SettingActionButton, SettingDisclosure, SettingDescription } from "./components/SettingsControls";
+import { SettingSection, SettingRow, SettingToggle, SettingSelect, SettingSegments, SettingNumberInput, SettingSlider, SettingTextInput, SettingColorInput, SettingActionButton, SettingDisclosure, SettingDescription } from "./components/SettingsControls";
 import { reasoningModesForModel } from "./utils/aiModels";
 import { createPortal, flushSync } from "react-dom";
 import { runMotionTransition } from "./motion";
@@ -752,7 +752,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                   <div className="df-settings-home-card df-settings-home-quick-card">
                     <div className="df-settings-home-quick-row">
                       <div className="df-settings-home-quick-label"><UiPencilIcon size={19} strokeWidth={1.8} /><span>{lang === "zh" ? "界面模式" : "Appearance"}</span></div>
-                      <SettingSelect<"light" | "dark" | "system">
+                      <SettingSegments<"light" | "dark" | "system">
                         value={settings.baseMode || settings.theme}
                         ariaLabel={lang === "zh" ? "界面模式" : "Appearance"}
                         onChange={(value) => onSave({ baseMode: value, theme: value === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : value })}
@@ -774,7 +774,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                     </div>}
                     <div className="df-settings-home-quick-row">
                       <div className="df-settings-home-quick-label"><UiBellIcon size={19} strokeWidth={1.8} /><span>{lang === "zh" ? "语言" : "Language"}</span></div>
-                      <SettingSelect<Language>
+                      <SettingSegments<Language>
                         value={settings.language || lang}
                         ariaLabel={lang === "zh" ? "语言" : "Language"}
                         onChange={(value) => onSave({ language: value })}
@@ -821,7 +821,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               <SettingRow
                 anchor="language" controlLayout="inline"
                 title={lang === "zh" ? "语言" : "Language"}
-                control={<SettingSelect<Language>
+                control={<SettingSegments<Language>
                   value={settings.language || lang}
                   ariaLabel={lang === "zh" ? "语言" : "Language"}
                   onChange={(value) => onSave({ language: value })}
@@ -838,12 +838,11 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               />
             </SettingSection>}
 
-            {settingsTarget.category === "appearance" && <div tabIndex={-1} data-settings-anchor={settingsTarget.anchor && ["corner-radius", "surface-style"].includes(settingsTarget.anchor) ? settingsTarget.anchor : undefined}><Suspense fallback={null}><ThemePresetSettings lang={lang} settings={settings} busy={extensionSnapshot.busy} onSave={onSave} /></Suspense></div>}
             {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "界面" : "Interface"}>
               <SettingRow
                 anchor="theme" controlLayout="inline"
                 title={t(lang, "settings.uiMode")}
-                control={<SettingSelect<"light" | "dark" | "system">
+                control={<SettingSegments<"light" | "dark" | "system">
                   value={settings.baseMode || settings.theme}
                   ariaLabel={t(lang, "settings.uiMode")}
                   onChange={(value) => onSave({ baseMode: value, theme: value === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : value })}
@@ -853,10 +852,22 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                   ]}
                 />}
               />
+              {settings.theme !== "dark" && <SettingRow anchor="accent-colors" controlLayout="inline"
+                title={lang === "zh" ? "强调色" : "Accent color"}
+                control={<ThemeAccentSetting lang={lang} presets={EXECUTE_THEME_PRESETS_LIGHT}
+                  value={selectedAccent}
+                  onChange={(color) => onSave({ executeAccentColor: color, planningAccentColor: color })} />}
+              />}
+            </SettingSection>}
+            {settingsTarget.category === "appearance" && <Suspense fallback={null}><ExtensionSettings
+              lang={lang} kind="theme" appearanceCatalog themePresetManaged legacyLiquidGlass={settings.surfaceStyle === "liquid-glass"}
+              onThemeSelection={() => { if (settings.surfaceStyle === "liquid-glass") onSave({ surfaceStyle: "flat" }); }}
+            /></Suspense>}
+            {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "字体" : "Typography"}>
               <SettingRow
                 anchor="typography" controlLayout="inline"
                 title={lang === "zh" ? "字体风格" : "Typography"}
-                control={<SettingSelect<Settings["typographyStyle"]>
+                control={<SettingSegments<Settings["typographyStyle"]>
                   value={settings.typographyStyle || "editorial"}
                   ariaLabel={lang === "zh" ? "字体风格" : "Typography"}
                   onChange={(value) => onSave({ typographyStyle: value })}
@@ -864,26 +875,6 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                     { value: "editorial", label: lang === "zh" ? "编辑衬线" : "Editorial Serif" },
                     { value: "balanced", label: lang === "zh" ? "平衡混排" : "Balanced" },
                     { value: "sans", label: lang === "zh" ? "现代无衬线" : "Modern Sans" },
-                  ]}
-                />}
-              />
-              {settings.theme !== "dark" && <SettingRow anchor="accent-colors" layout="stacked"
-                title={lang === "zh" ? "强调色" : "Accent color"}
-                control={<ThemeAccentSetting lang={lang} presets={EXECUTE_THEME_PRESETS_LIGHT}
-                  value={selectedAccent}
-                  onChange={(color) => onSave({ executeAccentColor: color, planningAccentColor: color })} />}
-              />}
-            </SettingSection>}
-            {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "显示与动效" : "Display & motion"}>
-              <SettingRow anchor="motion-preference" controlLayout="inline" title={lang === "zh" ? "动效强度" : "Motion intensity"}
-                control={<SettingSelect<MotionPreference>
-                  value={motionPreference}
-                  ariaLabel={lang === "zh" ? "动效强度" : "Motion intensity"}
-                  onChange={(value) => { applyMotionPreference(value); setMotionPreference(value); }}
-                  options={[
-                    { value: "off", label: lang === "zh" ? "关闭" : "Off" },
-                    { value: "standard", label: lang === "zh" ? "标准" : "Standard" },
-                    { value: "rich", label: lang === "zh" ? "丰富" : "Rich" },
                   ]}
                 />}
               />
@@ -895,14 +886,28 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                   onChange={timelineFontScale => onSave({ timelineFontScale })} />}
               />
             </SettingSection>}
+            {settingsTarget.category === "appearance" && <SettingSection variant="grouped" title={lang === "zh" ? "高级外观" : "Advanced appearance"}>
+              <Suspense fallback={null}><ThemePresetSettings lang={lang} settings={settings} busy={extensionSnapshot.busy} onSave={onSave} /></Suspense>
+              <SettingRow anchor="motion-preference" controlLayout="inline" title={lang === "zh" ? "动效强度" : "Motion intensity"}
+                control={<SettingSegments<MotionPreference>
+                  value={motionPreference}
+                  ariaLabel={lang === "zh" ? "动效强度" : "Motion intensity"}
+                  onChange={(value) => { applyMotionPreference(value); setMotionPreference(value); }}
+                  options={[
+                    { value: "off", label: lang === "zh" ? "关闭" : "Off" },
+                    { value: "standard", label: lang === "zh" ? "标准" : "Standard" },
+                    { value: "rich", label: lang === "zh" ? "丰富" : "Rich" },
+                  ]}
+                />}
+              />
+            </SettingSection>}
 
-            {settingsTarget.category === "appearance" && <SettingDisclosure title={lang === "zh" ? "社区主题" : "Community themes"} open={Boolean(expandedSettings["themes"])} onToggle={open => setExpandedSettings(previous => previous["themes"] === open ? previous : { ...previous, "themes": open })}><div data-settings-anchor="themes" tabIndex={-1}><Suspense fallback={null}><ExtensionSettings lang={lang} kind="theme" themePresetManaged /></Suspense></div></SettingDisclosure>}
             {settingsTarget.category === "workflow" && <SettingSection variant="grouped" anchor="execution-defaults" title={lang === "zh" ? "时间轴" : "Timeline"}>
               <SettingRow
                 anchor="default-timeline"
                 title={lang === "zh" ? "默认时间轴视图" : "Default timeline view"}
                 description={lang === "zh" ? "下次打开工作区时采用此视图。" : "Used when the workspace next opens."}
-                control={<SettingSelect<NonNullable<Settings["defaultTimelineView"]>>
+                control={<SettingSegments<NonNullable<Settings["defaultTimelineView"]>>
                   value={settings.defaultTimelineView || "daily"}
                   ariaLabel={lang === "zh" ? "默认时间轴视图" : "Default timeline view"}
                   onChange={(value) => onSave({ defaultTimelineView: value })}
@@ -1095,7 +1100,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               <SettingRow
                 anchor={`widget-${widgetColorScheme}`}
                 title={lang === "zh" ? "编辑配色方案" : "Color scheme to edit"}
-                control={<SettingSelect value={widgetColorScheme} ariaLabel={lang === "zh" ? "编辑配色方案" : "Color scheme to edit"} onChange={setWidgetColorScheme} options={[
+                control={<SettingSegments value={widgetColorScheme} ariaLabel={lang === "zh" ? "编辑配色方案" : "Color scheme to edit"} onChange={setWidgetColorScheme} options={[
                   { value: "light", label: lang === "zh" ? "浅色" : "Light" },
                   { value: "dark", label: lang === "zh" ? "深色" : "Dark" },
                 ]} />}
@@ -1148,7 +1153,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
 </>, "official:habits": <SettingSection variant="grouped" anchor="habits" title={lang === "zh" ? "习惯" : "Habits"}><SettingRow anchor="habit-candidates" title={lang === "zh" ? "在今日候选中显示习惯区" : "Show habits in today’s candidates"} description={lang === "zh" ? "隐藏此区不会删除习惯或历史记录。" : "Hiding this area does not remove habits or their history."} control={<SettingToggle checked={settings.featureHabitCandidatesEnabled !== false} ariaLabel={lang === "zh" ? "在今日候选中显示习惯区" : "Show habits in today’s candidates"} onChange={(next) => onSave({ featureHabitCandidatesEnabled: next })} />} /></SettingSection>, "official:metrics": <div data-settings-anchor="metrics" tabIndex={-1}><SettingSection variant="grouped" title={lang === "zh" ? "统计偏好" : "Statistics preferences"}><SettingRow
                 anchor="metrics-range"
                 title={lang === "zh" ? "默认时间范围" : "Default time range"}
-                control={<SettingSelect<NonNullable<Settings["metricsRangePreset"]>>
+                control={<SettingSegments<NonNullable<Settings["metricsRangePreset"]>>
                   value={settings.metricsRangePreset || "today"}
                   ariaLabel={lang === "zh" ? "默认时间范围" : "Default time range"}
                   onChange={(value) => onSave({ metricsRangePreset: value })}
@@ -1195,7 +1200,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               <SettingRow
                 anchor="metrics-habits"
                 title={lang === "zh" ? "习惯是否计入统计" : "Include habits in metrics"}
-                control={<SettingSelect<NonNullable<Settings["metricsIncludeHabits"]>>
+                control={<SettingSegments<NonNullable<Settings["metricsIncludeHabits"]>>
                   value={settings.metricsIncludeHabits || "include"}
                   ariaLabel={lang === "zh" ? "习惯是否计入统计" : "Include habits in metrics"}
                   onChange={(value) => onSave({ metricsIncludeHabits: value })}
@@ -1209,7 +1214,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               <SettingRow
                 anchor="metrics-completion"
                 title={lang === "zh" ? "完成状态筛选" : "Completion filter"}
-                control={<SettingSelect<NonNullable<Settings["metricsCompletionFilter"]>>
+                control={<SettingSegments<NonNullable<Settings["metricsCompletionFilter"]>>
                   value={settings.metricsCompletionFilter || "all"}
                   ariaLabel={lang === "zh" ? "完成状态筛选" : "Completion filter"}
                   onChange={(value) => onSave({ metricsCompletionFilter: value })}

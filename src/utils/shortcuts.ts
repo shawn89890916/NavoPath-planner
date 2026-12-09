@@ -16,6 +16,7 @@ export type ShortcutGroup = {
 export const SHORTCUTS: ShortcutDefinition[] = [
   { id: "command-search", labelZh: "搜索", labelEn: "Search", keys: ["Ctrl/Cmd+K"], scope: "global" },
   { id: "help", labelZh: "快捷键帮助", labelEn: "Shortcut help", keys: ["?"], scope: "global" },
+  { id: "undo-task-operation", labelZh: "撤回上一步任务操作", labelEn: "Undo last task action", keys: ["Ctrl/Cmd+Z"], scope: "global" },
   { id: "new-task", labelZh: "新任务", labelEn: "New task", keys: ["N"], scope: "global" },
   { id: "previous-date", labelZh: "上一天", labelEn: "Previous date", keys: ["J"], scope: "timeline" },
   { id: "next-date", labelZh: "下一天", labelEn: "Next date", keys: ["K"], scope: "timeline" },
@@ -32,7 +33,7 @@ export function isTypingContext(target: EventTarget | null): boolean {
   if (!target || typeof target !== "object") return false;
   if (typeof HTMLElement !== "undefined" && target instanceof HTMLElement) {
     const tag = target.tagName.toLowerCase();
-    return tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable;
+    return tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable || Boolean(target.closest('[role="textbox"], [role="searchbox"]'));
   }
   const candidate = target as { tagName?: string; isContentEditable?: boolean };
   const tag = String(candidate.tagName || "").toLowerCase();
@@ -53,10 +54,11 @@ export function groupShortcutsByScope(shortcuts: ShortcutDefinition[] = SHORTCUT
 }
 
 export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinition[] = SHORTCUTS): ShortcutDefinition | null {
-  if (isTypingContext(event.target)) return null;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || isTypingContext(event.target)) return null;
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const hasPrimary = event.ctrlKey || event.metaKey;
   return shortcuts.find((shortcut) => shortcut.keys.some((combo) => {
+    if (combo === "Ctrl/Cmd+Z") return hasPrimary && !event.shiftKey && !event.altKey && !event.repeat && key === "Z";
     if (combo === "Ctrl/Cmd+K") return hasPrimary && key === "K";
     return !event.ctrlKey && !event.metaKey && !event.altKey && combo.toUpperCase() === key.toUpperCase();
   })) || null;

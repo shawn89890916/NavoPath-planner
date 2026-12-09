@@ -11,6 +11,8 @@ const {
   readSnapshotFile,
   serializeSnapshot,
   writeSnapshotFile,
+  writeManagedSnapshots,
+  readLatestManagedSnapshot,
 } = require("./snapshot-safety.cjs");
 
 test("accepts snapshot files only within the local byte budget", () => {
@@ -101,6 +103,36 @@ test("allows only the primary renderer to read or write desktop recovery snapsho
     5,
   );
   assert.match(rendererSource, /const isCompactWindowRoute = routeSearchParams\.get\("compactWindow"\) === "1";/);
-  assert.match(rendererSource, /if \(typeof window === "undefined" \|\| isCompactWindowRoute \|\| !window\.desktopApi\?\.writeSnapshot\) return;/);
-  assert.match(rendererSource, /if \(!isCompactWindowRoute\) \{\s*try \{\s*void window\.desktopApi\?\.writeSnapshot\?\.\(/);
+  assert.match(rendererSource, /if \(isCompactWindowRoute \|\| productDemo \|\| !nextData \|\| !nextSettings/);
+  assert.match(rendererSource, /createWorkspaceBackupQueue/);
+  const browserBackupSource = fs.readFileSync(path.resolve("src", "localAutoBackup.ts"), "utf8");
+  assert.match(browserBackupSource, /window\.desktopApi\.writeSnapshot\(\{ snapshots \}\)/);
+});
+
+test("keeps fifty automatic edit checkpoints, migrates the old latest, and never prunes a manual archive", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "navopath-snapshot-retention-"));
+  const start = Date.parse("2026-12-09T08:00:00Z");
+  const item = (i) => ({ exportedAt: new Date(start + i * 1000).toISOString(), data: { tasks: [{ id: String(i) }] }, settings: {} });
+  try {
+    const legacy = item(-1);
+    writeSnapshotFile(path.join(directory, "navopath-snapshot-latest.json"), serializeSnapshot(legacy, "legacy", legacy.exportedAt));
+    assert.equal(readLatestManagedSnapshot(directory).data.tasks[0].id, "-1");
+    const manual = writeManagedSnapshots(directory, { ...item(999), forceStamped: true }, "new");
+    assert.match(manual.path, /snapshot-manual-/);
+    assert.equal(readLatestManagedSnapshot(directory).data.tasks[0].id, "-1");
+    writeManagedSnapshots(directory, { snapshots: [item(0), item(1)] }, "new");
+    assert.equal(listSnapshotEntries(directory).length, 4);
+    assert.ok(!fs.existsSync(path.join(directory, "navopath-snapshot-latest.json")));
+    writeManagedSnapshots(directory, { snapshots: Array.from({ length: 50 }, (_, i) => item(2 + i)) }, "new");
+    const entries = listSnapshotEntries(directory);
+    assert.equal(entries.length, 51);
+    assert.equal(fs.readdirSync(directory).length, 51);
+    assert.equal(entries.filter((entry) => entry.isLatest).length, 1);
+    assert.equal(readLatestManagedSnapshot(directory).data.tasks[0].id, "51");
+    assert.equal(readSnapshotFile(manual.path).data.tasks[0].id, "999");
+    assert.equal(readSnapshotFile(path.join(directory, entries.at(-1).fileName)).data.tasks[0].id, "2");
+    assert.throws(() => writeManagedSnapshots(directory, { snapshots: Array(51).fill(item(0)) }, "new"), /Invalid local snapshot batch/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });

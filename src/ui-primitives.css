@@ -660,8 +660,8 @@
 /* Shared option-list selection: a quiet, complete row highlight. */
 #root .df-app .ui-choice-list {
   --ui-choice-radius: var(--np-action-radius);
-  --ui-choice-hover: color-mix(in srgb, var(--text-main) 4%, var(--timeline-paper, var(--surface-main)));
-  --ui-choice-selected: color-mix(in srgb, var(--text-main) 5%, var(--timeline-paper, var(--surface-main)));
+  --ui-choice-hover: var(--navo-row-hover, color-mix(in srgb, var(--text-main) 4%, var(--timeline-paper, var(--surface-main))));
+  --ui-choice-selected: var(--navo-row-selected, color-mix(in srgb, var(--text-main) 5%, var(--timeline-paper, var(--surface-main))));
   gap: var(--space-1);
 }
 
@@ -731,7 +731,7 @@
 }
 
 #root .df-app .ui-choice-list.ui-choice-list > .ui-choice-item:active:not(:disabled) {
-  background: var(--ui-choice-selected);
+  background: var(--navo-row-press, var(--ui-choice-selected));
   box-shadow: none;
 }
 
@@ -784,11 +784,11 @@
 }
 
 #root .ui-narrow-menu-layer .ui-narrow-menu > button:is(:hover, :focus-visible) {
-  background: var(--paper-note);
+  background: var(--navo-row-hover, var(--paper-note));
 }
 
 #root .ui-narrow-menu-layer .ui-narrow-menu > button:is(.active, [aria-pressed='true']) {
-  background: color-mix(in srgb, var(--text-main) 7%, var(--surface-raised));
+  background: var(--navo-row-selected, color-mix(in srgb, var(--text-main) 7%, var(--surface-raised)));
 }
 
 .ui-narrow-menu-layer .ui-narrow-menu > button:focus-visible {
@@ -947,7 +947,7 @@
   background: var(--navo-row-selected, var(--paper-note));
 }
 
-#root .df-app :is(.df-settings-home-entry, .df-settings-nav > .ui-choice-item, .df-settings-home-plugin-nav > .ui-choice-item, .df-project-group-toggle, .df-collapse-btn):hover:not(:disabled) {
+#root .df-app :is(.df-settings-home-entry, .df-settings-nav > .ui-choice-item, .df-settings-home-plugin-nav > .ui-choice-item, .df-collapse-btn):hover:not(:disabled) {
   border-color: transparent;
   background: var(--navo-row-hover, var(--paper-note));
 }
@@ -973,6 +973,12 @@
   outline-offset: 2px;
 }
 
+
+/* Fallback press feedback is flat, including for reduced motion and browsers without WebGL. */
+#root :is(.ui-narrow-menu, .ui-action-disclosure-panel) > button:active:not(:disabled),
+#root .df-app .df-settings-home-entry:active:not(:disabled) {
+  background-color: var(--navo-row-press, var(--navo-row-selected, var(--paper-note)));
+}
 
 /* The selected project keeps its check even when color editing is available. */
 :is(.df-project-popover, .df-project-popover-portal, .df-drawer-project-list) .df-project-choice > button[aria-pressed="true"],

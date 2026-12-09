@@ -1,4 +1,5 @@
 import type { PlannerData, Settings } from "./types";
+import { createLocalBackupQueue, MAX_AUTOMATIC_LOCAL_BACKUPS } from "./localBackupQueue";
 
 export type LocalBackupSummary = {
   id: string;
@@ -32,8 +33,8 @@ type StoredWebBackupRecord = {
 const DB_NAME = "navopath-local-backups";
 const STORE_NAME = "snapshots";
 const LATEST_ID = "navopath-snapshot-latest.json";
-const STAMPED_INTERVAL_MS = 5 * 60 * 1000;
-const MAX_WEB_SNAPSHOTS = 10;
+const MANUAL_PREFIX = "navopath-snapshot-manual-";
+const STAMPED_PREFIX = "navopath-snapshot-";
 
 function openBackupDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === "undefined") return Promise.resolve(null);
@@ -60,7 +61,12 @@ async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStor
   try {
     const tx = db.transaction(STORE_NAME, mode);
     const store = tx.objectStore(STORE_NAME);
-    return await run(store);
+    const done = new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = tx.onerror = () => reject(tx.error);
+    });
+    const [result] = await Promise.all([run(store), done]);
+    return result;
   } catch {
     return fallback;
   } finally {
@@ -113,6 +119,38 @@ export function buildWebLocalBackupRecord(
   };
 }
 
+function snapshotId(exportedAt: string, manual = false): string {
+  return (manual ? MANUAL_PREFIX : STAMPED_PREFIX) + exportedAt.replace(/[:.]/g, "-") + ".json";
+}
+
+async function writeWebBackupBatch(entries: LocalBackupPayload[], manual: boolean) {
+  return withStore<{ ok: boolean; error?: string }>("readwrite", async (store) => {
+    // Read the legacy rolling slot once so migration cannot discard newer recovery data.
+    const legacy = !manual ? await requestResult(store.get(LATEST_ID)) as StoredWebBackupRecord | undefined : undefined;
+    if (legacy) {
+      const id = snapshotId(legacy.exportedAt);
+      if (!await requestResult(store.getKey(id))) {
+        await requestResult(store.put({ ...legacy, id, isLatest: false }));
+      }
+      await requestResult(store.delete(LATEST_ID));
+    }
+    for (const entry of entries) {
+      const date = Date.parse(entry.exportedAt || "");
+      const exportedAt = Number.isFinite(date) ? new Date(date).toISOString() : new Date().toISOString();
+      const id = snapshotId(exportedAt, manual);
+      await requestResult(store.put(buildWebLocalBackupRecord(entry, id, exportedAt)));
+    }
+    if (!manual) {
+      // Only read keys: loading fifty full planner copies here can exceed memory on mobile.
+      const automatic = (await requestResult(store.getAllKeys())).map(String)
+        .filter((id) => id.startsWith(STAMPED_PREFIX) && !id.startsWith(MANUAL_PREFIX))
+        .sort().reverse();
+      for (const id of automatic.slice(MAX_AUTOMATIC_LOCAL_BACKUPS)) await requestResult(store.delete(id));
+    }
+    return { ok: true };
+  }, { ok: false, error: "Local backup storage unavailable." });
+}
+
 export async function writeLocalBackupSnapshot(
   input: LocalBackupPayload & { forceStamped?: boolean },
 ): Promise<{ ok: boolean; error?: string }> {
@@ -120,29 +158,21 @@ export async function writeLocalBackupSnapshot(
     const result = await window.desktopApi.writeSnapshot(input);
     return { ok: Boolean(result?.ok), error: result?.error };
   }
-  const nowIso = new Date().toISOString();
-  const latestRecord = buildWebLocalBackupRecord(input, LATEST_ID, nowIso);
-  return withStore<{ ok: boolean; error?: string }>("readwrite", async (store) => {
-    const existing = (await requestResult(store.getAll())) as StoredWebBackupRecord[];
-    const stamped = existing
-      .filter((entry) => entry.id !== LATEST_ID)
-      .sort((a, b) => b.exportedAt.localeCompare(a.exportedAt));
-    const newestTime = stamped[0] ? Date.parse(stamped[0].exportedAt) : Number.NaN;
-    const shouldWriteStamped = Boolean(input.forceStamped)
-      || !Number.isFinite(newestTime)
-      || Date.now() - newestTime >= STAMPED_INTERVAL_MS;
+  return writeWebBackupBatch([input], input.forceStamped === true);
+}
 
-    await requestResult(store.put(latestRecord));
-    if (shouldWriteStamped) {
-      const stampId = `navopath-snapshot-${nowIso.replace(/[:.]/g, "-")}.json`;
-      await requestResult(store.put(buildWebLocalBackupRecord(input, stampId, nowIso)));
-      const stale = [buildWebLocalBackupRecord(input, stampId, nowIso), ...stamped].slice(MAX_WEB_SNAPSHOTS);
-      for (const entry of stale) {
-        await requestResult(store.delete(entry.id));
-      }
-    }
-    return { ok: true };
-  }, { ok: false, error: "Local backup storage unavailable." });
+export async function writeAutomaticLocalBackupBatch(entries: LocalBackupPayload[]): Promise<{ ok: boolean; error?: string }> {
+  if (!entries.length) return { ok: true };
+  const snapshots = entries.slice(-MAX_AUTOMATIC_LOCAL_BACKUPS);
+  if (typeof window !== "undefined" && window.desktopApi?.writeSnapshot) {
+    const result = await window.desktopApi.writeSnapshot({ snapshots });
+    return { ok: Boolean(result?.ok), error: result?.error };
+  }
+  return writeWebBackupBatch(snapshots, false);
+}
+
+export function createWorkspaceBackupQueue() {
+  return createLocalBackupQueue<LocalBackupPayload>(async (entries) => (await writeAutomaticLocalBackupBatch(entries)).ok);
 }
 
 export async function listLocalBackupSnapshots(): Promise<{ directory?: string; snapshots: LocalBackupSummary[] }> {
@@ -162,17 +192,18 @@ export async function listLocalBackupSnapshots(): Promise<{ directory?: string; 
       })),
     };
   }
-  const records = await withStore("readonly", async (store) => {
-    return (await requestResult(store.getAll())) as StoredWebBackupRecord[];
-  }, [] as StoredWebBackupRecord[]);
-  const stamped = records.filter((item) => !item.isLatest);
-  const visible = stamped.length > 0 ? stamped : records;
-  return {
-    snapshots: visible
-      .map(summarizeRecord)
-      .sort((a, b) => b.exportedAt.localeCompare(a.exportedAt))
-      .slice(0, MAX_WEB_SNAPSHOTS),
-  };
+  return withStore("readonly", async (store) => {
+    const keys = (await requestResult(store.getAllKeys())).map(String);
+    const automatic = keys.filter((k) => !k.startsWith(MANUAL_PREFIX)).sort().reverse();
+    const manual = keys.filter((k) => k.startsWith(MANUAL_PREFIX)).sort().reverse();
+    // While loading summaries, drop the big payload as soon as each record arrives.
+    const summaries: LocalBackupSummary[] = [];
+    for (const id of [...automatic.slice(0, MAX_AUTOMATIC_LOCAL_BACKUPS), ...manual]) {
+      const record = (await requestResult(store.get(id))) as StoredWebBackupRecord | undefined;
+      if (record) summaries.push({ ...summarizeRecord(record), isLatest: id === automatic[0] });
+    }
+    return { snapshots: summaries.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt)) };
+  }, { snapshots: [] as LocalBackupSummary[] });
 }
 
 export async function readLocalBackupSnapshot(id: string): Promise<LocalBackupPayload | null> {

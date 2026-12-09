@@ -5,11 +5,12 @@ import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
 import { captureTaskUndo, hasTaskUndo, refreshTaskCreationUndo } from "./utils/taskUndo";
-import { recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
+import { latestUndoableTaskOperation, recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
 import type { TaskOperation, TaskOperationKind } from "./components/TaskOperationHistory";
 import { MobileQuickAddButton } from "./components/MobileQuickAddButton";
 import { NotificationBadge } from "./components/NotificationBadge";
 import { getWorkspaceDemoRuntime, getWorkspaceStorage, workspaceNow } from "./workspaceEnvironment";
+import { useProjectFoldPreferences } from "./utils/projectFoldPreferences";
 import { normalizeEngagement } from "./utils/engagement";
 import { DEFAULT_TASK_PRIORITY, normalizeTaskPriority } from "./utils/taskDefaults";
 import { recordLocalAnalyticsChange, recordTimerTransition, recoverAnalytics, captureDailyPlan } from "./metrics/activityBridge";
@@ -17,7 +18,6 @@ import type { AnalyticsOperationLink, AnalyticsSource, TimerTransition } from ".
 import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
 import { ExtensionMount } from "./extensions/ExtensionMount";
 import { RightUtilityPanel } from "./components/RightUtilityPanel";
-import { FocusTimerPanel } from "./components/FocusTimerPanel";
 import { normalizePomodoroClockFont, POMODORO_EXTENSION_KEY } from "./widget/pomodoroAppearance";
 import type { ExtensionContribution } from "./extensions/types";
 import { highlightTaskLocation } from "./utils/highlightTaskLocation";
@@ -152,6 +152,7 @@ const PostUpdateNotice = lazy(() => loadDesktopControls().then(({ PostUpdateNoti
 const PluginGuidePageLazy = lazy(() => import("./PluginGuidePage"));
 const loadSettingsPanel = () => import("./SettingsPanel");
 const UtilityPanel = lazy(() => loadSettingsPanel().then((module) => ({ default: module.UtilityPanel })));
+const FocusTimerPanel = lazy(() => import("./components/FocusTimerPanel").then(({ FocusTimerPanel }) => ({ default: FocusTimerPanel })));
 const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistory"));
 const MobileExecutionControls = lazy(() => import("./components/MobileExecutionControls"));
@@ -818,6 +819,7 @@ function App() {
   const [taskOperations, setTaskOperations] = useState<TaskOperation[]>([]);
   const taskOperationsRef = useRef(taskOperations);
   const syncUndoLockRef = useRef(false);
+  const shortcutUndoLockRef = useRef(false);
   const pausedSyncPairsRef = useRef(new Set<string>());
   taskOperationsRef.current = taskOperations;
   const [shelfMenuOpen, setShelfMenuOpen] = useState(false);
@@ -1115,7 +1117,8 @@ function App() {
   const quickAddButtonRef = useRef<HTMLButtonElement>(null);
   const compactQuickInputRef = useRef<HTMLInputElement>(null);
   const [candidatePanelCollapsed, setCandidatePanelCollapsed] = useState(false);
-  const [collapsedCandidateProjects, setCollapsedCandidateProjects] = useState<Set<string>>(() => new Set());
+  const { collapsed: collapsedCandidateProjects, setCollapsed: setCollapsedCandidateProjects, setManualFold: setManualCandidateFold }
+    = useProjectFoldPreferences(localStorage, "navopath-candidate-project-folds");
   const [candidatePanelWidth, setCandidatePanelWidth] = useState<number | null>(null);
   const [simpleView, setSimpleView] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -1123,7 +1126,8 @@ function App() {
   const [subtaskAiBusyId, setSubtaskAiBusyId] = useState("");
   const [subtaskAiRevealIds, setSubtaskAiRevealIds] = useState<string[]>([]);
   const subtaskAiRevealTimeoutRef = useRef<number | null>(null);
-  const [collapsedBranches, setCollapsedBranches] = useState<Record<string, boolean>>((): Record<string, boolean> => productPresentation && productDemo?.feature === "planning" ? { life: true } : {});
+  const { collapsed: collapsedBranches, setManualFold: setManualBranchFold, reveal: revealPlanningBranch }
+    = useProjectFoldPreferences(localStorage, "navopath-tree-project-folds", productPresentation && productDemo?.feature === "planning" ? ["life"] : undefined);
 
   const [timerTaskId, setTimerTaskId] = useState<string | null>(null);
   const [timerRunning, setTimerRunning] = useState(false);
@@ -1600,8 +1604,9 @@ function App() {
   const cloudBaselineReadyRef = useRef(false);
   const remoteRevisionPollInFlightRef = useRef(false);
   const syncSchedulerRef = useRef<SyncScheduler | null>(null);
-  const snapshotTimerRef = useRef<number | null>(null);
-  const webSnapshotTimerRef = useRef<number | null>(null);
+  const replayingBackupData = useRef(new WeakSet<PlannerData>());
+  const replayingBackupSettings = useRef(new WeakSet<SettingsPatch>());
+  const localBackupQueue = useMemo(() => import("./localAutoBackup").then(({ createWorkspaceBackupQueue }) => createWorkspaceBackupQueue()), []);
   const [isManualSyncing, setIsManualSyncing] = useState(false);
   const extensionHostRef = useRef<ExtensionHost | null>(null);
   const activeExtensionPanel = activeExtensionPanelId === coreHistoryView.id ? coreHistoryView : extensionSnapshot.views.find((view) => view.id === activeExtensionPanelId && !view.planningView);
@@ -1891,8 +1896,14 @@ function App() {
         settingsDirty: resolved.replaySettings,
         remoteRevision: remote.revision,
       });
-      if (resolved.replayData || migratedData !== resolved.data) void saveData(migratedData);
-      if (resolved.replaySettings) void saveSettings(resolved.settings);
+      if (resolved.replayData || migratedData !== resolved.data) {
+        replayingBackupData.current.add(migratedData);
+        void saveData(migratedData);
+      }
+      if (resolved.replaySettings) {
+        replayingBackupSettings.current.add(resolved.settings);
+        void saveSettings(resolved.settings);
+      }
     });
   }, [authState?.user?.id]);
 
@@ -1998,10 +2009,7 @@ function App() {
     queuedRemoteRefreshRef.current = false;
     remoteRevisionRef.current = 0;
     cloudBaselineReadyRef.current = false;
-    if (snapshotTimerRef.current) window.clearTimeout(snapshotTimerRef.current);
-    snapshotTimerRef.current = null;
-    if (webSnapshotTimerRef.current) window.clearTimeout(webSnapshotTimerRef.current);
-    webSnapshotTimerRef.current = null;
+    void localBackupQueue.then((queue) => queue.clear()).catch(() => undefined);
     setShelfViewId(productDemo?.feature === "planning" ? demoTreeView.id : "");
     setTaskOperations([]);
     dismissToast();
@@ -2042,33 +2050,10 @@ function App() {
     dismissToast();
   }
 
-  function scheduleSnapshotWrite() {
-    if (typeof window !== "undefined" && !isCompactWindowRoute && !window.desktopApi?.writeSnapshot && settingsRef.current?.autoLocalBackupEnabled !== false) {
-      if (webSnapshotTimerRef.current) window.clearTimeout(webSnapshotTimerRef.current);
-      webSnapshotTimerRef.current = window.setTimeout(() => {
-        webSnapshotTimerRef.current = null;
-        void import("./localAutoBackup").then(({ writeLocalBackupSnapshot }) => writeLocalBackupSnapshot({
-          data: dataRef.current,
-          settings: settingsRef.current,
-          authUser: authStateRef.current?.user ?? null,
-        })).catch(() => undefined);
-      }, 1500);
-    }
-    if (typeof window === "undefined" || isCompactWindowRoute || !window.desktopApi?.writeSnapshot) return;
-    if (settingsRef.current?.autoLocalBackupEnabled === false) return;
-    if (snapshotTimerRef.current) window.clearTimeout(snapshotTimerRef.current);
-    snapshotTimerRef.current = window.setTimeout(() => {
-      snapshotTimerRef.current = null;
-      try {
-        void window.desktopApi?.writeSnapshot?.({
-          data: dataRef.current,
-          settings: settingsRef.current,
-          authUser: authStateRef.current?.user ?? null,
-        });
-      } catch (err) {
-        console.warn("[snapshot] write failed:", err);
-      }
-    }, 1500);
+  function queueLocalBackup(nextData: PlannerData | null, nextSettings: Settings | null) {
+    if (isCompactWindowRoute || productDemo || !nextData || !nextSettings || nextSettings.autoLocalBackupEnabled === false) return;
+    const snapshot = { data: nextData, settings: nextSettings, authUser: authStateRef.current?.user ?? null };
+    void localBackupQueue.then((queue) => queue.capture(snapshot)).catch(() => undefined);
   }
 
   async function loadInitial() {
@@ -2197,28 +2182,13 @@ if (cached?.data && cached?.settings) {
     productDemo?.ready();
     if (nextSettings.language) setLang(nextSettings.language);
     if (nextSettings.defaultTimelineView) setTimelineView(nextSettings.defaultTimelineView);
-    if ((shouldPushCachedData || shouldPersistHabitMigration) && nextData) void saveData(nextData);
-    if (shouldPushCachedSettings) void saveSettings(nextSettings);
-    // Persist a local JSON snapshot so users always have an offline backup.
-    if (nextSettings.autoLocalBackupEnabled !== false) {
-      if (!isCompactWindowRoute) {
-        try {
-          void window.desktopApi?.writeSnapshot?.({
-            data: nextData,
-            settings: nextSettings,
-            authUser: auth.user ?? null,
-          });
-        } catch (snapshotErr) {
-          console.warn("[loadInitial] snapshot write failed:", snapshotErr);
-        }
-      }
-      if (!isCompactWindowRoute && !window.desktopApi?.writeSnapshot) {
-        void import("./localAutoBackup").then(({ writeLocalBackupSnapshot }) => writeLocalBackupSnapshot({
-          data: nextData,
-          settings: nextSettings,
-          authUser: auth.user ?? null,
-        })).catch(() => undefined);
-      }
+    if ((shouldPushCachedData || shouldPersistHabitMigration) && nextData) {
+      replayingBackupData.current.add(nextData);
+      void saveData(nextData);
+    }
+    if (shouldPushCachedSettings) {
+      replayingBackupSettings.current.add(nextSettings);
+      void saveSettings(nextSettings);
     }
     } catch (err) {
       if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
@@ -2351,6 +2321,7 @@ if (cached?.data && cached?.settings) {
         pendingDataSaveRef.current = null;
         pendingSettingsSaveRef.current = null;
       }
+      await localBackupQueue.then((queue) => queue.flush()).catch(() => undefined);
       const api = await waitForPlannerApi();
       await api.signOut?.();
       resetWorkspaceUi();
@@ -2399,6 +2370,7 @@ if (cached?.data && cached?.settings) {
 
   useEffect(() => {
     const flushForLifecycle = () => {
+      void localBackupQueue.then((queue) => queue.flush()).catch(() => undefined);
       void flushPendingSave({ urgent: true }).catch(() => undefined);
       void flushPendingSettings({ urgent: true }).catch(() => undefined);
     };
@@ -2424,8 +2396,7 @@ if (cached?.data && cached?.settings) {
       if (dataSaveRetryTimerRef.current) window.clearTimeout(dataSaveRetryTimerRef.current);
       if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current);
       if (settingsSaveRetryTimerRef.current) window.clearTimeout(settingsSaveRetryTimerRef.current);
-      if (snapshotTimerRef.current) window.clearTimeout(snapshotTimerRef.current);
-      snapshotTimerRef.current = null;
+      void localBackupQueue.then((queue) => queue.clear()).catch(() => undefined);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pagehide", flushForLifecycle);
       window.removeEventListener("beforeunload", flushForLifecycle);
@@ -2875,7 +2846,6 @@ if (cached?.data && cached?.settings) {
                 remoteRevision: remoteRevisionRef.current,
               });
             }
-            scheduleSnapshotWrite();
           }
         } catch (caught) {
           const latestPending = pendingDataSaveRef.current as QueuedDataSave | null;
@@ -2934,8 +2904,6 @@ if (cached?.data && cached?.settings) {
                 remoteRevision: remoteRevisionRef.current,
               });
             }
-
-            scheduleSnapshotWrite();
           }
         } catch (caught) {
           const latestPending = pendingSettingsSaveRef.current as QueuedSettingsSave | null;
@@ -3047,9 +3015,9 @@ if (cached?.data && cached?.settings) {
     showUndoToast(lang === "zh" ? "已同步 Super Productivity，可在活动历史撤销" : "Super Productivity synced · undo in Activity history", t(lang,"toast.undo"), () => undoTaskOperation(operation));
   }
 
-  async function undoSyncOperation(operation: TaskOperation) {
+  async function undoSyncOperation(operation: TaskOperation, isStillTarget: () => boolean) {
     const { undoSyncBatch } = await import("./utils/syncBatchUndo");
-    if (!operation.sync || syncUndoLockRef.current || operation.workspaceKey !== loadedWorkspaceKeyRef.current) return;
+    if (!operation.sync || !isStillTarget() || syncUndoLockRef.current || operation.workspaceKey !== loadedWorkspaceKeyRef.current) return;
     const sync = operation.sync, workspaceKey = operation.workspaceKey;
     const current = dataRef.current;
     if (!current || !undoSyncBatch(current, operation.undo, sync, workspaceNow().toISOString())) { showToast(lang === "zh" ? "同步涉及的数据后来有改动，无法安全撤销。" : "Synced records have changed since this batch; undo is unsafe."); return; }
@@ -3063,6 +3031,7 @@ if (cached?.data && cached?.settings) {
       pausedSyncPairsRef.current.add(sync.pairId);
       const latest = dataRef.current;
       if (!latest || workspaceKey !== loadedWorkspaceKeyRef.current) throw new Error("Workspace changed");
+      if (!isStillTarget()) throw new Error(lang === "zh" ? "同步已暂停，但已记录更新的操作，未撤销。" : "Sync paused, but a newer activity was recorded. Nothing was undone.");
       const restored = undoSyncBatch(latest, operation.undo, sync, workspaceNow().toISOString());
       if (!restored) throw new Error(lang === "zh" ? "同步已暂停，但相关数据有后续修改，未撤销。" : "Sync paused, but later edits prevent undo.");
       preserveTimelineViewportOnNextDataChange();
@@ -3073,30 +3042,31 @@ if (cached?.data && cached?.settings) {
     finally { syncUndoLockRef.current = false; }
   }
 
-  function undoTaskOperation(operation: TaskOperation) {
+  function undoTaskOperation(operation: TaskOperation, requireLatest = false) {
     operation = taskOperationsRef.current.find((entry) => entry.id === operation.id) || operation;
+    const isStillTarget = () => !requireLatest || latestUndoableTaskOperation(
+      taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime(),
+    )?.id === operation.id;
     const current = dataRef.current;
-    if (!current || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
+    if (!current || !isStillTarget() || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
       || Date.parse(operation.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
     if (operation.externalActivity) {
-      void import("./reading/readingActivityHost").then(({ undoReadingActivity }) => undoReadingActivity(operation, {
-        getData: () => dataRef.current,
+      return import("./reading/readingActivityHost").then(({ undoReadingActivity }) => undoReadingActivity(operation, {
+        getData: () => isStillTarget() ? dataRef.current : null,
         getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
         saveData: (next, source) => saveData(next, source, undefined, { reversesOperationId: operation.id }),
         preserveTimelineViewport: preserveTimelineViewportOnNextDataChange,
         markUndone: (workspaceKey, id) => changeTaskOperations(workspaceKey, entries => entries.map(entry => entry.id === id ? { ...entry, undone: true } : entry)),
         showToast, lang,
       })).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
-      return;
     }
     if (operation.sync) {
-      void undoSyncOperation(operation).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
-      return;
+      return undoSyncOperation(operation, isStillTarget).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
     }
-    void import("./utils/taskUndoRestore").then(({ undoTaskChanges }) => {
+    return import("./utils/taskUndoRestore").then(({ undoTaskChanges }) => {
       const latest = dataRef.current;
       const action = taskOperationsRef.current.find(entry => entry.id === operation.id) || operation;
-      if (!latest || action.undone || action.workspaceKey !== loadedWorkspaceKeyRef.current
+      if (!latest || !isStillTarget() || action.undone || action.workspaceKey !== loadedWorkspaceKeyRef.current
         || Date.parse(action.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
       const next = undoTaskChanges(latest, action.undo, workspaceNow().toISOString());
       if (next === latest) {
@@ -3110,6 +3080,7 @@ if (cached?.data && cached?.settings) {
     }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
   }
   async function persistData(next: PlannerData) {
+    const skipBackup = replayingBackupData.current.delete(next) || next === dataRef.current;
     const mutation = analyticsMutations.get(next);
     analyticsMutations.delete(next);
     const savedAt = workspaceNow().toISOString();
@@ -3132,6 +3103,7 @@ if (cached?.data && cached?.settings) {
       dataPendingSavedAt: savedAt,
       remoteRevision: remoteRevisionRef.current,
     });
+    if (!skipBackup) queueLocalBackup(optimistic, settingsRef.current);
     scheduleDataFlush();
     advanceOnboarding(previous, optimistic);
   }
@@ -3315,6 +3287,7 @@ if (cached?.data && cached?.settings) {
     return extensionHostRef.current?.internal.services.saveSettings(patch) ?? persistSettings(patch);
   }
   async function persistSettings(patch: SettingsPatch) {
+    const skipBackup = replayingBackupSettings.current.delete(patch);
     const current = settingsRef.current || settings;
     if (!current) return;
     const optimistic = normalizeSettings({
@@ -3339,6 +3312,10 @@ if (cached?.data && cached?.settings) {
       remoteRevision: remoteRevisionRef.current,
     });
 
+    if (patch.autoLocalBackupEnabled === false) void localBackupQueue.then((queue) => queue.clear()).catch(() => undefined);
+    else if (!skipBackup && Object.keys(patch).some((key) => key !== "lastSyncedAt" && !Object.is(current[key as keyof Settings], optimistic[key as keyof Settings]))) {
+      queueLocalBackup(dataRef.current, optimistic);
+    }
     scheduleSettingsFlush();
   }
 
@@ -8419,10 +8396,12 @@ if (cached?.data && cached?.settings) {
       remoteRevision: bootstrap.revision,
     });
     if (resolved.replayData) {
+      replayingBackupData.current.add(resolved.data);
       await saveData(resolved.data);
       await flushPendingSave({ urgent: true });
     }
     if (resolved.replaySettings) {
+      replayingBackupSettings.current.add(resolved.settings);
       await saveSettings(resolved.settings);
       await flushPendingSettings({ urgent: true });
     }
@@ -9179,6 +9158,18 @@ if (cached?.data && cached?.settings) {
       if (event.isComposing) return;
       const shortcut = matchShortcut(event);
       if (!shortcut) return;
+      if (shortcut.id === "undo-task-operation") {
+        if (drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || habitPanel || drag || dragCreate
+          || dragOverlay || mobilePlacement || commandOpen || document.querySelector('[aria-modal="true"]')
+          || (utilityPanel && activeExtensionPanel?.nativeMode !== "activity-history")) return;
+        const operation = latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime());
+        if (!operation || !dataRef.current) return;
+        event.preventDefault();
+        if (shortcutUndoLockRef.current) return;
+        shortcutUndoLockRef.current = true;
+        void Promise.resolve(undoTaskOperation(operation, true)).finally(() => { shortcutUndoLockRef.current = false; });
+        return;
+      }
       if ((drawerOpen || aiOpen || utilityPanel || habitPanel) && shortcut.id !== "command-search" && shortcut.id !== "help") return;
       event.preventDefault();
       switch (shortcut.id) {
@@ -9223,7 +9214,7 @@ if (cached?.data && cached?.settings) {
     };
     document.addEventListener("keydown", handleShortcut);
     return () => document.removeEventListener("keydown", handleShortcut);
-  }, [drawerOpen, aiOpen, utilityPanel, habitPanel, timelineView, timerTaskId, timerRunning, headerTask, lang, today]);
+  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, timelineView, timerTaskId, timerRunning, headerTask, lang, today]);
 
   const hasOpenEditor = Boolean(drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || workspacePanel
     || habitPanel || dialog.host || drag || dragCreate || dragOverlay || mobilePlacement || scheduleTemplateOpen);
@@ -9410,7 +9401,7 @@ if (cached?.data && cached?.settings) {
   const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <AiPanel workspace={workspaceChatPanel} closing={aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string) => sendAi(message)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "advanced", detail: "ai", anchor: "ai-memory" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} />;
 
   const planningViewProps = {
-    lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, setCollapsed: setCollapsedBranches,
+    lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, onSetProjectFold: setManualBranchFold, onRevealProject: revealPlanningBranch,
     onProjectEdit: openProjectEdit, onProjectComplete: completeProject, onTaskEdit: openTaskEdit,
     onProjectCreate: () => openAdd("project"), onOpenTimeline: () => closeUtilityPanel(showTimelineWorkspace),
     onTaskUpdate: updateTask, onTaskCreate: createTaskInProject, onTaskDelete: deleteTaskById, onDeleteSubtask: deleteSubtaskById,
@@ -9513,12 +9504,7 @@ if (cached?.data && cached?.settings) {
                       >
                         <div className="df-project-group-header">
                           <span className="df-project-group-dot" style={{ background: projectColorInk(projectColor) }} />
-                          <button type="button" className="df-project-group-name df-project-group-toggle" aria-expanded={!collapsed} onClick={() => setCollapsedCandidateProjects((previous) => {
-                            const next = new Set(previous);
-                            if (next.has(gid)) next.delete(gid);
-                            else next.add(gid);
-                            return next;
-                          })}>
+                          <button type="button" className="df-project-group-name df-project-group-toggle" aria-expanded={!collapsed} onClick={() => setManualCandidateFold(gid, !collapsed)}>
                             <span>{projectTitle}</span>
                             <UiChevronDownIcon size={14} style={{ transform: collapsed ? "rotate(-90deg)" : undefined }} />
                           </button>
@@ -10959,6 +10945,7 @@ if (cached?.data && cached?.settings) {
       {habitPanel && data && habitsEnabled && <Suspense fallback={null}><HabitPanelLazy recurrence={recurrence} mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} /></Suspense>}
       {focusOverlayMode && (
         <RightUtilityPanel workspace label={focusPreset?.label[lang] || focusProvider?.label[lang] || (lang === "zh" ? "专注" : "Focus")} closeLabel={t(lang, "settings.close")} className="df-focus-utility" onClose={() => setFocusOverlayMode(null)}>
+          <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <FocusTimerPanel
             lang={lang}
             mode={focusOverlayMode}
@@ -11020,6 +11007,7 @@ if (cached?.data && cached?.settings) {
               }
             }}
           />
+          </Suspense>
         </RightUtilityPanel>
       )}
       {scheduleTemplatePresence.present && (scheduleTemplateOpen || !workspacePanel) && data && templateEditorView?.timelinePresets && (

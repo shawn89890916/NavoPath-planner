@@ -328,7 +328,7 @@
     {
       "manifest": {
         "author": "NavoPath",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "apiVersion": 1,
         "minAppVersion": "2.0.0-beta.39",
         "platforms": [
@@ -344,7 +344,7 @@
         "preview": "preview-light.png",
         "id": "liquid-glass",
         "name": "Liquid Glass",
-        "description": "Choose warm Paper Glass or cool Frost Glass, with light and dark accent colors and adjustable frost.",
+        "description": "Transparent Paper Glass, with light and dark accent colors and adjustable frost.",
         "options": [
           {
             "key": "preset",
@@ -356,10 +356,6 @@
               {
                 "value": "paper",
                 "label": "Paper Glass · 清透纸面"
-              },
-              {
-                "value": "frost",
-                "label": "Frost Glass · 冰透清蓝"
               }
             ]
           },
@@ -394,7 +390,7 @@
         }
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/liquid-glass.navopackage.json",
-      "sha256": "9e28e4c1c1aa2c428c4438a21a473ebe84cdd99a545b0bcac7f49969e936317c",
+      "sha256": "93fe38343ea18084302f2510590cb996ef0333d1c34a4ef2a271340b5f292bf6",
       "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/liquid-glass.png",
       "previewUrls": {
         "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/previews/liquid-glass-light.png",
@@ -877,6 +873,73 @@
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/weather.navopackage.json",
       "sha256": "7acbb46f9166572887f749bc2c551182f3cb06fe132abaa5424acb76775bd6a1"
+    },
+    {
+      "manifest": {
+        "id": "retro-98",
+        "kind": "theme",
+        "name": "Retro 98 · 经典 98",
+        "description": "Teal desktop, blue title bars, crisp bevels and square corners. 经典灰蓝、青绿色桌面与直角立体控件。",
+        "author": "NavoPath",
+        "version": "1.0.0",
+        "apiVersion": 1,
+        "minAppVersion": "2.0.0-beta.40",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "license": "MIT",
+        "styles": "styles.css",
+        "icon": "icon.svg",
+        "preview": "preview-light.png",
+        "previews": {
+          "light": "preview-light.png",
+          "dark": "preview-dark.png"
+        }
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/retro-98.navopackage.json",
+      "sha256": "bcfa2d2be76aa956d79df03be3bcb711d58a54967c112504bc3ee2f1adbc0a3e",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/preview-light.png",
+      "previewUrls": {
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/preview-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/preview-dark.png"
+      },
+      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/3e09b94a09881a8b7a89d25d2681544d5a7164a7/theme-releases/retro-98/1.0.0/icon.svg"
+    },
+    {
+      "manifest": {
+        "id": "neumorphic",
+        "kind": "theme",
+        "name": "Neumorphic · 新拟态",
+        "description": "Soft relief, recessed controls and tactile press feedback in light and dark. 浅深双色、柔和浮雕与按下内凹，不改变界面布局。",
+        "author": "NavoPath",
+        "version": "1.0.0",
+        "apiVersion": 1,
+        "minAppVersion": "2.0.0-beta.40",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "styles": "styles.css",
+        "icon": "icon.svg",
+        "preview": "preview-light.png",
+        "previews": {
+          "light": "preview-light.png",
+          "dark": "preview-dark.png"
+        }
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/1eb768262b859372fb9e3887f4409bca07ea2dfd/theme-releases/neumorphic/1.0.0/neumorphic.navopackage.json",
+      "sha256": "58dc2705fde80723716bc843389906c97c507d9832a41648eec7f77260b01956",
+      "previewUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/1eb768262b859372fb9e3887f4409bca07ea2dfd/theme-releases/neumorphic/1.0.0/preview-light.png",
+      "previewUrls": {
+        "light": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/1eb768262b859372fb9e3887f4409bca07ea2dfd/theme-releases/neumorphic/1.0.0/preview-light.png",
+        "dark": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/1eb768262b859372fb9e3887f4409bca07ea2dfd/theme-releases/neumorphic/1.0.0/preview-dark.png"
+      },
+      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/1eb768262b859372fb9e3887f4409bca07ea2dfd/theme-releases/neumorphic/1.0.0/icon.svg"
     }
   ]
 }

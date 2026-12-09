@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { DesktopUpdateState, Language, Settings } from "../types";
 import { DESKTOP_DOWNLOAD_URL, DESKTOP_RELEASES_URL } from "../downloads";
 import { formatVersionLabel } from "../versionLabel";
-import { SettingActionButton, SettingRow, SettingToggle } from "./SettingsControls";
+import { SettingActionButton, SettingNotice, SettingRow, SettingToggle } from "./SettingsControls";
 
 export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onNavigate?: (target: SettingsTarget) => void }) {
   const api = window.desktopApi;
@@ -69,6 +69,7 @@ export function AutoLaunchToggle({ lang }: { lang: Language }) {
   const api = window.desktopApi;
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!api) { setLoading(false); return; }
@@ -85,19 +86,17 @@ export function AutoLaunchToggle({ lang }: { lang: Language }) {
 
   const toggleAutoLaunch = async () => {
     setLoading(true);
+    setFailed(false);
     const next = await toggleAutoLaunchState(api, enabled);
     setEnabled(next);
+    setFailed(next === enabled);
     setLoading(false);
   };
 
-  return <SettingRow
-    title={lang === "zh" ? "开机自启动" : "Launch at startup"}
-    description={lang === "zh" ? "登录系统时自动打开 NavoPath" : "Automatically open NavoPath when you sign in"}
-    control={<>
-      <span className="df-settings-toggle-status" aria-live="polite">
-        {loading ? (lang === "zh" ? "更新中…" : "Updating…") : enabled ? (lang === "zh" ? "已开启" : "On") : (lang === "zh" ? "已关闭" : "Off")}
-      </span>
-      <SettingToggle checked={enabled} disabled={loading} ariaLabel={lang === "zh" ? "开机自启动" : "Launch at startup"} onChange={() => { void toggleAutoLaunch(); }} />
-    </>}
-  />;
+  return <>
+    <SettingNotice error={failed ? (lang === "zh" ? "未能更改开机自启动，请重试。" : "Could not change launch at startup. Try again.") : undefined} />
+    <SettingRow title={lang === "zh" ? "开机自启动" : "Launch at startup"}
+      controlLayout="inline"
+      control={<SettingToggle checked={enabled} disabled={loading} ariaLabel={lang === "zh" ? "开机自启动" : "Launch at startup"} onChange={() => { void toggleAutoLaunch(); }} />} />
+  </>;
 }
