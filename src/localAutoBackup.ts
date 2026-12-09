@@ -1,4 +1,4 @@
-import type { PlannerData, Settings } from "./types";
+import type { LocalBackupPayload } from "./types";
 import { createLocalBackupQueue, MAX_AUTOMATIC_LOCAL_BACKUPS } from "./localBackupQueue";
 
 export type LocalBackupSummary = {
@@ -9,14 +9,6 @@ export type LocalBackupSummary = {
   taskCount: number;
   projectCount: number;
   isLatest: boolean;
-};
-
-export type LocalBackupPayload = {
-  exportedAt?: string;
-  appVersion?: string;
-  data?: PlannerData | null;
-  settings?: Partial<Settings> | null;
-  authUser?: { id?: string; email?: string } | null;
 };
 
 type StoredWebBackupRecord = {
