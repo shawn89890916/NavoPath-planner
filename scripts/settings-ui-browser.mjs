@@ -61,7 +61,15 @@ export async function exerciseSettings({layoutOnly=false}={}){
       )))));
     const f=document.getElementById("settings-fixture");
     const pick=a=>'[data-settings-anchor="'+a+'"]';
-    for(const selector of [".df-settings-group--grouped > .df-settings-group-body",pick("select")+" select",pick("text")+" input",pick("color")+" .df-settings-color-field",pick("radius")+" input[type=number]"])close(parseFloat(getComputedStyle(f.querySelector(selector)).borderTopLeftRadius),r,"Shared radius "+selector);
+    for(const selector of [pick("select")+" select",pick("text")+" input",pick("color")+" .df-settings-color-field",pick("radius")+" input[type=number]"])close(parseFloat(getComputedStyle(f.querySelector(selector)).borderTopLeftRadius),r,"Shared radius "+selector);
+    const groupRadius=Math.min(22,r);
+    close(parseFloat(getComputedStyle(f.querySelector(".df-settings-group--grouped > .df-settings-group-body")).borderTopLeftRadius),groupRadius,"Grouped surface radius");
+    for(const anchor of ["plugin","switch"]){
+      const track=f.querySelector(pick(anchor)+" [role=switch]"), face=getComputedStyle(track,"::before");
+      const trackRadius=Math.min(r,parseFloat(face.height)/2);
+      close(parseFloat(face.borderTopLeftRadius),trackRadius,"Switch track radius "+anchor);
+      close(parseFloat(getComputedStyle(track.querySelector(".df-settings-toggle-knob")).borderTopLeftRadius),Math.max(0,trackRadius-2),"Switch thumb radius "+anchor);
+    }
     const select=box(f,pick("select")+" select"),input=box(f,pick("text")+" input"),color=box(f,pick("color")+" .df-settings-color-field");
     close(select.left,input.left,"Field left");close(select.right,input.right,"Field right");close(input.right,color.right,"Color right");
     close(box(f,pick("select")+" .df-settings-row-title").left,box(f,pick("plain")+" .df-settings-row-title").left,"Grouped/plain label left");
@@ -110,7 +118,7 @@ export async function exerciseSettings({layoutOnly=false}={}){
     for(const selector of [pick("legacy")+" > .df-settings-group-body",pick("danger")+" > .df-settings-group-body",pick("disclosure"),pick("home")]){
       const el=f.querySelector(selector), cs=getComputedStyle(el);
       close(parseFloat(cs.borderTopWidth),1,"Outer border "+selector);
-      close(parseFloat(cs.borderTopLeftRadius),r,"Outer radius "+selector);
+      close(parseFloat(cs.borderTopLeftRadius),groupRadius,"Outer radius "+selector);
       close(el.getBoundingClientRect().left,outer.getBoundingClientRect().left,"Outer left "+selector);
       close(el.getBoundingClientRect().right,outer.getBoundingClientRect().right,"Outer right "+selector);
     }
