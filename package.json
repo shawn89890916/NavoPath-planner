@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.0.0-beta.42",
+  "version": "2.0.0-beta.43",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -304,7 +304,8 @@
     }
   },
   "dependencies": {
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.9",
+    "semver": "^7.8.5"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.4.2",

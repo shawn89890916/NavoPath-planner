@@ -22,6 +22,8 @@ on:
       - 'electron/dock-window.*'
       - 'electron/desktop-brand.*'
       - 'build/icon.ico'
+      - 'build/installer.nsh'
+      - 'scripts/post-update-installer-smoke.ps1'
       - 'public/navopath-icon.png'
       - 'scripts/brand-electron-build.cjs'
       - 'electron/dock-handle.html'
@@ -89,8 +91,26 @@ jobs:
       - name: Verify the Windows package identity without publishing
         if: steps.desktop-brand-diff.outputs.changed == 'true'
         run: npm run dist
+      - name: Detect post-update installer changes
+        id: post-update-installer-diff
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --quiet "$env:BASE_SHA...HEAD" -- build/installer.nsh scripts/post-update-installer-smoke.ps1
+          if ($LASTEXITCODE -gt 1) { throw "Could not identify installer changes." }
+          if ($LASTEXITCODE -eq 1) { "changed=true" >> $env:GITHUB_OUTPUT }
+          exit 0
+      - name: Package the upgrade candidate without publishing
+        if: steps.post-update-installer-diff.outputs.changed == 'true' && steps.desktop-brand-diff.outputs.changed != 'true'
+        run: npm run dist
+      - name: Verify the installed update marker against Beta 42
+        if: steps.post-update-installer-diff.outputs.changed == 'true'
+        shell: pwsh
+        run: ./scripts/post-update-installer-smoke.ps1
       - name: Keep the Windows test installer
-        if: steps.desktop-brand-diff.outputs.changed == 'true'
+        if: steps.desktop-brand-diff.outputs.changed == 'true' || steps.post-update-installer-diff.outputs.changed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: navopath-desktop-brand-smoke-${{ github.event.pull_request.head.sha }}

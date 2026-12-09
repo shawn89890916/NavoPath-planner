@@ -146,7 +146,9 @@ const sessionStorage = productDemo?.storage ?? window.sessionStorage;
 installBrowserFallback();
 
 const AuthGate = lazy(() => import("./AuthGate"));
-const DesktopDockControls = lazy(() => import("./components/DesktopDockControls"));
+const loadDesktopControls = () => import("./components/DesktopDockControls");
+const DesktopDockControls = lazy(loadDesktopControls);
+const PostUpdateNotice = lazy(() => loadDesktopControls().then(({ PostUpdateNotice }) => ({ default: PostUpdateNotice })));
 const PluginGuidePageLazy = lazy(() => import("./PluginGuidePage"));
 const loadSettingsPanel = () => import("./SettingsPanel");
 const UtilityPanel = lazy(() => loadSettingsPanel().then((module) => ({ default: module.UtilityPanel })));
@@ -10938,6 +10940,7 @@ if (cached?.data && cached?.settings) {
             metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
         </Suspense>
       </RightUtilityPanel>}
+      {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} onNavigate={openSettingsSection} /></Suspense>}
       {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
           void saveSettings(ONBOARDING_START);

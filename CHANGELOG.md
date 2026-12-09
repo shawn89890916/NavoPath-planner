@@ -2,6 +2,12 @@
 
 ## 2026-12-09
 
+### Desktop · 2.0.0 Beta 43
+
+#### 新增
+
+- 更新后首次打开桌面版会显示最多三条改动。关闭后仍可在「应用更新」回看。
+
 ### Desktop · 2.0.0 Beta 42
 
 #### 新增
@@ -3430,6 +3436,12 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Desktop · 2.0.0 Beta 43
+
+#### Added
+
+- See up to three highlights after updating. Revisit them any time in App Updates.
 
 ### Desktop · 2.0.0 Beta 42
 
