@@ -1,6 +1,6 @@
 .landing {
   --l-ground: #f4f7f9; --l-paper: #ffffff; --l-paper-warm: #fbfcfd; --l-ink: #27231e;
-  --l-muted: #69717c; --l-faint: #87909a; --l-brown: #584d3d; --l-sage: #7ea172;
+  --l-muted: #69717c; --l-faint: #67717d; --l-brown: #584d3d; --l-sage: #7ea172;
   --l-coral: #d7816a; --l-aubergine: #0f0326; --l-rule: rgba(39, 35, 30, .14);
   --l-rule-strong: rgba(39, 35, 30, .32); --l-display: Georgia, "Times New Roman", "Noto Serif SC", "Songti SC", serif;
   --l-body: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; --l-mono: "SFMono-Regular", Consolas, monospace;
@@ -29,7 +29,7 @@ html.landing-document #root {
 .landing-brand .dayflow-icon.compact { width: 29px; height: 29px; }
 .landing-brand .dayflow-icon.compact img { width: 29px; height: 29px; }
 .landing-nav-links { display: flex; justify-content: center; gap: 42px; }
-.landing-nav-links a, .landing-donation-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0 1px; border-bottom: 1px solid transparent; color: #7b8490; font-size: 13px; font-weight: 620; text-decoration: none; transition: color 160ms ease, border-color 160ms ease; }
+.landing-nav-links a, .landing-donation-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0 1px; border-bottom: 1px solid transparent; color: var(--l-muted); font-size: 13px; font-weight: 620; text-decoration: none; transition: color 160ms ease, border-color 160ms ease; }
 .landing-nav-links a:hover, .landing-donation-link:hover { color: var(--l-ink); border-bottom-color: var(--l-coral); }
 .landing-nav-actions { justify-self: end; display: flex; align-items: center; gap: 16px; }
 
@@ -58,7 +58,7 @@ html.landing-document #root {
 .landing-product-name { margin: 0; color: #2f3742; font-size: clamp(45px, 5vw, 76px); font-weight: 760; letter-spacing: -.06em; line-height: .96; }
 .landing-slogan { max-width: 520px; margin: 34px 0 0; color: #59636f; font-family: var(--l-body); font-size: clamp(19px, 1.65vw, 26px); font-weight: 560; letter-spacing: -.035em; line-height: 1.35; text-wrap: balance; }
 .landing-product-rise { position: relative; z-index: 10; width: 100%; margin: calc(-100svh + var(--l-nav-height) - var(--l-product-peek)) 0 0; overflow: hidden; border-top: 1px solid rgba(39, 35, 30, .16); border-bottom: 1px solid rgba(39, 35, 30, .16); background: var(--l-paper); box-shadow: 0 -28px 68px rgba(25, 35, 43, .2); }
-.landing-product-scroll-cue { position: fixed; z-index: 1; bottom: calc(var(--l-product-peek) + clamp(20px, 2.6vh, 30px)); left: 50%; display: grid; justify-items: center; gap: 2px; color: #7b8490; font: 10px var(--l-mono); letter-spacing: .15em; text-transform: uppercase; transform: translateX(-50%); }
+.landing-product-scroll-cue { position: fixed; z-index: 1; bottom: calc(var(--l-product-peek) + clamp(20px, 2.6vh, 30px)); left: 50%; display: grid; justify-items: center; gap: 2px; color: var(--l-muted); font: 10px var(--l-mono); letter-spacing: .15em; text-transform: uppercase; transform: translateX(-50%); }
 .landing-product-scroll-cue i { color: #59636f; font: 16px/1 var(--l-body); font-style: normal; letter-spacing: 0; animation: landing-scroll-nudge 1.35s ease-in-out infinite; }
 .landing-product-screenshot { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: rgb(248, 247, 243); object-fit: cover; }
 

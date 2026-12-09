@@ -31,7 +31,7 @@ jobs:
             while IFS= read -r -d '' file; do
               changed=true
               case "$file" in
-                community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
+                index.html|public/_redirects|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/landing.css|src/LandingPage.tsx|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
                 *) pages_only=false ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
