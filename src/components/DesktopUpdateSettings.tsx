@@ -46,17 +46,13 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
       {statusText && <small role="status">{statusText}</small>}</div>
     <SettingActionButton tone="primary" disabled={busy} onClick={() => state?.status === "downloaded" ? void api?.installUpdate() : void api?.checkForUpdates().then(setState)}>{actionLabel}</SettingActionButton>
     {state?.status === "downloading" && <progress max="100" value={state.progress} />}
-    {highlights?.length ? <div className="df-update-highlights">
-      <strong>{lang === "zh" ? "本次更新" : "What's new"}</strong>
-      <ul>{highlights.map(point => <li key={point}>{point}</li>)}</ul>
-    </div> : null}
-    {currentHighlights?.length ? <div className="df-update-highlights">
-      <strong>{lang === "zh" ? "当前版本亮点" : "Highlights in this version"}</strong>
-      <ul>{currentHighlights.map(point => {
-        const nav = onNavigate && desktopHighlightNavigation(point, lang === "zh" ? "zh" : "en");
-        return <li key={point}>{nav ? <>{nav.before}<button type="button" className="df-update-highlight-link" onClick={() => onNavigate(nav.target)}>{nav.label}</button>{nav.after}</> : point}</li>;
+    {[highlights, currentHighlights].map((points, index) => points?.length ? <div key={index} className="df-update-highlights">
+      <strong>{index ? (lang === "zh" ? "当前版本亮点" : "Highlights in this version") : (lang === "zh" ? "本次更新" : "What's new")}</strong>
+      <ul>{points.map(point => {
+        const nav = index && onNavigate && desktopHighlightNavigation(point, lang === "zh" ? "zh" : "en");
+        return <li key={point}>{nav ? <>{nav.before}<button type="button" className="df-update-highlight-link" onClick={() => onNavigate?.(nav.target)}>{nav.label}</button>{nav.after}</> : point}</li>;
       })}</ul>
-    </div> : null}
+    </div> : null)}
     <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "查看发布说明" : "View release notes"}</a>
   </section>;
 }
