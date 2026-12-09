@@ -24,6 +24,9 @@ jobs:
           BASE_REF: ${{ github.event.before }}
         run: |
           pages_only=false
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            pages_only=true
+          fi
           if [[ "$EVENT" == push ]] && git cat-file -e "$BASE_REF^{commit}"; then
             git diff --name-only --no-renames -z "$BASE_REF" HEAD > "$RUNNER_TEMP/deploy-changed-paths"
             pages_only=true
