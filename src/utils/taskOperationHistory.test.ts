@@ -4,7 +4,7 @@ import { createDemoData } from "../productDemoData";
 import { normalizeData } from "../browserFallback";
 import { captureTaskUndo } from "./taskUndo";
 import { undoTaskChanges } from "./taskUndoRestore";
-import { TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./taskOperationHistory";
+import { latestUndoableTaskOperation, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./taskOperationHistory";
 
 const now = Date.parse("2026-11-20T09:00:00.000Z");
 const data = normalizeData(createDemoData("en", "planning", 0));
@@ -28,6 +28,18 @@ describe("saved task operations", () => {
     expect(loaded.map(({ id }) => id)).toEqual(recent.map(({ id }) => id));
     expect(await updateSavedTaskOperations("cloud:different-workspace", (entries) => entries, now)).toEqual([]);
     expect(await updateSavedTaskOperations(workspace, (entries) => entries, expiredAt)).toHaveLength(51);
+  });
+
+  it("selects the newest intact workspace entry and ignores already-undone, foreign and expired entries", () => {
+    const space = "local";
+    const prior = operation("prior", space, now - 40);
+    const newest = operation("newest", space, now - 10);
+    const tie = operation("tie", space, now - 10);
+    const newerUndone = { ...operation("undone", space, now - 1), undone: true };
+    const otherWorkspace = operation("foreign", "cloud", now);
+    const expired = operation("expired", space, now - TASK_OPERATION_RETENTION_MS);
+    expect(latestUndoableTaskOperation([prior, newerUndone, newest, tie, otherWorkspace, expired], space, now)).toBe(newest);
+    expect(latestUndoableTaskOperation([newerUndone, expired, otherWorkspace], space, now)).toBeUndefined();
   });
 
   it("retains conflict-check data and an undone status alongside concurrent additions", async () => {

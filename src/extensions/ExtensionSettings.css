@@ -210,3 +210,13 @@
   --navo-action-primary-hover: var(--navo-action-hover, var(--paper-note));
   --navo-action-primary-text: var(--text-muted);
 }
+
+/* The Appearance page reuses the market controls and cards inside its own scroll surface. */
+.df-extension-market--inline .df-extension-preview-control { margin: 0; padding: var(--space-3) 0; }
+.df-extension-market--inline .df-extension-market-toolbar { padding: var(--space-3) 0; gap: var(--space-2); }
+.df-extension-market--inline .df-extension-market-toolbar .df-extension-search { flex: 1 1 100%; min-width: 0; }
+.df-extension-market--inline .df-extension-market-body { padding: var(--space-4) 0; overflow: visible; overscroll-behavior: auto; }
+.df-extension-market--inline .df-extension-market-grid { gap: var(--space-3); }
+.df-extension-market--inline .df-extension-market-card :is(.df-extension-market-open, footer) { padding: var(--space-3); }
+.df-extension-market--inline .df-extension-market-card .df-extension-market-open { padding-bottom: 0; }
+.df-extension-market--inline .df-extension-market-card h3 { margin: var(--space-2) 0 0; }

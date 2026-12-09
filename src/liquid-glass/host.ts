@@ -46,6 +46,7 @@ const LENS_SELECTOR = ".np-segmented, .df-view-switch-vertical, .df-segment, .df
 const SWITCH_SELECTOR = "button.df-settings-toggle[role='switch']";
 const CHECKBOX_SELECTOR = "button.df-task-block-check";
 const TARGET_SELECTOR = [BUTTON_SELECTOR, LENS_SELECTOR, SWITCH_SELECTOR, CHECKBOX_SELECTOR].join(",");
+const ROW_PRESS_SELECTOR = "button.ui-choice-item, button.df-settings-home-entry, .ui-narrow-menu > button, .ui-action-disclosure-panel > button";
 const HOST_SELECTOR = "[data-glass-host], [data-glass-control-host]";
 
 type GlassBinding = { kind: "press" | "lens" | "switch" | "checkbox" };
@@ -125,6 +126,43 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
     }
   };
 
+  // Large task/menu lists should not allocate a renderer for every idle row.
+  // Attach a single existing press layer in capture, before the interaction reaches the button.
+  let rowPress: GlassLayerController | null = null;
+  let rowPressTimer = 0;
+  const clearRowPress = () => {
+    if (rowPressTimer) window.clearTimeout(rowPressTimer);
+    rowPressTimer = 0;
+    rowPress?.dispose();
+    rowPress = null;
+  };
+  const startRowPress = (event: PointerEvent | KeyboardEvent) => {
+    if (config.reducedMotion || window.matchMedia?.("(forced-colors: active)").matches) return;
+    if (event.type === "pointerdown" && (event as PointerEvent).button !== 0) return;
+    if (event.type === "keydown") {
+      const key = event as KeyboardEvent;
+      if (key.repeat || (key.key !== " " && key.key !== "Enter")) return;
+    }
+    const row = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(ROW_PRESS_SELECTOR) : null;
+    if (!row || row.matches(":disabled,[aria-disabled='true']") || row.closest("[data-glass-skip], .df-quick-composer")) return;
+    clearRowPress();
+    if (row.closest(HOST_SELECTOR) || row.matches(BUTTON_SELECTOR)) return;
+    rowPress = attachGlassLayer(row, "button-press", config);
+    if (rowPress) rowPressTimer = window.setTimeout(clearRowPress, 2_000);
+  };
+  const finishRowPress = (event: Event) => {
+    if (!rowPress) return;
+    if (event.type === "keyup" && ![" ", "Enter"].includes((event as KeyboardEvent).key)) return;
+    if (rowPressTimer) window.clearTimeout(rowPressTimer);
+    rowPressTimer = window.setTimeout(clearRowPress, 480);
+  };
+  window.addEventListener("pointerdown", startRowPress, true);
+  window.addEventListener("keydown", startRowPress, true);
+  window.addEventListener("pointerup", finishRowPress, true);
+  window.addEventListener("pointercancel", finishRowPress, true);
+  window.addEventListener("keyup", finishRowPress, true);
+  window.addEventListener("blur", clearRowPress);
+
   scanSubtree(document.body);
 
   let scanRaf = 0;
@@ -170,6 +208,7 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
   let settleTimer = 0;
   const runInvalidate = () => {
     config = buildConfig(currentOptions);
+    if (config.reducedMotion) clearRowPress(); else rowPress?.updateConfig(config);
     for (const { controller } of bindings.values()) {
       controller.updateConfig(config);
     }
@@ -211,6 +250,7 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
       currentOptions = { ...nextOptions };
       setGlassTempo(boolOption(currentOptions, "quick-tempo", false) ? "quick" : "default");
       config = buildConfig(currentOptions);
+      if (config.reducedMotion) clearRowPress(); else rowPress?.updateConfig(config);
       for (const { controller } of bindings.values()) {
         controller.updateConfig(config);
       }
@@ -219,6 +259,13 @@ export function mountLiquidGlassHost(initialOptions: Record<string, unknown> = {
       if (scanRaf) window.cancelAnimationFrame(scanRaf);
       if (invalidateRaf) window.cancelAnimationFrame(invalidateRaf);
       if (settleTimer) window.clearTimeout(settleTimer);
+      window.removeEventListener("pointerdown", startRowPress, true);
+      window.removeEventListener("keydown", startRowPress, true);
+      window.removeEventListener("pointerup", finishRowPress, true);
+      window.removeEventListener("pointercancel", finishRowPress, true);
+      window.removeEventListener("keyup", finishRowPress, true);
+      window.removeEventListener("blur", clearRowPress);
+      clearRowPress();
       domObserver.disconnect();
       themeObserver.disconnect();
       reducedMedia?.removeEventListener?.("change", invalidateAll);

@@ -32,6 +32,8 @@ html[data-navopath-theme-engine="liquid-glass"] :is(.df-app,.df-widget-root,.df-
   --navo-switch-thumb:var(--lg-paper);
   --navo-row-hover:color-mix(in srgb,var(--lg-ink) 6%,var(--lg-paper));
   --navo-row-selected:color-mix(in srgb,var(--lg-accent-color) 12%,var(--lg-paper));
+  --navo-task-row-hover:color-mix(in srgb,var(--lg-ink) 5%,var(--task-bg,var(--lg-paper)));
+  --navo-row-press:color-mix(in srgb,var(--lg-accent-color) 17%,var(--lg-paper));
   --navo-segment-track:color-mix(in srgb,var(--lg-ink) 7%,var(--lg-paper));
   --navo-segment-selected:color-mix(in srgb,var(--lg-accent-color) 19%,var(--lg-paper));
   --navo-segment-selected-shadow:none;
@@ -51,9 +53,6 @@ html[data-navopath-theme-engine="liquid-glass"] #root :is(
 ) {
   background-color:var(--surface-raised,var(--surface-main));
   background-image:none;
-}
-html[data-navopath-theme-engine="liquid-glass"] #root :is(.ui-action-disclosure-panel,.ui-narrow-menu) > button:is([aria-pressed="true"],[aria-selected="true"]) {
-  background-color:var(--navo-row-selected,var(--paper-note));
 }
 
 html[data-navopath-theme-engine="liquid-glass"] {

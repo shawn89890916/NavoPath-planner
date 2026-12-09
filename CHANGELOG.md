@@ -2,6 +2,35 @@
 
 ## 2026-12-09
 
+### Desktop · 2.0.0 Beta 44
+
+#### 新增
+
+- 用 Ctrl+Z 从活动历史撤回上一步操作，输入时仍撤回文字。本地自动备份保留最近 50 份，连续编辑时批量写入，不影响手动备份。
+
+#### 改进
+
+- 设置短选项用分段按钮，社区外观直接显示。圆角移到「高级外观」：新拟态默认 32 px，Retro 98 默认 0 px，已自定义的值不变。
+- 任务项目重启后保持收起，项目名悬停不再出现灰框。工作区采用单层底色；统一习惯任务块，时间线不再挡住勾选框。设置移除重复提示。
+
+### Theme · retro-98 · 1.1.0
+
+#### 改进
+
+- Retro 98 改用经典银灰与深蓝，修正选中文字对比度、设置区双层底色及窄窗口文字截断。
+
+### Theme · liquid-glass · 1.2.0
+
+#### 改进
+
+- Liquid Glass 只保留清透纸面，浅色与深色仍可各自调整强调色，也能继续调整磨砂强度。
+
+### Theme · neumorphic · 1.0.0
+
+#### 新增
+
+- 社区外观新增新拟态主题，提供浅色和深色，可手动下载，不预装。
+
 ### Desktop · 2.0.0 Beta 43
 
 #### 新增
@@ -3436,6 +3465,35 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Desktop · 2.0.0 Beta 44
+
+#### Added
+
+- Undo the latest action through Activity history with Ctrl+Z. Text fields retain normal text undo. Keep the latest 50 automatic local backups, written in batches during continuous edits without affecting manual backups.
+
+#### Improved
+
+- Short Settings choices use segmented controls, and community themes appear directly in Appearance. Corner radius moves to Advanced Appearance, with defaults of 32 px for Neumorphic and 0 px for Retro 98; custom values are kept.
+- Task projects stay collapsed after restart, and project names no longer show a grey box on hover. The workspace uses one background layer, habit cards match task cards, and the timeline marker no longer covers checkboxes. Settings omit redundant hints.
+
+### Theme · retro-98 · 1.1.0
+
+#### Improved
+
+- Updated Retro 98 with classic silver and navy, clearer selected text, one settings surface, and unclipped text in narrow windows.
+
+### Theme · liquid-glass · 1.2.0
+
+#### Improved
+
+- Liquid Glass now uses only Paper Glass. Light and dark accent colours and frost remain adjustable.
+
+### Theme · neumorphic · 1.0.0
+
+#### Added
+
+- Added the Neumorphic community theme in light and dark. It is available to download and is not preinstalled.
 
 ### Desktop · 2.0.0 Beta 43
 

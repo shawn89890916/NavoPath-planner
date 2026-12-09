@@ -2,8 +2,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const MAX_SNAPSHOT_BYTES = 21 * 1024 * 1024;
-const STAMPED_SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
-const SNAPSHOT_FILE_PATTERN = /^navopath-snapshot-(?:latest|\d{4}-\d{2}-\d{2}T[\d-]+Z)\.json$/;
+const MAX_AUTOMATIC_LOCAL_BACKUPS = 50;
+const LEGACY_LATEST = "navopath-snapshot-latest.json";
+const MANUAL_PREFIX = "navopath-snapshot-manual-";
+const SNAPSHOT_FILE_PATTERN = /^navopath-snapshot-(?:latest|(?:manual-)?\d{4}-\d{2}-\d{2}T[\d-]+Z)\.json$/;
 const STAMPED_SNAPSHOT_PATTERN = /^navopath-snapshot-\d{4}-\d{2}-\d{2}T[\d-]+Z\.json$/;
 
 function isSafeSnapshotFileName(fileName) {
@@ -73,17 +75,57 @@ function readSnapshotFile(filePath) {
   return payload;
 }
 
-function listSnapshotEntries(dir, maxEntries = 10) {
-  if (!fs.existsSync(dir)) return [];
-  const names = fs.readdirSync(dir)
-    .filter((name) => isSafeSnapshotFileName(name))
-    .sort()
-    .reverse();
-  const entries = [];
-  for (const fileName of names) {
-    if (fileName === "navopath-snapshot-latest.json" && names.some((other) => other !== fileName)) {
-      continue;
+function snapshotPath(dir, iso, manual = false) {
+  const prefix = manual ? MANUAL_PREFIX : "navopath-snapshot-";
+  return path.join(dir, prefix + iso.replace(/[:.]/g, "-") + ".json");
+}
+
+function writeManagedSnapshots(dir, payload, appVersion, now = Date.now()) {
+  assertSnapshotPayload(payload);
+  const manual = payload.forceStamped === true;
+  const batch = payload.snapshots ?? [payload];
+  if (!Array.isArray(batch) || !batch.length || batch.length > MAX_AUTOMATIC_LOCAL_BACKUPS || (manual && payload.snapshots)) {
+    throw new TypeError("Invalid local snapshot batch.");
+  }
+  for (const item of batch) assertSnapshotPayload(item);
+  fs.mkdirSync(dir, { recursive: true });
+  let newestPath;
+  for (const item of batch) {
+    const timestamp = Date.parse(item.exportedAt || "");
+    const exportedAt = new Date(Number.isFinite(timestamp) ? timestamp : now).toISOString();
+    newestPath = snapshotPath(dir, exportedAt, manual);
+    writeSnapshotFile(newestPath, serializeSnapshot(item, appVersion, exportedAt));
+  }
+  if (!manual) {
+    const legacyPath = path.join(dir, LEGACY_LATEST);
+    if (fs.existsSync(legacyPath)) {
+      try {
+        const legacy = readSnapshotFile(legacyPath);
+        const parsed = Date.parse(legacy.exportedAt || "");
+        const iso = new Date(Number.isFinite(parsed) ? parsed : fs.statSync(legacyPath).mtimeMs).toISOString();
+        const migratedPath = snapshotPath(dir, iso);
+        if (!fs.existsSync(migratedPath)) writeSnapshotFile(migratedPath, serializeSnapshot(legacy, legacy.appVersion || appVersion, iso));
+        fs.unlinkSync(legacyPath);
+      } catch {
+        // Keep a legacy file if conversion failed; never erase its only copy.
+      }
     }
+    const automatic = fs.readdirSync(dir).filter(isStampedSnapshotFileName).sort().reverse();
+    for (const stale of automatic.slice(MAX_AUTOMATIC_LOCAL_BACKUPS)) {
+      fs.unlinkSync(path.join(dir, stale));
+    }
+  }
+  return { ok: true, path: newestPath, ...(manual ? { stampedPath: newestPath } : {}) };
+}
+
+function listSnapshotEntries(dir, maxEntries = MAX_AUTOMATIC_LOCAL_BACKUPS) {
+  if (!fs.existsSync(dir)) return [];
+  const names = fs.readdirSync(dir).filter(isSafeSnapshotFileName).sort().reverse();
+  const entries = [];
+  let automatic = 0;
+  for (const fileName of names) {
+    const manual = fileName.startsWith(MANUAL_PREFIX);
+    if (!manual && automatic >= maxEntries) continue;
     const filePath = path.join(dir, fileName);
     try {
       const stat = fs.statSync(filePath);
@@ -97,24 +139,35 @@ function listSnapshotEntries(dir, maxEntries = 10) {
         sizeBytes: stat.size,
         taskCount: tasks,
         projectCount: projects,
-        isLatest: fileName === "navopath-snapshot-latest.json",
+        isLatest: !manual && automatic === 0,
       });
+      if (!manual) automatic += 1;
     } catch {
       // Skip unreadable or oversized snapshot entries rather than hiding healthy backups.
     }
-    if (entries.length >= maxEntries) break;
   }
   return entries.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt));
 }
 
+function readLatestManagedSnapshot(dir) {
+  if (!fs.existsSync(dir)) return null;
+  const names = fs.readdirSync(dir).filter((name) => name === LEGACY_LATEST || isStampedSnapshotFileName(name)).sort().reverse();
+  for (const name of names) {
+    try { return readSnapshotFile(path.join(dir, name)); } catch { /* Try the next healthy snapshot. */ }
+  }
+  return null;
+}
+
 module.exports = {
   MAX_SNAPSHOT_BYTES,
-  STAMPED_SNAPSHOT_INTERVAL_MS,
+  MAX_AUTOMATIC_LOCAL_BACKUPS,
   isSafeSnapshotFileName,
   isSnapshotFileSizeAllowed,
   isStampedSnapshotFileName,
   listSnapshotEntries,
+  readLatestManagedSnapshot,
   readSnapshotFile,
   serializeSnapshot,
+  writeManagedSnapshots,
   writeSnapshotFile,
 };

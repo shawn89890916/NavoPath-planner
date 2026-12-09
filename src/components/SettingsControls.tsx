@@ -1,6 +1,7 @@
 import React, { useId, useState, type ReactNode } from "react";
 import { Button, Input } from "./UiPrimitives";
 import { UiChevronDownIcon } from "./UiIcons";
+import { SegmentedControl } from "./SegmentedControl";
 import "./SettingsControls.css";
 
 /**
@@ -17,7 +18,8 @@ import "./SettingsControls.css";
  *   - SettingSection      (titled group with optional description)
  *   - SettingRow          (title + description + control slot, single fine rule)
  *   - SettingToggle       (sliding switch, neutral ink + paper track)
- *   - SettingSelect       (native select styled as paper control)
+ *   - SettingSelect       (native select for longer or dynamic option lists)
+ *   - SettingSegments     (shared segmented switch for short fixed choices)
  *   - SettingNumberInput  (number input with optional min/max/step)
  *   - SettingTextInput    (text input)
  *   - SettingActionButton (secondary or danger action button)
@@ -173,6 +175,27 @@ export function SettingSelect<T extends string>({
         </option>
       ))}
     </select>
+  );
+}
+
+/** Use for short sets of mutually exclusive settings, not independent toggles. */
+export function SettingSegments<T extends string>({
+  value, onChange, options, disabled, ariaLabel,
+}: {
+  value: T;
+  onChange: (next: T) => void;
+  options: readonly { value: T; label: ReactNode }[];
+  disabled?: boolean;
+  ariaLabel: string;
+}) {
+  return (
+    <SegmentedControl
+      className="df-settings-segments"
+      label={ariaLabel}
+      value={value}
+      onChange={onChange}
+      items={disabled ? options.map(option => ({ ...option, disabled })) : options}
+    />
   );
 }
 
@@ -353,6 +376,11 @@ export function SettingActionButton({
       {children}
     </Button>
   );
+}
+
+/** Actionable feedback shares the same leading axis and is silent when empty. */
+export function SettingNotice({ error, status }: { error?: string; status?: string }) {
+  return error || status ? <p className="df-settings-notice" role={error ? "alert" : "status"}>{error || status}</p> : null;
 }
 
 export function SettingDescription({ children }: { children: ReactNode }) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSettings } from "./defaultSettings";
-import { normalizeThemeCorners, themeCorners } from "./themeCorners";
+import { normalizeThemeCorners, selectedThemePreset, themeCorners } from "./themeCorners";
 import { defaultExtensionPreferences } from "./extensions/packages";
 import type { ExtensionManifest } from "./extensions/model";
 
@@ -18,21 +18,41 @@ describe("theme preset corners", () => {
     expect(themeCorners(normalizeSettings({}))).toEqual({ id: "flat", max: 64, value: 64 });
     expect(themeCorners(normalizeSettings({ surfaceStyle: "liquid-glass" }))).toEqual({ id: "liquid-glass", max: 80, value: 32 });
   });
-  it("keeps 80 px and 0 px when explicitly saved", () => {
-    const base = normalizeSettings({ extensions, themeCornerRadii: { "theme/official:liquid-glass/paper": 80, "theme/official:liquid-glass/frost": 0 } });
-    expect(themeCorners(base).value).toBe(80);
-    expect(themeCorners({ ...base, extensionConfigs: { "official:liquid-glass": { preset: "frost" } } }).value).toBe(0);
+  it("defaults installed Neumorphism to 32 px without touching explicitly saved radii", () => {
+    const key = "official:neumorphic";
+    const manifest: ExtensionManifest = { ...glass, id: "neumorphic", name: "Neumorphism", options: undefined, surfaceEngine: undefined };
+    const installed = { ...extensions.installed, [key]: { ...extensions.installed["official:liquid-glass"], key, manifest } };
+    const base = normalizeSettings({ extensions: { ...extensions, installed, activeTheme: key } });
+    expect(themeCorners(base)).toEqual({ id: "theme/official:neumorphic", max: 64, value: 32 });
+    for (const value of [0, 46, 64]) {
+      const configured = normalizeSettings({ ...base, themeCornerRadii: { "theme/official:neumorphic": value } });
+      expect(themeCorners(configured).value).toBe(value);
+    }
+    expect(themeCorners({ ...base, extensions: { ...base.extensions!, activeTheme: null } }).value).toBe(64);
   });
-  it("preserves different values for defaults and the installed Paper and Frost presets across reload", () => {
-    const a = normalizeSettings({ extensions, themeCornerRadii: { flat: 22, "theme/official:liquid-glass/paper": 38 } });
-    expect(themeCorners(a).value).toBe(38);
-    const b = normalizeSettings(JSON.parse(JSON.stringify(a)));
-    const frost = { ...b, extensionConfigs: { "official:liquid-glass": { preset: "frost" } } };
-    expect(themeCorners(frost).value).toBe(32);
-    const updated = normalizeSettings({ ...frost, themeCornerRadii: { ...b.themeCornerRadii, [themeCorners(frost).id]: 56 } });
-    expect(themeCorners(updated).value).toBe(56);
-    expect(themeCorners({ ...updated, extensionConfigs: {} }).value).toBe(38);
-    expect(themeCorners({ ...updated, extensions: defaultExtensionPreferences() }).value).toBe(22);
+  it("defaults Retro 98 to square corners without rewriting a custom value", () => {
+    const key = "official:retro-98";
+    const manifest: ExtensionManifest = { ...glass, id: "retro-98", name: "Retro 98", options: undefined, surfaceEngine: undefined };
+    const installed = { ...extensions.installed, [key]: { ...extensions.installed["official:liquid-glass"], key, manifest } };
+    const base = normalizeSettings({ extensions: { ...extensions, installed, activeTheme: key }, workspaceCornerRadius: 32 });
+    expect(themeCorners(base)).toEqual({ id: "theme/official:retro-98", max: 64, value: 0 });
+    const customized = normalizeSettings({ ...base, themeCornerRadii: { "theme/official:retro-98": 24 } });
+    expect(themeCorners(customized).value).toBe(24);
+  });
+  it("keeps the saved Paper radius and hides the retired Frost preset", () => {
+    const old = normalizeSettings({ extensions, extensionConfigs: { "official:liquid-glass": { preset: "frost", accent: "#123456" } }, themeCornerRadii: { "theme/official:liquid-glass/paper": 80, "theme/official:liquid-glass/frost": 0 } });
+    expect(selectedThemePreset(old).options.map(option => option.value)).toEqual(["paper"]);
+    expect(selectedThemePreset(old).value).toBe("paper");
+    expect(themeCorners(old)).toEqual({ id: "theme/official:liquid-glass/paper", max: 80, value: 80 });
+    expect(old.extensionConfigs?.["official:liquid-glass"]).toEqual({ preset: "frost", accent: "#123456" });
+  });
+  it("preserves legacy Frost or built-in Glass corner settings when Paper has no value", () => {
+    const legacy = normalizeSettings({ extensions, extensionConfigs: { "official:liquid-glass": { preset: "frost" } }, themeCornerRadii: { flat: 22, "liquid-glass": 25, "theme/official:liquid-glass/frost": 0 } });
+    expect(themeCorners(legacy).value).toBe(0);
+    expect(themeCorners({ ...legacy, extensionConfigs: {} }).value).toBe(25);
+    const next = normalizeSettings({ ...legacy, themeCornerRadii: { ...legacy.themeCornerRadii, [themeCorners(legacy).id]: 56 } });
+    expect(themeCorners(JSON.parse(JSON.stringify(next))).value).toBe(56);
+    expect(themeCorners({ ...next, extensions: defaultExtensionPreferences() }).value).toBe(22);
   });
   it("migrates a non-default legacy value only to the old active preset and respects explicit resets", () => {
     expect(normalizeSettings({ extensions, workspaceCornerRadius: 43 }).themeCornerRadii).toEqual({ "theme/official:liquid-glass/paper": 43 });

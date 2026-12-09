@@ -6,13 +6,11 @@ const { createCompactWindowService } = require("./compact-window.cjs");
 const { createDockWindowService } = require("./dock-window.cjs");
 const { createRendererPolicy, resolveDevAppUrl } = require("./renderer-security.cjs");
 const {
-  STAMPED_SNAPSHOT_INTERVAL_MS,
   isSafeSnapshotFileName,
-  isStampedSnapshotFileName,
   listSnapshotEntries,
   readSnapshotFile,
-  serializeSnapshot,
-  writeSnapshotFile,
+  readLatestManagedSnapshot,
+  writeManagedSnapshots,
 } = require("./snapshot-safety.cjs");
 const {
   isAuthStorageKey,
@@ -480,45 +478,12 @@ handleTrusted("autolaunch:set", (_event, enabled) => {
   }
 });
 
-// Local JSON snapshot — written on every app launch (and on demand) so users
-// always have an offline backup next to their auth session in userData.
+// Local JSON recovery snapshots, batched by the primary renderer.
 handleTrusted("backup:writeSnapshot", (event, payload) => {
   if (!isPrimaryWindowEvent(event)) return { ok: false, error: "Only the main window can write recovery snapshots." };
   try {
     const { dir } = getPaths();
-    fs.mkdirSync(dir, { recursive: true });
-    const latestPath = path.join(dir, "navopath-snapshot-latest.json");
-    const body = serializeSnapshot(payload, app.getVersion());
-    writeSnapshotFile(latestPath, body);
-
-    const existingStamped = fs.readdirSync(dir)
-      .filter((name) => isStampedSnapshotFileName(name))
-      .sort()
-      .reverse();
-    let shouldWriteStamped = Boolean(payload && payload.forceStamped === true) || existingStamped.length === 0;
-    if (!shouldWriteStamped) {
-      try {
-        const newestStat = fs.statSync(path.join(dir, existingStamped[0]));
-        shouldWriteStamped = Date.now() - newestStat.mtimeMs >= STAMPED_SNAPSHOT_INTERVAL_MS;
-      } catch {
-        shouldWriteStamped = true;
-      }
-    }
-
-    let stampedPath;
-    if (shouldWriteStamped) {
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      stampedPath = path.join(dir, `navopath-snapshot-${stamp}.json`);
-      writeSnapshotFile(stampedPath, body);
-      const snapshots = fs.readdirSync(dir)
-        .filter((name) => isStampedSnapshotFileName(name))
-        .sort()
-        .reverse();
-      for (const stale of snapshots.slice(10)) {
-        try { fs.unlinkSync(path.join(dir, stale)); } catch { /* ignore */ }
-      }
-    }
-    return { ok: true, path: latestPath, ...(stampedPath ? { stampedPath } : {}) };
+    return writeManagedSnapshots(dir, payload, app.getVersion());
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }
@@ -528,9 +493,8 @@ handleTrusted("backup:readLatest", (event) => {
   if (!isPrimaryWindowEvent(event)) return { ok: false, error: "Only the main window can read recovery snapshots." };
   try {
     const { dir } = getPaths();
-    const latestPath = path.join(dir, "navopath-snapshot-latest.json");
-    if (!fs.existsSync(latestPath)) return { ok: false, reason: "not-found" };
-    return { ok: true, payload: readSnapshotFile(latestPath) };
+    const payload = readLatestManagedSnapshot(dir);
+    return payload ? { ok: true, payload } : { ok: false, reason: "not-found" };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }
@@ -540,7 +504,7 @@ handleTrusted("backup:listSnapshots", (event) => {
   if (!isPrimaryWindowEvent(event)) return { ok: false, error: "Only the main window can list recovery snapshots." };
   try {
     const { dir } = getPaths();
-    return { ok: true, directory: dir, snapshots: listSnapshotEntries(dir, 10) };
+    return { ok: true, directory: dir, snapshots: listSnapshotEntries(dir) };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }

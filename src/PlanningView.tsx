@@ -454,7 +454,7 @@ function useTreeLines(
   treeRef: React.RefObject<HTMLDivElement | null>,
   projects: Project[],
   tasks: Task[],
-  collapsedProjects: Record<string, boolean>,
+  collapsedProjects: ReadonlySet<string>,
   collapsedSubtasks: Record<string, boolean>,
 ) {
   const [lines, setLines] = useState<React.ReactNode>(null);
@@ -469,7 +469,7 @@ function useTreeLines(
       const paths: React.ReactNode[] = [];
 
       projects.forEach((project) => {
-        if (collapsedProjects[project.id]) return;
+        if (collapsedProjects.has(project.id)) return;
 
         const projectEl = tree.querySelector(
           `[data-node-id="${CSS.escape(project.id)}"][data-node-type="project"]`,
@@ -673,8 +673,9 @@ export default function PlanningView(props: {
   projects: Project[];
   tasks: Task[];
   compact: boolean;
-  collapsed: Record<string, boolean>;
-  setCollapsed: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  collapsed: ReadonlySet<string>;
+  onSetProjectFold: (id: string, collapsed: boolean) => void;
+  onRevealProject: (id: string) => void;
   onProjectEdit: (project: Project) => void;
   onProjectComplete?: (projectId: string) => void;
   onTaskEdit: (task: Task) => void;
@@ -1325,7 +1326,7 @@ export default function PlanningView(props: {
           expandTimer = window.setTimeout(() => {
             if (drop.kind === "project") {
               const id = drop.id === "__unassigned__" ? "unassigned" : drop.id;
-              props.setCollapsed(current => current[id] ? { ...current, [id]: false } : current);
+              props.onRevealProject(id);
             } else if (drop.kind === "task") {
               setCollapsedSubtasks(current => current[drop.id] ? { ...current, [drop.id]: false } : current);
             } else {
@@ -1429,7 +1430,7 @@ export default function PlanningView(props: {
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", keydown);
     window.addEventListener("blur", cancel);
-  }, [props.compact, props.onTimelineDrag, props.onTimelineDrop, props.data, props.onTreeMove, props.setCollapsed, safeProjects, safeTasks, subtaskOwner, suppressPostDragClick, taskFromSubtask, moveDragLayer]);
+  }, [props.compact, props.onTimelineDrag, props.onTimelineDrop, props.data, props.onTreeMove, props.onRevealProject, safeProjects, safeTasks, subtaskOwner, suppressPostDragClick, taskFromSubtask, moveDragLayer]);
 
   const hasActiveFilters = includeCompleted || filterProjects.length > 0 || filterWorkflows.length > 0 || filterImportances.length > 0 || filterUrgencies.length > 0 || !!filterDueDate || !!filterScheduled;
 
@@ -1551,7 +1552,7 @@ export default function PlanningView(props: {
     if (task.completed) setIncludeCompleted(true);
     setFilterOpen(false);
     const branch = task.projectId || "unassigned";
-    props.setCollapsed((current) => ({ ...current, [branch]: false }));
+    props.onRevealProject(branch);
   }, [props.focusTaskId]);
 
   useLayoutEffect(() => {
@@ -2075,14 +2076,14 @@ export default function PlanningView(props: {
                     lang={props.lang}
                     project={project}
                     taskCount={tasks.length}
-                    collapsed={Boolean(props.collapsed[project.id])}
-                    onToggleCollapse={() => { if (!shouldSuppressTaskClick()) props.setCollapsed((current) => ({ ...current, [project.id]: !current[project.id] })); }}
+                    collapsed={Boolean(props.collapsed.has(project.id))}
+                    onToggleCollapse={() => { if (!shouldSuppressTaskClick()) props.onSetProjectFold(project.id, !props.collapsed.has(project.id)); }}
                     onOpen={() => props.onProjectEdit(project)}
                     onAddTask={() => props.onTaskCreate(project.id)}
                     onComplete={props.demo ? undefined : () => props.onProjectComplete?.(project.id)}
                     dragging={dragNode?.kind === "project" && dragNode.id === project.id}
                   />
-                  {!props.collapsed[project.id] && (
+                  {!props.collapsed.has(project.id) && (
                     <div className="df-project-tasks" data-empty-project-drop={tasks.length === 0 ? project.id : undefined}>
                       {!props.demo && tasks.length === 0 && activeFilterChips.length === 0 && !dragNode && (
                         <p className="df-tree-empty-hint">{zh ? "点上方的「+」添加待办任务" : 'Click "+" above to add a new open task'}</p>
@@ -2128,12 +2129,12 @@ export default function PlanningView(props: {
                   lang={props.lang}
                   project={createProjectShell(t(props.lang, "planning.unassignedTasks"))}
                   taskCount={unassigned.length}
-                  collapsed={Boolean(props.collapsed.unassigned)}
-                  onToggleCollapse={() => { if (!shouldSuppressTaskClick()) props.setCollapsed((current) => ({ ...current, unassigned: !current.unassigned })); }}
+                  collapsed={Boolean(props.collapsed.has("unassigned"))}
+                  onToggleCollapse={() => { if (!shouldSuppressTaskClick()) props.onSetProjectFold("unassigned", !props.collapsed.has("unassigned")); }}
                   onOpen={() => {}}
                   onAddTask={() => props.onTaskCreate("")}
                 />
-                {!props.collapsed.unassigned && (
+                {!props.collapsed.has("unassigned") && (
                   <div className="df-project-tasks" data-empty-project-drop={unassigned.length === 0 ? "__unassigned__" : undefined}>
                     {unassigned.map((task) => (
                       <div className="df-task-branch" key={task.id}>

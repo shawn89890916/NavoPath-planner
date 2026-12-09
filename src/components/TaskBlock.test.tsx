@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import HabitCandidateCard from "./HabitCandidateCard";
+import { habitRules } from "../utils/habits";
 import {
   TaskBlock,
   TaskBlockAccent,
@@ -387,14 +389,53 @@ describe("TaskBlock shared component contract", () => {
     expect(move).toContain("if (distance >= 9)");
   });
 
+  it("renders top-level habits with the candidate card and preserves daily completion and planned navigation", () => {
+    const today = "2026-12-09";
+    const instant = `${today}T11:00:00Z`;
+    const markup = renderToStaticMarkup(
+      <HabitCandidateCard
+        recurrence={habitRules}
+        habits={[{ id: "habit", title: "Read", defaultDurationMinutes: 30, createdAt: instant, updatedAt: instant }]}
+        projects={[]}
+        habitDailyStates={[{ id: "state", habitId: "habit", date: today, completed: true, timelineRecordId: "record", createdAt: instant, updatedAt: instant }]}
+        today={today}
+        lang="en"
+        onToggle={() => {}}
+        onPointerDragStart={() => {}}
+        onFocusScheduled={() => {}}
+        onEditHabit={() => {}}
+        onOpenOverview={() => {}}
+        draggedHabitId={null}
+      />
+    );
+    expect(markup).toContain('class="df-candidate-task-row"');
+    expect(markup).toContain('data-task-variant="candidate"');
+    expect(markup).toContain('data-kind="habit"');
+    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain('aria-label="Jump to planned habit schedule"');
+  });
+
+  it("paints the current time above course backgrounds and below timed cards", () => {
+    const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+    const presentation = readFileSync(resolve(__dirname, "../WorkspacePresentation.tsx"), "utf8");
+    const current = css.match(/^\.df-now-line \{[^}]*z-index:\s*(\d+)/m);
+    const darkCurrent = css.match(/^\.df-app\.theme-dark \.df-now-line \{[^}]+\}/m)?.[0];
+    const course = css.match(/\.df-task-block\.df-course-background \{[^}]*z-index:\s*(\d+)/);
+    const timed = presentation.match(/style=\{\{ zIndex: (\d+), \.\.\.extraStyle, top: resolvedTop/);
+    expect(current?.[1]).toBe("1");
+    expect(darkCurrent).not.toContain("z-index");
+    expect(Number(course?.[1])).toBeLessThan(Number(current?.[1]));
+    expect(Number(timed?.[1])).toBeGreaterThan(Number(current?.[1]));
+  });
+
   it("keeps narrow habit checkbox buttons square for mouse and touch input", () => {
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     const narrowRules = css.slice(
       css.indexOf("@media (max-width: 980px) {", css.indexOf("/* Browser zoom can cross")),
       css.indexOf("@media (max-width: 980px) and (hover: none) and (pointer: coarse)")
     );
-    const sharedCheck = narrowRules.match(/:is\(\.df-task-card, \.df-habit-candidate-row\) \.df-block-check \{[^}]+\}/)?.[0] || "";
-    const touchTarget = narrowRules.match(/:is\(\.df-task-card, \.df-habit-candidate-row\) \.df-block-check::before \{[^}]+\}/)?.[0] || "";
+    const sharedCheck = narrowRules.match(/\.df-task-card \.df-block-check \{[^}]+\}/)?.[0] || "";
+    const touchTarget = narrowRules.match(/\.df-task-card \.df-block-check::before \{[^}]+\}/)?.[0] || "";
     expect(sharedCheck).toContain("width: 24px;");
     expect(sharedCheck).toContain("height: 24px;");
     expect(touchTarget).toContain("width: 44px;");

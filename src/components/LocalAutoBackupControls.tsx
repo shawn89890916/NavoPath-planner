@@ -9,6 +9,7 @@ import {
   writeLocalBackupSnapshot,
   type LocalBackupSummary,
 } from "../localAutoBackup";
+import { MAX_AUTOMATIC_LOCAL_BACKUPS } from "../localBackupQueue";
 import { SettingActionButton, SettingDescription, SettingRow, SettingToggle } from "./SettingsControls";
 
 function formatBackupTime(iso: string, lang: Language) {
@@ -63,7 +64,7 @@ export function LocalAutoBackupControls({
         return;
       }
       await refresh();
-      setStatus(lang === "zh" ? "已创建新的本地自动备份。" : "Saved a new local backup.");
+      setStatus(lang === "zh" ? "已创建新的本地备份。" : "Saved a new local backup.");
     } finally {
       setBusy(false);
     }
@@ -117,18 +118,15 @@ export function LocalAutoBackupControls({
       title={lang === "zh" ? "自动本地备份" : "Automatic local backups"}
       description={lang === "zh"
         ? (isDesktop
-          ? "启动与保存时自动保留最近 10 份本机 JSON 快照。"
-          : "启动与保存时自动在当前浏览器本地保留最近 10 份快照。")
+          ? `修改后保留最近 ${MAX_AUTOMATIC_LOCAL_BACKUPS} 份本机自动快照。`
+          : `修改后在当前浏览器保留最近 ${MAX_AUTOMATIC_LOCAL_BACKUPS} 份自动快照。`)
         : (isDesktop
-          ? "Automatically keeps the 10 most recent local JSON snapshots on launch and save."
-          : "Automatically keeps the 10 most recent snapshots in this browser on launch and save.")}
+          ? `Keeps the ${MAX_AUTOMATIC_LOCAL_BACKUPS} most recent automatic snapshots on this computer.`
+          : `Keeps the ${MAX_AUTOMATIC_LOCAL_BACKUPS} most recent automatic snapshots in this browser.`)}
       control={<SettingToggle
         checked={enabled}
         ariaLabel={lang === "zh" ? "自动本地备份" : "Automatic local backups"}
-        onChange={(next) => {
-          onSave({ autoLocalBackupEnabled: next });
-          if (next) void writeLocalBackupSnapshot({ data, settings: { ...settings, autoLocalBackupEnabled: true } }).then(() => refresh());
-        }}
+        onChange={(next) => onSave({ autoLocalBackupEnabled: next })}
       />}
     />
     <SettingRow

@@ -1,6 +1,7 @@
 import { useState, type PointerEvent } from "react";
 import type { Habit, HabitDailyState, Language, Project } from "../types";
 import type { V2RecurrenceRules } from "../extensions/sdkV2";
+import { UiCheckIcon } from "./UiIcons";
 import { habitDragTaskId } from "../utils/habits";
 import { TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox, TaskGroup } from "./TaskBlock";
 
@@ -51,47 +52,49 @@ export default function HabitCandidateCard(props: {
         const inDateRange = props.recurrence.includesDate(habit, props.today);
         const isDone = inDateRange && Boolean(state?.completed);
         return (
-          <TaskBlock
-            as="article"
-            variant="habit-child"
-            appearance="calm"
-            checked={isDone}
-            selected={Boolean(state?.timelineRecordId)}
-            projectColor={props.projects.find((project) => project.id === habit.projectId)?.color}
-            key={habit.id}
-            className={`df-habit-candidate-row${isDone ? " completed" : ""}${state?.timelineRecordId ? " scheduled" : ""}${inDateRange ? "" : " is-out-of-range"}`}
-            dragState={props.draggedHabitId === habitDragTaskId(habit.id) ? "source-placeholder" : undefined}
-            onPointerDown={inDateRange ? (event) => props.onPointerDragStart(event, habit) : undefined}
-            onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onEditHabit(habit.id); }}
-            title={props.lang === "zh" ? "点击编辑，拖动安排到时间轴" : "Click to edit, drag to schedule"}
-          >
-            <TaskBlockRow>
-              <TaskCheckbox lang={props.lang}
-                checked={isDone}
-                disabled={!inDateRange}
-                tone="muted"
-                onMouseDown={(event) => event.stopPropagation()}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => { event.stopPropagation(); props.onToggle(habit.id, !isDone); }}
-              >
-                {isDone ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-6" /></svg> : ""}
-              </TaskCheckbox>
-              <TaskBlockContent title={habit.title} />
-              <TaskBlockDuration>
-                {state?.timelineRecordId ? (
-                  <button
-                    type="button"
-                    className="df-habit-scheduled"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => { event.stopPropagation(); props.onFocusScheduled(state.timelineRecordId!); }}
-                    aria-label={props.lang === "zh" ? "跳转到已规划的习惯安排" : "Jump to planned habit schedule"}
-                  >
-                    {props.lang === "zh" ? "已规划" : "Planned"}
-                  </button>
-                ) : (`${habit.defaultDurationMinutes || 15}m`)}
-              </TaskBlockDuration>
-            </TaskBlockRow>
-          </TaskBlock>
+          <div className="df-candidate-task-row" key={habit.id}>
+            <TaskBlock
+              as="article"
+              variant="candidate"
+              appearance="calm"
+              checked={isDone}
+              selected={Boolean(state?.timelineRecordId)}
+              projectColor={props.projects.find((project) => project.id === habit.projectId)?.color}
+              dataAttrs={{ kind: "habit" }}
+              className={`df-task-card df-habit-candidate-row${isDone ? " completed" : ""}${state?.timelineRecordId ? " scheduled" : ""}${inDateRange ? "" : " is-out-of-range"}`}
+              dragState={props.draggedHabitId === habitDragTaskId(habit.id) ? "source-placeholder" : undefined}
+              onPointerDown={inDateRange ? (event) => props.onPointerDragStart(event, habit) : undefined}
+              onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onEditHabit(habit.id); }}
+              title={props.lang === "zh" ? "点击编辑，拖动安排到时间轴" : "Click to edit, drag to schedule"}
+            >
+              <TaskBlockRow className="df-candidate-row">
+                <TaskCheckbox lang={props.lang}
+                  checked={isDone}
+                  disabled={!inDateRange}
+                  tone={isDone ? "done" : "muted"}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => { event.stopPropagation(); props.onToggle(habit.id, !isDone); }}
+                >
+                  {isDone ? <UiCheckIcon size={12} strokeWidth={4.5} /> : null}
+                </TaskCheckbox>
+                <TaskBlockContent className="df-candidate-main" title={habit.title} />
+                <TaskBlockDuration>
+                  {state?.timelineRecordId ? (
+                    <button
+                      type="button"
+                      className="df-duration-pill"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => { event.stopPropagation(); props.onFocusScheduled(state.timelineRecordId!); }}
+                      aria-label={props.lang === "zh" ? "跳转到已规划的习惯安排" : "Jump to planned habit schedule"}
+                    >
+                      {props.lang === "zh" ? "已规划" : "Planned"}
+                    </button>
+                  ) : (`${habit.defaultDurationMinutes || 15}m`)}
+                </TaskBlockDuration>
+              </TaskBlockRow>
+            </TaskBlock>
+          </div>
         );
       })}
     </TaskGroup>

@@ -18,10 +18,10 @@ const candidateTitles = [
   "核对跨团队交付清单并安排逐项复核确认与反馈记录",
   "Review the full project handoff checklist and confirm the outstanding deliverables before the review meeting",
 ];
-function candidate(title) {
+function candidate(title, index) {
   const task = {id:title, title, priority:null, completed:false};
   return h("div",{key:title,className:"df-candidate-task-row"},
-    h(CandidateTaskCard,{task,dataAttrs:{kind:"task"},row:[
+    h(CandidateTaskCard,{task,dataAttrs:{kind:index === 0 ? "task" : "habit"},row:[
       h(TaskCheckbox,{key:"check"}),
       h(TaskBlockContent,{key:"title",className:"df-candidate-main",title}),
       h(TaskBlockDuration,{key:"duration"},h("button",{type:"button",className:"df-duration-pill"},"30m")),
@@ -136,9 +136,10 @@ export async function exerciseSideWorkspace(){
       }
       document.documentElement.setAttribute("data-side-workspace-drag-active","");
       document.documentElement.setAttribute("data-side-workspace-drag-expanded","");
-      await frames();
+      // The shelf translation animates; measure the exposed timeline after it settles.
+      await wait();await frames();
       const exposed=timeline.getBoundingClientRect();
-      assert(exposed.left<opened.left-10,"Drag does not expose more timeline");
+      assert(exposed.left<opened.left-10,"Drag does not expose more timeline: "+exposed.left+" / "+opened.left);
       close(block.getBoundingClientRect().width,blockWidth,"Drag exposure changed task geometry");
       document.documentElement.removeAttribute("data-side-workspace-drag-expanded");
       document.documentElement.removeAttribute("data-side-workspace-drag-active");
