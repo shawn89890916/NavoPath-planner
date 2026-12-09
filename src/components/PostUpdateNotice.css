@@ -1,0 +1,13 @@
+.df-post-update-notice {
+  width: min(100%, 26rem);
+  max-height: 100%;
+  overflow: auto;
+  padding: 20px;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+.df-post-update-notice > h2 { margin: 0; font-size: 18px; }
+.df-post-update-notice > p { margin: 4px 0 14px; color: var(--text-muted); font-size: 13px; }
+.df-post-update-notice > ul { font-size: 14px; }
+.df-post-update-notice > ul > li + li { margin-top: 6px; }
+.df-post-update-notice > footer { display: flex; justify-content: flex-end; margin-top: 16px; }

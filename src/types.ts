@@ -840,6 +840,7 @@ declare global {
         setItem: (key: string, value: string) => Promise<void>;
         removeItem: (key: string) => Promise<void>;
       };
+      takePostUpdateNotice?: () => Promise<{ version: string; highlights: { zh: string[]; en: string[] } } | null>;
       getUpdateState: () => Promise<DesktopUpdateState>;
       getAcceptBetaUpdates: () => Promise<boolean>;
       setAcceptBetaUpdates: (enabled: boolean) => Promise<boolean>;

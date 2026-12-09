@@ -31,6 +31,7 @@ const {
   windowFromEvent,
 } = require("./window-lifecycle.cjs");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
+const { takePostUpdateNotice } = require("./post-update-notice.cjs");
 const { formatUpdateDetail, readInstalledHighlights } = require("./update-highlights.cjs");
 const { DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, applyWindowsTaskbarBrand, repairInstalledToastShortcut } = require("./desktop-brand.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode } = require("./device-preferences.cjs");
@@ -446,6 +447,16 @@ handleTrusted("extensions:start", (event, key, hash, files, entry) => extensionH
 handleTrusted("extensions:invoke", (event, key, method, payload) => extensionHost.invoke(event.sender, key, method, payload));
 handleTrusted("extensions:stop", (event, key) => extensionHost.stop(event.sender, key));
 handleTrusted("extensions:open-directory", () => extensionHost.openDirectory());
+handleTrusted("updater:takePostUpdateNotice", (event) => {
+  const win = windowFromEvent(BrowserWindow, event);
+  if (!app.isPackaged || !win?.isVisible() || !(isPrimaryWindowEvent(event) || compactWindowService?.ownsWindow(win))) return null;
+  const { currentVersion: version, currentHighlights: highlights } = desktopUpdater.getState();
+  return takePostUpdateNotice({
+    version, highlights,
+    profileFile: path.join(app.getPath("userData"), "post-update-version"),
+    installerFile: path.join(process.resourcesPath, "navopath-upgraded-from"),
+  });
+});
 handleTrusted("updater:getState", () => desktopUpdater.getState());
 handleTrusted("updater:getAcceptBetaUpdates", () => desktopUpdater.getAcceptBetaUpdates());
 handleTrusted("updater:setAcceptBetaUpdates", (_event, enabled) => desktopUpdater.setAcceptBetaUpdates(enabled));

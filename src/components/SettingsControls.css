@@ -415,13 +415,3 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.df-update-highlights > ul { margin: 0; padding-inline-start: 18px; line-height: 1.45; }
-
-#root .df-app .df-update-highlights .df-update-highlight-link {
-  display: inline; margin: 0; padding: 0; min-height: 0;
-  border: 0; border-radius: 0; background: none; box-shadow: none;
-  font: inherit; color: var(--accent-active);
-  text-decoration: underline; text-underline-offset: .15em;
-  cursor: pointer; transform: none;
-}
-#root .df-app .df-update-highlight-link:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }

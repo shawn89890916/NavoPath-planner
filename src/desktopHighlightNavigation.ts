@@ -2,6 +2,7 @@ import type { SettingsTarget } from "./settingsNavigationCore";
 
 const destinations: Array<{ zh: string; en: string; target: SettingsTarget }> = [
   { zh: "液态玻璃默认圆角", en: "Liquid Glass", target: { category: "appearance", anchor: "corner-radius" } },
+  { zh: "应用更新", en: "App Updates", target: { category: "general", anchor: "updates" } },
   { zh: "圆角设置", en: "corner radius settings", target: { category: "appearance", anchor: "corner-radius" } },
 ];
 

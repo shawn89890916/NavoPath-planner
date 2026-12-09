@@ -1,4 +1,4 @@
-import { desktopHighlightNavigation } from "../desktopHighlightNavigation";
+import { UpdateHighlightList } from "./UpdateHighlightList";
 import type { SettingsTarget } from "../settingsNavigationCore";
 import { readAutoLaunchState, toggleAutoLaunchState } from "../desktopAutoLaunch";
 import { useEffect, useState } from "react";
@@ -48,10 +48,7 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
     {state?.status === "downloading" && <progress max="100" value={state.progress} />}
     {[highlights, currentHighlights].map((points, index) => points?.length ? <div key={index} className="df-update-highlights">
       <strong>{index ? (lang === "zh" ? "当前版本亮点" : "Highlights in this version") : (lang === "zh" ? "本次更新" : "What's new")}</strong>
-      <ul>{points.map(point => {
-        const nav = index && onNavigate && desktopHighlightNavigation(point, lang === "zh" ? "zh" : "en");
-        return <li key={point}>{nav ? <>{nav.before}<button type="button" className="df-update-highlight-link" onClick={() => onNavigate?.(nav.target)}>{nav.label}</button>{nav.after}</> : point}</li>;
-      })}</ul>
+      <UpdateHighlightList lang={lang} points={points} onNavigate={index ? onNavigate : undefined} />
     </div> : null)}
     <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "查看发布说明" : "View release notes"}</a>
   </section>;
