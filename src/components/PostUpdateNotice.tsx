@@ -6,7 +6,8 @@ import { UpdateHighlightList } from "./UpdateHighlightList";
 import { Button, Modal } from "./UiPrimitives";
 import "./PostUpdateNotice.css";
 
-type Notice = NonNullable<Awaited<ReturnType<NonNullable<NonNullable<Window["desktopApi"]>["takePostUpdateNotice"]>>>>;
+type Notice = { version: string; highlights: { zh: string[]; en: string[] } };
+type PostUpdateBridge = { takePostUpdateNotice?: () => Promise<Notice | null> };
 
 export default function PostUpdateNotice({ lang, onNavigate }: { lang: Language; onNavigate: (target: SettingsTarget) => void }) {
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -18,7 +19,7 @@ export default function PostUpdateNotice({ lang, onNavigate }: { lang: Language;
       if (shown || pending || document.hidden) return;
       pending = true;
       try {
-        const next = await window.desktopApi?.takePostUpdateNotice?.();
+        const next = await (window.desktopApi as PostUpdateBridge | undefined)?.takePostUpdateNotice?.();
         if (active && next) { shown = true; setNotice(next); }
       } catch {
         // A release note should never prevent the workspace from opening.
