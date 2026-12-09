@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-09
+
+### Theme · retro-98 · 1.0.0
+
+#### 新增
+
+- 社区主题市场新增 Retro 98：经典灰蓝、方角与立体边缘，带夜间配色。可手动下载，不随应用预装。
+
 ## 2026-12-08
 
 ### Desktop · 2.0.0 Beta 40
@@ -3394,6 +3402,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-09
+
+### Theme · retro-98 · 1.0.0
+
+#### Added
+
+- Retro 98 joins the theme marketplace with classic gray and blue surfaces, square corners, crisp bevels, and a dark variant. Download it separately; it is not preinstalled.
 
 ## 2026-12-08
 

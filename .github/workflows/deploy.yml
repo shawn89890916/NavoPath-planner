@@ -16,30 +16,30 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Determine whether this push only changes the changelog
+      - name: Determine whether this push only changes Pages content
         id: scope
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.event.before }}
         run: |
-          changelog_only=false
+          pages_only=false
           if [[ "$EVENT" == push ]] && git cat-file -e "$BASE_REF^{commit}"; then
             git diff --name-only --no-renames -z "$BASE_REF" HEAD > "$RUNNER_TEMP/deploy-changed-paths"
-            changelog_only=true
+            pages_only=true
             changed=false
             while IFS= read -r -d '' file; do
               changed=true
               case "$file" in
-                CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
-                *) changelog_only=false ;;
+                community-plugins/registry.json|public/extensions/catalog.json|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
+                *) pages_only=false ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
-            if [[ "$changed" != true ]]; then changelog_only=false; fi
+            if [[ "$changed" != true ]]; then pages_only=false; fi
           fi
-          echo "changelog_only=$changelog_only" >> "$GITHUB_OUTPUT"
-          if [[ "$changelog_only" == true ]]; then
-            echo "Changelog-only deployment: Cloudflare Pages; Supabase and MCP Worker unchanged." >> "$GITHUB_STEP_SUMMARY"
+          echo "pages_only=$pages_only" >> "$GITHUB_OUTPUT"
+          if [[ "$pages_only" == true ]]; then
+            echo "Static-content-only deployment: Cloudflare Pages; Supabase and MCP Worker unchanged." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Setup Node
@@ -79,7 +79,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Deploy Supabase backend
-        if: steps.scope.outputs.changelog_only != 'true'
+        if: steps.scope.outputs.pages_only != 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -93,7 +93,7 @@ jobs:
           npx supabase@2.115.0 functions deploy extension-download --project-ref "$SUPABASE_PROJECT_REF" --use-api
 
       - name: Deploy MCP Worker
-        if: steps.scope.outputs.changelog_only != 'true'
+        if: steps.scope.outputs.pages_only != 'true'
         run: npm run deploy --prefix mcp-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
