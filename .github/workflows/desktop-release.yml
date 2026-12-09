@@ -130,6 +130,6 @@ jobs:
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
-          node scripts/verify-release.mjs "v$version"
+          node scripts/verify-release.mjs "v$version" --require-highlights
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

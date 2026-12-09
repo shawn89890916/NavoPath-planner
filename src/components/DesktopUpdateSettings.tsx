@@ -30,6 +30,7 @@ export function DesktopUpdateControl({ lang }: { lang: Language }) {
     if (state.status === "error") return lang === "zh" ? `更新失败：${state.message}` : `Update failed: ${state.message}`;
     return "";
   })();
+  const highlights = state && ["available", "downloading", "downloaded"].includes(state.status) ? state.highlights?.[lang === "zh" ? "zh" : "en"] : undefined;
   const busy = !state || state.status === "checking" || state.status === "downloading";
   const actionLabel = state?.status === "downloaded"
     ? (lang === "zh" ? "重启并安装" : "Restart and install")
@@ -42,6 +43,10 @@ export function DesktopUpdateControl({ lang }: { lang: Language }) {
       {statusText && <small role="status">{statusText}</small>}</div>
     <SettingActionButton tone="primary" disabled={busy} onClick={() => state?.status === "downloaded" ? void api?.installUpdate() : void api?.checkForUpdates().then(setState)}>{actionLabel}</SettingActionButton>
     {state?.status === "downloading" && <progress max="100" value={state.progress} />}
+    {highlights?.length ? <div className="df-update-highlights">
+      <strong>{lang === "zh" ? "本次更新" : "What's new"}</strong>
+      <ul>{highlights.map(point => <li key={point}>{point}</li>)}</ul>
+    </div> : null}
     <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "查看发布说明" : "View release notes"}</a>
   </section>;
 }

@@ -763,6 +763,7 @@ export interface DesktopUpdateState {
   status: "idle" | "unsupported" | "checking" | "current" | "available" | "downloading" | "downloaded" | "error";
   currentVersion: string;
   availableVersion: string;
+  highlights?: { zh: string[]; en: string[] } | null;
   progress: number;
   message: string;
 }

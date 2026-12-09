@@ -18,7 +18,8 @@ export function themeCorners(settings?: ThemeSettings) {
   const glass = settings?.surfaceStyle === "liquid-glass" || manifest?.surfaceEngine === "liquid-glass";
   const id = key && manifest ? "theme/" + key + (value ? "/" + value : "") : glass ? "liquid-glass" : "flat";
   const max = glass ? 80 : 64;
-  return { id, max, value: Math.min(max, settings?.themeCornerRadii?.[id] ?? max) };
+  const defaultValue = glass ? 32 : 64;
+  return { id, max, value: Math.min(max, settings?.themeCornerRadii?.[id] ?? defaultValue) };
 }
 
 const themeKey = /^(flat|liquid-glass|theme\/[a-z0-9._-]{1,80}:[a-z0-9._-]{1,80}(\/[a-z0-9-]{1,80})?)$/i;

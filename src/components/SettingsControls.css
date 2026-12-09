@@ -407,3 +407,12 @@
     justify-content: flex-end;
   }
 }
+
+#root .df-app .df-update-card > .df-update-highlights {
+  grid-column: 1 / -1;
+  min-width: 0;
+  color: var(--text-main);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.df-update-highlights > ul { margin: 0; padding-inline-start: 18px; line-height: 1.45; }

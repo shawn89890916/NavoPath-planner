@@ -1,9 +1,12 @@
+const { normalizeUpdateHighlights } = require("./update-highlights.cjs");
+
 function createDesktopUpdater({ isPackaged, currentVersion, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, defer = setImmediate }) {
   let acceptsBeta = acceptBetaUpdates === true;
   let state = {
     status: isPackaged ? "idle" : "unsupported",
     currentVersion,
     availableVersion: "",
+    highlights: null,
     progress: 0,
     message: isPackaged ? "" : "Update checks are available in the installed desktop app.",
   };
@@ -32,16 +35,16 @@ function createDesktopUpdater({ isPackaged, currentVersion, getUpdater, confirmU
     updater.autoInstallOnAppQuit = false;
     applyChannel(updater);
     updater.on("update-available", (info) => {
-      publish({ status: "available", availableVersion: info.version, progress: 0 });
+      publish({ status: "available", availableVersion: info.version, highlights: normalizeUpdateHighlights(info.navoReleaseHighlights), progress: 0 });
     });
     updater.on("update-not-available", () => {
-      publish({ status: "current", availableVersion: "", progress: 0 });
+      publish({ status: "current", availableVersion: "", highlights: null, progress: 0 });
     });
     updater.on("download-progress", (progress) => {
       publish({ status: "downloading", progress: Math.round(progress.percent || 0) });
     });
     updater.on("update-downloaded", (info) => {
-      publish({ status: "downloaded", availableVersion: info.version, progress: 100 });
+      publish({ status: "downloaded", availableVersion: info.version, highlights: normalizeUpdateHighlights(info.navoReleaseHighlights) ?? (state.availableVersion === info.version ? state.highlights : null), progress: 100 });
     });
     updater.on("error", fail);
   }
@@ -63,7 +66,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, getUpdater, confirmU
     acceptsBeta = enabled;
     if (configured) applyChannel(getUpdater());
     lastPromptedVersion = "";
-    if (!installScheduled) publish({ status: isPackaged ? "idle" : "unsupported", availableVersion: "", progress: 0, message: state.message });
+    if (!installScheduled) publish({ status: isPackaged ? "idle" : "unsupported", availableVersion: "", highlights: null, progress: 0, message: state.message });
     return acceptsBeta;
   }
 
@@ -88,7 +91,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, getUpdater, confirmU
     lastPromptedVersion = state.availableVersion;
     confirmationPromise = (async () => {
       try {
-        if (!await confirmUpdate(state.availableVersion)) return state;
+        if (!await confirmUpdate(state.availableVersion, state.highlights)) return state;
         if (state.status === "available") {
           publish({ status: "downloading", progress: 0, message: "" });
           await getUpdater().downloadUpdate();
