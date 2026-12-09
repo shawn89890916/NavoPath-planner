@@ -2,6 +2,12 @@
 
 ## 2026-12-09
 
+### Theme · retro-98 · 1.1.0
+
+#### 改进
+
+- Retro 98 改用经典银灰与深蓝，修正选中文字对比度、设置区双层底色及窄窗口文字截断。
+
 ### Theme · liquid-glass · 1.2.0
 
 #### 改进
@@ -3416,6 +3422,12 @@
 # NavoPath Changelog
 
 ## 2026-12-09
+
+### Theme · retro-98 · 1.1.0
+
+#### Improved
+
+- Updated Retro 98 with classic silver and navy, clearer selected text, one settings surface, and unclipped text in narrow windows.
 
 ### Theme · liquid-glass · 1.2.0
 
