@@ -48,6 +48,7 @@ function drawControlEdge(
 // ── Switch (Flip) ────────────────────────────────────────────────────────────
 const SWITCH_MARGIN = { x: 60, top: 50, bottom: 130 };
 const SWITCH_FLICK = { speed: 0.11, window: 80 };
+const SWITCH_GLASS = { travelSpeed: 12, travelDamping: 0.79, pressSpeed: 13, pressDamping: 0.75, releaseHold: 0.14, lensScale: 1.28, refraction: 30 };
 
 export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: LiveLiquidGlassConfig): GlassControlController {
   let config = initialConfig;
@@ -79,6 +80,7 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
     press: { x: 0, v: 0 } as Spring,
     pressed: false,
     dragPos: null as number | null,
+    releaseHold: 0,
   };
   let drag: { id: number; startX: number; startPos: number; moved: boolean; trail: { x: number; t: number }[] } | null = null;
 
@@ -102,6 +104,7 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
     suppressClick = false;
     if (config.reducedMotion || button.disabled || e.button !== 0 || drag) return;
     sim.pressed = true;
+    sim.releaseHold = 0;
     const x = localX(e);
     drag = { id: e.pointerId, startX: x, startPos: isOn() ? 1 : 0, moved: false, trail: [{ x, t: e.timeStamp }] };
     viewHandle?.invalidate();
@@ -122,6 +125,7 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
     const activeDrag = drag;
     drag = null;
     sim.pressed = false;
+    if (activeDrag) sim.releaseHold = e.type === "pointercancel" ? 0 : SWITCH_GLASS.releaseHold;
     if (activeDrag && activeDrag.moved && e.type !== "pointercancel") {
       suppressClick = true;
       const first = activeDrag.trail[0];
@@ -162,18 +166,21 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
           if (reducedMotion || config.reducedMotion) {
             sim.pos = { x: target, v: 0 };
             sim.press = { x: 0, v: 0 };
+            sim.releaseHold = 0;
             delete button.dataset.glassControlMoving;
             canvas.style.visibility = "hidden";
             return false;
           }
           const travelling = sim.dragPos === null && Math.abs(sim.pos.x - target) > 0.08;
-          const a = sim.dragPos !== null ? stepSpring(sim.pos, target, 40, 1, dt) : stepSpring(sim.pos, target, 15, 0.7, dt);
-          const b = stepSpring(sim.press, sim.pressed || travelling ? 1 : 0, PRESS.omega, PRESS.zeta, dt);
-          const moving = sim.pressed || a || b;
+          const a = sim.dragPos !== null ? stepSpring(sim.pos, target, 40, 1, dt) : stepSpring(sim.pos, target, SWITCH_GLASS.travelSpeed, SWITCH_GLASS.travelDamping, dt);
+          const holdingGlass = sim.releaseHold > 0;
+          sim.releaseHold = Math.max(0, sim.releaseHold - dt);
+          const b = stepSpring(sim.press, sim.pressed || travelling || holdingGlass ? 1 : 0, SWITCH_GLASS.pressSpeed, SWITCH_GLASS.pressDamping, dt);
+          const moving = sim.pressed || holdingGlass || a || b;
           if (viewHandle && moving) button.dataset.glassControlMoving = "";
           else delete button.dataset.glassControlMoving;
           canvas.style.visibility = viewHandle && moving ? "" : "hidden";
-          return a || b;
+          return holdingGlass || a || b;
         },
         draw(bg, _fg, tokens) {
           const { w, h, knob, pad, unit, travel } = metrics;
@@ -195,9 +202,9 @@ export function attachGlassSwitch(button: HTMLButtonElement, initialConfig: Live
             accent,
             fillOpacity: saturate(sim.pos.x),
           });
-          const lensScale = 1.16;
+          const lensScale = SWITCH_GLASS.lensScale;
           const k = (knob.h * lensScale) / (120 * unit);
-          const o = { ...scaleOptics(sliderOptics, k), refraction: 26 * config.refraction, dispersion: config.dispersion, cornerRadius: 999 };
+          const o = { ...scaleOptics(sliderOptics, k), refraction: SWITCH_GLASS.refraction * config.refraction, dispersion: config.dispersion, cornerRadius: 999 };
           const rest = { w: knob.w / unit, h: knob.h / unit };
           const lens = pressedLens(sim.press.x, rest, { w: rest.w * lensScale, h: rest.h * lensScale }, 1, o);
           const x = SWITCH_MARGIN.x + (pad + knob.w / 2 + sim.pos.x * travel) / unit;
