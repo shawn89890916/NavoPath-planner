@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-11
+
+### Desktop · 2.0.0 Beta 45
+
+#### 改进
+
+- Liquid Glass 设置开关的滑动更从容，按下时的玻璃折射更明显，松手后平滑回到静止外观。
+
 ## 2026-12-09
 
 ### Desktop · 2.0.0 Beta 44
@@ -3463,6 +3471,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-11
+
+### Desktop · 2.0.0 Beta 45
+
+#### Improved
+
+- Settings switches in Liquid Glass slide more gently, with stronger refraction on press and a smoother return to their resting appearance on release.
 
 ## 2026-12-09
 
