@@ -1,6 +1,5 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
-import { submitPasswordAuth } from "./unifiedPasswordAuth";
 import { createAuthSessionStorage } from "./authSessionStorage";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { configureExtensionTransport, purgePrivatePackages } from "./extensions/transport";
@@ -524,6 +523,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     submitPassword: async (email, password) => {
+      const { submitPasswordAuth } = await import("./unifiedPasswordAuth");
       const outcome = await submitPasswordAuth(
         () => supabase.auth.signInWithPassword({ email, password }),
         () => supabase.auth.signUp({ email, password, options: { emailRedirectTo: emailConfirmationRedirectUrl() } }),

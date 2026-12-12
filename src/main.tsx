@@ -2326,7 +2326,7 @@ if (cached?.data && cached?.settings) {
       await flushPendingSettings({ urgent: true });
       await useLocalWorkspace();
     } catch {
-      showToast(lang === "zh" ? "未切换工作区，请先导出离线副本。" : "Workspace not switched. Export your offline copy first.");
+      showToast(lang === "zh" ? "切换失败，请先导出 JSON。" : "Switch failed. Export JSON first.");
     }
   }
 
