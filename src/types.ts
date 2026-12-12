@@ -674,6 +674,7 @@ export interface AiPlanItem {
 }
 
 export interface PlannerApi {
+  readonly offlineWorkspaceAccount?: string;
   getAuthState?: () => Promise<{ mode: "local" | "cloud"; user: { id: string; email?: string } | null; configured: boolean }>;
   getBootstrap?: (options?: {
     force?: boolean;
@@ -695,6 +696,7 @@ export interface PlannerApi {
     email?: string;
   }>;
   signIn?: (email: string, password: string) => Promise<{ user: { id: string; email?: string } | null }>;
+  submitPassword?: (email: string, password: string) => Promise<{ needsEmailCheck: boolean }>;
   getOAuthAuthorizationDetails?: (authorizationId: string) => Promise<{
     data: { authorization_id: string; client: { name: string }; scope: string; redirect_uri: string } | { redirect_url: string } | null;
     error: { message: string } | null;

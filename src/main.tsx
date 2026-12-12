@@ -1,3 +1,4 @@
+import { isWorkspaceOutage } from "./legacyWorkspace";
 import { isCalendarBackgroundVisible } from "./extensions/calendarBackgrounds";
 import { blockingCalendarEvents } from "./utils/courseBackground";
 import { useMobileSheetGesture } from "./useMobileSheetGesture";
@@ -82,7 +83,6 @@ import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSetting
 // Preload the optional first-login permission flow without adding it to the
 // initial workspace bundle; the promise is already warm when auth completes.
 const webNotificationOnboardingPromise = getWorkspaceDemoRuntime() ? Promise.resolve({ rememberNewUserNotificationRequest: () => undefined, watchForNewUserNotification: () => () => undefined }) : import("./webNotificationOnboarding");
-const rememberWebNotification = (email: string) => webNotificationOnboardingPromise.then(({ rememberNewUserNotificationRequest }) => rememberNewUserNotificationRequest(email));
 import { withDeletionTombstones, mergePlannerData } from "./syncMerge";
 import { SyncScheduler, isCurrentWorkspaceLoad, readSyncInterval, shouldApplyWorkspaceRevision, shouldReconcileRemoteRevision, shouldRequeueFailedSave } from "./sync";
 import { extensionService } from "./extensions/service";
@@ -508,7 +508,7 @@ async function checkCloudAvailability() {
 
 function cloudAuthFeedback(error: unknown, lang: Language) {
   const message = error instanceof Error ? error.message : String(error);
-  return /exceed_egress_quota|service.*(?:restricted|unavailable)|failed to fetch|networkerror|network request failed|timeout|aborterror/i.test(message)
+  return isWorkspaceOutage(error) || /exceed_egress_quota|service.*(?:restricted|unavailable)|failed to fetch|networkerror|network request failed|timeout|aborterror/i.test(message)
     ? (lang === "zh" ? "云服务暂不可用，目前只能在本机使用。你的本地数据不会受影响。" : "Cloud service is temporarily unavailable. You can continue locally; this device’s data is unaffected.")
     : message;
 }
@@ -2090,22 +2090,44 @@ function App() {
     }, 1500);
   }
 
+  async function openOfflineAccountCopy(loadVersion: number, expectedAccount?: string) {
+    if (isOAuthConsentRoute || isCompactWindowRoute || productDemo || usesLocalPreview()) return false;
+    const cloud = await getCloudAuthenticationApi();
+    const accountId = await cloud?.getOfflineWorkspaceAccount?.();
+    if (!accountId || (expectedAccount && expectedAccount !== accountId)
+      || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return false;
+
+    const copy = readBootstrapCache(accountId);
+    if (!copy || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)
+      || await cloud?.getOfflineWorkspaceAccount?.() !== accountId
+      || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return false;
+    window.plannerApi = createLocalWorkspaceApi(true, false, undefined, { accountId, copy });
+    await loadInitial();
+    showToast(lang === "zh" ? "已打开原工作区的离线副本。修改只保存在这台设备。" : "Opened your previous workspace offline. Changes stay on this device.");
+    return true;
+  }
+
   async function loadInitial(verifiedBootstrap?: Awaited<ReturnType<NonNullable<PlannerApi["getBootstrap"]>>>) {
     let loadVersion = workspaceLoadVersionRef.current + 1;
     workspaceLoadVersionRef.current = loadVersion;
     let attemptedCloudUser = false;
+    let attemptedAccount: string | undefined;
     try {
     let api = await waitForPlannerApi();
     let auth = (await api.getAuthState?.()) || { mode: "local" as const, user: null, configured: false };
     if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
     if (!isOAuthConsentRoute && auth.mode === "cloud" && !auth.user) {
+      if (await openOfflineAccountCopy(loadVersion)) return;
+      if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
       api = createLocalWorkspaceApi(auth.configured);
       window.plannerApi = api;
       auth = (await api.getAuthState!());
       if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
     }
     attemptedCloudUser = auth.mode === "cloud" && Boolean(auth.user);
-    const workspaceKey = auth.mode === "cloud" ? `cloud:${auth.user?.id || "signed-out"}` : usesLocalPreview() ? "local" : "local:device";
+    attemptedAccount = auth.user?.id;
+    const workspaceKey = auth.mode === "cloud" ? `cloud:${auth.user?.id || "signed-out"}`
+      : api.offlineWorkspaceAccount ? `local:offline:${api.offlineWorkspaceAccount}` : usesLocalPreview() ? "local" : "local:device";
     if (loadedWorkspaceKeyRef.current && loadedWorkspaceKeyRef.current !== workspaceKey) {
       resetWorkspaceUi();
       dataRef.current = null;
@@ -2231,6 +2253,8 @@ if (cached?.data && cached?.settings) {
       if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
       console.error("Failed to load initial data:", err);
       if (attemptedCloudUser) {
+        if (isWorkspaceOutage(err) && await openOfflineAccountCopy(loadVersion, attemptedAccount)) return;
+        if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
         const message = err instanceof Error ? err.message : String(err);
         if (dataRef.current && settingsRef.current) {
           showToast(lang === "zh" ? "云端数据暂时无法加载，已保留本机缓存。" : "Cloud data could not load. Keeping this device's cache.");
@@ -2289,6 +2313,16 @@ if (cached?.data && cached?.settings) {
     await loadInitial(baseline);
   }
 
+  async function leaveOfflineAccountCopy() {
+    try {
+      await flushPendingSave({ urgent: true });
+      await flushPendingSettings({ urgent: true });
+      await useLocalWorkspace();
+    } catch {
+      showToast(lang === "zh" ? "未切换工作区，请先导出离线副本。" : "Workspace not switched. Export your offline copy first.");
+    }
+  }
+
   async function useLocalWorkspace() {
     const api = await getCloudAuthenticationApi();
     window.plannerApi = createLocalWorkspaceApi(Boolean(api));
@@ -2296,33 +2330,19 @@ if (cached?.data && cached?.settings) {
     openSettingsSection({ category: "account-data", anchor: "sync" });
   }
 
-  async function handleAuthSubmit(email: string, password: string, displayName: string, intent: "signin" | "signup", privacyAccepted: boolean) {
-    if (!privacyAccepted) return;
+  async function handleAuthSubmit(email: string, password: string) {
     setAuthBusy(true);
     setAuthError("");
     setAuthNotice(null);
     try {
       const api = await requireCloudAuthenticationApi();
-      let feedbackMessage = "";
-      if (intent === "signup") {
-        const response = await api.signUp?.(email, password);
-        if (response?.user || response?.requiresEmailConfirmation) await rememberWebNotification(response.email || email);
-        if (response?.requiresEmailConfirmation) {
-          setAuthNotice({ type: "confirm-email", email: response.email || email });
-          return;
-        }
-        feedbackMessage = response?.message || "";
-      } else {
-        await api.signIn?.(email, password);
+      if (!api.submitPassword) throw new Error("Cloud service unavailable");
+      const response = await api.submitPassword(email, password);
+      if (response.needsEmailCheck) {
+        setAuthNotice({ type: "confirm-email", email });
+        return;
       }
       await enterCloudWorkspace(api);
-      const current = settingsRef.current;
-      if (current) {
-        const patch: Partial<Settings> = {};
-        if (displayName && current.displayName !== displayName) patch.displayName = displayName;
-        if (Object.keys(patch).length > 0) await saveSettings(patch);
-      }
-      if (feedbackMessage) setAuthError(feedbackMessage);
     } catch (error) {
       setAuthError(cloudAuthFeedback(error, lang));
     } finally {
@@ -10457,7 +10477,7 @@ if (cached?.data && cached?.settings) {
       {drawerOpen && <EditDrawer engagementEnabled={settings.featureEngagementEnabled === true} type={addType} setType={(type) => { setAddType(type); if (!editingId) setForm(defaultForm(type)); }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} event={events.find((event) => event.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onConvertToEvent={() => convertTaskToEvent(editingId)} onConvertToTask={() => convertEventToTask(editingId)} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onLocateTimeline={locateTaskOnTimeline} onLocatePlanning={locateTaskInPlanning} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={saveData} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && !settings.hideAi} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onShowMore={() => setMobileTaskSummary(false)} />}
       {!productAiPresentation && aiPanel}
       <CommandPalette open={commandOpen} compact={compactLayout} query={commandQuery} results={commandResults} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} />
-      {utilityPanel && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} onClose={() => closeUtilityPanel()} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} lang={lang} /></Suspense>}
+      {utilityPanel && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} onClose={() => closeUtilityPanel()} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} lang={lang} /></Suspense>}
       {habitPanel && data && settings.featureHabitsEnabled !== false && <HabitPanel mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} />}
       {pluginToolsOpen && <Suspense fallback={null}><ExtensionToolsDialog lang={lang} onClose={() => setPluginToolsOpen(false)} onOpenSettings={(pageId) => openSettingsSection({ category: "plugins", pluginPage: pageId })} /></Suspense>}
       {focusOverlayMode && (
