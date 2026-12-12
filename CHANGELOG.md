@@ -2,6 +2,14 @@
 
 ## 2026-12-12
 
+### Desktop · 2.0.0
+
+#### 新增
+
+- 项目、任务与时间轴合在同一个工作区。可按项目整理任务，拖到时间轴排程，并用 Ctrl+Z 从活动历史撤回操作。
+- 安装后无需登录即可本机使用，自动备份保留最近 50 份。云同步在设置中按需登录；云服务中断时，旧用户可继续使用同一账号在这台设备已有的副本。
+- 可按需添加番茄钟、课表等插件和 Liquid Glass、Retro 98、新拟态主题。Windows 窗口支持侧边停靠。
+
 ### Web
 
 #### 新增
@@ -11,7 +19,7 @@
 
 #### 改进
 
-- 新版官网已成为主站首页，之前的首页仍可通过 /old-version/1 访问。
+- 新版官网已成为主站首页，可直接下载最新 Windows 正式版。之前的首页仍可通过 /old-version/1 访问。
 - 云同步的登录和注册共用一张表单：邮箱、密码和登录按钮。点击密码框右侧眼睛可查看密码，隐私政策在按钮下方。
 
 #### 修复
@@ -3452,6 +3460,14 @@
 
 ## 2026-12-12
 
+### Desktop · 2.0.0
+
+#### Added
+
+- Projects, tasks, and the timeline share one workspace. Organize tasks by project, drag them onto the timeline, and use Ctrl+Z to undo actions from activity history.
+- Start using the desktop app without signing in and keep the latest 50 automatic local backups. Sign in from Settings when you need cloud sync. During an outage, returning users can continue using an existing copy for the same account on this device.
+- Add plugins such as Pomodoro and Class Timetable, or download Liquid Glass, Retro 98, and Neumorphic themes. On Windows, dock the workspace to the side of your screen.
+
 ### Web
 
 #### Added
@@ -3461,7 +3477,7 @@
 
 #### Improved
 
-- The redesigned homepage now opens on the main site. The previous homepage remains available at /old-version/1.
+- The redesigned homepage now opens on the main site and links directly to the latest stable Windows installer. The previous homepage remains available at /old-version/1.
 - Cloud Sync uses one compact sign-in and registration form with a password visibility button, reset link, and privacy-policy link.
 
 #### Fixed

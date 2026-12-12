@@ -25,7 +25,7 @@ index 21188f79..1ca4a0e1 100644
 +import { betaLandingNavigation, featureHref, isPromotedLanding, principleHref, siteHref, siteLanguage } from "./productSite";
 @@ -16,0 +17,2 @@ const BetaPluginMarket = lazy(() => import("./BetaPluginMarket"));
 +const landingHref = isPromotedLanding ? "/" : siteHref("/");
-+const downloadHref = isPromotedLanding ? "/download" : siteHref("/download");
++const downloadHref = isPromotedLanding ? "https://github.com/shawn89890916/NavoPath-planner/releases/latest/download/NavoPath-Setup.exe" : siteHref("/download");
 @@ -57,0 +60 @@ export default function BetaLandingPage() {
 +    const landingTitle = isPromotedLanding ? meta[lang].title.replace("NavoPath Beta", "NavoPath") : meta[lang].title;
 @@ -60 +63 @@ export default function BetaLandingPage() {
