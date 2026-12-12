@@ -77,7 +77,6 @@ import { reconcileOverdueTasks } from "./utils/overdueTasks";
 import { useInAppDialog } from "./InAppDialog";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox } from "./components/TaskBlock";
 import { projectColorInk } from "./utils/presentationColor";
-import { ProductStorySlot } from "./ProductStorySlot";
 import { ExecutionSplitLayout, CandidatePanelShell, CandidatePanelHeader, TimelineCanvas } from "./components/ExecutionSharedLayout";
 
 import { EmptyState } from "./components/EmptyState";
@@ -134,7 +133,7 @@ import "./mobile-execution.css";
 import "./ui-primitives.css";
 import type { MobileShortSheetKind } from "./MobileTaskSummary";
 
-const productDemo = getWorkspaceDemoRuntime();
+const productDemo = import.meta.env.BASE_URL === "./" ? undefined : getWorkspaceDemoRuntime();
 const analyticsMutations = new WeakMap<PlannerData, { source: AnalyticsSource; operationId?: string; link?: AnalyticsOperationLink }>();
 const demoTreeView: ExtensionContribution = { id: "demo:tree", owner: "demo", name: "Tree", planningView: true, nativeMode: "tree", mount: () => {} };
 const coreTreeView: ExtensionContribution = { ...demoTreeView, id: "core:tree", owner: "core" };
@@ -154,6 +153,7 @@ const PluginGuidePageLazy = lazy(() => import("./PluginGuidePage"));
 const loadSettingsPanel = () => import("./SettingsPanel");
 const UtilityPanel = lazy(() => loadSettingsPanel().then((module) => ({ default: module.UtilityPanel })));
 const TaskDetailSchedule = lazy(() => import("./components/TaskDetailSchedule").then(({ TaskDetailSchedule }) => ({ default: TaskDetailSchedule })));
+const ProductStorySlot = lazy(() => import("./ProductStorySlot").then(module => ({ default: module.ProductStorySlot })));
 const FocusTimerPanel = lazy(() => import("./components/FocusTimerPanel").then(({ FocusTimerPanel }) => ({ default: FocusTimerPanel })));
 const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistory"));
@@ -591,7 +591,7 @@ async function checkCloudAvailability() {
 
 function cloudAuthFeedback(error: unknown, lang: Language) {
   const message = error instanceof Error ? error.message : String(error);
-  return isWorkspaceOutage(error) || /exceed_egress_quota|service.*(?:restricted|unavailable)|failed to fetch|networkerror|network request failed|timeout|aborterror/i.test(message)
+  return isWorkspaceOutage(error)
     ? (lang === "zh" ? "云服务暂不可用，目前只能在本机使用。你的本地数据不会受影响。" : "Cloud service is temporarily unavailable. You can continue locally; this device’s data is unaffected.")
     : message;
 }
@@ -10320,11 +10320,11 @@ if (cached?.data && cached?.settings) {
             )}
             {dockFeedback && toastNotice}
           </CandidatePanelShell>
-          {productAiPresentation ? <ProductStorySlot feature="ai"><div className="df-product-ai-intro" role="status" aria-live="polite" aria-atomic="true">
+          {productAiPresentation ? <Suspense fallback={null}><ProductStorySlot feature="ai"><div className="df-product-ai-intro" role="status" aria-live="polite" aria-atomic="true">
             <h1>{demoRevealing ? (lang === "zh" ? "一步一步，\n各就各位。" : "Step by step.\nInto place.") : demoPresetBusy ? (lang === "zh" ? "正在为今天\n留出时间。" : "Making room\nfor your day.") : demoHasSchedule ? (lang === "zh" ? "一天有了\n自己的节奏。" : "A day with\nroom to breathe.") : (lang === "zh" ? "点一下，\n安排一整天。" : "Try one click.\nPlan your day.")}</h1>
             <p id="product-ai-start-guide">{demoRevealing ? (lang === "zh" ? "从上午到傍晚，每项任务都有自己的位置。" : "From morning to evening, each task finds its time.") : demoPresetBusy ? (lang === "zh" ? "让任务、休息和生活，都有自己的时间。" : "Make room for tasks, breaks and everyday life.") : demoHasSchedule ? (lang === "zh" ? "午餐与休息也在计划里。你还可以调整任务，或试试改期与撤回。" : "Lunch and breaks belong here, too. Adjust a task, reschedule it, or undo.") : <>{lang === "zh" ? "点击左侧「任务」右上角的 " : "Click the pulsing "}<UiSparklesIcon /><strong>{lang === "zh" ? "AI 安排按钮" : "AI scheduling icon"}</strong>{lang === "zh" ? "，体验一次示例安排。" : " at the top right of Tasks to try the example."}</>}</p>
             {demoPresetBusy && !demoRevealing && !demoHasSchedule && <div className="df-product-ai-arranging-notes"><p>{lang === "zh" ? "按任务估时留出完整时段，减少来回切换。" : "Give each task enough time, with fewer switches."}</p><p>{lang === "zh" ? "午餐与休息也排进去，计划才跟得上生活。" : "Lunch and breaks belong in the plan, too."}</p><p>{lang === "zh" ? "安排好后，仍可调整时间、改期或撤回。" : "Then adjust the time, move a task, or undo."}</p></div>}
-          </div></ProductStorySlot> : productDemo?.story}
+          </div></ProductStorySlot></Suspense> : productDemo?.story}
           <section
             inert={isOverlayPanelOpen && overlayFillsWorkspace}
             onPointerDownCapture={(event) => {
