@@ -1,6 +1,9 @@
 import homeMetadata from "../src/betaHomeMeta.json";
+import appRelease from "./beta-app-release.json";
 
-const sitePage = /^\/beta(?:\/?|\/(?:privacy|features\/(?:workspace|plugins|ai|execute|planning)|product-demo\/(?:workspace|ai|execute|planning)|principles(?:\/(?:jev|feedback|time|control|views|records))?)\/?)$/;
+const sitePage = /^\/beta(?:\/?|\/(?:privacy|features\/(?:workspace|plugins|ai|execute|planning)|principles(?:\/(?:jev|feedback|time|control|views|records))?)\/?)$/;
+
+const demoPage = /^\/beta\/product-demo\/(?:workspace|ai|execute|planning)\/?$/;
 
 function attribute(value) {
   return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
@@ -20,8 +23,8 @@ export default {
       ? requestedLanguage
       : preferredLanguage?.startsWith("zh") ? "zh" : "en";
 
-    if (sitePage.test(url.pathname)) {
-      url.pathname = "/beta/index.html";
+    if (demoPage.test(url.pathname) || sitePage.test(url.pathname)) {
+      url.pathname = demoPage.test(url.pathname) ? "/beta/runtime/index.html" : "/beta/index.html";
       url.search = "";
     }
     const asset = await env.ASSETS.fetch(new Request(url, request));
@@ -36,7 +39,7 @@ export default {
       .on("title", { element: element => element.setInnerContent(metadata.title) })
       .on('meta[name="description"]', { element: element => element.setAttribute("content", metadata.description) })
       .on("head", { element: element => {
-        element.append(`<meta property="og:title" content="${attribute(metadata.title)}"><meta property="og:description" content="${attribute(metadata.share)}">`, { html: true });
+        element.append(`<meta name="navopath-desktop-release" content="${attribute(appRelease.tag)}"><meta property="og:title" content="${attribute(metadata.title)}"><meta property="og:description" content="${attribute(metadata.share)}">`, { html: true });
       } })
       .transform(response);
   },

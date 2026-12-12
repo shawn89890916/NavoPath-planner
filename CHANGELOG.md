@@ -1,5 +1,11 @@
 # NavoPath 更新日志
 
+## 2026-12-12
+
+### 改进
+
+- 官网 Beta 的排程和规划演示使用最新版桌面 Beta 工作区，并换用应用图标。试玩仍不需要登录，不会修改账户数据。
+
 ## 2026-11-23
 
 ### 改进
@@ -514,6 +520,12 @@
 - 竖屏规划页筛选按钮避开顶部安全区；执行页与规划页的底栏移出带变换的应用壳，统一按视口底边定位，执行页日程勾选框缩小可见方框，同时保留 44px 触控区域。
 
 # NavoPath Changelog
+
+## 2026-12-12
+
+### Improved
+
+- The Beta website’s scheduling and planning demos use the latest Desktop Beta workspace and app icon. The demos still work without signing in and do not change account data.
 
 ## 2026-11-23
 

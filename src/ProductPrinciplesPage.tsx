@@ -1,3 +1,4 @@
+import { PRODUCT_ICON_SRC } from "./ProductIcon";
 import { useEffect, useState } from "react";
 import ProductNavigation from "./ProductNavigation";
 import ProductSiteFooter from "./ProductSiteFooter";
@@ -54,7 +55,7 @@ export default function ProductPrinciplesPage({ topic, copy, embedded }: { topic
   }, [lang, c, d, article, embedded]);
   return <div className={`np-feature np-principles${article ? " np-principles--article" : ""}`}>
     {!embedded && <header className="np-site-nav np-site-nav--product">
-      <ProductNavigation feature="principles" lang={lang} icon={<img src={`${import.meta.env.BASE_URL}navopath-icon.png`} alt="" />} onLanguageChange={setLang} />
+      <ProductNavigation feature="principles" lang={lang} icon={<img src={PRODUCT_ICON_SRC} alt="" />} onLanguageChange={setLang} />
     </header>}
     <Content className="np-page-content">
       <section className="np-principles-intro">

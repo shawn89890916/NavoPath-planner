@@ -1,6 +1,7 @@
+import { PRODUCT_ICON_SRC } from "./ProductIcon";
 import { useEffect, useState } from "react";
 import { UiPlusIcon } from "./components/UiIcons";
-import { featureNames, siteHref, siteLanguage, type FeatureCopy, type ProductFeature, type ProductPageEmbed } from "./productSite";
+import { featureNames, siteLanguage, type FeatureCopy, type ProductFeature, type ProductPageEmbed } from "./productSite";
 import ProductDemoFrame from "./ProductDemoFrame";
 import ProductNavigation from "./ProductNavigation";
 import ProductScreenshot from "./ProductScreenshot";
@@ -42,7 +43,7 @@ export default function ProductFeaturePage({ feature, copy, embedded }: {
   }, [lang, feature, zh, c.description, embedded]);
 
   return <div className="np-feature np-feature--reading">
-    {!embedded && <header className="np-site-nav np-site-nav--product"><ProductNavigation feature={feature} lang={lang} icon={<img src={siteHref("/navopath-icon.png")} alt="" />} onLanguageChange={setLang} /></header>}
+    {!embedded && <header className="np-site-nav np-site-nav--product"><ProductNavigation feature={feature} lang={lang} icon={<img src={PRODUCT_ICON_SRC} alt="" />} onLanguageChange={setLang} /></header>}
     <Content className="np-page-content">
       <section className="np-product-visual" aria-label={featureNames[lang][feature]}>
         {(wide && feature !== "plugins") || (embedded && feature === "workspace")

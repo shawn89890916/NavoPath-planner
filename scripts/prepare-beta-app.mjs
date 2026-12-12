@@ -1,0 +1,77 @@
+// Adapt an isolated, tagged desktop checkout to the website's existing demo URLs.
+// This only runs against the throwaway CI checkout, not the product source branch.
+import { execFileSync } from "node:child_process";
+import { copyFile, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..");
+const release = JSON.parse(await readFile(path.join(root, "deploy/beta-app-release.json"), "utf8"));
+const source = path.join(root, ".wrangler", "beta-app-source");
+const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: source, encoding: "utf8" }).trim();
+const version = JSON.parse(await readFile(path.join(source, "package.json"), "utf8")).version;
+if (commit !== release.sha || `v${version}` !== release.tag) throw new Error("Beta workspace source does not match the pinned desktop release");
+const actualIcon = await readFile(path.join(source, "public/navopath-icon.png"));
+for (const icon of ["public/navopath-icon.png", "public/icon.png"]) {
+  if (!actualIcon.equals(await readFile(path.join(root, icon)))) throw new Error(`${icon} is out of sync with the pinned desktop app`);
+}
+
+async function adapt(file, entries) {
+  const target = path.join(source, file);
+  let text = await readFile(target, "utf8");
+  for (const [before, after] of entries) {
+    if (text.split(before).length !== 2) throw new Error(`Update the beta routing adapter for ${file}: cannot uniquely match ${before}`);
+    text = text.replace(before, after);
+  }
+  await writeFile(target, text);
+}
+
+await adapt("src/siteEntry.tsx", [
+  ['const demo = productFeature(window.location.pathname, "product-demo");', `const previewPath = window.location.pathname.slice("/beta".length);
+const demo = productFeature(
+  /^\\/product-demo\\/workspace\\/?$/.test(previewPath) ? "/product-demo/planning" : previewPath,
+  "product-demo"
+);`],
+  ['    installProductDemo(demo);', `    installProductDemo(demo);
+    document.documentElement.dataset.navopathDesktopRelease = ${JSON.stringify(release.tag)};`],
+]);
+await adapt("src/workspaceEnvironment.ts", [
+  ['window.location.pathname.startsWith("/product-demo/")', 'window.location.pathname.startsWith("/beta/product-demo/")'],
+]);
+await copyFile(path.join(root, "src/productDemoPageScroll.ts"), path.join(source, "src/productDemoPageScroll.ts"));
+await adapt("src/productDemoRuntime.ts", [
+  ['import "./product-demo.css";', 'import "./product-demo.css";\nimport { installProductDemoPageScroll } from "./productDemoPageScroll";'],
+  ['location.pathname.startsWith("/product-demo/")', 'location.pathname.startsWith("/beta/product-demo/")'],
+  ['const fullscreen = new URLSearchParams(location.search).get("presentation") === "full";', `const presentation = new URLSearchParams(location.search).get("presentation");
+  const fullscreen = presentation === "full";
+  const showcaseHome = presentation === "home" && feature === "execute";
+  if (showcaseHome || presentation === "portal") installProductDemoPageScroll(presentation === "portal");`],
+  ['saveData: async (next) => { data = clone(next); return clone(data); },', `saveData: async (next) => {
+      data = clone(next);
+      if (showcaseHome && parent !== window) {
+        const task = data.tasks.find(item => item.id === "layout");
+        const scheduled = Boolean(task?.timelineRecords?.some(record => record.executionStatus === "scheduled"));
+        parent.postMessage({ channel: "navopath-product-demo", type: "progress", scheduled }, location.origin);
+      }
+      return clone(data);
+    },`],
+  ['ready: () => { if (parent !== window) parent.postMessage({ channel: "navopath-product-demo", type: "ready" }, location.origin); },', `ready: () => {
+      if (parent === window) return;
+      const selector = feature === "planning" ? ".mode-planning .df-planning:not(.df-planning-loading)" : ".mode-execute .df-timeline-panel";
+      const sendReady = () => parent.postMessage({ channel: "navopath-product-demo", type: "ready" }, location.origin);
+      if (document.querySelector(selector)) { sendReady(); return; }
+      const root = document.getElementById("root");
+      if (!root) return;
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector(selector)) return;
+        observer.disconnect();
+        sendReady();
+      });
+      observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    },`],
+]);
+await adapt("index.html", [
+  ['    <link rel="preconnect" href="https://qplymrkgsnaaamxggwxw.supabase.co" crossorigin />\n', ""],
+  ['    <link rel="manifest" href="%BASE_URL%manifest.webmanifest?v=navo-brand-v1" />\n', ""],
+  ['    <title>NavoPath — Navigate your next step.</title>', `    <meta name="navopath-desktop-release" content="${release.tag}" />\n    <title>NavoPath Beta</title>`],
+]);
+console.log(`Prepared browser-only demo from ${release.tag} at ${commit}`);

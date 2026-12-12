@@ -226,7 +226,7 @@ describe("portrait interaction contracts", () => {
   });
 
   it("resolves the product mark from the Vite base path", () => {
-    expect(productIcon).toContain("const PRODUCT_ICON_SRC = `${import.meta.env.BASE_URL}navopath-icon.png`;");
+    expect(productIcon).toContain("const PRODUCT_ICON_SRC = `${import.meta.env.BASE_URL}navopath-icon.png?v=navo-brand-v1`;");
     expect(productIcon).toContain("const size = compact ? 32 : 36;");
     expect(productIcon).toContain("<img src={PRODUCT_ICON_SRC} alt=\"\" width={size} height={size} />");
   });

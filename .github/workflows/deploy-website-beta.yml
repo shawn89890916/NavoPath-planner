@@ -16,6 +16,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Select the pinned, tagged desktop release
+        id: app-release
+        run: |
+          node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+          import { execFileSync } from "node:child_process";
+          import { readFileSync } from "node:fs";
+          const { tag, sha } = JSON.parse(readFileSync("deploy/beta-app-release.json", "utf8"));
+          if (!/^v\d+\.\d+\.\d+-beta\.\d+$/.test(tag) || !/^[0-9a-f]{40}$/.test(sha) ||
+              execFileSync("git", ["rev-parse", "--verify", `refs/tags/${tag}^{commit}`], { encoding: "utf8" }).trim() !== sha) {
+            throw new Error("The workspace preview must use the commit of a published desktop Beta tag");
+          }
+          console.log(`sha=${sha}`);
+          NODE
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.app-release.outputs.sha }}
+          path: .wrangler/beta-app-source
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -67,6 +86,16 @@ jobs:
           VITE_SUPABASE_URL: ''
           VITE_SUPABASE_ANON_KEY: ''
       - run: rm .wrangler/beta-assets/beta/{_headers,_redirects,_routes.json}
+      - name: Build the exact desktop renderer for the interactive previews
+        run: |
+          node scripts/prepare-beta-app.mjs
+          npm ci --prefix .wrangler/beta-app-source
+          npm run build:navopath --prefix .wrangler/beta-app-source -- --base=/beta/runtime/ --outDir ../beta-assets/beta/runtime
+          rm -f .wrangler/beta-assets/beta/runtime/{_headers,_redirects,_routes.json}
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
       - run: npm ci --prefix mcp-worker
 
       - name: Deploy the beta Worker
@@ -106,3 +135,9 @@ jobs:
               "https://navopath.com${path}" --output "$RUNNER_TEMP/navopath-beta.html"
             grep -Fq '/beta/assets/' "$RUNNER_TEMP/navopath-beta.html"
           done
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 \
+            "https://navopath.com/beta/product-demo/execute" --output "$RUNNER_TEMP/navopath-beta-app.html"
+          grep -Fq '/beta/runtime/assets/' "$RUNNER_TEMP/navopath-beta-app.html"
+          grep -Fq "$(node -p 'require("./deploy/beta-app-release.json").tag')" "$RUNNER_TEMP/navopath-beta-app.html"
+          curl --fail --silent --show-error "https://navopath.com/beta/navopath-icon.png?v=navo-brand-v1" --output "$RUNNER_TEMP/navopath-beta-icon.png"
+          cmp public/navopath-icon.png "$RUNNER_TEMP/navopath-beta-icon.png"
