@@ -1,0 +1,61 @@
+diff --git a/index.html b/index.html
+index 92a252bd..bb0e48ee 100644
+--- a/index.html
++++ b/index.html
+@@ -34,2 +34,11 @@
+-      const betaSite = "%BASE_URL%" === "/beta/";
+-      const bootPath = betaSite ? location.pathname.slice("/beta".length) || "/" : location.pathname;
++      const promotedLanding = "%BASE_URL%" === "/promoted-site/";
++      if (promotedLanding && location.pathname === "/") {
++        // Recovery and signup links can carry credentials only in the fragment.
++        const fragment = new URLSearchParams(location.hash.slice(1));
++        if (fragment.has("access_token") || fragment.has("error_description") ||
++            fragment.get("type") === "signup" || fragment.get("type") === "recovery") {
++          location.replace("/app" + location.search + location.hash);
++        }
++      }
++      const betaSite = "%BASE_URL%" === "/beta/" || promotedLanding;
++      const bootPath = "%BASE_URL%" === "/beta/" ? location.pathname.slice("/beta".length) || "/" : location.pathname;
+diff --git a/src/BetaLandingPage.tsx b/src/BetaLandingPage.tsx
+index 21188f79..1ca4a0e1 100644
+--- a/src/BetaLandingPage.tsx
++++ b/src/BetaLandingPage.tsx
+@@ -9 +9 @@ import BetaFeatureOverview from "./BetaFeatureOverview";
+-import { betaLandingNavigation, featureHref, principleHref, siteHref, siteLanguage } from "./productSite";
++import { betaLandingNavigation, featureHref, isPromotedLanding, principleHref, siteHref, siteLanguage } from "./productSite";
+@@ -16,0 +17,2 @@ const BetaPluginMarket = lazy(() => import("./BetaPluginMarket"));
++const landingHref = isPromotedLanding ? "/" : siteHref("/");
++const downloadHref = isPromotedLanding ? "/download" : siteHref("/download");
+@@ -57,0 +60 @@ export default function BetaLandingPage() {
++    const landingTitle = isPromotedLanding ? meta[lang].title.replace("NavoPath Beta", "NavoPath") : meta[lang].title;
+@@ -60 +63 @@ export default function BetaLandingPage() {
+-    document.title = meta[lang].title;
++    document.title = landingTitle;
+@@ -71,2 +74,2 @@ export default function BetaLandingPage() {
+-    setMeta("property", "og:title", meta[lang].title);
+-    setMeta("property", "og:description", meta[lang].share);
++    setMeta("property", "og:title", landingTitle);
++    setMeta("property", "og:description", isPromotedLanding ? meta[lang].share.replace("NavoPath Beta", "NavoPath") : meta[lang].share);
+@@ -75 +78 @@ export default function BetaLandingPage() {
+-      url.pathname = siteHref("/");
++      url.pathname = landingHref;
+@@ -84 +87 @@ export default function BetaLandingPage() {
+-      <a className="landing-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
++      <a className="landing-brand" href={`${landingHref}?lang=${lang}`}><ProductIcon compact /><span>NavoPath</span></a>
+@@ -104 +107 @@ export default function BetaLandingPage() {
+-            <a className="beta-primary" href={siteHref("/download")} inert={portalExit === 1}>{c.downloadNow}</a>
++            <a className="beta-primary" href={downloadHref} inert={portalExit === 1}>{c.downloadNow}</a>
+@@ -128 +131 @@ export default function BetaLandingPage() {
+-            <a className="beta-link-button" href={siteHref("/download")}>{c.downloadNow}</a>
++            <a className="beta-link-button" href={downloadHref}>{c.downloadNow}</a>
+@@ -137 +140 @@ export default function BetaLandingPage() {
+-      <a className="beta-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
++      <a className="beta-brand" href={`${landingHref}?lang=${lang}`}><ProductIcon compact /><span>NavoPath</span></a>
+diff --git a/src/productSite.ts b/src/productSite.ts
+index 1dbced41..a3fae0fe 100644
+--- a/src/productSite.ts
++++ b/src/productSite.ts
+@@ -10 +10,2 @@ export type ProductPageEmbed = {
+-export const isBetaSite = import.meta.env.BASE_URL === "/beta/";
++export const isPromotedLanding = import.meta.env.BASE_URL === "/promoted-site/";
++export const isBetaSite = import.meta.env.BASE_URL === "/beta/" || isPromotedLanding;

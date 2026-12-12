@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/supabase/*", "/calendar/*", "/caldav", "/caldav/*"],
+  "include": ["/", "/api/supabase/*", "/calendar/*", "/caldav", "/caldav/*"],
   "exclude": []
 }

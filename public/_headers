@@ -24,3 +24,6 @@
 
 /old-version/1/
   X-Robots-Tag: noindex
+
+/promoted-site/
+  X-Robots-Tag: noindex

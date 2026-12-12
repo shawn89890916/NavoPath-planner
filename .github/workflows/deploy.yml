@@ -31,7 +31,7 @@ jobs:
             while IFS= read -r -d '' file; do
               changed=true
               case "$file" in
-                index.html|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
+                index.html|functions/index.ts|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
                 *) pages_only=false ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
@@ -98,6 +98,28 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check out the approved public homepage source
+        uses: actions/checkout@v7
+        with:
+          ref: a8a756d2b7efb47f3cae909abb8810560d192cac
+          path: .wrangler/promoted-site-source
+          persist-credentials: false
+
+      - name: Build the promoted root separately from the production app
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
+        run: |
+          pinned=.wrangler/promoted-site-source
+          git -C "$pinned" apply --unidiff-zero "$GITHUB_WORKSPACE/deploy/site-promotion/landing.patch"
+          npm ci --prefix "$pinned"
+          build="$RUNNER_TEMP/navopath-production-home"
+          npm run build:navopath --prefix "$pinned" -- --base=/promoted-site/ --outDir "$build"
+          mkdir -p dist/old-version dist/promoted-site
+          cp dist/index.html dist/old-version/1.html
+          cp -r "$build/index.html" "$build/assets" "$build/navopath-icon.png" dist/promoted-site/
 
       - name: Deploy to Cloudflare Pages
         run: npx wrangler pages deploy dist --project-name navopath-xiaoyang --branch production

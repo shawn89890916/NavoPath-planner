@@ -11,7 +11,7 @@
 
 #### 改进
 
-- 此前的官网首页已保存在 /old-version/1。
+- 新版官网已成为主站首页，之前的首页仍可通过 /old-version/1 访问。
 - 云同步的登录和注册共用一张表单：邮箱、密码和登录按钮。点击密码框右侧眼睛可查看密码，隐私政策在按钮下方。
 
 #### 修复
@@ -3461,7 +3461,7 @@
 
 #### Improved
 
-- The previous homepage remains available at /old-version/1.
+- The redesigned homepage now opens on the main site. The previous homepage remains available at /old-version/1.
 - Cloud Sync uses one compact sign-in and registration form with a password visibility button, reset link, and privacy-policy link.
 
 #### Fixed
