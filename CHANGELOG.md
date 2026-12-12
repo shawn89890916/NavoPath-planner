@@ -2,6 +2,16 @@
 
 ## 2026-12-12
 
+### Desktop · 2.0.0 Beta 47
+
+#### 改进
+
+- 登录和注册共用邮箱、密码和「登录」按钮。密码右侧可点眼睛查看，忘记密码与密码框对齐。邮箱验证仍保留，隐私政策移到按钮下方。
+
+#### 修复
+
+- 旧用户更新后遇到云服务中断时，会打开与原账号匹配的本机副本。访客数据和原云端工作区保持独立；无法识别原账号时，可直接前往查看本机备份。
+
 ### Desktop · 2.0.0 Beta 46
 
 #### 新增
@@ -3485,6 +3495,16 @@
 # NavoPath Changelog
 
 ## 2026-12-12
+
+### Desktop · 2.0.0 Beta 47
+
+#### Improved
+
+- Sign-in and registration share one email and password form. The eye icon reveals the password, password reset sits beside the field, and the privacy policy appears below the button. New accounts still verify their email.
+
+#### Fixed
+
+- During a cloud outage, returning users can open a local copy matched to their previous account. Guest data stays separate and cloud data is not overwritten. If the original account cannot be identified, users can open their device backups.
 
 ### Desktop · 2.0.0 Beta 46
 

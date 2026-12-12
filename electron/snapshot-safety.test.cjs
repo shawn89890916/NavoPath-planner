@@ -94,7 +94,7 @@ test("allows only the primary renderer to read or write desktop recovery snapsho
   const rendererSource = fs.readFileSync(path.resolve("src", "main.tsx"), "utf8");
 
   assert.match(electronMainSource, /handleTrusted\("backup:writeSnapshot", \(event, payload\) => \{/);
-  assert.match(electronMainSource, /handleTrusted\("backup:readLatest", \(event\) => \{/);
+  assert.match(electronMainSource, /handleTrusted\("backup:readLatest", \(event, accountId\) => \{/);
   assert.match(electronMainSource, /handleTrusted\("backup:listSnapshots", \(event\) => \{/);
   assert.match(electronMainSource, /handleTrusted\("backup:readSnapshot", \(event, fileName\) => \{/);
   assert.match(electronMainSource, /handleTrusted\("backup:openDirectory", async \(event\) => \{/);
@@ -153,6 +153,27 @@ test("device-only backup rotation never deletes or replaces account backups", ()
     assert.equal(entries.length, 51);
     assert.equal(entries.filter(({ fileName }) => fileName.includes("-device-")).length, 50);
     assert.equal(readLatestManagedSnapshot(directory).data.tasks[0].id, "account-task");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("offline upgrade selects the newest healthy automatic backup for the current account only", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "navopath-account-snapshot-"));
+  const start = Date.parse("2026-12-11T12:00:00.000Z");
+  const snapshot = (i, id, workspaceScope) => ({
+    exportedAt: new Date(start + i * 1000).toISOString(), authUser: id ? { id } : null, workspaceScope,
+    data: { tasks: [{ id: String(i) }], projects: [] }, settings: {},
+  });
+  try {
+    writeManagedSnapshots(directory, { snapshots: [
+      snapshot(0, "account-a"), snapshot(1, "account-a"), snapshot(2, "account-b"), snapshot(3, null),
+      snapshot(4, "account-a", "device"),
+    ] }, "2.0.0-beta.46");
+    assert.equal(readLatestManagedSnapshot(directory, "account-a").data.tasks[0].id, "1");
+    assert.equal(readLatestManagedSnapshot(directory, "account-b").data.tasks[0].id, "2");
+    assert.equal(readLatestManagedSnapshot(directory, "unknown"), null);
+    assert.equal(readLatestManagedSnapshot(directory).data.tasks[0].id, "3");
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

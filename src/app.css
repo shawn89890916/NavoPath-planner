@@ -1476,18 +1476,6 @@ body.df-resizing * {
   border-color: #7EA172;
   box-shadow: 0 0 0 1px #7EA172;
 }
-.df-auth-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-muted);
-  font-size: 12px;
-}
-.df-auth-check input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-}
 .df-auth-notice {
   display: grid;
   gap: 8px;

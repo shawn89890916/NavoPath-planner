@@ -1,3 +1,4 @@
+import { scopedWorkspaceSnapshot } from "./legacyWorkspace";
 import type { LocalBackupPayload } from "./types";
 import { createLocalBackupQueue, MAX_AUTOMATIC_LOCAL_BACKUPS } from "./localBackupQueue";
 
@@ -217,6 +218,29 @@ export async function readLocalBackupSnapshot(id: string): Promise<LocalBackupPa
     return (await requestResult(store.get(id))) as StoredWebBackupRecord | undefined;
   }, undefined);
   return record?.payload ?? null;
+}
+
+async function readLatestAccountSnapshot(accountId: string): Promise<LocalBackupPayload | null> {
+  if (window.desktopApi?.readLatestSnapshot) {
+    const result = await window.desktopApi.readLatestSnapshot(accountId);
+    return result.ok ? result.payload ?? null : null;
+  }
+  return withStore("readonly", async (store) => {
+    const ids = (await requestResult(store.getAllKeys())).map(String)
+      .filter(id => id.startsWith(STAMPED_PREFIX) && !id.startsWith(MANUAL_PREFIX) && !id.startsWith(DEVICE_PREFIX))
+      .sort().reverse();
+    for (const id of ids) {
+      const record = (await requestResult(store.get(id))) as StoredWebBackupRecord | undefined;
+      const candidate = record?.payload;
+      if (candidate?.authUser?.id === accountId && candidate.settings
+        && Array.isArray(candidate.data?.tasks) && Array.isArray(candidate.data?.projects)) return candidate;
+    }
+    return null;
+  }, null);
+}
+
+export async function readLatestAccountCopy(accountId: string) {
+  return scopedWorkspaceSnapshot(accountId, await readLatestAccountSnapshot(accountId));
 }
 
 export async function openLocalBackupDirectory(): Promise<{ ok: boolean; error?: string }> {
