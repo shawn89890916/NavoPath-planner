@@ -68,7 +68,13 @@ export default function BetaFeatureOverview({ lang }: { lang: Language }) {
       </header>
       <div className="beta-theme-grid">
         {themeKeys.map((theme, index) => <article className="beta-theme-card" key={theme}>
-          <img src={siteHref(`/beta-theme-previews/${theme}.webp`)} alt={lang === "zh" ? `${themeNames[index]} 主题预览` : `${themeNames[index]} theme preview`} loading="lazy" decoding="async" />
+          <img
+            src={siteHref(`/beta-theme-previews/${theme === "neumorphic" ? `neumorphic-workspace-${lang}` : theme}.webp`)}
+            alt={theme === "neumorphic"
+              ? (lang === "zh" ? "应用新拟态主题后的实际 NavoPath 工作区，左侧为任务、右侧为时间轴" : "The real NavoPath workspace with Neumorphic applied: tasks on the left and timeline on the right")
+              : (lang === "zh" ? `${themeNames[index]} 主题预览` : `${themeNames[index]} theme preview`)}
+            loading="lazy" decoding="async"
+          />
           <h3>{themeNames[index]}</h3>
           <p>{copy.themeDescriptions[index]}</p>
         </article>)}
