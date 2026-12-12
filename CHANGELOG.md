@@ -7,6 +7,7 @@
 #### 新增
 
 - 点击「立即开始」即可在浏览器里规划，无需账号。可导出 JSON，或在云同步设置登录后主动合并本机规划。清除站点数据前请先导出备份。
+- 云端登录服务不可用时，云同步设置会提示继续在本机使用。
 
 ## 2026-12-09
 
@@ -3447,6 +3448,7 @@
 #### Added
 
 - Select Start now to plan in your browser without an account. Export a JSON backup anytime, or sign in from Cloud Sync and choose to merge your local plans. Export before clearing site data.
+- Cloud Sync shows when sign-in is unavailable, so you can continue working locally.
 
 ## 2026-12-09
 
