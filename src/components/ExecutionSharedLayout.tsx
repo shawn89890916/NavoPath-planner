@@ -273,6 +273,7 @@ export const DailyTimelineGrid = memo(function DailyTimelineGrid({ slotCount, da
 });
 
 export const TimelineDayBoundaries = memo(function TimelineDayBoundaries({
+  today,
   anchorDate,
   bandCount,
   columnCount,
@@ -280,6 +281,7 @@ export const TimelineDayBoundaries = memo(function TimelineDayBoundaries({
   slotHeight,
   lang,
 }: {
+  today?: string;
   anchorDate: string;
   bandCount: number;
   columnCount: number;
@@ -324,6 +326,7 @@ export const TimelineDayBoundaries = memo(function TimelineDayBoundaries({
         aria-label={`${label} · ${startTime}`}
       >
         <span aria-hidden="true">{shortDateStr(lang, date)}<br />{caption}</span>
+        {columnCount === 1 && <b aria-hidden="true">{today && addDays(today, 1) === date ? (lang === "zh" ? "明天 · " : "Tomorrow · ") : ""}{label}</b>}
       </div>
     );
   })}</>;

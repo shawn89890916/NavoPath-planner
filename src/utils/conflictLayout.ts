@@ -67,7 +67,7 @@ function scheduledInterval(task: Task): ScheduledInterval | null {
  * Assigns overlapping tasks on one schedule date to side-by-side columns.
  * End times at or before their start are treated as crossing midnight.
  */
-export function computeConflictLayout(tasks: Task[], maxColumns = Infinity): ConflictLayout {
+export function computeConflictLayout(tasks: Task[], maxColumns = Infinity, groupIds?: Map<string, string[]>): ConflictLayout {
   if (tasks.length <= 1) return new Map();
 
   const intervals = tasks
@@ -116,7 +116,9 @@ export function computeConflictLayout(tasks: Task[], maxColumns = Infinity): Con
     }
 
     const columnCount = Math.max(1, Math.min(columnEndTimes.length, maxColumns));
+    const ids = groupIds && assignments.map(({ taskId }) => taskId);
     for (const assignment of assignments) {
+      if (ids) groupIds?.set(assignment.taskId, ids);
       result.set(assignment.taskId, {
         index: Math.min(assignment.column, columnCount - 1),
         count: columnCount,
@@ -145,4 +147,37 @@ export function computeConflictStyle(
     width: slotWidth,
     isNarrow: viewMode !== "daily" && slotWidth < 80,
   };
+}
+
+/** Compare actual clock intervals, including the next day's visible slices. */
+export function scheduleOverlap(tasks: Task[], date: string, time: string, duration: number, ignore: string) {
+  const start = Date.parse(date) / 60000 + minutesOfDay(time);
+  const end = start + duration;
+  let first = "";
+  let overlap = 0;
+  let count = 0;
+  let until = start;
+  const intervals = [];
+  for (const task of tasks) {
+    if (task.id === ignore || !task.scheduledDate) continue;
+    const interval = scheduledInterval(task);
+    if (!interval) continue;
+    const base = Date.parse(task.scheduledDate) / 60000;
+    const from = base + interval.startMinutes;
+    const to = base + interval.endMinutes;
+    if (to <= start) continue;
+    intervals.push({ from, to });
+    if (from >= end) continue;
+    count++;
+    if (count === 1) {
+      first = task.title;
+      overlap = Math.min(end, to) - Math.max(start, from);
+    }
+  }
+  if (!count) return null;
+  for (const { from, to } of intervals.sort((a, b) => a.from - b.from)) {
+    if (from >= until + duration) break;
+    until = Math.max(until, to);
+  }
+  return { first, count, overlap, next: until - Date.parse(date) / 60000 };
 }

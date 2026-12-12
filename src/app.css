@@ -2626,12 +2626,75 @@ body:has(:active)::-webkit-scrollbar-thumb {
   font-weight: 600;
   color: var(--text-main);
 }
+.df-schedule-feedback {
+  position: absolute;
+  z-index: 100;
+  inset: 8px auto auto 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: 88%;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 8px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  color: var(--text-main);
+  background: var(--bg-surface);
+  pointer-events: none;
+}
+.df-schedule-feedback span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mode-primary); }
+.df-app .df-time-grid .df-overlap-trigger {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 4;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 2px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid var(--mode-primary);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.df-overlap-menu button { display: grid; width: 100%; gap: 3px; text-align: start; padding: 8px; overflow-wrap: anywhere; }
+.df-overlap-menu button span { white-space: nowrap; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+:is(.df-schedule-tip, .df-empty-schedule-tip) { font-size: 12px; color: var(--text-muted); pointer-events: none; }
+.df-schedule-tip { align-self: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.df-schedule-tip:has(~ *) { display: none; }
+.df-empty-schedule-tip { display: block; margin-top: 6px; }
+.df-app .df-shelf-title-button .df-preview-label {
+  margin-inline-start: 8px;
+  padding: 2px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font: 600 12px var(--paper-ui);
+  color: var(--text-muted);
+}
 .df-timeline-day-boundary {
   position: absolute;
   inset-inline: 0;
   z-index: 2;
   border-top: 2px solid color-mix(in srgb, var(--text-main) 48%, transparent);
   pointer-events: none;
+}
+.df-timeline-day-boundary > b {
+  position: absolute;
+  inset-inline-end: 6px;
+  transform: translateY(-55%);
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 12px;
 }
 .df-timeline-day-boundary > span {
   position: absolute;
@@ -2643,9 +2706,9 @@ body:has(:active)::-webkit-scrollbar-thumb {
   );
   inset-inline-end: calc(100% + 2px);
   color: var(--text-main);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 650;
-  line-height: 11px;
+  line-height: 13px;
   text-align: end;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -9920,7 +9983,12 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   position: absolute;
   inset: 50% 12px auto;
   z-index: 2;
-  margin: 0;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  background: var(--bg-surface);
+  padding: 3px 8px;
+  border-radius: var(--radius-card);
   transform: translateY(-50%);
   pointer-events: none;
   color: var(--text-muted);
@@ -12933,6 +13001,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 }
 /* Duration — right aligned, nowrap. */
 .df-app .df-task-block[data-task-appearance] .df-task-block-duration {
+  font: 600 13px var(--paper-mono, monospace);
   grid-column: 3 / 4;
   justify-self: end;
   align-self: center;
@@ -13818,7 +13887,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   border-radius: var(--radius-card);
   background: transparent;
   font-family: var(--paper-mono, var(--paper-ui, inherit));
-  font-size: 11px;
+  font-size: inherit;
   font-weight: 600;
   padding: 2px 8px;
   line-height: 1.2;
@@ -13850,22 +13919,27 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
  * Scheduled block extras — project chip and preview.
  * Kept here so the scheduled variant shares the same tokens.
  * ============================================================ */
-/* Mouse resize targets stay inside their owning task. Keep the outer
+/* Mouse resize targets cover the visible border. Keep the outer
    border-box visible so the engagement stripe and its tooltip are not clipped.
    The inner time-card shell already clips content. */
 #root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot {
   --resize-outset: 0px;
   left: 50%;
   right: auto;
-  width: min(25%, 64px);
+  width: min(48%, 180px);
   min-width: 0;
-  height: min(10px, 40%);
+  height: min(14px, 36%);
   min-height: 0;
   transform: translateX(-50%);
 }
 #root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot.top { top: 0; bottom: auto; }
 #root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot.bottom { top: auto; bottom: 0; }
-#root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot::before { pointer-events: none; }
+#root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot::before {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+  pointer-events: auto;
+}
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"] .df-block-project-wrap {
   position: absolute;
   right: 6px;
@@ -17771,7 +17845,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
     --df-daily-time-gutter: 58px;
     /* A single day reads best as a focused column.  Multi-day views below
        deliberately use more of the same timeline card. */
-    --df-daily-scroll-width: min(470px, calc(100% - 86px));
+    --df-daily-scroll-width: min(620px, calc(100% - 86px));
   }
   #root .df-app.mode-execute .df-timeline-daily .df-timeline-scroll {
     width: var(--df-daily-scroll-width);
@@ -19763,7 +19837,7 @@ body[data-navopath-base-theme="light"],
     container-type: inline-size;
   }
   #root .df-app.mode-execute > .df-execute > .df-timeline-panel .df-timeline-daily > * {
-    --daily-column-width: min(470px, calc(100cqw - 86px));
+    --daily-column-width: min(620px, calc(100cqw - 86px));
     --daily-center-offset: calc((100cqw - var(--daily-column-width)) / 2);
     --timeline-shift-x: 0px;
     --date-title-shift-x: calc(50cqw + var(--df-daily-time-gutter) / 2 - 50%);

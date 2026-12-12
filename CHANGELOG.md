@@ -2,6 +2,18 @@
 
 ## 2026-12-12
 
+### Desktop · 2.0.1 Beta 1
+
+#### 改进
+
+- 新建本机工作区时跟随系统语言，保留已有的语言选择。本地预览标明示例，时间轴增加排程提示。任务和习惯统一时长字号，逾期任务同时显示预计时长和原安排时间。
+- 日视图在宽屏上提供更多排程空间，标题显示月份，跨日分隔线标明日期。拖动任务或调整时长时可查看起止时间、时长、重叠情况及可用时段，也可一键移至当天的空闲时段。窄列中重叠的安排可展开查看完整标题和时间。
+
+#### 修复
+
+- 连续调整任务时间后，撤回按钮可还原最近一步。切换周视图后返回日视图或三日视图会保留原先查看的日期。
+- 扩大鼠标调整时长的操作区域，减少拖动卡片边缘时误移整项任务的情况。
+
 ### Desktop · 2.0.0 Beta 47
 
 #### 改进
@@ -3495,6 +3507,18 @@
 # NavoPath Changelog
 
 ## 2026-12-12
+
+### Desktop · 2.0.1 Beta 1
+
+#### Improved
+
+- New local workspaces follow the system language and existing language choices are preserved. Local previews identify sample data and the timeline provides scheduling tips. Tasks and habits use consistent duration text, and overdue tasks show both the estimate and the original schedule.
+- Day view uses more space on wide screens, shows the month in the heading and labels date boundaries. Dragging or resizing shows the time range, duration, overlaps and available times. Move a conflicting item to a free slot on the same day in one click. Expand overlapping items in narrow columns to see their full titles and times.
+
+#### Fixed
+
+- Undo restores the latest change after consecutive schedule adjustments. Returning from Week to Day or 3-Day keeps the date you were viewing.
+- Larger mouse targets on the edges of scheduled items reduce accidental moves while resizing.
 
 ### Desktop · 2.0.0 Beta 47
 

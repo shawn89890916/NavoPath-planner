@@ -66,7 +66,7 @@ import { buildDailyContinuousDates, dailyContinuousBlockTop, dailyContinuousCanv
 import { normalizeTaskCheckTone, normalizeTaskState, taskMetaPatch, validateProjectCompletion, workflowStatusForPatch } from "./utils/productivityModel";
 import { matchShortcut } from "./utils/shortcuts";
 import { buildTaskMetaBadges } from "./utils/taskMetaBadges";
-import { computeConflictLayout, computeConflictStyle, scheduledDateTimesOverlap, scheduledTaskIntervalsOnDate } from "./utils/conflictLayout";
+import { computeConflictLayout, computeConflictStyle, scheduleOverlap, scheduledDateTimesOverlap, scheduledTaskIntervalsOnDate } from "./utils/conflictLayout";
 import { expandTaskAllDayRecords, expandTaskTimelineSlices } from "./utils/taskTimelineSlices";
 import { addDays, addMonths, buildRecurrenceOccurrenceId, enumerateRecurrenceDates, hasRecurrenceOccurrenceOnDate, hasRecurringRule, isRecurringScheduledTask, matchesOccurrence, parseRecurrenceOccurrenceId, startOfWeekIso } from "./utils/recurrence";
 import { appendAiSubtasks, getAiSubtaskSuggestions } from "./utils/aiSubtasks";
@@ -1114,6 +1114,7 @@ function App() {
   const [toast, setToast] = useState<{
     message: string; deletionId?: string; candidateFeedback?: boolean;
     action?: { label: string; onClick: () => void; undo?: boolean };
+    shift?: { label: string; onClick: () => void };
   } | null>(null);
   const [proactiveNotifications, setProactiveNotifications] = useState<ProactiveNotification[]>([]);
   const notificationCenterOpen = workspacePanel?.kind === "notifications";
@@ -3049,7 +3050,7 @@ if (cached?.data && cached?.settings) {
     });
   }
 
-  function saveTaskOperation(next: PlannerData, kind: TaskOperationKind, options?: { title?: string; titles?: string[]; toast?: string; source?:AnalyticsSource }) {
+  function saveTaskOperation(next: PlannerData, kind: TaskOperationKind, options?: { title?: string; titles?: string[]; toast?: string; slot?: { id: string; date: string; start: string; minutes: number }; source?:AnalyticsSource }) {
     const previous = dataRef.current;
     const undo = previous && captureTaskUndo(previous, next);
     if (next === previous) return Promise.resolve();
@@ -3065,7 +3066,25 @@ if (cached?.data && cached?.settings) {
     const saving = saveData(next, options?.source, operation.id);
     changeTaskOperations(operation.workspaceKey, (current) => [operation, ...current]);
     if (kind === "delete" && undo.removed.length) showToast(t(lang, "candidate.deletedTask"), "delete");
-    else if (options?.toast) showUndoToast(options.toast, t(lang, "toast.undo"), () => undoTaskOperation(operation), kind === "schedule");
+    else if (options?.toast) {
+      const slot = options.slot;
+      const clash = slot && scheduleOverlap(scheduledTasks.filter(item => resolveTimelineRecordId(item.id) !== slot.id),
+        slot.date, slot.start, slot.minutes, slot.id);
+      const time = clash && slot && clash.next + slot.minutes <= 1440 ? minutesToTime(clash.next) : "";
+      const shift = time && slot ? {
+        label: (lang === "zh" ? "移至 " : "Move to ") + time,
+        onClick: () => {
+          if (loadedWorkspaceKeyRef.current !== operation.workspaceKey || dataRef.current?.tasks !== next.tasks) {
+            showToast(lang === "zh" ? "日程已更新，请重新选择时间" : "Schedule changed. Choose a time again.");
+            return;
+          }
+          moveTimelineRecord(slot.id, time, slot.date, slot.minutes);
+        },
+      } : undefined;
+      showNotice({ message: clash ? (lang === "zh" ? "时间重叠" : "Overlap") : options.toast,
+        candidateFeedback: kind === "schedule", shift,
+        action: { label: t(lang, "toast.undo"), undo: true, onClick: () => undoTaskOperation(operation) } });
+    }
     return saving;
   }
 
@@ -4102,18 +4121,28 @@ if (cached?.data && cached?.settings) {
     )).sort((a, b) => (a.order || 0) - (b.order || 0)),
     [tasks, today]
   );
-  // Only committed draft time changes can alter conflict columns; pointer
-  // coordinates and an uncommitted drag preview do not invalidate this map.
+  // Memoize by snapped slot, independently of pointer motion inside it.
+  const movingId = resizePreview?.taskId || (drag?.kind === "block" ? drag.taskId : "");
+  const slotTime = resizePreview?.start || (drag && !drag.outsideTimeline && !allDayDragDate ? hoverSlot : "");
+  const slotDate = resizePreview?.startDate || dragTargetDateRef.current || timelineWindowAnchorDate;
+  const slotDuration = resizePreview ? clockTimeSpanMinutes(resizePreview.start, resizePreview.end) : drag?.duration || 0;
+  const slotPreview = useMemo(() => {
+    if (!slotTime || !slotDuration) return null;
+    const overlap = scheduleOverlap(scheduledTasks, slotDate, slotTime, slotDuration, movingId);
+    return { overlap, task: { id: resizePreview ? movingId : "__moving__", scheduledDate: slotDate,
+      scheduledStart: slotTime, scheduledEnd: addMinutes(slotTime, slotDuration) } as Task };
+  }, [slotTime, slotDate, slotDuration, movingId, Boolean(resizePreview), scheduledTasks]);
   const conflictDraftDate = dragCreate?.committed ? dragCreate.date : undefined;
   const conflictDraftStart = dragCreate?.committed ? dragCreate.startMinutes : undefined;
   const conflictDraftEnd = dragCreate?.committed ? dragCreate.endMinutes : undefined;
   // Conflict layout: maps taskId → { index, count } for overlapping tasks
-  const conflictLayout = useMemo(() => {
+  const { conflictLayout, conflictGroups } = useMemo(() => {
+    const groups = new Map<string, string[]>();
     const map = new Map<string, { index: number; count: number }>();
     if (timelineView !== "month") {
       const byDate = new Map<string, Task[]>();
-      for (const task of scheduledTasks) {
-        if (task.fixedCourse) continue;
+      for (const task of slotPreview ? [...scheduledTasks, slotPreview.task] : scheduledTasks) {
+        if (task.fixedCourse || (slotPreview && task !== slotPreview.task && task.id === movingId)) continue;
         const date = task.scheduledDate || "";
         if (!byDate.has(date)) byDate.set(date, []);
         byDate.get(date)!.push(task);
@@ -4123,10 +4152,10 @@ if (cached?.data && cached?.settings) {
         const group = byDate.get(conflictDraftDate) || [];
         byDate.set(conflictDraftDate, [...group, draftTask]);
       }
-      for (const [, group] of byDate) computeConflictLayout(group).forEach((v, k) => map.set(k, v));
+      for (const [, group] of byDate) computeConflictLayout(group, Infinity, groups).forEach((v, k) => map.set(k, v));
     }
-    return map;
-  }, [timelineView, scheduledTasks, conflictDraftDate, conflictDraftStart, conflictDraftEnd]);
+    return { conflictLayout: map, conflictGroups: groups };
+  }, [timelineView, scheduledTasks, slotPreview, movingId, conflictDraftDate, conflictDraftStart, conflictDraftEnd]);
   const draftConflictStyle = (state: NonNullable<DragCreateState>, view: TimelineView) => {
     const style = computeConflictStyle("__timeline_draft__", conflictLayout, state.width, state.left, view === "weekly" ? 3 : 4, view);
     return style ? { left: style.left, width: style.width } : { left: state.left, width: state.width };
@@ -4317,7 +4346,7 @@ if (cached?.data && cached?.settings) {
     if (subtask && task.id === subtask.draftTaskId) nextTasks.push(nextTask);
     const next = { ...current, tasks: nextTasks };
     preserveTimelineViewportOnNextDataChange();
-    void saveTaskOperation(next, "schedule", { title: task.title, toast: lang === "zh" ? "已安排" : "Scheduled" });
+    void saveTaskOperation(next, "schedule", { title: task.title, slot: startTime ? { id: record.id, date, start: startTime, minutes: taskDuration(task) } : undefined, toast: lang === "zh" ? "已安排" : "Scheduled" });
     return record;
   }
 
@@ -6140,7 +6169,7 @@ if (cached?.data && cached?.settings) {
       timelineRecords: nextRecords,
       updatedAt: workspaceNow().toISOString(),
     };
-    void saveTaskOperation({ ...current, tasks: current.tasks.map((item) => item.id === taskId ? updated : item) }, "reschedule");
+    void saveTaskOperation({ ...current, tasks: current.tasks.map((item) => item.id === taskId ? updated : item) }, "reschedule", { slot: { id: moved.id, date: next.date, start: next.start, minutes: duration }, toast: lang === "zh" ? "已改期" : "Rescheduled" });
     setEditingRecordId(moved.id);
     setEditingOccurrence(null);
     return undefined;
@@ -6583,7 +6612,7 @@ if (cached?.data && cached?.settings) {
         );
         return { ...task, timelineRecords: updated, updatedAt: now };
       }),
-    }, "reschedule");
+    }, "reschedule", { slot: newDate && durationMinutes ? { id: sourceRecordId, date: newDate, start: newStart, minutes: durationMinutes } : undefined, toast: lang === "zh" ? "已改期" : "Rescheduled" });
   }
 
   function beginBlockDrag(event: React.PointerEvent, task: Task) {
@@ -6770,7 +6799,7 @@ if (cached?.data && cached?.settings) {
           if (pointerTarget) {
             const adjusted = subtractOffsetFromDateTime(pointerTarget.date, pointerTarget.startTime, offsetMinutes);
             dragTargetDateRef.current = adjusted.date;
-            moveTimelineRecord(task.id, adjusted.startTime, adjusted.date);
+            moveTimelineRecord(task.id, adjusted.startTime, adjusted.date, duration);
           } else {
             const nextStart = slotFromPointer(upEvent.clientY, offsetMinutes, upEvent.clientX);
             moveTimelineRecord(task.id, nextStart);
@@ -6826,7 +6855,7 @@ if (cached?.data && cached?.settings) {
       showToast(lang === "zh" ? "外部日历事项为只读" : "External calendar events are read-only");
       return;
     }
-    if (isEventDisplayTask(task) || (resizeHintTaskId !== resolveTimelineRecordId(task.id) && hoveredBlock !== task.id)) return;
+    if (isEventDisplayTask(task) || (event.pointerType !== "mouse" && resizeHintTaskId !== resolveTimelineRecordId(task.id) && hoveredBlock !== task.id)) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.button !== 0 && event.pointerType === "mouse") return;
@@ -6929,8 +6958,7 @@ if (cached?.data && cached?.settings) {
           return { ...t, timelineRecords: updated, estimatedHours: durationHours, updatedAt: now };
         }),
       };
-      showToast(t(lang, "toast.durationAdjusted"));
-      void saveTaskOperation(nextData, "reschedule");
+      void saveTaskOperation(nextData, "reschedule", { slot: { id: sourceRecordId, date: nextStartDate, start: nextStart, minutes: nextDuration }, toast: t(lang, "toast.durationAdjusted") });
       setResizePreview(null);
       cleanup();
     };
@@ -9125,6 +9153,11 @@ if (cached?.data && cached?.settings) {
     let date = continuousTimelineEnabled
       ? getContinuousTimelineDateForOffset(continuousTimelineStartDate, Math.floor(centerY / dayHeight), timelineColumnCount)
       : timelineWindowAnchorDate;
+    // The first column locates the week, not the day the user was editing.
+    if (timelineView === "weekly") {
+      const week = getVisibleDays("weekly", selectedDate);
+      date = continuousTimelineEnabled ? addDays(date, Math.max(0, week.indexOf(selectedDate))) : selectedDate;
+    }
     if (continuousTimelineEnabled && timelineColumnCount === 1 && exactMinutes >= 24 * 60) date = addDays(date, 1);
     return { date, startTime: minutesToTime(minutes), viewportY };
   }
@@ -9800,6 +9833,10 @@ if (cached?.data && cached?.settings) {
   const dailyTimedBounds: CSSProperties = dailyCanvasWidth > 0
     ? timelineColumnBounds(dailyCanvasWidth, 0, dailyTimedEndGap)
     : { left: 0, right: dailyTimedEndGap };
+  const previewBounds = (bounds: CSSProperties) => {
+    const column = computeConflictStyle("__moving__", conflictLayout, Number(bounds.width), Number(bounds.left), timelineView === "weekly" ? 3 : 4, timelineView);
+    return column ? { width: column.width, left: column.left } : bounds;
+  };
   const renderAllDayBlock = (task: Task) => (
     <AllDayBlock resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
   );
@@ -9824,6 +9861,7 @@ if (cached?.data && cached?.settings) {
   const toastNotice = toast && (
     <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={candidateFeedback && portraitLayout && !dockFeedback || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
+      {toast.shift && <Button variant="text" onClick={() => { dismissToast(); toast.shift?.onClick(); }}>{toast.shift.label}</Button>}
       {toastAction && (toastAction.undo
         ? <UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>
         : <Button variant="text" onClick={() => { toastAction.onClick(); dismissToast(); }}>{toastAction.label}</Button>)}
@@ -10162,7 +10200,7 @@ if (cached?.data && cached?.settings) {
             <CandidatePanelHeader
               title={
                 <button ref={shelfTitleRef} type="button" className="df-shelf-title-button" aria-label={switchViewsLabel} aria-expanded={shelfMenuOpen} onClick={() => setShelfMenuOpen((open) => !open)}>
-                  <span>{shelfView ? candidateViewName(shelfView, lang) : mobileExecution ? (lang === "zh" ? "任务" : "Tasks") : shelfTitle}</span><UiChevronDownIcon size={15} />
+                  <span>{shelfView ? candidateViewName(shelfView, lang) : mobileExecution ? (lang === "zh" ? "任务" : "Tasks") : shelfTitle}{usesLocalPreview() && !productDemo && !shelfView && <small className="df-preview-label">{lang === "zh" ? "示例" : "Demo"}</small>}</span><UiChevronDownIcon size={15} />
                 </button>
               }
               actions={<>
@@ -10343,6 +10381,16 @@ if (cached?.data && cached?.settings) {
           >
 
             <div className="df-timeline-body">
+              {slotPreview && <div className="df-schedule-feedback" role="status">
+                <strong>{resizePreview ? (lang === "zh" ? "调整时长" : "Resize") : drag?.kind === "block" ? (lang === "zh" ? "移动" : "Move") : (lang === "zh" ? "安排" : "Schedule")} · {slotTime}–{slotPreview.task.scheduledEnd} · {formatMinutes(slotDuration)}</strong>
+                {slotPreview.overlap && (() => {
+                  const { first, count, overlap, next } = slotPreview.overlap;
+                  const nextTime = (next >= 1440 ? addDays(slotDate, Math.floor(next / 1440)).slice(5) + " " : "") + minutesToTime(next % 1440);
+                  return <span>{lang === "zh"
+                    ? (count === 1 ? "与「" + first + "」重叠 " + overlap + " 分钟" : "与 " + count + " 项安排重叠") + " · 可改至 " + nextTime
+                    : (count === 1 ? "Overlaps " + first + " by " + overlap + " min" : "Overlaps " + count + " items") + " · Free at " + nextTime}</span>;
+                })()}
+              </div>}
               {!productPresentation && !compactLayout && <>
                 <button disabled={isOverlayPanelOpen} className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
                 <button disabled={isOverlayPanelOpen} className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} onClick={() => shiftTimeline(1)}>›</button>
@@ -10352,6 +10400,7 @@ if (cached?.data && cached?.settings) {
                   {timelineView !== "daily" ? (lang === "zh" ? "这段时间还没有任务" : "No tasks in this period")
                     : timelineWindowAnchorDate === today ? (lang === "zh" ? "今天还没有任务" : "No tasks today")
                     : (lang === "zh" ? "这一天还没有任务" : "No tasks on this day")}
+                  {taskPaneVisible && timelineView !== "daily" && onboardingStep !== "schedule" && <span className="df-empty-schedule-tip">{lang === "zh" ? "拖动任务到时间轴，或点击任务旁的日历安排时间" : "Drag a task onto the timeline or use its calendar button"}</span>}
                 </p>}
                 {fullscreen && (
                   <button
@@ -10372,6 +10421,7 @@ if (cached?.data && cached?.settings) {
                   const canvasHeight = continuousTimelineEnabled ? dailyTimelineCanvasHeight : ((TIMELINE_END - TIMELINE_START) * 60 / SLOT_MINUTES) * timelineSlotHeight;
                   const slotCount = continuousTimelineEnabled ? dailyTimelineSlotCount : ((TIMELINE_END - TIMELINE_START) * 60 / SLOT_MINUTES) + 1;
                   const multiDayScheduledTasks = scheduledTasks;
+                  const taskByDisplayId = new Map(scheduledTasks.map(item => [item.id, item]));
                   return (
                     <div className={`df-timeline-3day ${timelineView === "weekly" ? "df-week-view" : ""}`} style={{ "--df-day-columns": String(threeDates.length) } as CSSProperties}>
                       <div className="df-timeline-3day-top">
@@ -10682,6 +10732,16 @@ if (cached?.data && cached?.settings) {
                                   const gap = timelineView === "weekly" ? 3 : 4;
                                   const bounds = timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap);
                                   const cs = computeConflictStyle(task.id, conflictLayout, bounds.width, bounds.left, gap, timelineView);
+                                  const group = cs && cs.width < 78 && !slotPreview && !dragCreate ? conflictGroups.get(task.id) : undefined;
+                                  if (group && !group.some(id => previewIdByClonedId.has(id))) {
+                                    if (group[0] !== task.id) return null;
+                                    const items = group.map(id => taskByDisplayId.get(id)!);
+                                    const start = task.scheduledStart!;
+                                    const top = continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate!, start) : timeBlockTop(start, dayStartHour, timelineHourHeight);
+                                    const height = Math.max(timelineSlotHeight, ...items.map(item =>
+                                      (timeToMinutes(item.scheduledStart!) - timeToMinutes(start) + clockTimeSpanMinutes(item.scheduledStart!, item.scheduledEnd!)) * timelineHourHeight / 60));
+                                    return <OverlapMenu key={task.id} items={items} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} />;
+                                  }
                                   const isPreview = previewIdByClonedId.has(task.id);
                                   return (
                                     renderScheduledBlock(task, isPreview, { position: "absolute", ...(cs ? { left: cs.left, width: cs.width } : bounds), top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
@@ -10704,7 +10764,7 @@ if (cached?.data && cached?.settings) {
                                   if (dayIndex === -1) return null;
                                   return (
                                     <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode={timelineView} lang={lang}
-                                      extraStyle={{ position: "absolute", ...timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap), top: continuousTimelineEnabled ? continuousTimedTop(tgtDate, hoverSlot) : undefined }}
+                                      extraStyle={{ position: "absolute", ...previewBounds(timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap)), top: continuousTimelineEnabled ? continuousTimedTop(tgtDate, hoverSlot) : undefined }}
                                       dayStartHour={dayStartHour}
                                       hourHeight={timelineHourHeight}
                                     />
@@ -10816,7 +10876,7 @@ if (cached?.data && cached?.settings) {
                       aria-label={productPresentation ? (lang === "zh" ? "当前日期" : "Current date") : (lang === "zh" ? "打开日期快选" : "Open quick date picker")}
                       onClick={productPresentation || compactLayout ? undefined : toggleTimelineDatePicker}
                     >
-                      <span className="df-date-num">{(() => { const d = new Date(`${timelineWindowAnchorDate}T00:00:00`); return d.getDate(); })()}</span>
+                      <span className="df-date-num">{new Date(timelineWindowAnchorDate + "T00:00:00").toLocaleDateString(lang === "zh" ? "zh-CN" : "en-GB", { month: "short", day: "numeric" })}</span>
                       <span className="df-date-sep"></span>
                       <span className="df-date-wd">
                         {(() => {
@@ -10866,6 +10926,10 @@ if (cached?.data && cached?.settings) {
                           <AllDayQuickAddPopover add={allDayQuickAdd} projects={projects} onSave={(title, projectId) => createAllDayTask(title, allDayQuickAdd.date, projectId)} onCancel={() => setAllDayQuickAdd(null)} />
                         )}
                         {allDayDragDate === timelineWindowAnchorDate && drag && draggedTask && <AllDayDropPreview task={draggedTask} projects={projects} lang={lang} />}
+                        {(usesLocalPreview() || timelineEmpty) && !productDemo && !compactLayout && !drag && !allDayQuickAdd && !resizePreview && isViewingToday && onboardingStep !== "schedule" &&
+                          <span className="df-schedule-tip">{tasks.length === 0
+                            ? (lang === "zh" ? "在左侧添加任务，再拖到时间轴上" : "Add a task on the left, then drag it onto the timeline")
+                            : (lang === "zh" ? "拖动任务到时间轴，或点击任务旁的日历安排时间" : "Drag a task onto the timeline or use its calendar button")}</span>}
                         {[
                           ...tasks.filter((task) => isAllDayTask(task) && task.scheduledDate === timelineWindowAnchorDate),
                           ...allDayTimelineTasks.filter((task) => task.scheduledDate === timelineWindowAnchorDate),
@@ -11012,7 +11076,7 @@ if (cached?.data && cached?.settings) {
                         }}
                     >
                         <DailyTimelineGrid slotCount={dailyTimelineSlotCount} dayStartHour={dayStartHour} slotHeight={timelineSlotHeight} />
-                        {continuousTimelineEnabled && <TimelineDayBoundaries anchorDate={continuousTimelineStartDate} bandCount={continuousTimelineBandCount} columnCount={1} dayStartHour={dayStartHour} slotHeight={timelineSlotHeight} lang={lang} />}
+                        {continuousTimelineEnabled && <TimelineDayBoundaries anchorDate={continuousTimelineStartDate} bandCount={continuousTimelineBandCount} columnCount={1} today={today} dayStartHour={dayStartHour} slotHeight={timelineSlotHeight} lang={lang} />}
                         {/* Now line — renders whenever today is inside the visible date range.
                             In non-continuous daily mode the range is [timelineDate], so this
                             evaluates to true only when viewing today. In continuous mode the
@@ -11032,7 +11096,7 @@ if (cached?.data && cached?.settings) {
                             extraStyle={{ ...dailyTimedBounds, top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
                           />
                         ))}
-                        {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ ...dailyTimedBounds, top: continuousTimelineEnabled ? continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) : undefined }} />}
+                        {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ ...previewBounds(dailyTimedBounds), top: continuousTimelineEnabled ? continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) : undefined }} />}
                         {placementPreviewTask && placementPreview && placementChoices.filter((choice) => continuousTimelineDates.includes(choice.date)).map((choice) => (
                           <PreviewBlock
                             key={`${choice.date}-${choice.startTime}`}
@@ -11611,6 +11675,29 @@ function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRange
 /** Icon for tasks that were returned to planning but still show on timeline.
  *  Three horizontal bars + a checkmark in the bottom-right.
  *  Uses the project color for fill/stroke via currentColor. */
+
+function OverlapMenu({ items, lang, style, onSelect }: {
+  items: Task[]; lang: Language; style: CSSProperties; onSelect: (task: Task) => void;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const label = items.length + (lang === "zh" ? " 项重叠" : " overlapping");
+  return <>
+    <button type="button" className="df-overlap-trigger" ref={anchor} style={style} aria-expanded={open}
+      aria-label={label} title={items.map(item => item.title).join("\n")}
+      onPointerDown={event => event.stopPropagation()}
+      onClick={event => { event.stopPropagation(); setOpen(value => !value); }}>
+      {Number(style.width) < (lang === "zh" ? 70 : 92) ? items.length + (lang === "zh" ? " 项" : " items") : label}
+    </button>
+    <AnchoredNarrowMenu open={open} anchorRef={anchor} label={label} focusOnOpen onClose={() => setOpen(false)} className="df-overlap-menu">
+      {items.map(item => <button type="button" key={item.id} onClick={event => {
+        event.stopPropagation();
+        setOpen(false);
+        onSelect(item);
+      }}><strong>{item.title}</strong><span>{item.scheduledStart}–{item.scheduledEnd}</span></button>)}
+    </AnchoredNarrowMenu>
+  </>;
+}
 
 function SnappedTimelineDragBlock({ task, startTime, duration, projectName, projects, viewMode, lang, extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT }: { task?: Task; startTime: string; duration: number; projectName: string; projects: Project[]; viewMode: "daily" | "3day" | "weekly"; lang: Language; extraStyle?: CSSProperties; dayStartHour?: number; hourHeight?: number }) {
   if (!task) return null;

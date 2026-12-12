@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../types";
-import { computeConflictLayout, computeConflictStyle, scheduledDateTimesOverlap, scheduledTaskIntervalsOnDate } from "./conflictLayout";
+import { scheduleOverlap, computeConflictLayout, computeConflictStyle, scheduledDateTimesOverlap, scheduledTaskIntervalsOnDate } from "./conflictLayout";
 
 function scheduledTask(id: string, start: string, end: string): Task {
   return {
@@ -121,5 +121,23 @@ describe("scheduledTaskIntervalsOnDate", () => {
     ];
 
     expect(scheduledTaskIntervalsOnDate([task], "2026-07-26", "moved")).toEqual([{ start: 840, end: 900 }]);
+  });
+});
+
+describe("schedule preview", () => {
+  const day = "2026-07-26";
+  it("excludes the dragged entry, allows touching boundaries and skips short gaps", () => {
+    const tasks = [scheduledTask("self", "10:00", "11:00"), scheduledTask("review", "11:30", "12:30"), scheduledTask("check", "12:45", "13:00")];
+    expect(scheduleOverlap(tasks, day, "10:00", 90, "self")).toBeNull();
+    expect(scheduleOverlap(tasks, day, "11:15", 45, "self")).toEqual({ first: "review", count: 1, overlap: 30, next: 780 });
+  });
+  it("finds conflicts on the other side of midnight", () => {
+    expect(scheduleOverlap([scheduledTask("late", "23:45", "00:30")], "2026-07-27", "00:15", 30, "")).toMatchObject({ overlap: 15, next: 30 });
+  });
+  it("keeps separate clusters for the narrow schedule menu", () => {
+    const groups = new Map<string, string[]>();
+    computeConflictLayout([scheduledTask("a", "09:00", "10:00"), scheduledTask("b", "09:00", "09:30"), scheduledTask("c", "10:00", "11:00")], Infinity, groups);
+    expect(groups.get("a")).toEqual(["a", "b"]);
+    expect(groups.has("c")).toBe(false);
   });
 });

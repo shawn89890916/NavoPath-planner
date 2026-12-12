@@ -1,3 +1,4 @@
+import { detectSystemLanguage } from "./i18n";
 import { isUneditedMigratedCourse } from "./utils/courseBackground";
 import type { AgentRunState, AiAction, AiPersonalizationProfile, ChatMessage, HabitDailyState, PlannerApi, PlannerData, Settings, Subtask, Task, TaskAiInference, TaskRecurrence, TimelineRecord } from "./types";
 import { normalizeSettings } from "./defaultSettings";
@@ -692,6 +693,7 @@ export function parseLocalPreviewSettings(raw: string | null): Settings {
   delete stored.clearApiKey;
   return normalizeSettings({
     displayName: "NavoPath Preview",
+    language: detectSystemLanguage(),
     panelWidths: { left: 310, right: 360 },
     ...stored,
     hasApiKey: false,
@@ -1340,7 +1342,7 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
   const readSettings = () => {
     const raw = store.getItem(settingsKey);
     if (preview) return parseLocalPreviewSettings(raw);
-    try { return normalizeSettings(raw ? JSON.parse(raw) : offline?.copy.settings ?? {}); } catch { return normalizeSettings(offline?.copy.settings ?? {}); }
+    try { return normalizeSettings(raw ? JSON.parse(raw) : offline?.copy.settings ?? { language: detectSystemLanguage() }); } catch { return normalizeSettings(offline?.copy.settings ?? { language: detectSystemLanguage() }); }
   };
   const writeSettings = (settings: Partial<Settings>) => {
     const next = normalizeSettings({ ...readSettings(), ...settings, hasApiKey: false, apiKeyPreview: "" });
