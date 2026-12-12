@@ -136,3 +136,24 @@ test("keeps fifty automatic edit checkpoints, migrates the old latest, and never
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("device-only backup rotation never deletes or replaces account backups", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "navopath-device-snapshot-"));
+  const at = Date.parse("2026-12-12T08:00:00Z");
+  const account = { exportedAt: new Date(at).toISOString(), data: { tasks: [{ id: "account-task" }] }, authUser: { id: "account" } };
+  try {
+    writeManagedSnapshots(directory, account, "new");
+    const device = (index) => ({
+      workspaceScope: "device", exportedAt: new Date(at + index * 1000).toISOString(),
+      data: { tasks: [{ id: String(index) }] },
+    });
+    writeManagedSnapshots(directory, { snapshots: Array.from({ length: 50 }, (_, index) => device(index)) }, "new");
+    writeManagedSnapshots(directory, device(50), "new");
+    const entries = listSnapshotEntries(directory);
+    assert.equal(entries.length, 51);
+    assert.equal(entries.filter(({ fileName }) => fileName.includes("-device-")).length, 50);
+    assert.equal(readLatestManagedSnapshot(directory).data.tasks[0].id, "account-task");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

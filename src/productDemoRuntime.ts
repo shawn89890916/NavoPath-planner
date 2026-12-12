@@ -7,7 +7,7 @@ import { siteLanguage, type ProductFeature } from "./productSite";
 import { createMemoryStorage, installWorkspaceDemoRuntime } from "./workspaceEnvironment";
 import "./product-demo.css";
 import { createElement } from "react";
-import { ProductStorySlot } from "./ProductStory";
+import { ProductStorySlot } from "./ProductStorySlot";
 import ProductNavigation from "./ProductNavigation";
 import { countdownMode } from "../plugin-previews/countdown/mode";
 import { flowtimePreset } from "../plugin-previews/flowtime/preset";

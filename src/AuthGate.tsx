@@ -2,11 +2,13 @@ import { SegmentedControl } from "./components/SegmentedControl";
 import { useState } from "react";
 import { t, type Language } from "./i18n";
 import { ProductIcon } from "./WorkspacePresentation";
+import { setAuthPersistencePreference } from "./authSessionStorage";
 import { PrivacyConsent } from "./components/PrivacyConsent";
 import PasswordResetRequest from "./components/PasswordResetRequest";
 import { Button } from "./components/UiPrimitives";
 export default function AuthGate(props: {
   lang: Language;
+  embedded?: boolean;
   busy: boolean;
   error: string;
   notice: { type: "confirm-email"; email: string } | null;
@@ -23,22 +25,25 @@ export default function AuthGate(props: {
   const [displayName, setDisplayName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [rememberSession, setRememberSession] = useState(true);
   const label = (key: string) => t(props.lang, "auth." + key);
   const mismatch = intent === "signup" && password && confirmPassword && password !== confirmPassword;
+  const Wrapper = props.embedded ? "div" : "main";
   return (
-    <main className="df-auth-shell">
-      <section className="df-auth-card">
-        <div className="df-auth-brand">
+    <Wrapper className={props.embedded ? undefined : "df-auth-shell"}>
+      <section className={props.embedded ? "df-auth-card df-auth-card--embedded" : "df-auth-card"}>
+        {!props.embedded && <div className="df-auth-brand">
           <ProductIcon />
           <h1>NavoPath</h1>
-        </div>
-        {forgotPassword ? <PasswordResetRequest lang={props.lang} email={email} onRequest={props.onForgotPassword} onBack={() => setForgotPassword(false)} /> : <>
+        </div>}
+        {forgotPassword ? <PasswordResetRequest lang={props.lang} email={email} showEmailPrompt={props.embedded} onRequest={props.onForgotPassword} onBack={() => setForgotPassword(false)} /> : <>
         <SegmentedControl className="df-auth-tabs" label={props.lang === "zh" ? "账户操作" : "Account action"} value={intent}
           items={[{ value: "signin", label: label("login") }, { value: "signup", label: label("register") }]}
           onChange={next => { setPrivacyAccepted(false); setIntent(next); }} />
         <form onSubmit={(event) => {
           event.preventDefault();
           if (props.busy || !privacyAccepted || mismatch) return;
+          if (props.embedded && !window.desktopApi) setAuthPersistencePreference(rememberSession);
           void props.onSubmit(email.trim(), password, displayName.trim(), intent, privacyAccepted);
         }}>
           {intent === "signup" && <label>{label("username")}<input type="text" value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoComplete="nickname" maxLength={64} /></label>}
@@ -47,6 +52,7 @@ export default function AuthGate(props: {
           {intent === "signup" && <label>{label("confirmPassword")}<input type={showPassword ? "text" : "password"} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={6} required /></label>}
           <label className="df-auth-check"><input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />{label("showPassword")}</label>
           {intent === "signin" && <Button variant="ghost" disabled={props.busy} onClick={() => setForgotPassword(true)}>{label("forgotPassword")}</Button>}
+          {props.embedded && !window.desktopApi && <label className="df-auth-check"><input type="checkbox" checked={rememberSession} onChange={event => setRememberSession(event.target.checked)} />{props.lang === "zh" ? "保持登录" : "Keep me signed in"}</label>}
           <PrivacyConsent lang={props.lang} checked={privacyAccepted} onChange={setPrivacyAccepted} disabled={props.busy} />
           {mismatch && <p className="df-auth-error" role="alert">{label("passwordMismatch")}</p>}
           {props.error && <p className="df-auth-error" role="alert">{props.error}</p>}
@@ -57,7 +63,7 @@ export default function AuthGate(props: {
         </form>
         </>}
       </section>
-    </main>
+    </Wrapper>
   );
 }
 

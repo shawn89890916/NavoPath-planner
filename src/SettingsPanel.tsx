@@ -30,7 +30,7 @@ import { preparePlannerDataRestore } from "./syncMerge";
 import { MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
-import { SettingSection, SettingRow, SettingToggle, SettingSelect, SettingSegments, SettingNumberInput, SettingSlider, SettingTextInput, SettingColorInput, SettingActionButton, SettingDisclosure, SettingDescription } from "./components/SettingsControls";
+import { SettingSection, SettingRow, SettingToggle, SettingSelect, SettingSegments, SettingNumberInput, SettingSlider, SettingTextInput, SettingColorInput, SettingActionButton, SettingDisclosure, SettingDescription, SettingNotice } from "./components/SettingsControls";
 import { reasoningModesForModel } from "./utils/aiModels";
 import { createPortal, flushSync } from "react-dom";
 import { runMotionTransition } from "./motion";
@@ -335,7 +335,7 @@ function SettingsCategoryIcon({ category }: { category: SettingsCategory }) {
   }
 }
 
-export function UtilityPanel({ kind, settings, initialSection, onboardingSettings, compactLayout, data, authEmail, readingLibrary, readingBusy, onReadingLibraryChange, onClose, onRestartOnboarding, onSave: saveSettingsPatch, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, settingsSavePhase = "idle", lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; onboardingSettings?: OnboardingSettingsTopic; compactLayout: boolean; data: PlannerData; authEmail: string; readingLibrary:ReadingLibrary|null; readingBusy:boolean; onReadingLibraryChange:ReadingMutate; onClose: () => void; onRestartOnboarding: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; settingsSavePhase?: SavePhase; lang: Language }) {
+export function UtilityPanel({ kind, settings, initialSection, onboardingSettings, compactLayout, data, authEmail, readingLibrary, readingBusy, onReadingLibraryChange, onClose, onRestartOnboarding, onSave: saveSettingsPatch, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, onMergeDeviceWorkspace, settingsSavePhase = "idle", lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; onboardingSettings?: OnboardingSettingsTopic; compactLayout: boolean; data: PlannerData; authEmail: string; readingLibrary:ReadingLibrary|null; readingBusy:boolean; onReadingLibraryChange:ReadingMutate; onClose: () => void; onRestartOnboarding: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; onMergeDeviceWorkspace?: () => void; settingsSavePhase?: SavePhase; lang: Language }) {
   const resolvedInitial = normalizeSettingsTarget(initialSection);
   const isDesktopRuntime = Boolean(window.desktopApi);
   const resolveRuntimeTarget = (target: SettingsTarget): SettingsTarget => target.category === "plugins" && (target.pluginOwner === SP_PLUGIN_KEY || Boolean(target.pluginPage && target.pluginPage === spPluginConnection(extensionService.getSnapshot()).page?.id)) ? { category: "integrations", anchor: "connection-super-productivity" } : target.category === "widget" && !isDesktopRuntime ? { category: "general" } : target;
@@ -357,6 +357,17 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   const modifiedPreferences = getModifiedPreferences(settings);
 
   const [settingsHome, setSettingsHome] = useState(!initialSection && compactLayout);
+  const [cloudLoginOpen, setCloudLoginOpen] = useState(false);
+  const [cloudAvailable, setCloudAvailable] = useState<boolean | null>(null);
+  const cloudSectionVisible = kind === "settings" && !settingsHome && settingsTarget.category === "account-data";
+  useEffect(() => {
+    if (!cloudSectionVisible || !cloudLogin || !checkCloudAvailability) return;
+    let active = true;
+    void checkCloudAvailability().then(value => { if (active) setCloudAvailable(value); }, () => { if (active) setCloudAvailable(false); });
+    return () => { active = false; };
+  // Probe once when entering the section, not on every render or password edit.
+  }, [cloudSectionVisible, Boolean(cloudLogin), checkCloudAvailability]);
+
   const extensionSnapshot = useSyncExternalStore(extensionService.subscribe, extensionService.getSnapshot);
   const previousPluginDestinations = useRef<PluginSettingsDestination[]>([]);
   const pluginDestinations = pluginSettingsDestinations(extensionSnapshot, previousPluginDestinations.current, lang);
@@ -1252,17 +1263,28 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               />
             </SettingSection>}
 
+            {settingsTarget.category === "account-data" && <SettingSection anchor="sync" title={lang === "zh" ? "云同步" : "Cloud sync"}>
+              {cloudAvailable === false && <SettingNotice status={lang === "zh" ? "云服务暂不可用，目前只能在本机使用。" : "Cloud service is temporarily unavailable. You can still work locally."} />}
+              {cloudReady ? <>
+                <SyncSettingsControl settings={settings} lang={lang} cloudReady={cloudAvailable !== false}
+                  isManualSyncing={Boolean(isManualSyncing)} onChange={patch => onSave(patch)} onSyncNow={onSyncNow} />
+                {onMergeDeviceWorkspace && <SettingRow
+                  title={lang === "zh" ? "合并本机工作区" : "Merge device workspace"}
+                  control={<SettingActionButton disabled={cloudAvailable === false} onClick={onMergeDeviceWorkspace}>{lang === "zh" ? "合并…" : "Merge…"}</SettingActionButton>}
+                />}
+              </> : <><SettingRow
+                title={lang === "zh" ? "正在本机使用" : "Using this device"}
+                description={lang === "zh"
+                  ? (isDesktopRuntime ? "数据保存在这台电脑。" : "清除站点数据会丢失本机记录，请先导出 JSON。")
+                  : (isDesktopRuntime ? "Data stays on this computer." : "Export a JSON backup before clearing browser data.")}
+                control={cloudLogin && <SettingActionButton onClick={() => setCloudLoginOpen(open => !open)}>{cloudLoginOpen ? (lang === "zh" ? "收起登录" : "Hide sign-in") : (lang === "zh" ? "登录以同步" : "Sign in to sync")}</SettingActionButton>}
+              />
+              {cloudLoginOpen && cloudLogin}</>}
+            </SettingSection>}
+
             {settingsTarget.category === "account-data" && <SettingSection anchor="account" title={lang === "zh" ? "账户" : "Account"}>
               <SubscriptionPanel lang={lang} />
               {authEmail && <p className="df-settings-account">{authEmail}</p>}
-              <div data-settings-anchor="sync" tabIndex={-1}><SyncSettingsControl
-                  settings={settings}
-                  lang={lang}
-                  cloudReady={Boolean(cloudReady)}
-                  isManualSyncing={Boolean(isManualSyncing)}
-                  onChange={(patch) => onSave(patch)}
-                  onSyncNow={onSyncNow}
-                /></div>
               <AccountMoreSection lang={lang} onShowAbout={onShowAbout} />
               {onSignOut && <SettingRow
                 title={t(lang, "settings.logout")}

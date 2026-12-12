@@ -1,5 +1,5 @@
 /* One rail/selection shape. Themes set the material, not the gesture. */
-:is(#root .df-app, #root, .landing-auth-card, .df-widget-popover-root) .np-segmented.np-segmented {
+:is(#root .df-app, #root, .df-widget-popover-root) .np-segmented.np-segmented {
   --np-segment-height: 34px;
   --np-segment-half: 17;
   --np-segment-inset: 4px;
@@ -29,7 +29,7 @@
   &.df-view-switch-vertical { align-self: start; height: fit-content; }
   &.df-focus-mode-switch { justify-self: center; }
   &.df-widget-mode-switch { flex: 0 0 auto; }
-  &:is(.df-auth-tabs, .landing-auth-tabs) { margin-bottom: 18px; }
+  &.df-auth-tabs { margin-bottom: 18px; }
 
   & > .np-segmented-option:is(button, .active, :hover, :active) {
     position: relative;
