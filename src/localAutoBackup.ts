@@ -25,6 +25,7 @@ type StoredWebBackupRecord = {
 const DB_NAME = "navopath-local-backups";
 const STORE_NAME = "snapshots";
 const LATEST_ID = "navopath-snapshot-latest.json";
+const DEVICE_PREFIX = "navopath-snapshot-device-";
 const MANUAL_PREFIX = "navopath-snapshot-manual-";
 const STAMPED_PREFIX = "navopath-snapshot-";
 
@@ -111,14 +112,16 @@ export function buildWebLocalBackupRecord(
   };
 }
 
-function snapshotId(exportedAt: string, manual = false): string {
-  return (manual ? MANUAL_PREFIX : STAMPED_PREFIX) + exportedAt.replace(/[:.]/g, "-") + ".json";
+function snapshotId(exportedAt: string, manual = false, device = false): string {
+  return (manual ? MANUAL_PREFIX : device ? DEVICE_PREFIX : STAMPED_PREFIX) + exportedAt.replace(/[:.]/g, "-") + ".json";
 }
 
 async function writeWebBackupBatch(entries: LocalBackupPayload[], manual: boolean) {
   return withStore<{ ok: boolean; error?: string }>("readwrite", async (store) => {
     // Read the legacy rolling slot once so migration cannot discard newer recovery data.
-    const legacy = !manual ? await requestResult(store.get(LATEST_ID)) as StoredWebBackupRecord | undefined : undefined;
+    const wroteAccount = entries.some(item => item.workspaceScope !== "device");
+    const wroteDevice = entries.some(item => item.workspaceScope === "device");
+    const legacy = !manual && wroteAccount ? await requestResult(store.get(LATEST_ID)) as StoredWebBackupRecord | undefined : undefined;
     if (legacy) {
       const id = snapshotId(legacy.exportedAt);
       if (!await requestResult(store.getKey(id))) {
@@ -129,7 +132,7 @@ async function writeWebBackupBatch(entries: LocalBackupPayload[], manual: boolea
     for (const entry of entries) {
       const date = Date.parse(entry.exportedAt || "");
       const exportedAt = Number.isFinite(date) ? new Date(date).toISOString() : new Date().toISOString();
-      const id = snapshotId(exportedAt, manual);
+      const id = snapshotId(exportedAt, manual, entry.workspaceScope === "device");
       await requestResult(store.put(buildWebLocalBackupRecord(entry, id, exportedAt)));
     }
     if (!manual) {
@@ -137,7 +140,11 @@ async function writeWebBackupBatch(entries: LocalBackupPayload[], manual: boolea
       const automatic = (await requestResult(store.getAllKeys())).map(String)
         .filter((id) => id.startsWith(STAMPED_PREFIX) && !id.startsWith(MANUAL_PREFIX))
         .sort().reverse();
-      for (const id of automatic.slice(MAX_AUTOMATIC_LOCAL_BACKUPS)) await requestResult(store.delete(id));
+      for (const device of [false, true]) {
+        if (device ? !wroteDevice : !wroteAccount) continue;
+        const bucket = automatic.filter(id => id.startsWith(DEVICE_PREFIX) === device);
+        for (const id of bucket.slice(MAX_AUTOMATIC_LOCAL_BACKUPS)) await requestResult(store.delete(id));
+      }
     }
     return { ok: true };
   }, { ok: false, error: "Local backup storage unavailable." });
@@ -186,13 +193,14 @@ export async function listLocalBackupSnapshots(): Promise<{ directory?: string; 
   }
   return withStore("readonly", async (store) => {
     const keys = (await requestResult(store.getAllKeys())).map(String);
-    const automatic = keys.filter((k) => !k.startsWith(MANUAL_PREFIX)).sort().reverse();
+    const automatic = keys.filter(k => !k.startsWith(MANUAL_PREFIX) && !k.startsWith(DEVICE_PREFIX)).sort().reverse();
+    const device = keys.filter(k => k.startsWith(DEVICE_PREFIX)).sort().reverse();
     const manual = keys.filter((k) => k.startsWith(MANUAL_PREFIX)).sort().reverse();
     // While loading summaries, drop the big payload as soon as each record arrives.
     const summaries: LocalBackupSummary[] = [];
-    for (const id of [...automatic.slice(0, MAX_AUTOMATIC_LOCAL_BACKUPS), ...manual]) {
+    for (const id of [...automatic.slice(0, MAX_AUTOMATIC_LOCAL_BACKUPS), ...device.slice(0, MAX_AUTOMATIC_LOCAL_BACKUPS), ...manual]) {
       const record = (await requestResult(store.get(id))) as StoredWebBackupRecord | undefined;
-      if (record) summaries.push({ ...summarizeRecord(record), isLatest: id === automatic[0] });
+      if (record) summaries.push({ ...summarizeRecord(record), isLatest: id === automatic[0] || id === device[0] });
     }
     return { snapshots: summaries.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt)) };
   }, { snapshots: [] as LocalBackupSummary[] });

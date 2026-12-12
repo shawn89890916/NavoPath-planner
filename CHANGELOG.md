@@ -2,6 +2,18 @@
 
 ## 2026-12-12
 
+### Desktop · 2.0.0 Beta 46
+
+#### 新增
+
+- 首次打开无需登录，可直接在本机规划与备份。登录移到「设置 → 账户与数据 → 云同步」；云服务中断不妨碍本机使用，原账户和已有备份保留。
+
+### Web
+
+#### 新增
+
+- 点击「立即开始」即可在浏览器里规划，无需账号。可导出 JSON，或在云同步设置登录后主动合并本机规划。清除站点数据前请先导出备份。
+
 ### Desktop · 2.0.0 Beta 45
 
 #### 改进
@@ -3473,6 +3485,18 @@
 # NavoPath Changelog
 
 ## 2026-12-12
+
+### Desktop · 2.0.0 Beta 46
+
+#### Added
+
+- Start planning and backing up on this device without signing in. Sign in from Settings → Account & Data → Cloud Sync. Cloud outages no longer block local use, and existing accounts and backups are preserved.
+
+### Web
+
+#### Added
+
+- Select Start now to plan in your browser without an account. Export a JSON backup anytime, or sign in from Cloud Sync and choose to merge your local plans. Export before clearing site data.
 
 ### Desktop · 2.0.0 Beta 45
 

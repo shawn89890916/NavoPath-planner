@@ -685,6 +685,7 @@ export interface AiPlanItem {
 }
 
 export interface PlannerApi {
+  checkCloudAvailability?: () => Promise<boolean>;
   getAuthState?: () => Promise<{ mode: "local" | "cloud"; user: { id: string; email?: string } | null; configured: boolean }>;
   getBootstrap?: (options?: {
     force?: boolean;
@@ -832,6 +833,7 @@ export type WidgetAction =
   | { type: "resetPosition" };
 
 export type LocalBackupPayload = {
+  workspaceScope?: "device";
   exportedAt?: string;
   appVersion?: string;
   data?: PlannerData | null;

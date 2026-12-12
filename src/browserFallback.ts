@@ -1296,76 +1296,55 @@ export function parseLocalPreviewData(raw: string | null): PlannerData | null {
   }
 }
 
-function read(): PlannerData {
-  const parsed = parseLocalPreviewData(previewStorage.getItem(PREVIEW_STORAGE_KEY));
-  if (!parsed || parsed.importedSeedVersion !== PREVIEW_SEED_VERSION) {
-    const data = fallbackData();
-    previewStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(data));
-    return data;
-  }
-  return parsed;
+const LOCAL_DATA_KEY = "navopath-local-workspace-data";
+const LOCAL_SETTINGS_KEY = "navopath-local-workspace-settings";
+let localPreview = false;
+export function usesLocalPreview() { return localPreview; }
+let cloudApiPromise: Promise<PlannerApi | null> | undefined;
+
+export function getCloudAuthenticationApi(): Promise<PlannerApi | null> {
+  return cloudApiPromise ?? Promise.resolve(null);
 }
 
-function write(data: PlannerData): PlannerData {
-  const saved = { ...data, savedAt: now() };
-  previewStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(saved));
-  return saved;
-}
-
-// Session-level fallback flag (NOT persisted to localStorage).
-// Set only by forceLocalPreviewMode() so a single runtime failure does not trap
-// the user in preview mode across restarts.
-let sessionLocalFallback = false;
-
-export function forceLocalPreviewMode() {
-  // Clear any stale persisted preview flag from earlier builds so the next cold
-  // start retries the cloud backend instead of being trapped in preview mode.
-  previewStorage.removeItem(PREVIEW_MODE_KEY);
-  sessionLocalFallback = true;
-  window.plannerApi = undefined as any;
-  installBrowserFallback();
-}
-
-export function installBrowserFallback() {
-  if (window.plannerApi) return;
-
-  const forceLocalPreview = sessionLocalFallback || configurePreviewMode();
-  const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL;
-  const supabaseAnonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY;
-
-  if (!forceLocalPreview && supabaseUrl && supabaseAnonKey) {
-    void import("./supabasePlannerApi")
-      .then(({ createSupabasePlannerApi }) => {
-        try {
-          window.plannerApi = createSupabasePlannerApi(supabaseUrl, supabaseAnonKey);
-        } catch (err) {
-          console.error("Failed to create Supabase planner API, falling back to local preview:", err);
-          installLocalPreview();
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load Supabase planner API, falling back to local preview:", err);
-        installLocalPreview();
-      });
-    return;
-  }
-
-  function installLocalPreview() {
-  const readSettings = () => {
-    return parseLocalPreviewSettings(previewStorage.getItem(PREVIEW_SETTINGS_KEY));
+export function emptyLocalWorkspace(): PlannerData {
+  return {
+    version: 1, importedSeedVersion: "local-workspace-v1", generatedAt: now(),
+    goals: [], projects: [], tasks: [], timeEntries: [], longTasks: [], events: [],
+    notes: [], drafts: [], chat: [], aiConversations: [], aiMemories: [],
+    scheduleTemplates: [], taskLayouts: {},
   };
+}
 
+export function createLocalWorkspaceApi(configured: boolean, preview = false, storage?: StorageLike): PlannerApi {
+  const store = storage ?? (preview ? previewStorage : localStorage);
+  const dataKey = preview ? PREVIEW_STORAGE_KEY : LOCAL_DATA_KEY;
+  const settingsKey = preview ? PREVIEW_SETTINGS_KEY : LOCAL_SETTINGS_KEY;
+  const auth = { mode: "local" as const, user: null, configured };
+  const blank = preview ? fallbackData : emptyLocalWorkspace;
+  const read = () => {
+    const parsed = parseLocalPreviewData(store.getItem(dataKey));
+    return !parsed || (preview && parsed.importedSeedVersion !== PREVIEW_SEED_VERSION) ? blank() : parsed;
+  };
+  const write = (data: PlannerData) => {
+    const saved = { ...data, savedAt: now() };
+    store.setItem(dataKey, JSON.stringify(saved));
+    return saved;
+  };
+  const readSettings = () => {
+    const raw = store.getItem(settingsKey);
+    if (preview) return parseLocalPreviewSettings(raw);
+    try { return normalizeSettings(raw ? JSON.parse(raw) : {}); } catch { return normalizeSettings({}); }
+  };
   const writeSettings = (settings: Partial<Settings>) => {
-    const prev = readSettings();
-    const next = normalizeSettings({ ...prev, ...settings, hasApiKey: false, apiKeyPreview: "" });
-    previewStorage.setItem(PREVIEW_SETTINGS_KEY, JSON.stringify(next));
+    const next = normalizeSettings({ ...readSettings(), ...settings, hasApiKey: false, apiKeyPreview: "" });
+    store.setItem(settingsKey, JSON.stringify(next));
     return next;
   };
 
   const api: PlannerApi = {
-    getAuthState: async () => ({ mode: "local", user: null, configured: false }),
+    getAuthState: async () => auth,
     getBootstrap: async () => ({
-      auth: { mode: "local", user: null, configured: false },
+      auth,
       data: read(),
       settings: readSettings(),
     }),
@@ -1414,16 +1393,35 @@ export function installBrowserFallback() {
       return { data: write(data), applied };
     },
     resetSeed: async () => {
-      previewStorage.setItem(`planner-preview-backup-${new Date().toISOString()}`, JSON.stringify(read()));
-      return write(fallbackData());
+      store.setItem(`${dataKey}-backup-${new Date().toISOString()}`, JSON.stringify(read()));
+      return write(blank());
     },
     getSettings: async () => readSettings(),
     saveSettings: async (settings) => writeSettings(settings),
     selectBackgroundImage: async () => ({ path: "" }),
   };
 
-  window.plannerApi = api;
-  }
+  return api;
+}
 
-  installLocalPreview();
+export function forceLocalPreviewMode() {
+  window.plannerApi = createLocalWorkspaceApi(Boolean(cloudApiPromise), new URLSearchParams(window.location.search).get("preview") === "local");
+}
+
+export function installBrowserFallback() {
+  if (window.plannerApi) return;
+  const preview = localPreview = configurePreviewMode();
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+  if (!preview && supabaseUrl && supabaseAnonKey) {
+    cloudApiPromise = import("./supabasePlannerApi")
+      .then(({ createSupabasePlannerApi }) => createSupabasePlannerApi(supabaseUrl, supabaseAnonKey))
+      .catch(() => null);
+    void cloudApiPromise.then((cloud) => {
+      window.plannerApi ??= cloud ?? createLocalWorkspaceApi(true);
+    });
+  } else {
+    window.plannerApi = createLocalWorkspaceApi(false, preview);
+  }
 }
