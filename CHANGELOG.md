@@ -19,7 +19,7 @@
 
 #### 改进
 
-- 新版官网已成为主站首页，可直接下载最新 Windows 正式版。功能说明、主题提示与插件列表可按需展开，支持鼠标、触屏和键盘。之前的首页仍可通过 /old-version/1 访问。
+- 新版官网已成为主站首页，可直接下载最新 Windows 正式版。功能说明、主题提示与插件列表可按需展开；页面文案去掉多余的末尾句号，支持鼠标、触屏和键盘。之前的首页仍可通过 /old-version/1 访问。
 - 云同步的登录和注册共用一张表单：邮箱、密码和登录按钮。点击密码框右侧眼睛可查看密码，隐私政策在按钮下方。
 
 #### 修复
@@ -3477,7 +3477,7 @@
 
 #### Improved
 
-- The redesigned homepage opens on the main site with a direct link to the latest stable Windows installer. Feature cards, theme tips, and the plugin list reveal more on demand with mouse, touch, or keyboard. The previous homepage remains available at /old-version/1.
+- The redesigned homepage opens on the main site with a direct link to the latest stable Windows installer. Feature cards, theme tips, and the plugin list reveal more on demand with mouse, touch, or keyboard. Homepage copy no longer adds unnecessary trailing periods. The previous homepage remains available at /old-version/1.
 - Cloud Sync uses one compact sign-in and registration form with a password visibility button, reset link, and privacy-policy link.
 
 #### Fixed
