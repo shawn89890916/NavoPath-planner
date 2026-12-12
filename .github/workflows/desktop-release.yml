@@ -45,13 +45,24 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "Release tag must match package.json version v$version"
           }
-          if ($env:GITHUB_REF_TYPE -ne "tag" -and ($env:GITHUB_EVENT_NAME -ne "workflow_dispatch" -or $env:GITHUB_REF_NAME -ne "desktop-beta" -or $version -notmatch '-beta\.\d+$')) {
-            throw "Manual untagged releases must use desktop-beta and a new Beta version"
+          if ($env:GITHUB_REF_TYPE -ne "tag") {
+            $manualBeta = $env:GITHUB_REF_NAME -ceq "desktop-beta" -and $version -match '-beta\.\d+$'
+            $manualStable = $env:GITHUB_REF_NAME -ceq "desktop-stable-2.0.0" -and $version -ceq "2.0.0"
+            if ($env:GITHUB_EVENT_NAME -ne "workflow_dispatch" -or -not ($manualBeta -or $manualStable)) {
+              throw "An untagged release must use the Beta branch or the explicitly approved 2.0.0 release branch"
+            }
+            if ($manualStable) {
+              $parent = git rev-parse HEAD^
+              $promotedBeta = git rev-parse 'refs/tags/v2.0.0-beta.47^{commit}'
+              if ($LASTEXITCODE -ne 0 -or $parent -cne $promotedBeta -or $parent -cne '98547461be80e7ac38d080a4e66ed6ee539736db') {
+                throw "The stable release must directly promote the verified Beta 47"
+              }
+            }
           }
 
       - name: Verify product tests and CSS
         env:
-          EXTENSION_CATALOG_REF: ${{ (github.ref_name == 'desktop-beta' || contains(github.ref_name, '-beta.')) && 'desktop-beta' || 'main' }}
+          EXTENSION_CATALOG_REF: ${{ (github.ref_name == 'desktop-beta' || contains(github.ref_name, '-beta.') || github.ref_name == 'desktop-stable-2.0.0' || github.ref_name == 'v2.0.0') && 'desktop-beta' || 'main' }}
         run: |
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -73,6 +84,11 @@ jobs:
 
       - name: Build desktop release
         run: npm run dist
+
+      - name: Verify Windows upgrade from the previous stable release
+        if: github.ref_name == 'desktop-stable-2.0.0' || github.ref_name == 'v2.0.0'
+        shell: pwsh
+        run: ./scripts/post-update-installer-smoke.ps1 -PreviousVersion '1.6.3'
 
       - name: Publish desktop release assets
         shell: pwsh
@@ -102,7 +118,7 @@ jobs:
           $label = $version -replace '-beta\.', ' Beta '
           $createFlags = @("--draft", "--title", "NavoPath $label")
           if ($isBeta) { $createFlags += "--prerelease" }
-          # Only explicit manual runs from desktop-beta may create a tag.
+          # Only the branches explicitly validated in the release policy step may create a tag.
           if ($env:GITHUB_REF_TYPE -ne "tag") {
             $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
             if ($LASTEXITCODE -ne 0) { throw "Could not verify release tag" }

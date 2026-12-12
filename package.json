@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.0.0-beta.47",
+  "version": "2.0.0",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -299,8 +299,8 @@
       "provider": "github",
       "owner": "shawn89890916",
       "repo": "NavoPath-planner",
-      "releaseType": "prerelease",
-      "channel": "beta"
+      "releaseType": "release",
+      "channel": "latest"
     }
   },
   "dependencies": {

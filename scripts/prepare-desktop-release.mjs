@@ -11,7 +11,7 @@ const { load, dump } = require("js-yaml");
 const { normalizeUpdateHighlights } = require("../electron/update-highlights.cjs");
 const root = fileURLToPath(new URL("../", import.meta.url));
 export const desktopReleaseAssets = ["latest.yml", "beta.yml", "NavoPath-Setup.exe", "NavoPath-Setup.exe.blockmap", "NavoPath-Portable.exe"];
-const approvedStableReleaseVersions = new Set(["1.6.0", "1.6.3"]);
+const approvedStableReleaseVersions = new Set(["1.6.0", "1.6.3", "2.0.0"]);
 
 export function assertDesktopReleasePolicy(pkg) {
   const stable = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(pkg.version);

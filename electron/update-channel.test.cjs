@@ -4,7 +4,7 @@ const { AppUpdater } = require("electron-updater/out/AppUpdater");
 const { GitHubProvider } = require("electron-updater/out/providers/GitHubProvider");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
 
-function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags) {
+function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags, stableHasBetaManifest = false) {
   // Use the installed updater and GitHub provider with a local HTTP fixture.
   // This covers their real prerelease defaults, Atom selection and YAML paths.
   const updater = new AppUpdater(null, { version: currentVersion });
@@ -21,7 +21,7 @@ function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags) {
       if (path.endsWith("/latest")) return JSON.stringify({ tag_name: `v${stableVersion}` });
       const tag = path.match(/\/download\/v([^/]+)\//)?.[1];
       assert.ok(tag, `Unexpected request ${path}`);
-      if (path.endsWith("/beta.yml") && !tag.includes("-beta.")) throw new Error("404: legacy stable releases have no beta.yml");
+      if (path.endsWith("/beta.yml") && !tag.includes("-beta.") && !stableHasBetaManifest) throw new Error("404: legacy stable releases have no beta.yml");
       return `version: ${tag}\nfiles:\n  - url: NavoPath-Setup.exe\n    sha512: fixture\n    size: 100\npath: NavoPath-Setup.exe\nsha512: fixture\n`;
     } },
   });
@@ -86,4 +86,18 @@ test("Beta opt-in can upgrade from 1.7 to the first 2.0 prerelease", async () =>
   await h.service.check();
   assert.equal(h.service.getState().availableVersion, "2.0.0-beta.1");
   assert.ok(h.requests.includes("/owner/repo/releases/download/v2.0.0-beta.1/beta.yml"));
+});
+
+test("both the previous stable and Beta 47 find the promoted 2.0.0 release", async () => {
+  const tags = ["v2.0.0", "v2.0.0-beta.47", "v1.6.3"];
+  for (const version of ["1.6.3", "2.0.0-beta.47"]) {
+    for (const acceptsBeta of [false, true]) {
+      const { service, requests } = githubHarness(version, "2.0.0", tags, true);
+      if (acceptsBeta) await service.setAcceptBetaUpdates(true);
+      await service.check();
+      assert.equal(service.getState().availableVersion, "2.0.0");
+      const channel = acceptsBeta ? "beta" : "latest";
+      assert.ok(requests.includes(`/owner/repo/releases/download/v2.0.0/${channel}.yml`));
+    }
+  }
 });

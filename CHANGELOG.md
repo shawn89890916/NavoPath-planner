@@ -2,6 +2,14 @@
 
 ## 2026-12-12
 
+### Desktop · 2.0.0
+
+#### 新增
+
+- 项目、任务与时间轴合在同一个工作区。可按项目整理任务，拖到时间轴排程，并用 Ctrl+Z 从活动历史撤回操作。
+- 安装后无需登录即可本机使用，自动备份保留最近 50 份。云同步在设置中按需登录；云服务中断时，旧用户可继续使用同一账号在这台设备已有的副本。
+- 可按需添加番茄钟、课表等插件和 Liquid Glass、Retro 98、新拟态主题。Windows 窗口支持侧边停靠。
+
 ### Desktop · 2.0.0 Beta 47
 
 #### 改进
@@ -3495,6 +3503,14 @@
 # NavoPath Changelog
 
 ## 2026-12-12
+
+### Desktop · 2.0.0
+
+#### Added
+
+- Projects, tasks, and the timeline share one workspace. Organize tasks by project, drag them onto the timeline, and use Ctrl+Z to undo actions from activity history.
+- Start using the desktop app without signing in and keep the latest 50 automatic local backups. Sign in from Settings when you need cloud sync. During an outage, returning users can continue using an existing copy for the same account on this device.
+- Add plugins such as Pomodoro and Class Timetable, or download Liquid Glass, Retro 98, and Neumorphic themes. On Windows, dock the workspace to the side of your screen.
 
 ### Desktop · 2.0.0 Beta 47
 
