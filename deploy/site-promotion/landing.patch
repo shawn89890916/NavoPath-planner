@@ -16,8 +16,103 @@ index 92a252bd..bb0e48ee 100644
 +      }
 +      const betaSite = "%BASE_URL%" === "/beta/" || promotedLanding;
 +      const bootPath = "%BASE_URL%" === "/beta/" ? location.pathname.slice("/beta".length) || "/" : location.pathname;
+diff --git a/src/BetaFeatureOverview.tsx b/src/BetaFeatureOverview.tsx
+index 159335ac..f7371123 100644
+--- a/src/BetaFeatureOverview.tsx
++++ b/src/BetaFeatureOverview.tsx
+@@ -0,0 +1,2 @@
++import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
++import { UiInfoIcon, UiPlusIcon } from "./components/UiIcons";
+@@ -9,2 +11,4 @@ const content = {
+-    heading: "从项目树到今天的时间轴",
+-    introduction: "先理清要做什么，再给它留出时间。项目、待办与时间轴同屏联动，不用在几个软件间来回切换。",
++    heading: "从任务到具体执行时间",
++    overviewInfo: "功能说明",
++    appearanceInfo: "主题说明",
++    introduction: "项目、待办与时间轴同屏联动，不用在几个软件间来回切换。",
+@@ -19 +23 @@ const content = {
+-    themes: "换一套界面，按你的习惯看计划",
++    themes: "你的界面由你定义",
+@@ -24,2 +28,4 @@ const content = {
+-    heading: "From project tree to today's timeline",
+-    introduction: "Clarify what matters, then block time for it. Your projects, tasks, and timeline live in one workspace.",
++    heading: "From tasks to scheduled time",
++    overviewInfo: "About these features",
++    appearanceInfo: "About themes",
++    introduction: "Your projects, tasks, and timeline live in one workspace.",
+@@ -34 +40 @@ const content = {
+-    themes: "Pick a look that fits your desk",
++    themes: "Make the interface yours",
+@@ -39,0 +46,49 @@ const content = {
++// Hover opens the same panel as keyboard/touch disclosure. Opening or
++// dismissing never removes the trigger, so focus and pointer travel stay stable.
++function useReveal() {
++  const [opened, setOpened] = useState(false);
++  const id = useId();
++  const onPointerEnter = (event: PointerEvent<HTMLElement>) => {
++    if (event.pointerType === "mouse") setOpened(true);
++  };
++  const onPointerLeave = (event: PointerEvent<HTMLElement>) => {
++    if (event.pointerType === "mouse" && !event.currentTarget.querySelector(":focus-visible")) setOpened(false);
++  };
++  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
++    if (event.key !== "Escape" || !opened) return;
++    event.stopPropagation();
++    event.currentTarget.querySelector("button")?.focus();
++    setOpened(false);
++  };
++  return { opened, setOpened, id, onPointerEnter, onPointerLeave, onKeyDown };
++}
++
++function SectionInfo({ label, text }: { label: string; text: string }) {
++  const { opened, setOpened, id, onPointerEnter, onPointerLeave, onKeyDown } = useReveal();
++  return <div className="beta-section-info" data-open={opened} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onKeyDown={onKeyDown}
++    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpened(false); }}>
++    <button type="button" className="beta-info-button" aria-label={label} aria-expanded={opened} aria-controls={id}
++      onClick={event => setOpened(current => event.detail && matchMedia("(hover: hover) and (pointer: fine)").matches ? true : !current)}>
++      <UiInfoIcon size={19} aria-hidden="true" />
++    </button>
++    <div className="beta-info-panel" id={id} aria-hidden={!opened}><p>{text}</p></div>
++  </div>;
++}
++
++function FeatureFlashcard({ title, description, link, href }: { title: string; description: string; link: string; href: string }) {
++  const { opened, setOpened, id, onPointerEnter, onPointerLeave, onKeyDown } = useReveal();
++  return <article className="beta-feature-card" data-open={opened} onPointerLeave={onPointerLeave} onKeyDown={onKeyDown}
++    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpened(false); }}>
++    <h3><button type="button" className="beta-feature-title" aria-expanded={opened} aria-controls={id} onPointerEnter={onPointerEnter}
++      onClick={event => setOpened(current => event.detail && matchMedia("(hover: hover) and (pointer: fine)").matches ? true : !current)}>
++      <span>{title}</span><UiPlusIcon size={16} aria-hidden="true" />
++    </button></h3>
++    <div id={id} className="beta-feature-reveal" aria-hidden={!opened} inert={!opened}>
++      <div className="beta-feature-slide"><div className="beta-feature-detail">
++        <p>{description}</p>
++        <a href={href}>{link}<span aria-hidden="true"> ↗</span></a>
++      </div></div>
++    </div>
++  </article>;
++}
++
+@@ -53,2 +108,2 @@ export default function BetaFeatureOverview({ lang }: { lang: Language }) {
+-        <h2 id="beta-overview-title">{copy.heading}</h2>
+-        <p>{copy.introduction}</p>
++        <h2 id="beta-overview-title"><span className="beta-copy-change" key={lang}>{copy.heading}</span></h2>
++        <SectionInfo label={copy.overviewInfo} text={copy.introduction} key={copy.overviewInfo} />
+@@ -57,5 +112,2 @@ export default function BetaFeatureOverview({ lang }: { lang: Language }) {
+-        {copy.features.map(([title, description, link], index) => <article className="beta-feature-card" key={title}>
+-          <h3>{title}</h3>
+-          <p>{description}</p>
+-          <a href={links[index]}>{link}<span aria-hidden="true"> ↗</span></a>
+-        </article>)}
++        {copy.features.map(([title, description, link], index) =>
++          <FeatureFlashcard key={title} title={title} description={description} link={link} href={links[index]} />)}
+@@ -66,2 +118,2 @@ export default function BetaFeatureOverview({ lang }: { lang: Language }) {
+-        <h2 id="beta-themes-title">{copy.themes}</h2>
+-        <p>{copy.themeIntro}</p>
++        <h2 id="beta-themes-title"><span className="beta-copy-change" key={lang}>{copy.themes}</span></h2>
++        <SectionInfo label={copy.appearanceInfo} text={copy.themeIntro} key={copy.appearanceInfo} />
 diff --git a/src/BetaLandingPage.tsx b/src/BetaLandingPage.tsx
-index 21188f79..1ca4a0e1 100644
+index 21188f79..52f82014 100644
 --- a/src/BetaLandingPage.tsx
 +++ b/src/BetaLandingPage.tsx
 @@ -9 +9 @@ import BetaFeatureOverview from "./BetaFeatureOverview";
@@ -26,6 +121,18 @@ index 21188f79..1ca4a0e1 100644
 @@ -16,0 +17,2 @@ const BetaPluginMarket = lazy(() => import("./BetaPluginMarket"));
 +const landingHref = isPromotedLanding ? "/" : siteHref("/");
 +const downloadHref = isPromotedLanding ? "https://github.com/shawn89890916/NavoPath-planner/releases/latest/download/NavoPath-Setup.exe" : siteHref("/download");
+@@ -22 +24 @@ const copy = {
+-    title: "把项目拆进今天的时间轴，计划有变随时调。",
++    title: "项目拆进时间轴，计划有变随时调",
+@@ -25 +27 @@ const copy = {
+-    closeHeading: "从今天的第一件事开始。", skip: "跳到正文",
++    closeHeading: "准备好让你的明天井然有序了吗？", skip: "跳到正文",
+@@ -30 +32 @@ const copy = {
+-    title: "Turn projects into today's timeline, and adjust on the fly.",
++    title: "Put projects on the timeline. Adjust as plans change.",
+@@ -33 +35 @@ const copy = {
+-    closeHeading: "Start with one task today.", skip: "Skip to content",
++    closeHeading: "Ready for a more organized tomorrow?", skip: "Skip to content",
 @@ -57,0 +60 @@ export default function BetaLandingPage() {
 +    const landingTitle = isPromotedLanding ? meta[lang].title.replace("NavoPath Beta", "NavoPath") : meta[lang].title;
 @@ -60 +63 @@ export default function BetaLandingPage() {
@@ -42,15 +149,261 @@ index 21188f79..1ca4a0e1 100644
 @@ -84 +87 @@ export default function BetaLandingPage() {
 -      <a className="landing-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
 +      <a className="landing-brand" href={`${landingHref}?lang=${lang}`}><ProductIcon compact /><span>NavoPath</span></a>
-@@ -104 +107 @@ export default function BetaLandingPage() {
+@@ -103,2 +106,2 @@ export default function BetaLandingPage() {
+-            <h1 className="landing-slogan">{c.title}</h1>
 -            <a className="beta-primary" href={siteHref("/download")} inert={portalExit === 1}>{c.downloadNow}</a>
++            <h1 className="landing-slogan"><span key={lang} className="beta-copy-change">{c.title}</span></h1>
 +            <a className="beta-primary" href={downloadHref} inert={portalExit === 1}>{c.downloadNow}</a>
+@@ -125 +128 @@ export default function BetaLandingPage() {
+-          <h2 id="beta-end-title">{c.closeHeading}</h2>
++          <h2 id="beta-end-title"><span key={lang} className="beta-copy-change">{c.closeHeading}</span></h2>
 @@ -128 +131 @@ export default function BetaLandingPage() {
 -            <a className="beta-link-button" href={siteHref("/download")}>{c.downloadNow}</a>
 +            <a className="beta-link-button" href={downloadHref}>{c.downloadNow}</a>
+@@ -134 +137 @@ export default function BetaLandingPage() {
+-    {openPortal && <LandingPortalPanel {...openPortal} lang={lang} onClose={closePortal} />}
++    {openPortal && <LandingPortalPanel key={openPortal.href} {...openPortal} lang={lang} onClose={closePortal} />}
 @@ -137 +140 @@ export default function BetaLandingPage() {
 -      <a className="beta-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
 +      <a className="beta-brand" href={`${landingHref}?lang=${lang}`}><ProductIcon compact /><span>NavoPath</span></a>
+diff --git a/src/LandingPortalPanel.tsx b/src/LandingPortalPanel.tsx
+index 98021d3a..289a57ac 100644
+--- a/src/LandingPortalPanel.tsx
++++ b/src/LandingPortalPanel.tsx
+@@ -13,0 +14 @@ export default function LandingPortalPanel({ href, opener, lang, onClose }: {
++  const exiting = useRef<Animation | null>(null);
+@@ -22,2 +23,12 @@ export default function LandingPortalPanel({ href, opener, lang, onClose }: {
+-    onClose();
+-    if (restoreFocus) requestAnimationFrame(() => opener.focus({ preventScroll: true }));
++    if (exiting.current) return;
++    const finish = () => {
++      onClose();
++      if (restoreFocus) requestAnimationFrame(() => opener.focus({ preventScroll: true }));
++    };
++    if (!panel.current || prefersReducedMotion()) { finish(); return; }
++    panel.current.style.pointerEvents = "none";
++    const motion = panel.current.animate([{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "0 -6px" }], {
++      duration: MOTION.base, easing: "ease-in", fill: "forwards",
++    });
++    exiting.current = motion;
++    void motion.finished.then(finish, () => {});
+@@ -25,0 +37 @@ export default function LandingPortalPanel({ href, opener, lang, onClose }: {
++  useEffect(() => () => { exiting.current?.cancel(); }, []);
+@@ -86 +98 @@ export default function LandingPortalPanel({ href, opener, lang, onClose }: {
+-        <Page embedded={{ lang, scroller, close }} />
++        <div className="beta-copy-change" key={path}><Page embedded={{ lang, scroller, close }} /></div>
+diff --git a/src/beta-landing.css b/src/beta-landing.css
+index ecd962b0..d88c6dcc 100644
+--- a/src/beta-landing.css
++++ b/src/beta-landing.css
+@@ -45,0 +46 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
++.landing-cover.beta-hero { pointer-events: none; }
+@@ -87 +88 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-.beta-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 26px; }
++.beta-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+@@ -91 +92,23 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-.beta-section-heading > p { margin: 0; flex: 0 1 41ch; color: var(--beta-muted); font-size: 16px; line-height: 1.62; text-wrap: pretty; }
++/* Keep secondary copy out of the layout until the reader asks for it. */
++.beta-section-info { flex: none; position: relative; z-index: 4; }
++.beta-section-info[data-open="true"] { z-index: 8; }
++.beta-info-button {
++  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
++  border: 0; border-radius: 50%; background: transparent; color: var(--beta-muted);
++  cursor: pointer; transition: background-color 180ms ease, color 180ms ease, scale 180ms ease;
++}
++.beta-section-info[data-open="true"] .beta-info-button {
++  background: var(--beta-raised); color: var(--beta-ink); scale: 1.06;
++}
++.beta-info-panel {
++  position: absolute; inset-block-start: 100%; inset-inline-end: 0;
++  width: min(322px, calc(100vw - 52px)); padding: 12px 15px;
++  border: 1px solid var(--beta-rule); border-radius: 9px; background: var(--beta-raised);
++  box-shadow: 0 8px 22px rgb(39 35 30 / 12%); color: var(--beta-muted);
++  visibility: hidden; opacity: 0; translate: 0 -3px; pointer-events: none;
++  transition: opacity 180ms ease, translate 220ms ease, visibility 0s linear 220ms;
++}
++.beta-info-panel p { margin: 0; font: 15px/1.6 var(--beta-type); text-wrap: pretty; }
++.beta-section-info[data-open="true"] .beta-info-panel {
++  visibility: visible; opacity: 1; translate: 0 0; pointer-events: auto; transition-delay: 0s;
++}
+@@ -96 +119,27 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-.beta-feature-card { display: flex; flex-direction: column; border-top: 1px solid var(--beta-rule); padding: 19px 0 4px; }
++/* An open card reads like a small sheet of paper on top of its title.
++   The desktop grid stays still while it is being skimmed. */
++.beta-feature-card { position: relative; min-width: 0; border-top: 1px solid var(--beta-rule); }
++.beta-feature-card[data-open="true"] { z-index: 6; }
++.beta-feature-title {
++  display: flex; align-items: center; justify-content: space-between; gap: 12px;
++  width: 100%; min-height: 62px; padding: 12px 10px 12px 0; border: 0;
++  border-radius: 6px; color: inherit; background: transparent; text-align: start;
++  cursor: pointer; transition: color 180ms ease, background-color 180ms ease, padding-inline-start 220ms ease;
++}
++.beta-feature-title > svg { flex: none; color: var(--beta-muted); transition: rotate 220ms ease, color 180ms ease; }
++.beta-feature-card[data-open="true"] .beta-feature-title {
++  color: var(--beta-accent); background: var(--beta-raised); padding-inline-start: 12px;
++}
++.beta-feature-card[data-open="true"] .beta-feature-title > svg { rotate: 45deg; color: var(--beta-accent); }
++.beta-feature-reveal {
++  position: absolute; inset: 100% 0 auto; visibility: hidden; opacity: 0;
++  translate: 0 -5px; pointer-events: none;
++  transition: opacity 180ms ease, translate 230ms cubic-bezier(.22, .61, .36, 1), visibility 0s linear 230ms;
++}
++.beta-feature-card[data-open="true"] .beta-feature-reveal {
++  visibility: visible; opacity: 1; translate: 0 0; pointer-events: auto; transition-delay: 0s;
++}
++.beta-feature-detail {
++  padding: 13px 14px 15px; border: 1px solid var(--beta-rule); border-radius: 8px;
++  background: var(--beta-raised); box-shadow: 0 9px 24px rgb(39 35 30 / 12%);
++}
+@@ -100 +149 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-.beta-feature-card p, .beta-theme-card p {
++.beta-feature-detail p, .beta-theme-card p {
+@@ -103,2 +152,3 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-.beta-feature-card > a { align-self: flex-start; margin-top: auto; color: var(--beta-accent); font-weight: 650; font-size: 14px; text-decoration: none; }
+-.beta-feature-card > a:hover { text-decoration: underline; }
++.beta-feature-detail p { margin-top: 0; }
++.beta-feature-detail > a { color: var(--beta-accent); font-weight: 650; font-size: 14px; text-decoration: none; }
++.beta-feature-detail > a:hover { text-decoration: underline; }
+@@ -177,2 +226,0 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-  .beta-section-heading { display: block; }
+-  .beta-section-heading > p { margin-top: 9px; }
+@@ -183 +231,37 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-  .beta-feature-card { padding-block: 16px 4px; }
++  .beta-feature-title { min-height: 52px; }
++}
++
++
++@media (hover: none), (max-width: 620px) {
++  .beta-feature-reveal {
++    position: static; display: grid; grid-template-rows: 0fr;
++    transition: grid-template-rows 240ms cubic-bezier(.22, .61, .36, 1), opacity 180ms ease,
++      translate 220ms ease, visibility 0s linear 240ms;
++  }
++  .beta-feature-card[data-open="true"] .beta-feature-reveal { grid-template-rows: 1fr; }
++  .beta-feature-slide { min-height: 0; overflow: hidden; }
++  .beta-feature-detail { box-shadow: none; }
++}
++.beta-copy-change { display: inline-block; animation: beta-copy-arrive 220ms ease-out both; }
++@keyframes beta-copy-arrive { from { opacity: .55; translate: 0 3px; } to { opacity: 1; translate: 0 0; } }
++@media (prefers-reduced-motion: reduce) {
++  .beta-copy-change { animation: none; }
++  .beta-feature-title, .beta-feature-title > svg, .beta-feature-reveal, .beta-info-button, .beta-info-panel {
++    transition: none; translate: none; scale: none;
++  }
++}
++
++
++.beta-landing .np-quick-menu[data-expanded] {
++  transition: opacity 150ms ease, translate 210ms ease, visibility 0s linear 210ms;
++}
++.beta-landing .np-quick-menu[data-expanded="false"] {
++  visibility: hidden; opacity: 0; translate: 0 -4px; pointer-events: none;
++}
++.beta-landing .np-quick-menu[data-expanded="true"] { transition-delay: 0s; }
++.beta-landing :is(.beta-primary, .beta-link-button, .np-start-link) {
++  transition: background-color 170ms ease, border-color 170ms ease, color 170ms ease;
++}
++@media (prefers-reduced-motion: reduce) {
++  .beta-landing .np-quick-menu[data-expanded],
++  .beta-landing :is(.beta-primary, .beta-link-button, .np-start-link) { transition: none; }
+@@ -184,0 +269 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
++.beta-portal-reader > .beta-copy-change { display: block; }
+diff --git a/src/components/ProductMenu.tsx b/src/components/ProductMenu.tsx
+index 16be5130..f9e23116 100644
+--- a/src/components/ProductMenu.tsx
++++ b/src/components/ProductMenu.tsx
+@@ -51 +51 @@ export function ProductMenu({ lang, kind = "product", includeGitHub = false, act
+-    {open && <nav id={menuId} className="np-quick-menu" aria-label={kind === "support" ? (zh ? "支持与个人主页" : "Support & Personal Site") : kind === "principles" ? (zh ? "设计原理主题" : "Principle Topics") : (zh ? "全站导航" : "Site Navigation")}>
++    {(open || betaLanding) && <nav id={menuId} className="np-quick-menu" data-expanded={betaLanding ? open : undefined} aria-hidden={!open || undefined} inert={!open} aria-label={kind === "support" ? (zh ? "支持与个人主页" : "Support & Personal Site") : kind === "principles" ? (zh ? "设计原理主题" : "Principle Topics") : (zh ? "全站导航" : "Site Navigation")}>
+diff --git a/src/extensions/ExtensionSettings.css b/src/extensions/ExtensionSettings.css
+index 3e380d63..46334ca8 100644
+--- a/src/extensions/ExtensionSettings.css
++++ b/src/extensions/ExtensionSettings.css
+@@ -33,0 +34,14 @@
++.df-extension-market-motion {
++  min-width: 0; overflow: clip; overflow-clip-margin: 3px;
++  transition: block-size 300ms cubic-bezier(.22, .61, .36, 1);
++}
++.df-extension-market-surface, .df-extension-market-arrive { display: flow-root; min-width: 0; }
++.df-extension-market-arrive { animation: df-extension-preview-arrive 260ms ease-out both; }
++@keyframes df-extension-preview-arrive {
++  from { opacity: .28; translate: 0 5px; }
++  to { opacity: 1; translate: 0 0; }
++}
++@media (prefers-reduced-motion: reduce) {
++  .df-extension-market-motion { transition: none; }
++  .df-extension-market-arrive { animation: none; }
++}
+diff --git a/src/extensions/ExtensionSettings.tsx b/src/extensions/ExtensionSettings.tsx
+index 163265d5..74484dec 100644
+--- a/src/extensions/ExtensionSettings.tsx
++++ b/src/extensions/ExtensionSettings.tsx
+@@ -2 +2 @@ import { pluginMcpGrant, SCHEDULE_TEMPLATE_PLUGIN, type PluginMcpAccess } from "
+-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
++import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+@@ -51,0 +52,22 @@ function ThemePreview({ entry, lang, mode }: { entry: CatalogEntry; lang: Langua
++/** Animate the height using the new content's natural size, with no fixed
++ * bounds (translated plugin descriptions can wrap differently). */
++function MarketPreviewMotion({ id, viewKey, children }: { id: string; viewKey: string; children: ReactNode }) {
++  const frameRef = useRef<HTMLDivElement>(null);
++  const surfaceRef = useRef<HTMLDivElement>(null);
++  useLayoutEffect(() => {
++    const frame = frameRef.current;
++    const surface = surfaceRef.current;
++    if (!frame || !surface || typeof ResizeObserver === "undefined") return;
++    const resize = () => { frame.style.blockSize = `${surface.offsetHeight}px`; };
++    resize();
++    const observer = new ResizeObserver(resize);
++    observer.observe(surface);
++    return () => observer.disconnect();
++  }, []);
++  return <div ref={frameRef} id={id} className="df-extension-market-motion">
++    <div ref={surfaceRef} className="df-extension-market-surface">
++      <div key={viewKey} className="df-extension-market-arrive">{children}</div>
++    </div>
++  </div>;
++}
++
+@@ -88,0 +111 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
++  const marketResultsId = useId();
+@@ -130 +153 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
+-      if (top < 0) window.scrollBy({ top, behavior: "instant" });
++      if (top < 0) window.scrollBy({ top, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+@@ -158,0 +182,14 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
++  const marketResults = selectedCatalog ? <article className="df-extension-detail">
++          <Button onClick={() => setSelectedCatalogKey(null)}>{text("返回市场", "Back to market")}</Button>
++          {!plugin && <ThemePreview entry={selectedCatalog} lang={lang} mode={previewMode} />}
++          <div className="df-extension-plugin-heading">{plugin && <PluginMarketIdentity entry={selectedCatalog} />}<div><h3>{selectedCatalog.manifest.name}</h3><p className="df-extension-meta">{selectedCatalog.manifest.author} · v{selectedCatalog.manifest.version}</p></div></div>
++          <p>{selectedCatalog.manifest.description}</p>
++          <dl>{plugin && !inline && (() => { const stats = catalogStats(selectedCatalog, lang); return <><div><dt>{text("下载量", "Downloads")}</dt><dd>{stats.downloads}</dd></div><div><dt>{text("最新版上传", "Latest upload")}</dt><dd>{stats.published}</dd></div></>; })()}<div><dt>{text("来源", "Source")}</dt><dd>{preferences.sources.find(source => source.id === selectedCatalog.sourceId)?.name ?? selectedCatalog.sourceId}</dd></div><div><dt>{text("最低应用版本", "Requires NavoPath")}</dt><dd>{selectedCatalog.manifest.minAppVersion}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{selectedCatalog.manifest.platforms.join(" · ")}</dd></div></dl>
++          {inline ? <a className="beta-link-button" href="/app">{text("在 NavoPath 中安装", "Install in NavoPath")}</a> : installed.some(item => item.sourceId === selectedCatalog.sourceId && item.manifest.id === selectedCatalog.manifest.id) ? <Button onClick={() => navigate("installed")}>{text("管理已安装", "Manage installed")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(selectedCatalog), text(`正在安装 ${selectedCatalog.manifest.name}…`, `Installing ${selectedCatalog.manifest.name}…`))}>{text("安装", "Install")}</Button>}
++        </article> : <>
++          {catalog.length === 0 && !catalogLoading && <div className="df-extension-empty"><p>{text("没有找到匹配的扩展。", "No matching extensions.")}</p>{!inline && <><Button onClick={() => void run(() => extensionService.refreshCatalog())}>{text("重新加载", "Reload catalog")}</Button><Button onClick={() => navigate("sources")}>{text("管理来源", "Manage sources")}</Button></>}</div>}
++          {loop
++            ? <PluginMarketLanes paused={paused} cards={catalog.map(entry => marketCard(entry, true))} />
++            : <div className="df-extension-market-grid">{catalog.map(entry => marketCard(entry))}</div>}
++        </>;
++
+@@ -170 +207 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
+-        {canLoop && <button ref={marketLayout} className="beta-link-button" type="button" onClick={() => setShowGrid(value => !value)}>
++        {canLoop && <button ref={marketLayout} className="beta-link-button" type="button" aria-expanded={!loop} aria-controls={marketResultsId} onClick={() => setShowGrid(value => !value)}>
+@@ -180,13 +217,3 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
+-        {selectedCatalog ? <article className="df-extension-detail">
+-          <Button onClick={() => setSelectedCatalogKey(null)}>{text("返回市场", "Back to market")}</Button>
+-          {!plugin && <ThemePreview entry={selectedCatalog} lang={lang} mode={previewMode} />}
+-          <div className="df-extension-plugin-heading">{plugin && <PluginMarketIdentity entry={selectedCatalog} />}<div><h3>{selectedCatalog.manifest.name}</h3><p className="df-extension-meta">{selectedCatalog.manifest.author} · v{selectedCatalog.manifest.version}</p></div></div>
+-          <p>{selectedCatalog.manifest.description}</p>
+-          <dl>{plugin && !inline && (() => { const stats = catalogStats(selectedCatalog, lang); return <><div><dt>{text("下载量", "Downloads")}</dt><dd>{stats.downloads}</dd></div><div><dt>{text("最新版上传", "Latest upload")}</dt><dd>{stats.published}</dd></div></>; })()}<div><dt>{text("来源", "Source")}</dt><dd>{preferences.sources.find(source => source.id === selectedCatalog.sourceId)?.name ?? selectedCatalog.sourceId}</dd></div><div><dt>{text("最低应用版本", "Requires NavoPath")}</dt><dd>{selectedCatalog.manifest.minAppVersion}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{selectedCatalog.manifest.platforms.join(" · ")}</dd></div></dl>
+-          {inline ? <a className="beta-link-button" href="/app">{text("在 NavoPath 中安装", "Install in NavoPath")}</a> : installed.some(item => item.sourceId === selectedCatalog.sourceId && item.manifest.id === selectedCatalog.manifest.id) ? <Button onClick={() => navigate("installed")}>{text("管理已安装", "Manage installed")}</Button> : <Button variant="primary" disabled={busy} onClick={() => void run(() => extensionService.install(selectedCatalog), text(`正在安装 ${selectedCatalog.manifest.name}…`, `Installing ${selectedCatalog.manifest.name}…`))}>{text("安装", "Install")}</Button>}
+-        </article> : <>
+-          {catalog.length === 0 && !catalogLoading && <div className="df-extension-empty"><p>{text("没有找到匹配的扩展。", "No matching extensions.")}</p>{!inline && <><Button onClick={() => void run(() => extensionService.refreshCatalog())}>{text("重新加载", "Reload catalog")}</Button><Button onClick={() => navigate("sources")}>{text("管理来源", "Manage sources")}</Button></>}</div>}
+-          {loop
+-            ? <PluginMarketLanes paused={paused} cards={catalog.map(entry => marketCard(entry, true))} />
+-            : <div className="df-extension-market-grid">{catalog.map(entry => marketCard(entry))}</div>}
+-        </>}
++        {inline
++          ? <MarketPreviewMotion id={marketResultsId} viewKey={selectedCatalogKey ?? (loop ? "carousel" : `grid:${marketSort}:${catalog.length}`)}>{marketResults}</MarketPreviewMotion>
++          : marketResults}
 diff --git a/src/productSite.ts b/src/productSite.ts
 index 1dbced41..a3fae0fe 100644
 --- a/src/productSite.ts
