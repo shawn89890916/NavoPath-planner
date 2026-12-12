@@ -312,7 +312,7 @@ function SettingsCategoryIcon({ category }: { category: SettingsCategory }) {
   }
 }
 
-export function UtilityPanel({ kind, settings, initialSection, compactLayout, data, authEmail, onClose, onSave, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; compactLayout: boolean; data: PlannerData; authEmail: string; onClose: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; lang: Language }) {
+export function UtilityPanel({ kind, settings, initialSection, compactLayout, data, authEmail, onClose, onSave, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, onMergeDeviceWorkspace, lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; compactLayout: boolean; data: PlannerData; authEmail: string; onClose: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; onMergeDeviceWorkspace?: () => void; lang: Language }) {
   const resolvedInitial = normalizeSettingsTarget(initialSection);
   const isDesktopRuntime = Boolean(window.desktopApi);
   const resolveRuntimeTarget = (target: SettingsTarget): SettingsTarget => target.category === "plugins" && target.pluginPage && target.pluginPage === spPluginConnection(extensionService.getSnapshot()).page?.id ? { category: "integrations", anchor: "connection-super-productivity" } : target.category === "widget" && !isDesktopRuntime ? { category: "general" } : target;
@@ -321,6 +321,18 @@ export function UtilityPanel({ kind, settings, initialSection, compactLayout, da
   const modifiedPreferences = getModifiedPreferences(settings);
   const metricsSettingsOpen = settingsTarget.category === "plugins" && (settingsTarget.anchor === "metrics" || Boolean(settingsTarget.anchor?.startsWith("metrics-")));
   const [settingsHome, setSettingsHome] = useState(!initialSection && compactLayout);
+  const [cloudLoginOpen, setCloudLoginOpen] = useState(false);
+  const [cloudAvailable, setCloudAvailable] = useState<boolean | null>(null);
+  const cloudSectionVisible = kind === "settings" && !settingsHome && settingsTarget.category === "account-data";
+  useEffect(() => {
+    if (!cloudSectionVisible || !cloudLogin || !checkCloudAvailability) return;
+    let active = true;
+    void checkCloudAvailability().then(value => { if (active) setCloudAvailable(value); }, () => { if (active) setCloudAvailable(false); });
+    return () => { active = false; };
+  // Probe once when entering the section, not on every render or password edit.
+  }, [cloudSectionVisible, Boolean(cloudLogin), checkCloudAvailability]);
+
+
   const extensionSnapshot = useSyncExternalStore(extensionService.subscribe, extensionService.getSnapshot);
   const pluginPages = Array.from(new Map(extensionSnapshot.settingsPages.map((page) => [`${page.owner}:${page.name.trim().toLocaleLowerCase()}`, page])).values());
   const pluginUpdateCount = Object.keys(extensionSnapshot.updates).filter((key) => extensionSnapshot.preferences.installed[key]?.manifest.kind === "plugin").length;
@@ -1216,17 +1228,28 @@ export function UtilityPanel({ kind, settings, initialSection, compactLayout, da
               />
             </SettingSection>}
 
+            {settingsTarget.category === "account-data" && <SettingSection anchor="sync" title={lang === "zh" ? "云同步" : "Cloud sync"}>
+              {cloudAvailable === false && <p className="df-settings-sync-note" role="status">{lang === "zh" ? "云服务暂不可用，目前只能在本机使用。" : "Cloud service is temporarily unavailable. You can still work locally."}</p>}
+              {cloudReady ? <>
+                <SyncSettingsControl settings={settings} lang={lang} cloudReady={cloudAvailable !== false}
+                  isManualSyncing={Boolean(isManualSyncing)} onChange={patch => onSave(patch)} onSyncNow={onSyncNow} />
+                {onMergeDeviceWorkspace && <SettingRow
+                  title={lang === "zh" ? "合并本机工作区" : "Merge device workspace"}
+                  control={<SettingActionButton disabled={cloudAvailable === false} onClick={onMergeDeviceWorkspace}>{lang === "zh" ? "合并…" : "Merge…"}</SettingActionButton>}
+                />}
+              </> : <><SettingRow
+                title={lang === "zh" ? "正在本机使用" : "Using this device"}
+                description={lang === "zh"
+                  ? (isDesktopRuntime ? "数据保存在这台电脑。" : "清除站点数据会丢失本机记录，请先导出 JSON。")
+                  : (isDesktopRuntime ? "Data stays on this computer." : "Export a JSON backup before clearing browser data.")}
+                control={cloudLogin && <SettingActionButton onClick={() => setCloudLoginOpen(open => !open)}>{cloudLoginOpen ? (lang === "zh" ? "收起登录" : "Hide sign-in") : (lang === "zh" ? "登录以同步" : "Sign in to sync")}</SettingActionButton>}
+              />
+              {cloudLoginOpen && cloudLogin}</>}
+            </SettingSection>}
+
             {settingsTarget.category === "account-data" && <section className="df-settings-group" data-settings-anchor="account" tabIndex={-1}><h3>{lang === "zh" ? "账户" : "Account"}</h3>
               <SubscriptionPanel lang={lang} />
               {authEmail && <p className="df-settings-account">{authEmail}</p>}
-              <div data-settings-anchor="sync" tabIndex={-1}><SyncSettingsControl
-                  settings={settings}
-                  lang={lang}
-                  cloudReady={Boolean(cloudReady)}
-                  isManualSyncing={Boolean(isManualSyncing)}
-                  onChange={(patch) => onSave(patch)}
-                  onSyncNow={onSyncNow}
-                /></div>
               <AccountMoreSection lang={lang} onShowAbout={onShowAbout} />
               {onSignOut && <SettingRow
                 title={t(lang, "settings.logout")}

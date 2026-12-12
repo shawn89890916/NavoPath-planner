@@ -4,7 +4,7 @@ import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { configureExtensionTransport, purgePrivatePackages } from "./extensions/transport";
 import { configureProactiveAssistantClient } from "./proactiveAssistant";
 import type { AiAction, CalendarFeedTokenMetadata, ExternalCalendarOccurrence, ExternalCalendarSource, McpTokenMetadata, PlannerApi, PlannerData, Settings } from "./types";
-import { fallbackData, normalizeData } from "./browserFallback";
+import { fallbackData, normalizeData, type CloudAuthenticationApi } from "./browserFallback";
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
 import { mergePlannerData } from "./syncMerge";
 import { mergeExtensionSettings } from "./extensions/packages";
@@ -122,7 +122,7 @@ function clearAuthCallbackUrl() {
   window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
 }
 
-export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: string): PlannerApi {
+export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: string): CloudAuthenticationApi {
   const desktopStorage = window.desktopApi?.authStorage;
   const authStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
   const authSessionStorage = createAuthSessionStorage(desktopStorage ?? window.localStorage, window.sessionStorage);
@@ -418,7 +418,17 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     throw new Error("Sync failed");
   }
 
-  const api: PlannerApi = {
+  const api: CloudAuthenticationApi = {
+    checkCloudAvailability: async () => {
+      try {
+        // HEAD on the API root checks platform availability without reading or changing any workspace.
+        const response = await cloudFetch(new URL("/rest/v1/", upstreamOrigin), {
+          method: "HEAD", headers: { apikey: supabaseAnonKey }, signal: AbortSignal.timeout(5_000),
+          cache: "no-store", credentials: "omit",
+        });
+        return response.status !== 402 && response.status !== 429 && response.status < 500;
+      } catch { return false; }
+    },
     getAuthState: async () => ({
       mode: "cloud",
       user: publicUser(await getUser()),

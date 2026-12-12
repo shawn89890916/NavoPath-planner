@@ -1707,6 +1707,17 @@ body.df-resizing * {
   background: #FFFDF8;
   corner-shape: var(--corner-shape, squircle);
 }
+.df-auth-card--embedded {
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 0 0;
+  border: 0;
+  background: transparent;
+}
+.df-auth-card--embedded input {
+  background: var(--df-surface);
+  color: var(--df-text);
+}
 .df-auth-brand {
   display: flex;
   align-items: center;

@@ -450,39 +450,6 @@
   background: var(--navo-action-note);
   box-shadow: none;
 }
-.landing .landing-auth-close {
-  color: var(--navo-action-muted);
-  border-color: var(--navo-action-rule);
-  border-radius: 2px;
-  background: transparent;
-  box-shadow: none;
-  corner-shape: var(--corner-shape, squircle);
-}
-.landing .landing-auth-close:hover {
-  color: var(--navo-action-accent);
-  border-color: var(--navo-action-rule);
-  background: var(--navo-action-note);
-}
-.landing .landing-auth-tabs {
-  gap: 16px;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--navo-action-rule);
-  border-radius: 0;
-}
-.landing .landing-auth-tabs button,
-.landing .landing-auth-notice button {
-  color: var(--navo-action-muted);
-  border: 1px solid var(--navo-action-rule);
-  border-radius: var(--radius-control);
-  background: transparent;
-}
-.landing .landing-auth-tabs button.active {
-  color: var(--navo-action-accent);
-  border-color: var(--navo-action-accent);
-  background: transparent;
-}
-
 /* Portfolio: links behave like editorial controls. */
 .portfolio .portfolio-nav button {
   color: var(--navo-action-muted);
@@ -559,7 +526,6 @@
 .portfolio .portfolio-primary-link {
     min-height: 44px;
   }
-  .landing .landing-auth-close,
 .portfolio .portfolio-nav button {
     min-width: 44px;
     min-height: 44px;
