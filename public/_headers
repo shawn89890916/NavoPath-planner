@@ -18,3 +18,9 @@
 
 /*
   Cache-Control: public, max-age=0, must-revalidate
+
+/old-version/1
+  X-Robots-Tag: noindex
+
+/old-version/1/
+  X-Robots-Tag: noindex

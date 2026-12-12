@@ -44,6 +44,7 @@ const feature = productFeature(window.location.pathname, "features");
 const demo = productFeature(window.location.pathname, "product-demo");
 const principles = principleRoute(window.location.pathname);
 const privacy = /^\/privacy\/?$/.test(window.location.pathname);
+const archive = /^\/old-version\/1\/?$/.test(window.location.pathname);
 const changelog = document.documentElement.classList.contains("changelog-page");
 if (demo) {
   void import("./productDemoRuntime").then(({ installProductDemo }) => {
@@ -53,9 +54,10 @@ if (demo) {
     if (parent !== window) parent.postMessage({ channel: "navopath-product-demo", type: "error" }, location.origin);
     document.getElementById("root")!.textContent = "NavoPath…";
   });
-} else if (feature || principles || privacy || changelog) {
+} else if (feature || principles || privacy || changelog || archive) {
   const Page = lazy(
-    changelog ? () => import("./ChangelogPage")
+    archive ? () => import("./LandingPage").then(module => ({ default: () => <module.default archive /> }))
+      : changelog ? () => import("./ChangelogPage")
       : privacy ? () => import("./PrivacyPage")
       : feature ? () => loadFeature(feature)
       : () => loadPrinciple(principles!),

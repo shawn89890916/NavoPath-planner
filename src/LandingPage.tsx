@@ -71,7 +71,7 @@ function PlanningPreview({ lang }: { lang: Lang }) {
   </section>;
 }
 
-export default function LandingPage() {
+export default function LandingPage({ archive = false }: { archive?: boolean }) {
   const [lang, setLang] = useState<Lang>("en");
   const [coverRecede, setCoverRecede] = useState(0);
   const [portalExit, setPortalExit] = useState(0);
@@ -136,7 +136,7 @@ export default function LandingPage() {
 
   return <div className={`landing${entering ? " landing--entering" : ""}`} lang={lang} onPointerDownCapture={() => setEntering(false)} onKeyDownCapture={() => setEntering(false)} onFocusCapture={() => setEntering(false)} onAnimationEnd={event => { if (event.animationName === "landing-preview-arrive") setEntering(false); }}>
     <nav className="landing-nav" aria-label="NavoPath">
-      <a className="landing-brand" href="/"><ProductIcon compact /><span>NavoPath</span></a>
+      <a className="landing-brand" href={archive ? "/old-version/1" : "/"}><ProductIcon compact /><span>NavoPath</span></a>
       <div className="landing-nav-links"><ProductMenu lang={lang} /><ProductMenu lang={lang} kind="principles" /><ProductMenu lang={lang} kind="support" includeGitHub /></div>
       <div className="landing-nav-actions"><SiteLanguageSwitch lang={lang} onChange={setLang} /><a className="np-start-link" href="/app">{lang === "zh" ? "立即开始" : "Start now"}</a></div>
     </nav>
