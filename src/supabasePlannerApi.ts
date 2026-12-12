@@ -422,9 +422,9 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   const api: CloudAuthenticationApi = {
     checkCloudAvailability: async () => {
       try {
-        // HEAD on the API root checks platform availability without reading or changing any workspace.
-        const response = await cloudFetch(new URL("/rest/v1/", upstreamOrigin), {
-          method: "HEAD", headers: { apikey: supabaseAnonKey }, signal: AbortSignal.timeout(5_000),
+        // Auth rejects this cookieless, token-free request without accessing account data.
+        const response = await cloudFetch(new URL("/auth/v1/user", upstreamOrigin), {
+          method: "GET", headers: { apikey: supabaseAnonKey }, signal: AbortSignal.timeout(5_000),
           cache: "no-store", credentials: "omit",
         });
         return response.status !== 402 && response.status !== 429 && response.status < 500;
