@@ -419,6 +419,16 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   }
 
   const api: PlannerApi = {
+    checkCloudAvailability: async () => {
+      try {
+        // HEAD on the API root checks platform availability without reading or changing any workspace.
+        const response = await cloudFetch(new URL("/rest/v1/", upstreamOrigin), {
+          method: "HEAD", headers: { apikey: supabaseAnonKey }, signal: AbortSignal.timeout(5_000),
+          cache: "no-store", credentials: "omit",
+        });
+        return response.status !== 402 && response.status !== 429 && response.status < 500;
+      } catch { return false; }
+    },
     getAuthState: async () => ({
       mode: "cloud",
       user: publicUser(await getUser()),

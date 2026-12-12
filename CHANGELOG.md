@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-12
+
+### Web
+
+#### 新增
+
+- 点击「立即开始」即可在浏览器里规划，无需账号。可导出 JSON，或在云同步设置登录后主动合并本机规划。清除站点数据前请先导出备份。
+
 ## 2026-12-09
 
 ### Web
@@ -3431,6 +3439,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-12
+
+### Web
+
+#### Added
+
+- Select Start now to plan in your browser without an account. Export a JSON backup anytime, or sign in from Cloud Sync and choose to merge your local plans. Export before clearing site data.
 
 ## 2026-12-09
 

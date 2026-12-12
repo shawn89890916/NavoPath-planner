@@ -31,7 +31,7 @@ import { removeEmptyAiConversations } from "./aiConversationHistory";
 import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
-import { installBrowserFallback, forceLocalPreviewMode } from "./browserFallback";
+import { installBrowserFallback, createLocalWorkspaceApi, getCloudAuthenticationApi, forceLocalPreviewMode, usesLocalPreview } from "./browserFallback";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineHourSlots } from "./timelineGeometry";
 import { t, detectSystemLanguage, viewLabel, weekdayName } from "./i18n";
@@ -83,7 +83,7 @@ import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSetting
 // initial workspace bundle; the promise is already warm when auth completes.
 const webNotificationOnboardingPromise = getWorkspaceDemoRuntime() ? Promise.resolve({ rememberNewUserNotificationRequest: () => undefined, watchForNewUserNotification: () => () => undefined }) : import("./webNotificationOnboarding");
 const rememberWebNotification = (email: string) => webNotificationOnboardingPromise.then(({ rememberNewUserNotificationRequest }) => rememberNewUserNotificationRequest(email));
-import { withDeletionTombstones } from "./syncMerge";
+import { withDeletionTombstones, mergePlannerData } from "./syncMerge";
 import { SyncScheduler, isCurrentWorkspaceLoad, readSyncInterval, shouldApplyWorkspaceRevision, shouldReconcileRemoteRevision, shouldRequeueFailedSave } from "./sync";
 import { extensionService } from "./extensions/service";
 const ExtensionHeader = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.ExtensionHeader })));
@@ -495,8 +495,26 @@ function waitForPlannerApi() {
   });
 }
 
+async function requireCloudAuthenticationApi() {
+  const api = await getCloudAuthenticationApi();
+  if (!api) throw new Error("Cloud service unavailable");
+  return api;
+}
+
+async function checkCloudAvailability() {
+  const api = await getCloudAuthenticationApi();
+  return await api?.checkCloudAvailability?.() ?? false;
+}
+
+function cloudAuthFeedback(error: unknown, lang: Language) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /exceed_egress_quota|service.*(?:restricted|unavailable)|failed to fetch|networkerror|network request failed|timeout|aborterror/i.test(message)
+    ? (lang === "zh" ? "云服务暂不可用，目前只能在本机使用。你的本地数据不会受影响。" : "Cloud service is temporarily unavailable. You can continue locally; this device’s data is unaffected.")
+    : message;
+}
+
 async function sendPasswordResetEmail(email: string) {
-  const api = await waitForPlannerApi();
+  const api = await requireCloudAuthenticationApi();
   if (!api.sendPasswordResetEmail) throw new Error("Password reset unavailable");
   await api.sendPasswordResetEmail(email);
 }
@@ -506,6 +524,7 @@ function bootstrapCacheKey(userId?: string) {
 }
 
 function readBootstrapCache(userId?: string) {
+  if (!userId && !usesLocalPreview()) return null;
   try {
     return parseBootstrapCache(localStorage.getItem(bootstrapCacheKey(userId)));
   } catch {
@@ -522,6 +541,7 @@ function writeBootstrapCache(
     settingsPendingSavedAt?: string | null;
   } = {},
 ) {
+  if (!userId && !usesLocalPreview()) return;
   try {
     const current = readBootstrapCache(userId);
     localStorage.setItem(bootstrapCacheKey(userId), JSON.stringify({
@@ -800,7 +820,7 @@ function CloudWorkspaceError(props: {
   message: string;
   busy: boolean;
   onRetry: () => void;
-  onSignOut: () => void;
+  onUseLocal: () => void;
 }) {
   const zh = props.lang === "zh";
   return (
@@ -812,7 +832,7 @@ function CloudWorkspaceError(props: {
         {props.message && <p className="df-auth-error">{props.message}</p>}
         <div className="df-cloud-error-actions">
           <button type="button" disabled={props.busy} onClick={props.onRetry}>{props.busy ? (zh ? "正在重试…" : "Retrying…") : (zh ? "重新载入" : "Reload workspace")}</button>
-          <button type="button" className="quiet" disabled={props.busy} onClick={props.onSignOut}>{zh ? "退出登录" : "Sign out"}</button>
+          <button type="button" className="quiet" disabled={props.busy} onClick={props.onUseLocal}>{zh ? "在本机使用" : "Use this device locally"}</button>
         </div>
       </section>
     </main>
@@ -2058,6 +2078,7 @@ function App() {
     snapshotTimerRef.current = window.setTimeout(() => {
       snapshotTimerRef.current = null;
       try {
+        if (loadedWorkspaceKeyRef.current === "local:device") return;
         void window.desktopApi?.writeSnapshot?.({
           data: dataRef.current,
           settings: settingsRef.current,
@@ -2069,18 +2090,28 @@ function App() {
     }, 1500);
   }
 
-  async function loadInitial() {
+  async function loadInitial(verifiedBootstrap?: Awaited<ReturnType<NonNullable<PlannerApi["getBootstrap"]>>>) {
     let loadVersion = workspaceLoadVersionRef.current + 1;
     workspaceLoadVersionRef.current = loadVersion;
     let attemptedCloudUser = false;
     try {
-    const api = await waitForPlannerApi();
-    const auth = (await api.getAuthState?.()) || { mode: "local" as const, user: null, configured: false };
+    let api = await waitForPlannerApi();
+    let auth = (await api.getAuthState?.()) || { mode: "local" as const, user: null, configured: false };
     if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
+    if (!isOAuthConsentRoute && auth.mode === "cloud" && !auth.user) {
+      api = createLocalWorkspaceApi(auth.configured);
+      window.plannerApi = api;
+      auth = (await api.getAuthState!());
+      if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return;
+    }
     attemptedCloudUser = auth.mode === "cloud" && Boolean(auth.user);
-    const workspaceKey = auth.mode === "cloud" ? `cloud:${auth.user?.id || "signed-out"}` : "local";
+    const workspaceKey = auth.mode === "cloud" ? `cloud:${auth.user?.id || "signed-out"}` : usesLocalPreview() ? "local" : "local:device";
     if (loadedWorkspaceKeyRef.current && loadedWorkspaceKeyRef.current !== workspaceKey) {
       resetWorkspaceUi();
+      dataRef.current = null;
+      settingsRef.current = null;
+      setData(null);
+      setSettings(null);
       loadVersion = workspaceLoadVersionRef.current + 1;
       workspaceLoadVersionRef.current = loadVersion;
     }
@@ -2103,13 +2134,13 @@ if (cached?.data && cached?.settings) {
       if (cached.settings.defaultTimelineView) setTimelineView(cached.settings.defaultTimelineView);
     }
     if (cached?.remoteRevision) remoteRevisionRef.current = Math.max(remoteRevisionRef.current, cached.remoteRevision);
-    let bootstrap = api.getBootstrap
+    let bootstrap = verifiedBootstrap ?? (api.getBootstrap
       ? await api.getBootstrap({ force: auth.mode === "cloud" })
       : {
         auth,
         data: await api.getData(),
         settings: await api.getSettings()
-      };
+      });
     if (!isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)
       || loadedWorkspaceKeyRef.current !== workspaceKey) return;
     if (auth.mode === "cloud" && Number(bootstrap.revision || 0) < remoteRevisionRef.current && api.getBootstrap) {
@@ -2204,7 +2235,7 @@ if (cached?.data && cached?.settings) {
         if (dataRef.current && settingsRef.current) {
           showToast(lang === "zh" ? "云端数据暂时无法加载，已保留本机缓存。" : "Cloud data could not load. Keeping this device's cache.");
         } else {
-          setAuthError(message || (lang === "zh" ? "云端数据暂时无法加载，请稍后重试。" : "Cloud data could not load. Please try again later."));
+          setAuthError(cloudAuthFeedback(message, lang) || (lang === "zh" ? "云端数据暂时无法加载，请稍后重试。" : "Cloud data could not load. Please try again later."));
         }
         return;
       }
@@ -2223,12 +2254,13 @@ if (cached?.data && cached?.settings) {
       || url.searchParams.has("token_hash")
       || /access_token|error_description|type=signup/i.test(url.hash);
     const initialize = async () => {
+      if (!isWorkspaceRoute && !hasConfirmationCallback) return;
       if (hasConfirmationCallback) {
         setAuthBusy(true);
         try {
-          const api = await waitForPlannerApi();
+          const api = await requireCloudAuthenticationApi();
           const result = await api.completeEmailConfirmation?.();
-          if (result?.confirmed) resetWorkspaceUi();
+          if (result?.confirmed) window.plannerApi = api;
           if (result?.message) setAuthError(result.message);
         } catch (error) {
           setAuthError(error instanceof Error ? error.message : String(error));
@@ -2244,13 +2276,33 @@ if (cached?.data && cached?.settings) {
     });
   }, []);
 
-  async function handleAuthSubmit(email: string, password: string, displayName: string, intent: "signin" | "signup", preferredTheme: Settings["theme"], privacyAccepted: boolean) {
+  async function enterCloudWorkspace(api: PlannerApi) {
+    let baseline: Awaited<ReturnType<NonNullable<PlannerApi["getBootstrap"]>>> | undefined;
+    if (!isOAuthConsentRoute) {
+      // Do not hide the local workspace until the account baseline is readable.
+      baseline = await api.getBootstrap?.();
+      if (!baseline?.auth.user || !baseline.data || !baseline.settings) throw new Error("Cloud service unavailable");
+      await flushPendingSave({ urgent: true });
+      await flushPendingSettings({ urgent: true });
+    }
+    window.plannerApi = api;
+    await loadInitial(baseline);
+  }
+
+  async function useLocalWorkspace() {
+    const api = await getCloudAuthenticationApi();
+    window.plannerApi = createLocalWorkspaceApi(Boolean(api));
+    await loadInitial();
+    openSettingsSection({ category: "account-data", anchor: "sync" });
+  }
+
+  async function handleAuthSubmit(email: string, password: string, displayName: string, intent: "signin" | "signup", privacyAccepted: boolean) {
     if (!privacyAccepted) return;
     setAuthBusy(true);
     setAuthError("");
     setAuthNotice(null);
     try {
-      const api = await waitForPlannerApi();
+      const api = await requireCloudAuthenticationApi();
       let feedbackMessage = "";
       if (intent === "signup") {
         const response = await api.signUp?.(email, password);
@@ -2263,19 +2315,16 @@ if (cached?.data && cached?.settings) {
       } else {
         await api.signIn?.(email, password);
       }
-      resetWorkspaceUi();
-      await loadInitial();
+      await enterCloudWorkspace(api);
       const current = settingsRef.current;
       if (current) {
         const patch: Partial<Settings> = {};
         if (displayName && current.displayName !== displayName) patch.displayName = displayName;
-        if (current.theme !== preferredTheme) patch.theme = preferredTheme;
         if (Object.keys(patch).length > 0) await saveSettings(patch);
       }
       if (feedbackMessage) setAuthError(feedbackMessage);
-      if (!isWorkspaceRoute) window.location.assign("/app");
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : String(error));
+      setAuthError(cloudAuthFeedback(error, lang));
     } finally {
       setAuthBusy(false);
     }
@@ -2285,11 +2334,11 @@ if (cached?.data && cached?.settings) {
     setAuthBusy(true);
     setAuthError("");
     try {
-      const api = await waitForPlannerApi();
+      const api = await requireCloudAuthenticationApi();
       const response = await api.resendConfirmation?.(email);
       if (response?.message) setAuthError(response.message);
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : String(error));
+      setAuthError(cloudAuthFeedback(error, lang));
     } finally {
       setAuthBusy(false);
     }
@@ -2299,19 +2348,18 @@ if (cached?.data && cached?.settings) {
     setAuthBusy(true);
     setAuthError("");
     try {
-      const api = await waitForPlannerApi();
+      const api = await requireCloudAuthenticationApi();
       const confirmation = await api.completeEmailConfirmation?.();
       if (confirmation?.confirmed) {
         setAuthNotice(null);
-        resetWorkspaceUi();
-        await loadInitial();
+        await enterCloudWorkspace(api);
         return;
       }
       setAuthNotice({ type: "confirm-email", email });
       setAuthError(confirmation?.message || (lang === "zh" ? "尚未检测到邮箱验证。请点击最新确认邮件中的链接，或验证后直接使用邮箱与密码登录。" : "Email confirmation not detected yet. Please click the link in your latest confirmation email, or sign in after confirming."));
     } catch (error) {
       setAuthNotice({ type: "confirm-email", email });
-      setAuthError(error instanceof Error ? error.message : String(error));
+      setAuthError(cloudAuthFeedback(error, lang));
     } finally {
       setAuthBusy(false);
     }
@@ -2327,7 +2375,7 @@ if (cached?.data && cached?.settings) {
         pendingDataSaveRef.current = null;
         pendingSettingsSaveRef.current = null;
       }
-      const api = await waitForPlannerApi();
+      const api = await requireCloudAuthenticationApi();
       await api.signOut?.();
       resetWorkspaceUi();
       loadedWorkspaceKeyRef.current = "cloud:signed-out";
@@ -2336,7 +2384,7 @@ if (cached?.data && cached?.settings) {
       setUtilityPanel(null);
       setData(null);
       setSettings(null);
-      setAuthState({ mode: "cloud", user: null, configured: true });
+      window.plannerApi = createLocalWorkspaceApi(true);
       await loadInitial();
     } catch (error) {
       showToast(error instanceof Error ? error.message : String(error));
@@ -2952,7 +3000,8 @@ if (cached?.data && cached?.settings) {
       dataPendingSavedAt: savedAt,
       remoteRevision: remoteRevisionRef.current,
     });
-    scheduleDataFlush();
+    if (authStateRef.current?.mode === "local" && !usesLocalPreview()) void flushPendingSave();
+    else scheduleDataFlush();
   }
 
   useEffect(() => {
@@ -3114,7 +3163,27 @@ if (cached?.data && cached?.settings) {
       remoteRevision: remoteRevisionRef.current,
     });
     if (patch.activeMode) setModeState(patch.activeMode as Mode);
-    scheduleSettingsFlush();
+    if (authStateRef.current?.mode === "local" && !usesLocalPreview()) void flushPendingSettings();
+    else scheduleSettingsFlush();
+  }
+
+  async function mergeDeviceWorkspace() {
+    if (usesLocalPreview() || !authStateRef.current?.user) return;
+    const confirmed = await dialog.confirm(lang === "zh"
+      ? "将本机工作区的规划数据合并到当前云端账户？不会上传本机设置或删除记录，本机副本会保留。"
+      : "Merge planning data from this device into the current cloud account? Local settings and deletions aren’t uploaded, and the local copy stays here.");
+    if (!confirmed) return;
+    try {
+      await flushPendingSave({ urgent: true });
+      const account = authStateRef.current?.user?.id;
+      const { sync: _localDeletions, ...local } = await createLocalWorkspaceApi(true).getData();
+      if (!account || authStateRef.current?.user?.id !== account || !dataRef.current) return;
+      await saveData(mergePlannerData(dataRef.current, local));
+      await flushPendingSave({ urgent: true });
+      showToast(lang === "zh" ? "本机规划已合并到云端，本机副本仍保留。" : "Local planning data was merged into the cloud. The device copy is unchanged.");
+    } catch (error) {
+      showToast(cloudAuthFeedback(error, lang));
+    }
   }
 
   /**
@@ -8916,25 +8985,20 @@ if (cached?.data && cached?.settings) {
     return <Suspense fallback={<ExecuteSkeleton />}><OAuthConsentPageLazy /></Suspense>;
   }
 
-  if (!isWorkspaceRoute || (authState?.mode === "cloud" && !authState.user)) {
-    if (isWorkspaceRoute && window.desktopApi) {
-      return <Suspense fallback={<ExecuteSkeleton />}><AuthGate
-        lang={lang}
-        busy={authBusy}
-        error={authError}
-        notice={authNotice}
-        onSubmit={(email, password, displayName, intent, privacyAccepted) => (
-          handleAuthSubmit(email, password, displayName, intent, "dark", privacyAccepted)
-        )}
-        onResend={resendConfirmation}
-        onContinueAfterConfirm={continueAfterConfirm}
-        onForgotPassword={sendPasswordResetEmail}
-      /></Suspense>;
-    }
-    return <Suspense fallback={<ExecuteSkeleton />}>
-      <LandingPageLazy initialShowAuth={isWorkspaceRoute} signedIn={Boolean(authState?.user)} busy={authBusy} error={authError} notice={authNotice} onLogin={handleAuthSubmit} onResend={resendConfirmation} onContinueAfterConfirm={continueAfterConfirm} onForgotPassword={sendPasswordResetEmail} />
-    </Suspense>;
-  }
+  const cloudAuthForm = (embedded = false) => <Suspense fallback={<ExecuteSkeleton />}><AuthGate
+    embedded={embedded}
+    lang={lang}
+    busy={authBusy}
+    error={authError}
+    notice={authNotice}
+    onSubmit={handleAuthSubmit}
+    onResend={resendConfirmation}
+    onContinueAfterConfirm={continueAfterConfirm}
+    onForgotPassword={sendPasswordResetEmail}
+  /></Suspense>;
+
+  if (!isWorkspaceRoute) return <Suspense fallback={<ExecuteSkeleton />}><LandingPageLazy /></Suspense>;
+  if (isOAuthConsentRoute && authState?.mode === "cloud" && !authState.user) return cloudAuthForm();
 
   const unusableCloudCache = !data || !settings
     || ((settings.onboardingVersion ?? 0) < 2 && settings.onboardingStep !== "done");
@@ -8948,7 +9012,7 @@ if (cached?.data && cached?.settings) {
         setAuthError("");
         void loadInitial().finally(() => setAuthBusy(false));
       }}
-      onSignOut={() => void handleSignOut()}
+      onUseLocal={() => void useLocalWorkspace()}
     />;
   }
 
@@ -10393,7 +10457,7 @@ if (cached?.data && cached?.settings) {
       {drawerOpen && <EditDrawer engagementEnabled={settings.featureEngagementEnabled === true} type={addType} setType={(type) => { setAddType(type); if (!editingId) setForm(defaultForm(type)); }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} event={events.find((event) => event.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onConvertToEvent={() => convertTaskToEvent(editingId)} onConvertToTask={() => convertEventToTask(editingId)} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onLocateTimeline={locateTaskOnTimeline} onLocatePlanning={locateTaskInPlanning} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={saveData} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && !settings.hideAi} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onShowMore={() => setMobileTaskSummary(false)} />}
       {!productAiPresentation && aiPanel}
       <CommandPalette open={commandOpen} compact={compactLayout} query={commandQuery} results={commandResults} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} />
-      {utilityPanel && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} onClose={() => closeUtilityPanel()} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} lang={lang} /></Suspense>}
+      {utilityPanel && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} onClose={() => closeUtilityPanel()} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} lang={lang} /></Suspense>}
       {habitPanel && data && settings.featureHabitsEnabled !== false && <HabitPanel mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} />}
       {pluginToolsOpen && <Suspense fallback={null}><ExtensionToolsDialog lang={lang} onClose={() => setPluginToolsOpen(false)} onOpenSettings={(pageId) => openSettingsSection({ category: "plugins", pluginPage: pageId })} /></Suspense>}
       {focusOverlayMode && (
@@ -12521,7 +12585,7 @@ const PasswordRecoveryPage = lazy(() => import("./PasswordRecoveryPage"));
 const isRecoveryCallback = isPasswordRecoveryCallback(new URL(window.location.href));
 root.render(
   isRecoveryCallback
-    ? <Suspense fallback={<ExecuteSkeleton />}><PasswordRecoveryPage lang={detectSystemLanguage()} getApi={waitForPlannerApi} onRequest={sendPasswordResetEmail} /></Suspense>
+    ? <Suspense fallback={<ExecuteSkeleton />}><PasswordRecoveryPage lang={detectSystemLanguage()} getApi={requireCloudAuthenticationApi} onRequest={sendPasswordResetEmail} /></Suspense>
     : isWidgetPopoverRoute
     ? <Suspense fallback={null}><WidgetPopoverAppLazy /></Suspense>
     : isWidgetRoute

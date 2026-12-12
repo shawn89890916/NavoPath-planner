@@ -674,6 +674,7 @@ export interface AiPlanItem {
 }
 
 export interface PlannerApi {
+  checkCloudAvailability?: () => Promise<boolean>;
   getAuthState?: () => Promise<{ mode: "local" | "cloud"; user: { id: string; email?: string } | null; configured: boolean }>;
   getBootstrap?: (options?: {
     force?: boolean;
