@@ -1,3 +1,6 @@
+import { createLocalWorkspaceApi } from "./browserFallback";
+import { mergePlannerData } from "./syncMerge";
+import type { PlannerData } from "./types";
 import { ProductIcon } from "./WorkspacePresentation";
 import type { Language } from "./i18n";
 
@@ -23,4 +26,28 @@ export default function CloudWorkspaceError(props: {
       </section>
     </main>
   );
+}
+
+export async function mergeDeviceIntoAccount({
+  lang, getAccount, getData, confirm, flush, save, notify
+}: {
+  lang: Language;
+  getAccount: () => string | undefined;
+  getData: () => PlannerData | null;
+  confirm: (message: string) => Promise<boolean | null>;
+  flush: () => Promise<void>;
+  save: (data: PlannerData) => Promise<void>;
+  notify: (message: string) => void;
+}) {
+  const account = getAccount();
+  if (!account || !await confirm(lang === "zh"
+    ? "将本机规划合并到当前云端账户？不会上传本机设置或删除记录，本机副本会保留。"
+    : "Merge this device’s plans into the current account? Local settings and deletions aren’t uploaded, and the device copy stays here.")) return;
+  await flush();
+  const { sync: _localDeletions, ...device } = await createLocalWorkspaceApi(true).getData();
+  const cloud = getData();
+  if (!cloud || getAccount() !== account) return;
+  await save(mergePlannerData(cloud, device));
+  await flush();
+  notify(lang === "zh" ? "本机规划已合并到云端，本机副本仍保留。" : "Device plans merged into the cloud. The device copy is unchanged.");
 }

@@ -76,7 +76,7 @@ import { reconcileOverdueTasks } from "./utils/overdueTasks";
 import { useInAppDialog } from "./InAppDialog";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox } from "./components/TaskBlock";
 import { projectColorInk } from "./utils/presentationColor";
-import { ProductStorySlot } from "./ProductStory";
+import { ProductStorySlot } from "./ProductStorySlot";
 import { ExecutionSplitLayout, CandidatePanelShell, CandidatePanelHeader, TimelineCanvas } from "./components/ExecutionSharedLayout";
 
 import { EmptyState } from "./components/EmptyState";
@@ -106,7 +106,7 @@ import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSetting
 // initial workspace bundle; the promise is already warm when auth completes.
 const webNotificationOnboardingPromise = getWorkspaceDemoRuntime() ? Promise.resolve({ rememberNewUserNotificationRequest: () => undefined, watchForNewUserNotification: () => () => undefined }) : import("./webNotificationOnboarding");
 const rememberWebNotification = (email: string) => webNotificationOnboardingPromise.then(({ rememberNewUserNotificationRequest }) => rememberNewUserNotificationRequest(email));
-import { withDeletionTombstones, mergePlannerData } from "./syncMerge";
+import { withDeletionTombstones } from "./syncMerge";
 import { SyncScheduler, isCurrentWorkspaceLoad, readSyncInterval, shouldApplyWorkspaceRevision, shouldReconcileRemoteRevision, shouldRequeueFailedSave } from "./sync";
 import { extensionService } from "./extensions/service";
 const ExtensionHeader = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.ExtensionHeader })));
@@ -3380,23 +3380,13 @@ if (cached?.data && cached?.settings) {
     else scheduleSettingsFlush();
   }
 
-  async function mergeDeviceWorkspace() {
-    if (usesLocalPreview() || !authStateRef.current?.user) return;
-    const confirmed = await dialog.confirm(lang === "zh"
-      ? "将本机工作区的规划数据合并到当前云端账户？不会上传本机设置或删除记录，本机副本会保留。"
-      : "Merge planning data from this device into the current cloud account? Local settings and deletions aren’t uploaded, and the local copy stays here.");
-    if (!confirmed) return;
-    try {
-      await flushPendingSave({ urgent: true });
-      const account = authStateRef.current?.user?.id;
-      const { sync: _localDeletions, ...local } = await createLocalWorkspaceApi(true).getData();
-      if (!account || authStateRef.current?.user?.id !== account || !dataRef.current) return;
-      await saveData(mergePlannerData(dataRef.current, local));
-      await flushPendingSave({ urgent: true });
-      showToast(lang === "zh" ? "本机规划已合并到云端，本机副本仍保留。" : "Local planning data was merged into the cloud. The device copy is unchanged.");
-    } catch (error) {
-      showToast(cloudAuthFeedback(error, lang));
-    }
+  function mergeDeviceWorkspace() {
+    if (!authStateRef.current?.user || usesLocalPreview()) return;
+    const flush = () => flushPendingSave({ urgent: true });
+    void import("./CloudWorkspaceError").then(({ mergeDeviceIntoAccount }) => mergeDeviceIntoAccount({
+      lang, getAccount: () => authStateRef.current?.user?.id, getData: () => dataRef.current,
+      confirm: dialog.confirm, flush, save: saveData, notify: showToast,
+    })).catch(error => showToast(cloudAuthFeedback(error, lang)));
   }
 
   /**
