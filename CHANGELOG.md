@@ -6,7 +6,7 @@
 
 #### 改进
 
-- 设置和插件在右侧磨砂面板中打开，保留时间轴的滚动位置。宽窗口中仍可直接滚动时间轴、打开日程和拖拽排期。关闭面板后恢复任务栏宽度。
+- 设置和插件在右侧磨砂面板中打开，保留时间轴的滚动位置。宽窗口中，任务候选区和露出的时间轴均衡分配宽度，长任务标题可以显示两行。仍可直接滚动时间轴、打开日程和拖拽排期。关闭面板后恢复任务栏宽度。
 
 ## 2026-12-09
 
@@ -3478,7 +3478,7 @@
 
 #### Improved
 
-- Settings and plugins open in a frosted panel on the right and keep the timeline at its current scroll position. On wide windows, scroll the timeline, open scheduled items, and drag tasks onto the timeline while the panel is open. Closing the panel restores the task sidebar width.
+- Settings and plugins open in a frosted panel on the right and keep the timeline at its current scroll position. On wide windows, the task sidebar and the exposed timeline share the available space, and long task titles can wrap to two lines. Scroll the timeline, open scheduled items, and drag tasks onto the timeline while the panel is open. Closing the panel restores the task sidebar width.
 
 ## 2026-12-09
 

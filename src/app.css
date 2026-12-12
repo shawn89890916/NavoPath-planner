@@ -406,15 +406,6 @@
 .df-app.theme-dark .drag-create-quick-add input::placeholder {
   color: #8B93A3;
 }
-.df-app.theme-dark .df-utility-head .i-close {
-  background: rgba(255,255,255,0.06);
-  color: #a1a1aa;
-  border: 1px solid rgba(255,255,255,0.08);
-}
-.df-app.theme-dark .df-utility-head .i-close:hover {
-  background: rgba(255,255,255,0.12);
-  color: #f4f4f5;
-}
 .df-app.theme-dark .df-ai-panel textarea {
   background: rgba(255,255,255,0.04);
   border-color: rgba(255,255,255,0.08);
@@ -1308,10 +1299,6 @@ input[type="range"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-@keyframes dfPanelPop {
-  from { opacity: 0; transform: translateY(8px) scale(.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes dfPopoverIn {
   from { opacity: 0; transform: translateY(6px) scale(.97); }
@@ -3767,7 +3754,7 @@ body:has(:active)::-webkit-scrollbar-thumb {
 .df-mobile-date-picker { display: none; --surface-shift-y: -7px; animation: ui-surface-in var(--motion-base) var(--motion-ease) backwards; }
 .df-mobile-date-picker[data-motion-closing] {
   pointer-events: none;
-  animation: ui-surface-out var(--motion-fade-duration) var(--motion-ease) forwards;
+  animation: ui-surface-out var(--motion-fade-ms) var(--motion-ease) forwards;
 }
 :is(.df-execute, .df-timeline-daily) > .df-mobile-date-picker {
   --date-picker-offset: 50px;
@@ -7572,34 +7559,30 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   animation: dfPopoverIn .14s ease-out; backdrop-filter: none; corner-shape: var(--corner-shape, squircle);
 }
 .df-utility-head h2 { margin: 0; font-size: 18px; font-weight: 600; font-family: var(--paper-display); }
-/* Settings and detail sheets */
+/* Content of the shared workspace overlay. */
 .df-utility-panel {
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 220; width: min(560px,100vw);
-  max-height: calc(100vh - 32px); padding: 0;
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #E5E7EB;
-  border-radius: var(--radius-card);
-  background: #FFFFFF;
-  box-shadow: 0 8px 32px rgba(0,0,0,.08);
-  animation: dfPanelPop .18s ease-out;
-  corner-shape: var(--corner-shape, squircle); }
+  transform: translateY(var(--mobile-sheet-drag-y, 0px));
+  --field-paper: color-mix(in srgb, var(--surface-main) 88%, var(--bg-app) 12%);
+  --field-paper-hover: color-mix(in srgb, var(--surface-main) 80%, var(--accent-active) 5%);
+}
 .df-utility-panel:is(:has(.df-settings-shell), .df-metrics-utility) { --paper-display: var(--paper-sans); }
 .df-utility-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px; border-color: var(--paper-rule); background: var(--surface-main); min-height: 58px; padding: 0 18px; border-bottom: 1px solid var(--paper-rule); }
+  margin-bottom: 14px; min-height: 58px; padding: 0 18px; border-bottom: 1px solid var(--paper-rule); }
 .df-utility-body {
   display: grid;
   gap: 14px;
   color: var(--df-text);
+  min-width: 0;
+  overscroll-behavior: contain;
   overflow-y: auto;
   flex: 1; padding: 18px 20px 24px; }
 .df-settings-shell { display:grid; grid-template-columns:132px minmax(0,1fr); gap:24px; min-height:0; overflow:hidden; }
@@ -8348,16 +8331,16 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 @media (prefers-reduced-motion: reduce) {
   .df-toast-delete-icon { animation: none; }
 }
-.df-app .df-modal-backdrop { animation: dfFadeIn var(--motion-fade-duration) var(--motion-ease) both; }
-.df-app .df-drawer-backdrop { animation: dfFadeIn var(--motion-fade-duration) var(--motion-ease) both; }
-.df-app .df-utility-backdrop { animation: dfFadeIn var(--motion-fade-duration) var(--motion-ease) both; }
+.df-app .df-modal-backdrop { animation: dfFadeIn var(--motion-fade-ms) var(--motion-ease) both; }
+.df-app .df-drawer-backdrop { animation: dfFadeIn var(--motion-fade-ms) var(--motion-ease) both; }
+.df-app .df-utility-backdrop { animation: dfFadeIn var(--motion-fade-ms) var(--motion-ease) both; }
 .df-app .df-drawer.is-closing {
   pointer-events: none;
-  animation: paper-drawer-out var(--motion-fade-duration) var(--motion-ease) both;
+  animation: paper-drawer-out var(--motion-fade-ms) var(--motion-ease) both;
 }
 .df-app .df-drawer-backdrop.is-closing {
   pointer-events: none;
-  animation: paper-fade-out var(--motion-fade-duration) var(--motion-ease) both;
+  animation: paper-fade-out var(--motion-fade-ms) var(--motion-ease) both;
 }
 /* Text and outline buttons */
 .df-app .df-tabs button {
@@ -8468,7 +8451,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   .df-candidate-panel { padding: 14px; }
   .df-date-title { font-size: 26px; }
   .df-view-switch-vertical { top: 7px; right: 6px; }
-  .df-utility-panel { width: 100vw; border-radius: var(--paper-radius-soft) var(--paper-radius-soft) 0 0; corner-shape: var(--corner-shape, squircle); }
   .df-task-detail.df-drawer { width: 100vw; border-radius: var(--paper-radius-soft) var(--paper-radius-soft) 0 0; corner-shape: var(--corner-shape, squircle); }
   .df-ai-panel { right: 8px; bottom: 76px; width: calc(100vw - 16px); height: min(76vh, 720px); border-radius: var(--radius-card); corner-shape: var(--corner-shape, squircle); }
   .df-ai-panel-body { padding: 14px; }
@@ -8523,21 +8505,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   color: var(--text-main);
   border-color: var(--paper-rule-strong);
 }
-.df-app.theme-dark .df-utility-panel { background: var(--surface-main);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--paper-float-shadow); backdrop-filter: none;
-  -webkit-backdrop-filter: blur(12px);
-  color: var(--text-main);
-  border-color: var(--paper-rule-strong);
-.df-app.theme-dark .df-utility-head .i-close {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-}
-.df-app.theme-dark .df-utility-head .i-close:hover {
-  color: var(--text-main);
-}
-}
 .df-app.theme-dark .df-drawer { background: var(--surface-main);
   border-left: 1px solid var(--border-subtle); backdrop-filter: none;
   -webkit-backdrop-filter: blur(12px);
@@ -8548,10 +8515,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 }
 .df-app:not(.theme-dark) .df-ai-panel { background: var(--surface-main);
   border-color: var(--paper-rule-strong);
-  box-shadow: var(--paper-float-shadow); backdrop-filter: none;
-}
-.df-app:not(.theme-dark) .df-utility-panel {
-  border-color: var(--paper-rule-strong); background: var(--surface-main);
   box-shadow: var(--paper-float-shadow); backdrop-filter: none;
 }
 .df-app:not(.theme-dark) .df-drawer {
@@ -9566,13 +9529,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   --field-paper-hover: color-mix(in srgb, var(--surface-main) 80%, var(--accent-active) 5%);
   corner-shape: var(--corner-shape, squircle);
 }
-.df-app .df-utility-panel {
-  border: 1px solid var(--paper-rule-strong); border-radius: var(--paper-radius-soft);
-  background: var(--surface-main); box-shadow: var(--paper-float-shadow); backdrop-filter: none; animation: paper-drawer-in var(--motion-base) var(--motion-ease) backwards;
-  --field-paper: color-mix(in srgb, var(--surface-main) 88%, var(--bg-app) 12%);
-  --field-paper-hover: color-mix(in srgb, var(--surface-main) 80%, var(--accent-active) 5%);
-  corner-shape: var(--corner-shape, squircle);
-}
 .df-app .df-drawer label {
   margin-top: 12px;
   margin-bottom: 12px;
@@ -10436,7 +10392,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   padding: 12px 0;
 }
 .df-command-backdrop {
-  animation: ui-fade-in var(--motion-fade-duration) var(--motion-ease) backwards;
+  animation: ui-fade-in var(--motion-fade-ms) var(--motion-ease) backwards;
   position: fixed;
   border: 0;
 }
@@ -10456,7 +10412,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 .df-command-backdrop[data-motion-closing],
 .df-command-palette[data-motion-closing] {
   pointer-events: none;
-  animation: ui-fade-out var(--motion-fade-duration) var(--motion-ease) forwards;
+  animation: ui-fade-out var(--motion-fade-ms) var(--motion-ease) forwards;
 }
 .df-command-input-row {
   display: grid;
@@ -14213,7 +14169,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   --df-ai-sidebar-width: clamp(400px, 32vw, 500px);
   --icon-size-sm: 14px;
   --icon-size-md: 16px;
-  --motion-fade-duration: 140ms;
+  --motion-fade-ms: 140ms;
   --motion-panel-open: 360ms cubic-bezier(0.22, 1, 0.36, 1);
   --motion-panel-close: 260ms cubic-bezier(0.32, 0.72, 0, 1);
   --motion-fade: 200ms ease-out;
@@ -15576,17 +15532,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     border-radius: 0;
     overflow-y: auto;
   }
-  .df-utility-panel {
-    position: fixed;
-    inset: 56px 0 0;
-    width: 100vw;
-    max-width: none;
-    height: auto;
-    max-height: none;
-    padding-bottom: max(18px, env(safe-area-inset-bottom));
-    border-radius: 0;
-    overflow-y: auto;
-  }
   .df-ai-panel {
     position: fixed;
     inset: 56px 0 0;
@@ -16480,7 +16425,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-task-detail.df-drawer.is-closing,
   #root .df-app .df-task-detail.df-drawer[data-motion-closing] {
     pointer-events: none;
-    animation: navo-sheet-out var(--motion-fade-duration) var(--motion-ease) forwards;
+    animation: navo-sheet-out var(--motion-fade-ms) var(--motion-ease) forwards;
   }
   @media (prefers-reduced-motion: reduce) {
     #root .df-app .df-task-detail.df-drawer.is-expanded-from-summary { animation: none; }
@@ -16567,7 +16512,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     min-height: 62px;
     padding: 9px 12px 0 16px;
     border-bottom: 1px solid var(--paper-rule);
-    background: var(--surface-raised);
   }
   #root .df-app .df-utility-panel .df-utility-head .df-icon-action {
     width: 44px;
@@ -16583,25 +16527,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-utility-panel .df-utility-head .df-icon-action:active {
     background: var(--paper-note);
   }
-  #root .df-app .df-utility-panel {
-    animation: navo-sheet-in var(--motion-layout) var(--motion-ease-settle) backwards;
-    top: 0;
-    position: fixed;
-    inset: 4dvh 0 0;
-    width: auto;
-    max-width: none;
-    height: auto;
-    max-height: none;
-    padding: 0;
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
-    overflow: hidden;
-    box-sizing: border-box;
-    transform: translateY(var(--mobile-sheet-drag-y, 0px));
-    transition: transform var(--motion-base) cubic-bezier(.22, .72, .2, 1);
-    display: flex;
-    flex-direction: column;
-    corner-shape: var(--corner-shape, squircle);
-  }
+  .df-utility-panel { transition: transform var(--motion-base) cubic-bezier(.22, .72, .2, 1); }
   #root .df-app .df-ai-panel-reference[data-motion-closing] {
     pointer-events: none;
     animation: navo-sheet-out var(--motion-layout) var(--motion-ease) forwards;
@@ -17365,7 +17291,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
 }
 #root .df-app.mode-execute:not([data-phone-execution]) .df-candidate-list .df-candidate-task-row > .df-task-card .df-candidate-main > .df-task-block-title {
   overflow: hidden;
-  white-space: nowrap;
+  white-space: var(--candidate-title-whitespace, nowrap);
   text-overflow: ellipsis;
 }
 @media (orientation: landscape) and (min-width: 981px) and (pointer: fine) {
@@ -17563,7 +17489,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
     --motion-base: 1ms;
     --motion-layout: 1ms;
     --motion-complete: 1ms;
-    --motion-fade-duration: 1ms;
+    --motion-fade-ms: 1ms;
     --motion-panel-open: 1ms linear;
     --motion-panel-close: 1ms linear;
     --motion-panel-switch: 20ms;
@@ -18613,16 +18539,10 @@ body.df-unified-dragging .df-unified-drag-overlay {
    stable full-width dock. */
 @media (orientation: portrait),
        (max-width: 980px) and (orientation: landscape) {
-  #root .df-app .df-utility-panel:is(:has(.df-settings-shell), .df-metrics-utility) {
-    background: var(--bg-app);
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
-    corner-shape: var(--corner-shape, squircle);
-  }
   #root .df-app .df-utility-panel:is(:has(.df-settings-shell), .df-metrics-utility) .df-utility-head {
     min-height: 64px;
     margin-bottom: 0;
     padding: 0 20px;
-    background: var(--surface-card);
   }
   #root .df-app .df-utility-panel:is(:has(.df-settings-shell), .df-metrics-utility) .df-utility-head h2 {
     font-size: 22px;
@@ -19605,7 +19525,7 @@ body[data-navopath-base-theme="light"],
   transform: translateY(var(--mobile-sheet-drag-y, 0px));
 }
 #root .df-app [data-workspace-panel]:not(.is-closing, [data-motion-closing]) {
-  animation: ui-fade-in var(--motion-fade-duration) var(--motion-ease) backwards;
+  animation: ui-fade-in var(--motion-fade-ms) var(--motion-ease) backwards;
 }
 #root .df-app [data-workspace-backdrop] {
   inset: var(--workspace-panel-toolbar) 0 var(--workspace-dock-height);
@@ -19630,7 +19550,7 @@ body[data-navopath-base-theme="light"],
   --motion-base: 1ms;
   --motion-layout: 1ms;
   --motion-complete: 1ms;
-  --motion-fade-duration: 1ms;
+  --motion-fade-ms: 1ms;
   --motion-story: 1ms;
 }
 :root[data-motion-preference="off"] .df-app *,
@@ -19656,9 +19576,9 @@ body[data-navopath-base-theme="light"],
 /* Responsive surfaces share the same edge and feedback vocabulary. */
 .df-app[data-workspace-layout="dock-left"] { --workspace-panel-origin: left center; }
 .df-app[data-workspace-layout="dock-right"] { --workspace-panel-origin: right center; }
-.df-app[data-workspace-layout^="dock-"] :is(.df-utility-panel, .df-ai-panel, .df-drawer) { transform-origin: var(--workspace-panel-origin); }
+.df-app[data-workspace-layout^="dock-"] :is(.df-ai-panel, .df-drawer) { transform-origin: var(--workspace-panel-origin); }
 .df-compact-save-feedback { position: absolute; inset-inline-end: 12px; inset-block-start: 100%; z-index: 4; max-width: calc(100% - 24px); background: var(--surface-main); border-radius: var(--radius-control); padding: 3px 6px; pointer-events: none; }
-.df-extension-mount[data-mount-state="ready"] { animation: ui-fade-in var(--motion-fade-duration, 140ms) var(--motion-ease) both; }
+.df-extension-mount[data-mount-state="ready"] { animation: ui-fade-in var(--motion-fade-ms, 140ms) var(--motion-ease) both; }
 .df-extension-mount[data-mount-state="pending"] { opacity: .7; }
 
 /* The settings column is centered in its own available space, not the app.
@@ -19747,14 +19667,14 @@ body[data-navopath-base-theme="light"],
 
 /* The candidate track changes width. Daily content slides at a stable width. */
 #root .df-app.mode-execute > .df-execute {
-  --workspace-overlay-motion: var(--motion-panel-close);
+  --panel-motion: var(--motion-panel-close);
 }
 #root .df-app.mode-execute > .df-execute:has(> .df-workspace-overlay) {
   position: relative;
   isolation: isolate;
 }
 #root .df-app.mode-execute[data-overlay-panel-open] > .df-execute {
-  --workspace-overlay-motion: var(--motion-panel-open);
+  --panel-motion: var(--motion-panel-open);
 }
 .df-workspace-overlay {
   position: absolute;
@@ -19766,7 +19686,7 @@ body[data-navopath-base-theme="light"],
   --overlay-motion: var(--motion-panel-close);
   position: absolute;
   inset: 0 0 0 auto;
-  width: clamp(560px, 56%, 820px);
+  width: var(--workspace-overlay-width, clamp(560px, 56%, 820px));
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .62);
@@ -19813,32 +19733,11 @@ body[data-navopath-base-theme="light"],
   pointer-events: none;
   animation: ui-fade-out var(--motion-panel-switch) ease-out forwards;
 }
-#root .df-app .df-workspace-overlay .df-workspace-overlay-content > .df-utility-panel {
-  position: absolute;
-  inset: 0;
-  z-index: auto;
-  width: 100%;
-  max-width: none;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  animation: none;
-  transform: translateY(var(--mobile-sheet-drag-y, 0px));
-}
-#root .df-app .df-workspace-overlay .df-workspace-overlay-content > .df-utility-panel :is(.df-utility-head, .df-settings-shell, .df-settings-content) {
-  background: transparent;
-}
-#root .df-app .df-workspace-overlay .df-workspace-overlay-content > .df-utility-panel .df-utility-body {
-  min-width: 0;
-  overscroll-behavior: contain;
-}
 
-#root .df-app.mode-execute :is(.df-date-arrow, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
+#root .df-app.mode-execute :is(.df-date-arrow, .df-view-switch-vertical, .df-compact-calendar-tabs, .df-add-fab, .df-ai-fab) {
   transition: opacity var(--motion-fade), scale var(--motion-fade);
 }
-#root .df-app.mode-execute[data-overlay-panel-open] :is(.df-date-arrow, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
+#root .df-app.mode-execute[data-overlay-panel-open] :is(.df-date-arrow, .df-view-switch-vertical, .df-compact-calendar-tabs, .df-add-fab, .df-ai-fab) {
   opacity: 0;
   scale: .95;
   pointer-events: none;
@@ -19849,7 +19748,7 @@ body[data-navopath-base-theme="light"],
 @media (min-width: 981px) and (orientation: landscape) {
   #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.fullscreen) {
     container-type: inline-size;
-    transition: grid-template-columns var(--workspace-overlay-motion);
+    transition: grid-template-columns var(--panel-motion);
   }
   #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.fullscreen) > .df-timeline-panel {
     width: calc(100cqw - var(--candidate-resting-width));
@@ -19870,12 +19769,12 @@ body[data-navopath-base-theme="light"],
     --timeline-shift-x: 0px;
     --date-title-shift-x: calc(50cqw + var(--df-daily-time-gutter) / 2 - 50%);
     --date-picker-shift-x: calc(50cqw - 50%);
-    transition: transform var(--workspace-overlay-motion);
+    transition: transform var(--panel-motion);
   }
   #root .df-app[data-overlay-panel-open] > .df-execute > .df-timeline-panel .df-timeline-daily > * {
-    --timeline-shift-x: calc(20px - var(--daily-center-offset));
-    --date-title-shift-x: 20px;
-    --date-picker-shift-x: 20px;
+    --timeline-shift-x: calc(var(--timeline-side-gap, 20px) - var(--daily-center-offset));
+    --date-title-shift-x: var(--timeline-side-gap, 20px);
+    --date-picker-shift-x: var(--timeline-side-gap, 20px);
   }
   #root .df-app.mode-execute > .df-execute > .df-timeline-panel .df-timeline-daily > :is(.df-timeline-scroll, .df-timeline-allday) {
     width: var(--daily-column-width);
@@ -19907,9 +19806,30 @@ body[data-navopath-base-theme="light"],
   #root .df-app[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-panel-title > div {
     gap: 2px;
   }
+  #root .df-app[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-panel-title :is(.df-candidate-header-icon, .df-ai-plan-title-icon) {
+    width: 30px;
+    min-width: 30px;
+  }
   #root .df-app[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-task-card[data-task-appearance] {
     --task-gap: 4px;
     --task-padding-x: 8px;
+  }
+}
+@media (min-width: 1100px) and (orientation: landscape) {
+  #root .df-app.mode-execute > .df-execute:not(.df-template-shell):not(.fullscreen) {
+    --timeline-side-gap: 20px;
+    --candidate-overlay-min: 248px;
+    --workspace-overlay-width: min(clamp(560px, 56%, 820px), calc(100% - 2 * var(--candidate-overlay-min) - var(--timeline-side-gap)));
+    /* The grid content box and the inset overlay have the same inline size. */
+    --candidate-overlay-width: min(var(--candidate-resting-width),
+      calc((100% - var(--workspace-overlay-width) - var(--timeline-side-gap)) / 2));
+  }
+  #root .df-app.mode-execute[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-candidate-main > .df-task-block-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    --candidate-title-whitespace: normal;
+    overflow-wrap: anywhere;
   }
 }
 @media (760px <= width < 1100px) {
@@ -19920,7 +19840,7 @@ body[data-navopath-base-theme="light"],
     --candidate-overlay-width: 0px;
   }
   #root .df-app.mode-execute > .df-execute.shelf-timeline-split:not(.fullscreen) {
-    transition: grid-template-columns var(--workspace-overlay-motion);
+    transition: grid-template-columns var(--panel-motion);
   }
   #root .df-app.mode-execute[data-overlay-panel-open] > .df-execute.shelf-timeline-split:not(.fullscreen) {
     grid-template-columns: 0px minmax(0, 1fr);
@@ -19934,10 +19854,46 @@ body[data-navopath-base-theme="light"],
     pointer-events: none;
   }
   #root .df-app.mode-execute .shelf-timeline-split .df-compact-execute-controls {
-    transition: left var(--workspace-overlay-motion);
+    transition: left var(--panel-motion);
   }
   #root .df-app.mode-execute[data-overlay-panel-open] > .shelf-timeline-split .df-compact-execute-controls {
     left: 0;
+  }
+}
+/* The compact landscape toolbar has a separate date control. Keep its
+   alignment animated while the Tasks track folds. */
+@media (max-width: 980px) and (orientation: landscape) {
+  #root .df-app.mode-execute .df-compact-date-position {
+    min-width: 0;
+    container-type: inline-size;
+  }
+  #root .df-app .df-compact-date-position .df-compact-date-display {
+    position: relative;
+    left: auto;
+    width: max-content;
+    transform: translate3d(calc(50cqw - 50%), 0, 0);
+    transition: transform var(--panel-motion);
+  }
+}
+@media (760px <= width <= 980px) and (orientation: landscape) {
+  #root .df-app.mode-execute .shelf-timeline-split {
+    --compact-overlay-date-inset: 16px;
+  }
+  #root .df-app[data-overlay-panel-open] .df-compact-date-position .df-compact-date-display {
+    transform: translate3d(calc(var(--compact-overlay-date-inset) - 5px), 0, 0);
+  }
+  #root .df-app[data-overlay-panel-open] .df-compact-date-position .df-date-title-chevron {
+    visibility: hidden;
+  }
+  #root .df-app.mode-execute .shelf-timeline-split > .df-timeline-panel .df-timeline-daily {
+    container-type: inline-size;
+  }
+  #root .df-app.mode-execute .shelf-timeline-split > .df-timeline-panel .df-timeline-daily > .df-timeline-allday {
+    transform: translate3d(0, 0, 0);
+    transition: transform var(--panel-motion);
+  }
+  #root .df-app.mode-execute[data-overlay-panel-open] .shelf-timeline-split > .df-timeline-panel .df-timeline-daily > .df-timeline-allday {
+    transform: translate3d(calc(var(--compact-overlay-date-inset) - (100cqw - min(500px, calc(100cqw - 24px))) / 2), 0, 0);
   }
 }
 @media (width < 760px) {
@@ -19958,9 +19914,6 @@ body[data-navopath-base-theme="light"],
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  @starting-style {
-    :root:not([data-motion-preference="off"]) #root .df-workspace-overlay-card { opacity: 0; transform: none; }
-  }
   :root:not([data-motion-preference="off"]) #root .df-workspace-overlay-card {
     transform: none;
     transition: opacity var(--motion-fade);

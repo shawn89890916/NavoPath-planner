@@ -10033,20 +10033,24 @@ if (cached?.data && cached?.settings) {
                 ) : (
                   <><strong>{date.getDate()}</strong><span>{weekdayName(lang, date.getDay()).replace(/^周/, "")}</span></>
                 );
-                if (productPresentation || compactTasksActive) {
-                  return <div className="df-compact-date-display is-readonly" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "当前日期" : "Current date"}>{dateContents}</div>;
-                }
-                return <button
-                  type="button"
-                  className="df-compact-date-display df-compact-date-picker-trigger"
-                  inert={compactLayout && compactToolbarBlocked}
-                  aria-expanded={mobileDatePickerOpen}
-                  aria-label={lang === "zh" ? "打开日期快选" : "Open quick date picker"}
-                  onClick={toggleTimelineDatePicker}
-                >
-                {dateContents}
-                <UiChevronDownIcon className={`df-date-title-chevron${mobileDatePickerOpen ? " open" : ""}`} size={14} />
-              </button>;
+                const dateControl = productPresentation || compactTasksActive ? (
+                  <div className="df-compact-date-display is-readonly" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "当前日期" : "Current date"}>{dateContents}</div>
+                ) : (
+                  <button
+                    type="button"
+                    className="df-compact-date-display df-compact-date-picker-trigger"
+                    inert={compactLayout && compactToolbarBlocked}
+                    aria-expanded={mobileDatePickerOpen}
+                    aria-label={lang === "zh" ? "打开日期快选" : "Open quick date picker"}
+                    onClick={toggleTimelineDatePicker}
+                  >
+                    {dateContents}
+                    <UiChevronDownIcon className={`df-date-title-chevron${mobileDatePickerOpen ? " open" : ""}`} size={14} />
+                  </button>
+                );
+                return narrowSplitLayout && !mobileExecution
+                  ? <div className="df-compact-date-position">{dateControl}</div>
+                  : dateControl;
               })()}
             {compactExecuteView === "schedule" && !productPresentation && (
               <>
