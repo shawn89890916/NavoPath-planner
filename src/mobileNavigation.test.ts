@@ -32,11 +32,15 @@ describe("portrait mobile navigation", () => {
     act(() => { tree.unmount(); });
   });
 
-  it("keeps AI and Settings in dismissible task-detail-sized sheets", () => {
+  it("keeps AI in a dismissible task-detail-sized sheet", () => {
     expect(mobileStyles).toContain("#root .df-app .df-ai-panel-reference {");
-    expect(mobileStyles).toContain("#root .df-app .df-utility-panel {");
     expect(mobileStyles).toContain("inset: 4dvh 0 0;");
     expect(mobileStyles).toContain("border-radius: var(--radius-card) var(--radius-card) 0 0;");
+  });
+
+  it("fits the settings and plugin panel to the main content on narrow screens", () => {
+    expect(mobileStyles).toMatch(/@media \(width < 760px\) \{\s*\.df-workspace-overlay \{ inset: 0 0 var\(--workspace-dock-height\); \}/);
+    expect(mobileStyles).toContain(".df-workspace-overlay-card { width: 100%; border-radius: 0; }");
   });
 
   it("uses an elongated touch switch while keeping the active theme accent", () => {
