@@ -38,22 +38,38 @@ await adapt("src/workspaceEnvironment.ts", [
   ['window.location.pathname.startsWith("/product-demo/")', 'window.location.pathname.startsWith("/beta/product-demo/")'],
 ]);
 await copyFile(path.join(root, "src/productDemoPageScroll.ts"), path.join(source, "src/productDemoPageScroll.ts"));
+for (const file of ["BetaTimelineControls.tsx", "betaShowcaseData.ts", "beta-workspace-controls.css"]) {
+  await copyFile(path.join(root, "deploy/beta-workspace", file), path.join(source, "src", file));
+}
+await adapt("src/main.tsx", [
+  ['import "./app.css";', 'import "./app.css";\nimport BetaTimelineControls from "./BetaTimelineControls";'],
+  ['const localStorage = getWorkspaceStorage();', 'const localStorage = getWorkspaceStorage();\nconst betaShowcaseHome = document.documentElement.classList.contains("product-demo-beta-home");'],
+  ['{!productDemo && <div className="df-header-right">', '{(!productDemo || betaShowcaseHome) && <div className="df-header-right">'],
+  ['            <UiSearchIcon size={20} />\n          </button>', `            <UiSearchIcon size={20} />
+          </button>
+          {betaShowcaseHome && <>
+            <IconButton label={lang === "zh" ? "番茄钟" : "Pomodoro"} icon={<UiTimerIcon size={18} />} onClick={() => chooseFocusMode("pomodoro")} />
+            <IconButton label={lang === "zh" ? "倒计时" : "Countdown"} icon={<UiClockIconForBeta size={18} />} onClick={() => chooseFocusMode("countdown")} />
+          </>}`],
+  ['import BetaTimelineControls from "./BetaTimelineControls";', 'import BetaTimelineControls from "./BetaTimelineControls";\nimport { UiCalendarClockIcon as UiClockIconForBeta } from "./components/UiIcons";'],
+  ['{productDemo && !productDemo.story && !productAiPresentation && <aside className="df-product-notes">', '{productDemo && !betaShowcaseHome && !productDemo.story && !productAiPresentation && <aside className="df-product-notes">'],
+  ['            <div className="df-timeline-body">', '            {betaShowcaseHome && <BetaTimelineControls lang={lang} />}\n            <div className="df-timeline-body">'],
+]);
 await adapt("src/productDemoRuntime.ts", [
-  ['import "./product-demo.css";', 'import "./product-demo.css";\nimport { installProductDemoPageScroll } from "./productDemoPageScroll";'],
+  ['import "./product-demo.css";', 'import "./product-demo.css";\nimport { installProductDemoPageScroll } from "./productDemoPageScroll";\nimport { createBetaShowcaseData } from "./betaShowcaseData";\nimport { provider as betaPomodoroProvider } from "../plugin-previews/pomodoro/mode";\nimport "./beta-workspace-controls.css";'],
   ['location.pathname.startsWith("/product-demo/")', 'location.pathname.startsWith("/beta/product-demo/")'],
   ['const fullscreen = new URLSearchParams(location.search).get("presentation") === "full";', `const presentation = new URLSearchParams(location.search).get("presentation");
   const fullscreen = presentation === "full";
   const showcaseHome = presentation === "home" && feature === "execute";
+  if (showcaseHome) {
+    document.documentElement.classList.add("product-demo-beta-home");
+    if (!getTimerMode(betaPomodoroProvider.id)) registerTimerMode(betaPomodoroProvider, () => false);
+  }
   if (showcaseHome || presentation === "portal") installProductDemoPageScroll(presentation === "portal");`],
-  ['saveData: async (next) => { data = clone(next); return clone(data); },', `saveData: async (next) => {
-      data = clone(next);
-      if (showcaseHome && parent !== window) {
-        const task = data.tasks.find(item => item.id === "layout");
-        const scheduled = Boolean(task?.timelineRecords?.some(record => record.executionStatus === "scheduled"));
-        parent.postMessage({ channel: "navopath-product-demo", type: "progress", scheduled }, location.origin);
-      }
-      return clone(data);
-    },`],
+  ['let data = createDemoData(language, feature, feature === "execute" ? 2 : 1);',
+    'const makeData = () => showcaseHome ? createBetaShowcaseData(language) : createDemoData(language, feature, feature === "execute" ? 2 : 1);\n  let data = makeData();'],
+  ['resetSeed: async () => { data = createDemoData(language, feature, feature === "execute" ? 2 : 1); return clone(data); },',
+    'resetSeed: async () => { data = makeData(); return clone(data); },'],
   ['ready: () => { if (parent !== window) parent.postMessage({ channel: "navopath-product-demo", type: "ready" }, location.origin); },', `ready: () => {
       if (parent === window) return;
       const selector = feature === "planning" ? ".mode-planning .df-planning:not(.df-planning-loading)" : ".mode-execute .df-timeline-panel";

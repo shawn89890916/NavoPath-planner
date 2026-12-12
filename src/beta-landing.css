@@ -1,4 +1,4 @@
-html.beta-landing-document { min-height: 100%; height: auto; overflow-x: clip; overflow-y: auto; background: #f8f7f3; }
+html.beta-landing-document { min-height: 100%; height: auto; overflow-x: clip; overflow-y: auto; scroll-behavior: smooth; background: #f8f7f3; }
 html.beta-landing-document body, html.beta-landing-document #root { height: auto; min-height: 100%; margin: 0; overflow: visible; }
 
 .landing.beta-landing {
@@ -69,13 +69,8 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 .beta-workspace-window { overflow: clip; background: var(--beta-paper); }
 .beta-workspace-window .np-product-window { height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
 .beta-workspace-window .np-demo-status { background: var(--beta-paper); }
-.beta-scroll-rail { position: sticky; top: calc(var(--l-nav-height) + 54px); z-index: 2; height: 0; display: flex; justify-content: flex-end; padding-inline: 16px; pointer-events: none; }
-.beta-scroll-mode { align-self: start; transform: translateY(10px); gap: 7px; min-height: 36px; padding: 6px 10px; background: var(--beta-paper); font-size: 12px; pointer-events: auto; cursor: pointer; }
-.beta-scroll-mode[data-active="true"] { background: var(--beta-ink); color: var(--beta-paper); }
 .beta-demo-controls { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; }
-.beta-demo-controls p { margin: 0; color: var(--beta-muted); font-size: 14px; }
 .beta-demo-controls button { margin-inline-start: auto; font: 600 14px var(--l-body); color: inherit; background: none; border: 0; padding: 8px 2px; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
-.beta-tap-instruction { display: none; }
 
 .beta-market {
   display: grid;
@@ -130,8 +125,8 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
   .beta-landing .landing-nav { grid-template-columns: 1fr auto; grid-template-rows: 45px 43px; gap: 0 10px; padding-block-start: 4px; }
   .beta-landing .landing-nav-links { grid-column: 1 / -1; grid-row: 2; justify-content: start; gap: 18px; }
   .beta-landing .landing-nav-actions { grid-column: 2; grid-row: 1; }
-  .beta-drag-instruction { display: none; }
-  .beta-tap-instruction { display: inline; }
   .beta-secondary-links { width: 100%; margin: 4px 0 0; }
   .beta-market-preview .df-extension-market-toolbar .df-extension-search { flex-basis: 100%; }
 }
+
+@media (prefers-reduced-motion: reduce) { html.beta-landing-document { scroll-behavior: auto; } }

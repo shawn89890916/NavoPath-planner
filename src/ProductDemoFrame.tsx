@@ -9,16 +9,13 @@ type DemoFrameProps = {
   lang: Language;
   embedded?: ProductPageEmbed;
   home?: {
-    onReady: (ready: boolean) => void; onProgress: (scheduled: boolean) => void;
-    timelineScroll: boolean; onExitTimelineScroll: (restoreFocus: boolean) => void;
+    onReady: (ready: boolean) => void;
   };
 };
 
 export default function ProductDemoFrame({ feature, lang, home, embedded }: DemoFrameProps) {
   const onReady = home?.onReady;
-  const onProgress = home?.onProgress;
-  const timelineScroll = embedded ? false : home?.timelineScroll;
-  const onExitTimelineScroll = home?.onExitTimelineScroll;
+  const forwardsPageScroll = Boolean(home || embedded);
   const portalScroller = embedded?.scroller;
   const closePortal = embedded?.close;
   const frame = useRef<HTMLIFrameElement>(null);
@@ -57,9 +54,34 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       sendVisibility();
-      if (!visible && timelineScroll) onExitTimelineScroll?.(false);
+      if (!visible) frame.current?.contentWindow?.postMessage(
+        { channel: "navopath-product-demo", type: "exit-timeline-mode" }, location.origin);
+
     });
     observer.observe(element);
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0;
+    let remainder = 0;
+    let previousTime = 0;
+    const stopScroll = () => { cancelAnimationFrame(raf); raf = 0; remainder = 0; previousTime = 0; };
+    const scrollPage = (amount: number) => {
+      const scroller = portalScroller?.current;
+      if (scroller) {
+        const before = scroller.scrollTop;
+        scroller.scrollBy({ top: amount, behavior: "instant" });
+        amount -= scroller.scrollTop - before;
+      }
+      if (Math.abs(amount) >= .5) window.scrollBy({ top: amount, behavior: "instant" });
+    };
+    const animateScroll = (now: number) => {
+      const elapsed = previousTime ? Math.min(40, now - previousTime) : 16;
+      previousTime = now;
+      const step = Math.abs(remainder) < 2 ? remainder : remainder * (1 - Math.exp(-elapsed / 48));
+      remainder -= step;
+      scrollPage(step);
+      if (remainder) raf = requestAnimationFrame(animateScroll);
+      else stopScroll();
+    };
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || event.data?.channel !== "navopath-product-demo") return;
       if (event.data.type === "ready") {
@@ -67,34 +89,27 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
         sendVisibility();
       }
       if (event.data.type === "error") setStatus("failed");
-      if (event.data.type === "progress" && typeof event.data.scheduled === "boolean") onProgress?.(event.data.scheduled);
-      if (event.data.type === "page-scroll" && timelineScroll === false && Number.isFinite(event.data.deltaY)) {
-        let deltaY = event.data.deltaY;
-        const scroller = portalScroller?.current;
-        if (scroller) {
-          const previous = scroller.scrollTop;
-          scroller.scrollBy({ top: deltaY, behavior: "instant" });
-          deltaY -= scroller.scrollTop - previous;
+      if (event.data.type === "page-scroll" && forwardsPageScroll && Number.isFinite(event.data.deltaY)) {
+        const delta = event.data.deltaY;
+        if (event.data.input === "touch" || reduceMotion.matches) {
+          stopScroll();
+          scrollPage(delta);
+        } else {
+          remainder = Math.max(-1600, Math.min(1600, remainder + delta));
+          if (!raf) raf = requestAnimationFrame(animateScroll);
         }
-        if (Math.abs(deltaY) >= 1) window.scrollBy({ top: deltaY, behavior: "instant" });
       }
-      if (event.data.type === "escape") {
-        if (timelineScroll) onExitTimelineScroll?.(true);
-        else closePortal?.();
-      }
+      if (event.data.type === "escape") closePortal?.();
     };
     addEventListener("message", receive);
+    addEventListener("wheel", stopScroll, { passive: true });
     return () => {
       observer.disconnect();
       removeEventListener("message", receive);
+      removeEventListener("wheel", stopScroll);
+      stopScroll();
     };
-  }, [onProgress, onExitTimelineScroll, timelineScroll, portalScroller, closePortal]);
-
-  useEffect(() => {
-    if (status === "ready" && timelineScroll !== undefined) {
-      frame.current?.contentWindow?.postMessage({ channel: "navopath-product-demo", type: "scroll-mode", timelineScroll }, location.origin);
-    }
-  }, [status, timelineScroll]);
+  }, [forwardsPageScroll, portalScroller, closePortal]);
 
   useEffect(() => {
     onReady?.(status === "ready");
