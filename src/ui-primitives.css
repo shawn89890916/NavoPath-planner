@@ -450,7 +450,6 @@
   background: var(--navo-action-note);
   box-shadow: none;
 }
-.landing .landing-auth-tabs button,
 /* Portfolio: links behave like editorial controls. */
 .portfolio .portfolio-nav button {
   color: var(--navo-action-muted);
