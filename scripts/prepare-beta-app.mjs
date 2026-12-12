@@ -50,13 +50,20 @@ await adapt("src/main.tsx", [
   ['      showWorkspaceSystemNotification(descriptor);', '      if (!betaShowcaseHome) showWorkspaceSystemNotification(descriptor);'],
   ['        const countdownTargetAt = action.mode === "countdown" ? selection?.endAt : undefined;', '        const countdownTargetAt = action.mode === "countdown" && !betaShowcaseHome ? selection?.endAt : undefined;'],
   ['        const scheduleEnd = selection?.endAt;\n        if (scheduleEnd && scheduleEnd > now) runtime = createDeadlineAlignedTimerRuntime(action.mode', '        const scheduleEnd = betaShowcaseHome ? undefined : selection?.endAt;\n        if (scheduleEnd && scheduleEnd > now) runtime = createDeadlineAlignedTimerRuntime(action.mode'],
+  ['import BetaTimelineHint from "./BetaTimelineControls";', 'import BetaTimelineHint from "./BetaTimelineControls";\nimport { UiCalendarClockIcon as UiBetaCountdownIcon } from "./components/UiIcons";'],
+  ['            {brandControl}\n            {!productDemo && <Suspense fallback={null}><ExtensionHeader', `            {brandControl}
+            {betaShowcaseHome && <div className="df-extension-header np-beta-app-plugins" role="toolbar" aria-label={lang === "zh" ? "插件" : "Plugins"}>
+              <IconButton className="df-extension-header-launcher" label={lang === "zh" ? "番茄钟" : "Pomodoro"} icon={<UiTimerIcon size={20} />} aria-pressed={focusOverlayMode === "pomodoro"} onClick={() => openTimerMode("pomodoro")} />
+              <IconButton className="df-extension-header-launcher" label={lang === "zh" ? "倒计时" : "Countdown"} icon={<UiBetaCountdownIcon size={20} />} aria-pressed={focusOverlayMode === "countdown"} onClick={() => openTimerMode("countdown")} />
+            </div>}
+            {!productDemo && <Suspense fallback={null}><ExtensionHeader`],
   ['{!productDemo && <div className="df-header-right">', '{(!productDemo || betaShowcaseHome) && <div className="df-header-right">'],
   ['{productDemo && !productDemo.story && !productAiPresentation && <aside className="df-product-notes">', '{productDemo && !betaShowcaseHome && !productDemo.story && !productAiPresentation && <aside className="df-product-notes">'],
   ['                      <span className="df-timeline-allday-label">{t(lang, "timeline.allDay")}</span>', '                      <span className="df-timeline-allday-label">{t(lang, "timeline.allDay")}</span>\n                      {betaShowcaseHome && <BetaTimelineHint lang={lang} />}'],
   ['                          <span className="df-timeline-3day-allday-label">{t(lang, "timeline.allDay")}</span>\n                        </div>', '                          <span className="df-timeline-3day-allday-label">{t(lang, "timeline.allDay")}</span>\n                        </div>\n                        {betaShowcaseHome && <BetaTimelineHint lang={lang} />}'],
 ]);
 await adapt("src/productDemoRuntime.ts", [
-  ['import "./product-demo.css";', 'import "./product-demo.css";\nimport { installProductDemoPageScroll } from "./productDemoPageScroll";\nimport { openTimerMode } from "./extensions/timers";\nimport { createBetaShowcaseData } from "./betaShowcaseData";\nimport { provider as betaPomodoroProvider } from "../plugin-previews/pomodoro/mode";\nimport "./beta-workspace-controls.css";'],
+  ['import "./product-demo.css";', 'import "./product-demo.css";\nimport { installProductDemoPageScroll } from "./productDemoPageScroll";\nimport { createBetaShowcaseData } from "./betaShowcaseData";\nimport { provider as betaPomodoroProvider } from "../plugin-previews/pomodoro/mode";\nimport "./beta-workspace-controls.css";'],
   ['location.pathname.startsWith("/product-demo/")', 'location.pathname.startsWith("/beta/product-demo/")'],
   ['const fullscreen = new URLSearchParams(location.search).get("presentation") === "full";', `const presentation = new URLSearchParams(location.search).get("presentation");
   const fullscreen = presentation === "full";
@@ -64,12 +71,6 @@ await adapt("src/productDemoRuntime.ts", [
   if (showcaseHome) {
     document.documentElement.classList.add("product-demo-beta-home");
     if (!getTimerMode(betaPomodoroProvider.id)) registerTimerMode(betaPomodoroProvider, () => false);
-    window.addEventListener("message", event => {
-      if (event.source !== parent || event.origin !== location.origin
-        || event.data?.channel !== "navopath-product-demo" || event.data.type !== "open-timer") return;
-      const mode = event.data.mode;
-      if (mode === "pomodoro" || mode === "countdown") openTimerMode(mode);
-    });
   }
   if (showcaseHome || presentation === "portal") installProductDemoPageScroll(presentation === "portal");`],
   ['let data = createDemoData(language, feature, feature === "execute" ? 2 : 1);',

@@ -18,7 +18,7 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 .beta-container { max-width: 1376px; margin-inline: auto; padding-inline: var(--beta-gutter); }
 .beta-landing a { text-underline-offset: .22em; }
 .beta-landing :is(a, button, input, select):focus-visible { outline: 2px solid var(--beta-focus); outline-offset: 4px; }
-.beta-landing :is(#workspace, #plugins, #plugin-catalog) { scroll-margin-block-start: calc(var(--l-nav-height) + 12px); }
+.beta-landing :is(#workspace, #features, #themes, #plugins, #plugin-catalog) { scroll-margin-block-start: calc(var(--l-nav-height) + 12px); }
 
 .beta-primary, .beta-link-button {
   display: inline-flex;
@@ -38,7 +38,7 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 .beta-link-button:hover { border-color: var(--beta-focus); }
 
 .beta-hero .landing-slogan { margin-inline: auto; color: var(--beta-ink); }
-.beta-hero .beta-primary { pointer-events: auto; }
+.beta-hero .beta-primary { pointer-events: auto; margin-block-start: clamp(14px, 2.4vw, 24px); }
 
 .beta-portal-panel {
   --portal-top: calc(var(--l-nav-height) + clamp(10px, 1.8vh, 20px));
@@ -65,18 +65,47 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 .beta-portal-loading { margin: 16px; color: var(--beta-muted); }
 .beta-landing[data-portal-open] .beta-workspace-window iframe { pointer-events: none; }
 
-.beta-workspace-window { overflow: clip; background: var(--beta-paper); }
-.beta-workspace-window .np-product-window { height: auto; aspect-ratio: 16 / 9; border-radius: 0; scroll-margin-block-start: var(--l-nav-height); }
-.beta-workspace-window .np-demo-status { background: var(--beta-paper); }
-.beta-demo-controls { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; }
-.beta-demo-plugins { display: flex; flex-wrap: wrap; gap: 4px; }
-.beta-demo-plugins button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px;
-  border: 0; background: transparent; color: inherit; font: 600 13px var(--l-body); cursor: pointer;
+.landing.beta-landing .beta-workspace-window {
+  width: calc(min(100%, 1376px) - 2 * var(--beta-gutter));
+  margin-inline: auto;
+  overflow: clip;
+  background: var(--beta-paper);
+  border: 1px solid var(--beta-rule);
+  border-radius: 12px;
+  box-shadow: 0 20px 54px rgb(39 35 30 / 12%);
 }
-.beta-demo-plugins button:hover { background: color-mix(in srgb, var(--beta-rule) 54%, transparent); border-radius: 8px; }
-.beta-demo-plugins button svg { width: 16px; height: 16px; }
-.beta-demo-reset { margin-inline-start: auto; font: 600 14px var(--l-body); color: inherit; background: none; border: 0; padding: 8px 2px; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.beta-workspace-window .np-product-window { height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
+.beta-workspace-window .np-demo-status { background: var(--beta-paper); }
+
+.beta-overview, .beta-themes { margin-block-start: var(--beta-section); }
+.beta-section-heading h2 {
+  margin: 0;
+  font: 700 clamp(31px, 4.2vw, 54px)/1.12 var(--l-display);
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.beta-section-heading > p { margin: 12px 0 0; max-width: 62ch; color: var(--beta-muted); font: 16px/1.65 var(--l-body); }
+.beta-feature-grid, .beta-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(18px, 3vw, 38px);
+  row-gap: 24px;
+  margin-top: clamp(23px, 3vw, 38px);
+}
+.beta-feature-card { display: flex; flex-direction: column; border-top: 1px solid var(--beta-rule); padding: 18px 0 3px; }
+.beta-feature-card h3, .beta-theme-card h3 { margin: 0; font: 650 clamp(18px, 2vw, 22px)/1.32 var(--l-body); }
+.beta-feature-card p, .beta-theme-card p { margin: 8px 0 14px; color: var(--beta-muted); font: 15px/1.72 var(--l-body); }
+.beta-feature-card > a { align-self: flex-start; margin-top: auto; font: 600 14px/1.4 var(--l-body); }
+.beta-theme-card img {
+  display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top center;
+  margin-block-end: 14px; border: 1px solid var(--beta-rule); border-radius: 8px; background: #edebe5;
+}
+.beta-theme-card p { margin-block-end: 0; }
+@media (max-width: 850px) { .beta-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .beta-feature-grid, .beta-theme-grid { grid-template-columns: minmax(0, 1fr); }
+  .beta-landing.beta-landing .beta-workspace-window { width: calc(100% - 2 * var(--beta-gutter)); }
+}
 
 .beta-market {
   display: grid;
