@@ -1736,44 +1736,12 @@ body.df-resizing * {
   color: var(--color-muted);
   font-size: 13px;
 }
-.df-auth-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  padding: 0;
-  margin-bottom: 18px;
-  border-bottom: 1px solid #D8D1C7;
-  background: transparent;
-}
-.df-auth-tabs button:focus-visible {
-  outline: 1px solid #7EA172;
-  outline-offset: 3px;
-}
 .df-auth-submit:focus-visible {
   outline: 1px solid #7EA172;
   outline-offset: 3px;
 }
-.df-auth-tabs button:active {
-  transform: translateY(1px);
-}
 .df-auth-submit:active {
   transform: translateY(1px);
-}
-.df-auth-tabs button {
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  font-weight: 650;
-  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease, opacity 160ms ease;
-  height: 38px;
-  margin-bottom: -1px;
-  border: 1px solid var(--paper-rule-strong);
-  color: #756B5E;
-  background: transparent;
-}
-.df-auth-tabs button.active {
-  color: #584D3D;
-  border-color: #D7816A;
-  background: transparent;
 }
 .df-auth-card form {
   display: grid;
@@ -1799,18 +1767,6 @@ body.df-resizing * {
 .df-auth-card input:focus {
   border-color: #7EA172;
   box-shadow: 0 0 0 1px #7EA172;
-}
-.df-auth-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-muted);
-  font-size: 12px;
-}
-.df-auth-check input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
 }
 .df-auth-notice {
   display: grid;
@@ -1935,12 +1891,6 @@ body.df-resizing * {
 .df-segment .active { background: var(--df-primary-soft); color: var(--mode-primary-strong);
   transition: background var(--ix-dur) var(--ix-ease), color var(--ix-dur) var(--ix-ease);
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--mode-primary-strong) 15%, transparent);
-}
-.df-auth-tabs button:not(.active):hover {
-  background: color-mix(in srgb, var(--mode-primary) 8%, transparent);
-}
-.df-auth-tabs button:not(.active):active {
-  transform: var(--ix-press);
 }
 .df-auth-submit:not(:disabled):hover {
   color: #27231E;
@@ -22674,9 +22624,6 @@ body.df-planning-native-dragging .df-unified-drag-overlay {
   #root .df-app.mode-execute * { scroll-behavior: auto; }
   .df-ai-loading *, .df-planning-loading * { animation: none; }
   #root .df-app .df-header * { scroll-behavior: auto; }
-  .df-auth-tabs button {
-    transition: none;
-  }
   .df-auth-submit {
     transition: none;
   }
