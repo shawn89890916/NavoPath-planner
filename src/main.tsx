@@ -2090,17 +2090,11 @@ function App() {
 
   async function openOfflineAccountCopy(loadVersion: number, expectedAccount?: string) {
     if (isOAuthConsentRoute || isCompactWindowRoute || productDemo || usesLocalPreview()) return false;
-    const cloud = await getCloudAuthenticationApi();
-    const accountId = await cloud?.getOfflineWorkspaceAccount?.();
-    if (!accountId || (expectedAccount && expectedAccount !== accountId)
-      || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return false;
-
-    const copy = readBootstrapCache(accountId)
-      ?? await import("./localAutoBackup").then(api => api.readLatestAccountCopy(accountId)).catch(() => null);
-    if (!copy || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)
-      || await cloud?.getOfflineWorkspaceAccount?.() !== accountId
-      || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return false;
-    window.plannerApi = createLocalWorkspaceApi(true, false, undefined, { accountId, copy });
+    const { resolveOfflineWorkspace } = await import("./openOfflineWorkspace");
+    const current = () => isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current);
+    const offline = await resolveOfflineWorkspace({ expectedAccount, readCache: readBootstrapCache, current });
+    if (!offline || !current()) return false;
+    window.plannerApi = offline;
     await loadInitial();
     showToast(lang === "zh" ? "已打开原工作区的离线副本。" : "Opened your previous workspace offline.");
     return true;
