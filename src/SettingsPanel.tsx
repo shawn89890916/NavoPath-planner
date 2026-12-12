@@ -1240,9 +1240,8 @@ export function UtilityPanel({ kind, settings, initialSection, compactLayout, da
                   control={<SettingActionButton disabled={cloudAvailable === false} onClick={onMergeDeviceWorkspace}>{lang === "zh" ? "合并…" : "Merge…"}</SettingActionButton>}
                 />}
               </> : <Suspense fallback={null}>
-                <LocalCloudRecoverySettings {...{ lang, offlineCopy, isDesktopRuntime, cloudLogin, cloudLoginOpen, cloudAvailable, onOpenDeviceWorkspace }}
-                  onToggleCloudLogin={() => setCloudLoginOpen(open => !open)}
-                  onViewBackups={() => navigateSettings({ category: "account-data", anchor: "data-backup" })} />
+                <LocalCloudRecoverySettings {...{ lang, offlineCopy, isDesktopRuntime, cloudLogin, cloudLoginOpen, onOpenDeviceWorkspace }}
+                  onToggleCloudLogin={() => setCloudLoginOpen(open => !open)} />
               </Suspense>}
             </SettingSection>}
 
