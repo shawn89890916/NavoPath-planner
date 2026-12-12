@@ -11,17 +11,20 @@ describe("authentication copy", () => {
   afterAll(() => vi.unstubAllGlobals());
   it("renders English labels and policy consent without Chinese fallbacks", () => {
     const html = renderToStaticMarkup(createElement(AuthGate, { ...props, lang: "en" }));
-    expect(html).toContain(t("en", "auth.emailSent"));
+    expect(html).toContain("If you receive a confirmation email");
     expect(html).toContain("Privacy Policy");
     expect(html).toContain("Forgot password?");
     expect(html).not.toMatch(/[\u3400-\u9fff]/);
     expect(html).toMatch(/class="df-auth-submit"[^>]*disabled/);
-    expect(html).not.toMatch(/name="privacy-consent"[^>]*checked/);
+    expect(html).not.toContain('type="checkbox"');
+    expect(html).toContain('aria-label="Show password"');
+    expect((html.match(/<input /g) || [])).toHaveLength(2);
+    expect(html).toContain(">Sign in</button>");
   });
   it("uses the supplied Chinese confirmation copy", () => {
     const html = renderToStaticMarkup(createElement(AuthGate, { ...props, lang: "zh" }));
-    expect(html).toContain("确认邮件已发送至");
-    expect(html).toContain("完成验证后再登录");
+    expect(html).toContain("若收到确认邮件");
+    expect(html).toContain("完成邮箱验证后再登录");
     expect(html).toContain("《隐私政策》");
   });
   it("keeps the reset confirmation label separate from registration", () => {

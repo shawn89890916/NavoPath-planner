@@ -158,11 +158,16 @@ function listSnapshotEntries(dir, maxEntries = MAX_AUTOMATIC_LOCAL_BACKUPS) {
   return entries.sort((a, b) => b.exportedAt.localeCompare(a.exportedAt));
 }
 
-function readLatestManagedSnapshot(dir) {
+function readLatestManagedSnapshot(dir, accountId) {
   if (!fs.existsSync(dir)) return null;
   const names = fs.readdirSync(dir).filter((name) => name === LEGACY_LATEST || isStampedSnapshotFileName(name)).sort().reverse();
   for (const name of names) {
-    try { return readSnapshotFile(path.join(dir, name)); } catch { /* Try the next healthy snapshot. */ }
+    try {
+      const snapshot = readSnapshotFile(path.join(dir, name));
+      if (accountId && (snapshot.authUser?.id !== accountId || !snapshot.settings
+        || !Array.isArray(snapshot.data?.tasks) || !Array.isArray(snapshot.data?.projects))) continue;
+      return snapshot;
+    } catch { /* Try the next healthy snapshot. */ }
   }
   return null;
 }

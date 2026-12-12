@@ -1300,7 +1300,10 @@ const LOCAL_DATA_KEY = "navopath-local-workspace-data";
 const LOCAL_SETTINGS_KEY = "navopath-local-workspace-settings";
 let localPreview = false;
 export function usesLocalPreview() { return localPreview; }
-export type CloudAuthenticationApi = PlannerApi & { checkCloudAvailability: () => Promise<boolean> };
+export type CloudAuthenticationApi = PlannerApi & {
+  checkCloudAvailability: () => Promise<boolean>;
+  getOfflineWorkspaceAccount?: () => Promise<string | null>;
+};
 let cloudApiPromise: Promise<CloudAuthenticationApi | null> | undefined;
 
 export function getCloudAuthenticationApi(): Promise<CloudAuthenticationApi | null> {
@@ -1316,15 +1319,18 @@ export function emptyLocalWorkspace(): PlannerData {
   };
 }
 
-export function createLocalWorkspaceApi(configured: boolean, preview = false, storage?: StorageLike): PlannerApi {
+export function createLocalWorkspaceApi(configured: boolean, preview = false, storage?: StorageLike, offline?: {
+  accountId: string;
+  copy: { data: PlannerData; settings: Settings };
+}): PlannerApi {
   const store = storage ?? (preview ? previewStorage : localStorage);
-  const dataKey = preview ? PREVIEW_STORAGE_KEY : LOCAL_DATA_KEY;
-  const settingsKey = preview ? PREVIEW_SETTINGS_KEY : LOCAL_SETTINGS_KEY;
+  const dataKey = preview ? PREVIEW_STORAGE_KEY : offline ? `${LOCAL_DATA_KEY}:offline:${offline.accountId}` : LOCAL_DATA_KEY;
+  const settingsKey = preview ? PREVIEW_SETTINGS_KEY : offline ? `${LOCAL_SETTINGS_KEY}:offline:${offline.accountId}` : LOCAL_SETTINGS_KEY;
   const auth = { mode: "local" as const, user: null, configured };
   const blank = preview ? fallbackData : emptyLocalWorkspace;
   const read = () => {
     const parsed = parseLocalPreviewData(store.getItem(dataKey));
-    return !parsed || (preview && parsed.importedSeedVersion !== PREVIEW_SEED_VERSION) ? blank() : parsed;
+    return !parsed || (preview && parsed.importedSeedVersion !== PREVIEW_SEED_VERSION) ? offline?.copy.data ?? blank() : parsed;
   };
   const write = (data: PlannerData) => {
     const saved = { ...data, savedAt: now() };
@@ -1334,7 +1340,7 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
   const readSettings = () => {
     const raw = store.getItem(settingsKey);
     if (preview) return parseLocalPreviewSettings(raw);
-    try { return normalizeSettings(raw ? JSON.parse(raw) : {}); } catch { return normalizeSettings({}); }
+    try { return normalizeSettings(raw ? JSON.parse(raw) : offline?.copy.settings ?? {}); } catch { return normalizeSettings(offline?.copy.settings ?? {}); }
   };
   const writeSettings = (settings: Partial<Settings>) => {
     const next = normalizeSettings({ ...readSettings(), ...settings, hasApiKey: false, apiKeyPreview: "" });
@@ -1343,6 +1349,7 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
   };
 
   const api: PlannerApi = {
+    offlineWorkspaceAccount: offline?.accountId,
     getAuthState: async () => auth,
     getBootstrap: async () => ({
       auth,

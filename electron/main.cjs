@@ -489,11 +489,13 @@ handleTrusted("backup:writeSnapshot", (event, payload) => {
   }
 });
 
-handleTrusted("backup:readLatest", (event) => {
+handleTrusted("backup:readLatest", (event, accountId) => {
   if (!isPrimaryWindowEvent(event)) return { ok: false, error: "Only the main window can read recovery snapshots." };
   try {
     const { dir } = getPaths();
-    const payload = readLatestManagedSnapshot(dir);
+    if (accountId !== undefined && (typeof accountId !== "string"
+      || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(accountId))) return { ok: false, error: "Invalid account ID." };
+    const payload = readLatestManagedSnapshot(dir, accountId);
     return payload ? { ok: true, payload } : { ok: false, reason: "not-found" };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };

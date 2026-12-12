@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld("desktopApi", {
     openDirectory: () => ipcRenderer.invoke("extensions:open-directory"),
   },
   writeSnapshot: (payload) => ipcRenderer.invoke("backup:writeSnapshot", payload),
-  readLatestSnapshot: () => ipcRenderer.invoke("backup:readLatest"),
+  readLatestSnapshot: (accountId) => ipcRenderer.invoke("backup:readLatest", accountId),
   listSnapshots: () => ipcRenderer.invoke("backup:listSnapshots"),
   readSnapshot: (fileName) => ipcRenderer.invoke("backup:readSnapshot", fileName),
   openBackupDirectory: () => ipcRenderer.invoke("backup:openDirectory"),

@@ -1,0 +1,19 @@
+.df-auth-card .df-auth-compact { gap: 9px; }
+.df-auth-compact label { gap: 4px; }
+.df-auth-compact input { box-sizing: border-box; width: 100%; height: 36px; min-width: 0; }
+.df-auth-password-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 6px; }
+.df-auth-password-field { display: grid; min-width: 0; gap: 4px; }
+.df-auth-password-input { position: relative; min-width: 0; }
+.df-auth-password-input input { padding-inline-end: 38px; }
+.df-auth-password-input input::-ms-reveal { display: none; }
+.df-auth-compact .df-auth-reveal {
+  position: absolute; inset-inline-end: 2px; inset-block: 2px; height: 32px; width: 32px; padding: 0;
+  display: grid; place-items: center;
+}
+.df-auth-reveal svg { grid-area: 1 / 1; width: 16px; height: 16px; }
+.df-auth-compact .df-auth-forgot {
+  height: 36px; padding-inline: 5px 0; white-space: nowrap; text-align: end; font-size: 12px;
+}
+.df-auth-compact .df-auth-submit { height: 36px; margin: 0; }
+.df-auth-policy { margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.45; }
+.df-auth-policy a { color: inherit; text-underline-offset: 2px; }
