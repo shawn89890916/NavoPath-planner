@@ -5,6 +5,8 @@ export const MOTION = {
   layout: 240,
   complete: 320,
   story: 520,
+  panelClose: 260,
+  panelSwitch: 150,
 } as const;
 
 export type MotionPreference = "off" | "standard" | "rich";

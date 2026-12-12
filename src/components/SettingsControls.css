@@ -1,6 +1,6 @@
 /* Settings inherits workspace radius. Only spacing and surface are local. */
 .df-settings-surface {
-  --settings-group-surface: color-mix(in srgb, var(--surface-card) 85%, var(--surface-main));
+  --settings-group-surface: var(--overlay-group-surface, color-mix(in srgb, var(--surface-card) 85%, var(--surface-main)));
   --settings-row-inset: 16px;
 }
 /* SettingsControls owns row anatomy, native fields and switches.
@@ -291,23 +291,6 @@
   }
 }
 
-/* This modal replaces the compact workspace dock instead of reserving an
-   empty band underneath it. Its scroll area owns the safe-area padding. */
-@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
-  body:has(#root .df-app.is-settings-open) > .df-mobile-dock--viewport { display: none; }
-  #root .df-app.is-settings-open .df-utility-panel.df-settings-surface[data-workspace-panel],
-  #root .df-app.is-settings-open .df-utility-backdrop[data-workspace-backdrop] { inset-block-end: 0; }
-  #root .df-app.is-settings-open .df-settings-surface :is(.df-settings-content, .df-settings-home) {
-    --settings-bottom-space: calc(28px + env(safe-area-inset-bottom, 0px));
-    padding-block-end: var(--settings-bottom-space);
-    scroll-padding-block-end: var(--settings-bottom-space);
-    overscroll-behavior-y: contain;
-  }
-  #root .df-app.is-settings-open [data-settings-spacing="calm"] > :is(.df-settings-group, .df-settings-disclosure):last-child {
-    margin-block-end: 0;
-  }
-}
-
 .df-settings-accent-swatches { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 #root .df-app .df-settings-accent-swatches > .df-settings-accent-swatch {
   position: relative;
@@ -445,4 +428,12 @@
 }
 .df-settings-surface :is(.df-settings-extension-tools, .df-settings-row-control, .df-extension-market-tools) .ui-action-disclosure > summary {
   inline-size: 100%; box-sizing: border-box;
+}
+
+.df-workspace-overlay-content {
+  --overlay-group-surface: rgba(255, 255, 255, .72);
+  --settings-group-surface: var(--overlay-group-surface);
+}
+.theme-dark .df-workspace-overlay-content {
+  --overlay-group-surface: rgba(32, 32, 32, .72);
 }

@@ -18,6 +18,7 @@ import type { AnalyticsOperationLink, AnalyticsSource, TimerTransition } from ".
 import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
 import { ExtensionMount } from "./extensions/ExtensionMount";
 import { RightUtilityPanel } from "./components/RightUtilityPanel";
+import { WorkspaceOverlay } from "./components/WorkspaceOverlay";
 import { normalizePomodoroClockFont, POMODORO_EXTENSION_KEY } from "./widget/pomodoroAppearance";
 import type { ExtensionContribution } from "./extensions/types";
 import { highlightTaskLocation } from "./utils/highlightTaskLocation";
@@ -26,7 +27,7 @@ import { themeVars } from "./WorkspacePresentation";
 import { SettingColorInput } from "./components/SettingsControls";
 import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TimeBlock, CourseBackgroundBlock, PreviewBlock, ProjectColorPicker, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
 export { ProductIcon } from "./WorkspacePresentation";
-import React, { Activity, type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { Activity, type CSSProperties, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useCallback } from "react";
 import { createRoot } from "react-dom/client";
@@ -241,6 +242,20 @@ type WorkspacePanel = { kind: WorkspacePanelKind; owner?: string; id?: string };
 function utilityPanelKind(panel: WorkspacePanel | null): UtilityPanelKind | null {
   const kind = panel?.kind;
   return kind === "settings" || kind === "about" || kind === "metrics" || kind === "extension" ? kind : null;
+}
+
+const CANDIDATE_WIDTH_KEY = "navopath-candidate-panel-width";
+const MIN_RESIZABLE_CANDIDATE_WIDTH = 360;
+const MAX_RESIZABLE_CANDIDATE_WIDTH = 560;
+const OVERLAY_FILLS_WORKSPACE = "(width < 760px)";
+const OVERLAY_FOLDS_CANDIDATES = "(760px <= width < 1100px) and (orientation: landscape)";
+
+function loadCandidatePanelWidth() {
+  try {
+    const width = Number(localStorage.getItem(CANDIDATE_WIDTH_KEY));
+    if (width >= MIN_RESIZABLE_CANDIDATE_WIDTH && width <= MAX_RESIZABLE_CANDIDATE_WIDTH) return width;
+  } catch { /* Fall back to the responsive default. */ }
+  return null;
 }
 
 type TimelineView = "daily" | "3day" | "weekly" | "month";
@@ -730,13 +745,12 @@ function makeAiConversation(title = "新对话"): AiConversation {
 }
 
 function SettingsLoading({ lang, onClose }: { lang: Language; onClose: () => void }) {
-  return <>
-    <div className="df-utility-backdrop" data-workspace-backdrop="transparent" onMouseDown={onClose} />
-    <aside className="df-utility-panel" data-workspace-panel role="dialog" aria-busy="true" aria-label={lang === "zh" ? "正在打开设置" : "Opening Settings"} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
+  return (
+    <aside className="df-utility-panel" role="dialog" aria-busy="true" aria-label={lang === "zh" ? "正在打开设置" : "Opening Settings"}>
       <div className="df-utility-head"><h2>{lang === "zh" ? "设置" : "Settings"}</h2><CloseButton label={t(lang, "settings.close")} onClick={onClose} /></div>
       <div className="df-utility-body df-settings-shell" aria-hidden="true"><section>{Array.from({ length: 5 }, (_, index) => <div className="df-skeleton-task" key={index}><i /><span /><small /></div>)}</section></div>
     </aside>
-  </>;
+  );
 }
 
 function ExecuteSkeleton() {
@@ -832,6 +846,8 @@ function App() {
   const [showScheduledCandidates, setShowScheduledCandidates] = useState(false);
   const shelfTitleRef = useRef<HTMLButtonElement>(null);
   const [compactLayout, setCompactLayout] = useState(() => window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches);
+  const [overlayFillsWorkspace, setOverlayFillsWorkspace] = useState(() => window.matchMedia(OVERLAY_FILLS_WORKSPACE).matches);
+  const [overlayFoldsCandidates, setOverlayFoldsCandidates] = useState(() => window.matchMedia(OVERLAY_FOLDS_CANDIDATES).matches);
   const [portraitLayout, setPortraitLayout] = useState(() => window.matchMedia("(orientation: portrait)").matches);
   const inlineTimelineDraft = Boolean(window.desktopApi) || !portraitLayout;
   const [desktopDockSide, setDesktopDockSide] = useState<"left" | "right" | null>(null);
@@ -952,11 +968,18 @@ function App() {
       return shouldOpen ? { kind } : null;
     });
   }
-  useEffect(() => {
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || (event.target instanceof Element && event.target.closest(".df-dialog, .ui-modal-overlay"))) return;
+  const dismissWorkspacePanel = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || drag || drawerOpen || quickAddOpen ||
+      (event.target instanceof Element && event.target.closest(".df-dialog, .ui-modal-overlay"))) return;
+    if (isOverlayPanelOpen) {
+      event.preventDefault();
+      closeUtilityPanel();
+    } else {
       setWorkspacePanel(null);
-    };
+    }
+  });
+  useEffect(() => {
+    const dismiss = (event: KeyboardEvent) => dismissWorkspacePanel(event);
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
   }, []);
@@ -1057,9 +1080,6 @@ function App() {
   const [quickSchedule, setQuickSchedule] = useState<QuickSchedule>(null);
   const scheduleTemplateOpen = workspacePanel?.kind === "templates";
   const setScheduleTemplateOpen = (open: boolean) => setWorkspacePanelOpen("templates", open);
-  const scheduleTemplatePresence = useMotionPresence(scheduleTemplateOpen, MOTION.base);
-  const templatePanelId = useRef<string | undefined>(undefined);
-  if (scheduleTemplateOpen) templatePanelId.current = workspacePanel.id;
   const [allDayQuickAdd, setAllDayQuickAdd] = useState<AllDayQuickAdd>(null);
   const [monthQuickAdd, setMonthQuickAdd] = useState<AllDayQuickAdd>(null);
   const [allDayDragOver, setAllDayDragOver] = useState(false);
@@ -1075,6 +1095,9 @@ function App() {
   const timelinePinchPendingZoomRef = useRef<number | null>(null);
   const [resizeHintTaskId, setResizeHintTaskId] = useState("");
   const utilityPanel = utilityPanelKind(workspacePanel);
+  const isOverlayPanelOpen = Boolean(utilityPanel || scheduleTemplateOpen || workspacePanel?.kind === "timer");
+  const candidatesFoldedForOverlay = isOverlayPanelOpen && overlayFoldsCandidates && !mobileExecution;
+  const isDraggingTask = activeDragItem?.source === "candidate";
   const setUtilityPanel = (kind: UtilityPanelKind | null) => setWorkspacePanel((current) =>
     kind ? { kind } : utilityPanelKind(current) ? null : current);
   const activeExtensionPanelId = workspacePanel?.kind === "extension" ? workspacePanel.id : undefined;
@@ -1120,7 +1143,7 @@ function App() {
   const [candidatePanelCollapsed, setCandidatePanelCollapsed] = useState(false);
   const { collapsed: collapsedCandidateProjects, setCollapsed: setCollapsedCandidateProjects, setManualFold: setManualCandidateFold }
     = useProjectFoldPreferences(localStorage, "navopath-candidate-project-folds");
-  const [candidatePanelWidth, setCandidatePanelWidth] = useState<number | null>(null);
+  const [savedSidebarWidth, setSavedSidebarWidth] = useState(loadCandidatePanelWidth);
   const [simpleView, setSimpleView] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [clarifyLoading, setClarifyLoading] = useState(false);
@@ -1403,8 +1426,12 @@ function App() {
   useEffect(() => {
     const media = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY);
     const portrait = window.matchMedia("(orientation: portrait)");
+    const fullOverlay = window.matchMedia(OVERLAY_FILLS_WORKSPACE);
+    const foldCandidates = window.matchMedia(OVERLAY_FOLDS_CANDIDATES);
     const sync = () => {
       setCompactLayout(media.matches);
+      setOverlayFillsWorkspace(fullOverlay.matches);
+      setOverlayFoldsCandidates(foldCandidates.matches);
       setPortraitLayout(portrait.matches);
     };
     sync();
@@ -1615,15 +1642,17 @@ function App() {
     rememberLayerTrigger("utility");
     showWorkspacePanel({ kind: "extension", id: coreHistoryView.id }, true);
   }
-  const templateEditorView = extensionSnapshot.views.find(view => view.id === templatePanelId.current && view.timelinePresets);
+  const templateEditorView = scheduleTemplateOpen
+    ? extensionSnapshot.views.find(view => view.id === workspacePanel.id && view.timelinePresets)
+    : undefined;
   function openExtensionPage(page: ExtensionContribution) {
+    rememberLayerTrigger("utility");
     if (page.nativeMode === "metrics") { openMetrics(); return; }
     if (page.timerMode) { openTimerMode(page.timerMode, page.owner); return; }
     if (page.timelinePresets) {
       showWorkspacePanel({ kind: "templates", owner: page.owner, id: page.id }, true);
       return;
     }
-    rememberLayerTrigger("utility");
     showWorkspacePanel({ kind: "extension", id: page.id, owner: page.owner }, true);
   }
   const shelfViews = useMemo(() => productDemo?.feature === "planning" ? [demoTreeView] : [coreTreeView, ...extensionSnapshot.views.filter((view) =>
@@ -6860,8 +6889,9 @@ if (cached?.data && cached?.settings) {
   function rememberLayerTrigger(key: string) {
     layerExitHandlesRef.current.get(key)?.cancel();
     layerExitHandlesRef.current.delete(key);
-    const selectors = key === "drawer" ? ".df-drawer-backdrop, .df-drawer" : ".df-utility-backdrop, .df-utility-panel";
-    document.querySelectorAll<HTMLElement>(selectors).forEach((element) => element.classList.remove("is-closing"));
+    if (key === "drawer") {
+      document.querySelectorAll<HTMLElement>(".df-drawer-backdrop, .df-drawer").forEach((element) => element.classList.remove("is-closing"));
+    }
     const active = document.activeElement;
     if (active instanceof HTMLElement) layerTriggerRef.current.set(key, active);
   }
@@ -9082,14 +9112,16 @@ if (cached?.data && cached?.settings) {
   }
 
   function closeUtilityPanel(afterClose?: () => void) {
-    const closingPanel = workspacePanel;
-    requestLayerClose("utility", ".df-utility-backdrop, .df-utility-panel", () => {
-      setWorkspacePanel((current) => current === closingPanel ? null : current);
-      if (onboardingSettings) {
-        setOnboardingSettings(undefined);
-        void saveSettings({ workspaceGuideStep: onboardingSettings === "plugins" ? "integrations" : "start" });
-      }
-      afterClose?.();
+    const trigger = layerTriggerRef.current.get("utility");
+    layerTriggerRef.current.delete("utility");
+    setWorkspacePanel(null);
+    if (onboardingSettings) {
+      setOnboardingSettings(undefined);
+      void saveSettings({ workspaceGuideStep: onboardingSettings === "plugins" ? "integrations" : "start" });
+    }
+    afterClose?.();
+    window.requestAnimationFrame(() => {
+      if (!workspacePanelRef.current && trigger?.isConnected) trigger.focus({ preventScroll: true });
     });
   }
 
@@ -9362,7 +9394,7 @@ if (cached?.data && cached?.settings) {
     }
   };
   const startCandidatePanelResize = (event: React.PointerEvent<HTMLElement>) => {
-    if (productAiPresentation || compactLayout || candidatePanelCollapsed || event.button) return;
+    if (productAiPresentation || compactLayout || candidatePanelCollapsed || isOverlayPanelOpen || event.button) return;
     event.preventDefault();
     event.stopPropagation();
     const panel = event.currentTarget.closest<HTMLElement>(".df-candidate-panel");
@@ -9370,16 +9402,28 @@ if (cached?.data && cached?.settings) {
     if (!panel || !shell) return;
     const startX = event.clientX;
     const startWidth = panel.getBoundingClientRect().width;
-    const maxWidth = Math.max(360, Math.min(560, shell.getBoundingClientRect().width - 390));
-    const move = (pointerEvent: PointerEvent) => setCandidatePanelWidth(Math.round(Math.min(maxWidth, Math.max(360, startWidth + pointerEvent.clientX - startX))));
-    const end = () => {
+    const minWidth = MIN_RESIZABLE_CANDIDATE_WIDTH;
+    const maxWidth = Math.max(minWidth, Math.min(MAX_RESIZABLE_CANDIDATE_WIDTH, shell.getBoundingClientRect().width - 390));
+    const pointerId = event.pointerId;
+    let width = savedSidebarWidth;
+    const move = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== pointerId) return;
+      width = Math.round(Math.min(maxWidth, Math.max(minWidth, startWidth + pointerEvent.clientX - startX)));
+      setSavedSidebarWidth(width);
+    };
+    const end = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== pointerId) return;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
+      if (pointerEvent.type === "pointercancel") setSavedSidebarWidth(savedSidebarWidth);
+      else if (width !== null) {
+        try { localStorage.setItem(CANDIDATE_WIDTH_KEY, String(width)); } catch { /* The session width still applies. */ }
+      }
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end, { once: true });
-    window.addEventListener("pointercancel", end, { once: true });
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   };
 
   const demoHasSchedule = Boolean(productDemo) && tasks.some(task => task.timelineRecords?.some(record => record.executionStatus === "scheduled"));
@@ -9663,7 +9707,6 @@ if (cached?.data && cached?.settings) {
     return timelineView === "month" ? date.startsWith(timelineWindowAnchorDate.slice(0, 7)) : timelineRange.includes(date);
   });
   const switchViewsLabel = lang === "zh" ? "切换左浮栏视图" : "Switch task views";
-  const metricsLabel = lang === "zh" ? "指标" : "Metrics";
   const compactOverlayOpen = Boolean(quickAddOpen || drawerOpen || mobilePlacement);
   const compactToolbarBlocked = compactOverlayOpen || Boolean(workspacePanel);
   const compactFloatingActionsHidden = compactToolbarBlocked || mobileDatePickerOpen || Boolean(dragCreate?.committed);
@@ -9734,8 +9777,134 @@ if (cached?.data && cached?.settings) {
     </div>
   );
 
+  const overlayPanelContent = isOverlayPanelOpen && workspacePanel ? {
+    key: [workspacePanel.kind, workspacePanel.kind === "timer" ? workspacePanel.owner : workspacePanel.id].join(":"),
+    children: <>
+      {utilityPanel === "metrics" && metricsAvailable && <RightUtilityPanel label={lang === "zh" ? "指标" : "Metrics"} closeLabel={t(lang, "settings.close")} className="df-metrics-utility" onClose={() => closeUtilityPanel()}>
+        <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
+          <PlanningViewLazy {...planningViewProps} viewMode="metrics" readingLibrary={readingEnabled ? reading.library ?? undefined : undefined} tasks={tasks} analyticsScope={productDemo?undefined:authState?.user?.id||"preview"} dayStartTime={settings.dayStartTime} weekStartsOn={settings.weekStartsOn}
+            metricsRangePreset={settings.metricsRangePreset} metricsGroupBy={settings.metricsGroupBy}
+            metricsDisplayMetric={settings.metricsDisplayMetric} metricsIncludeHabits={settings.metricsIncludeHabits}
+            metricsCompletionFilter={settings.metricsCompletionFilter} metricsCustomStart={settings.metricsCustomStart}
+            metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
+        </Suspense>
+      </RightUtilityPanel>}
+      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
+        closeUtilityPanel(() => {
+          void saveSettings(ONBOARDING_START);
+          setShelfViewId("");
+          setFullscreen(false);
+          setCandidatePanelCollapsed(false);
+          setCandidateDrawerOpen(false);
+          setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
+        });
+      }} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense>}
+      {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
+        {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
+          <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
+        </Suspense> : <div className="df-extension-page-content"><ExtensionMount contribution={activeExtensionPanel} lang={lang} /></div>}
+      </RightUtilityPanel>}
+      {focusOverlayMode && (
+        <RightUtilityPanel label={focusPreset?.label[lang] || focusProvider?.label[lang] || (lang === "zh" ? "专注" : "Focus")} closeLabel={t(lang, "settings.close")} className="df-focus-utility" onClose={closeUtilityPanel}>
+          <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
+          <FocusTimerPanel
+            lang={lang}
+            mode={focusOverlayMode}
+            modes={[...getTimerModes().filter(item => item.mode !== "countdown"), ...getFocusTimerPresets()]}
+            onModeChange={chooseFocusMode}
+            clock={focusClockDisplay}
+            clockFont={normalizePomodoroClockFont(settings.extensionConfigs?.[POMODORO_EXTENSION_KEY]?.clockFont)}
+            note={focusModeNote}
+            task={focusTask}
+            project={focusProject}
+            onOpenTasks={() => closeUtilityPanel(revealTasks)}
+            running={focusProvider ? Boolean(focusTick?.runtime.running) : timerRunning}
+            canStart={Boolean(focusTask || focusProvider || timerTaskId)}
+            canSave={focusIsPomodoro ? Boolean(focusSessionTaskId && focusElapsed > 0) : Boolean(timerTaskId)}
+            canReset={focusIsPomodoro ? focusSessionStarted || Boolean(pomodoroTaskChoice) : Boolean(timerTaskId || widgetTimerRuntime.unlinked)}
+            pomodoro={focusIsPomodoro && focusTick ? {
+              runtime: focusTick.runtime,
+              longBreakEvery: widgetTimerPreferences.longBreakEvery,
+              started: focusSessionStarted,
+              taskChoice: pomodoroTaskChoice,
+              tasks,
+              projects,
+              onTaskChoice: setPomodoroTaskChoice,
+              onCreateTask: async () => {
+                const title = await dialog.prompt(lang === "zh" ? "添加任务" : "Add task", "", {
+                  placeholder: lang === "zh" ? "任务名称" : "Task name",
+                  confirmLabel: lang === "zh" ? "添加" : "Add",
+                });
+                if (title?.trim()) {
+                  const taskId = widgetQuickAdd(title);
+                  if (taskId && resolvePomodoroSessionTaskId(widgetTimerRuntimeRef.current, timerTaskRef.current) === undefined) setPomodoroTaskChoice(taskId);
+                }
+              },
+              onEnd: () => handleWidgetAction({ type: "finishPomodoro", save: false, startedAt: focusRuntime.pomodoroStartedAt }),
+            } : undefined}
+            onToggle={() => {
+              if (focusIsPomodoro && !focusSessionStarted) handleWidgetAction({ type: "startPomodoro", taskId: pomodoroTaskChoice });
+              else if (focusProvider) handleWidgetAction({ type: "toggleWidgetTimer" });
+              else if (timerRunning) pauseTimer();
+              else if (timerTaskId) resumeTimer();
+              else if (focusTask) startTimer(focusTask.id);
+            }}
+            resuming={Boolean(timerTaskId || widgetTimerRuntime.unlinked)}
+            onSave={() => {
+              if (focusIsPomodoro) handleWidgetAction({ type: "finishPomodoro", save: true, startedAt: focusRuntime.pomodoroStartedAt });
+              else stopAndSaveTimer();
+            }}
+            onReset={async () => {
+              if (focusIsPomodoro) {
+                if (focusSessionTaskId && focusElapsed > 0 && !await dialog.confirm(lang === "zh" ? "重置本轮计时？" : "Reset this session?", {
+                  message: lang === "zh" ? "本轮尚未记录的专注用时会被清除。" : "Unsaved focus time from this session will be discarded.",
+                  confirmLabel: lang === "zh" ? "重置" : "Reset",
+                })) return;
+                setPomodoroTaskChoice(undefined);
+                handleWidgetAction({ type: "finishPomodoro", save: false, startedAt: focusRuntime.pomodoroStartedAt });
+              } else {
+                if (focusProvider) handleWidgetAction({ type: "resetWidgetTimer", draft: widgetTimerPreferences });
+                discardTimer();
+              }
+            }}
+          />
+          </Suspense>
+        </RightUtilityPanel>
+      )}
+      {templateEditorView?.timelinePresets && (
+        <RightUtilityPanel label={lang === "zh" ? "日程模板" : templateEditorView.name} closeLabel={t(lang, "settings.close")} className="df-template-utility" onClose={closeUtilityPanel}>
+          <Suspense fallback={null}>
+            <ScheduleTemplatePanel
+              key={templateEditorView.id}
+              active={scheduleTemplateOpen}
+              lang={lang}
+              today={today}
+              weekStartsOn={settings.weekStartsOn}
+              slotHeight={timelineSlotHeight}
+              customTemplates={data.scheduleTemplates || []}
+              editor={templateEditorView.timelinePresets}
+              onEdit={async (edit) => {
+                const current = dataRef.current;
+                if (!current || workspacePanelRef.current?.id !== templateEditorView.id) return false;
+                const next = templateEditorView.timelinePresets!.edit(current.scheduleTemplates ?? [], edit);
+                if (!next) return false;
+                await saveData({ ...current, scheduleTemplates: next });
+                return true;
+              }}
+              getIntervals={getTemplateIntervals}
+              onApply={applyTemplateToDate}
+              confirmDelete={(name) => dialog.confirm(lang === "zh" ? "删除「" + name + "」？" : "Delete “" + name + "”?", {
+                confirmLabel: lang === "zh" ? "删除" : "Delete",
+              })}
+            />
+          </Suspense>
+        </RightUtilityPanel>
+      )}
+    </>,
+  } : null;
+
   return (
-    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${settings.theme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || utilityPanel ? " is-mobile-sheet-open" : ""}${utilityPanel === "settings" ? " is-settings-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...themeVars(settings, "execute"), "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
+    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${settings.theme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...themeVars(settings, "execute"), "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header">
@@ -9841,7 +10010,7 @@ if (cached?.data && cached?.settings) {
         onDismiss={dismissProactiveNotification}
       /></Suspense>}
 
-        <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}`} style={candidatePanelCollapsed || candidatePanelWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${candidatePanelWidth}px` } as CSSProperties : undefined}>
+        <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
             {portraitLayout && !productPresentation && <div className="df-compact-brand">{brandControl}</div>}
             {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={savePhase}>{isManualSyncing ? t(lang, "sync.syncing") : saveFeedbackLabel(savePhase, lang, authState?.mode === "cloud")}</span>}
@@ -9908,7 +10077,7 @@ if (cached?.data && cached?.settings) {
             className={`${mobileExecution ? `is-mobile-candidates ${candidateDrawerOpen ? "compact-active" : "compact-inactive"}` : productAiPresentation || narrowSplitLayout || compactExecuteView === "tasks" ? "compact-active" : "compact-inactive"}${!mobileExecution && candidatePanelCollapsed ? " collapsed" : ""}${!mobileExecution && fullscreen ? " hidden" : ""}${candidateDropActive ? " drop-active" : ""}`}
             style={!mobileExecution && candidatePanelCollapsed ? { position: "relative", zIndex: 2, pointerEvents: "auto" } : undefined}
             ariaHidden={mobileExecution ? !candidateDrawerOpen : !productAiPresentation && !narrowSplitLayout && compactLayout && compactExecuteView !== "tasks"}
-            inert={mobileExecution && !candidateDrawerOpen}
+            inert={candidatesFoldedForOverlay || (isOverlayPanelOpen && overlayFillsWorkspace) || (mobileExecution && !candidateDrawerOpen)}
             onPointerDown={(event) => {
               if (compactLayout || candidatePanelCollapsed || event.button) return;
               const panel = event.currentTarget;
@@ -10102,6 +10271,7 @@ if (cached?.data && cached?.settings) {
             {demoPresetBusy && !demoRevealing && !demoHasSchedule && <div className="df-product-ai-arranging-notes"><p>{lang === "zh" ? "按任务估时留出完整时段，减少来回切换。" : "Give each task enough time, with fewer switches."}</p><p>{lang === "zh" ? "午餐与休息也排进去，计划才跟得上生活。" : "Lunch and breaks belong in the plan, too."}</p><p>{lang === "zh" ? "安排好后，仍可调整时间、改期或撤回。" : "Then adjust the time, move a task, or undo."}</p></div>}
           </div></ProductStorySlot> : productDemo?.story}
           <section
+            inert={isOverlayPanelOpen && overlayFillsWorkspace}
             onPointerDownCapture={(event) => {
               mobileTapRef.current = { x: event.clientX, y: event.clientY, moved: false };
             }}
@@ -10117,8 +10287,8 @@ if (cached?.data && cached?.settings) {
 
             <div className="df-timeline-body">
               {!productPresentation && !compactLayout && <>
-                <button className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
-                <button className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} onClick={() => shiftTimeline(1)}>›</button>
+                <button disabled={isOverlayPanelOpen} className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
+                <button disabled={isOverlayPanelOpen} className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} onClick={() => shiftTimeline(1)}>›</button>
               </>}
               <div className="df-timeline-content">
                 {timelineEmpty && !drag && !dragCreate && <p className="df-timeline-empty-note">
@@ -10863,11 +11033,12 @@ if (cached?.data && cached?.settings) {
                 )}
               </div>
               {!productPresentation && !compactLayout && <SegmentedControl<TimelineView> className="df-view-switch-vertical"
-                vertical label={t(lang, "timeline.switchView")} value={timelineView}
+                vertical inert={isOverlayPanelOpen} label={t(lang, "timeline.switchView")} value={timelineView}
                 items={(["daily", "3day", "weekly", "month"] as const).map(value => ({ value, label: viewLabel(lang, value) }))}
                 onChange={changeTimelineView} />}
             </div>
           </section>
+          <WorkspaceOverlay panel={overlayPanelContent} avoidingDrag={isDraggingTask} />
         </ExecutionSplitLayout>
       {!inlineTimelineDraft && dragCreate?.committed && (
         <DragCreateQuickAdd
@@ -10890,8 +11061,8 @@ if (cached?.data && cached?.settings) {
         </nav>, document.body)
       )}
 
-      {!productPresentation && !compactLayout && !workspacePanel && <button ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />}
-      {!productPresentation && !compactLayout && aiEnabled && (!workspacePanel || aiOpen) && <button className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />}
+      {!productPresentation && !compactLayout && (!workspacePanel || isOverlayPanelOpen) && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />}
+      {!productPresentation && !compactLayout && aiEnabled && (!workspacePanel || aiOpen || isOverlayPanelOpen) && <button disabled={isOverlayPanelOpen} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />}
       {createPortal(<div className="df-mobile-floating-actions" data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-guide-return-drag={returningGuideBlock || undefined} style={themeVars(settings, "execute")}>
         {(mobileExecution || mobilePlacement?.guided) && <Suspense fallback={null}><MobileExecutionControls
           desktop={!mobileExecution}
@@ -10909,7 +11080,7 @@ if (cached?.data && cached?.settings) {
           }} onCancel={() => cancelMobilePlacement(true)} onConfirm={() => void confirmMobilePlacement()} /></Suspense>}
         <MobileQuickAddButton buttonRef={quickAddButtonRef} compactLayout={compactLayout} productPresentation={productPresentation}
         drawerOpen={compactFloatingActionsHidden || candidateDrawerOpen} notificationCenterOpen={notificationCenterOpen}
-        utilityPanelOpen={Boolean(utilityPanel)} aiOpen={aiOpen} lang={lang} style={themeVars(settings, "execute")}
+        utilityPanelOpen={isOverlayPanelOpen} aiOpen={aiOpen} lang={lang} style={themeVars(settings, "execute")}
         onAdd={() => openQuickTaskAdd()}
       /></div>, document.body)}
 
@@ -10918,128 +11089,8 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && aiPanel && workspaceChatPanel && <div className="df-utility-backdrop" data-workspace-backdrop data-motion-closing={aiPresence.closing || undefined} onMouseDown={closeWorkspaceChat} />}
       {!productAiPresentation && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
-      {utilityPanel === "metrics" && metricsAvailable && <RightUtilityPanel workspace label={metricsLabel} closeLabel={t(lang, "settings.close")} className="df-metrics-utility" onClose={() => closeUtilityPanel()}>
-        <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
-          <PlanningViewLazy {...planningViewProps} viewMode="metrics" readingLibrary={readingEnabled ? reading.library ?? undefined : undefined} tasks={tasks} analyticsScope={productDemo?undefined:authState?.user?.id||"preview"} dayStartTime={settings.dayStartTime} weekStartsOn={settings.weekStartsOn}
-            metricsRangePreset={settings.metricsRangePreset} metricsGroupBy={settings.metricsGroupBy}
-            metricsDisplayMetric={settings.metricsDisplayMetric} metricsIncludeHabits={settings.metricsIncludeHabits}
-            metricsCompletionFilter={settings.metricsCompletionFilter} metricsCustomStart={settings.metricsCustomStart}
-            metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
-        </Suspense>
-      </RightUtilityPanel>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} onNavigate={openSettingsSection} /></Suspense>}
-      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
-        closeUtilityPanel(() => {
-          void saveSettings(ONBOARDING_START);
-          setShelfViewId("");
-          setFullscreen(false);
-          setCandidatePanelCollapsed(false);
-          setCandidateDrawerOpen(false);
-          setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
-        });
-      }} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense>}
-      {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel workspace focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
-        {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
-          <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
-        </Suspense> : <div className="df-extension-page-content"><ExtensionMount contribution={activeExtensionPanel} lang={lang} /></div>}
-      </RightUtilityPanel>}
       {habitPanel && data && habitsEnabled && <Suspense fallback={null}><HabitPanelLazy recurrence={recurrence} mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} /></Suspense>}
-      {focusOverlayMode && (
-        <RightUtilityPanel workspace label={focusPreset?.label[lang] || focusProvider?.label[lang] || (lang === "zh" ? "专注" : "Focus")} closeLabel={t(lang, "settings.close")} className="df-focus-utility" onClose={() => setFocusOverlayMode(null)}>
-          <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
-          <FocusTimerPanel
-            lang={lang}
-            mode={focusOverlayMode}
-            modes={[...getTimerModes().filter(item => item.mode !== "countdown"), ...getFocusTimerPresets()]}
-            onModeChange={chooseFocusMode}
-            clock={focusClockDisplay}
-            clockFont={normalizePomodoroClockFont(settings.extensionConfigs?.[POMODORO_EXTENSION_KEY]?.clockFont)}
-            note={focusModeNote}
-            task={focusTask}
-            project={focusProject}
-            onOpenTasks={() => { setFocusOverlayMode(null); revealTasks(); }}
-            running={focusProvider ? Boolean(focusTick?.runtime.running) : timerRunning}
-            canStart={Boolean(focusTask || focusProvider || timerTaskId)}
-            canSave={focusIsPomodoro ? Boolean(focusSessionTaskId && focusElapsed > 0) : Boolean(timerTaskId)}
-            canReset={focusIsPomodoro ? focusSessionStarted || Boolean(pomodoroTaskChoice) : Boolean(timerTaskId || widgetTimerRuntime.unlinked)}
-            pomodoro={focusIsPomodoro && focusTick ? {
-              runtime: focusTick.runtime,
-              longBreakEvery: widgetTimerPreferences.longBreakEvery,
-              started: focusSessionStarted,
-              taskChoice: pomodoroTaskChoice,
-              tasks,
-              projects,
-              onTaskChoice: setPomodoroTaskChoice,
-              onCreateTask: async () => {
-                const title = await dialog.prompt(lang === "zh" ? "添加任务" : "Add task", "", {
-                  placeholder: lang === "zh" ? "任务名称" : "Task name",
-                  confirmLabel: lang === "zh" ? "添加" : "Add",
-                });
-                if (title?.trim()) {
-                  const taskId = widgetQuickAdd(title);
-                  if (taskId && resolvePomodoroSessionTaskId(widgetTimerRuntimeRef.current, timerTaskRef.current) === undefined) setPomodoroTaskChoice(taskId);
-                }
-              },
-              onEnd: () => handleWidgetAction({ type: "finishPomodoro", save: false, startedAt: focusRuntime.pomodoroStartedAt }),
-            } : undefined}
-            onToggle={() => {
-              if (focusIsPomodoro && !focusSessionStarted) handleWidgetAction({ type: "startPomodoro", taskId: pomodoroTaskChoice });
-              else if (focusProvider) handleWidgetAction({ type: "toggleWidgetTimer" });
-              else if (timerRunning) pauseTimer();
-              else if (timerTaskId) resumeTimer();
-              else if (focusTask) startTimer(focusTask.id);
-            }}
-            resuming={Boolean(timerTaskId || widgetTimerRuntime.unlinked)}
-            onSave={() => {
-              if (focusIsPomodoro) handleWidgetAction({ type: "finishPomodoro", save: true, startedAt: focusRuntime.pomodoroStartedAt });
-              else stopAndSaveTimer();
-            }}
-            onReset={async () => {
-              if (focusIsPomodoro) {
-                if (focusSessionTaskId && focusElapsed > 0 && !await dialog.confirm(lang === "zh" ? "重置本轮计时？" : "Reset this session?", {
-                  message: lang === "zh" ? "本轮尚未记录的专注用时会被清除。" : "Unsaved focus time from this session will be discarded.",
-                  confirmLabel: lang === "zh" ? "重置" : "Reset",
-                })) return;
-                setPomodoroTaskChoice(undefined);
-                handleWidgetAction({ type: "finishPomodoro", save: false, startedAt: focusRuntime.pomodoroStartedAt });
-              } else {
-                if (focusProvider) handleWidgetAction({ type: "resetWidgetTimer", draft: widgetTimerPreferences });
-                discardTimer();
-              }
-            }}
-          />
-          </Suspense>
-        </RightUtilityPanel>
-      )}
-      {scheduleTemplatePresence.present && (scheduleTemplateOpen || !workspacePanel) && data && templateEditorView?.timelinePresets && (
-        <RightUtilityPanel workspace label={lang === "zh" ? "日程模板" : templateEditorView.name} closeLabel={t(lang, "settings.close")} closing={scheduleTemplatePresence.closing} className="df-template-utility" onClose={() => setScheduleTemplateOpen(false)}>
-          <Suspense fallback={null}>
-            <ScheduleTemplatePanel
-              key={templateEditorView.id}
-              active={scheduleTemplateOpen}
-              lang={lang}
-              today={today}
-              weekStartsOn={settings.weekStartsOn}
-              slotHeight={timelineSlotHeight}
-              customTemplates={data.scheduleTemplates || []}
-              editor={templateEditorView.timelinePresets}
-              onEdit={async (edit) => {
-                const current = dataRef.current;
-                if (!current || workspacePanelRef.current?.id !== templateEditorView.id) return false;
-                const next = templateEditorView.timelinePresets!.edit(current.scheduleTemplates ?? [], edit);
-                if (!next) return false;
-                await saveData({ ...current, scheduleTemplates: next });
-                return true;
-              }}
-              getIntervals={getTemplateIntervals}
-              onApply={applyTemplateToDate}
-              confirmDelete={(name) => dialog.confirm(lang === "zh" ? "删除「" + name + "」？" : "Delete “" + name + "”?", {
-                confirmLabel: lang === "zh" ? "删除" : "Delete",
-              })}
-            />
-          </Suspense>
-        </RightUtilityPanel>
-      )}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer
           pointer={drag.pointer}

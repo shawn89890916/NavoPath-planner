@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-12
+
+### Desktop · 2.0.0 Beta 45
+
+#### 改进
+
+- 设置和插件在右侧磨砂面板中打开，保留时间轴的滚动位置。宽窗口中仍可直接滚动时间轴、打开日程和拖拽排期。关闭面板后恢复任务栏宽度。
+
 ## 2026-12-09
 
 ### Desktop · 2.0.0 Beta 44
@@ -3463,6 +3471,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-12
+
+### Desktop · 2.0.0 Beta 45
+
+#### Improved
+
+- Settings and plugins open in a frosted panel on the right and keep the timeline at its current scroll position. On wide windows, scroll the timeline, open scheduled items, and drag tasks onto the timeline while the panel is open. Closing the panel restores the task sidebar width.
 
 ## 2026-12-09
 

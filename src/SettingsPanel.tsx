@@ -5,7 +5,7 @@ import { Suspense, lazy } from "react";
 import type { AiMemory, ExternalCalendarSource, Language, PlannerData, Settings, WidgetAction } from "./types";
 import type { ReadingLibrary } from "./reading/model";
 import type { ReadingMutate } from "./reading/ReadingShelf";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useCallback } from "react";
 import { getWorkspaceDemoRuntime, getWorkspaceStorage, workspaceNow } from "./workspaceEnvironment";
 import { formatLastSyncedAt, presetForMinutes, SYNC_INTERVAL_PRESETS } from "./sync";
@@ -377,6 +377,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   const [widgetColorScheme, setWidgetColorScheme] = useState<"light" | "dark">("light");
   const settingsContentRef = useRef<HTMLDivElement | null>(null);
   const settingsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const panelTitleId = useId();
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const [profileNameEditing, setProfileNameEditing] = useState(false);
   const [profileNameDraft, setProfileNameDraft] = useState(settings.displayName || "");
@@ -394,7 +395,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   }, [settings.displayName, profileNameEditing]);
   useEffect(() => {
     if (kind !== "settings") return;
-    closeButtonRef.current?.focus();
+    closeButtonRef.current?.focus({ preventScroll: true });
   }, [kind]);
   useEffect(() => {
     if (!extensionService.isReady() || extensionSnapshot.busy || extensionSnapshot.updateBatch?.running) return;
@@ -402,15 +403,6 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   }, [activePluginOwner, selectedPluginDestination, settingsTarget.pluginPage, selectedPluginPage, extensionSnapshot.busy, extensionSnapshot.updateBatch?.running]);
   useEffect(() => { if (activePluginOwner) setPluginNavExpanded(true); }, [activePluginOwner]);
   useEffect(() => { if (activePluginOwner && settingsTarget.pluginPage && !settingsTarget.pluginOwner) setSettingsTarget(previous => ({ ...previous, pluginOwner: activePluginOwner })); }, [activePluginOwner, settingsTarget.pluginPage, settingsTarget.pluginOwner]);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
   useEffect(() => {
     if (settingsTarget.anchor === "shortcuts") setShortcutsOpen(true);
     if (settingsTarget.anchor?.startsWith("widget-light")) setWidgetColorScheme("light");
@@ -713,13 +705,12 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   );
   return (
     <>
-      <div className="df-utility-backdrop" data-workspace-backdrop="transparent" onMouseDown={onClose} />
-      <aside className={`df-utility-panel${kind === "settings" ? " df-settings-surface" : ""}`} data-workspace-panel role="dialog" aria-labelledby="df-utility-title">
+      <aside className={`df-utility-panel${kind === "settings" ? " df-settings-surface" : ""}`} role="dialog" aria-labelledby={panelTitleId}>
         <MobileSheetDismissHandle onDismiss={onClose} lang={lang} />
         <div className={`df-utility-head${kind === "settings" ? " df-settings-header" : ""}`}>
           <div className="df-utility-head-leading">
             {kind === "settings" && compactLayout && !settingsHome && <button type="button" className="df-settings-back-button" onClick={backToSettingsHome} aria-label={lang === "zh" ? "返回设置" : "Back to settings"}><span aria-hidden="true">‹</span><span>{lang === "zh" ? "设置" : "Settings"}</span></button>}
-            <h2 id="df-utility-title" ref={kind === "settings" && !compactLayout && !settingsHome ? undefined : settingsHeadingRef} tabIndex={-1}>{kind === "settings" && !compactLayout ? t(lang, "settings.settings") : kind === "settings" && !settingsHome ? searchActive ? (lang === "zh" ? "搜索设置" : "Search settings") : pluginTitle || selectedPluginPage?.name || settingsCategoryLabel(settingsTarget.category, lang) : kind === "settings" ? t(lang, "settings.settings") : t(lang, "settings.aboutNavo")}</h2>
+            <h2 id={panelTitleId} ref={kind === "settings" && !compactLayout && !settingsHome ? undefined : settingsHeadingRef} tabIndex={-1}>{kind === "settings" && !compactLayout ? t(lang, "settings.settings") : kind === "settings" && !settingsHome ? searchActive ? (lang === "zh" ? "搜索设置" : "Search settings") : pluginTitle || selectedPluginPage?.name || settingsCategoryLabel(settingsTarget.category, lang) : kind === "settings" ? t(lang, "settings.settings") : t(lang, "settings.aboutNavo")}</h2>
           </div>
           {kind === "settings" ? <div className="df-settings-header-actions">
             <span className="df-settings-save-status" role="status" data-save-phase={settingsSavePhase} title={saveFeedbackLabel(settingsSavePhase, lang, Boolean(cloudReady))}>{saveFeedbackLabel(settingsSavePhase, lang, Boolean(cloudReady))}</span>

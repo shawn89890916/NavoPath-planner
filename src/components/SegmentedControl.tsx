@@ -10,10 +10,11 @@ type Props<T extends string> = {
   onChange: (value: T) => void;
   className?: string;
   vertical?: boolean;
+  inert?: boolean;
   tabs?: { idPrefix: string; panelId: string };
 };
 
-export function SegmentedControl<T extends string>({ label, value, items, onChange, className, vertical, tabs }: Props<T>) {
+export function SegmentedControl<T extends string>({ label, value, items, onChange, className, vertical, inert, tabs }: Props<T>) {
   const indicator = useRef<HTMLSpanElement>(null);
   const watch = useRef<{ id: number; start: number; moved: boolean } | null>(null);
   const suppress = useRef(false);
@@ -31,7 +32,7 @@ export function SegmentedControl<T extends string>({ label, value, items, onChan
     b?.click();
   };
   return <div className={["np-segmented", className].filter(Boolean).join(" ")}
-    data-np-segmented="" data-axis={vertical ? "vertical" : "horizontal"}
+    inert={inert} data-np-segmented="" data-axis={vertical ? "vertical" : "horizontal"}
     role={tabs ? "tablist" : "radiogroup"} aria-label={label}
     onKeyDown={e => {
       const root = e.currentTarget;

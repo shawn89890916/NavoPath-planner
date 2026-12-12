@@ -225,7 +225,7 @@
 }
 .ui-popover[data-motion-closing] {
   pointer-events: none;
-  animation: ui-fade-out var(--motion-fade, 140ms) var(--motion-ease, ease) forwards;
+  animation: ui-fade-out var(--motion-fade-duration, 140ms) var(--motion-ease, ease) forwards;
 }
 
 .ui-modal {
@@ -238,7 +238,7 @@
 }
 
 .ui-modal-overlay {
-  animation: ui-fade-in var(--motion-fade, 140ms) var(--motion-ease, ease) backwards;
+  animation: ui-fade-in var(--motion-fade-duration, 140ms) var(--motion-ease, ease) backwards;
   position: fixed;
   inset: 0;
   z-index: 100000;
@@ -250,7 +250,7 @@
 .ui-modal-overlay[data-motion-closing],
 .ui-modal-overlay[data-motion-closing] .ui-modal {
   pointer-events: none;
-  animation: ui-fade-out var(--motion-fade, 140ms) var(--motion-ease, ease) forwards;
+  animation: ui-fade-out var(--motion-fade-duration, 140ms) var(--motion-ease, ease) forwards;
 }
 @keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ui-fade-out { to { opacity: 0; } }
