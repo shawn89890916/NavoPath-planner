@@ -1,4 +1,6 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
+import { submitPasswordAuth } from "./unifiedPasswordAuth";
 import { createAuthSessionStorage } from "./authSessionStorage";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { configureExtensionTransport, purgePrivatePackages } from "./extensions/transport";
@@ -132,6 +134,14 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   const useSameOriginProxy = pageUrl.protocol === "https:"
     && (pageUrl.hostname === "navopath.com"
       || pageUrl.hostname.endsWith(".navopath-xiaoyang.pages.dev"));
+  // Capture the local identity before the SDK tries to refresh its session.
+  const startupAccount = recoveryCallback ? Promise.resolve(null)
+    : Promise.resolve().then(() => authSessionStorage.getItem(authStorageKey)).then(storedWorkspaceAccount, () => null);
+  let startupAuthOutage = false;
+  let notifyStartupOutage!: () => void;
+  const startupOutage = new Promise<null>(resolve => { notifyStartupOutage = () => resolve(null); });
+  const noteStartupOutage = () => { startupAuthOutage = true; notifyStartupOutage(); };
+  let offlineRecoveryAllowed = !recoveryCallback;
   const nativeFetch = globalThis.fetch.bind(globalThis);
   const cloudFetch: typeof fetch = (input, init) => {
     const inputUrl = input instanceof Request ? input.url : input.toString();
@@ -146,7 +156,19 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     if (requestUrl.pathname.includes("/auth/v1/")) {
       const timeoutSignal = AbortSignal.timeout(CLOUD_REQUEST_TIMEOUT_MS);
       const signal = init?.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
-      return nativeFetch(request, { ...init, signal });
+      return nativeFetch(request, { ...init, signal }).then(response => {
+        if (response.status === 402 && requestUrl.pathname.endsWith("/token")
+          && requestUrl.searchParams.get("grant_type") === "refresh_token") {
+          // Retain the existing session during a billing outage. The SDK
+          // treats gateway outages as retryable, but removes a session on a hard 4xx.
+          noteStartupOutage();
+          return new Response(response.body, { status: 503, headers: response.headers });
+        }
+        return response;
+      }, error => {
+        if (requestUrl.searchParams.get("grant_type") === "refresh_token" && isWorkspaceOutage(error)) noteStartupOutage();
+        throw error;
+      });
     }
     return nativeFetch(request, init);
   };
@@ -206,7 +228,8 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   }
 
   const initialAuthVersion = authVersion;
-  void supabase.auth.getSession().then(({ data }) => {
+  void supabase.auth.getSession().then(({ data, error }) => {
+    if (error && isWorkspaceOutage(error)) noteStartupOutage();
     if (authVersion === initialAuthVersion && cachedUser === undefined) {
       setCachedUser(data.session?.user ?? null);
     }
@@ -220,6 +243,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     if (userPromise) return userPromise;
     const requestAuthVersion = authVersion;
     const pending = supabase.auth.getSession().then(({ data, error }) => {
+      if (error && isWorkspaceOutage(error)) noteStartupOutage();
       if (authVersion !== requestAuthVersion) return cachedUser ?? null;
       if (error) {
         setCachedUser(null);
@@ -311,7 +335,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         .maybeSingle(), { retryNetworkFailures: true });
 
       if (error) {
-        throw new Error(`Cloud profile load failed: ${error.message}`);
+        throw Object.assign(new Error(`Cloud profile load failed: ${error.message}`), { status: error.status ?? error.statusCode });
       }
       if (data) {
         return remember({
@@ -431,9 +455,16 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
     getAuthState: async () => ({
       mode: "cloud",
-      user: publicUser(await getUser()),
+      user: publicUser(cachedUser ?? await Promise.race([getUser(), startupOutage])),
       configured: true
     }),
+
+    getOfflineWorkspaceAccount: async () => {
+      if (!offlineRecoveryAllowed) return null;
+      if (cachedUser) return cachedUser.id;
+      const account = startupAuthOutage ? await startupAccount : null;
+      return offlineRecoveryAllowed && !cachedUser ? account : null;
+    },
 
     getBootstrap: async (options?: { force?: boolean; cachedProfile?: { userId: string; data: PlannerData; settings: Settings; revision?: number } }) => {
       const user = await getUser();
@@ -489,6 +520,21 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (error) throw new Error(authErrorMessage(error.message));
       setCachedUser(data.user ?? null);
       return { user: publicUser(data.user) };
+    },
+
+    submitPassword: async (email, password) => {
+      const outcome = await submitPasswordAuth(
+        () => supabase.auth.signInWithPassword({ email, password }),
+        () => supabase.auth.signUp({ email, password, options: { emailRedirectTo: emailConfirmationRedirectUrl() } }),
+      );
+      if (outcome.kind === "confirmation") return { needsEmailCheck: true };
+      const { data, error } = outcome.result;
+      if (error) throw Object.assign(new Error(authErrorMessage(error.message)), { status: error.status });
+      if (outcome.kind === "signup" && !data.session) return { needsEmailCheck: true };
+      if (!data.user || !data.session) throw new Error("Missing session after authentication");
+      offlineRecoveryAllowed = true;
+      setCachedUser(data.user);
+      return { needsEmailCheck: false };
     },
 
     getOAuthAuthorizationDetails: async (authorizationId) => {
@@ -567,6 +613,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     signOut: async () => {
+      offlineRecoveryAllowed = false;
       try {
         await supabase.auth.stopAutoRefresh();
       } catch {
@@ -581,6 +628,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     deleteAccount: async () => {
+      offlineRecoveryAllowed = false;
       await purgePrivatePackages();
       const { error } = await supabase.rpc("delete_own_account");
       if (error) throw new Error(error.message);

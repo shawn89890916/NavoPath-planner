@@ -312,7 +312,9 @@ function SettingsCategoryIcon({ category }: { category: SettingsCategory }) {
   }
 }
 
-export function UtilityPanel({ kind, settings, initialSection, compactLayout, data, authEmail, onClose, onSave, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, onMergeDeviceWorkspace, lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; compactLayout: boolean; data: PlannerData; authEmail: string; onClose: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; onMergeDeviceWorkspace?: () => void; lang: Language }) {
+const LocalCloudRecoverySettings = lazy(() => import("./components/LocalCloudRecoverySettings"));
+
+export function UtilityPanel({ kind, settings, initialSection, compactLayout, data, authEmail, onClose, onSave, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, offlineCopy, onOpenDeviceWorkspace, onMergeDeviceWorkspace, lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; compactLayout: boolean; data: PlannerData; authEmail: string; onClose: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; offlineCopy?: boolean; onOpenDeviceWorkspace?: () => void; onMergeDeviceWorkspace?: () => void; lang: Language }) {
   const resolvedInitial = normalizeSettingsTarget(initialSection);
   const isDesktopRuntime = Boolean(window.desktopApi);
   const resolveRuntimeTarget = (target: SettingsTarget): SettingsTarget => target.category === "plugins" && target.pluginPage && target.pluginPage === spPluginConnection(extensionService.getSnapshot()).page?.id ? { category: "integrations", anchor: "connection-super-productivity" } : target.category === "widget" && !isDesktopRuntime ? { category: "general" } : target;
@@ -1237,14 +1239,10 @@ export function UtilityPanel({ kind, settings, initialSection, compactLayout, da
                   title={lang === "zh" ? "合并本机工作区" : "Merge device workspace"}
                   control={<SettingActionButton disabled={cloudAvailable === false} onClick={onMergeDeviceWorkspace}>{lang === "zh" ? "合并…" : "Merge…"}</SettingActionButton>}
                 />}
-              </> : <><SettingRow
-                title={lang === "zh" ? "正在本机使用" : "Using this device"}
-                description={lang === "zh"
-                  ? (isDesktopRuntime ? "数据保存在这台电脑。" : "清除站点数据会丢失本机记录，请先导出 JSON。")
-                  : (isDesktopRuntime ? "Data stays on this computer." : "Export a JSON backup before clearing browser data.")}
-                control={cloudLogin && <SettingActionButton onClick={() => setCloudLoginOpen(open => !open)}>{cloudLoginOpen ? (lang === "zh" ? "收起登录" : "Hide sign-in") : (lang === "zh" ? "登录以同步" : "Sign in to sync")}</SettingActionButton>}
-              />
-              {cloudLoginOpen && cloudLogin}</>}
+              </> : <Suspense fallback={null}>
+                <LocalCloudRecoverySettings {...{ lang, offlineCopy, isDesktopRuntime, cloudLogin, cloudLoginOpen, onOpenDeviceWorkspace }}
+                  onToggleCloudLogin={() => setCloudLoginOpen(open => !open)} />
+              </Suspense>}
             </SettingSection>}
 
             {settingsTarget.category === "account-data" && <section className="df-settings-group" data-settings-anchor="account" tabIndex={-1}><h3>{lang === "zh" ? "账户" : "Account"}</h3>

@@ -9,6 +9,14 @@
 - 点击「立即开始」即可在浏览器里规划，无需账号。可导出 JSON，或在云同步设置登录后主动合并本机规划。清除站点数据前请先导出备份。
 - 云端登录服务不可用时，云同步设置会提示继续在本机使用。
 
+#### 改进
+
+- 云同步的登录和注册共用一张表单：邮箱、密码和登录按钮。点击密码框右侧眼睛可查看密码，隐私政策在按钮下方。
+
+#### 修复
+
+- 云服务暂不可用时，若此浏览器保留了可识别的原账号和缓存，可继续打开原工作区的离线副本，不覆盖访客数据或云端。
+
 ## 2026-12-09
 
 ### Web
@@ -3449,6 +3457,14 @@
 
 - Select Start now to plan in your browser without an account. Export a JSON backup anytime, or sign in from Cloud Sync and choose to merge your local plans. Export before clearing site data.
 - Cloud Sync shows when sign-in is unavailable, so you can continue working locally.
+
+#### Improved
+
+- Cloud Sync uses one compact sign-in and registration form with a password visibility button, reset link, and privacy-policy link.
+
+#### Fixed
+
+- When cloud service is unavailable, a locally recognized account can open its existing browser cache without overwriting guest or cloud data.
 
 ## 2026-12-09
 

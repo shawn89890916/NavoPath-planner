@@ -337,8 +337,7 @@
 /* Application: secondary text, tabs, and toggles */
 .df-app .df-tabs button.active:hover,
 .df-app .df-view-switch-vertical button.active:hover,
-.df-app .df-segment button.active:hover,
-.df-app .df-auth-tabs button.active:hover {
+.df-app .df-segment button.active:hover {
   color: var(--navo-action-accent);
   border-color: var(--navo-action-accent);
   background: transparent;
