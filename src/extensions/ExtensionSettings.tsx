@@ -135,7 +135,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       marketOpener.current = null;
     }
   }, [selectedCatalogKey]);
-  const search = <label className="df-extension-search"><UiSearchIcon size={16} /><SettingTextInput value={query} placeholder={inline || view === "market" ? text("搜索名称、作者或描述…", "Search name, author or description…") : text(plugin ? "搜索已安装的插件…" : "搜索已安装的主题…", plugin ? "Search installed plugins…" : "Search installed themes…")} ariaLabel={text("搜索扩展", "Search extensions")} onChange={setQuery} /></label>;
+  const search = <label className="df-extension-search"><UiSearchIcon size={16} /><SettingTextInput value={query} placeholder={inline ? text("搜索插件名、作者或功能…", "Search by name, author, or feature…") : view === "market" ? text("搜索名称、作者或描述…", "Search name, author or description…") : text(plugin ? "搜索已安装的插件…" : "搜索已安装的主题…", plugin ? "Search installed plugins…" : "Search installed themes…")} ariaLabel={text("搜索扩展", "Search extensions")} onChange={setQuery} /></label>;
   const back = <div className="df-extension-back"><SettingActionButton onClick={() => navigate("installed")}>{text(plugin ? "返回插件" : "返回主题", plugin ? "Back to plugins" : "Back to themes")}</SettingActionButton></div>;
 
   function marketCard(entry: CatalogEntry, moving = false) {
@@ -168,9 +168,9 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         }} />
         {!inline && <span className="df-extension-market-count">{text(`${catalog.length} 个${plugin ? "插件" : "主题"}`, `${catalog.length} ${plugin ? "plugins" : "themes"}`)}</span>}
         {canLoop && <button ref={marketLayout} className="beta-link-button" type="button" onClick={() => setShowGrid(value => !value)}>
-          {loop ? text("查看全部插件", "View all plugins") : text("循环展示", "Show moving cards")}
+          {loop ? text("展开全部", "Show all") : text("轮播展示", "Show moving cards")}
         </button>}
-        {loop && <button type="button" className="beta-link-button df-extension-market-playback" aria-label={paused ? text("继续滚动插件", "Resume plugin cards") : text("暂停滚动插件", "Pause plugin cards")} onClick={() => setPaused(value => !value)}>
+        {loop && <button type="button" className="beta-link-button df-extension-market-playback" aria-label={paused ? text("继续滚动", "Resume scrolling") : text("暂停滚动", "Pause scrolling")} onClick={() => setPaused(value => !value)}>
           <UiIcon name={paused ? "play" : "pause"} />
         </button>}
       </div>}

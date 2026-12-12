@@ -70,6 +70,27 @@ export const featureNames = {
   zh: { workspace: "一体化工作区", plugins: "插件市场", ai: "Navo AI" },
   en: { workspace: "Workspace", plugins: "Plugin Market", ai: "Navo AI" },
 };
+export const betaLandingNavigation = {
+  zh: {
+    features: { ...featureNames.zh, workspace: "统一工作区" },
+    principles: "设计原理",
+    topics: { ...principleNames.zh, control: "预览、确认与撤回", views: "同一份数据，多视图协作" },
+    personal: "个人主页",
+  },
+  en: {
+    features: { ...featureNames.en, workspace: "Unified Workspace" },
+    principles: "Design Principles",
+    topics: {
+      ...principleNames.en,
+      feedback: "Confidence & Personal Data",
+      time: "Time Grid & Scheduling Rules",
+      control: "Preview, Confirm & Undo",
+      views: "One Data Model, Multiple Views",
+      records: "Tasks & Execution Logs",
+    },
+    personal: "Personal Site",
+  },
+} as const;
 export type DemoVisibility = {
   channel: "navopath-product-demo";
   type: "visibility";

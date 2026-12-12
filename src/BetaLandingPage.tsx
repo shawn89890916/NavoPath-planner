@@ -6,7 +6,7 @@ import LandingPortalPanel from "./LandingPortalPanel";
 import { useLandingCover } from "./useLandingCover";
 import ProductDemoFrame from "./ProductDemoFrame";
 import BetaFeatureOverview from "./BetaFeatureOverview";
-import { featureHref, principleHref, siteHref, siteLanguage } from "./productSite";
+import { betaLandingNavigation, featureHref, principleHref, siteHref, siteLanguage } from "./productSite";
 import type { Language } from "./types";
 import meta from "./betaHomeMeta.json";
 import "./landing.css";
@@ -18,20 +18,20 @@ const github = "https://github.com/shawn89890916/NavoPath-planner";
 
 const copy = {
   zh: {
-    workspace: "工作区", market: "插件市场", principles: "设计原理", web: "打开网页版",
-    title: "挑任务、排时间、临时改，都在同一页",
-    downloadNow: "现在下载", features: "功能介绍",
+    market: "插件市场", web: "打开网页版",
+    title: "把项目拆进今天的时间轴，计划有变随时调。",
+    downloadNow: "下载桌面端", features: "功能介绍",
     marketTitle: "插件市场",
-    closeHeading: "从一件要做的事开始。", skip: "跳到主要内容",
+    closeHeading: "从今天的第一件事开始。", skip: "跳到正文",
     changelog: "更新日志", privacy: "隐私政策", issues: "问题反馈", sitemap: "页脚导航",
   },
   en: {
-    workspace: "Workspace", market: "Plugin Market", principles: "Design Notes", web: "Open web app",
-    title: "Pick tasks, block time, and shift plans—all on one page.",
-    downloadNow: "Download now", features: "Features",
+    market: "Plugin Market", web: "Open Web App",
+    title: "Turn projects into today's timeline, and adjust on the fly.",
+    downloadNow: "Download App", features: "Features",
     marketTitle: "Plugin Market",
-    closeHeading: "Start with one thing you need to do.", skip: "Skip to main content",
-    changelog: "Changelog", privacy: "Privacy Policy", issues: "Report an issue", sitemap: "Footer navigation",
+    closeHeading: "Start with one task today.", skip: "Skip to content",
+    changelog: "Changelog", privacy: "Privacy Policy", issues: "Report an Issue", sitemap: "Footer navigation",
   },
 } as const;
 
@@ -41,6 +41,7 @@ export default function BetaLandingPage() {
   const [openPortal, setOpenPortal] = useState<{ href: string; opener: HTMLAnchorElement } | null>(null);
   const closePortal = useCallback(() => setOpenPortal(null), []);
   const c = copy[lang];
+  const navigation = betaLandingNavigation[lang];
 
   useEffect(() => {
     document.documentElement.classList.add("beta-landing-document");
@@ -82,9 +83,9 @@ export default function BetaLandingPage() {
     <nav className="landing-nav" aria-label="NavoPath">
       <a className="landing-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
       <div className="landing-nav-links">
-        <ProductMenu lang={lang} productLinks={{ workspace: "#workspace", plugins: "#plugins" }} />
-        <ProductMenu lang={lang} kind="principles" />
-        <ProductMenu lang={lang} kind="support" includeGitHub />
+        <ProductMenu lang={lang} betaLanding productLinks={{ workspace: "#workspace", plugins: "#plugins" }} />
+        <ProductMenu lang={lang} betaLanding kind="principles" />
+        <ProductMenu lang={lang} betaLanding kind="support" includeGitHub />
       </div>
       <div className="landing-nav-actions">
         <SiteLanguageSwitch lang={lang} onChange={setLang} />
@@ -94,7 +95,7 @@ export default function BetaLandingPage() {
 
     <main id="main-content">
       <section className="landing-cover beta-hero" id="top">
-        <LandingPortals lang={lang} recede={portalExit} covered={!!openPortal} openPortal={(href, opener) => setOpenPortal({ href, opener })} />
+        <LandingPortals betaLanding lang={lang} recede={portalExit} covered={!!openPortal} openPortal={(href, opener) => setOpenPortal({ href, opener })} />
         <div className="landing-cover-content" style={coverStyle} inert={!!openPortal}>
           <div className="landing-cover-logo"><ProductIcon /></div>
           <div className="landing-brand-copy">
@@ -105,7 +106,7 @@ export default function BetaLandingPage() {
         </div>
       </section>
 
-      <section className="landing-product-rise beta-workspace-window" id="workspace" aria-label={c.workspace} tabIndex={-1}>
+      <section className="landing-product-rise beta-workspace-window" id="workspace" aria-label={navigation.features.workspace} tabIndex={-1}>
         <ProductDemoFrame key={lang} feature="execute" lang={lang} home />
       </section>
 
@@ -135,9 +136,9 @@ export default function BetaLandingPage() {
     <footer className="beta-container beta-footer">
       <a className="beta-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
       <nav aria-label={c.sitemap}>
-        <a href="#workspace">{c.workspace}</a>
+        <a href="#workspace">{navigation.features.workspace}</a>
         <a href={featureHref("plugins", lang)}>{c.market}</a>
-        <a href={principleHref("index", lang)}>{c.principles}</a>
+        <a href={principleHref("index", lang)}>{navigation.principles}</a>
         <a href="/changelog">{c.changelog}</a>
         <a href={siteHref(`/privacy?lang=${lang}`)}>{c.privacy}</a>
         <a href={github}>GitHub</a>

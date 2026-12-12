@@ -4,6 +4,7 @@
 
 ### 改进
 
+- 官网 Beta 首页更新中英文文案，插件市场支持浏览与搜索 11 款插件的中英文简介。
 - 官网 Beta 的排程和规划演示使用最新版桌面 Beta 工作区，并换用应用图标。试玩仍不需要登录，不会修改账户数据。
 - 官网 Beta 首屏的「现在下载」直接下载最新 Windows Beta 安装包。
 - Beta 首页保留品牌首屏和滚动卡片式插件市场，新拟态预览改用实际工作区界面。
@@ -529,6 +530,7 @@
 
 ### Improved
 
+- The Beta homepage has refreshed Chinese and English copy. Browse and search localized descriptions for 11 plugins.
 - The Beta website’s scheduling and planning demos use the latest Desktop Beta workspace and app icon. The demos still work without signing in and do not change account data.
 - The Beta homepage’s “Download now” button downloads the latest Windows Beta installer directly.
 - The Beta homepage retains its original opening and scrolling plugin market. The Neumorphic preview now shows the actual workspace.
