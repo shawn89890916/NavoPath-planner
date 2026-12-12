@@ -4,17 +4,21 @@ import type { Language } from "./types";
 import ProductScreenshot from "./ProductScreenshot";
 import "./product-demo-frame.css";
 
+export type BetaDemoTimerRequest = { mode: "pomodoro" | "countdown" };
+
 type DemoFrameProps = {
   feature: "execute" | "ai";
   lang: Language;
   embedded?: ProductPageEmbed;
   home?: {
     onReady: (ready: boolean) => void;
+    timerRequest?: BetaDemoTimerRequest;
   };
 };
 
 export default function ProductDemoFrame({ feature, lang, home, embedded }: DemoFrameProps) {
   const onReady = home?.onReady;
+  const timerRequest = home?.timerRequest;
   const forwardsPageScroll = Boolean(home || embedded);
   const portalScroller = embedded?.scroller;
   const closePortal = embedded?.close;
@@ -54,9 +58,6 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       sendVisibility();
-      if (!visible) frame.current?.contentWindow?.postMessage(
-        { channel: "navopath-product-demo", type: "exit-timeline-mode" }, location.origin);
-
     });
     observer.observe(element);
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -114,6 +115,16 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
   useEffect(() => {
     onReady?.(status === "ready");
   }, [onReady, status]);
+
+  useEffect(() => {
+    if (!timerRequest || status !== "ready") return;
+    frame.current?.contentWindow?.postMessage(
+      { channel: "navopath-product-demo", type: "open-timer", mode: timerRequest.mode },
+      location.origin,
+    );
+    host.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    frame.current?.focus({ preventScroll: true });
+  }, [timerRequest, status]);
 
   const presentation = home ? "home" : embedded ? "portal" : "full";
   const fallback = feature === "execute" ? "workspace" : feature;

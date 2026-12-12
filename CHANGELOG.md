@@ -6,7 +6,7 @@
 
 - 官网 Beta 的排程和规划演示使用最新版桌面 Beta 工作区，并换用应用图标。试玩仍不需要登录，不会修改账户数据。
 - 官网 Beta 首屏的「现在下载」直接下载最新 Windows Beta 安装包。
-- Beta 试玩滚动更平滑。时间轴旁可切换滚动，也可按住 Ctrl 临时滚动。右上角加入搜索、设置、番茄钟和倒计时；更多示例任务留在左侧，时间轴更清爽。
+- Beta 试玩滚动更平滑。按住 Ctrl 即可滚动时间轴，提示位于全天栏右侧。搜索和设置留在右上角，番茄钟和倒计时移到试玩下方；更多示例任务留在左侧，时间轴更清爽。
 
 ## 2026-11-23
 
@@ -529,7 +529,7 @@
 
 - The Beta website’s scheduling and planning demos use the latest Desktop Beta workspace and app icon. The demos still work without signing in and do not change account data.
 - The Beta homepage’s “Download now” button downloads the latest Windows Beta installer directly.
-- Scrolling through the Beta demo is smoother. Toggle timeline scrolling next to the timeline, or hold Ctrl for temporary access. Search, Settings, Pomodoro and Countdown sit in the top right. More sample tasks stay in the task list, keeping the timeline clearer.
+- Scrolling through the Beta demo is smoother. Hold Ctrl to scroll the timeline; the tip sits to the right of the all-day row. Search and Settings are in the top right; Pomodoro and Countdown are below the demo. More sample tasks stay in the task list, keeping the timeline clearer.
 
 ## 2026-11-23
 

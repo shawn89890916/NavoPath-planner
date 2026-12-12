@@ -39,7 +39,6 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 
 .beta-hero .landing-slogan { margin-inline: auto; color: var(--beta-ink); }
 .beta-hero .beta-primary { pointer-events: auto; }
-.beta-hero-intro { margin: 10px auto 19px; color: var(--beta-muted); font-size: clamp(14px, 1.4vw, 18px); text-wrap: balance; }
 
 .beta-portal-panel {
   --portal-top: calc(var(--l-nav-height) + clamp(10px, 1.8vh, 20px));
@@ -67,10 +66,17 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 .beta-landing[data-portal-open] .beta-workspace-window iframe { pointer-events: none; }
 
 .beta-workspace-window { overflow: clip; background: var(--beta-paper); }
-.beta-workspace-window .np-product-window { height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
+.beta-workspace-window .np-product-window { height: auto; aspect-ratio: 16 / 9; border-radius: 0; scroll-margin-block-start: var(--l-nav-height); }
 .beta-workspace-window .np-demo-status { background: var(--beta-paper); }
 .beta-demo-controls { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; }
-.beta-demo-controls button { margin-inline-start: auto; font: 600 14px var(--l-body); color: inherit; background: none; border: 0; padding: 8px 2px; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.beta-demo-plugins { display: flex; flex-wrap: wrap; gap: 4px; }
+.beta-demo-plugins button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px;
+  border: 0; background: transparent; color: inherit; font: 600 13px var(--l-body); cursor: pointer;
+}
+.beta-demo-plugins button:hover { background: color-mix(in srgb, var(--beta-rule) 54%, transparent); border-radius: 8px; }
+.beta-demo-plugins button svg { width: 16px; height: 16px; }
+.beta-demo-reset { margin-inline-start: auto; font: 600 14px var(--l-body); color: inherit; background: none; border: 0; padding: 8px 2px; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
 
 .beta-market {
   display: grid;
@@ -81,7 +87,6 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
   border-block: 1px solid var(--beta-rule);
 }
 .beta-market h2#beta-market-title { margin: 0; font: 700 clamp(34px, 4vw, 58px)/1.1 var(--l-display); letter-spacing: -.042em; text-wrap: balance; }
-.beta-market-copy > p { max-inline-size: 55ch; margin: 14px 0 0; color: var(--beta-muted); line-height: 1.65; }
 .beta-market-preview {
   --paper-sans: var(--l-body);
   --paper-rule: var(--beta-rule);

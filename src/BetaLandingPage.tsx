@@ -5,7 +5,8 @@ import LandingPortals from "./LandingPortals";
 import LandingPortalPanel from "./LandingPortalPanel";
 import { useLandingCover } from "./useLandingCover";
 import { DESKTOP_DOWNLOAD_URL, DESKTOP_RELEASES_URL } from "./downloads";
-import ProductDemoFrame from "./ProductDemoFrame";
+import ProductDemoFrame, { type BetaDemoTimerRequest } from "./ProductDemoFrame";
+import { UiCalendarClockIcon, UiTimerIcon } from "./components/UiIcons";
 import { featureHref, principleHref, siteHref, siteLanguage } from "./productSite";
 import type { Language } from "./types";
 import meta from "./betaHomeMeta.json";
@@ -20,10 +21,8 @@ const copy = {
   zh: {
     workspace: "工作区", market: "插件市场", principles: "设计原理", web: "打开网页版",
     title: "挑任务、排时间、临时改，都在同一页",
-    intro: "左边是待安排的任务，右边是今天的时间轴。",
     downloadNow: "现在下载", reset: "重置试玩",
-    marketTitle: "需要什么，就加什么",
-    marketBody: "日常排程用默认工作区。想导入课表、快速记下想法，再到插件市场添加。",
+    marketTitle: "插件市场", pomodoro: "番茄钟", countdown: "倒计时", demoPlugins: "试玩插件",
     dock: "Windows 停靠",
     download: "下载 Windows 客户端",
     changelog: "更新日志", privacy: "隐私政策", issues: "问题反馈", sitemap: "页脚导航",
@@ -31,10 +30,8 @@ const copy = {
   en: {
     workspace: "Workspace", market: "Plugin Market", principles: "Design Notes", web: "Open web app",
     title: "Pick tasks, block time, and shift plans—all on one page.",
-    intro: "Tasks on the left, today’s timeline on the right.",
     downloadNow: "Download now", reset: "Reset demo",
-    marketTitle: "Add what you need",
-    marketBody: "Use the default workspace to plan your day. Add plugins when you want to bring in your class timetable or capture ideas on the fly.",
+    marketTitle: "Plugin Market", pomodoro: "Pomodoro", countdown: "Countdown", demoPlugins: "Demo plugins",
     dock: "Windows Dock",
     download: "Download for Windows",
     changelog: "Changelog", privacy: "Privacy Policy", issues: "Report an issue", sitemap: "Footer navigation",
@@ -45,6 +42,7 @@ export default function BetaLandingPage() {
   const { coverStyle, portalExit, entrance } = useLandingCover({ fadeWithPortals: true });
   const [lang, setLang] = useState(() => siteLanguage(location.search, navigator.language));
   const [ready, setReady] = useState(false);
+  const [timerRequest, setTimerRequest] = useState<BetaDemoTimerRequest>();
   const [attempt, setAttempt] = useState(0);
   const [openPortal, setOpenPortal] = useState<{ href: string; opener: HTMLAnchorElement } | null>(null);
   const closePortal = useCallback(() => setOpenPortal(null), []);
@@ -96,7 +94,7 @@ export default function BetaLandingPage() {
         <ProductMenu lang={lang} kind="support" includeGitHub />
       </div>
       <div className="landing-nav-actions">
-        <SiteLanguageSwitch lang={lang} onChange={(next) => { setReady(false); setLang(next); }} />
+        <SiteLanguageSwitch lang={lang} onChange={(next) => { setReady(false); setTimerRequest(undefined); setLang(next); }} />
         <a className="np-start-link" href="/app">{c.web}</a>
       </div>
     </nav>
@@ -109,16 +107,19 @@ export default function BetaLandingPage() {
           <div className="landing-brand-copy">
             <p className="landing-product-name">NavoPath</p>
             <h1 className="landing-slogan">{c.title}</h1>
-            <p className="beta-hero-intro">{c.intro}</p>
             <a className="beta-primary" href={siteHref("/download")} inert={portalExit === 1}>{c.downloadNow}</a>
           </div>
         </div>
       </section>
 
       <section className="landing-product-rise beta-workspace-window" id="workspace" aria-label={c.workspace} tabIndex={-1}>
-        <ProductDemoFrame key={`${lang}-${attempt}`} feature="execute" lang={lang} home={{ onReady: setReady }} />
+        <ProductDemoFrame key={`${lang}-${attempt}`} feature="execute" lang={lang} home={{ onReady: setReady, timerRequest }} />
         {ready && <div className="beta-container beta-demo-controls">
-          <button type="button" onClick={() => { setReady(false); setAttempt(value => value + 1); }}>{c.reset}</button>
+          <div className="beta-demo-plugins" role="group" aria-label={c.demoPlugins}>
+            <button type="button" onClick={() => setTimerRequest({ mode: "pomodoro" })}><UiTimerIcon />{c.pomodoro}</button>
+            <button type="button" onClick={() => setTimerRequest({ mode: "countdown" })}><UiCalendarClockIcon />{c.countdown}</button>
+          </div>
+          <button type="button" className="beta-demo-reset" onClick={() => { setReady(false); setTimerRequest(undefined); setAttempt(value => value + 1); }}>{c.reset}</button>
         </div>}
       </section>
 
@@ -126,7 +127,6 @@ export default function BetaLandingPage() {
         <section className="beta-market" id="plugins" aria-labelledby="beta-market-title">
           <div className="beta-market-copy">
             <h2 id="beta-market-title">{c.marketTitle}</h2>
-            <p>{c.marketBody}</p>
           </div>
           <div className="beta-market-preview" id="plugin-catalog" tabIndex={-1}>
             <Suspense fallback={null}><BetaPluginMarket lang={lang} /></Suspense>

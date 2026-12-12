@@ -1,28 +1,26 @@
 .product-demo-beta-home .df-header-right { margin-inline-start: auto; }
-.product-demo-beta-home .np-beta-timeline-controls {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-height: 33px;
-  padding-inline: 10px;
-  border-bottom: 1px solid var(--paper-rule);
-  color: var(--text-main);
-  background: var(--surface-main);
+.product-demo-beta-home .np-beta-wheel-hint {
+  flex: none;
+  order: 1;
+  align-self: center;
+  margin-inline-start: auto;
+  padding-inline-end: 6px;
+  color: var(--text-muted);
   font: 500 12px/1.3 var(--paper-sans);
-}
-.product-demo-beta-home .np-beta-timeline-controls button {
-  min-height: 28px;
-  padding: 3px 7px;
   white-space: nowrap;
+  pointer-events: none;
 }
-.product-demo-beta-home .np-beta-timeline-controls button[aria-pressed="true"] {
-  background: var(--surface-selection, var(--paper-rule));
-}
-.product-demo-beta-home .np-beta-wheel-hint { color: var(--text-muted); white-space: nowrap; }
 .product-demo-beta-home .np-beta-wheel-hint kbd { font: inherit; font-weight: 650; }
+.product-demo-beta-home .df-timeline-3day-allday { position: relative; }
+.product-demo-beta-home .df-timeline-3day-allday > .np-beta-wheel-hint {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  background: var(--surface-main);
+  padding: 3px 6px;
+  border-radius: 4px;
+}
 @media (pointer: coarse) {
   .product-demo-beta-home .np-beta-wheel-hint { display: none; }
 }

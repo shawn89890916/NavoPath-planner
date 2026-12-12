@@ -42,21 +42,21 @@ for (const file of ["BetaTimelineControls.tsx", "betaShowcaseData.ts", "beta-wor
   await copyFile(path.join(root, "deploy/beta-workspace", file), path.join(source, "src", file));
 }
 await adapt("src/main.tsx", [
-  ['import "./app.css";', 'import "./app.css";\nimport BetaTimelineControls from "./BetaTimelineControls";'],
+  ['import "./app.css";', 'import "./app.css";\nimport BetaTimelineHint from "./BetaTimelineControls";'],
   ['const localStorage = getWorkspaceStorage();', 'const localStorage = getWorkspaceStorage();\nconst betaShowcaseHome = document.documentElement.classList.contains("product-demo-beta-home");'],
+  ['  function handleWidgetAction(action: WidgetAction) {\n    if (!timerOwnerRef.current?.isOwner())', '  function handleWidgetAction(action: WidgetAction) {\n    if (!betaShowcaseHome && !timerOwnerRef.current?.isOwner())'],
+  ['  const advanceWidgetTimerNow = useCallback((now = Date.now()) => {\n    if (!timerOwnerRef.current?.isOwner()) return;', '  const advanceWidgetTimerNow = useCallback((now = Date.now()) => {\n    if (!betaShowcaseHome && !timerOwnerRef.current?.isOwner()) return;'],
+  ['    if (!timerExtensionsReady || !widgetTimerRuntime.running) return;', '    if ((!timerExtensionsReady && !betaShowcaseHome) || !widgetTimerRuntime.running) return;'],
+  ['      showWorkspaceSystemNotification(descriptor);', '      if (!betaShowcaseHome) showWorkspaceSystemNotification(descriptor);'],
+  ['        const countdownTargetAt = action.mode === "countdown" ? selection?.endAt : undefined;', '        const countdownTargetAt = action.mode === "countdown" && !betaShowcaseHome ? selection?.endAt : undefined;'],
+  ['        const scheduleEnd = selection?.endAt;\n        if (scheduleEnd && scheduleEnd > now) runtime = createDeadlineAlignedTimerRuntime(action.mode', '        const scheduleEnd = betaShowcaseHome ? undefined : selection?.endAt;\n        if (scheduleEnd && scheduleEnd > now) runtime = createDeadlineAlignedTimerRuntime(action.mode'],
   ['{!productDemo && <div className="df-header-right">', '{(!productDemo || betaShowcaseHome) && <div className="df-header-right">'],
-  ['            <UiSearchIcon size={20} />\n          </button>', `            <UiSearchIcon size={20} />
-          </button>
-          {betaShowcaseHome && <>
-            <IconButton label={lang === "zh" ? "番茄钟" : "Pomodoro"} icon={<UiTimerIcon size={18} />} onClick={() => chooseFocusMode("pomodoro")} />
-            <IconButton label={lang === "zh" ? "倒计时" : "Countdown"} icon={<UiClockIconForBeta size={18} />} onClick={() => chooseFocusMode("countdown")} />
-          </>}`],
-  ['import BetaTimelineControls from "./BetaTimelineControls";', 'import BetaTimelineControls from "./BetaTimelineControls";\nimport { UiCalendarClockIcon as UiClockIconForBeta } from "./components/UiIcons";'],
   ['{productDemo && !productDemo.story && !productAiPresentation && <aside className="df-product-notes">', '{productDemo && !betaShowcaseHome && !productDemo.story && !productAiPresentation && <aside className="df-product-notes">'],
-  ['            <div className="df-timeline-body">', '            {betaShowcaseHome && <BetaTimelineControls lang={lang} />}\n            <div className="df-timeline-body">'],
+  ['                      <span className="df-timeline-allday-label">{t(lang, "timeline.allDay")}</span>', '                      <span className="df-timeline-allday-label">{t(lang, "timeline.allDay")}</span>\n                      {betaShowcaseHome && <BetaTimelineHint lang={lang} />}'],
+  ['                          <span className="df-timeline-3day-allday-label">{t(lang, "timeline.allDay")}</span>\n                        </div>', '                          <span className="df-timeline-3day-allday-label">{t(lang, "timeline.allDay")}</span>\n                        </div>\n                        {betaShowcaseHome && <BetaTimelineHint lang={lang} />}'],
 ]);
 await adapt("src/productDemoRuntime.ts", [
-  ['import "./product-demo.css";', 'import "./product-demo.css";\nimport { installProductDemoPageScroll } from "./productDemoPageScroll";\nimport { createBetaShowcaseData } from "./betaShowcaseData";\nimport { provider as betaPomodoroProvider } from "../plugin-previews/pomodoro/mode";\nimport "./beta-workspace-controls.css";'],
+  ['import "./product-demo.css";', 'import "./product-demo.css";\nimport { installProductDemoPageScroll } from "./productDemoPageScroll";\nimport { openTimerMode } from "./extensions/timers";\nimport { createBetaShowcaseData } from "./betaShowcaseData";\nimport { provider as betaPomodoroProvider } from "../plugin-previews/pomodoro/mode";\nimport "./beta-workspace-controls.css";'],
   ['location.pathname.startsWith("/product-demo/")', 'location.pathname.startsWith("/beta/product-demo/")'],
   ['const fullscreen = new URLSearchParams(location.search).get("presentation") === "full";', `const presentation = new URLSearchParams(location.search).get("presentation");
   const fullscreen = presentation === "full";
@@ -64,6 +64,12 @@ await adapt("src/productDemoRuntime.ts", [
   if (showcaseHome) {
     document.documentElement.classList.add("product-demo-beta-home");
     if (!getTimerMode(betaPomodoroProvider.id)) registerTimerMode(betaPomodoroProvider, () => false);
+    window.addEventListener("message", event => {
+      if (event.source !== parent || event.origin !== location.origin
+        || event.data?.channel !== "navopath-product-demo" || event.data.type !== "open-timer") return;
+      const mode = event.data.mode;
+      if (mode === "pomodoro" || mode === "countdown") openTimerMode(mode);
+    });
   }
   if (showcaseHome || presentation === "portal") installProductDemoPageScroll(presentation === "portal");`],
   ['let data = createDemoData(language, feature, feature === "execute" ? 2 : 1);',
