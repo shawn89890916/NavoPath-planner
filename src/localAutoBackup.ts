@@ -1,3 +1,4 @@
+import { scopedWorkspaceSnapshot } from "./legacyWorkspace";
 import type { LocalBackupPayload } from "./types";
 import { createLocalBackupQueue, MAX_AUTOMATIC_LOCAL_BACKUPS } from "./localBackupQueue";
 
@@ -219,7 +220,7 @@ export async function readLocalBackupSnapshot(id: string): Promise<LocalBackupPa
   return record?.payload ?? null;
 }
 
-export async function readLatestAccountSnapshot(accountId: string): Promise<LocalBackupPayload | null> {
+async function readLatestAccountSnapshot(accountId: string): Promise<LocalBackupPayload | null> {
   if (window.desktopApi?.readLatestSnapshot) {
     const result = await window.desktopApi.readLatestSnapshot(accountId);
     return result.ok ? result.payload ?? null : null;
@@ -236,6 +237,10 @@ export async function readLatestAccountSnapshot(accountId: string): Promise<Loca
     }
     return null;
   }, null);
+}
+
+export async function readLatestAccountCopy(accountId: string) {
+  return scopedWorkspaceSnapshot(accountId, await readLatestAccountSnapshot(accountId));
 }
 
 export async function openLocalBackupDirectory(): Promise<{ ok: boolean; error?: string }> {

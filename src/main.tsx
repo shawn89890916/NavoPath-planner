@@ -46,7 +46,7 @@ import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes,
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
 import { installBrowserFallback, createLocalWorkspaceApi, getCloudAuthenticationApi, forceLocalPreviewMode, usesLocalPreview } from "./browserFallback";
-import { isWorkspaceOutage, scopedWorkspaceSnapshot } from "./legacyWorkspace";
+import { isWorkspaceOutage } from "./legacyWorkspace";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineColumnBounds, timelineHourSlots } from "./timelineGeometry";
 import { t, detectSystemLanguage, viewLabel, weekdayName } from "./i18n";
@@ -2095,23 +2095,14 @@ function App() {
     if (!accountId || (expectedAccount && expectedAccount !== accountId)
       || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return false;
 
-    const cached = readBootstrapCache(accountId);
-    let copy: { data: PlannerData; settings: Settings } | null = cached;
-    if (!cached) {
-      try {
-        const { readLatestAccountSnapshot } = await import("./localAutoBackup");
-        const localCopy = scopedWorkspaceSnapshot(accountId, await readLatestAccountSnapshot(accountId));
-        if (localCopy) copy = localCopy;
-      } catch {
-        // No usable account backup on this installation.
-      }
-    }
+    const copy = readBootstrapCache(accountId)
+      ?? await import("./localAutoBackup").then(api => api.readLatestAccountCopy(accountId)).catch(() => null);
     if (!copy || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)
       || await cloud?.getOfflineWorkspaceAccount?.() !== accountId
       || !isCurrentWorkspaceLoad(loadVersion, workspaceLoadVersionRef.current)) return false;
     window.plannerApi = createLocalWorkspaceApi(true, false, undefined, { accountId, copy });
     await loadInitial();
-    showToast(lang === "zh" ? "已打开原工作区的离线副本。修改只保存在这台设备。" : "Opened your previous workspace offline. Changes stay on this device.");
+    showToast(lang === "zh" ? "已打开原工作区的离线副本。" : "Opened your previous workspace offline.");
     return true;
   }
 
