@@ -26,3 +26,21 @@
   .product-demo-beta-home .np-beta-wheel-hint { display: none; }
 }
 .product-demo-beta-home .df-workspace-save-feedback { display: none; }
+@media (max-width: 720px) {
+  .product-demo-beta-home #root .df-app > .df-header {
+    display: block;
+    height: 46px;
+    min-height: 46px;
+    max-height: 46px;
+    flex: 0 0 46px;
+  }
+  .product-demo-beta-home #root .df-app .df-header-inner {
+    height: 100%;
+    padding-inline: 8px;
+    gap: 6px;
+  }
+  .product-demo-beta-home #root .df-app .df-header .df-brand { margin-inline-start: 0; }
+  .product-demo-beta-home #root .df-app .df-header .df-user-avatar { width: 36px; height: 36px; }
+  .product-demo-beta-home #root .df-app .df-compact-brand { display: none; }
+  .product-demo-beta-home .np-beta-wheel-hint { display: none; }
+}

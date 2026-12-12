@@ -1,7 +1,7 @@
 export function installProductDemoPageScroll(portal = false) {
   if (parent === window) return;
   const channel = "navopath-product-demo";
-  let swipe: { x: number; y: number; direction?: "vertical" | "horizontal" } | undefined;
+  let swipe: { x: number; y: number; direction?: "vertical" | "horizontal"; scroller?: HTMLElement } | undefined;
   const overlays = '[role="dialog"], dialog[open], .df-candidate-panel.is-mobile-candidates, .df-utility-panel, .df-workspace-overlay-card, .df-command-palette, .df-drawer';
   const editable = 'input, textarea, select, [contenteditable=true]';
   const nativePanel = `${overlays}, ${editable}`;
@@ -36,7 +36,10 @@ export function installProductDemoPageScroll(portal = false) {
     if (event.touches.length !== 1) return;
     if (event.target instanceof Element && event.target.closest(`${nativePanel}, .df-task-card, .df-time-block, .df-all-day-block, input, select, textarea, [contenteditable]`)) return;
     const touch = event.touches[0];
-    swipe = { x: touch.screenX, y: touch.screenY };
+    const scroller = hasCtrlTimeline && event.target instanceof Element
+      ? event.target.closest<HTMLElement>(".df-timeline-scroll, .df-timeline-3day-scroll, .df-month-scroll") ?? undefined
+      : undefined;
+    swipe = { x: touch.screenX, y: touch.screenY, scroller };
   }, { capture: true, passive: true });
   window.addEventListener("touchmove", event => {
     if (!swipe || event.touches.length !== 1 || !event.cancelable) return;
@@ -53,6 +56,9 @@ export function installProductDemoPageScroll(portal = false) {
     }
     if (swipe.direction !== "vertical") return;
     swipe.y = touch.screenY;
+    const scroller = swipe.scroller;
+    if (scroller && (deltaY > 0 ? scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 1
+      : deltaY < 0 && scroller.scrollTop > 1)) return;
     event.preventDefault();
     send({ type: "page-scroll", deltaY, input: "touch" });
   }, { capture: true, passive: false });

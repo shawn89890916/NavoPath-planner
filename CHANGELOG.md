@@ -6,6 +6,7 @@
 
 - 官网 Beta 的排程和规划演示使用最新版桌面 Beta 工作区，并换用应用图标。试玩仍不需要登录，不会修改账户数据。
 - 官网 Beta 首屏的「现在下载」直接下载最新 Windows Beta 安装包。
+- Beta 首页改用对齐的产品标题与试玩布局，精选插件默认显示，完整目录可按需展开。
 - Beta 首页补充 Windows Dock、MCP、开源、JEV、项目归属和三款主题的介绍，并移除重置试玩按钮。
 - Beta 试玩滚动更平滑。按住 Ctrl 即可滚动时间轴，提示位于全天栏右侧。番茄钟和倒计时使用试玩内的应用插件栏，与右侧搜索和设置同排；更多示例任务留在左侧，时间轴更清爽。
 
@@ -530,6 +531,7 @@
 
 - The Beta website’s scheduling and planning demos use the latest Desktop Beta workspace and app icon. The demos still work without signing in and do not change account data.
 - The Beta homepage’s “Download now” button downloads the latest Windows Beta installer directly.
+- The Beta homepage uses a consistent grid and places the interactive workspace directly below the title. The full plugin catalog expands on demand.
 - The Beta homepage introduces Windows Dock, MCP, open source, JEV, projects, and three themes. The demo reset button was removed.
 - Scrolling through the Beta demo is smoother. Hold Ctrl to scroll the timeline; the tip sits to the right of the all-day row. Pomodoro and Countdown sit in the in-app plugin toolbar, aligned with Search and Settings. More sample tasks stay in the task list, keeping the timeline clearer.
 
