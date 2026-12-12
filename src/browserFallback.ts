@@ -1300,9 +1300,10 @@ const LOCAL_DATA_KEY = "navopath-local-workspace-data";
 const LOCAL_SETTINGS_KEY = "navopath-local-workspace-settings";
 let localPreview = false;
 export function usesLocalPreview() { return localPreview; }
-let cloudApiPromise: Promise<PlannerApi | null> | undefined;
+export type CloudAuthenticationApi = PlannerApi & { checkCloudAvailability: () => Promise<boolean> };
+let cloudApiPromise: Promise<CloudAuthenticationApi | null> | undefined;
 
-export function getCloudAuthenticationApi(): Promise<PlannerApi | null> {
+export function getCloudAuthenticationApi(): Promise<CloudAuthenticationApi | null> {
   return cloudApiPromise ?? Promise.resolve(null);
 }
 

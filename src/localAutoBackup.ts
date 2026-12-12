@@ -11,6 +11,8 @@ export type LocalBackupSummary = {
   isLatest: boolean;
 };
 
+type WorkspaceBackupEntry = LocalBackupPayload & { workspaceScope?: "device" };
+
 type StoredWebBackupRecord = {
   id: string;
   exportedAt: string;
@@ -116,7 +118,7 @@ function snapshotId(exportedAt: string, manual = false, device = false): string 
   return (manual ? MANUAL_PREFIX : device ? DEVICE_PREFIX : STAMPED_PREFIX) + exportedAt.replace(/[:.]/g, "-") + ".json";
 }
 
-async function writeWebBackupBatch(entries: LocalBackupPayload[], manual: boolean) {
+async function writeWebBackupBatch(entries: WorkspaceBackupEntry[], manual: boolean) {
   return withStore<{ ok: boolean; error?: string }>("readwrite", async (store) => {
     // Read the legacy rolling slot once so migration cannot discard newer recovery data.
     const wroteAccount = entries.some(item => item.workspaceScope !== "device");
@@ -160,7 +162,7 @@ export async function writeLocalBackupSnapshot(
   return writeWebBackupBatch([input], input.forceStamped === true);
 }
 
-export async function writeAutomaticLocalBackupBatch(entries: LocalBackupPayload[]): Promise<{ ok: boolean; error?: string }> {
+export async function writeAutomaticLocalBackupBatch(entries: WorkspaceBackupEntry[]): Promise<{ ok: boolean; error?: string }> {
   if (!entries.length) return { ok: true };
   const snapshots = entries.slice(-MAX_AUTOMATIC_LOCAL_BACKUPS);
   if (typeof window !== "undefined" && window.desktopApi?.writeSnapshot) {
@@ -171,7 +173,7 @@ export async function writeAutomaticLocalBackupBatch(entries: LocalBackupPayload
 }
 
 export function createWorkspaceBackupQueue() {
-  return createLocalBackupQueue<LocalBackupPayload>(async (entries) => (await writeAutomaticLocalBackupBatch(entries)).ok);
+  return createLocalBackupQueue<WorkspaceBackupEntry>(async (entries) => (await writeAutomaticLocalBackupBatch(entries)).ok);
 }
 
 export async function listLocalBackupSnapshots(): Promise<{ directory?: string; snapshots: LocalBackupSummary[] }> {

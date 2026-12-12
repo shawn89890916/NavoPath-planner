@@ -1264,20 +1264,19 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
             </SettingSection>}
 
             {settingsTarget.category === "account-data" && <SettingSection anchor="sync" title={lang === "zh" ? "云同步" : "Cloud sync"}>
-              {cloudAvailable === false && <SettingNotice status={lang === "zh" ? "云服务暂不可用，目前只能在本机使用。已有账号数据不会被清空。" : "Cloud service is temporarily unavailable. You can keep working locally; existing account data is not cleared."} />}
+              {cloudAvailable === false && <SettingNotice status={lang === "zh" ? "云服务暂不可用，目前只能在本机使用。" : "Cloud service is temporarily unavailable. You can still work locally."} />}
               {cloudReady ? <>
                 <SyncSettingsControl settings={settings} lang={lang} cloudReady={cloudAvailable !== false}
                   isManualSyncing={Boolean(isManualSyncing)} onChange={patch => onSave(patch)} onSyncNow={onSyncNow} />
                 {onMergeDeviceWorkspace && <SettingRow
                   title={lang === "zh" ? "合并本机工作区" : "Merge device workspace"}
-                  description={lang === "zh" ? "将本机规划加入当前云端账户，保留本机副本。" : "Add this device’s plans to the current cloud account and keep the local copy."}
                   control={<SettingActionButton disabled={cloudAvailable === false} onClick={onMergeDeviceWorkspace}>{lang === "zh" ? "合并…" : "Merge…"}</SettingActionButton>}
                 />}
               </> : <><SettingRow
                 title={lang === "zh" ? "正在本机使用" : "Using this device"}
                 description={lang === "zh"
-                  ? (isDesktopRuntime ? "数据保存在这台电脑。登录后可跨设备同步，也可先导出 JSON 备份。" : "数据保存在当前浏览器。清除站点数据会丢失本机记录，建议导出 JSON 或登录后合并到云端。")
-                  : (isDesktopRuntime ? "Data stays on this computer. Sign in for sync, or export a JSON backup first." : "Data stays in this browser. Clearing site data removes it. Export JSON or sign in and merge it into the cloud.")}
+                  ? (isDesktopRuntime ? "数据保存在这台电脑。" : "清除站点数据会丢失本机记录，请先导出 JSON。")
+                  : (isDesktopRuntime ? "Data stays on this computer." : "Export a JSON backup before clearing browser data.")}
                 control={cloudLogin && <SettingActionButton onClick={() => setCloudLoginOpen(open => !open)}>{cloudLoginOpen ? (lang === "zh" ? "收起登录" : "Hide sign-in") : (lang === "zh" ? "登录以同步" : "Sign in to sync")}</SettingActionButton>}
               />
               {cloudLoginOpen && cloudLogin}</>}
