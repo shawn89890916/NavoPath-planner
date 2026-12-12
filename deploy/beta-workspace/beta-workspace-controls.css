@@ -25,3 +25,4 @@
 @media (pointer: coarse) {
   .product-demo-beta-home .np-beta-wheel-hint { display: none; }
 }
+.product-demo-beta-home .df-workspace-save-feedback { display: none; }
