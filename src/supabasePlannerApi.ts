@@ -140,6 +140,9 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   const startupAccount = recoveryCallback ? Promise.resolve(null)
     : Promise.resolve().then(() => authSessionStorage.getItem(authStorageKey)).then(storedWorkspaceAccount, () => null);
   let startupAuthOutage = false;
+  let notifyStartupOutage!: () => void;
+  const startupOutage = new Promise<null>(resolve => { notifyStartupOutage = () => resolve(null); });
+  const noteStartupOutage = () => { startupAuthOutage = true; notifyStartupOutage(); };
   let offlineRecoveryAllowed = !recoveryCallback;
   const nativeFetch = globalThis.fetch.bind(globalThis);
   const cloudFetch: typeof fetch = (input, init) => {
@@ -160,12 +163,12 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
           && requestUrl.searchParams.get("grant_type") === "refresh_token") {
           // Retain the existing session during a billing outage. The SDK
           // treats gateway outages as retryable, but removes a session on a hard 4xx.
-          startupAuthOutage = true;
+          noteStartupOutage();
           return new Response(response.body, { status: 503, headers: response.headers });
         }
         return response;
       }, error => {
-        if (requestUrl.searchParams.get("grant_type") === "refresh_token" && isWorkspaceOutage(error)) startupAuthOutage = true;
+        if (requestUrl.searchParams.get("grant_type") === "refresh_token" && isWorkspaceOutage(error)) noteStartupOutage();
         throw error;
       });
     }
@@ -228,7 +231,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
 
   const initialAuthVersion = authVersion;
   void supabase.auth.getSession().then(({ data, error }) => {
-    startupAuthOutage ||= Boolean(error && isWorkspaceOutage(error));
+    if (error && isWorkspaceOutage(error)) noteStartupOutage();
     if (authVersion === initialAuthVersion && cachedUser === undefined) {
       setCachedUser(data.session?.user ?? null);
     }
@@ -242,7 +245,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     if (userPromise) return userPromise;
     const requestAuthVersion = authVersion;
     const pending = supabase.auth.getSession().then(({ data, error }) => {
-      startupAuthOutage ||= Boolean(error && isWorkspaceOutage(error));
+      if (error && isWorkspaceOutage(error)) noteStartupOutage();
       if (authVersion !== requestAuthVersion) return cachedUser ?? null;
       if (error) {
         setCachedUser(null);
@@ -453,14 +456,13 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
     getAuthState: async () => ({
       mode: "cloud",
-      user: publicUser(await getUser()),
+      user: publicUser(cachedUser ?? await Promise.race([getUser(), startupOutage])),
       configured: true
     }),
 
     getOfflineWorkspaceAccount: async () => {
       if (!offlineRecoveryAllowed) return null;
-      const user = await getUser();
-      if (user) return user.id;
+      if (cachedUser) return cachedUser.id;
       const account = startupAuthOutage ? await startupAccount : null;
       return offlineRecoveryAllowed && !cachedUser ? account : null;
     },
