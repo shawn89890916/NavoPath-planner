@@ -178,7 +178,7 @@ export function LocalAutoBackupControls({
       title={lang === "zh" ? "本地恢复快照" : "Local recovery snapshots"}
       description={directory ? `${summaryText} · ${directory}` : summaryText}
       control={<>
-        <SettingActionButton disabled={busy} onClick={() => void backupNow()}>
+        <SettingActionButton disabled={busy} onClick={backupNow}>
           {lang === "zh" ? "立即备份" : "Back up now"}
         </SettingActionButton>
         {isDesktop && <SettingActionButton disabled={busy} onClick={() => void openFolder()}>
