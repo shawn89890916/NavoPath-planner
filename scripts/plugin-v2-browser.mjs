@@ -181,7 +181,7 @@ export async function exercisePluginV2(){
         (await wait(() => find(container, "Preview WeRead import"), "Shelf import action missing")).click();
         await wait(() => container.textContent.includes("Fixture private book") && container.textContent.includes("· Private"), "Private WeRead row missing in explicit import");
         const choice = [...container.querySelectorAll("label")].find(node => node.textContent.includes("Fixture WeRead book"));
-        choice.querySelector('input[type="checkbox"]').checked = true;
+        choice.querySelector('input[type="checkbox"]').click();
         (await wait(() => find(container, "Import selected books"), "WeRead import selection missing")).click();
         const imported = await wait(async () => (await group().choices("create")).find(row => row.label === "Fixture WeRead book"), "WeRead import did not persist");
         assert((await group().choices("create")).every(row => row.label !== "Fixture private book"), "Private book imported without selection");

@@ -32,6 +32,7 @@ export interface Project {
 }
 
 export interface Subtask {
+  dueDate?: string;
   /** Original independent task fields retained when nested through Tree. */
   treeTaskSnapshot?: Omit<Task, "subtasks">;
   id: string;
@@ -886,6 +887,7 @@ declare global {
       widget?: {
         open: () => Promise<boolean>;
         close: () => Promise<boolean>;
+        contextMenu?: (options:{zh:boolean;top:boolean;mode:string;modes:string[]})=>Promise<string|null>;
         togglePopover: () => Promise<boolean>;
         closePopover: () => Promise<boolean>;
         setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
