@@ -1,3 +1,5 @@
+import { recordExternalActivity } from "../utils/externalActivity";
+import type { PlannerData, Task } from "../types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyReadingLibrary, type ReadingLibrary } from "./model";
 import { importWeRead } from "./wereadSync";
@@ -24,6 +26,47 @@ describe("background WeRead refresh", () => {
    expect(request.mock.calls.map(x=>x[0])).toEqual(["progress","progress","progress","progress","progress"]);
    expect(request.mock.calls.map(x=>x[1])).toEqual(["6","5","4","3","2"]);
    expect(library.books.filter(b=>b.weread?.seconds===60)).toHaveLength(5);
+ });
+ it.each([
+   { scenario: "whole-second boundary", firstMs: 750, middleMs: 300_750, middleSeconds: 1300, middleRecent: 300, finalMs: 600_750, finalSeconds: 1360, finalRecent: 361 },
+   { scenario: "delayed timestamp", firstMs: 0, middleMs: 300_000, middleSeconds: 1240, middleRecent: -1, finalMs: 600_000, finalSeconds: 1300, finalRecent: 360 },
+ ])("writes the full duration once across a $scenario even if the checkpoint fails", async ({
+   firstMs, middleMs, middleSeconds, middleRecent, finalMs, finalSeconds, finalRecent,
+ }) => {
+   const t = Date.parse(now);
+   const task: Task = { id: "read-a", title: "a", category: "personal", priority: null, notes: "", dueDate: "", goalId: "", completed: false, createdAt: now, updatedAt: now };
+   let data: PlannerData = { version: 1, importedSeedVersion: "test", generatedAt: now, goals: [], projects: [], tasks: [task], longTasks: [], events: [], notes: [], drafts: [], chat: [], aiMemories: [], timeEntries: [] };
+   let library = importWeRead(emptyReadingLibrary(), "conn", [{ item: item("a") }], now);
+   let saved = tracking();
+   let interruptFinalWrite = true;
+   const poll = (offsetMs: number, seconds: number, updateOffset: number) => pollWeReadLibrary({
+     account: "a", request: async () => ({
+       ok: true, connectionId: "conn", accountId, progress: { id: "a", accountId, streamId: streamFor("a"), percent: 15,
+         seconds, recent: t / 1000 + updateOffset, finished: false, started: true },
+     }),
+     getLibrary: () => library, mutate: async f => (library = f(library)), isCurrent: () => true,
+     tracking: saved, persistTracking: next => { saved = next; }, now: () => t + offsetMs,
+     onActivity: async session => {
+       const result = recordExternalActivity(data, {
+         taskId: task.id, provider: "weread", streamId: session.streamId,
+         fromSeconds: session.fromSeconds, toSeconds: session.toSeconds, estimated: true,
+         startAt: new Date(session.startAt).toISOString(), endAt: new Date(session.endAt).toISOString(),
+       }, new Date(t + offsetMs).toISOString());
+       if (result.status === "recorded") data = result.data;
+       if (result.status !== "recorded" && result.status !== "duplicate") throw Error(result.status);
+       if (seconds === finalSeconds && interruptFinalWrite) { interruptFinalWrite = false; throw Error("Interrupted before checkpoint"); }
+     },
+   });
+
+   expect((await poll(firstMs, 1000, -1)).status).toBe("ok");
+   expect(data.timeEntries).toHaveLength(0);
+   expect((await poll(middleMs, middleSeconds, middleRecent)).status).toBe("ok");
+   expect((await poll(finalMs, finalSeconds, finalRecent)).status).toBe("error");
+   expect((await poll(finalMs, finalSeconds, finalRecent)).status).toBe("ok");
+   expect(data.timeEntries).toHaveLength(1);
+   expect(data.timeEntries?.[0]).toMatchObject({ durationMinutes: (finalSeconds - 1000) / 60, external: { fromSeconds: 1000, toSeconds: finalSeconds } });
+   expect((await poll(finalMs + 1, finalSeconds, finalRecent)).status).toBe("ok");
+   expect(data.timeEntries).toHaveLength(1);
  });
  it("accepts stable account and book identity when another device owns the original connection ID",async()=>{
    const linked=importWeRead(emptyReadingLibrary(),"device-a",[{item:item("a")}],now);

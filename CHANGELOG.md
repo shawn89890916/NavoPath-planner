@@ -2,6 +2,18 @@
 
 ## 2026-12-13
 
+### Desktop · 2.0.1 Beta 3
+
+#### 修复
+
+- 微信读书的阅读时间不再因同步时间戳短暂延迟或精度差异而少记，重试不会重复记录，也不需要重新连接。
+
+### Plugin · reading · 2.1.2
+
+#### 修复
+
+- 微信读书的阅读时间不再因同步时间戳短暂延迟或精度差异而少记，重试不会重复记录，也不需要重新连接。
+
 ### Desktop · 2.0.1 Beta 2
 
 #### 改进
@@ -3522,6 +3534,18 @@
 # NavoPath Changelog
 
 ## 2026-12-13
+
+### Desktop · 2.0.1 Beta 3
+
+#### Fixed
+
+- WeRead no longer undercounts reading time when its timestamp briefly lags or rounds down. Retries do not duplicate activity, and you do not need to reconnect.
+
+### Plugin · reading · 2.1.2
+
+#### Fixed
+
+- WeRead no longer undercounts reading time when its timestamp briefly lags or rounds down. Retries do not duplicate activity, and you do not need to reconnect.
 
 ### Desktop · 2.0.1 Beta 2
 

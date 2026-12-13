@@ -97,7 +97,7 @@ export async function pollWeReadLibrary(options: {
       const sample = { connectionId: result.connectionId, streamId: result.progress.streamId, bookId: source.externalId,
         seconds: result.progress.seconds, recent: result.progress.recent, observedAt };
       const previous = staged.books[source.externalId];
-      const observation = observeWeReadCounter(previous?.sample, sample);
+      const observation = observeWeReadCounter(previous?.sample, sample, undefined, previous?.pending);
       let session = previous?.session;
       let zeroPolls = previous?.zeroPolls ?? 0;
       if (observation.delta) {
@@ -110,6 +110,7 @@ export async function pollWeReadLibrary(options: {
       }
       staged.books[source.externalId] = {
         ...(observation.baseline ? { sample: observation.baseline } : {}),
+        ...(observation.pending ? { pending: observation.pending } : {}),
         ...(session ? { session } : {}), zeroPolls,
       };
       updates.push({ connectionId: result.connectionId, progress: result.progress });
