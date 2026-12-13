@@ -14,8 +14,8 @@ if (`v${pkg.version}` !== tag) throw new Error("Published tag and source package
 function adapt(path, edits) {
   const file = resolve(source, path);
   let text = readFileSync(file, "utf8");
-  for (const [before, after] of edits) {
-    if (text.includes(after)) continue;
+  for (const [before, after, alreadySupported = after] of edits) {
+    if (text.includes(alreadySupported)) continue;
     if (text.split(before).length !== 2) throw new Error(`Stable web hosting anchor changed in ${path}`);
     text = text.replace(before, after);
   }
@@ -32,6 +32,7 @@ adapt("src/supabasePlannerApi.ts", [
   [
     '  return new URL("/app?auth_callback=1", window.location.origin).toString();',
     '  const origin = window.location.origin;\n  return new URL("/app?auth_callback=1", origin === "https://app.navopath.com" ? "https://navopath.com" : origin).toString();',
+    'return new URL("/app?auth_callback=1", origin === "https://app.navopath.com" ? "https://navopath.com" : origin).toString();',
   ],
   [
     '(pageUrl.hostname === "navopath.com"\n',

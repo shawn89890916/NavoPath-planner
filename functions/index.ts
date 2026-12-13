@@ -1,3 +1,14 @@
+// Runtime API provided by Cloudflare Pages Functions.
+interface RewriteElement {
+  setAttribute(name: string, value: string): void;
+  setInnerContent(content: string): void;
+  append(content: string, options?: { html?: boolean }): void;
+}
+declare class HTMLRewriter {
+  on(selector: string, handlers: { element(el: RewriteElement): void }): this;
+  transform(response: Response): Response;
+}
+
 interface HomepageEnvironment {
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
