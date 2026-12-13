@@ -1,6 +1,9 @@
 import { scopedWorkspaceSnapshot } from "./legacyWorkspace";
-import type { LocalBackupPayload } from "./types";
+import type { LocalBackupPayload as WorkspaceBackupPayload } from "./types";
+import type { PortablePluginData } from "./extensions/backup";
 import { createLocalBackupQueue, MAX_AUTOMATIC_LOCAL_BACKUPS } from "./localBackupQueue";
+
+type LocalBackupPayload = WorkspaceBackupPayload & { pluginData?: PortablePluginData };
 
 export type LocalBackupSummary = {
   id: string;
