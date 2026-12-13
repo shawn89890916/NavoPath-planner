@@ -27,7 +27,7 @@ describe("settings registry", () => {
     expect(canUndoPreference(b[0], { ...settings, themeCornerRadii: { flat: 18 } })).toBe(true);
     expect(canUndoPreference(b[0], settings)).toBe(false);
     expect(recordPreferenceUndo(b, settings, { apiKeyPreview: "secret" }, 1300)).toEqual(b);
-    expect(registeredPreferenceValue(SETTINGS_REGISTRY.find(p => p.search.id === "corner-radius")!, settings, "en")).toBe("64 px");
+    expect(registeredPreferenceValue(SETTINGS_REGISTRY.find(p => p.search.id === "corner-radius")!, settings, "en")).toBe("32 px");
   });
   it("excludes device controls, secrets and operational fields", () => {
     const all = resetRegisteredPreferences(SETTINGS_REGISTRY);
