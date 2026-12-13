@@ -2,6 +2,19 @@
 
 ## 2026-12-13
 
+### Desktop · 2.1.0
+
+#### 新增
+
+- 右键任务、项目或习惯即可安排时间、更改项目或打卡。聚焦任务或项目后，也可按 Shift+F10 打开菜单。
+- 按住 Ctrl 或 Command 点选多个任务，按住 Shift 连选。右键可批量改期、调整优先级或删除，一次撤销即可恢复整批改动。
+- 在时间轴空白处右键，可按所点时间新建任务、放入候选任务，或为当天应用排程模板。
+
+#### 改进
+
+- 拖动时间块时可查看起止时间、时长和重叠情况。周视图可展开重叠任务，逐项查看项目和勾选完成。
+- 触控和紧凑布局下，看板、四象限及列表保留更多操作按钮。桌面端可通过右键修改时段和全天任务的项目。
+
 ### Desktop · 2.0.1 Beta 5
 
 #### 修复
@@ -3561,6 +3574,19 @@
 # NavoPath Changelog
 
 ## 2026-12-13
+
+### Desktop · 2.1.0
+
+#### Added
+
+- Right-click a task, project or habit to schedule work, change projects or check in. With a task or project in focus, press Shift+F10 to open the menu.
+- Ctrl-click or Command-click to select multiple tasks, or Shift-click to select a range. Right-click to reschedule, change priorities or delete tasks. One undo restores the entire batch.
+- Right-click an empty timeline slot to create a task at that time, place a candidate there or apply a schedule template for the day.
+
+#### Improved
+
+- Drag a time block to see its start, end, duration and overlaps. In week view, expand overlapping tasks to see their projects and mark them complete individually.
+- Boards, the matrix and lists keep a More button on touch devices and in compact layouts. On desktop, right-click a timed or all-day task to change its project.
 
 ### Desktop · 2.0.1 Beta 5
 
