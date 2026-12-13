@@ -1,3 +1,7 @@
+import type { EffectiveTheme, ThemePreference } from "./utils/theme";
+
+type DesktopThemeState = { source: ThemePreference; effectiveTheme: EffectiveTheme };
+
 import type { PluginMcpAccess } from "../shared/pluginMcp";
 import type { ExtensionPreferences } from "./extensions/model";
 import type { WorkspaceGuideStep } from "./onboarding";
@@ -545,7 +549,7 @@ export interface Settings {
   dailyFocusTime: string;
   weekStartsOn: 0 | 1;
   theme: "light" | "dark";
-  baseMode?: "light" | "dark" | "system";
+  baseMode?: ThemePreference;
   surfaceStyle?: "flat" | "liquid-glass";
   extensions?: ExtensionPreferences;
   extensionMcpAccess?: PluginMcpAccess;
@@ -851,6 +855,8 @@ declare global {
         setItem: (key: string, value: string) => Promise<void>;
         removeItem: (key: string) => Promise<void>;
       };
+      getThemeState?: () => Promise<DesktopThemeState>;
+      setThemeSource?: (source: ThemePreference) => Promise<DesktopThemeState>;
       getUpdateState: () => Promise<DesktopUpdateState>;
       getAcceptBetaUpdates: () => Promise<boolean>;
       setAcceptBetaUpdates: (enabled: boolean) => Promise<boolean>;

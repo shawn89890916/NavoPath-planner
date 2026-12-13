@@ -138,7 +138,7 @@ describe("portrait interaction contracts", () => {
   it("keeps 3-Day and Week on the Day view paper and hour-band rhythm", () => {
     expect(appCss).toContain(":is(.df-timeline-3day-top, .df-timeline-3day-allday, .df-timeline-3day-scroll)");
     expect(appCss).toMatch(/\.df-timeline-3day \.df-time-grid\s*\{[\s\S]*?background-color:\s*transparent;/);
-    expect(appCss).toMatch(/:not\(\.theme-dark\).*?\.df-timeline-3day \.df-hour-lines-layer \.df-slot\.hour\s*\{[\s\S]*?border-top-color:\s*#E5E7EB;/);
+    expect(appCss).toMatch(/:not\(\.theme-dark\).*?\.df-timeline-3day \.df-hour-lines-layer \.df-slot\.hour\s*\{[\s\S]*?border-top-color:\s*var\(--border-subtle\);/);
     expect(appCss).toContain("/* Multi-day views share the Day view's paper and hour-band rhythm. */");
   });
 

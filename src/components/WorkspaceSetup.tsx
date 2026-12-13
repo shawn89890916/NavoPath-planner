@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { buildThemePreferencePatch, getThemePreference, resolveEffectiveTheme, systemIsDark, subscribeSystemTheme } from "../utils/theme";
+import { useEffect, useState } from "react";
 import { t, viewLabel } from "../i18n";
 import type { Language, Settings } from "../types";
 import { ProductIcon, themeVars } from "../WorkspacePresentation";
@@ -6,7 +7,7 @@ import { SettingSelect, SettingTextInput } from "./SettingsControls";
 import { Button } from "./UiPrimitives";
 import "./WorkspaceSetup.css";
 
-type WorkspacePreferences = Pick<Settings, "language" | "theme" | "baseMode" | "defaultTimelineView" | "dayStartTime">;
+type WorkspacePreferences = Pick<Settings, "language" | "baseMode" | "defaultTimelineView" | "dayStartTime"> & Partial<Pick<Settings, "theme">>;
 const timelineViews = ["daily", "3day", "weekly", "month"] as const;
 
 export function WorkspaceSetup({ settings, lang, onContinue }: {
@@ -15,11 +16,13 @@ export function WorkspaceSetup({ settings, lang, onContinue }: {
   onContinue: (preferences?: WorkspacePreferences) => void;
 }) {
   const [language, setLanguage] = useState(settings.language || lang);
-  const [appearance, setAppearance] = useState(settings.baseMode || settings.theme);
+  const [appearance, setAppearance] = useState(getThemePreference(settings));
   const [timelineView, setTimelineView] = useState(settings.defaultTimelineView || "daily");
   const [dayStartTime, setDayStartTime] = useState(settings.dayStartTime || "00:00");
   const zh = language === "zh";
-  const theme = appearance === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : appearance;
+  const [dark, setDark] = useState(systemIsDark);
+  useEffect(() => subscribeSystemTheme(setDark), []);
+  const theme = resolveEffectiveTheme({ baseMode: appearance }, dark);
   const languageLabel = zh ? "语言" : "Language";
   const appearanceLabel = t(language, "settings.uiMode");
   const timelineLabel = zh ? "默认时间轴视图" : "Default timeline view";
@@ -34,7 +37,7 @@ export function WorkspaceSetup({ settings, lang, onContinue }: {
         </div>
         <form className="df-workspace-setup-form" onSubmit={(event) => {
           event.preventDefault();
-          onContinue({ language, theme, baseMode: appearance, defaultTimelineView: timelineView, dayStartTime: dayStartTime || settings.dayStartTime });
+          onContinue({ language, ...buildThemePreferencePatch(appearance), defaultTimelineView: timelineView, dayStartTime: dayStartTime || settings.dayStartTime });
         }}>
           <label><span>{languageLabel}</span>
             <SettingSelect value={language} onChange={setLanguage} ariaLabel={languageLabel}

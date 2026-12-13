@@ -3,6 +3,7 @@
 .df-extension-header-viewport::-webkit-scrollbar { display: none; }
 .df-extension-header-content { display: flex; align-items: center; gap: var(--space-2, 8px); width: max-content; min-width: 100%; white-space: nowrap; }
 .df-extension-header .ui-action-disclosure { flex: 0 0 auto; }
+#root .df-app.theme-dark .df-extension-header-launcher[data-plugin="metrics"] img { filter: invert(1); }
 .df-extension-header-launcher[data-dragging="true"] { opacity: .45; }
 .df-extension-header-launcher[data-drop-target="true"] { box-shadow: inset 2px 0 var(--accent-active); }
 #root .df-app .df-extension-header-launcher { display: grid; flex: 0 0 auto; width: 36px; height: 36px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control, 8px); color: var(--text-main); background: transparent; font: 600 15px/1 var(--paper-sans); cursor: pointer; transition: color var(--motion-base, 180ms) var(--motion-ease, ease), background-color var(--motion-base, 180ms) var(--motion-ease, ease); }

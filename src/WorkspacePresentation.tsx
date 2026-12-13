@@ -1,3 +1,4 @@
+import { accentColorInk } from "./utils/theme";
 import { UiMoreIcon } from "./components/UiIcons";
 import { useMenuBindings } from "./components/WorkspaceMenus";
 import { normalizeCourseOverlapOpacity, type TimelineBackgroundSlice } from "./utils/courseBackground";
@@ -1054,23 +1055,23 @@ export function AttachmentCard({ attachment, referenced = false, onRemove }: { a
   </div>;
 }
 
-export function themeVars(settings: Settings, mode: "planning" | "execute") {
+export function themeVars(settings: Settings, mode: "planning" | "execute", effectiveTheme = settings.theme) {
   const overrides: Record<string, string> = {};
-  const execute = settings.executeAccentColor;
-  const planning = settings.planningAccentColor;
-  for (const [name, color] of [["execute", execute], ["planning", planning]] as const) {
+  const dark = effectiveTheme === "dark";
+  for (const [name, color] of [["execute", settings.executeAccentColor], ["planning", settings.planningAccentColor]] as const) {
     if (!color) continue;
     const normalized = normalizeHexColor(color, "#584D3D");
-    overrides[`--${name}-primary`] = normalized;
-    overrides[`--${name}-on-primary`] = isLightColor(normalized) ? "#111827" : "#FFFFFF";
-  }
-  const active = mode === "execute" ? execute : planning;
-  if (settings.theme !== "dark" && active) {
-    const normalized = normalizeHexColor(active, "#584D3D");
-    const { r, g, b } = hexToRgb(normalized);
-    overrides["--accent-active"] = normalized;
-    overrides["--accent-rgb"] = `${r}, ${g}, ${b}`;
-    overrides["--accent-on"] = isLightColor(normalized) ? "#111827" : "#FFFFFF";
+    const ink = dark ? accentColorInk(normalized) : normalized;
+    const foreground = dark ? "#171717" : isLightColor(normalized) ? "#27231E" : "#FFFFFF";
+    overrides[`--${name}-primary`] = ink;
+    overrides[`--${name}-on-primary`] = foreground;
+    if (name !== mode) continue;
+    overrides["--accent-active"] = ink;
+    overrides["--accent-on"] = foreground;
+    if (!dark) {
+      const { r, g, b } = hexToRgb(normalized);
+      overrides["--accent-rgb"] = `${r}, ${g}, ${b}`;
+    }
   }
   const installed = settings.extensions?.installed;
   const official = installed?.["official:class-timetable"];

@@ -37,12 +37,12 @@
   overflow: visible;
 }
 .df-app.theme-dark .df-plan-project-node:hover {
-  border-color: rgba(255,255,255,0.18);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent-active, #584D3D) 8%, transparent);
+  border-color: var(--border-soft);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent-active) 8%, transparent);
 }
 .df-app:not(.theme-dark) .df-plan-project-node:hover {
-  border-color: rgba(30,40,60,0.16);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent-active, #584D3D) 6%, transparent);
+  border-color: var(--border-soft);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent-active) 6%, transparent);
 }
 .df-app .df-plan-project-node::before {
   content: '';
@@ -148,7 +148,7 @@
   flex-shrink: 0;
   font-size: 16px;
   transition: color .14s ease, background .14s ease;
-  color: rgba(255,255,255,0.35);
+  color: var(--text-muted);
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app:not(.theme-dark) .df-tree-icon-button {
@@ -165,16 +165,16 @@
   flex-shrink: 0;
   font-size: 16px;
   transition: color .14s ease, background .14s ease;
-  color: rgba(0,0,0,0.30);
+  color: var(--text-muted);
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app.theme-dark .df-tree-icon-button:hover {
-  background: color-mix(in srgb, var(--accent-active, #584D3D) 12%, transparent);
-  color: rgba(255,255,255,0.70);
+  background: color-mix(in srgb, var(--accent-active) 12%, transparent);
+  color: var(--text-main);
 }
 .df-app:not(.theme-dark) .df-tree-icon-button:hover {
-  background: color-mix(in srgb, var(--accent-active, #584D3D) 10%, transparent);
-  color: rgba(0,0,0,0.60);
+  background: color-mix(in srgb, var(--accent-active) 10%, transparent);
+  color: var(--text-main);
 }
 .df-app .df-tree-svg {
   position: absolute;
@@ -218,24 +218,9 @@
   fill: none;
   stroke-width: 1px;
 }
-.df-app.theme-dark .df-tree-line.trunk {
-  stroke: rgba(190,220,140,0.16);
-}
-.df-app:not(.theme-dark) .df-tree-line.trunk {
-  stroke: rgba(120,140,90,0.16);
-}
-.df-app.theme-dark .df-tree-line.branch {
-  stroke: rgba(190,220,140,0.10);
-}
-.df-app:not(.theme-dark) .df-tree-line.branch {
-  stroke: rgba(120,140,90,0.10);
-}
-.df-app.theme-dark .df-tree-line.subtask-line {
-  stroke: rgba(255,255,255,0.08);
-}
-.df-app:not(.theme-dark) .df-tree-line.subtask-line {
-  stroke: rgba(0,0,0,0.08);
-}
+.df-app .df-tree-line.trunk { stroke: var(--border-soft); }
+.df-app .df-tree-line.branch,
+.df-app .df-tree-line.subtask-line { stroke: var(--border-subtle); }
 .df-app .df-tree-tooltip {
   position: fixed;
   transform: translate(-50%, -100%);
@@ -248,40 +233,10 @@
   z-index: 9999;
   max-width: 360px;
   corner-shape: var(--corner-shape, squircle);
-}
-.df-app.theme-dark .df-tree-tooltip {
-  position: fixed;
-  transform: translate(-50%, -100%);
-  padding: 5px 10px;
-  border-radius: var(--radius-card);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 9999;
-  max-width: 360px;
-  background: #20242D;
-  border: 1px solid rgba(255,255,255,0.12);
-  color: #F5F7FA;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.40);
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-app:not(.theme-dark) .df-tree-tooltip {
-  position: fixed;
-  transform: translate(-50%, -100%);
-  padding: 5px 10px;
-  border-radius: var(--radius-card);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 9999;
-  max-width: 360px;
-  background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  color: #111827;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-  corner-shape: var(--corner-shape, squircle);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-soft);
+  color: var(--text-main);
+  box-shadow: var(--paper-float-shadow);
 }
 @media (max-width: 1280px) {
   .df-app .df-plan-task-node {
@@ -298,28 +253,19 @@
   }
 }
 .df-app:not(.theme-dark) .df-planning .df-plan-project-node {
-  background: #FFFFFF;
-  border-color: rgba(15,23,42,0.12);
-  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
-}
-.df-app:not(.theme-dark) .df-planning .df-tree-line.trunk {
-  stroke: rgba(15,23,42,0.16);
-}
-.df-app:not(.theme-dark) .df-planning .df-tree-line.branch {
-  stroke: rgba(15,23,42,0.10);
-}
-.df-app:not(.theme-dark) .df-planning .df-tree-line.subtask-line {
-  stroke: rgba(15,23,42,0.08);
+  background: var(--surface-card);
+  border-color: var(--border-soft);
+  box-shadow: none;
 }
 .df-app:not(.theme-dark) .df-planning .df-category-branch {
   background: transparent;
   border-color: transparent;
 }
 .df-app:not(.theme-dark) .df-planning .df-project-name {
-  color: #111827;
+  color: var(--text-main);
 }
 .df-app:not(.theme-dark) .df-planning .df-subtask-title {
-  color: #4B5563;
+  color: var(--text-muted);
 }
 .df-app.theme-dark .df-plan-task-node {
   position: relative;
@@ -399,7 +345,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   cursor: default;
   transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
   background: var(--surface-card);
-  border: 1px solid rgba(255,255,255,0.10);
+  border: 1px solid var(--border-soft);
   box-shadow: none;
   color: var(--text-main);
   border-color: var(--paper-rule);
@@ -420,7 +366,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   cursor: default;
   transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
   background: var(--surface-card);
-  border: 1px solid rgba(30,40,60,0.08);
+  border: 1px solid var(--border-soft);
   box-shadow: none;
   border-color: var(--paper-rule);
   filter: none;
@@ -474,13 +420,13 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--filter-switch-off);
+  background: var(--text-muted);
   opacity: .72;
   transform: translateX(0);
   transition: transform var(--paper-motion), opacity var(--paper-motion), background-color var(--paper-motion);
 }
 .df-planning-filter-row.active .df-planning-filter-state::before {
-  background: var(--filter-switch-on);
+  background: var(--accent-active);
   transform: translateX(14px);
   opacity: 1;
 }
@@ -507,12 +453,12 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--df-hairline, rgba(0,0,0,0.06));
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 13px;
   font-weight: 600;
 }
 .df-kanban-column-header small {
-  color: var(--df-ink-muted, #888);
+  color: var(--text-muted);
   font-weight: 400;
 }
 .df-kanban-card-list {
@@ -528,11 +474,11 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   justify-content: space-between;
   align-items: center;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--df-hairline, rgba(0,0,0,0.06));
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 12px;
   font-weight: 600;
 }
-.df-eisenhower-quadrant-header small { color: var(--df-ink-muted, #888); font-weight: 400; }
+.df-eisenhower-quadrant-header small { color: var(--text-muted); font-weight: 400; }
 .df-eisenhower-task-list {
   flex: 1;
   padding: 8px;
@@ -544,7 +490,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   text-align: center;
   padding: 12px 8px;
   font-size: 11px;
-  color: var(--df-ink-muted, #aaa);
+  color: var(--text-muted);
 }
 .df-app .df-planning .df-task-block[data-task-variant="planning"] > .df-task-block-accent {
   display: none;
@@ -714,25 +660,25 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   border: 1px solid transparent;
   border-radius: var(--radius-card);
   background: transparent;
-  color: var(--paper-muted);
+  color: var(--text-muted);
   font: 500 11px/1.25 var(--paper-sans);
   text-align: left;
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app .df-planning .df-filter-cat-row:hover {
   border-color: var(--paper-rule);
-  background: var(--surface-muted);
-  color: var(--paper-ink);
+  background: var(--surface-tint);
+  color: var(--text-main);
 }
 .df-app .df-planning .df-filter-cat-row:focus-visible {
   border-color: var(--paper-rule);
-  background: var(--surface-muted);
-  color: var(--paper-ink);
+  background: var(--surface-tint);
+  color: var(--text-main);
 }
 .df-app .df-planning .df-filter-cat-row.active {
   border-color: var(--paper-rule);
-  background: var(--surface-muted);
-  color: var(--paper-ink);
+  background: var(--surface-tint);
+  color: var(--text-main);
 }
 .df-app .df-planning .df-filter-cat-icon {
   display: grid;
@@ -789,7 +735,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 .df-app .df-planning .df-filter-options-title {
   padding: 4px 5px 6px;
   border-bottom: 1px solid var(--paper-rule);
-  color: var(--paper-ink);
+  color: var(--text-main);
   font: 650 11px/1.25 var(--paper-sans);
 }
 .df-app .df-planning .df-filter-option {
@@ -801,19 +747,19 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   padding: 4px 5px;
   border: 1px solid transparent;
   border-radius: var(--radius-card);
-  color: var(--paper-muted);
+  color: var(--text-muted);
   font: 500 11px/1.25 var(--paper-sans);
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app .df-planning .df-filter-option:hover {
   border-color: var(--paper-rule);
-  background: var(--surface-muted);
-  color: var(--paper-ink);
+  background: var(--surface-tint);
+  color: var(--text-main);
 }
 .df-app .df-planning .df-filter-option.checked {
   border-color: var(--paper-rule);
-  background: var(--surface-muted);
-  color: var(--paper-ink);
+  background: var(--surface-tint);
+  color: var(--text-main);
 }
 .df-app .df-planning .df-filter-option input {
   width: 12px;
@@ -834,7 +780,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
   background: transparent;
-  color: var(--paper-muted);
+  color: var(--text-muted);
   font: 500 11px/1.25 var(--paper-sans);
   text-align: center;
   corner-shape: var(--corner-shape, squircle);
@@ -846,7 +792,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
   background: transparent;
-  color: var(--paper-muted);
+  color: var(--text-muted);
   font: 500 11px/1.25 var(--paper-sans);
   text-align: center;
   corner-shape: var(--corner-shape, squircle);
@@ -892,14 +838,14 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 .df-app .df-planning .df-kanban-column {
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--paper-bg) 96%, var(--paper-rule) 4%);
+  background: color-mix(in srgb, var(--surface-main) 96%, var(--paper-rule) 4%);
   box-shadow: none;
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app .df-planning .df-eisenhower-quadrant {
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--paper-bg) 96%, var(--paper-rule) 4%);
+  background: color-mix(in srgb, var(--surface-main) 96%, var(--paper-rule) 4%);
   box-shadow: none;
   corner-shape: var(--corner-shape, squircle);
 }
@@ -925,8 +871,8 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 .df-app .df-planning .df-metrics-view {
   min-height: 100%;
   padding: 28px clamp(18px, 3vw, 34px) 36px;
-  color: var(--ink, var(--paper-ink));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--paper, var(--paper-bg)) 96%, var(--surface-tint, var(--ink, var(--paper-ink))) 4%), var(--paper, var(--paper-bg)));
+  color: var(--text-main);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-main) 96%, var(--surface-tint, var(--text-main)) 4%), var(--surface-main));
   overflow: visible;
 }
 .df-app .df-planning .df-metrics-header {
@@ -940,17 +886,17 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   font-size: 22px;
   line-height: 1.15;
   letter-spacing: 0;
-  color: var(--ink, var(--paper-ink));
+  color: var(--text-main);
 }
 .df-app .df-planning .df-metrics-header p {
   margin: 0;
-  color: var(--muted, var(--paper-muted));
+  color: var(--muted, var(--text-muted));
   font-size: 12px;
   line-height: 1.4;
 }
 .df-app .df-planning .df-metrics-panel-head span {
   margin: 0;
-  color: var(--muted, var(--paper-muted));
+  color: var(--muted, var(--text-muted));
   font-size: 12px;
   line-height: 1.4;
 }
@@ -963,17 +909,17 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 }
 .df-app .df-planning .df-metrics-custom-dates input {
   height: 34px;
-  border: 1px solid var(--line, var(--paper-rule));
+  border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--paper, var(--paper-bg)) 96%, var(--surface-tint, var(--ink, var(--paper-ink))) 4%);
-  color: var(--ink, var(--paper-ink));
+  background: color-mix(in srgb, var(--surface-main) 96%, var(--surface-tint, var(--text-main)) 4%);
+  color: var(--text-main);
   padding: 0 10px;
   font: inherit;
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app .df-planning .df-metrics-text-action {
   height: 34px;
-  border: 1px solid color-mix(in srgb, var(--accent-active) 54%, var(--line, var(--paper-rule)));
+  border: 1px solid color-mix(in srgb, var(--accent-active) 54%, var(--paper-rule));
   background: transparent;
   color: var(--accent-active);
   padding: 0 8px;
@@ -1019,7 +965,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   grid-template-columns: 1fr;
   gap: 0;
   margin: 0;
-  border: 1px solid color-mix(in srgb, var(--line, var(--paper-rule)) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--paper-rule) 86%, transparent);
   border-radius: var(--radius-card);
   background: transparent;
   corner-shape: var(--corner-shape, squircle);
@@ -1028,20 +974,20 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   min-width: 0;
   padding: 18px 20px;
   background: transparent;
-  border-bottom: 1px solid color-mix(in srgb, var(--line, var(--paper-rule)) 72%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--paper-rule) 72%, transparent);
 }
 .df-app .df-planning .df-metrics-summary > div:last-child {
   border-bottom: 0;
 }
 .df-app .df-planning .df-metrics-summary span {
   display: block;
-  color: var(--muted, var(--paper-muted));
+  color: var(--muted, var(--text-muted));
   font-size: 11px;
 }
 .df-app .df-planning .df-metrics-summary strong {
   display: block;
   margin-top: 6px;
-  color: var(--ink, var(--paper-ink));
+  color: var(--text-main);
   font-size: 18px;
   line-height: 1.15;
   letter-spacing: 0;
@@ -1056,9 +1002,9 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   align-items: stretch;
 }
 .df-app .df-planning .df-metrics-panel {
-  border: 1px solid color-mix(in srgb, var(--line, var(--paper-rule)) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--paper-rule) 86%, transparent);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--paper, var(--paper-bg)) 97%, var(--surface-tint, var(--ink, var(--paper-ink))) 3%);
+  background: color-mix(in srgb, var(--surface-main) 97%, var(--surface-tint, var(--text-main)) 3%);
   padding: 16px;
   corner-shape: var(--corner-shape, squircle);
 }
@@ -1069,11 +1015,11 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   gap: 12px;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line, var(--paper-rule)) 72%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--paper-rule) 72%, transparent);
 }
 .df-app .df-planning .df-metrics-panel-head h3 {
   margin: 0;
-  color: var(--ink, var(--paper-ink));
+  color: var(--text-main);
   font-size: 14px;
   line-height: 1.25;
   letter-spacing: 0;
@@ -1096,7 +1042,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 }
 .df-app .df-planning .df-metrics-donut-rule {
   fill: none;
-  stroke: color-mix(in srgb, var(--paper-rule, var(--line)) 72%, transparent);
+  stroke: color-mix(in srgb, var(--paper-rule) 72%, transparent);
   stroke-width: 38;
   pointer-events: none;
 }
@@ -1115,16 +1061,16 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   cursor: default;
   outline: none;
   pointer-events: none;
-  stroke: var(--paper, var(--paper-bg));
+  stroke: var(--surface-main);
   stroke-width: 1.5;
   transition: d 160ms ease, fill 160ms ease, filter 160ms ease;
 }
 .df-app .df-planning .df-metrics-donut-segment.active {
-  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--paper-ink, var(--ink)) 16%, transparent));
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--text-main) 16%, transparent));
 }
 .df-app .df-planning .df-metrics-donut-leader {
   fill: none;
-  stroke: rgba(120, 114, 102, 0.22);
+  stroke: var(--border-soft);
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1132,7 +1078,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   transition: stroke 160ms ease;
 }
 .df-app .df-planning .df-metrics-donut-label-layer .is-active .df-metrics-donut-leader {
-  stroke: rgba(120, 114, 102, 0.36);
+  stroke: var(--border-soft);
 }
 .df-app .df-planning .df-metrics-donut-label {
   fill: var(--text-main);
@@ -1157,7 +1103,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   align-content: center;
   text-align: center;
   pointer-events: none;
-  color: var(--ink, var(--paper-ink));
+  color: var(--text-main);
 }
 .df-app .df-planning .df-metrics-donut-center strong {
   display: block;
@@ -1174,7 +1120,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   overflow: hidden;
   text-overflow: ellipsis;
   margin-top: 5px;
-  color: var(--muted, var(--paper-muted));
+  color: var(--muted, var(--text-muted));
   font-size: 13px;
   line-height: 1.25;
 }
@@ -1185,7 +1131,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   gap: 6px;
   max-width: 100%;
   margin-bottom: 6px;
-  color: var(--muted, var(--paper-muted));
+  color: var(--muted, var(--text-muted));
   font-size: 12px;
   line-height: 1.2;
 }
@@ -1209,16 +1155,16 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   display: none;
 }
 .df-app .df-planning .df-metrics-empty {
-  border: 1px solid color-mix(in srgb, var(--line, var(--paper-rule)) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--paper-rule) 86%, transparent);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--paper, var(--paper-bg)) 97%, var(--surface-tint, var(--ink, var(--paper-ink))) 3%);
+  background: color-mix(in srgb, var(--surface-main) 97%, var(--surface-tint, var(--text-main)) 3%);
   padding: 42px 24px;
   text-align: center;
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app .df-planning .df-metrics-empty h3 {
   margin: 0 0 8px;
-  color: var(--ink, var(--paper-ink));
+  color: var(--text-main);
 }
 @media (max-width: 820px) {
   .df-app .df-planning .df-metrics-header {
@@ -1243,7 +1189,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 }
 #root .df-app .df-planning .df-metrics-view {
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--paper, var(--paper-bg)) 98%, var(--paper-ink, #27231E) 2%), var(--paper, var(--paper-bg)));
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-main) 98%, var(--text-main) 2%), var(--surface-main));
   overflow: visible;
 }
 #root .df-app .df-planning .df-metrics-header {
@@ -1253,17 +1199,17 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 #root .df-app .df-planning .df-metrics-header h2 {
   font-size: 21px;
   font-weight: 720;
-  color: var(--paper-ink, var(--ink));
+  color: var(--text-main);
 }
 #root .df-app .df-planning .df-metrics-summary {
-  border: 1px solid color-mix(in srgb, var(--paper-rule, var(--line)) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--paper-rule) 84%, transparent);
   background: transparent;
   gap: 0;
 }
 #root .df-app .df-planning .df-metrics-summary > div {
   background: transparent;
   border-right: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--paper-rule, var(--line)) 72%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--paper-rule) 72%, transparent);
   padding: 18px 20px;
 }
 #root .df-app .df-planning .df-metrics-summary > div:last-child {
@@ -1271,16 +1217,16 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 }
 #root .df-app .df-planning .df-metrics-summary strong {
   font-size: 17px;
-  color: var(--paper-ink, var(--ink));
+  color: var(--text-main);
 }
 #root .df-app .df-planning .df-metrics-panel {
   background: transparent;
-  border-color: color-mix(in srgb, var(--paper-rule, var(--line)) 84%, transparent);
+  border-color: color-mix(in srgb, var(--paper-rule) 84%, transparent);
   box-shadow: none;
 }
 #root .df-app .df-planning .df-metrics-empty {
   background: transparent;
-  border-color: color-mix(in srgb, var(--paper-rule, var(--line)) 84%, transparent);
+  border-color: color-mix(in srgb, var(--paper-rule) 84%, transparent);
   box-shadow: none;
 }
 #root .df-app .df-planning .df-metrics-donut-panel {
@@ -1308,7 +1254,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   left: auto;
   padding: 8px;
   background: var(--surface-main);
-  border: 1px solid var(--paper-rule, var(--line));
+  border: 1px solid var(--paper-rule);
   box-shadow: none;
 }
 #root .df-app .df-planning .df-metrics-filter-panel .df-filter-categories {
@@ -1326,7 +1272,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   min-height: 0;
   border-radius: var(--radius-card);
   border: 0;
-  border-left: 1px solid var(--paper-rule, var(--line));
+  border-left: 1px solid var(--paper-rule);
   background: var(--surface-main);
   box-shadow: none;
   corner-shape: var(--corner-shape, squircle);
@@ -1343,19 +1289,19 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
 }
 #root .df-app .df-planning .df-metrics-filter-panel .df-filter-cat-row.active {
   background: color-mix(in srgb, var(--accent-active) 6%, transparent);
-  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule, var(--line)));
+  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule));
 }
 #root .df-app .df-planning .df-metrics-filter-panel .df-filter-cat-row:hover {
   background: color-mix(in srgb, var(--accent-active) 6%, transparent);
-  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule, var(--line)));
+  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule));
 }
 #root .df-app .df-planning .df-metrics-filter-flyout .df-filter-option.checked {
   background: color-mix(in srgb, var(--accent-active) 6%, transparent);
-  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule, var(--line)));
+  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule));
 }
 #root .df-app .df-planning .df-metrics-filter-flyout .df-filter-option:hover {
   background: color-mix(in srgb, var(--accent-active) 6%, transparent);
-  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule, var(--line)));
+  border-color: color-mix(in srgb, var(--accent-active) 20%, var(--paper-rule));
 }
 #root .df-app .df-planning .df-tree-icon-button {
   min-height: 34px;
@@ -1403,6 +1349,9 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   border-radius: var(--radius-card);
   background: var(--surface-card);
   corner-shape: var(--corner-shape, squircle);
+}
+#root .df-app.theme-dark .df-planning .df-plan-project-node {
+  border: 1px solid color-mix(in srgb, var(--project-color) 28%, var(--border-soft));
 }
 #root .df-app .df-planning .df-plan-project-node {
   position: relative;

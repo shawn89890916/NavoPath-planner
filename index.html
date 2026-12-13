@@ -2,6 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="theme-color" content="#F5F1E8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="description" content="NavoPath connects long-term planning with realistic daily execution." />
     <link rel="icon" type="image/png" sizes="512x512" href="%BASE_URL%navopath-icon.png?v=navo-brand-v1" />
@@ -23,6 +24,13 @@
       .boot-list { padding:28px 24px; border-right:1px solid #E7E2D8; }
       .boot-list .boot-card { height:54px; margin:14px 0; border-bottom:1px solid #E7E2D8; }
       .boot-grid { margin:28px; background:repeating-linear-gradient(to bottom,transparent 0,transparent 47px,#E7E2D8 48px); }
+      html[data-theme="light"] { color-scheme:light; }
+      html[data-theme="dark"] { color-scheme:dark; background:#171717; }
+      html[data-theme="dark"] :is(body,.boot-head) { background:#171717; }
+      html[data-theme="dark"] .boot-skeleton { background:#1E1E1E; }
+      html[data-theme="dark"] :is(.boot-head,.boot-list,.boot-list .boot-card) { border-color:#2E2E2E; }
+      html[data-theme="dark"] :is(.boot-dot,.boot-line,.boot-card) { background:#262626; }
+      html[data-theme="dark"] .boot-grid { background:repeating-linear-gradient(to bottom,transparent 0,transparent 47px,#2E2E2E 48px); }
       html.site-boot, html.site-boot body, .site-boot .boot-skeleton { background:#f4f7f9; }
       .site-boot .boot-skeleton > * { visibility:hidden; }
       @media (max-width:899.98px) {
@@ -37,6 +45,26 @@
       if (/^\/changelog\/?$/.test(location.pathname)) document.documentElement.classList.add("changelog-page");
       // Public introductions keep the paper background while their page loads.
       if (/^\/(?:privacy|features\/(?:execute|planning|ai)|principles(?:\/(?:jev|feedback|time|control|views|records))?)\/?$/.test(location.pathname)) document.documentElement.classList.add("site-boot");
+      (function () {
+        var root = document.documentElement;
+        if (root.classList.contains("site-boot") || /^\/product-demo\//.test(location.pathname)) return;
+        var params = new URLSearchParams(location.search);
+        if (location.pathname === "/" && location.protocol !== "file:" && !window.desktopApi &&
+            !params.has("compactWindow") && !params.has("widget")) return;
+        var preference, resolved;
+        try {
+          preference = localStorage.getItem("navopath:theme-preference");
+          resolved = localStorage.getItem("navopath:resolved-theme");
+        } catch {}
+        if (preference !== "light" && preference !== "dark" && preference !== "system") {
+          preference = resolved === "dark" || resolved === "light" ? resolved : "system";
+        }
+        var dark = preference === "dark" || (preference === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        root.dataset.themePreference = preference;
+        root.dataset.theme = root.style.colorScheme = dark ? "dark" : "light";
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = dark ? "#171717" : "#F5F1E8";
+      })();
       // Pre-React error handler: if the JS bundle fails to load or throws
       // before React mounts, display the error instead of a blank white page.
       window.addEventListener("error", function (event) {

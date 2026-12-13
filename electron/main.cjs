@@ -70,7 +70,17 @@ const renderingPreferencesPath = path.join(app.getPath("userData"), "rendering-p
 if (process.platform === "win32" && readLowMemoryMode(renderingPreferencesPath)) {
   app.disableHardwareAcceleration();
 }
-nativeTheme.themeSource = "light";
+const { normalizeThemeSource, readThemeSource, writeThemeSource, resolveWindowBackgroundColor } = require("./theme-preferences.cjs");
+const themePreferencesPath = path.join(app.getPath("userData"), "theme-preferences.json");
+nativeTheme.themeSource = readThemeSource(themePreferencesPath);
+
+function getBackgroundColor() {
+  return resolveWindowBackgroundColor(nativeTheme.shouldUseDarkColors);
+}
+
+function getThemeState() {
+  return { source: nativeTheme.themeSource, effectiveTheme: nativeTheme.shouldUseDarkColors ? "dark" : "light" };
+}
 
 const localIndexPath = app.isPackaged
   ? path.join(app.getAppPath(), "dist", "index.html")
@@ -289,7 +299,7 @@ function createWindow({ showWhenReady = true } = {}) {
     title: DESKTOP_PRODUCT_NAME,
     icon: iconPath,
     autoHideMenuBar: true,
-    backgroundColor: "#F8F7F3",
+    backgroundColor: getBackgroundColor(),
     show: false, // Don't show until ready-to-show
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -567,7 +577,29 @@ const widgetWindowService = createWidgetWindowService({
 });
 widgetWindowService.registerIpc();
 
+function refreshWindowBackgrounds() {
+  const color = getBackgroundColor();
+  for (const win of [primaryWindowRegistry.get(), compactWindowService?.getWindow()]) {
+    if (win && !win.isDestroyed()) win.setBackgroundColor(color);
+  }
+}
+
+nativeTheme.on("updated", refreshWindowBackgrounds);
+handleTrusted("theme:get", getThemeState);
+handleTrusted("theme:set-source", (_event, source) => {
+  if (normalizeThemeSource(source) !== source) throw new TypeError("Invalid theme source");
+  nativeTheme.themeSource = source;
+  refreshWindowBackgrounds();
+  try {
+    writeThemeSource(themePreferencesPath, source);
+  } catch (error) {
+    console.warn("Could not persist desktop theme preference", error);
+  }
+  return getThemeState();
+});
+
 compactWindowService = createCompactWindowService({
+  getBackgroundColor,
   BrowserWindow,
   app,
   ipcMain: trustedIpcMain,

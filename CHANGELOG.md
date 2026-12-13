@@ -1,5 +1,30 @@
 # NavoPath 更新日志
 
+## 2026-12-14
+
+### Desktop · 2.1.0
+
+#### 改进
+
+- 主窗口和紧凑窗口从启动时就使用所选的浅色或深色外观。选择「跟随系统」后，窗口底色和原生控件会随本机系统切换。
+- 桌面小组件的默认深色背景改为中性炭灰，计时和超时提示更易区分。已自定义的颜色保持不变。
+
+#### 修复
+
+- 选择「跟随系统」后，在一台设备上切换系统外观不再改变其他设备的显示模式。
+
+### Web
+
+#### 改进
+
+- 浅色模式保留暖纸面，深色模式改用中性炭灰。任务卡片与左侧任务列表更易区分，时间轴的交替小时带更清晰，项目树和统计图表的描边更柔和。
+- 浅色和深色模式都可以自选强调色。深色模式会自动柔化颜色，选择「主题默认」即可恢复当前主题的配色。
+
+#### 修复
+
+- 登录、找回密码、授权和弹窗界面会沿用当前外观，深色启动时不再短暂显示浅色背景。
+- 切换时间轴视图时，Navo AI 入口不再短暂消失。打开 Navo AI 后，悬浮按钮不再遮挡发送键。
+
 ## 2026-12-13
 
 ### Desktop · 2.1.0
@@ -3572,6 +3597,31 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-14
+
+### Desktop · 2.1.0
+
+#### Improved
+
+- The main and compact windows use your selected light or dark appearance from startup. With System selected, window backgrounds and native controls follow this device’s appearance.
+- Desktop widgets now use a neutral charcoal background in dark mode by default. Timer and overrun colors are easier to distinguish. Your custom colors stay unchanged.
+
+#### Fixed
+
+- With System selected, changing the system appearance on one device no longer changes the display mode on other devices.
+
+### Web
+
+#### Improved
+
+- Light mode keeps its warm paper background. Dark mode now uses neutral charcoal. Task cards stand out from the task list on the left, alternating hour bands are clearer on the timeline, and the project tree and charts have softer outlines.
+- You can choose an accent color in both light and dark modes. Dark mode softens it automatically. Select Theme default to restore the active theme’s colors.
+
+#### Fixed
+
+- Sign-in, password recovery, authorization screens and dialogs follow your current appearance. A light background no longer flashes when starting in dark mode.
+- The Navo AI shortcut no longer disappears briefly when switching timeline views. Floating buttons no longer cover the send button when Navo AI is open.
 
 ## 2026-12-13
 

@@ -8,36 +8,15 @@ if (Capacitor.getPlatform() === "ios") {
   document.documentElement.classList.add("is-native-ios");
 
   const syncStatusBarStyle = () => {
-    const darkTheme = document.querySelector(".df-app.theme-dark") !== null;
+    const theme = document.documentElement.dataset.theme;
+    const darkTheme = theme ? theme === "dark" : Boolean(document.querySelector(".df-app.theme-dark"));
     void StatusBar.setStyle({ style: darkTheme ? Style.Dark : Style.Light });
   };
 
-  const watchAppTheme = () => {
-    const root = document.getElementById("root");
-    if (!root) return;
-
-    let observedApp: Element | null = null;
-    let appObserver: MutationObserver | null = null;
-    const connectAppObserver = () => {
-      const app = document.querySelector(".df-app");
-      if (app === observedApp) return;
-      appObserver?.disconnect();
-      observedApp = app;
-      syncStatusBarStyle();
-      if (app) {
-        appObserver = new MutationObserver(syncStatusBarStyle);
-        appObserver.observe(app, { attributes: true, attributeFilter: ["class"] });
-      }
-    };
-
-    connectAppObserver();
-    new MutationObserver(connectAppObserver).observe(root, { childList: true, subtree: true });
-  };
-
   void StatusBar.setOverlaysWebView({ overlay: true });
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", watchAppTheme, { once: true });
-  } else {
-    watchAppTheme();
-  }
+  syncStatusBarStyle();
+  new MutationObserver(syncStatusBarStyle).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
 }

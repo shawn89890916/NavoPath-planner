@@ -39,13 +39,13 @@ describe("command search", () => {
     expect(searchCommands(index, "Super Productivity")[0].settingsTarget).toEqual({ category: "integrations", anchor: "connection-super-productivity" });
   });
 
-  it("keeps saved accent settings searchable in light mode but hides the entry in dark mode", () => {
+  it("makes accent colors searchable in both light and dark mode", () => {
     const lightSettings = { theme: "light", language: "en" } as Settings;
     const darkSettings = { theme: "dark", language: "en" } as Settings;
     const lightSettingsIndex = buildCommandSearchIndex(data, lightSettings).filter((item) => item.kind === "setting");
     const darkSettingsIndex = buildCommandSearchIndex(data, darkSettings).filter((item) => item.kind === "setting");
 
     expect(lightSettingsIndex.some((item) => item.id === "setting:accent-colors")).toBe(true);
-    expect(darkSettingsIndex.some((item) => item.id === "setting:accent-colors")).toBe(false);
+    expect(darkSettingsIndex.some((item) => item.id === "setting:accent-colors")).toBe(true);
   });
 });

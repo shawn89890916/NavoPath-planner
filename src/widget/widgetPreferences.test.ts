@@ -10,6 +10,14 @@ import {
 } from "./widgetPreferences";
 
 describe("widget appearance", () => {
+  it("uses graphite defaults without replacing saved dark colors", () => {
+    expect(DEFAULT_WIDGET_APPEARANCE.dark).toEqual({
+      backgroundColor: "#1E1E1E", fontColor: "#ECECEC", timerColor: "#8DB884", overrunColor: "#E08C85",
+    });
+    const dark = { backgroundColor: "#27231E", fontColor: "#EEE9DF", timerColor: "#70D978", overrunColor: "#E27C68" };
+    expect(normalizeWidgetAppearance({ dark }).dark).toEqual(dark);
+  });
+
   it("normalizes invalid persisted appearance values", () => {
     expect(normalizeWidgetAppearance({
       light: {

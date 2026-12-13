@@ -27,6 +27,7 @@ import { normalizePomodoroClockFont, POMODORO_EXTENSION_KEY } from "./widget/pom
 import type { ExtensionContribution } from "./extensions/types";
 import { highlightTaskLocation } from "./utils/highlightTaskLocation";
 import { DailyTimelineGrid, TimelineDayBoundaries } from "./components/ExecutionSharedLayout";
+import { applyDocumentTheme, getThemePreference, resolveEffectiveTheme, resolveInitialBootTheme, subscribeSystemTheme, systemIsDark } from "./utils/theme";
 import { themeVars } from "./WorkspacePresentation";
 import { SettingColorInput } from "./components/SettingsControls";
 import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TimeBlock, CourseBackgroundBlock, PreviewBlock, ProjectColorPicker, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
@@ -57,7 +58,7 @@ import { t, detectSystemLanguage, viewLabel, weekdayName } from "./i18n";
 import { term } from "./terminology";
 import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, removeHabit, habitRules, habitDragTaskId } from "./utils/habits";
 import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
-import { nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
+import { aiLauncherPending, nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
 import type { ReadingSession } from "./reading/wereadActivity";
 import { normalizeAiReply } from "./utils/aiReply";
@@ -765,8 +766,32 @@ function SettingsLoading({ lang, onClose }: { lang: Language; onClose: () => voi
   );
 }
 
+function useSystemTheme(settings: Settings | null, active: boolean) {
+  const [systemPrefersDark, setSystemPrefersDark] = useState(systemIsDark);
+  const themePreference = getThemePreference(settings ?? {
+    baseMode: document.documentElement.dataset.themePreference,
+    theme: resolveInitialBootTheme(systemPrefersDark),
+  });
+  const effectiveTheme = resolveEffectiveTheme({ baseMode: themePreference }, systemPrefersDark);
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    const unsubscribe = subscribeSystemTheme(setSystemPrefersDark);
+    setSystemPrefersDark(systemIsDark());
+    return unsubscribe;
+  }, [active]);
+
+  const settingsReady = Boolean(settings);
+  useLayoutEffect(() => {
+    if (active) applyDocumentTheme(effectiveTheme, themePreference, { persist: settingsReady });
+  }, [active, effectiveTheme, themePreference, settingsReady]);
+
+  return { effectiveTheme, themePreference, settingsReady, setSystemPrefersDark };
+}
+
 function ExecuteSkeleton() {
-  return <div className="df-app df-execute-skeleton" aria-label="正在加载工作区" aria-busy="true">
+  const bootTheme = resolveInitialBootTheme();
+  return <div className={`df-app df-execute-skeleton theme-${bootTheme}`} aria-label="正在加载工作区" aria-busy="true">
     <header className="df-skeleton-header">
       <ProductIcon compact />
       <span className="df-skeleton-brand" />
@@ -1461,6 +1486,7 @@ function App() {
   const reading = readingEnabled && readingSnapshot?.account === readingAccount ? readingSnapshot : { library: null, error: "", busy: true, mutate: async () => { throw new Error("Reading unavailable"); } };
   const engagementEnabled = productDemo ? settings?.featureEngagementEnabled === true : nativeFeatureActive(extensionSnapshot, "engagement");
   const aiEnabled = productDemo ? !settings?.hideAi : nativeFeatureActive(extensionSnapshot, "navo-ai");
+  const showAiLauncher = !settings?.hideAi && (aiEnabled || aiLauncherPending(extensionSnapshot, extensionService.isReady(), settings?.extensions));
   const widgetEnabled = nativeFeatureActive(extensionSnapshot, "desktop-widget");
   const countdownEnabled = Boolean(getTimerMode("countdown"));
   const metricsEnabled = metricsPluginActive(extensionSnapshot);
@@ -3594,17 +3620,36 @@ if (cached?.data && cached?.settings) {
     });
     return () => { cancelled = true; };
   }, [settings?.surfaceStyle]);
+  const { effectiveTheme, themePreference, settingsReady, setSystemPrefersDark } = useSystemTheme(settings, isWorkspaceRoute && !productDemo);
+
   useEffect(() => {
-    if (!settings) return;
-    document.body.dataset.navopathBaseTheme = settings.theme;
-    document.documentElement.dataset.theme = settings.theme;
-    emitPluginEvent("settings:changed", settings);
-    if (settings.baseMode !== "system" || !window.matchMedia) return;
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => { const theme = media.matches ? "dark" : "light"; if (settingsRef.current?.theme !== theme) void saveSettings({ theme }); };
-    apply(); media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
+    if (!settingsReady || productDemo) return;
+    let active = true;
+    void window.desktopApi?.setThemeSource?.(themePreference).then((state) => {
+      if (active && themePreference === "system") setSystemPrefersDark(state.effectiveTheme === "dark");
+    }).catch((error) => console.warn("Could not sync desktop theme", error));
+    return () => { active = false; };
+  }, [settingsReady, themePreference]);
+
+  useEffect(() => {
+    if (settings) emitPluginEvent("settings:changed", settings);
   }, [settings?.theme, settings?.baseMode, settings?.language]);
+
+  // Body portals need the same explicit overrides as the workspace. Leave
+  // defaults unset so the active community stylesheet can supply them.
+  const workspaceVars = useMemo(() => settings ? themeVars(settings, "execute", effectiveTheme) : {}, [settings, effectiveTheme]);
+  useLayoutEffect(() => {
+    if (!isWorkspaceRoute || productDemo) return;
+    const style = document.body.style;
+    const previous = Object.keys(workspaceVars).map(key => [key, style.getPropertyValue(key)] as const);
+    for (const [key, value] of Object.entries(workspaceVars)) style.setProperty(key, String(value));
+    return () => {
+      for (const [key, value] of previous) {
+        if (value) style.setProperty(key, value);
+        else style.removeProperty(key);
+      }
+    };
+  }, [isWorkspaceRoute, workspaceVars]);
 
   useLayoutEffect(() => { applyMotionPreference(readMotionPreference()); }, []);
   useTaskLayoutMotion({
@@ -4772,7 +4817,7 @@ if (cached?.data && cached?.settings) {
       alwaysOnTop: settings?.widgetAlwaysOnTop !== false,
       appearance: normalizeWidgetAppearance(settings?.widgetAppearance),
       appearanceConfigured: settings?.widgetAppearanceMigrated === true,
-      theme: settings?.theme === "dark" ? "dark" : "light",
+      theme: effectiveTheme,
       surfaceStyle: settings?.surfaceStyle || "flat",
       timerModes: getTimerModes(),
       extensionTheme: extensionService.getActiveThemeDescriptor(),
@@ -5245,7 +5290,7 @@ if (cached?.data && cached?.settings) {
   useEffect(() => {
     if (!timerOwnerRef.current?.isOwner()) return;
     const snapshot = buildWidgetSnapshot(); timerOwnerRef.current.publish(snapshot); if (widgetEnabled) window.desktopApi?.widget?.pushSnapshot(snapshot);
-  }, [timerElapsed, timerRunning, timerTaskId, data, settings?.widgetAlwaysOnTop, settings?.widgetAppearance, settings?.widgetAppearanceMigrated, settings?.theme, settings?.surfaceStyle, widgetTimerPreferences, widgetTimerRuntime, widgetPopoverOpen, lang, extensionSnapshot, ownsTimerClock]);
+  }, [timerElapsed, timerRunning, timerTaskId, data, settings?.widgetAlwaysOnTop, settings?.widgetAppearance, settings?.widgetAppearanceMigrated, effectiveTheme, settings?.surfaceStyle, widgetTimerPreferences, widgetTimerRuntime, widgetPopoverOpen, lang, extensionSnapshot, ownsTimerClock]);
 
   useEffect(() => {
     const running = widgetTimerPreferences.mode === "stopwatch" ? timerRunning : widgetTimerRuntime.running;
@@ -10179,7 +10224,7 @@ if (cached?.data && cached?.settings) {
             metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
         </Suspense>
       </RightUtilityPanel>}
-      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
+      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
           void saveSettings(ONBOARDING_START);
           setShelfViewId("");
@@ -10295,7 +10340,7 @@ if (cached?.data && cached?.settings) {
 
   return (
     <WorkspaceMenus.Provider value={menuBindings}>
-    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${settings.theme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...themeVars(settings, "execute"), "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
+    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header">
@@ -11396,16 +11441,18 @@ if (cached?.data && cached?.settings) {
       )}
 
       {!productAiPresentation && compactLayout && !compactOverlayOpen && (
-        createPortal(<nav className={`df-mobile-dock df-mobile-dock--viewport${settings.theme === "dark" ? " theme-dark" : ""}`} style={themeVars(settings, "execute")} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} aria-label={lang === "zh" ? "工作区导航" : "Workspace navigation"}>
+        createPortal(<nav className={`df-mobile-dock df-mobile-dock--viewport theme-${effectiveTheme}`} style={workspaceVars} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} aria-label={lang === "zh" ? "工作区导航" : "Workspace navigation"}>
           {productDemo ? <div className="df-mobile-dock-slots">{compactChat}</div> : <Suspense fallback={<div className="df-mobile-dock-slots">{compactChat}<IconButton className="df-mobile-dock-action df-mobile-more-wrap" label={lang === "zh" ? "更多" : "More"} icon={<UiMoreIcon />} /></div>}>
             <CompactPluginDock lang={lang} chat={compactChat} activePanel={workspacePanel?.kind} activeOwner={workspacePanel?.owner} notificationCount={showNotificationBadge ? proactiveNotifications.length : 0} onNotifications={() => setNotificationCenterOpen(true)} onSearch={() => { setCommandQuery(""); setCommandOpen(true); }} onSettings={() => openSettingsHome()} onHistory={openTaskHistory} onOpenPage={openExtensionPage} />
           </Suspense>}
         </nav>, document.body)
       )}
 
-      {!productPresentation && !compactLayout && (!workspacePanel || isOverlayPanelOpen) && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />}
-      {!productPresentation && !compactLayout && aiEnabled && (!workspacePanel || aiOpen || isOverlayPanelOpen) && <button disabled={isOverlayPanelOpen} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />}
-      {createPortal(<div className="df-mobile-floating-actions" data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-guide-return-drag={returningGuideBlock || undefined} style={themeVars(settings, "execute")}>
+      {!productPresentation && !compactLayout && !aiOpen && !aiPresence.present && (!workspacePanel || isOverlayPanelOpen) && <>
+        <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />
+        {showAiLauncher && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} />}
+      </>}
+      {createPortal(<div className={`df-mobile-floating-actions theme-${effectiveTheme}`} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-guide-return-drag={returningGuideBlock || undefined} style={workspaceVars}>
         {(mobileExecution || mobilePlacement?.guided) && <Suspense fallback={null}><MobileExecutionControls
           desktop={!mobileExecution}
           hidden={compactFloatingActionsHidden && !mobilePlacement}
@@ -11422,7 +11469,7 @@ if (cached?.data && cached?.settings) {
           }} onCancel={() => cancelMobilePlacement(true)} onConfirm={() => void confirmMobilePlacement()} /></Suspense>}
         <MobileQuickAddButton buttonRef={quickAddButtonRef} compactLayout={compactLayout} productPresentation={productPresentation}
         drawerOpen={compactFloatingActionsHidden || candidateDrawerOpen} notificationCenterOpen={notificationCenterOpen}
-        utilityPanelOpen={isOverlayPanelOpen} aiOpen={aiOpen} lang={lang} style={themeVars(settings, "execute")}
+        utilityPanelOpen={isOverlayPanelOpen} aiOpen={aiOpen} lang={lang} style={workspaceVars}
         onAdd={() => openQuickTaskAdd()}
       /></div>, document.body)}
 
@@ -12169,13 +12216,17 @@ rootWindow[rootKey] = root;
 const routeSearchParams = new URLSearchParams(window.location.search);
 const isCompactWindowRoute = routeSearchParams.get("compactWindow") === "1";
 const PasswordRecoveryPage = lazy(() => import("./PasswordRecoveryPage"));
-const isRecoveryCallback = isPasswordRecoveryCallback(new URL(window.location.href));
+const isRecoveryCallback = window.location.pathname === "/reset-password" || isPasswordRecoveryCallback(new URL(window.location.href));
+function RecoveryScreen() {
+  useSystemTheme(null, true);
+  return <Suspense fallback={<ExecuteSkeleton />}><PasswordRecoveryPage lang={detectSystemLanguage()} getApi={requireCloudAuthenticationApi} onRequest={sendPasswordResetEmail} /></Suspense>;
+}
 if (!productDemo && (isRecoveryCallback || window.desktopApi || /^\/app(?:\/|$)/.test(window.location.pathname))) {
   document.title = "NavoPath";
 }
 root.render(
   isRecoveryCallback
-    ? <Suspense fallback={<ExecuteSkeleton />}><PasswordRecoveryPage lang={detectSystemLanguage()} getApi={requireCloudAuthenticationApi} onRequest={sendPasswordResetEmail} /></Suspense>
+    ? <RecoveryScreen />
     : window.location.pathname === "/plugin-guide"
         ? <Suspense fallback={<div className="df-loading-inline">Loading guide...</div>}><PluginGuidePageLazy /></Suspense>
       : window.location.pathname === "/guidelines" || window.location.pathname === "/plugin-guidelines"

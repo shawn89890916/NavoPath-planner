@@ -4,8 +4,10 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
   margin: 0 !important; overflow: hidden !important; background: transparent !important;
 }
 .df-widget-root, .df-widget-root *, .df-widget-popover-root, .df-widget-popover-root * { box-sizing: border-box; }
+.df-widget-root[data-theme="dark"], .df-widget-popover-root[data-theme="dark"] { color-scheme: dark; }
+.df-widget-root[data-theme="light"], .df-widget-popover-root[data-theme="light"] { color-scheme: light; }
 .df-widget-root {
-  --widget-border: color-mix(in srgb, var(--widget-ink) 17%, transparent);
+  --widget-border: color-mix(in srgb, var(--widget-ink) 26%, transparent);
   --widget-muted: color-mix(in srgb, var(--widget-ink) 65%, transparent);
   --widget-wash: color-mix(in srgb, var(--widget-ink) 7%, transparent);
   position: relative; width: 100vw; height: 100vh; padding: clamp(4px, 5cqh, 8px); overflow: hidden;
@@ -67,7 +69,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 @keyframes df-widget-overrun { 50% { opacity: .46; } }
 
 .df-widget-popover-root {
-  --widget-border: color-mix(in srgb, var(--widget-ink) 17%, transparent);
+  --widget-border: color-mix(in srgb, var(--widget-ink) 26%, transparent);
   --widget-muted: color-mix(in srgb, var(--widget-ink) 65%, transparent);
   --widget-wash: color-mix(in srgb, var(--widget-ink) 7%, transparent);
   width: 100vw; height: 100vh; padding: 6px; overflow: hidden; color: var(--widget-ink);
@@ -83,7 +85,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 .df-widget-opacity-heading output { color: var(--widget-muted); font: 12px "Cascadia Mono", Consolas, monospace; }
 .df-widget-popover-utilities { display: flex; justify-content: flex-end; gap: 2px; min-height: 44px; }
 .df-widget-popover-utilities .df-widget-icon-btn { width: 44px; height: 44px; border-radius: var(--np-action-radius, 8px); corner-shape: var(--corner-shape, squircle); }
-.df-widget-mode-tooltip { position: fixed; z-index: 10; width: max-content; max-width: min(210px, calc(100vw - 12px)); max-height: calc(100vh - 12px); padding: 6px 8px; overflow: hidden; border: 0; border-radius: 7px; background: var(--widget-bg); color: var(--widget-muted); font-size: 11px; line-height: 1.4; pointer-events: none; corner-shape: var(--corner-shape, squircle); }
+.df-widget-mode-tooltip { position: fixed; z-index: 10; width: max-content; max-width: min(210px, calc(100vw - 12px)); max-height: calc(100vh - 12px); padding: 6px 8px; overflow: hidden; border: 1px solid var(--widget-border); border-radius: 7px; background: var(--widget-bg); color: var(--widget-ink); font-size: 11px; line-height: 1.4; pointer-events: none; corner-shape: var(--corner-shape, squircle); }
 .df-widget-timer-mode-label { color: var(--widget-muted); font-size: 12px; line-height: 1.3; }
 .df-widget-mode-details { display: none; }
 .df-widget-mode-settings { min-height: 44px; padding: 4px 2px; border-bottom: 1px solid var(--widget-border); }
