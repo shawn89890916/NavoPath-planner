@@ -14,9 +14,16 @@ const extensions = { ...defaultExtensionPreferences(), activeTheme: "official:li
   "official:liquid-glass": { key: "official:liquid-glass", sourceId: "official", enabled: true, installedAt: "2026-01-01", sha256: "a".repeat(64), manifest: glass },
 } };
 describe("theme preset corners", () => {
-  it("defaults Liquid Glass to 32 px without reducing its 80 px range", () => {
-    expect(themeCorners(normalizeSettings({}))).toEqual({ id: "flat", max: 64, value: 64 });
+  it("defaults the standard and Liquid Glass themes to 32 px", () => {
+    expect(themeCorners()).toEqual({ id: "flat", max: 64, value: 32 });
+    expect(themeCorners(normalizeSettings({}))).toEqual({ id: "flat", max: 64, value: 32 });
     expect(themeCorners(normalizeSettings({ surfaceStyle: "liquid-glass" }))).toEqual({ id: "liquid-glass", max: 80, value: 32 });
+  });
+  it("keeps saved default-theme radii including 64 px and square corners", () => {
+    for (const value of [0, 48, 64]) {
+      expect(themeCorners(normalizeSettings({ themeCornerRadii: { flat: value } })).value).toBe(value);
+    }
+    expect(themeCorners(normalizeSettings({ workspaceCornerRadius: 64 })).value).toBe(64);
   });
   it("defaults installed Neumorphism to 32 px without touching explicitly saved radii", () => {
     const key = "official:neumorphic";
@@ -28,7 +35,7 @@ describe("theme preset corners", () => {
       const configured = normalizeSettings({ ...base, themeCornerRadii: { "theme/official:neumorphic": value } });
       expect(themeCorners(configured).value).toBe(value);
     }
-    expect(themeCorners({ ...base, extensions: { ...base.extensions!, activeTheme: null } }).value).toBe(64);
+    expect(themeCorners({ ...base, extensions: { ...base.extensions!, activeTheme: null } }).value).toBe(32);
   });
   it("defaults Retro 98 to square corners without rewriting a custom value", () => {
     const key = "official:retro-98";

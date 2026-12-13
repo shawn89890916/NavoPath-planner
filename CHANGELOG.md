@@ -2,6 +2,12 @@
 
 ## 2026-12-13
 
+### Desktop · 2.1.1 Beta 1
+
+#### 修复
+
+- 默认主题的界面圆角从 64 px 改为 32 px，与液态玻璃和新拟态一致。已有的自定义圆角不变。
+
 ### Desktop · 2.0.1 Beta 5
 
 #### 修复
@@ -3561,6 +3567,12 @@
 # NavoPath Changelog
 
 ## 2026-12-13
+
+### Desktop · 2.1.1 Beta 1
+
+#### Fixed
+
+- The Default theme now starts at 32 px instead of 64 px, matching Liquid Glass and Neumorphic. Saved corner radii stay unchanged.
 
 ### Desktop · 2.0.1 Beta 5
 
