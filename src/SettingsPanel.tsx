@@ -25,7 +25,7 @@ const ExtensionSettings = lazy(() => import("./extensions/ExtensionSettings").th
 import { getTimerModes, subscribeTimerModes, getTimerModeRevision } from "./extensions/timers";
 import { nativeFeatureActive } from "./extensions/nativeFeatures";
 import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "./utils/shortcuts";
-import { exportDataAsJson, exportTasksAsCsv, isImportFileSizeAllowed, parsePlannerBackupJson, parseTasksCsv } from "./dataExport";
+import { exportTasksAsCsv, isImportFileSizeAllowed, parseTasksCsv } from "./dataExport";
 import { MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
@@ -580,34 +580,6 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
         { id: uid("memory"), content: lang === "zh" ? "新的 AI 记忆" : "New AI memory", tags: ["manual"], source: "manual", createdAt: now, updatedAt: now, pinned: false, archived: false },
       ],
     });
-  };
-
-  const importDataFromJson = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-      if (!isImportFileSizeAllowed(file.size, "backup")) {
-        alert(lang === "zh" ? "备份文件超过 20 MB 限制。" : "Backup file exceeds the 20 MB limit.");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        try {
-          const content = event.target?.result as string;
-          const backup = parsePlannerBackupJson(content);
-          const { applyPlannerBackup, backupRestoreMessage } = await import("./restorePlannerBackup");
-          const result = await applyPlannerBackup(backup, { data, settings }, lang, onSaveData, onSave, { current: isCurrentWorkspace });
-          if (result) alert(backupRestoreMessage(result, lang));
-        } catch {
-          alert(lang === "zh" ? "未能恢复此备份，请检查文件或本地存储后重试。" : "Could not restore this backup. Check the file or local storage and retry.");
-        }
-      };
-      reader.readAsText(file);
-    };
-    input.click();
   };
 
   const importTasksFromCsv = () => {
@@ -1238,25 +1210,9 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 <LocalAutoBackupControls data={data} settings={settings} lang={lang} onSave={onSave} onSaveData={onSaveData} isCurrentWorkspace={isCurrentWorkspace} />
               </Suspense>
               <SettingRow
-                title={lang === "zh" ? "导出为 JSON" : "Export as JSON"}
-                description={lang === "zh" ? "包含工作区、插件设置与受支持的插件数据，不含登录凭据。" : "Includes the workspace, plugin settings, and supported plugin data. Sign-in credentials are excluded."}
-                control={<SettingActionButton onClick={async () => {
-                  try {
-                    const { captureBackupPluginData } = await import("./restorePlannerBackup");
-                    exportDataAsJson(data, settings, await captureBackupPluginData(settings));
-                  }
-                  catch { alert(lang === "zh" ? "未能导出备份，请重试。" : "Could not export the backup. Try again."); }
-                }}>{lang === "zh" ? "导出" : "Export"}</SettingActionButton>}
-              />
-              <SettingRow
                 title={lang === "zh" ? "导出任务为 CSV" : "Export tasks as CSV"}
                 description={lang === "zh" ? "仅导出任务列表，便于表格工具查看。" : "Export the task list only, for use in spreadsheet tools."}
                 control={<SettingActionButton onClick={() => exportTasksAsCsv(data)}>{lang === "zh" ? "导出 CSV" : "Export CSV"}</SettingActionButton>}
-              />
-              <SettingRow
-                title={lang === "zh" ? "导入 JSON（完整数据）" : "Import JSON (full data)"}
-                description={lang === "zh" ? "覆盖当前所有数据与设置。" : "Overwrites all current data and settings."}
-                control={<SettingActionButton onClick={importDataFromJson}>{lang === "zh" ? "导入" : "Import"}</SettingActionButton>}
               />
               <SettingRow
                 title={lang === "zh" ? "导入任务 CSV" : "Import tasks CSV"}

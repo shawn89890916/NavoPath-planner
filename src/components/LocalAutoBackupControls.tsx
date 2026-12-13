@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Language, PlannerData, Settings } from "../types";
-import { parsePlannerBackupJson } from "../dataExport";
+import { exportDataAsJson, isImportFileSizeAllowed, parsePlannerBackupJson } from "../dataExport";
 import {
   listLocalBackupSnapshots,
   openLocalBackupDirectory,
@@ -103,6 +103,49 @@ export function LocalAutoBackupControls({
     }
   };
 
+  const exportJson = async () => {
+    setBusy(true);
+    setStatus("");
+    try {
+      const { captureBackupPluginData } = await import("../restorePlannerBackup");
+      exportDataAsJson(data, settings, await captureBackupPluginData(settings));
+    } catch {
+      setStatus(lang === "zh" ? "未能导出备份，请重试。" : "Could not export the backup. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importJson = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!isImportFileSizeAllowed(file.size, "backup")) {
+        setStatus(lang === "zh" ? "备份文件超过 20 MB 限制。" : "Backup file exceeds the 20 MB limit.");
+        return;
+      }
+      setBusy(true);
+      setStatus("");
+      try {
+        const backup = parsePlannerBackupJson(await file.text());
+        const { applyPlannerBackup, backupRestoreMessage } = await import("../restorePlannerBackup");
+        const result = await applyPlannerBackup(backup, { data, settings }, lang, onSaveData, onSave, { current: isCurrentWorkspace });
+        if (result) {
+          await refresh();
+          setStatus(backupRestoreMessage(result, lang));
+        }
+      } catch {
+        setStatus(lang === "zh" ? "未能恢复此备份，请检查文件或本地存储后重试。" : "Could not restore this backup. Check the file or local storage and retry.");
+      } finally {
+        setBusy(false);
+      }
+    };
+    input.click();
+  };
+
   const openFolder = async () => {
     const res = await openLocalBackupDirectory();
     if (!res.ok && res.error) setStatus(res.error);
@@ -146,7 +189,6 @@ export function LocalAutoBackupControls({
         </SettingActionButton>}
       </>}
     />
-    {status && <SettingDescription>{status}</SettingDescription>}
     {listOpen && snapshots.map((entry) => (
       <SettingRow
         key={entry.id}
@@ -159,5 +201,16 @@ export function LocalAutoBackupControls({
         </SettingActionButton>}
       />
     ))}
+    <SettingRow
+      title={lang === "zh" ? "导出为 JSON" : "Export as JSON"}
+      description={lang === "zh" ? "包含工作区、插件设置与受支持的插件数据，不含登录凭据。" : "Includes the workspace, plugin settings, and supported plugin data. Sign-in credentials are excluded."}
+      control={<SettingActionButton disabled={busy} onClick={exportJson}>{lang === "zh" ? "导出" : "Export"}</SettingActionButton>}
+    />
+    <SettingRow
+      title={lang === "zh" ? "导入 JSON（完整数据）" : "Import JSON (full data)"}
+      description={lang === "zh" ? "覆盖当前工作区数据与设置。" : "Replaces the current workspace data and settings."}
+      control={<SettingActionButton disabled={busy} onClick={importJson}>{lang === "zh" ? "导入" : "Import"}</SettingActionButton>}
+    />
+    {status && <SettingDescription>{status}</SettingDescription>}
   </>;
 }
