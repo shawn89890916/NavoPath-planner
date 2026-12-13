@@ -48,6 +48,12 @@ const readEntry = (entry: Entry | null): V2StorageRead => !entry ? { status: "un
 export const versionedPrefix = (account: string) => "account:" + account + ":v2-storage:";
 export const versionedOwner = (owner: string) => "v2:" + owner;
 const localKey = (account: string, owner: string, key: string) => versionedPrefix(account) + JSON.stringify([owner, key]);
+export async function readVersionedBackupValue(account: string, owner: string, key: string): Promise<unknown> {
+  const entry = await cacheGet<Entry>(localKey(account, owner, key));
+  if (!entry) return undefined;
+  const command = entry.pending ?? entry.current?.command;
+  return command?.kind === "set" ? command.value : null;
+}
 const newer = (a: VersionedRow | null, b: VersionedRow | null) => a && (!b || Number(a.revision) >= Number(b.revision)) ? a : b;
 type Notify = (owner: string, key: string) => void;
 

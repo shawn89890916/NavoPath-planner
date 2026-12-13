@@ -76,9 +76,33 @@ describe("LocalAutoBackupControls", () => {
 
     const backupNow = tree.root.findAllByType("button").find((button) => button.children.includes("立即备份"))!;
     await act(async () => {
-      backupNow.props.onClick();
+      await backupNow.props.onClick();
     });
     expect(writeSnapshot).toHaveBeenCalledWith(expect.objectContaining({ forceStamped: true }));
+    act(() => tree.unmount());
+  });
+
+  it("imports a JSON backup from the actual settings control after making a safety snapshot", async () => {
+    const data = emptyData();
+    const settings = getDefaultSettings();
+    const writeSnapshot = vi.fn().mockResolvedValue({ ok: true });
+    const onSave = vi.fn(), onSaveData = vi.fn();
+    const file = { size: 800, text: vi.fn().mockResolvedValue(JSON.stringify({ data, settings: { ...settings, language: "en" } })) };
+    const input = { files: [file], type: "", accept: "", click: vi.fn(), onchange: undefined as (() => Promise<void>) | undefined };
+    vi.stubGlobal("window", { desktopApi: { writeSnapshot, listSnapshots: async () => ({ ok: true, snapshots: [] }) } });
+    vi.stubGlobal("document", { createElement: vi.fn(() => input) });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    let tree!: ReactTestRenderer;
+    await act(async () => { tree = create(<LocalAutoBackupControls data={data} settings={settings} lang="zh" onSave={onSave} onSaveData={onSaveData} />); });
+    const button = tree.root.findAllByType("button").find(item => item.children.includes("导入"))!;
+    await act(async () => {
+      button.props.onClick();
+      await input.onchange?.();
+    });
+    expect(input.click).toHaveBeenCalled();
+    expect(writeSnapshot).toHaveBeenCalledWith(expect.objectContaining({ forceStamped: true }));
+    expect(onSaveData).toHaveBeenCalledWith(expect.objectContaining({ tasks: [] }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ language: "en" }));
     act(() => tree.unmount());
   });
 });

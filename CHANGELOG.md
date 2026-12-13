@@ -4,6 +4,10 @@
 
 ### Desktop · 2.1.1 Beta 1
 
+#### 新增
+
+- 从本地备份或 JSON 恢复时，会还原插件清单、启用状态和设置，并自动下载缺失的对应版本。新备份也保存可用的阅读书库、进度和能容纳的本地插件包，不保存登录凭据。
+
 #### 修复
 
 - 默认主题的界面圆角从 64 px 改为 32 px，与液态玻璃和新拟态一致。已有的自定义圆角不变。
@@ -3569,6 +3573,10 @@
 ## 2026-12-13
 
 ### Desktop · 2.1.1 Beta 1
+
+#### Added
+
+- Restoring a local or JSON backup restores installed plugins, enabled states and settings, and downloads missing package versions. New backups also save the available reading library and progress and local packages that fit, without sign-in credentials.
 
 #### Fixed
 

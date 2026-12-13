@@ -28,6 +28,10 @@ export const extensionService = {
     const current = await engine();
     if (revision === configureRevision) await current.configure(host);
   },
+  captureBackupData: async (settings: import("../types").Settings) => (await engine()).captureBackupData(settings),
+  restoreBackupData: async (data: import("./backup").PortablePluginData) => (await engine()).restoreBackupData(data),
+  prefetchBackupPackages: async (preferences: ExtensionPreferences, embedded?: Record<string, string>) => (await engine()).prefetchBackupPackages(preferences, embedded),
+  retryBackupPackage: async (key: string) => (await engine()).retryBackupPackage(key),
   getConfig: (key: string) => implementation?.getConfig(key) ?? {},
   readReadingLibrary: async (account: string) => (await engine()).readReadingLibrary(account),
   writeReadingLibrary: async (account: string, value: unknown) => (await engine()).writeReadingLibrary(account, value),

@@ -2079,7 +2079,13 @@ function App() {
       data: nextData, settings: nextSettings, authUser: authStateRef.current?.user ?? null,
       workspaceScope: offlineAccount || loadedWorkspaceKeyRef.current === "local:device" ? "device" as const : undefined,
     };
-    void localBackupQueue.then((queue) => queue.capture(snapshot)).catch(() => undefined);
+    // Freeze the account and start reading plugin state at capture time, not
+    // when a delayed batch is finally written after a workspace switch.
+    const account = authStateRef.current?.user?.id || "preview";
+    const capturePluginData = Object.keys(nextSettings.extensions?.installed ?? {}).length
+      ? import("./extensions/backup").then(({ capturePortablePluginData }) => capturePortablePluginData(account, nextSettings)).catch(() => undefined)
+      : undefined;
+    void localBackupQueue.then((queue) => queue.capture({ ...snapshot, capturePluginData })).catch(() => undefined);
   }
 
   async function openOfflineAccountCopy(loadVersion: number, expectedAccount?: string) {
@@ -3572,6 +3578,19 @@ if (cached?.data && cached?.settings) {
     };
     void extensionService.configure(extensionHostRef.current).catch(error => console.warn("[extensions] startup failed", error));
   }, [Boolean(data), Boolean(settings), settings?.extensions, settings?.extensionConfigs, authState?.user?.id]);
+
+  useEffect(() => {
+    if (isCompactWindowRoute || productDemo) return;
+    const captureReading = () => {
+      if (settingsRef.current?.extensions?.installed["official:reading"]) queueLocalBackup(dataRef.current, settingsRef.current);
+    };
+    const stopV1 = subscribePluginEvent("storage:official:reading", event => {
+      if ((event as { key?: string } | undefined)?.key === "library-v1") captureReading();
+    });
+    const account = authState?.user?.id || "preview";
+    const stopV2 = subscribePluginEvent("v2-storage:" + JSON.stringify([account, "official:reading", "library-v2"]), captureReading);
+    return () => { void stopV1(); void stopV2(); };
+  }, [authState?.user?.id, isCompactWindowRoute, productDemo]);
 
   useEffect(() => { if (data) emitPluginEvent("data:changed", data); }, [data]);
   useEffect(() => {
@@ -10179,7 +10198,7 @@ if (cached?.data && cached?.settings) {
             metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
         </Suspense>
       </RightUtilityPanel>}
-      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
+      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
           void saveSettings(ONBOARDING_START);
           setShelfViewId("");
@@ -10188,7 +10207,7 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={(patch) => void saveSettings(patch)} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={(next) => void saveData(next)} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />

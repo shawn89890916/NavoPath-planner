@@ -1,3 +1,4 @@
+import type { PortablePluginData, RestoredExtension } from "./backup";
 import { replaceTimerModeDuring } from "./timerModeReplacement";
 import { nativeFeatureIds } from "./nativeFeatures";
 import type { CatalogEntry, Dispose, ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionKind, ExtensionUpdateBatch, ExtensionCatalogStatus, ExtensionPackage, ExtensionPlatform, ExtensionPreferences, ExtensionSnapshot, InstalledExtension, Mount, NativeShelfViewMode, PluginLauncherStatus } from "./types";
@@ -40,6 +41,8 @@ export class ExtensionService {
   private listeners = new Set<() => void>();
   private loaded = new Map<string, { hash: string; plugin: Pick<LoadedPlugin, "iconUrl" | "dispose" | "configChanged">; config: string }>();
   private failed = new Set<string>();
+  private backupPackageRetries = new Map<string, string>();
+  private backupPackageRetryInFlight = false;
   private commands = new Map<string, { name: string; run: () => void | Promise<void>; shortcut?: string }>();
   private themeCleanup: ThemeCleanup = () => {};
   private themeSignature = "";
@@ -69,7 +72,7 @@ export class ExtensionService {
       window.setInterval?.(() => {
         if (!this.host || document.visibilityState === "hidden") return;
         void this.flushQueue();
-        if (this.failed.size && navigator.onLine) void this.restorePackages();
+        if ((this.failed.size || this.backupPackageRetries.size) && navigator.onLine) void this.restorePackages();
         if (this.snapshot.preferences.autoCheckUpdates && Date.now() - this.lastCheck > 86400_000) void this.checkUpdates().catch(() => {});
       }, 30_000);
     }
@@ -132,7 +135,7 @@ export class ExtensionService {
       for (const { plugin } of this.loaded.values()) await plugin.dispose(); this.loaded.clear();
       await this.themeCleanup(); this.themeSignature = ""; this.themePackageSignature = "";
       await this.unbindStorage();
-      this.failed.clear(); this.commands.clear();
+      this.failed.clear(); this.backupPackageRetries.clear(); this.commands.clear();
       this.host = host;
       let safeMode = false;
       try { safeMode = new URLSearchParams(location.search).has("safe-mode") || localStorage.getItem(this.scope() + "safe-mode") === "true" || localStorage.getItem(this.scope() + "booting") === "true"; } catch { /* ephemeral sessions */ }
@@ -821,19 +824,149 @@ export class ExtensionService {
     finally { this.flushing = false; }
   }
   private async unload(key: string) { const active = this.loaded.get(key); if (active) { this.loaded.delete(key); await active.plugin.dispose(); } }
+  private assertInstalledManifest(item: InstalledExtension, actual: ExtensionPackage["manifest"]) {
+    if (actual.id !== item.manifest.id || actual.version !== item.manifest.version ||
+      actual.kind !== item.manifest.kind || actual.apiVersion !== item.manifest.apiVersion) throw new Error("Package metadata mismatch");
+    const incompatible = compatibility(actual, platform());
+    if (incompatible) throw new Error(incompatible);
+  }
+
+  private async readInstalledPackage(item: InstalledExtension) {
+    if (item.manifest.apiVersion === 2) {
+      const { EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL } = await import("./previewCatalogV2");
+      const name = `packages-v2/${item.manifest.id}-${item.manifest.version}-${item.sha256}.navopackage.json`;
+      const official = [EXTENDED_PLUGIN_RELEASE_CATALOG_URL, PLUGIN_RELEASE_CATALOG_URL, PREVIEW_CATALOG_URL];
+      if (item.sourceId !== "official" || !this.allowsV2Preview() ||
+        !official.some(url => new URL(name, url).href === item.downloadUrl)) throw new Error("Protocol 2 requires its official immutable source");
+    }
+    const pkg = await readPackage(await this.packageBytes(item));
+    this.assertInstalledManifest(item, pkg.manifest);
+    return pkg;
+  }
+
   private async activate(item: InstalledExtension) {
     const generation = this.generation;
-    const pkg = await readPackage(await this.packageBytes(item));
+    const pkg = await this.readInstalledPackage(item);
     if (generation !== this.generation) return;
     const plugin = await this.loadInstalledPlugin(pkg, item.key);
     if (generation !== this.generation) { await plugin.dispose(); return; }
     this.loaded.set(item.key, { hash: item.sha256, plugin, config: JSON.stringify(this.getConfig(item.key)) });
   }
+  async captureBackupData(settings: import("../types").Settings) {
+    const account = this.ensureHost().getAccountId() || "preview";
+    const { capturePortablePluginData } = await import("./backup");
+    return capturePortablePluginData(account, settings);
+  }
+
+  async restoreBackupData(data: PortablePluginData) {
+    const account = this.ensureHost().getAccountId() || "preview";
+    const generation = this.generation;
+    const current = () => this.account === account && this.generation === generation && !!this.host && (this.host.getAccountId() || "preview") === account;
+    if (!current()) throw new Error("Workspace changed during restore");
+    if (data.readingV1 === undefined && data.readingV2 === undefined) return;
+    // V2 libraries are currently preview-only. Do not replace the V1 library
+    // with an older copy from a mixed backup when restoring to a V1 host.
+    const readingV1 = data.readingV2 !== undefined && !this.allowsV2Preview() ? data.readingV2 : data.readingV1;
+    if (this.allowsV2Preview() && data.readingV2 !== undefined) {
+      const { createVersionedStorage } = await import("./versionedStorage");
+      const { legacyFingerprint } = await import("../../plugin-previews/reading/model");
+      const key = "library-v2", owner = "official:reading";
+      const notify = (id: string, name: string) => emitPluginEvent("v2-storage:" + JSON.stringify([account, id, name]));
+      const storage = createVersionedStorage({ account, owner, current, backend: versionedBackend, notify, subscribe: () => () => {} });
+      const signal = new AbortController().signal;
+      const existing = await storage.read(key, signal);
+      if (existing.status !== "value" && existing.status !== "absent") throw new Error("Reading library changed or is unavailable");
+      const previousLegacy = readingV1 === undefined ? await this.getValue(owner, "library-v1", true) : readingV1;
+      const value = data.readingV2 === null ? null : { ...data.readingV2, legacyFingerprint: await legacyFingerprint(previousLegacy) };
+      if (!current()) throw new Error("Workspace changed during restore");
+      const command = { expectedRevision: existing.revision, operationId: crypto.randomUUID() };
+      const result = await storage.write(key, value === null ? { kind: "remove", ...command } :
+        { kind: "set", value: JSON.parse(JSON.stringify(value)), ...command }, signal);
+      if (result.status !== "committed" && result.status !== "pending") throw new Error("Reading library could not be restored");
+    }
+    if (readingV1 !== undefined) {
+      if (!current()) throw new Error("Workspace changed during restore");
+      await this.writeValue("official:reading", "library-v1", readingV1, readingV1 === null);
+      if (!current()) throw new Error("Workspace changed during restore");
+      await cachePut(this.scope() + "known:official:reading:library-v1", true);
+    }
+  }
+
+  async prefetchBackupPackages(preferences: ExtensionPreferences, embedded?: Record<string, string>) {
+    const account = this.ensureHost().getAccountId() || "preview", generation = this.generation;
+    const current = () => this.account === account && this.generation === generation && !!this.host && (this.host.getAccountId() || "preview") === account;
+    const missing: string[] = [];
+    const items = Object.values(preferences.installed);
+    for (let i = 0; i < items.length; i += 4) {
+      await Promise.all(items.slice(i, i + 4).map(async item => {
+        if (!current()) return;
+        if (compatibility(item.manifest, platform()) || (item.manifest.apiVersion === 2 && !this.allowsV2Preview())) {
+          this.backupPackageRetries.delete(item.key);
+          missing.push(item.manifest.name);
+          return;
+        }
+        try {
+          if (embedded?.[item.sha256] && item.manifest.apiVersion === 1) {
+            const bytes = Uint8Array.from(atob(embedded[item.sha256]), value => value.charCodeAt(0));
+            if (await sha256(bytes) !== item.sha256) throw new Error("Package integrity check failed");
+            this.assertInstalledManifest(item, (await readPackage(bytes)).manifest);
+            if (!current()) return;
+            await cachePut(`account:${account}:package:${item.sha256}`, bytes);
+          } else await this.readInstalledPackage(item);
+          if (current()) { this.backupPackageRetries.delete(item.key); this.failed.delete(item.key); }
+        } catch {
+          if (current()) {
+            this.backupPackageRetries.set(item.key, item.sha256);
+            missing.push(item.manifest.name);
+          }
+        }
+      }));
+    }
+    if (!current()) throw new Error("Workspace changed during restore");
+    return missing;
+  }
+
+  async retryBackupPackage(key: string) {
+    const preferences = this.snapshot.preferences;
+    const item = preferences.installed[key];
+    if (!item) return;
+    const missing = await this.prefetchBackupPackages({ ...preferences, installed: { [key]: item } });
+    if (missing.length) throw new Error("Plugin package unavailable / 暂时无法取得对应版本的插件包");
+    await this.restorePackages();
+  }
+
+  private async resumeBackupDownloads(generation: number, preferences: ExtensionPreferences) {
+    const scope = this.scope();
+    for (const item of Object.values(preferences.installed)) {
+      if (!(item as RestoredExtension).restoredFromBackup || compatibility(item.manifest, platform()) ||
+        (item.manifest.apiVersion === 2 && !this.allowsV2Preview())) continue;
+      const hasPackage = await cacheGet(scope + "package:" + item.sha256);
+      if (generation !== this.generation) return;
+      if (!hasPackage && this.snapshot.preferences.installed[item.key]?.sha256 === item.sha256) {
+        this.backupPackageRetries.set(item.key, item.sha256);
+      }
+    }
+    if (generation !== this.generation || !this.backupPackageRetries.size) return;
+    if (navigator.onLine) await this.restorePackages();
+    else this.setSnapshot({ status: { ...this.snapshot.status, ...Object.fromEntries(
+      [...this.backupPackageRetries.keys()].map(key => [key, "插件包待下载 / Package download pending"]),
+    ) } });
+  }
+
   private async restorePackages() {
     const generation = this.generation;
     if (!this.host) return;
     this.reconcileTail = this.reconcileTail.catch(() => {}).then(async () => {
       if (generation !== this.generation || !this.host) return;
+      const preferences = this.snapshot.preferences;
+      const installed = Object.fromEntries(Object.entries(preferences.installed).filter(([key, item]) => this.backupPackageRetries.get(key) === item.sha256));
+      for (const key of this.backupPackageRetries.keys()) if (!installed[key]) this.backupPackageRetries.delete(key);
+      if (Object.keys(installed).length && !this.backupPackageRetryInFlight) {
+        this.backupPackageRetryInFlight = true;
+        try { await this.prefetchBackupPackages({ ...preferences, installed }); }
+        catch { if (generation !== this.generation) return; }
+        finally { this.backupPackageRetryInFlight = false; }
+      }
       this.failed.clear(); await this.reconcile(generation);
     });
     await this.reconcileTail;
@@ -955,7 +1088,7 @@ export class ExtensionService {
     // A new Class Timetable package is a user-visible update, not a legacy
     // conversion. Surface it through the ordinary manual/opt-in update flow.
     const legacyTools = Object.values(next.installed).filter((item) =>
-      item.manifest.id !== "class-timetable" && toolPageMigrations.has(item.manifest.id) && (item.sourceId === "official" ||
+      !(item as RestoredExtension).restoredFromBackup && item.manifest.id !== "class-timetable" && toolPageMigrations.has(item.manifest.id) && (item.sourceId === "official" ||
         (item.sourceId === "imported" && item.manifest.author === "NavoPath" && item.manifest.repository === "https://github.com/shawn89890916/NavoPath-planner")));
     for (const item of legacyTools) {
       const entry = getBundledExtension(item.manifest.id);
@@ -1005,8 +1138,11 @@ export class ExtensionService {
           statuses[selected!.key] = "当前主题 / Active theme";
         } else {
           await this.themeCleanup(); this.themeCleanup = () => {}; this.themeSignature = ""; this.themePackageSignature = "";
-          if (selected && signature) { try { this.themeCleanup = applyExtensionTheme(await readPackage(await this.packageBytes(selected)), options); this.themeSignature = signature; this.themePackageSignature = packageSignature; statuses[selected.key] = "当前主题 / Active theme"; } catch (error) { statuses[selected.key] = errorText(error); } }
+          if (selected && signature) { try { this.themeCleanup = applyExtensionTheme(await this.readInstalledPackage(selected), options); this.themeSignature = signature; this.themePackageSignature = packageSignature; statuses[selected.key] = "当前主题 / Active theme"; } catch (error) { statuses[selected.key] = errorText(error); } }
         }
+      }
+      for (const [key, hash] of this.backupPackageRetries) {
+        if (prefs.installed[key]?.sha256 === hash) statuses[key] = "插件包待下载 / Package download pending";
       }
       this.setSnapshot({ status: statuses });
     } finally {
@@ -1014,7 +1150,10 @@ export class ExtensionService {
       if (generation === this.generation) {
         const firstReady = !this.ready; this.ready = true;
         window.dispatchEvent(new CustomEvent("navopath:extensions-ready"));
-        if (firstReady && prefs.autoCheckUpdates) void this.checkUpdates().catch(() => {});
+        if (firstReady) {
+          void this.resumeBackupDownloads(generation, prefs).catch(() => {});
+          if (prefs.autoCheckUpdates) void this.checkUpdates().catch(() => {});
+        }
       }
     }
   }

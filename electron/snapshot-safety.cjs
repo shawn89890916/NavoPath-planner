@@ -23,7 +23,7 @@ function isRecord(value) {
 
 function assertSnapshotPayload(payload) {
   if (!isRecord(payload)) throw new TypeError("Snapshot payload must be an object.");
-  for (const key of ["data", "settings", "authUser"]) {
+  for (const key of ["data", "settings", "authUser", "pluginData"]) {
     if (payload[key] != null && !isRecord(payload[key])) {
       throw new TypeError(`Snapshot ${key} must be an object or null.`);
     }
@@ -45,6 +45,7 @@ function serializeSnapshot(payload, appVersion, exportedAt = new Date().toISOStr
     data: payload.data ?? null,
     settings: payload.settings ?? null,
     authUser: payload.authUser ?? null,
+    pluginData: payload.pluginData,
   }, null, 2);
   if (Buffer.byteLength(source, "utf8") > maxBytes) {
     throw new RangeError("Snapshot exceeds the maximum local file size.");

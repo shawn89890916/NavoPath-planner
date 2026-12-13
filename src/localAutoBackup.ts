@@ -1,6 +1,9 @@
 import { scopedWorkspaceSnapshot } from "./legacyWorkspace";
-import type { LocalBackupPayload } from "./types";
+import type { LocalBackupPayload as WorkspaceBackupPayload } from "./types";
+import type { PortablePluginData } from "./extensions/backup";
 import { createLocalBackupQueue, MAX_AUTOMATIC_LOCAL_BACKUPS } from "./localBackupQueue";
+
+type LocalBackupPayload = WorkspaceBackupPayload & { pluginData?: PortablePluginData };
 
 export type LocalBackupSummary = {
   id: string;
@@ -11,6 +14,8 @@ export type LocalBackupSummary = {
   projectCount: number;
   isLatest: boolean;
 };
+
+type StagedWorkspaceBackup = WorkspaceBackupEntry & { capturePluginData?: Promise<LocalBackupPayload["pluginData"]> };
 
 type WorkspaceBackupEntry = LocalBackupPayload & { workspaceScope?: "device" };
 
@@ -101,6 +106,7 @@ export function buildWebLocalBackupRecord(
     data: input.data ?? null,
     settings: input.settings ?? null,
     authUser: input.authUser ?? null,
+    pluginData: input.pluginData,
   };
   const serialized = JSON.stringify(payload);
   return {
@@ -174,7 +180,12 @@ export async function writeAutomaticLocalBackupBatch(entries: WorkspaceBackupEnt
 }
 
 export function createWorkspaceBackupQueue() {
-  return createLocalBackupQueue<WorkspaceBackupEntry>(async (entries) => (await writeAutomaticLocalBackupBatch(entries)).ok);
+  return createLocalBackupQueue<StagedWorkspaceBackup>(async (entries) => {
+    const snapshots = await Promise.all(entries.map(async ({ capturePluginData, ...entry }) => ({
+      ...entry, pluginData: await capturePluginData,
+    })));
+    return (await writeAutomaticLocalBackupBatch(snapshots)).ok;
+  });
 }
 
 export async function listLocalBackupSnapshots(): Promise<{ directory?: string; snapshots: LocalBackupSummary[] }> {
