@@ -2648,13 +2648,36 @@ body:has(:active)::-webkit-scrollbar-thumb {
 }
 .df-overlap-trigger > span { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
 .df-overlap-trigger i { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.ui-narrow-menu-layer.df-overlap-menu .ui-narrow-menu {
+  --group-corner: min(var(--radius-overlay, 38px), 38px);
+  padding: 0;
+  scrollbar-gutter: auto;
+  border: 0;
+  border-radius: var(--group-corner);
+}
+.df-overlap-menu .ui-narrow-menu > div {
+  display: grid;
+  gap: 0;
+  corner-shape: inherit;
+}
 .df-app .df-overlap-menu .df-overlap-item[data-task-appearance] {
   --task-border: transparent;
   --task-border-hover: transparent;
-  background: transparent;
-  padding: 0 8px 0 10px;
+  margin: 0;
   min-height: 0;
-  margin-block: 2px;
+  padding: 2px 16px 2px 12px;
+  border-radius: 0;
+  background: transparent;
+  corner-shape: inherit;
+  border-block-width: 0;
+}
+.df-app .df-overlap-menu .df-overlap-item[data-task-appearance]:first-child {
+  border-start-start-radius: var(--group-corner);
+  padding-top: 8px;
+}
+.df-app .df-overlap-menu .df-overlap-item[data-task-appearance]:last-child {
+  border-end-start-radius: var(--group-corner);
+  padding-bottom: 8px;
 }
 .df-app .df-overlap-menu .df-overlap-item[data-task-appearance]:hover {
   background: color-mix(in srgb, var(--text-main) 4%, transparent);
@@ -2699,8 +2722,12 @@ body:has(:active)::-webkit-scrollbar-thumb {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.df-app .df-overlap-menu .df-overlap-item[data-task-appearance] .df-task-block-title {
+.df-app .df-overlap-menu .df-overlap-item[data-task-appearance] .df-task-block-content > .df-task-block-title {
   grid-column: 1 / -1;
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: start;
 }
 .df-overlap-item small { font-size: inherit; }
