@@ -1,0 +1,320 @@
+import type { ContextMenuItem as Item } from "../components/ContextMenu";
+import {
+  UiCheckIcon,
+  UiTrashIcon,
+  UiPencilIcon,
+  UiPlusIcon,
+  UiCopyIcon,
+  UiSparklesIcon,
+} from "../components/UiIcons";
+import type { Language, Project, Task } from "../types";
+import { addDays, addMonths } from "./recurrence";
+import { normalizeEngagement } from "./engagement";
+
+export type Command =
+  | "complete"
+  | "reopen"
+  | "timer"
+  | "details"
+  | "copy"
+  | "delete"
+  | "plan"
+  | "cancel"
+  | "move"
+  | "duration"
+  | "project"
+  | "priority"
+  | "engagement"
+  | "due"
+  | "unschedule"
+  | "schedule"
+  | "return"
+  | "skip"
+  | "toggleDay"
+  | "ai"
+  | "tree"
+  | "locate"
+  | "repeat"
+  | "toProject"
+  | "toHabit"
+  | "new"
+  | "allDay"
+  | "place"
+  | "template"
+  | "now"
+  | "view"
+  | "color"
+  | "expand"
+  | "collapse"
+  | "copyText"
+  | "overview"
+  | "archive"
+  | "toTask";
+type Base = { lang: Language; run: (command: Command, value?: string) => void };
+type Common = Base & { today: string; projects: Project[]; scheduled: boolean };
+export type TaskKind = "candidate" | "scheduled" | "allDay" | "planning" | "month" | "readonly";
+type TaskContext = Common & {
+  task: Task;
+  kind: TaskKind;
+  minutes: number;
+  running?: boolean;
+  recommendation?: string;
+  aiEnabled?: boolean;
+  engagementEnabled?: boolean;
+  habitsEnabled?: boolean;
+  fixed?: boolean;
+  canView?: boolean;
+  tree?: boolean;
+};
+const separator: Item = { type: "separator" };
+function kit({ lang, run }: Base) {
+  const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const action = (label: string, command: Command, value?: string, props: Partial<Item> = {}): Item => ({
+    type: "action",
+    label,
+    action: () => run(command, value),
+    ...props,
+  });
+  const sub = (label: string, submenu: Item[], disabled = false): Item => ({
+    type: "submenu",
+    label,
+    submenu,
+    disabled: disabled || !submenu.length,
+  });
+  const remove = (label = t("删除", "Delete")) =>
+    action(label, "delete", undefined, { danger: true, icon: UiTrashIcon });
+  const header = (label: string): Item => ({ type: "header", label });
+  return { t, action, sub, remove, header };
+}
+function options(ctx: Common, task?: Task) {
+  const { t, action, sub } = kit(ctx);
+  const date = (offset: number) => addDays(ctx.today, offset);
+  const dates = [
+    t("今天", "Today"),
+    t("明天", "Tomorrow"),
+    t("后天", "In two days"),
+    t("3 天后", "In three days"),
+    t("下周", "Next week"),
+    t("下个月", "Next month"),
+  ];
+  const moves = (offsets: number[]) =>
+    offsets.map((i) => action(dates[i], "move", i === 5 ? addMonths(ctx.today, 1) : date(i === 4 ? 7 : i)));
+  const durations = (current?: number) =>
+    [15, 30, 45, 60, 90, 120].map((m) =>
+      action(m < 60 ? m + "m" : m / 60 + "h", "duration", String(m), {
+        checked: current === undefined ? undefined : current === m,
+      }),
+    );
+  const project = sub(
+    task ? t("项目", "Project") : t("批量移动至项目", "Move to project"),
+    [
+      { id: "", title: t("未归类", "Unassigned"), color: undefined },
+      ...ctx.projects.filter((p) => !p.completed),
+    ].map((p) =>
+      action(p.title, "project", p.id, {
+        colorDot: p.color,
+        checked: task ? (task.projectId || "") === p.id : undefined,
+      }),
+    ),
+  );
+  const priority = sub(
+    task ? t("优先级", "Priority") : t("批量设置优先级", "Set priority"),
+    ["high", "medium", "low", ""].map((value, i) =>
+      action(t(["高", "中", "低", "无"][i], ["High", "Medium", "Low", "None"][i]), "priority", value, {
+        checked: task ? (task.priority || "") === value : undefined,
+      }),
+    ),
+  );
+  const due = sub(
+    t("截止日期", "Due date"),
+    [ctx.today, date(1), date((7 - new Date(ctx.today + "T12:00").getDay()) % 7), ""].map((d, i) =>
+      action([dates[0], dates[1], t("本周末", "This weekend"), t("清除截止日期", "Clear due date")][i], "due", d, {
+        checked: task?.dueDate === d,
+      }),
+    ),
+  );
+  return { moves, durations, project, priority, due };
+}
+export function buildTaskContextMenu(ctx: TaskContext): Item[] {
+  const { t, action, sub, remove, header } = kit(ctx);
+  const { task, kind, minutes, fixed } = ctx;
+  const details = action(t("打开详情", "Open details"), "details", undefined, { icon: UiPencilIcon });
+  if (kind === "readonly")
+    return [
+      header(task.title),
+      ...(ctx.canView ? [details] : []),
+      action(t("复制标题与时间", "Copy title and time"), "copyText", undefined, { icon: UiCopyIcon }),
+    ];
+  const o = options(ctx, task);
+  const timed = kind === "scheduled" || kind === "allDay" || (kind === "month" && ctx.scheduled);
+  const items = [
+    action(
+      task.completed ? t("取消完成", "Mark incomplete") : t("标记完成", "Mark complete"),
+      task.completed ? "reopen" : "complete",
+      undefined,
+      { icon: UiCheckIcon },
+    ),
+    action(ctx.running ? t("暂停计时", "Pause timer") : t("开始专注计时", "Start focus timer"), "timer"),
+    details,
+    separator,
+  ];
+  if (timed) {
+    items.push(
+      sub(
+        t("调整时长", "Duration"),
+        [
+          ...o.durations(minutes),
+          action("+15m", "duration", String(minutes + 15)),
+          action("−15m", "duration", String(minutes - 15), { disabled: minutes <= 15 }),
+        ],
+        fixed,
+      ),
+      sub(
+        t("改期 / 移动", "Reschedule"),
+        [
+          ...o.moves([1, 2, 4]),
+          action(
+            kind === "allDay" || !task.scheduledStart
+              ? t("改为时段", "Set start time")
+              : t("转为全天任务", "Make all-day"),
+            "toggleDay",
+          ),
+        ],
+        fixed,
+      ),
+    );
+    if (!task.completed)
+      items.push(
+        sub(
+          t("未完成处理", "Unfinished"),
+          [
+            action(t("放回候选区并标未完成", "Return as unfinished"), "return"),
+            action(t("标记跳过", "Skip"), "skip"),
+            ...o.moves([1]),
+          ],
+          fixed,
+        ),
+      );
+  } else {
+    if (!ctx.scheduled)
+      items.push(
+        action(
+          ctx.recommendation ? t("安排到 ", "Schedule at ") + ctx.recommendation : t("快速安排", "Quick schedule"),
+          "schedule",
+        ),
+        sub(t("安排到", "Schedule on"), o.moves([1, 2, 3, 4, 5])),
+      );
+    else items.push(sub(t("改期", "Reschedule"), o.moves([0, 1, 2, 4]), fixed));
+    items.push(sub(t("预估时长", "Estimate"), o.durations(minutes)), o.due);
+  }
+  if (ctx.scheduled) items.push(action(t("取消安排", "Unschedule"), "unschedule"));
+  items.push(separator, o.project, o.priority);
+  if (ctx.engagementEnabled)
+    items.push(
+      sub(
+        t("投入度", "Engagement"),
+        [100, 80, 60, 40, 20].map((n) =>
+          action(n + "%", "engagement", String(n), { checked: normalizeEngagement(task.engagement) === n }),
+        ),
+      ),
+    );
+  const more = [action(t("复制任务", "Duplicate task"), "copy", undefined, { icon: UiCopyIcon })];
+  if (ctx.aiEnabled)
+    more.push(action(t("AI 拆解子任务", "Generate subtasks with AI"), "ai", undefined, { icon: UiSparklesIcon }));
+  if (ctx.tree) more.push(action(t("在项目树中定位", "Show in project tree"), "tree"));
+  if (ctx.scheduled) more.push(action(t("在时间轴中定位", "Show on timeline"), "locate"));
+  more.push(
+    action(t("设置重复", "Set repeat"), "repeat"),
+    action(t("转换为项目", "Convert to project"), "toProject"),
+  );
+  if (ctx.habitsEnabled) more.push(action(t("转换为习惯", "Convert to habit"), "toHabit"));
+  return [...items, sub(t("更多", "More"), more), separator, remove()];
+}
+export function buildBatchTaskContextMenu(ctx: Common & { count: number }): Item[] {
+  const { header, t, action, sub, remove } = kit(ctx),
+    o = options(ctx),
+    n = ctx.count;
+  return [
+    header(t("已选 " + n + " 项任务", n + " tasks selected")),
+    action(t("全部标记完成", "Mark all complete"), "complete"),
+    action(t("全部标为未完成", "Mark all incomplete"), "reopen"),
+    action(t("AI 智能安排所选任务", "Auto-schedule selected tasks"), "plan"),
+    separator,
+    sub(t("批量改期", "Reschedule tasks"), o.moves([0, 1, 2, 4])),
+    o.project,
+    o.priority,
+    sub(t("批量设置预估时长", "Set estimate"), o.durations()),
+    action(t("批量取消安排", "Unschedule tasks"), "unschedule", undefined, { disabled: !ctx.scheduled }),
+    separator,
+    remove(t("批量删除", "Delete tasks") + " (" + n + ")"),
+    action(t("取消选择", "Clear selection"), "cancel", undefined, { shortcut: "Esc" }),
+  ];
+}
+export function buildTimelineSlotContextMenu(
+  ctx: Base & {
+    date: string;
+    startTime: string;
+    view: string;
+    candidates: { id: string; title: string; color?: string; minutes: number }[];
+    templates: { id: string; title: string }[];
+  },
+): Item[] {
+  const { header, t, action, sub } = kit(ctx);
+  return [
+    header(ctx.date + " · " + ctx.startTime),
+    action(t("在此时间新建任务", "New task") + " (" + ctx.startTime + ")", "new", undefined, { icon: UiPlusIcon }),
+    action(t("新建全天任务", "New all-day task"), "allDay"),
+    sub(
+      t("把候选任务放到这里", "Schedule a candidate here"),
+      ctx.candidates
+        .slice(0, 8)
+        .map((c) => action(c.title, "place", c.id, { colorDot: c.color, shortcut: c.minutes + "m" })),
+    ),
+    sub(
+      t("应用排程模板", "Apply schedule template"),
+      ctx.templates.map((c) => action(c.title, "template", c.id)),
+    ),
+    separator,
+    action(t("回到现在", "Go to now"), "now"),
+    sub(
+      t("切换视图", "Switch view"),
+      ["daily", "3day", "weekly", "month"].map((v, i) =>
+        action(t(["日", "三日", "周", "月"][i], ["Day", "Three days", "Week", "Month"][i]), "view", v, {
+          checked: v === ctx.view,
+        }),
+      ),
+    ),
+  ];
+}
+export function buildProjectContextMenu(ctx: Base & { project?: Project; colors: string[] }): Item[] {
+  const { t, action, sub, remove } = kit(ctx),
+    p = ctx.project;
+  const items = [
+    action(t("新建任务", "New task"), "new"),
+    action(t("智能安排本项目全部任务", "Auto-schedule project tasks"), "plan"),
+  ];
+  if (p) {
+    items.push(
+      action(t("编辑项目", "Edit project"), "details"),
+      sub(
+        t("更改颜色", "Change color"),
+        ctx.colors.map((c) => action(c, "color", c, { colorDot: c, checked: p.color === c })),
+      ),
+    );
+    if (!p.completed) items.push(action(t("完成项目", "Complete project"), "complete"));
+  }
+  items.push(
+    separator,
+    action(t("展开全部项目", "Expand all projects"), "expand"),
+    action(t("折叠全部项目", "Collapse all projects"), "collapse"),
+  );
+  if (p) items.push(separator, remove(t("删除项目", "Delete project")));
+  return items;
+}
+
+export { batchUpdateTasks, removeProject, operationKind, operationLabel, taskText } from "./menuOperations";
+export { readTemplatePeriods } from "./scheduleTemplates";
+export function readOnlyText(lang: Language, text: string) {
+  const { header, action, t } = kit({ lang, run: () => navigator.clipboard.writeText(text) });
+  return [header(text), action(t("复制标题与时间", "Copy title and time"), "copyText")];
+}

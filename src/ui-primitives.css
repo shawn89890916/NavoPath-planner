@@ -972,3 +972,54 @@
   background-color: var(--navo-action-hover, var(--paper-note));
 }
 #root .df-app .df-quick-project-trigger > svg:last-child { flex: none; margin-inline-start: auto; }
+
+:is(.ui-context-panel, .ui-selection-note) {
+  position: fixed;
+  z-index: 100010;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  padding: var(--space-2);
+  font: 13px/1.4 var(--paper-sans, sans-serif);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text-main);
+  box-shadow: var(--paper-float-shadow);
+}
+.ui-context-panel {
+  padding-block: max(8px, calc(var(--radius-control) * .24));
+  width: 264px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ui-context-panel .ui-divider { margin-block: var(--space-1); background: var(--paper-rule); }
+.ui-context-heading { padding: 8px 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+:is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  align-items: center;
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 34px;
+  height: auto;
+  padding: 6px 12px;
+  text-align: start;
+  font: inherit;
+  white-space: normal;
+  border-radius: var(--radius-control);
+  color: inherit;
+}
+:is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button span { flex: 1; overflow-wrap: anywhere; }
+:is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button[data-danger="true"] { color: var(--danger-ink, #a3302a); }
+:is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--paper-note); }
+:is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button:focus-visible { outline: 2px solid var(--accent-active); outline-offset: -2px; }
+.ui-context-panel kbd { font: 12px monospace; color: var(--text-muted); }
+.ui-context-panel i { width: 8px; height: 8px; border-radius: 50%; }
+.ui-context-root[data-motion-closing] .ui-context-panel { pointer-events: none; animation: ui-fade-out var(--motion-fade-ms, 140ms) forwards; }
+.ui-selection-note { bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 950; }
+@media (hover: none), (pointer: coarse) {
+  :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button { min-height: 44px; }
+}

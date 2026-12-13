@@ -2,6 +2,21 @@
 
 ## 2026-12-13
 
+### Desktop · 2.0.1 Beta 4
+
+#### 新增
+
+- 在任务、时间块或项目分组上右键，可直接安排、改期或更换项目。在时间轴空白处右键，可按所点时间新建任务、放入待安排任务，或为当天应用模板。
+- 按住 Ctrl 或 Command 点选多个任务，或按住 Shift 连选。右键可批量修改、安排或删除，一次撤销即可恢复整批改动。
+
+#### 改进
+
+- 桌面时间块悬停时收起项目按钮，任务列表仍可直接调整估时和安排时间。
+
+#### 修复
+
+- 在时间轴上按右键不再触发拖动新建任务。
+
 ### Desktop · 2.0.1 Beta 3
 
 #### 修复
@@ -3534,6 +3549,21 @@
 # NavoPath Changelog
 
 ## 2026-12-13
+
+### Desktop · 2.0.1 Beta 4
+
+#### Added
+
+- Right-click a task, time block or project group to schedule, reschedule or change projects. Right-click an empty timeline slot to create a task, place an unscheduled task there or apply a template to that day.
+- Ctrl-click or Command-click to select multiple tasks, or Shift-click to select a range. Right-click to edit, schedule or delete the selection. Undo restores the whole batch in one step.
+
+#### Improved
+
+- Desktop time blocks hide the project button on hover. Estimates and scheduling remain available directly in the task list.
+
+#### Fixed
+
+- Right-clicking the timeline no longer starts dragging a new task.
 
 ### Desktop · 2.0.1 Beta 3
 

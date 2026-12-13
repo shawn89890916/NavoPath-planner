@@ -1,3 +1,6 @@
+import { useMenuBindings } from "./WorkspaceMenus";
+import type { Task } from "../types";
+import type { Scope } from "../utils/taskSelection";
 import React, { type CSSProperties, type ReactNode } from "react";
 import type { Language } from "../types";
 import { MOTION, MOTION_EASE, prefersReducedMotion } from "../motion";
@@ -71,6 +74,8 @@ export function taskBlockDataAttrs(options: TaskBlockClassOptions): Record<strin
 }
 
 type TaskBlockProps = TaskBlockClassOptions & TaskBlockStyleOptions & {
+  menuTask?: Task;
+  menuScope?: Scope;
   as?: "article" | "div" | "button" | "section";
   children?: ReactNode;
   leading?: ReactNode;
@@ -89,6 +94,7 @@ type TaskBlockProps = TaskBlockClassOptions & TaskBlockStyleOptions & {
   ariaGrabbed?: boolean;
   onClick?: React.MouseEventHandler<HTMLElement>;
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
+  onContextMenu?: React.MouseEventHandler<HTMLElement>;
   onDoubleClick?: React.MouseEventHandler<HTMLElement>;
   onMouseEnter?: React.MouseEventHandler<HTMLElement>;
   onMouseLeave?: React.MouseEventHandler<HTMLElement>;
@@ -115,6 +121,10 @@ export const TaskBlock = React.forwardRef<HTMLElement, TaskBlockProps>(function 
   ...props
 }: TaskBlockProps, ref) {
   const Component = as;
+  const menus = useMenuBindings();
+  const bindings = props.menuTask && props.menuScope && !props.dragState ? menus?.task(props.menuTask,props.menuScope) : undefined;
+  const {selected,...events} = bindings || {};
+  if (selected) props = { ...props, selected };
   const className = taskBlockClassNames(props);
   const style = taskBlockStyle(props);
   const baseData = taskBlockDataAttrs(props);
@@ -130,13 +140,15 @@ export const TaskBlock = React.forwardRef<HTMLElement, TaskBlockProps>(function 
       role={props.role}
       title={props.title}
       type={props.type}
-      tabIndex={props.tabIndex}
+      {...events}
+      tabIndex={props.tabIndex ?? bindings?.tabIndex}
       draggable={props.draggable}
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
       aria-grabbed={props.ariaGrabbed}
       onClick={props.onClick}
-      onKeyDown={props.onKeyDown}
+      onKeyDown={e=>{bindings?.onKeyDown?.(e);if(!e.defaultPrevented)props.onKeyDown?.(e)}}
+      onContextMenu={props.onContextMenu ?? bindings?.onContextMenu}
       onDoubleClick={props.onDoubleClick}
       onMouseEnter={props.onMouseEnter}
       onMouseLeave={props.onMouseLeave}

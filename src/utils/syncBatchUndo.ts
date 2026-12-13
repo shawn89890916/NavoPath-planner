@@ -25,7 +25,7 @@ export function captureSyncBatch(before: PlannerData, after: PlannerData, pairId
     const prev = original.get(id), next = updated.get(id);
     return sameProject(prev,next) ? [] : [{ id, before: prev, after: next, savedAfter: normalized.get(id) }];
   });
-  return { undo: captureTaskUndo(before,after), sync: { pairId, projects } };
+  return { undo: captureTaskUndo(before,{ ...after, projects: before.projects }), sync: { pairId, projects } };
 }
 export function undoSyncBatch(data: PlannerData, undo: TaskUndo, sync: SyncBatchUndo, now: string): PlannerData | null {
   const byId = new Map(data.projects.map(p => [p.id,p]));

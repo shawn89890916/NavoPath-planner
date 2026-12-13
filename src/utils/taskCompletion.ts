@@ -36,6 +36,11 @@ export function setTaskCompletion(data: PlannerData, taskOrRecordId: string, com
   const habit = habitScheduleForTask(data, taskOrRecordId);
   if (habit) return toggleHabitCompletion(data, habit.habitId, habit.date, completed, now, record?.id);
 
+  const updated = completeTaskRow(owner, completed, now, record);
+  return { ...data, tasks: data.tasks.map((task) => task.id === owner.id ? updated : task) };
+}
+
+export function completeTaskRow(owner: Task, completed: boolean, now: string, record?: NonNullable<Task["timelineRecords"]>[number]) {
   const records = (owner.timelineRecords || []).map((item) => {
     if (record ? item.id !== record.id : !["scheduled", "completed"].includes(item.executionStatus)) return item;
     return { ...item, executionStatus: completed ? "completed" as const : "scheduled" as const };
@@ -47,7 +52,7 @@ export function setTaskCompletion(data: PlannerData, taskOrRecordId: string, com
   const updated = completionPatch(owner, taskCompleted, now);
   if (owner.timelineRecords) updated.timelineRecords = records;
   if (!record && owner.executionStatus) updated.executionStatus = completed ? "completed" : "scheduled";
-  return { ...data, tasks: data.tasks.map((task) => task.id === owner.id ? updated : task) };
+  return updated;
 }
 
 export function toggleTaskCompletion(data: PlannerData, taskOrRecordId: string, now = new Date().toISOString()): PlannerData {

@@ -1,14 +1,14 @@
 import type { PlannerData } from "../types";
 import { habitDayId, matchesAddedTask, rowId, same, sameRow, type RowChange, type TaskUndo, type UndoRow } from "./taskUndo";
 
-type HabitCollection = "habits" | "habitDailyStates";
+type UndoCollection = "projects" | "habits" | "habitDailyStates";
 
 function restoredTimestamp(now: string, updatedAt?: string, deletedAt?: string) {
   const prior = Math.max(Date.parse(updatedAt || "") || 0, Date.parse(deletedAt || "") || 0);
   return prior >= Date.parse(now) ? new Date(prior + 1).toISOString() : now;
 }
 
-function restoreRows<T extends UndoRow>(data: PlannerData, list: T[] = [], changes: RowChange<T>[], key: (value: T) => string, collection: HabitCollection, now: string): T[] | null {
+function restoreRows<T extends UndoRow>(data: PlannerData, list: T[] = [], changes: RowChange<T>[], key: (value: T) => string, collection: UndoCollection, now: string): T[] | null {
   if (!changes.length) return list;
   const current = new Map(list.map(row => [key(row), row]));
   const restore = new Map<string, T | undefined>();
@@ -33,6 +33,14 @@ function restoreRows<T extends UndoRow>(data: PlannerData, list: T[] = [], chang
 
 /** Restore only this operation, and abort the whole undo when a later edit overlaps. */
 export function undoTaskChanges(data: PlannerData, undo: TaskUndo, now = new Date().toISOString()): PlannerData {
+  if (undo.projects?.length) {
+    const projects = restoreRows(data, data.projects, undo.projects, rowId, "projects", now);
+    if (!projects) return data;
+    const restored = undoTaskChanges({ ...data, projects }, { ...undo, projects: undefined }, now);
+    if (restored.tasks === data.tasks || restored.tasks.some(task => task.projectId && undo.projects?.some(change =>
+      change.id === task.projectId && !change.before))) return data;
+    return restored;
+  }
   const current = new Map(data.tasks.map((task) => [task.id, task]));
   const added = new Set(undo.added.map((task) => task.id));
   const changes = new Map(undo.changes.map((change) => [change.id, change.fields]));

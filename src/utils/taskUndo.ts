@@ -1,4 +1,4 @@
-import type { Habit, HabitDailyState, PlannerData, Task } from "../types";
+import type { Project, Habit, HabitDailyState, PlannerData, Task } from "../types";
 import { normalizeData } from "../browserFallback";
 
 type FieldChange = { key: keyof Task; before: unknown; after: unknown; savedAfter?: unknown };
@@ -9,6 +9,7 @@ export type TaskUndo = {
   removed: Task[];
   changes: TaskChange[];
   savedAdded: ReadonlyMap<string, Task>;
+  projects?: RowChange<Project>[];
   habits?: RowChange<Habit>[];
   habitDays?: RowChange<HabitDailyState>[];
 };
@@ -53,7 +54,7 @@ function captureRows<T extends UndoRow>(before: T[] = [], after: T[] = [], saved
 }
 
 export function hasTaskUndo(undo: TaskUndo) {
-  return Boolean(undo.added.length || undo.removed.length || undo.changes.length || undo.habits?.length || undo.habitDays?.length);
+  return Boolean(undo.added.length || undo.removed.length || undo.changes.length || undo.projects?.length || undo.habits?.length || undo.habitDays?.length);
 }
 
 function changedFields(before: Task, after: Task): FieldChange[] {
@@ -78,9 +79,10 @@ export function captureTaskUndo(before: PlannerData, after: PlannerData): TaskUn
     }] : [];
   });
   const savedAdded = new Map<string, Task>();
+  const trackProjects = before.projects !== after.projects;
   const trackHabits = before.habits !== after.habits;
   const trackDays = before.habitDailyStates !== after.habitDailyStates;
-  const savedData = added.length || changes.length || trackHabits || trackDays ? comparableData(after) : undefined;
+  const savedData = added.length || changes.length || trackProjects || trackHabits || trackDays ? comparableData(after) : undefined;
   if (savedData && (added.length || changes.length)) {
     const saved = new Map(savedData.tasks.map((task) => [task.id, task]));
     for (const task of added) {
@@ -96,6 +98,7 @@ export function captureTaskUndo(before: PlannerData, after: PlannerData): TaskUn
   }
   return {
     added, removed, changes, savedAdded,
+    ...(trackProjects ? { projects: captureRows(before.projects, after.projects, savedData?.projects, rowId) } : {}),
     ...(trackHabits ? { habits: captureRows(before.habits, after.habits, savedData?.habits, rowId) } : {}),
     ...(trackDays ? { habitDays: captureRows(before.habitDailyStates, after.habitDailyStates, savedData?.habitDailyStates, habitDayId) } : {}),
   };

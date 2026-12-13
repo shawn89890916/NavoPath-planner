@@ -168,6 +168,7 @@ export function TimelineCanvas({
   onCanvasPointerUp,
   onCanvasPointerCancel,
   onCanvasMouseDown,
+  onCanvasContextMenu,
   onCanvasClick,
   children,
 }: {
@@ -186,6 +187,7 @@ export function TimelineCanvas({
   onCanvasPointerUp?: React.PointerEventHandler<HTMLDivElement>;
   onCanvasPointerCancel?: React.PointerEventHandler<HTMLDivElement>;
   onCanvasMouseDown?: React.MouseEventHandler<HTMLDivElement>;
+  onCanvasContextMenu?: React.MouseEventHandler<HTMLDivElement>;
   onCanvasClick?: React.MouseEventHandler<HTMLDivElement>;
   children?: React.ReactNode;
 }) {
@@ -210,6 +212,7 @@ export function TimelineCanvas({
         onPointerUp={onCanvasPointerUp}
         onPointerCancel={onCanvasPointerCancel}
         onMouseDown={onCanvasMouseDown}
+        onContextMenu={onCanvasContextMenu}
         onClick={onCanvasClick}
       >
         {children}

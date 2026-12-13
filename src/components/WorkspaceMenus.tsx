@@ -1,0 +1,136 @@
+import React, { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import type { Task, Language } from "../types";
+import type { Menu, ContextMenuItem } from "./ContextMenu";
+import { contextSelection, emptySelection, nativeMenu, selectTask, type Scope } from "../utils/taskSelection";
+import { Button } from "./UiPrimitives";
+
+const Popup = lazy(() => import("./ContextMenu").then((m) => ({ default: m.ContextMenu })));
+type Trigger = React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>;
+type Builders = typeof import("../utils/contextMenuBuilders");
+type Build = (builders: Builders) => ContextMenuItem[];
+type TaskMenu = (task: Task, scope: Scope, ids: Set<string>) => Build;
+
+export function useWorkspaceMenus(resetKey: string, blocked: boolean) {
+  const [selection, set] = useState(emptySelection);
+  const [loaded, setLoaded] = useState(false);
+  const [menu, show] = useState<Menu | null>(null);
+  const epoch = useRef(0);
+  const close = () => {
+    epoch.current++;
+    show(null);
+  };
+  const clear = () => set(emptySelection);
+  useEffect(() => {
+    close();
+    clear();
+  }, [resetKey]);
+  useEffect(() => {
+    if (blocked) close();
+  }, [blocked]);
+  useEffect(() => {
+    const outside = (e: Event) => {
+      if (!(e.target instanceof Element) || e.target.closest(".ui-context-root")) return;
+      epoch.current++;
+      if (e instanceof MouseEvent && e.button === 0 && !e.target.closest("[data-select-scope],.ui-selection-note"))
+        clear();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !menu) {
+        epoch.current++;
+        clear();
+      }
+    };
+    window.addEventListener("pointerdown", outside, true);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("keydown", key);
+    };
+  }, [menu]);
+  function open(event: Trigger, build: Build, keep = emptySelection) {
+    if (blocked || nativeMenu(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    set(keep);
+    const trigger = event.currentTarget,
+      r = trigger.getBoundingClientRect();
+    const [x, y] =
+      "clientX" in event && (event.clientX || event.clientY)
+        ? [event.clientX, event.clientY]
+        : [r.left + r.width / 2, r.top + r.height / 2];
+    const token = ++epoch.current;
+    void Promise.all([import("../utils/contextMenuBuilders"), import("./ContextMenu")]).then(([builders]) => {
+      if (token === epoch.current && trigger.isConnected) {
+        setLoaded(true);
+        show({ x, y, trigger, items: build(builders) });
+      }
+    });
+  }
+  function bind(build: Build, keep = emptySelection) {
+    const launch = (event: Trigger) => open(event, build, keep);
+    return {
+      tabIndex: 0,
+      onContextMenu: launch,
+      onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) launch(e);
+      },
+    };
+  }
+  function taskProps(task: Task, scope: Scope, id: string, build: TaskMenu) {
+    const keep = contextSelection(selection, scope, id);
+    const modified = (e: React.MouseEvent) =>
+      !!id &&
+      e.button === 0 &&
+      (e.ctrlKey || e.metaKey || e.shiftKey) &&
+      !(e.target as Element).closest('input,textarea,select,[contenteditable="true"]');
+    return {
+      ...bind((b) => build(task, scope, keep.selectedTaskIds)(b), keep),
+      "data-select-scope": scope,
+      "data-select-id": id || undefined,
+      selected: !!id && keep.selectedTaskIds.has(id),
+      onPointerDownCapture: (e: React.PointerEvent) => {
+        if (modified(e)) e.stopPropagation();
+      },
+      onMouseDownCapture: (e: React.MouseEvent) => {
+        if (modified(e)) e.preventDefault();
+      },
+      onClickCapture: (e: React.MouseEvent) => {
+        if (!modified(e)) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const ordered = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-select-scope="' + scope + '"][data-select-id]'),
+        )
+          .filter((el) => el.getClientRects().length)
+          .map((el) => el.dataset.selectId!);
+        set(selectTask(selection, scope, id, ordered, e.shiftKey));
+      },
+    };
+  }
+  return { loaded, taskProps, bind, open, menu, close, selection, clear };
+}
+type Menus = ReturnType<typeof useWorkspaceMenus>;
+export const WorkspaceMenus = createContext<{
+  task: (task: Task, scope: Scope) => ReturnType<Menus["taskProps"]>;
+  compact: boolean;
+} | null>(null);
+export const useMenuBindings = () => useContext(WorkspaceMenus);
+
+export function MenuLayer({ menus, lang }: { menus: Menus; lang: Language }) {
+  const n = menus.selection.selectedTaskIds.size;
+  return (
+    <>
+      {n >= 2 && (
+        <div role="status" className="ui-popover ui-selection-note">
+          {lang === "zh" ? "已选 " + n + " 项 · 右键批量操作" : n + " selected · Right-click for actions"}
+          <Button onClick={menus.clear}>{lang === "zh" ? "取消选择" : "Clear"} (Esc)</Button>
+        </div>
+      )}
+      {menus.loaded && (
+        <Suspense fallback={null}>
+          <Popup menu={menus.menu} onClose={menus.close} />
+        </Suspense>
+      )}
+    </>
+  );
+}
