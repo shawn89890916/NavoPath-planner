@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-13
+
+### Web
+
+#### 改进
+
+- 首页产品试玩窗口采用 32 px 圆角；右上角和页底主按钮直达最新 Windows 正式版，页底仍可先试试网页版。
+
 ## 2026-12-12
 
 ### Desktop · 2.0.0
@@ -3457,6 +3465,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-13
+
+### Web
+
+#### Improved
+
+- The homepage demo now uses 32 px corners. The top-right and main bottom buttons download the latest stable Windows version, with a secondary link to try the web app.
 
 ## 2026-12-12
 
