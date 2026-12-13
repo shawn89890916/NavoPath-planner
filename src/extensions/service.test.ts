@@ -790,6 +790,23 @@ describe("backup package recovery", () => {
     expect(mocks.load).not.toHaveBeenCalled();
   });
 
+  it("resumes downloads for disabled restored plugins after opening the workspace again", async () => {
+    const pkg = JSON.parse(weatherPackageText);
+    pkg.manifest.version = "1.0.7";
+    const bytes = new TextEncoder().encode(JSON.stringify(pkg));
+    const restored = { ...installed, manifest: pkg.manifest, downloadUrl: "https://example.com/weather.json",
+      sha256: await sha256(bytes), restoredFromBackup: true as const };
+    const fetch = vi.fn(async () => new Response(bytes));
+    vi.stubGlobal("fetch", fetch);
+    await current.configure(fixture("restore-resume", opts(restored)).host);
+    await vi.waitFor(() => expect(current.getSnapshot().status[key]).toContain("Package download pending"));
+    vi.stubGlobal("navigator", { onLine: true });
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(current.getSnapshot().status[key]).toContain("Disabled"));
+    expect(fetch).toHaveBeenCalledWith(restored.downloadUrl, expect.objectContaining({ credentials: "omit" }));
+    expect(mocks.load).not.toHaveBeenCalled();
+  });
+
   it("does not migrate a deliberately restored older official package on startup", async () => {
     const old = { ...installed, key: "official:weather", sourceId: "official",
       restoredFromBackup: true as const, sha256: "e".repeat(64),

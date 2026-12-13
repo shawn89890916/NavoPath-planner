@@ -935,6 +935,24 @@ export class ExtensionService {
     await this.restorePackages();
   }
 
+  private async resumeBackupDownloads(generation: number, preferences: ExtensionPreferences) {
+    const scope = this.scope();
+    for (const item of Object.values(preferences.installed)) {
+      if (!item.restoredFromBackup || compatibility(item.manifest, platform()) ||
+        (item.manifest.apiVersion === 2 && !this.allowsV2Preview())) continue;
+      const hasPackage = await cacheGet(scope + "package:" + item.sha256);
+      if (generation !== this.generation) return;
+      if (!hasPackage && this.snapshot.preferences.installed[item.key]?.sha256 === item.sha256) {
+        this.backupPackageRetries.set(item.key, item.sha256);
+      }
+    }
+    if (generation !== this.generation || !this.backupPackageRetries.size) return;
+    if (navigator.onLine) await this.restorePackages();
+    else this.setSnapshot({ status: { ...this.snapshot.status, ...Object.fromEntries(
+      [...this.backupPackageRetries.keys()].map(key => [key, "插件包待下载 / Package download pending"]),
+    ) } });
+  }
+
   private async restorePackages() {
     const generation = this.generation;
     if (!this.host) return;
@@ -1132,7 +1150,10 @@ export class ExtensionService {
       if (generation === this.generation) {
         const firstReady = !this.ready; this.ready = true;
         window.dispatchEvent(new CustomEvent("navopath:extensions-ready"));
-        if (firstReady && prefs.autoCheckUpdates) void this.checkUpdates().catch(() => {});
+        if (firstReady) {
+          void this.resumeBackupDownloads(generation, prefs).catch(() => {});
+          if (prefs.autoCheckUpdates) void this.checkUpdates().catch(() => {});
+        }
       }
     }
   }
