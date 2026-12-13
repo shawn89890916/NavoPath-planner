@@ -26,7 +26,6 @@ import { getTimerModes, subscribeTimerModes, getTimerModeRevision } from "./exte
 import { nativeFeatureActive } from "./extensions/nativeFeatures";
 import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "./utils/shortcuts";
 import { exportDataAsJson, exportTasksAsCsv, isImportFileSizeAllowed, parsePlannerBackupJson, parseTasksCsv } from "./dataExport";
-import { applyPlannerBackup, backupRestoreMessage, captureBackupPluginData } from "./restorePlannerBackup";
 import { MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
@@ -599,6 +598,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
         try {
           const content = event.target?.result as string;
           const backup = parsePlannerBackupJson(content);
+          const { applyPlannerBackup, backupRestoreMessage } = await import("./restorePlannerBackup");
           const result = await applyPlannerBackup(backup, { data, settings }, lang, onSaveData, onSave, { current: isCurrentWorkspace });
           if (result) alert(backupRestoreMessage(result, lang));
         } catch {
@@ -1241,7 +1241,10 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 title={lang === "zh" ? "导出为 JSON" : "Export as JSON"}
                 description={lang === "zh" ? "包含工作区、插件设置与受支持的插件数据，不含登录凭据。" : "Includes the workspace, plugin settings, and supported plugin data. Sign-in credentials are excluded."}
                 control={<SettingActionButton onClick={async () => {
-                  try { exportDataAsJson(data, settings, await captureBackupPluginData(settings)); }
+                  try {
+                    const { captureBackupPluginData } = await import("./restorePlannerBackup");
+                    exportDataAsJson(data, settings, await captureBackupPluginData(settings));
+                  }
                   catch { alert(lang === "zh" ? "未能导出备份，请重试。" : "Could not export the backup. Try again."); }
                 }}>{lang === "zh" ? "导出" : "Export"}</SettingActionButton>}
               />

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Language, PlannerData, Settings } from "../types";
 import { parsePlannerBackupJson } from "../dataExport";
-import { applyPlannerBackup, backupRestoreMessage, captureBackupPluginData } from "../restorePlannerBackup";
 import {
   listLocalBackupSnapshots,
   openLocalBackupDirectory,
@@ -60,6 +59,7 @@ export function LocalAutoBackupControls({
     setBusy(true);
     setStatus("");
     try {
+      const { captureBackupPluginData } = await import("../restorePlannerBackup");
       const pluginData = await captureBackupPluginData(settings);
       const result = await writeLocalBackupSnapshot({ data, settings, pluginData, forceStamped: true });
       if (!result.ok) {
@@ -92,6 +92,7 @@ export function LocalAutoBackupControls({
         settings: payload.settings || settings,
         pluginData: payload.pluginData,
       }));
+      const { applyPlannerBackup, backupRestoreMessage } = await import("../restorePlannerBackup");
       const result = await applyPlannerBackup(backup, { data, settings }, lang, onSaveData, onSave,
         { label, current: isCurrentWorkspace });
       if (result) setStatus(backupRestoreMessage(result, lang));
