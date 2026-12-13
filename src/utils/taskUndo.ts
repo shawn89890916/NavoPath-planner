@@ -7,6 +7,7 @@ export type RowChange<T> = { id: string; before?: T; after?: T; savedAfter?: T }
 export type TaskUndo = {
   added: Task[];
   removed: Task[];
+  removedIndexes?: number[];
   changes: TaskChange[];
   savedAdded: ReadonlyMap<string, Task>;
   projects?: RowChange<Project>[];
@@ -98,6 +99,7 @@ export function captureTaskUndo(before: PlannerData, after: PlannerData): TaskUn
   }
   return {
     added, removed, changes, savedAdded,
+    ...(removed.length > 1 ? { removedIndexes: before.tasks.flatMap((task,index)=>nextIds.has(task.id)?[]:[index]) } : {}),
     ...(trackProjects ? { projects: captureRows(before.projects, after.projects, savedData?.projects, rowId) } : {}),
     ...(trackHabits ? { habits: captureRows(before.habits, after.habits, savedData?.habits, rowId) } : {}),
     ...(trackDays ? { habitDays: captureRows(before.habitDailyStates, after.habitDailyStates, savedData?.habitDailyStates, habitDayId) } : {}),

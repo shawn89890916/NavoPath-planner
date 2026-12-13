@@ -283,88 +283,6 @@
   box-shadow: 0 4px 12px rgba(0,0,0,0.08);
   corner-shape: var(--corner-shape, squircle);
 }
-.df-app .df-tree-menu {
-  animation: ui-surface-in var(--motion-base) var(--motion-ease) backwards;
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 200;
-  min-width: 160px;
-  padding: 4px;
-  border-radius: var(--radius-card);
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-app .df-tree-menu[data-motion-closing] {
-  pointer-events: none;
-  animation: ui-fade-out var(--motion-fade-ms) var(--motion-ease) forwards;
-}
-.df-app .df-plan-task-node:has(.df-tree-menu),
-.df-app .df-candidate-subtask-item:has(.df-tree-menu) { position: relative; z-index: 3; }
-.df-app.theme-dark .df-tree-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 200;
-  min-width: 160px;
-  padding: 4px;
-  border-radius: var(--radius-card);
-  background: #20242D;
-  border: 1px solid rgba(255,255,255,0.12);
-  box-shadow: 0 16px 36px rgba(0,0,0,0.32);
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-app:not(.theme-dark) .df-tree-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 200;
-  min-width: 160px;
-  padding: 4px;
-  border-radius: var(--radius-card);
-  background: #FFFFFF;
-  border: 1px solid #E5E7EB;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-app .df-tree-menu button {
-  display: block;
-  width: 100%;
-  padding: 7px 12px;
-  border: none;
-  border-radius: var(--radius-card);
-  background: transparent;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: background .1s ease;
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-app:not(.theme-dark) .df-tree-menu button {
-  display: block;
-  width: 100%;
-  padding: 7px 12px;
-  border: none;
-  border-radius: var(--radius-card);
-  background: transparent;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: background .1s ease; color: #111827; corner-shape: var(--corner-shape, squircle); }
-.df-app.theme-dark .df-tree-menu button:hover {
-  background: color-mix(in srgb, var(--accent-active, #584D3D) 12%, transparent);
-}
-.df-app:not(.theme-dark) .df-tree-menu button:hover {
-  background: color-mix(in srgb, var(--accent-active, #584D3D) 8%, transparent);
-}
-.df-app .df-tree-menu button.danger {
-  color: var(--danger-ink, #EF4444);
-}
-.df-app.theme-dark .df-tree-menu button.danger {
-  color: var(--danger-ink, #EF4444);
-}
-.df-app:not(.theme-dark) .df-tree-menu button.danger {
-  color: var(--danger-ink, #EF4444);
-}
 @media (max-width: 1280px) {
   .df-app .df-plan-task-node {
     width: 100%;
@@ -397,36 +315,11 @@
   background: transparent;
   border-color: transparent;
 }
-.df-app:not(.theme-dark) .df-planning .df-tree-menu {
-  background: #FFFFFF;
-  border-color: rgba(15,23,42,0.12);
-  box-shadow: 0 16px 36px rgba(15,23,42,0.12);
-}
-.df-app:not(.theme-dark) .df-planning .df-tree-menu button {
-  color: #111827;
-}
-.df-app:not(.theme-dark) .df-planning .df-tree-menu button:hover {
-  background: color-mix(in srgb, var(--accent-active) 8%, #FFFFFF);
-}
 .df-app:not(.theme-dark) .df-planning .df-project-name {
   color: #111827;
 }
 .df-app:not(.theme-dark) .df-planning .df-subtask-title {
   color: #4B5563;
-}
-.df-app.theme-dark .df-tree-menu button {
-  display: block;
-  width: 100%;
-  padding: 7px 12px;
-  border: none;
-  border-radius: var(--radius-card);
-  background: transparent;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: background .1s ease;
-  color: var(--text-main);
-  corner-shape: var(--corner-shape, squircle);
 }
 .df-app.theme-dark .df-plan-task-node {
   position: relative;
@@ -1026,7 +919,6 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   border-left-width: 1px;
   border-left-color: var(--task-border);
 }
-.df-app .df-plan-subtask-menu-anchor { position: relative; display: inline-flex; align-items: center; }
 .df-app .df-planning .df-tree-wrap:has(.df-metrics-view) {
   overflow: visible;
 }

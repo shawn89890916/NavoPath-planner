@@ -1,4 +1,4 @@
-import type { PlannerData, Task, TimelineRecord } from "../types";
+import type { PlannerData, Task, TimelineRecord, Subtask } from "../types";
 import type { Command } from "./contextMenuBuilders";
 import { completeTaskRow } from "./taskCompletion";
 import { engagementPatch } from "./engagement";
@@ -18,14 +18,40 @@ function changeRow(task: Task, { command, value = "", recordId, today, now }: Ch
     case "priority":
       return patch({ priority: (value || null) as Task["priority"] });
     case "project":
-      return patch({ projectId: value || undefined });
+      return patch({
+        projectId: value || undefined,
+        aiInference: {
+          ...task.aiInference,
+          project: {
+            projectId: value,
+            confidence: 1,
+            source: "user",
+            modelVersion: "user",
+            inferredAt: now,
+            userOverridden: true,
+          },
+        },
+      });
     case "engagement":
       return patch(engagementPatch(task, Number(value), record));
     case "due":
       return patch({ dueDate: value, dueDateSource: value ? "manual" : undefined });
     case "duration":
       if (!recordId || (!record?.scheduledStart && !task.scheduledStart))
-        return patch({ estimatedHours: Number(value) / 60 });
+        return patch({
+          estimatedHours: Number(value) / 60,
+          aiInference: {
+            ...task.aiInference,
+            duration: {
+              minutes: Number(value),
+              confidence: 1,
+              source: "user",
+              modelVersion: "user",
+              inferredAt: now,
+              userOverridden: true,
+            },
+          },
+        });
       if (record)
         return patch({
           timelineRecords: task.timelineRecords?.map((r) =>
@@ -110,10 +136,21 @@ export function batchUpdateTasks(data: PlannerData, ids: Set<string>, change: Ch
   if (command === "copy") {
     const task = data.tasks.find((t) => ids.has(t.id));
     if (!task) return data;
+    function cloneChildren(items?: Subtask[]): Subtask[] | undefined {
+      return items?.map((item) => ({
+        ...item,
+        id: uid("subtask"),
+        treeTaskSnapshot: undefined,
+        plannedTaskId: undefined,
+        subtasks: cloneChildren(item.subtasks),
+      }));
+    }
     const copy: Task = {
       ...task,
       id: uid("task"),
       caldav: undefined,
+      parentTaskId: undefined,
+      subtasks: cloneChildren(task.subtasks),
       completed: false,
       completedAt: undefined,
       workflowStatus: "backlog",
@@ -174,4 +211,32 @@ export function removeProject(data: PlannerData, id: string, now: string): Plann
     tasks: data.tasks.map((t) => (t.projectId === id ? { ...t, projectId: undefined, updatedAt: now } : t)),
     habits: data.habits?.map((h) => (h.projectId === id ? { ...h, projectId: undefined, updatedAt: now } : h)),
   };
+}
+
+export function changeSubtasks(
+  data: PlannerData,
+  ids: Set<string>,
+  command: Command,
+  value: string,
+  now: string,
+): PlannerData {
+  const tasks = data.tasks.map((task) => {
+    let changed = false;
+    function visit(list: Subtask[]): Subtask[] {
+      return list.flatMap((item) => {
+        const selected = ids.has(item.id);
+        if (selected) changed = true;
+        if (selected && command === "delete") return [];
+        const nested = item.subtasks ? { ...item, subtasks: visit(item.subtasks) } : item;
+        if (!selected || command === "project") return [nested];
+        if (command === "due") return [{ ...nested, dueDate: value || undefined }];
+        return [{ ...nested, done: command === "complete", completed: command === "complete" }];
+      });
+    }
+    const subtasks = visit(task.subtasks || []);
+    return changed
+      ? { ...task, subtasks, updatedAt: now, ...(command === "project" ? { projectId: value || undefined } : {}) }
+      : task;
+  });
+  return { ...data, tasks };
 }

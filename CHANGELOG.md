@@ -8,6 +8,8 @@
 
 - 在任务、时间块或项目分组上右键，可直接安排、改期或更换项目。在时间轴空白处右键，可按所点时间新建任务、放入待安排任务，或为当天应用模板。
 - 按住 Ctrl 或 Command 点选多个任务，或按住 Shift 连选。右键可批量修改、安排或删除，一次撤销即可恢复整批改动。
+- 项目树、看板、四象限、列表和月视图支持任务右键与多选。子任务可批量设置截止日期，月份中的空白日期格可直接新建任务或智能安排当天。
+- 在习惯行上右键可打卡、查看概览、转换或归档。桌面小组件可通过右键切换置顶和计时模式、重置计时、隐藏小组件或打开主窗口。
 
 #### 改进
 
@@ -3556,6 +3558,8 @@
 
 - Right-click a task, time block or project group to schedule, reschedule or change projects. Right-click an empty timeline slot to create a task, place an unscheduled task there or apply a template to that day.
 - Ctrl-click or Command-click to select multiple tasks, or Shift-click to select a range. Right-click to edit, schedule or delete the selection. Undo restores the whole batch in one step.
+- Right-click and select multiple tasks in the project tree, board, matrix, list and month views. Set due dates for several subtasks together, or right-click an empty day in the month to create a task or auto-schedule that day.
+- Right-click a habit to check in, view its overview, convert it or archive it. Right-click the desktop widget to toggle always-on-top, switch timer modes, reset the timer, hide the widget or open the main window.
 
 #### Improved
 

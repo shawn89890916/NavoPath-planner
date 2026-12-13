@@ -209,7 +209,7 @@ export function ContextMenu({ menu, onClose }: { menu: Menu | null; onClose: () 
     function outside(e: Event) {
       if (!(e.target instanceof Node && root.current?.contains(e.target))) onClose();
     }
-    const events = ["pointerdown", "mousedown", "contextmenu", "scroll", "resize"] as const;
+    const events = ["pointerdown", "mousedown", "click", "contextmenu", "scroll", "resize"] as const;
     events.forEach((name) => window.addEventListener(name, outside, true));
     window.addEventListener("blur", onClose);
     return () => {

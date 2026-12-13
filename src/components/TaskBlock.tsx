@@ -75,7 +75,8 @@ export function taskBlockDataAttrs(options: TaskBlockClassOptions): Record<strin
 
 type TaskBlockProps = TaskBlockClassOptions & TaskBlockStyleOptions & {
   menuTask?: Task;
-  menuScope?: Scope;
+  menuScope?: Exclude<Scope,"subtasks">;
+  selectionBindings?: ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["selectable"]>;
   as?: "article" | "div" | "button" | "section";
   children?: ReactNode;
   leading?: ReactNode;
@@ -122,7 +123,7 @@ export const TaskBlock = React.forwardRef<HTMLElement, TaskBlockProps>(function 
 }: TaskBlockProps, ref) {
   const Component = as;
   const menus = useMenuBindings();
-  const bindings = props.menuTask && props.menuScope && !props.dragState ? menus?.task(props.menuTask,props.menuScope) : undefined;
+  const bindings = props.selectionBindings ?? (props.menuTask && props.menuScope && !props.dragState ? menus?.task(props.menuTask, props.menuScope) : undefined);
   const {selected,...events} = bindings || {};
   if (selected) props = { ...props, selected };
   const className = taskBlockClassNames(props);

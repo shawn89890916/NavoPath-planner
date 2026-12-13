@@ -1,3 +1,4 @@
+import { useMenuBindings } from "./WorkspaceMenus";
 import { useRef, useState, type PointerEvent } from "react";
 import type { Habit, HabitDailyState, Language, Project } from "../types";
 import type { V2RecurrenceRules } from "../extensions/sdkV2";
@@ -21,9 +22,12 @@ export default function HabitCandidateCard(props: {
   onFocusScheduled: (recordId: string) => void;
   onEditHabit: (habitId: string) => void;
   onOpenOverview: () => void;
+  onArchive?: (id:string)=>void;
+  onConvert?: (habit:Habit,type:"task"|"project")=>void;
   isClickSuppressed?: () => boolean;
   draggedHabitId: string | null;
 }) {
+  const menus=useMenuBindings();
   const anchor = useRef<HTMLButtonElement>(null);
   const [scheduling, setScheduling] = useState<Habit | null>(null);
   const [time, setTime] = useState("");
@@ -61,6 +65,13 @@ export default function HabitCandidateCard(props: {
         return (
           <div className="df-candidate-task-row" key={habit.id}>
             <TaskBlock
+              {...menus?.bind(b=>b.buildHabitContextMenu({lang:props.lang,done:isDone,available:inDateRange,run:cmd=>{
+                if(cmd==="complete"||cmd==="reopen")props.onToggle(habit.id,!isDone);
+                if(cmd==="details")props.onEditHabit(habit.id);
+                if(cmd==="overview")props.onOpenOverview();
+                if(cmd==="archive")props.onArchive?.(habit.id);
+                if(cmd==="toTask"||cmd==="toProject")props.onConvert?.(habit,cmd==="toTask"?"task":"project");
+              }}))}
               as="article"
               variant="candidate"
               appearance="calm"

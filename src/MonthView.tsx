@@ -1,3 +1,4 @@
+import { useMenuBindings } from "./components/WorkspaceMenus";
 import "./MonthView.css";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Language, Project, Task } from "./types";
@@ -10,9 +11,10 @@ import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addIsoDays, layoutMonthWeeks, monthScrollTopForDate, monthWeekAtOffset, visibleMonthWeekRange } from "./utils/monthWindow";
 import { buildMonthTaskBuckets, isMonthCourseBackground } from "./utils/monthTasks";
 
-export default function MonthView({ weeks, tasks, schedules, backgrounds, projects, selectedDate, today, lang, weekStartsOn,
+export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgrounds, projects, selectedDate, today, lang, weekStartsOn,
   compact, dragging, dropDate, scrollRef, projectColor, isEvent, onSelectDate, onOpenDate, onEditTask,
   onMoveTask, onReturnTask, onAddTask, onDragActivate, onDragFinish, quickAddDate, renderQuickAdd }: {
+  onPlanDate?: (date:string)=>void;
   weeks: string[][]; tasks: Task[]; schedules: Task[]; backgrounds: TimelineBackgroundSlice[]; projects: Project[];
   selectedDate: string; today: string; lang: Language; weekStartsOn: 0 | 1; compact: boolean;
   dragging: boolean; dropDate: string; scrollRef: RefObject<HTMLDivElement | null>;
@@ -24,6 +26,7 @@ export default function MonthView({ weeks, tasks, schedules, backgrounds, projec
   quickAddDate?: string;
   renderQuickAdd: (date: string) => ReactNode;
 }) {
+  const menus=useMenuBindings();
   const [focus, setFocus] = useState(selectedDate.slice(0, 7));
   const [pointerDropDate, setPointerDropDate] = useState("");
   const [focusedWeek, setFocusedWeek] = useState<string>();
@@ -114,7 +117,12 @@ export default function MonthView({ weeks, tasks, schedules, backgrounds, projec
             const dayTasks = buckets.get(date) || [];
             const dateObj = new Date(`${date}T00:00:00`);
             const open = () => { if (!activeDrag) onOpenDate(date, dayTasks.filter((item): item is Task => !isMonthCourseBackground(item))); };
-            return <div key={date} data-date={date} className={`df-month-cell${date.slice(0, 7) === focus ? " focus-month" : " muted"}${date === today ? " today" : ""}${activeDrag ? " drag-active" : ""}${(pointerDropDate || dropDate) === date ? " drag-hover" : ""}`}
+            return <div key={date} data-date={date}
+              {...(!activeDrag && menus?.bind(b=>b.buildMonthDayContextMenu({lang,date,past:date<today,run:cmd=>{
+                if(cmd==="new")onAddTask(date);
+                if(cmd==="view")open();
+                if(cmd==="plan")onPlanDate?.(date);
+              }})))} className={`df-month-cell${date.slice(0, 7) === focus ? " focus-month" : " muted"}${date === today ? " today" : ""}${activeDrag ? " drag-active" : ""}${(pointerDropDate || dropDate) === date ? " drag-hover" : ""}`}
               onClick={(event) => { if (!(event.target as HTMLElement).closest("button,input,.df-quick-add-input-box")) open(); }}>
               <div className="df-month-cell-header">
                 <button type="button" className="df-month-cell-strong" aria-label={dateFormatter.format(dateObj)} aria-current={date === today ? "date" : undefined}
@@ -128,7 +136,8 @@ export default function MonthView({ weeks, tasks, schedules, backgrounds, projec
                   const task = isCourse ? undefined : item;
                   const isExternalEvent = task ? isEvent(task) : false;
                   return (
-                    <TaskBlock key={item.id} as={isCourse ? "div" : "button"} type={isCourse ? undefined : "button"}
+                    <TaskBlock key={item.id} menuTask={activeDrag?undefined:task} menuScope="month"
+                      {...(isCourse && menus?.bind(b=>b.readOnlyText(lang,[item.title,date,item.scheduledStart,item.scheduledEnd].join(" "))))} as={isCourse ? "div" : "button"} type={isCourse ? undefined : "button"}
                       variant={isCourse ? "course" : "compact"} appearance={isCourse ? undefined : "calm"}
                       checked={!isCourse && !isExternalEvent && Boolean(task?.completed)}
                       projectColor={isCourse ? "#8A8173" : projects.find((project) => project.id === task?.projectId)?.color || projectColor(task!)}
@@ -138,7 +147,7 @@ export default function MonthView({ weeks, tasks, schedules, backgrounds, projec
                       ariaLabel={`${item.scheduledStart || ""} ${item.title}`} title={item.title}
                       onClick={isCourse ? undefined : (event) => { event.stopPropagation(); onEditTask(task!); }}
                       onPointerDown={isCourse ? undefined : (event) => {
-                        if (!task || isEvent(task)) return;
+                        if (event.button!==0 || !task || isEvent(task)) return;
                         monthDrag.beginDrag(event, { taskId: task.id, requireHoldMs: 360, onActivate: onDragActivate,
                           onMove: (pointer) => { autoScrollAtDragEdge(pointer.x, pointer.y, [scrollRef.current]); setPointerDropDate(dateAtPointer(pointer)); },
                           onDrop: (pointer) => { const date = dateAtPointer(pointer); if (date) onMoveTask(task, date); else onReturnTask?.(task, pointer); setPointerDropDate(""); onDragFinish(); },

@@ -12,4 +12,3 @@ export function isPointInTriangle(point: DockPoint, a: DockPoint, b: DockPoint, 
   const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
   return !(hasNeg && hasPos);
 }
-

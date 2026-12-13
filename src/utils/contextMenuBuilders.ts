@@ -49,6 +49,8 @@ export type Command =
   | "copyText"
   | "overview"
   | "archive"
+  | "rename"
+  | "addChild"
   | "toTask";
 type Base = { lang: Language; run: (command: Command, value?: string) => void };
 type Common = Base & { today: string; projects: Project[]; scheduled: boolean };
@@ -186,7 +188,7 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
     if (!task.completed)
       items.push(
         sub(
-          t("未完成处理", "Unfinished"),
+          t("未完成处理", "Incomplete task"),
           [
             action(t("放回候选区并标未完成", "Return as unfinished"), "return"),
             action(t("标记跳过", "Skip"), "skip"),
@@ -218,6 +220,8 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
         ),
       ),
     );
+  if (kind === "planning")
+    items.push(action(t("编辑名称", "Rename"), "rename"), action(t("添加子任务", "Add subtask"), "addChild"));
   const more = [action(t("复制任务", "Duplicate task"), "copy", undefined, { icon: UiCopyIcon })];
   if (ctx.aiEnabled)
     more.push(action(t("AI 拆解子任务", "Generate subtasks with AI"), "ai", undefined, { icon: UiSparklesIcon }));
@@ -318,3 +322,62 @@ export function readOnlyText(lang: Language, text: string) {
   const { header, action, t } = kit({ lang, run: () => navigator.clipboard.writeText(text) });
   return [header(text), action(t("复制标题与时间", "Copy title and time"), "copyText")];
 }
+
+export function buildSubtaskContextMenu(
+  ctx: Common & { task: Task; count: number; done: boolean; canSchedule: boolean },
+): Item[] {
+  const { t, action, header, remove } = kit(ctx);
+  const o = options(ctx, ctx.task);
+  const n = ctx.count;
+  const items =
+    n > 1
+      ? [
+          header(t("已选 " + n + " 项子任务", n + " subtasks selected")),
+          action(t("全部标记完成", "Mark all complete"), "complete"),
+          action(t("全部标为未完成", "Mark all incomplete"), "reopen"),
+        ]
+      : [
+          action(
+            ctx.done ? t("取消完成", "Mark incomplete") : t("标记完成", "Mark complete"),
+            ctx.done ? "reopen" : "complete",
+          ),
+          action(t("编辑名称", "Rename"), "rename"),
+          action(t("添加子任务", "Add subtask"), "addChild"),
+        ];
+  if (n === 1 && ctx.canSchedule) items.push(action(t("安排", "Schedule"), "schedule"));
+  items.push(
+    o.due,
+    { ...o.project, label: t("移动父任务至项目", "Move parent task to project") },
+    separator,
+    remove(n > 1 ? t("删除所选子任务", "Delete selected subtasks") : t("删除子任务", "Delete subtask")),
+  );
+  if (n > 1) items.push(action(t("取消选择", "Clear selection"), "cancel", undefined, { shortcut: "Esc" }));
+  return items;
+}
+export function buildMonthDayContextMenu(ctx: Base & { date: string; past: boolean }): Item[] {
+  const { t, action, header } = kit(ctx);
+  return [
+    header(ctx.date),
+    action(t("在此日新建任务", "New task on this day"), "new"),
+    action(t("打开日视图", "Open day view"), "view"),
+    action(t("智能安排该日", "Auto-schedule this day"), "plan", undefined, { disabled: ctx.past }),
+  ];
+}
+export function buildHabitContextMenu(ctx: Base & { done: boolean; available: boolean }): Item[] {
+  const { t, action } = kit(ctx);
+  return [
+    action(
+      ctx.done ? t("取消今日打卡", "Undo today’s check-in") : t("今日打卡", "Check in today"),
+      ctx.done ? "reopen" : "complete",
+      undefined,
+      { disabled: !ctx.available },
+    ),
+    action(t("编辑习惯", "Edit habit"), "details"),
+    action(t("习惯概览", "Habit overview"), "overview"),
+    separator,
+    action(t("转换为任务", "Convert to task"), "toTask"),
+    action(t("转换为项目", "Convert to project"), "toProject"),
+    action(t("归档习惯", "Archive habit"), "archive", undefined, { danger: true }),
+  ];
+}
+export { changeSubtasks } from "./menuOperations";

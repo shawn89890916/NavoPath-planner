@@ -61,7 +61,7 @@ export function undoTaskChanges(data: PlannerData, undo: TaskUndo, now = new Dat
   const restoredTasks = undo.removed.map((task) => ({
     ...task, updatedAt: restoredTimestamp(now, undefined, data.sync?.deleted[`tasks:${task.id}`]),
   }));
-  const tasks = [...data.tasks.filter((task) => !added.has(task.id)).map((task) => {
+  const tasks = data.tasks.filter((task) => !added.has(task.id)).map((task) => {
     const fields = changes.get(task.id);
     if (!fields?.length) return task;
     const restored = { ...task, updatedAt: restoredTimestamp(now, task.updatedAt) };
@@ -70,7 +70,8 @@ export function undoTaskChanges(data: PlannerData, undo: TaskUndo, now = new Dat
       else Object.assign(restored, { [field.key]: field.before });
     }
     return restored;
-  }), ...restoredTasks];
+  });
+  restoredTasks.forEach((task,index)=>tasks.splice(undo.removedIndexes?.[index] ?? tasks.length,0,task));
   if (!undo.habits?.length && !undo.habitDays?.length) return { ...data, tasks };
 
   const habits = restoreRows(data, data.habits, undo.habits || [], rowId, "habits", now);

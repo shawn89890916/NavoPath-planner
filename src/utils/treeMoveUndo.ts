@@ -8,7 +8,7 @@ const byOrder = <T extends { order?: number; createdAt?: string }>(a: T, b: T) =
 
 export function captureTreeMoveUndo(before: PlannerData, after: PlannerData) {
   return {
-    undo: captureTaskUndo(before, after),
+    undo: captureTaskUndo(before, { ...after, projects: before.projects }),
     projects: before.projects.flatMap(project => {
       const next = after.projects.find(item => item.id === project.id);
       return next && next.order !== project.order ? [{ id: project.id, before: project.order, after: next.order }] : [];

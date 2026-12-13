@@ -1,3 +1,4 @@
+import { nativeMenu } from "../utils/taskSelection";
 import { SegmentedControl } from "../components/SegmentedControl";
 import React, { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WidgetAction, WidgetBounds, WidgetResizeFixedEdges, WidgetSnapshot, WidgetTimerMode, WidgetTimerPreferences } from "../types";
@@ -129,6 +130,7 @@ interface WidgetViewProps {
 
 function WidgetResizeHandles({ onResize }: { onResize: WidgetViewProps["onResize"] }) {
   const beginResize = (event: ReactPointerEvent<HTMLDivElement>, direction: WidgetResizeDirection) => {
+    if (event.button !== 0) return;
     event.preventDefault();
     const handle = event.currentTarget;
     let lastX = event.screenX;
@@ -170,6 +172,7 @@ export function WidgetView({ snapshot, density, onToggleTimer, onTogglePopover, 
     : snapshot.timerPhase === "overrun" ? (zh ? "已超时" : "Overdue") : "";
 
   const onTimerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointer.current = { startX: event.screenX, startY: event.screenY, lastX: event.screenX, lastY: event.screenY, dragged: false };
   };
@@ -182,6 +185,7 @@ export function WidgetView({ snapshot, density, onToggleTimer, onTogglePopover, 
     active.lastY = event.screenY;
   };
   const onTimerPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointer.current) return;
     const dragged = pointer.current?.dragged ?? false;
     pointer.current = null;
     event.currentTarget.releasePointerCapture(event.pointerId);
@@ -193,7 +197,22 @@ export function WidgetView({ snapshot, density, onToggleTimer, onTogglePopover, 
     setTimerPrecision((precision) => precision === "seconds" ? "minutes" : "seconds");
   };
   return (
-    <main className="df-widget-root" data-density={density} data-theme={snapshot.theme} data-phase={snapshot.timerPhase} style={appearanceStyle(snapshot)}>
+    <main onContextMenu={async event => {
+      const api = getWidgetApi();
+      if (!api?.contextMenu || pointer.current?.dragged || nativeMenu(event.target)) return;
+      event.preventDefault();
+      const mode = snapshot.timerRuntime.mode;
+      const modes = (snapshot.timerModes || getTimerModes()).map(item => item.mode);
+      const choice = await api.contextMenu({ zh, top:snapshot.alwaysOnTop, mode, modes });
+      if (choice === "pin") api.sendAction({ type:"setAlwaysOnTop", enabled:!snapshot.alwaysOnTop });
+      if (choice === "hide") void api.close();
+      if (choice === "reset") api.sendAction({ type:"resetWidgetTimer", draft:snapshot.timerPreferences });
+      if (choice && choice !== mode && modes.includes(choice)) {
+        if (requiresRunningTimerModeConfirmation(effectiveRunning, mode, choice)
+          && !window.confirm(zh ? "停止当前计时并切换模式？" : "Stop the current timer and switch modes?")) return;
+        api.sendAction({ type:"setTimerMode", mode:choice });
+      }
+    }} className="df-widget-root" data-density={density} data-theme={snapshot.theme} data-phase={snapshot.timerPhase} style={appearanceStyle(snapshot)}>
       <section className="df-widget-card" aria-label={zh ? "桌面小组件" : "Desktop widget"}>
         {showTask && <span className="df-widget-task-title" title={snapshot.taskTitle || (zh ? "在 NavoPath 时间轴安排任务" : "Schedule a task on the NavoPath timeline")}>{snapshot.taskTitle || (zh ? "暂无后续任务" : "No upcoming task")}</span>}
         <div className="df-widget-right">

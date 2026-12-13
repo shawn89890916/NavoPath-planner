@@ -1141,7 +1141,7 @@ function App() {
   const [subtaskAiBusyId, setSubtaskAiBusyId] = useState("");
   const [subtaskAiRevealIds, setSubtaskAiRevealIds] = useState<string[]>([]);
   const subtaskAiRevealTimeoutRef = useRef<number | null>(null);
-  const { collapsed: collapsedBranches, setManualFold: setManualBranchFold, reveal: revealPlanningBranch }
+  const { collapsed: collapsedBranches, setCollapsed:setCollapsedBranches, setManualFold: setManualBranchFold, reveal: revealPlanningBranch }
     = useProjectFoldPreferences(localStorage, "navopath-tree-project-folds", productPresentation && productDemo?.feature === "planning" ? ["life"] : undefined);
 
   const [timerTaskId, setTimerTaskId] = useState<string | null>(null);
@@ -4287,7 +4287,7 @@ if (cached?.data && cached?.settings) {
     }
     const now = workspaceNow().toISOString();
     return {
-      ...task, id: subtask.draftTaskId, title: node.title, parentTaskId: task.id, subtasks: [],
+      ...task, id: subtask.draftTaskId, title: node.title, dueDate: node.dueDate || task.dueDate, parentTaskId: task.id, subtasks: [],
       completed: false, completedAt: undefined, workflowStatus: "backlog", order: Date.now(),
       recurrence: undefined, timelineRecords: [], plannedForDate: undefined, executionLane: undefined,
       scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, executionStatus: undefined,
@@ -4575,7 +4575,6 @@ if (cached?.data && cached?.settings) {
   }
 
   function updateProject(projectId: string, patch: Partial<Project>) {
-    if (!data) return;
     const current = dataRef.current;
     if (!current) return;
     void saveTaskOperation({
@@ -4685,7 +4684,7 @@ if (cached?.data && cached?.settings) {
       setForm((current) => ({ ...current, title, ...(mobileQuickAddKind === "project" ? { projectColor: quickProjectColor } : { projectId: quickProjectId, ...(mobileQuickAddDate ? { dueDate: mobileQuickAddDate } : {}) }) }));
     } else if (mobileQuickAddKind === "project") {
       const project = makeProject({ ...defaultForm("project"), title, projectColor: quickProjectColor });
-      void saveData({ ...data, projects: [...data.projects, project] });
+      void saveTaskOperation({ ...data, projects: [...data.projects, project] }, "create");
       showToast(lang === "zh" ? "项目已创建" : "Project created");
     } else if (mobileQuickAddKind === "habit") {
       const now = workspaceNow().toISOString();
@@ -5285,7 +5284,7 @@ if (cached?.data && cached?.settings) {
   function createQuickProject() {
     if (!data || !quickProjectTitle.trim()) return;
     const snapshot = projectSnapshot(data.projects, quickProjectTitle, quickProjectColor);
-    if (snapshot.created) void saveData({ ...data, projects: snapshot.projects });
+    if (snapshot.created) void saveTaskOperation({ ...data, projects: snapshot.projects }, "create");
     setQuickProjectId(snapshot.projectId);
     setQuickProjectTitle("");
     setQuickProjectOpen(false);
@@ -5294,7 +5293,7 @@ if (cached?.data && cached?.settings) {
   function quickCreateProject(title: string) {
     if (!data || !title.trim()) return "";
     const snapshot = projectSnapshot(data.projects, title);
-    if (snapshot.created) void saveData({ ...data, projects: snapshot.projects });
+    if (snapshot.created) void saveTaskOperation({ ...data, projects: snapshot.projects }, "create");
     setForm((current) => ({ ...current, projectId: snapshot.projectId }));
     showToast(snapshot.created ? t(lang, "toast.projectCreated") : t(lang, "toast.projectSelected"));
     return snapshot.projectId;
@@ -5304,7 +5303,7 @@ if (cached?.data && cached?.settings) {
     if (!data || !title.trim()) return "";
     const realTaskId = resolveOwningTask(taskId)?.id || taskId;
     const snapshot = projectSnapshot(data.projects, title);
-    void saveData({
+    void saveTaskOperation({
       ...data,
       projects: snapshot.projects,
       tasks: data.tasks.map((task) => task.id === realTaskId ? { ...task, projectId: snapshot.projectId, updatedAt: workspaceNow().toISOString() } : task)
@@ -5427,7 +5426,7 @@ if (cached?.data && cached?.settings) {
     if (realTask && data) {
       const sourceRecordId = resolveTimelineRecordId(taskId);
       // Update the record: remove start/end times (mark as all-day)
-      void saveData({
+      void saveTaskOperation({
         ...data,
         tasks: data.tasks.map((t) =>
           t.id === realTask.id
@@ -6088,7 +6087,7 @@ if (cached?.data && cached?.settings) {
   function cancelRecurringOccurrence(taskId: string, occurrence: EditingOccurrence) {
     if (!data || !occurrence) return;
     const now = workspaceNow().toISOString();
-    void saveData({
+    void saveTaskOperation({
       ...data,
       tasks: data.tasks.map((task) => {
         if (task.id !== taskId) return task;
@@ -6173,7 +6172,7 @@ if (cached?.data && cached?.settings) {
       createdAt: now,
       updatedAt: now,
     };
-    void saveData({
+    void saveTaskOperation({
       ...data,
       tasks: data.tasks.map((task) => {
         if (task.id !== taskId) return task;
@@ -6200,7 +6199,7 @@ if (cached?.data && cached?.settings) {
   function cancelAllRecurringFuture(taskId: string, cutoffDate: string) {
     if (!data) return;
     const now = workspaceNow().toISOString();
-    void saveData({
+    void saveTaskOperation({
       ...data,
       tasks: data.tasks.map((task) => {
         if (task.id !== taskId) return task;
@@ -6513,7 +6512,7 @@ if (cached?.data && cached?.settings) {
     if (!current) return;
     preserveTimelineViewportOnNextDataChange();
     const now = workspaceNow().toISOString();
-    void saveData({
+    void saveTaskOperation({
       ...current,
       tasks: current.tasks.map((task) => task.id === taskId ? {
         ...task,
@@ -7302,7 +7301,7 @@ if (cached?.data && cached?.settings) {
       const currentTask = current.tasks.find((task) => task.id === editingId);
       if (currentTask) {
         const safeTitle = form.title.trim() || currentTask.title;
-        void saveData({
+        void saveTaskOperation({
           ...current,
           tasks: current.tasks.map((task) => task.id === editingId ? {
             ...task,
@@ -7362,7 +7361,7 @@ if (cached?.data && cached?.settings) {
     if (!owner) return;
     const moved = moveMonthTask(owner, display, date, resolveTimelineRecordId(display.id), workspaceNow().toISOString());
     if (moved === owner) return;
-    void saveData({ ...current, tasks: current.tasks.map((task) => task.id === ownerId ? moved : task) });
+    void saveTaskOperation({ ...current, tasks: current.tasks.map((task) => task.id === ownerId ? moved : task) }, "reschedule");
   }
 
   function monthDateAtPointer(pointer: { x: number; y: number }) {
@@ -8106,6 +8105,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function beginShelfDrag(event: React.PointerEvent, task: Task, source: "candidate" | "allDay", options: CandidateDragOptions = {}) {
+    if (event.button !== 0) return;
     if (isExternalCalendarDisplayTask(task)) {
       showToast(lang === "zh" ? "外部日历事项为只读" : "External calendar events are read-only");
       return;
@@ -8758,7 +8758,7 @@ if (cached?.data && cached?.settings) {
     }
   }
 
-  async function planMyDay(overrides?: Partial<AiPlanPrefs>, sourceTasksOverride?: Task[]) {
+  async function planMyDay(overrides?: Partial<AiPlanPrefs>, sourceTasksOverride?: Task[], planDate = today) {
     if (productDemo) { if (dataRef.current) { setAiMessages((items) => [...items, productDemo.suggest(dataRef.current!, undefined, sourceTasksOverride?.map(task => task.id))]); setAiOpen(true); } return; }
     if (autoScheduleState === "generating" || autoScheduleState === "committing") return;
 
@@ -8772,13 +8772,13 @@ if (cached?.data && cached?.settings) {
     }
     setSchedulePreviews([]);
     setAutoScheduleState("generating");
-    setSelectedDate(today);
+    setSelectedDate(planDate);
 
     const dateRange = planPrefs.scope === "week"
-      ? Array.from({ length: 7 }, (_, index) => addDays(today, index))
+      ? Array.from({ length: 7 }, (_, index) => addDays(planDate, index))
       : planPrefs.scope === "3day"
-        ? [today, addDays(today, 1), addDays(today, 2)]
-        : [today];
+        ? [planDate, addDays(planDate, 1), addDays(planDate, 2)]
+        : [planDate];
 
     const existingEvents = getScheduledEventsForRange(dateRange);
 
@@ -9254,7 +9254,7 @@ if (cached?.data && cached?.settings) {
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (event.isComposing || (event.target as Element)?.closest?.(".ui-context-root")) return;
       const shortcut = matchShortcut(event);
       if (!shortcut) return;
       if (shortcut.id === "undo-task-operation") {
@@ -9348,7 +9348,7 @@ if (cached?.data && cached?.settings) {
     return () => { if (retry !== undefined) window.clearTimeout(retry); };
   }, [trayIdle, workspaceLoaded, hasOpenEditor, selectedDate]);
 
-  const menus = useWorkspaceMenus([shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd].join("|"),Boolean(drag || dragCreate || resizePreview));
+  const menus = useWorkspaceMenus([lang,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
   const [menuRepeat,setMenuRepeat]=useState(false);
   useEffect(()=>{if(!drawerOpen)setMenuRepeat(false)},[drawerOpen]);
   if (workspaceSuspended) return null;
@@ -9513,8 +9513,8 @@ if (cached?.data && cached?.settings) {
     lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, onSetProjectFold: setManualBranchFold, onRevealProject: revealPlanningBranch,
     onProjectEdit: openProjectEdit, onProjectComplete: completeProject, onTaskEdit: openTaskEdit,
     onProjectCreate: () => openAdd("project"), onOpenTimeline: () => closeUtilityPanel(showTimelineWorkspace),
-    onTaskUpdate: updateTask, onTaskCreate: createTaskInProject, onTaskDelete: deleteTaskById, onDeleteSubtask: deleteSubtaskById,
-    onDataChange: (next: PlannerData) => void saveData(next),
+    onTaskUpdate: updateTask, onTaskCreate: createTaskInProject, onDeleteSubtask: deleteSubtaskById,
+    onDataChange: (next: PlannerData) => void saveTaskOperation(next,"edit"),
     onTreeMove: movePlanningTreeNode,
     engagementEnabled: engagementEnabled,
   };
@@ -9835,92 +9835,204 @@ if (cached?.data && cached?.settings) {
   );
   const compactMenu = compactLayout || window.matchMedia("(hover: none)").matches;
   const menuBindings = {
-    compact:compactMenu,
-    task:(display:Task,scope:Scope)=>{
-      const owner=resolveOwningTask(display) || display;
-      const readonly=isEventDisplayTask(display)||display.fixedCourse||owner.id.startsWith("habit-task-");
-      return menus.taskProps(display,scope,readonly?"":owner.id,(task,scope,ids)=>b=>{
-        const batch=ids.size>=2;
-        const selected=batch?tasks.filter(item=>ids.has(item.id)):[owner];
-        const timeline=scope==="timeline"||scope==="month";
-        const recordId=timeline&&!batch?resolveTimelineRecordId(task.id):undefined;
-        const record=owner.timelineRecords?.find(r=>r.id===recordId);
-        const scheduled=selected.some(hasActiveTaskSchedule)||!!recordId&&!!task.scheduledDate;
-        const proposal=!readonly&&!batch&&!scheduled?placementChoiceFromProposal(findCandidatePlacement(owner,today)):null;
-        const running=timerTaskId===owner.id&&timerRunning;
-        const run=async(command:Command,value="")=>{
+    compact: compactMenu,
+    editSubtasks: (transform: (data: PlannerData) => PlannerData, title: string) => {
+      const current = dataRef.current;
+      if (current)
+        void saveTaskOperation(transform(current), "edit", {
+          title,
+          toast: lang === "zh" ? "已更新子任务" : "Subtasks updated",
+        });
+    },
+    bind: menus.bind,
+    selectable: menus.taskProps,
+    clear: menus.clear,
+    project: (project: Project) =>
+      projectMenu(
+        project.id === "__unassigned__" ? undefined : project,
+        (collapsed) => setCollapsedBranches(new Set(collapsed ? [...projects.map((p) => p.id), "unassigned"] : [])),
+        true,
+      ),
+    task: (display: Task, scope: Exclude<Scope, "subtasks">) => {
+      const owner = resolveOwningTask(display) || display;
+      const readonly =
+        isEventDisplayTask(display) ||
+        display.fixedCourse ||
+        owner.id.startsWith("habit-task-") ||
+        owner.id.startsWith("habit:");
+      return menus.taskProps(scope, readonly ? "" : owner.id, (ids) => (b) => {
+        const task = display;
+        const batch = ids.size >= 2;
+        const selected = batch ? tasks.filter((item) => ids.has(item.id)) : [owner];
+        const timeline = scope === "timeline" || scope === "month";
+        const recordId = timeline && !batch && task.scheduledDate ? resolveTimelineRecordId(task.id) : undefined;
+        const record = owner.timelineRecords?.find((r) => r.id === recordId);
+        const scheduled = selected.some(hasActiveTaskSchedule) || !!recordId;
+        const proposal =
+          !readonly && !batch && !scheduled
+            ? placementChoiceFromProposal(findCandidatePlacement(owner, today))
+            : null;
+        const running = timerTaskId === owner.id && timerRunning;
+        const run = async (command: Command, value = "") => {
           menus.clear();
-          if(command==="copyText")return navigator.clipboard.writeText(b.taskText(task));
-          if(readonly||command==="cancel")return;
-          const id=owner.id;
-          if(command==="details")return openTaskEdit(task);
-          if(command==="plan")return planMyDay(undefined,selected);
-          if(command==="timer")return running?pauseTimer():startTimer(id,record?.id);
-          if(command==="ai")return generateTaskSubtasks(id);
-          if(command==="tree")return locateTaskInTree(owner);
-          if(command==="locate"){
-            const slot=candidateScheduleSummary(owner,today);
-            if(slot)return focusCandidateSchedule(slot);
-            if(task.scheduledDate)openTimelineDay(task.scheduledDate,[task]);
+          if (command === "copyText") return navigator.clipboard.writeText(b.taskText(task));
+          if (readonly || command === "cancel") return;
+          const id = owner.id;
+          if (command === "details") return openTaskEdit(task);
+          if (command === "rename" || command === "addChild") {
+            const title = await dialog.prompt(
+              t(lang, command === "rename" ? "planning.editName" : "planning.addSubtask"),
+              command === "rename" ? owner.title : "",
+            );
+            const latest = dataRef.current?.tasks.find((t) => t.id === id);
+            if (!title?.trim() || !latest) return;
+            updateTask(
+              id,
+              command === "rename"
+                ? { title: title.trim() }
+                : {
+                    subtasks: addSubtaskToTree(latest.subtasks || [], {
+                      id: uid("sub"),
+                      title: title.trim(),
+                      completed: false,
+                      createdAt: workspaceNow().toISOString(),
+                    }),
+                  },
+            );
             return;
           }
-          if(command==="repeat"||command==="toProject"||command==="toHabit"){
+          if (command === "plan") return planMyDay(undefined, selected);
+          if (command === "timer") return running ? pauseTimer() : startTimer(id, record?.id);
+          if (command === "ai") return generateTaskSubtasks(id);
+          if (command === "tree") return locateTaskInTree(owner);
+          if (command === "locate") {
+            const slot = candidateScheduleSummary(owner, today);
+            if (slot) return focusCandidateSchedule(slot);
+            if (task.scheduledDate) openTimelineDay(task.scheduledDate, [task]);
+            return;
+          }
+          if (command === "repeat" || command === "toProject" || command === "toHabit") {
             openTaskEdit(owner);
-            if(command==="repeat"){setMenuRepeat(true);setMobileTaskSummary(false);}
-            else setAddType(command==="toProject"?"project":"habit");
+            setMobileTaskSummary(false);
+            if (command === "repeat") setMenuRepeat(true);
+            else setAddType(command === "toProject" ? "project" : "habit");
             return;
           }
-          if(command==="schedule")return proposal?confirmPlacementChoice(proposal):startPlacementPreview(id);
-          if(command==="move"&&!batch&&!scheduled)return scheduleCandidateOnDate(id,value);
-          if(!batch&&(command==="complete"||command==="reopen"))return toggleTaskDone(task.id);
-          if(recordId&&command==="unschedule")return returnTimelineTaskToCandidates(task.id);
-          if(command==="toggleDay"&&!task.scheduledStart)value=findCandidatePlacement(owner,task.scheduledDate||today)?.scheduledStart||"09:00";
-          if(!batch&&command==="delete")return deleteTaskById(task.id);
-          const snapshot=dataRef.current;
-          if(!snapshot)return;
-          if(command==="delete"&&scheduled&&!await dialog.confirm(lang==="zh"?"删除所选任务及其排程？可一次撤销。":"Delete selected tasks and their schedules? You can undo this in one step."))return;
-          if(snapshot!==dataRef.current)return showToast(lang==="zh"?"数据已更改，请重试":"Data changed. Try again.");
-          const next=b.batchUpdateTasks(snapshot,new Set(selected.map(t=>t.id)),{command,value,recordId,today,now:workspaceNow().toISOString()});
-          const kind=b.operationKind(command);
-          void saveTaskOperation(next,kind,{titles:selected.map(t=>t.title),toast:b.operationLabel(lang,command,selected.length)});
+          if (command === "schedule") return proposal ? confirmPlacementChoice(proposal) : startPlacementPreview(id);
+          if (command === "move" && !batch && !scheduled) return scheduleCandidateOnDate(id, value);
+          if (!batch && (command === "complete" || command === "reopen")) return toggleTaskDone(task.id);
+          if (recordId && command === "unschedule") return returnTimelineTaskToCandidates(task.id);
+          if (command === "toggleDay" && !task.scheduledStart)
+            value = findCandidatePlacement(owner, task.scheduledDate || today)?.scheduledStart || "09:00";
+          if (!batch && command === "delete") return deleteTaskById(task.id);
+          const snapshot = dataRef.current;
+          if (!snapshot) return;
+          if (
+            command === "delete" &&
+            (scheduled || selected.some((t) => t.timelineRecords?.length || t.scheduledDate)) &&
+            !(await dialog.confirm(
+              lang === "zh"
+                ? "删除所选任务及其排程？可一次撤销。"
+                : "Delete selected tasks and their schedules? You can undo this in one step.",
+            ))
+          )
+            return;
+          if (snapshot !== dataRef.current)
+            return showToast(lang === "zh" ? "数据已更改，请重试" : "Data changed. Try again.");
+          const next = b.batchUpdateTasks(snapshot, new Set(selected.map((t) => t.id)), {
+            command,
+            value,
+            recordId,
+            today,
+            now: workspaceNow().toISOString(),
+          });
+          const kind = b.operationKind(command);
+          void saveTaskOperation(next, kind, {
+            titles: selected.map((t) => t.title),
+            toast: b.operationLabel(lang, command, selected.length),
+          });
         };
-        const common={lang,projects,scheduled,today,run};
-        if(batch)return b.buildBatchTaskContextMenu({...common,count:selected.length});
-        return b.buildTaskContextMenu({...common,task:{...owner,...task},kind:readonly?"readonly":scope==="timeline"?isAllDayTask(task)?"allDay":"scheduled":scope==="candidates"?"candidate":scope,
-          minutes:record?.scheduledStart?timelineRecordDurationMinutes(record):taskDuration(task),running,recommendation:proposal?.startTime,
-          fixed:isRecurringScheduledTask(owner),tree:!!treeView,aiEnabled,engagementEnabled,habitsEnabled});
+        const common = { lang, projects, scheduled, today, run };
+        if (batch) return b.buildBatchTaskContextMenu({ ...common, count: selected.length });
+        return b.buildTaskContextMenu({
+          ...common,
+          task: { ...owner, ...task },
+          kind: readonly
+            ? "readonly"
+            : scope === "timeline"
+              ? isAllDayTask(task)
+                ? "allDay"
+                : "scheduled"
+              : scope === "candidates"
+                ? "candidate"
+                : scope,
+          minutes: record?.scheduledStart ? timelineRecordDurationMinutes(record) : taskDuration(task),
+          running,
+          recommendation: proposal?.startTime,
+          fixed: isRecurringScheduledTask(owner),
+          tree: !!treeView,
+          aiEnabled,
+          engagementEnabled,
+          habitsEnabled,
+        });
       });
-    }
+    },
   };
-  function projectMenu(project:Project|null|undefined,fold:(collapsed:boolean)=>void,planning=false){
-    return menus.bind(b=>b.buildProjectContextMenu({lang,project:project||undefined,colors:PROJECT_COLOR_PRESETS,run:async(command,value)=>{
-      if(command==="new")return planning?openQuickTaskAdd(project?.id,true):focusQuickAddForProject(project?.id||"__unassigned__");
-      if(command==="plan")return planMyDay(undefined,tasks.filter(t=>!t.completed&&(t.projectId||"")===(project?.id||"")));
-      if(command==="collapse"||command==="expand")return fold(command==="collapse");
-      if(!project)return;
-      if(command==="details")return openProjectEdit(project);
-      if(command==="color")return updateProject(project.id,{color:value});
-      if(command==="complete")return completeProject(project.id);
-      if(command==="delete"){
-        const current=dataRef.current;
-        if(!current||!await dialog.confirm(lang==="zh"?"删除项目并保留其中的任务？":"Delete project and keep its tasks?")||current!==dataRef.current)return;
-        void saveTaskOperation(b.removeProject(current,project.id,workspaceNow().toISOString()),"delete",{title:project.title,toast:lang==="zh"?"已删除项目":"Project deleted"});
-      }
-    }}));
+  function projectMenu(project: Project | null | undefined, fold: (collapsed: boolean) => void, planning = false) {
+    return menus.bind((b) =>
+      b.buildProjectContextMenu({
+        lang,
+        project: project || undefined,
+        colors: PROJECT_COLOR_PRESETS,
+        run: async (command, value) => {
+          if (command === "new")
+            return planning
+              ? createTaskInProject(project?.id || "")
+              : focusQuickAddForProject(project?.id || "__unassigned__");
+          if (command === "plan")
+            return planMyDay(
+              undefined,
+              tasks.filter((t) => !t.completed && (t.projectId || "") === (project?.id || "")),
+            );
+          if (command === "collapse" || command === "expand") return fold(command === "collapse");
+          if (!project) return;
+          if (command === "details") return openProjectEdit(project);
+          if (command === "color") return updateProject(project.id, { color: value });
+          if (command === "complete") return completeProject(project.id);
+          if (command === "delete") {
+            const current = dataRef.current;
+            if (
+              !current ||
+              !(await dialog.confirm(
+                lang === "zh" ? "删除项目并保留其中的任务？" : "Delete project and keep its tasks?",
+              )) ||
+              current !== dataRef.current
+            )
+              return;
+            void saveTaskOperation(b.removeProject(current, project.id, workspaceNow().toISOString()), "delete", {
+              title: project.title,
+              toast: lang === "zh" ? "已删除项目" : "Project deleted",
+            });
+          }
+        },
+      }),
+    );
   }
-  function multiDraft(event:React.MouseEvent<HTMLElement>,threeDates:string[]){
+  function multiDraft(event: React.MouseEvent<HTMLElement>, threeDates: string[]) {
     const gridEl = timeGridRef.current;
     const scrollEl = timelineRef.current;
     if (!gridEl || !scrollEl) return;
-    const target = continuousTimelineEnabled ? continuousPointerTarget(event.clientX, event.clientY, gridEl) : pointerToDateTime({
-      clientX: event.clientX,
-      clientY: event.clientY,
-      gridElement: gridEl,
-      scrollElement: scrollEl,
-      visibleDays: threeDates,
-      startHour: dayStartHour,
-      hourHeight: timelineHourHeight,
-    });
+    const target = continuousTimelineEnabled
+      ? continuousPointerTarget(event.clientX, event.clientY, gridEl)
+      : pointerToDateTime({
+          clientX: event.clientX,
+          clientY: event.clientY,
+          gridElement: gridEl,
+          scrollElement: scrollEl,
+          visibleDays: threeDates,
+          startHour: dayStartHour,
+          hourHeight: timelineHourHeight,
+        });
     const startMinutes = timeToMinutes(target.startTime);
     const endMinutes = Math.min(startMinutes + 30, TIMELINE_END * 60);
     const gridRect = gridEl.getBoundingClientRect();
@@ -9939,9 +10051,10 @@ if (cached?.data && cached?.settings) {
       committed: true as const,
     };
   }
-  function dayDraft(event:React.MouseEvent<HTMLElement>){
+  function dayDraft(event: React.MouseEvent<HTMLElement>) {
     const startTime = slotFromPointer(event.clientY, 0, event.clientX);
-    const target = settings?.continuousCrossDayScroll !== false ? dailyTargetFromPointer(event.clientY) : { date: timelineDate };
+    const target =
+      settings?.continuousCrossDayScroll !== false ? dailyTargetFromPointer(event.clientY) : { date: timelineDate };
     const startMinutes = timeToMinutes(startTime);
     const endMinutes = Math.min(startMinutes + 30, TIMELINE_END * 60);
     const canvasWidth = timelineCanvasRef.current?.clientWidth || 300;
@@ -9950,35 +10063,68 @@ if (cached?.data && cached?.settings) {
       dayIndex: 0,
       startMinutes,
       endMinutes,
-      top: settings?.continuousCrossDayScroll !== false
-        ? continuousTimedTop(target.date, startTime)
-        : timeBlockTop(startTime, dayStartHour),
+      top:
+        settings?.continuousCrossDayScroll !== false
+          ? continuousTimedTop(target.date, startTime)
+          : timeBlockTop(startTime, dayStartHour),
       height: ((endMinutes - startMinutes) / SLOT_MINUTES) * timelineSlotHeight,
       ...timelineColumnBounds(canvasWidth, 0, dailyTimedEndGap),
       committed: true as const,
     };
   }
-  function openSlot(event:React.MouseEvent<HTMLElement>,draft:NonNullable<DragCreateState>){
-    if((event.target as Element).closest(".df-task-block,.df-suggestion,.df-drop-preview,.df-quick-schedule,button"))return;
-    const {date,dayIndex}=draft,startTime=minutesToTime(draft.startMinutes);
-    const {clientX:x,clientY:y}=event;
-    const course=Array.from(event.currentTarget.querySelectorAll<HTMLElement>(".df-course-background")).find(el=>{
-      const r=el.getBoundingClientRect();return r.left<=x&&r.right>=x&&r.top<=y&&r.bottom>=y;
-    });
-    menus.open(event,b=>{
-      if(course)return b.readOnlyText(lang,course.innerText);
-      const templates=extensionSnapshot.views.find(v=>v.timelinePresets)?.timelinePresets?.resolve(data?.scheduleTemplates||[],lang)||data?.scheduleTemplates||[];
-      return b.buildTimelineSlotContextMenu({lang,date,startTime,templates,view:timelineView,
-        candidates:ordinaryCandidates.filter(t=>canScheduleShelfTask(t,date)).slice(0,8).map(t=>({...t,minutes:taskDuration(t),color:projects.find(p=>p.id===t.projectId)?.color})),
-        run:(cmd,value)=>{
-          if(cmd==="new")setDragCreate(draft);
-          if(cmd==="allDay")setAllDayQuickAdd({date,dayIndex,left:Math.max(8,Math.min(x,innerWidth-308)),top:Math.max(8,Math.min(y,innerHeight-220)),width:Math.min(300,innerWidth-16)});
-          if(cmd==="place"&&value)commitShelfSchedule(value,date,startTime);
-          const template=templates.find(t=>t.id===value);
-          if(cmd==="template"&&template)void applyTemplateToDate(date,b.readTemplatePeriods(template.slots));
-          if(cmd==="now")goToNow();
-          if(cmd==="view")changeTimelineView(value as TimelineView);
-        }});
+  function openSlot(event: React.MouseEvent<HTMLElement>, draft: NonNullable<DragCreateState>) {
+    if (
+      (event.target as Element).closest(".df-task-block,.df-suggestion,.df-drop-preview,.df-quick-schedule,button")
+    )
+      return;
+    const { date, dayIndex } = draft,
+      startTime = minutesToTime(draft.startMinutes);
+    const { clientX: x, clientY: y } = event;
+    const course = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(".df-course-background")).find(
+      (el) => {
+        const r = el.getBoundingClientRect();
+        return r.left <= x && r.right >= x && r.top <= y && r.bottom >= y;
+      },
+    );
+    menus.open(event, (b) => {
+      if (course) return b.readOnlyText(lang, course.innerText);
+      const templates =
+        extensionSnapshot.views
+          .find((v) => v.timelinePresets)
+          ?.timelinePresets?.resolve(data?.scheduleTemplates || [], lang) ||
+        data?.scheduleTemplates ||
+        [];
+      return b.buildTimelineSlotContextMenu({
+        lang,
+        date,
+        startTime,
+        templates,
+        view: timelineView,
+        candidates: ordinaryCandidates
+          .filter((t) => canScheduleShelfTask(t, date))
+          .slice(0, 8)
+          .map((t) => ({
+            ...t,
+            minutes: taskDuration(t),
+            color: projects.find((p) => p.id === t.projectId)?.color,
+          })),
+        run: (cmd, value) => {
+          if (cmd === "new") setDragCreate(draft);
+          if (cmd === "allDay")
+            setAllDayQuickAdd({
+              date,
+              dayIndex,
+              left: Math.max(8, Math.min(x, innerWidth - 308)),
+              top: Math.max(8, Math.min(y, innerHeight - 220)),
+              width: Math.min(300, innerWidth - 16),
+            });
+          if (cmd === "place" && value) commitShelfSchedule(value, date, startTime);
+          const template = templates.find((t) => t.id === value);
+          if (cmd === "template" && template) void applyTemplateToDate(date, b.readTemplatePeriods(template.slots));
+          if (cmd === "now") goToNow();
+          if (cmd === "view") changeTimelineView(value as TimelineView);
+        },
+      });
     });
   }
   const renderAllDayBlock = (task: Task) => (
@@ -10437,7 +10583,7 @@ if (cached?.data && cached?.settings) {
                 </ReadingTaskGroupLazy></Suspense>
               )}
               {habitsEnabled && shouldShowHabitCandidates({ ...settings, featureHabitsEnabled: true }) && (
-                <Suspense fallback={null}><HabitCandidateCard
+                <Suspense fallback={null}><HabitCandidateCard onArchive={id=>toggleHabitArchive(id,true)} onConvert={openHabitConvert}
                   recurrence={recurrence}
                   habits={habits}
                   projects={projects}
@@ -10938,7 +11084,7 @@ if (cached?.data && cached?.settings) {
                     </div>
                   );
                 })() : timelineView === "month" ? (
-                  <Suspense fallback={null}><MonthView weeks={monthWeeks} tasks={tasks} backgrounds={courseBackgrounds} projects={projects}
+                  <Suspense fallback={null}><MonthView onPlanDate={date=>{openTimelineDay(date,[]);void planMyDay({scope:"day"},undefined,date)}} weeks={monthWeeks} tasks={tasks} backgrounds={courseBackgrounds} projects={projects}
                     schedules={[...explicitVisibleTimeline.tasks, ...recurrenceVisibleTimeline.tasks, ...allDayTimelineTasks, ...eventVisibleTimeline.tasks]
                       .map((task) => isResolvedUnfinished(task) ? { ...task, completed: true } : task)}
                     selectedDate={timelineDate} today={today} lang={lang} weekStartsOn={settings.weekStartsOn}
@@ -11082,7 +11228,7 @@ if (cached?.data && cached?.settings) {
                       }
                     }} onScrollDragLeave={() => { setHoverSlot(""); dragTargetDateRef.current = ""; }}
                       onCanvasMouseDown={(event) => {
-                                if (event.button !== 0) return;
+                          if (event.button !== 0) return;
                           if (drag || resizePreview || autoScheduleState === "generating") return;
                           if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule")) return;
                           if ((event.target as HTMLElement).closest(".df-all-day-block,.df-all-day-quick")) return;

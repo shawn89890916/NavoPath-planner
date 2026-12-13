@@ -630,6 +630,17 @@ const widgetIpcPolicy = createWidgetIpcPolicy({
   getPrimaryWindow: () => primaryWindowRegistry.get(),
 });
 
+// A timer-only window can be shorter than one menu row. Use a native popup
+// outside its bounds, then route the choice through the existing widget policy.
+handleTrusted("widget:context-menu", (event, options) => {
+  const win = widgetWindowService.getWindow();
+  if (!win || win.isDestroyed() || win.webContents !== event.sender || !widgetIpcPolicy.canSendAction(event)) return null;
+  return new Promise(resolve => {
+    const template = require("./widget-context-menu.cjs").widgetContextMenu(options, resolve, showMainWindow);
+    Menu.buildFromTemplate(template).popup({ window: win, callback: () => resolve(null) });
+  });
+});
+
 // Relay: widget renderer → main window (action requests)
 onTrusted("widget:action", (event, action) => {
   if (!widgetIpcPolicy.canSendAction(event)) return;

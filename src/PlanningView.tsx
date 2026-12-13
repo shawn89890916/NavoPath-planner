@@ -4,7 +4,8 @@ import { rememberDragLanding } from "./motion/layout";
 import "./PlanningView.css";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useMotionPresence } from "./useMotionPresence";
+import { useMenuBindings } from "./components/WorkspaceMenus";
+import { UiMoreIcon } from "./components/UiIcons";
 import { useTaskLayoutMotion } from "./motion/useTaskLayoutMotion";
 import { PLANNING_MOTION_SELECTOR } from "./motion/layout";
 import type { PlannerData, Project, Settings, Subtask, Task, WorkflowStatus } from "./types";
@@ -124,16 +125,6 @@ function PlusIcon() {
 }
 
 
-function MoreIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
-      <circle cx="3" cy="8" r="1.3" />
-      <circle cx="8" cy="8" r="1.3" />
-      <circle cx="13" cy="8" r="1.3" />
-    </svg>
-  );
-}
-
 interface TooltipState {
   text: string;
   x: number;
@@ -167,57 +158,6 @@ function useTooltip() {
   return { tooltipEl, showTip, hideTip };
 }
 
-function TreeMenu(props: {
-  open: boolean;
-  onClose: () => void;
-  actions: Array<{ label: string; danger?: boolean; onClick: () => void }>;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const presence = useMotionPresence(props.open);
-
-  useEffect(() => {
-    if (!props.open) return;
-    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onPointerDown = (event: MouseEvent) => {
-      if (ref.current?.contains(event.target as Node) || triggerRef.current?.contains(event.target as Node)) return;
-      props.onClose();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      triggerRef.current?.focus();
-      props.onClose();
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [props.open]);
-
-  if (!presence.present) return null;
-  return (
-    <div className="df-tree-menu" data-motion-closing={presence.closing || undefined} inert={presence.closing} ref={ref} onClick={(event) => event.stopPropagation()}>
-      {props.actions.map((action) => (
-        <button
-          key={action.label}
-          className={action.danger ? "danger" : ""}
-          onClick={() => {
-            triggerRef.current?.focus();
-            action.onClick();
-            props.onClose();
-          }}
-        >
-          {action.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function PlanningSubtaskNode(props: {
   demo?: boolean;
   lang: Language;
@@ -225,13 +165,16 @@ function PlanningSubtaskNode(props: {
   onToggle: (subtaskId: string) => void;
   onSchedule?: (subtaskId: string) => void;
   onRename: (subtaskId: string) => void;
-  onSetDate: (subtaskId: string) => void;
-  onMoveProject: (subtaskId: string) => void;
+  parent: Task;
+  projects: Project[];
+  today: string;
+  confirm: ReturnType<typeof useInAppDialog>["confirm"];
   onDelete: (subtaskId: string) => void;
   onAddSubtask: (parentId: string) => void;
   onDragStart: (event: React.PointerEvent, subtaskId: string) => void;
   draggingSubtaskId?: string;
 }) {
+  const menus = useMenuBindings();
   return (
     <CandidateSubtaskItem
       subtask={props.subtask}
@@ -240,36 +183,46 @@ function PlanningSubtaskNode(props: {
       draggingSubtaskId={props.draggingSubtaskId}
       onToggleSubtask={props.onToggle}
       onSubtaskDragStart={props.onDragStart}
-      renderTrailingAction={props.demo ? undefined : ({ subtask, menuOpen, toggleMenu }) => (
-        <span className="df-plan-subtask-menu-anchor">
-          <button
-            type="button"
-            className="df-candidate-subtask-toggle"
-            onClick={(event) => {
-              event.stopPropagation();
-              event.currentTarget.focus();
-              toggleMenu();
-            }}
-            aria-label={t(props.lang, "planning.more")}
-          ><MoreIcon /></button>
-          <TreeMenu
-            open={menuOpen}
-            onClose={toggleMenu}
-            actions={[
-              ...(props.onSchedule ? [{ label: props.lang === "zh" ? "安排" : "Schedule", onClick: () => props.onSchedule?.(subtask.id) }] : []),
-              { label: t(props.lang, "planning.editName"), onClick: () => props.onRename(subtask.id) },
-              { label: t(props.lang, "planning.addSubtask"), onClick: () => props.onAddSubtask(subtask.id) },
-              { label: t(props.lang, "planning.setDate"), onClick: () => props.onSetDate(subtask.id) },
-              { label: t(props.lang, "planning.moveToProject"), onClick: () => props.onMoveProject(subtask.id) },
-              { label: t(props.lang, "planning.delete"), danger: true, onClick: () => props.onDelete(subtask.id) },
-            ]}
-          />
-        </span>
-      )}
+      bindSubtask={
+        props.demo
+          ? undefined
+          : (subtask) =>
+              menus?.selectable("subtasks", subtask.id, (selected) => (b) => {
+                const ids = selected.size >= 2 ? selected : new Set([subtask.id]);
+                return b.buildSubtaskContextMenu({
+                  lang: props.lang,
+                  task: { ...props.parent, dueDate: subtask.dueDate || "" },
+                  today: props.today,
+                  projects: props.projects,
+                  count: ids.size,
+                  done: !!(subtask.completed || subtask.done),
+                  canSchedule: !!props.onSchedule && !subtask.plannedTaskId,
+                  scheduled: false,
+                  run: async (command, value = "") => {
+                    menus.clear();
+                    if (command === "cancel") return;
+                    if (command === "schedule") return props.onSchedule?.(subtask.id);
+                    if (command === "rename") return props.onRename(subtask.id);
+                    if (command === "addChild") return props.onAddSubtask(subtask.id);
+                    if (command === "delete" && ids.size === 1) return props.onDelete(subtask.id);
+                    if (
+                      command === "delete" &&
+                      !(await props.confirm(
+                        props.lang === "zh" ? "删除所选子任务？" : "Delete selected subtasks?",
+                      ))
+                    )
+                      return;
+                    menus.editSubtasks(
+                      (data) => b.changeSubtasks(data, ids, command, value, new Date().toISOString()),
+                      subtask.title,
+                    );
+                  },
+                });
+              })
+      }
     />
   );
 }
-
 function PlanningCandidateCard({ task, lang, meta, actions, onToggle, onDuration, children, ...props }:
   Omit<React.ComponentPropsWithoutRef<typeof CandidateTaskCard>, "row"> & {
     meta?: React.ReactNode;
@@ -283,7 +236,7 @@ function PlanningCandidateCard({ task, lang, meta, actions, onToggle, onDuration
   const durationRef = useRef<HTMLButtonElement>(null);
   const isEvent = isEventDisplayTask(task);
   const done = !isEvent && normalizeWorkflowStatus(task) === "done";
-  return <><CandidateTaskCard {...props} task={task} lang={lang} checked={done} title={task.title} tabIndex={isEvent ? undefined : 0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }} row={<>
+  return <><CandidateTaskCard {...props} menuTask={task} menuScope="planning" task={task} lang={lang} checked={done} title={task.title} tabIndex={isEvent ? undefined : 0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }} row={<>
     {isEvent ? <span className="df-task-block-check df-candidate-kind" aria-hidden="true" /> : <TaskCheckbox lang={lang} checked={done} tone={normalizeTaskCheckTone(task)} priority={task.priority}
       ariaLabel={t(lang || "en", done ? "planning.markIncomplete" : "planning.markComplete")}
       onClick={onToggle && ((event) => { event.stopPropagation(); onToggle(); })} />}
@@ -306,17 +259,12 @@ function PlanningTaskNode(props: {
   onToggleCollapse: () => void;
   onOpen: () => void;
   onSchedule?: () => void;
-  onRename: () => void;
-  onAddSubtask: () => void;
-  onSetDate: () => void;
-  onMoveProject: () => void;
-  onDelete: () => void;
   onToggleComplete: () => void;
   onToggleSubtask: (subtaskId: string) => void;
   subtaskContent?: React.ReactNode;
   dragging?: boolean;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menus=useMenuBindings();
   const hasSubtasks = (props.task.subtasks || []).some(isIncompletePlanningSubtask);
   const doneCount = countDoneSubtasks(props.task.subtasks);
   const totalCount = countSubtasks(props.task.subtasks);
@@ -347,11 +295,8 @@ function PlanningTaskNode(props: {
           </span>}
           actions={<TaskActions className="df-task-node-actions">
             {props.onSchedule && <IconButton className="df-tree-icon-button" icon={<UiCalendarCheckIcon size={16} />} label={props.lang === "zh" ? "安排" : "Schedule"} onClick={(event) => { event.stopPropagation(); props.onSchedule?.(); }} />}
-            {!props.compact && !props.demo && <button className="df-tree-icon-button" onClick={(event) => {
-              event.stopPropagation();
-              event.currentTarget.focus();
-              setMenuOpen((open) => !open);
-            }} aria-label={t(props.lang, "planning.more")}><MoreIcon /></button>}
+            {!props.demo && menus?.compact && <IconButton className="df-tree-icon-button" label={t(props.lang,"planning.more")}
+              icon={<UiMoreIcon size={16}/>} onClick={event=>menus.task(props.task,"planning").onContextMenu(event)} />}
           </TaskActions>}
         >
           {hasSubtasks && <TaskSubtaskShelf
@@ -363,17 +308,6 @@ function PlanningTaskNode(props: {
             onToggle={props.onToggleCollapse}
           />}
           {props.subtaskContent}
-          <TreeMenu
-            open={!props.compact && menuOpen}
-            onClose={() => setMenuOpen(false)}
-            actions={[
-              { label: t(props.lang, "planning.editName"), onClick: props.onRename },
-              { label: t(props.lang, "planning.addSubtask"), onClick: props.onAddSubtask },
-              { label: t(props.lang, "planning.setDate"), onClick: props.onSetDate },
-              { label: t(props.lang, "planning.moveToProject"), onClick: props.onMoveProject },
-              { label: t(props.lang, "planning.delete"), danger: true, onClick: props.onDelete },
-            ]}
-          />
         </PlanningCandidateCard>
       </div>
   );
@@ -392,6 +326,7 @@ function PlanningProjectNode(props: {
   onComplete?: () => void;
   dragging?: boolean;
 }) {
+  const menus=useMenuBindings();
   const { tooltipEl, showTip, hideTip } = useTooltip();
   const titleRef = useRef<HTMLSpanElement>(null);
   const color = props.project.color || DEFAULT_PROJECT_COLOR;
@@ -401,6 +336,7 @@ function PlanningProjectNode(props: {
       {tooltipEl}
       <div
         className={`df-plan-project-node ${props.collapsed ? "collapsed" : ""}${props.dragging ? " is-dragging-source" : ""}`}
+        {...(!props.demo && menus?.project(props.project))}
         data-node-id={props.project.id}
         data-node-type="project"
         data-planning-drag-card={props.project.id}
@@ -426,7 +362,7 @@ function PlanningProjectNode(props: {
         </span>
         {!props.compact && <span className="df-project-badge">{props.taskCount}</span>}
         <div className="df-project-node-actions">
-          {!props.compact && props.onComplete && !props.project.completed && (
+          {menus?.compact && props.onComplete && !props.project.completed && (
             <button
               className="df-tree-icon-button df-project-complete-btn"
               onClick={(event) => {
@@ -683,7 +619,6 @@ export default function PlanningView(props: {
   onTaskCreate: (projectId: string) => void;
   onProjectCreate?: () => void;
   onOpenTimeline?: () => void;
-  onTaskDelete: (taskId: string) => void;
   onDeleteSubtask: (subtaskId: string) => void;
   onDataChange: (data: PlannerData) => void;
   onTreeMove: (source: TreeDragNode, target: Omit<TreeDropTarget, "element">) => void;
@@ -808,12 +743,6 @@ export default function PlanningView(props: {
   useEffect(() => setMetricsCustomStart(props.metricsCustomStart || todayIso()), [props.metricsCustomStart]);
   useEffect(() => setMetricsCustomEnd(props.metricsCustomEnd || todayIso()), [props.metricsCustomEnd]);
 
-  const renameTask = useCallback(async (task: Task) => {
-    const title = await dialog.prompt(t(props.lang, "planning.editName"), task.title);
-    if (!title?.trim()) return;
-    props.onTaskUpdate(task.id, { title: title.trim() });
-  }, [dialog, props]);
-
   const addSubtask = useCallback(async (task: Task, parentId?: string) => {
     const title = await dialog.prompt(t(props.lang, "planning.addSubtask"));
     if (!title?.trim()) return;
@@ -830,24 +759,6 @@ export default function PlanningView(props: {
       subtasks: addSubtaskToTree(task.subtasks || [], nextSubtask, parentId),
     });
   }, [dialog, props]);
-
-  const setTaskDate = useCallback(async (task: Task) => {
-    const date = await dialog.prompt(props.lang === "zh" ? "Set date YYYY-MM-DD" : "Set date YYYY-MM-DD", task.dueDate || todayIso());
-    if (!date?.trim()) return;
-    props.onTaskUpdate(task.id, { dueDate: date.trim() });
-  }, [dialog, props]);
-
-  const moveTaskProject = useCallback(async (task: Task) => {
-    const options = safeProjects.map((project, index) => `${index + 1}. ${project.title}`).join("\n");
-    const choice = await dialog.prompt(
-      props.lang === "zh" ? "Move to project" : "Move to project",
-      "0",
-      { message: `0. ${t(props.lang, "planning.unassigned")}${options ? `\n${options}` : ""}` },
-    );
-    if (choice === null) return;
-    const index = Number(choice) - 1;
-    props.onTaskUpdate(task.id, { projectId: index >= 0 ? safeProjects[index]?.id : undefined });
-  }, [dialog, props, safeProjects]);
 
   const toggleSubtask = useCallback((taskId: string, subtaskId: string) => {
     const task = safeTasks.find((item) => item.id === taskId);
@@ -877,46 +788,10 @@ export default function PlanningView(props: {
   }, [dialog, safeTasks, props]);
 
   const deleteSubtask = useCallback(async (subtaskId: string) => {
-    const confirmed = await dialog.confirm(props.lang === "zh" ? "Delete this subtask?" : "Delete this subtask?");
+    const confirmed = await dialog.confirm(props.lang === "zh" ? "删除这个子任务？" : "Delete this subtask?");
     if (!confirmed) return;
     props.onDeleteSubtask(subtaskId);
   }, [dialog, props]);
-
-  const setSubtaskDate = useCallback(async (subtaskId: string) => {
-    for (const task of safeTasks) {
-      const subtask = findSubtaskInTree(task.subtasks || [], subtaskId);
-      if (subtask) {
-        const date = await dialog.prompt(props.lang === "zh" ? "Set date YYYY-MM-DD" : "Set date YYYY-MM-DD", task.dueDate || todayIso());
-        if (!date?.trim()) return;
-        const updateRecursive = (subtasks: Subtask[]): Subtask[] => subtasks.map((item) =>
-          item.id === subtaskId
-            ? { ...item, title: `${item.title} ? ${date.trim()}` }
-            : { ...item, subtasks: item.subtasks ? updateRecursive(item.subtasks) : item.subtasks },
-        );
-        props.onTaskUpdate(task.id, { subtasks: updateRecursive(task.subtasks || []) });
-        return;
-      }
-    }
-  }, [dialog, safeTasks, props]);
-
-  const moveSubtaskProject = useCallback(async (subtaskId: string) => {
-    for (const task of safeTasks) {
-      if (findSubtaskInTree(task.subtasks || [], subtaskId)) {
-        const options = safeProjects.map((p, i) => `${i + 1}. ${p.title}`).join("\n");
-        const choice = await dialog.prompt(
-          props.lang === "zh"
-            ? "\u5c06\u7236\u4efb\u52a1\u79fb\u5230\u54ea\u4e2a\u9879\u76ee\uff1f"
-            : "Move parent task to project",
-          "0",
-          { message: `0. ${t(props.lang, "planning.unassigned")}${options ? `\n${options}` : ""}` },
-        );
-        if (choice === null) return;
-        const index = Number(choice) - 1;
-        props.onTaskUpdate(task.id, { projectId: index >= 0 ? safeProjects[index]?.id : undefined });
-        return;
-      }
-    }
-  }, [dialog, safeTasks, safeProjects, props]);
 
   const subtaskOwner = useCallback((subtaskId: string) =>
     safeTasks.find((task) => findSubtaskInTree(task.subtasks || [], subtaskId)), [safeTasks]);
@@ -1017,8 +892,7 @@ export default function PlanningView(props: {
               onToggle={(subtaskId) => toggleSubtask(task.id, subtaskId)}
               onSchedule={props.onScheduleSubtask ? (subtaskId) => props.onScheduleSubtask?.(task, subtaskId) : undefined}
               onRename={renameSubtask}
-              onSetDate={setSubtaskDate}
-              onMoveProject={moveSubtaskProject}
+              parent={task} projects={safeProjects} today={today} confirm={dialog.confirm}
               onDelete={deleteSubtask}
               onAddSubtask={(parentId) => addSubtask(task, parentId)}
               draggingSubtaskId={dragNode?.kind === "subtask" ? dragNode.id : undefined}
@@ -1844,6 +1718,7 @@ export default function PlanningView(props: {
   };
   return (
     <div ref={viewRef} className={`df-planning df-shelf-view${props.compact ? " compact-layout" : ""}`}>
+      {dialog.host}
       <section className={`df-planning-main is-view-${viewMode}`}>
         {props.filterAnchor && createPortal(projectFilters, props.filterAnchor)}
         <div className="df-planning-content">
@@ -2056,6 +1931,7 @@ export default function PlanningView(props: {
             className={`df-tree${dragNode ? " is-tree-dragging" : ""}`}
             ref={treeRef}
             onPointerDown={(event) => {
+              if(event.button!==0)return;
               const origin = event.target as HTMLElement;
               if (origin.closest("button, input, textarea, select, [contenteditable='true']")) return;
               const node = origin.closest<HTMLElement>("[data-node-type][data-node-id]");
@@ -2102,11 +1978,6 @@ export default function PlanningView(props: {
                           onToggleCollapse={() => setCollapsedSubtasks((current) => ({ ...current, [task.id]: !current[task.id] }))}
                           onOpen={() => openTaskFromPlanning(task)}
                           onSchedule={props.onScheduleTask ? () => props.onScheduleTask?.(task) : undefined}
-                          onRename={() => renameTask(task)}
-                          onAddSubtask={() => addSubtask(task)}
-                          onSetDate={() => setTaskDate(task)}
-                          onMoveProject={() => moveTaskProject(task)}
-                          onDelete={() => props.onTaskDelete(task.id)}
                           onToggleComplete={() => props.onTaskUpdate(task.id, workflowStatusForPatch(normalizeWorkflowStatus(task) === "done" ? "backlog" : "done"))}
                           onToggleSubtask={(subtaskId) => toggleSubtask(task.id, subtaskId)}
                           subtaskContent={renderTaskSubtasks(task)}
@@ -2150,11 +2021,6 @@ export default function PlanningView(props: {
                           onToggleCollapse={() => setCollapsedSubtasks((current) => ({ ...current, [task.id]: !current[task.id] }))}
                           onOpen={() => openTaskFromPlanning(task)}
                           onSchedule={props.onScheduleTask ? () => props.onScheduleTask?.(task) : undefined}
-                          onRename={() => renameTask(task)}
-                          onAddSubtask={() => addSubtask(task)}
-                          onSetDate={() => setTaskDate(task)}
-                          onMoveProject={() => moveTaskProject(task)}
-                          onDelete={() => props.onTaskDelete(task.id)}
                           onToggleComplete={() => props.onTaskUpdate(task.id, workflowStatusForPatch(normalizeWorkflowStatus(task) === "done" ? "backlog" : "done"))}
                           onToggleSubtask={(subtaskId) => toggleSubtask(task.id, subtaskId)}
                           subtaskContent={renderTaskSubtasks(task)}

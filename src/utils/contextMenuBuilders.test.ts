@@ -70,3 +70,49 @@ it("undo restores a whole batch and project membership", () => {
     expect(restored.projects.some((p) => p.id === data.projects[0].id)).toBe(true);
   }
 });
+
+it("keeps the batch order on undo and leaves historical schedules alone", () => {
+  const ids = new Set(data.tasks.slice(0, 3).map((t) => t.id));
+  const now = new Date().toISOString();
+  const deleted = batchUpdateTasks(data, ids, { command: "delete", today: ctx.today, now });
+  const restored = undoTaskChanges(deleted, captureTaskUndo(data, deleted));
+  expect(restored.tasks.map((t) => t.id)).toEqual(data.tasks.map((t) => t.id));
+  const record = {
+    taskId: task.id,
+    id: "work",
+    scheduledDate: ctx.today,
+    scheduledStart: "23:30",
+    scheduledEnd: "00:30",
+    scheduledEndDate: "2026-12-14",
+    executionStatus: "scheduled" as const,
+    createdAt: now,
+  };
+  const prior = { ...record, id: "prior", executionStatus: "completed" as const };
+  const source = { ...data, tasks: [{ ...task, timelineRecords: [prior, record] }] };
+  const updated = batchUpdateTasks(source, new Set([task.id]), { command: "unschedule", today: ctx.today, now });
+  expect(updated.tasks[0].timelineRecords).toEqual([prior]);
+  const moved = batchUpdateTasks(source, new Set([task.id]), {
+    command: "move",
+    value: "2026-12-14",
+    today: ctx.today,
+    now,
+  });
+  expect(moved.tasks[0].timelineRecords?.[1].scheduledEndDate).toBe("2026-12-15");
+});
+it("keeps subtask dates distinct from titles and offers day and habit actions", async () => {
+  const b = await import("./contextMenuBuilders");
+  const sub = { id: "s", title: "Nested", completed: false, createdAt: task.createdAt };
+  const updated = b.changeSubtasks(
+    { ...data, tasks: [{ ...task, subtasks: [sub] }] },
+    new Set(["s"]),
+    "due",
+    ctx.today,
+    task.createdAt,
+  );
+  expect(updated.tasks[0].subtasks?.[0]).toMatchObject({ title: "Nested", dueDate: ctx.today });
+  expect(b.buildSubtaskContextMenu({ ...ctx, count: 2, canSchedule: true, done: false })[0].label).toBe(
+    "2 subtasks selected",
+  );
+  expect(b.buildMonthDayContextMenu({ ...ctx, date: ctx.today, past: true }).at(-1)?.disabled).toBe(true);
+  expect(b.buildHabitContextMenu({ ...ctx, done: true, available: true })[0].label).toContain("Undo");
+});

@@ -1,5 +1,5 @@
 import React, { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
-import type { Task, Language } from "../types";
+import type { Task, Language, Project, PlannerData } from "../types";
 import type { Menu, ContextMenuItem } from "./ContextMenu";
 import { contextSelection, emptySelection, nativeMenu, selectTask, type Scope } from "../utils/taskSelection";
 import { Button } from "./UiPrimitives";
@@ -8,7 +8,7 @@ const Popup = lazy(() => import("./ContextMenu").then((m) => ({ default: m.Conte
 type Trigger = React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>;
 type Builders = typeof import("../utils/contextMenuBuilders");
 type Build = (builders: Builders) => ContextMenuItem[];
-type TaskMenu = (task: Task, scope: Scope, ids: Set<string>) => Build;
+type TaskMenu = (ids: Set<string>) => Build;
 
 export function useWorkspaceMenus(resetKey: string, blocked: boolean) {
   const [selection, set] = useState(emptySelection);
@@ -76,15 +76,16 @@ export function useWorkspaceMenus(resetKey: string, blocked: boolean) {
       },
     };
   }
-  function taskProps(task: Task, scope: Scope, id: string, build: TaskMenu) {
+  function taskProps(scope: Scope, id: string, build: TaskMenu) {
     const keep = contextSelection(selection, scope, id);
     const modified = (e: React.MouseEvent) =>
       !!id &&
+      (e.target as Element).closest("[data-select-scope]") === e.currentTarget &&
       e.button === 0 &&
       (e.ctrlKey || e.metaKey || e.shiftKey) &&
       !(e.target as Element).closest('input,textarea,select,[contenteditable="true"]');
     return {
-      ...bind((b) => build(task, scope, keep.selectedTaskIds)(b), keep),
+      ...bind((b) => build(keep.selectedTaskIds)(b), keep),
       "data-select-scope": scope,
       "data-select-id": id || undefined,
       selected: !!id && keep.selectedTaskIds.has(id),
@@ -111,7 +112,12 @@ export function useWorkspaceMenus(resetKey: string, blocked: boolean) {
 }
 type Menus = ReturnType<typeof useWorkspaceMenus>;
 export const WorkspaceMenus = createContext<{
-  task: (task: Task, scope: Scope) => ReturnType<Menus["taskProps"]>;
+  bind: Menus["bind"];
+  selectable: Menus["taskProps"];
+  editSubtasks: (transform: (data: PlannerData) => PlannerData, title: string) => void;
+  project: (project: Project) => ReturnType<Menus["bind"]>;
+  clear: () => void;
+  task: (task: Task, scope: Exclude<Scope, "subtasks">) => ReturnType<Menus["taskProps"]>;
   compact: boolean;
 } | null>(null);
 export const useMenuBindings = () => useContext(WorkspaceMenus);

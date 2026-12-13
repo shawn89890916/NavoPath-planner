@@ -1,4 +1,4 @@
-export type Scope = "candidates" | "timeline" | "planning" | "month";
+export type Scope = "candidates" | "timeline" | "planning" | "month" | "subtasks";
 export const emptySelection = {
   selectedTaskIds: new Set<string>(),
   anchorTaskId: null as string | null,

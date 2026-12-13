@@ -1,3 +1,4 @@
+import { UiMoreIcon } from "./components/UiIcons";
 import { useMenuBindings } from "./components/WorkspaceMenus";
 import { normalizeCourseOverlapOpacity, type TimelineBackgroundSlice } from "./utils/courseBackground";
 import { useMobileSheetGesture } from "./useMobileSheetGesture";
@@ -268,7 +269,7 @@ export function CandidateSubtaskItem({
   onSubtaskDragStart,
   planningTree = false,
   draggingSubtaskId,
-  renderTrailingAction,
+  bindSubtask,
 }: {
   subtask: Subtask;
   depth?: number;
@@ -277,10 +278,11 @@ export function CandidateSubtaskItem({
   onSubtaskDragStart?: (event: React.PointerEvent, subtaskId: string) => void;
   planningTree?: boolean;
   draggingSubtaskId?: string;
-  renderTrailingAction?: (context: { subtask: Subtask; menuOpen: boolean; toggleMenu: () => void }) => ReactNode;
+  bindSubtask?: (subtask: Subtask) => React.ComponentProps<typeof TaskBlock>["selectionBindings"];
 }) {
   const [open, setOpen] = useState(true);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = bindSubtask?.(subtask);
+  const menus=useMenuBindings();
   const children = subtask.subtasks || [];
   const hasChildren = children.length > 0;
   const done = Boolean(subtask.completed || subtask.done);
@@ -295,7 +297,7 @@ export function CandidateSubtaskItem({
     >
       <TaskBlock
         as="div"
-        variant="habit-child"
+        variant="habit-child" selectionBindings={menu}
         appearance="calm"
         checked={done}
         selected={planned}
@@ -327,7 +329,7 @@ export function CandidateSubtaskItem({
           >
             {done ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-6" /></svg> : ""}
           </TaskCheckbox>
-          <TaskBlockContent className="df-candidate-subtask-main" title={displayTitle} />
+          <TaskBlockContent className="df-candidate-subtask-main" title={displayTitle}>{subtask.dueDate && <time dateTime={subtask.dueDate}>{subtask.dueDate}</time>}</TaskBlockContent>
           <TaskBlockDuration>{planned ? (lang === "zh" ? "Planned" : "Planned") : null}</TaskBlockDuration>
           <TaskActions>
             {hasChildren ? (
@@ -345,7 +347,8 @@ export function CandidateSubtaskItem({
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d={open ? "M4 9.5 8 5.5l4 4" : "M5.5 4 9.5 8l-4 4"} /></svg>
               </button>
             ) : null}
-            {renderTrailingAction?.({ subtask, menuOpen, toggleMenu: () => setMenuOpen((value) => !value) })}
+            {menu && menus?.compact && <button type="button" className="df-candidate-subtask-toggle"
+              onClick={menu.onContextMenu} aria-label={t(lang,"planning.more")}><UiMoreIcon size={16}/></button>}
           </TaskActions>
         </TaskBlockRow>
       </TaskBlock>
@@ -361,7 +364,7 @@ export function CandidateSubtaskItem({
               onSubtaskDragStart={onSubtaskDragStart}
               planningTree={planningTree}
               draggingSubtaskId={draggingSubtaskId}
-              renderTrailingAction={renderTrailingAction}
+              bindSubtask={bindSubtask}
             />
           ))}
         </div>
