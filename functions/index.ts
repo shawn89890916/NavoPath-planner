@@ -21,8 +21,23 @@ export async function onRequest({ request, env, next }: {
   next: () => Promise<Response>;
 }) {
   const url = new URL(request.url);
+  const isNavigation = request.method === "GET" || request.method === "HEAD";
+  if (url.hostname === "app.navopath.com") {
+    if (!isNavigation || url.pathname !== "/") return next();
+    const app = await next();
+    const response = new Response(app.body, app);
+    response.headers.set("X-Robots-Tag", "noindex");
+    return response;
+  }
+  if (url.hostname === "404.navopath.com" && url.pathname === "/" && isNavigation) {
+    const asset = await env.ASSETS.fetch(new Request(new URL("/404", url), { method: request.method }));
+    const response = new Response(asset.body, { status: 404, headers: asset.headers });
+    response.headers.set("X-Robots-Tag", "noindex");
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
   if (url.pathname !== "/" || isAppRequest(url.searchParams)
-      || (request.method !== "GET" && request.method !== "HEAD")) return next();
+      || !isNavigation) return next();
 
   const preferred = request.headers.get("Accept-Language")?.split(",")[0]?.toLowerCase();
   const explicit = url.searchParams.get("lang");

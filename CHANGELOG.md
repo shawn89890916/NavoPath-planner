@@ -7,6 +7,7 @@
 #### 改进
 
 - 首页产品试玩窗口采用 32 px 圆角；右上角和页底主按钮直达最新 Windows 正式版，页底仍可先试试网页版。
+- 网页版新增独立入口 app.navopath.com，旧入口仍可访问原浏览器内的数据；无效的官网地址会打开 404 导航页。
 
 ## 2026-12-12
 
@@ -3473,6 +3474,7 @@
 #### Improved
 
 - The homepage demo now uses 32 px corners. The top-right and main bottom buttons download the latest stable Windows version, with a secondary link to try the web app.
+- Open the web app at app.navopath.com, or use the original address to access existing browser data. Missing website pages now lead to a 404 page with links to the public sites.
 
 ## 2026-12-12
 

@@ -146,7 +146,7 @@ index 159335ac..ec155767 100644
 +        <h2 id="beta-themes-title"><span className="beta-copy-change" key={lang}>{copy.themes}</span></h2>
 +        <SectionInfo label={copy.appearanceInfo} text={copy.themeIntro} key={copy.appearanceInfo} />
 diff --git a/src/BetaLandingPage.tsx b/src/BetaLandingPage.tsx
-index 21188f79..53715444 100644
+index 21188f79..4500fb7e 100644
 --- a/src/BetaLandingPage.tsx
 +++ b/src/BetaLandingPage.tsx
 @@ -1 +1 @@
@@ -223,7 +223,7 @@ index 21188f79..53715444 100644
 -            <a className="beta-primary" href="/app">{c.web}</a>
 -            <a className="beta-link-button" href={siteHref("/download")}>{c.downloadNow}</a>
 +            <a className="beta-primary" href={isPromotedLanding ? downloadHref : "/app"}>{isPromotedLanding ? c.downloadWindows : c.web}</a>
-+            <a className="beta-link-button" href={isPromotedLanding ? "/app" : downloadHref}>{isPromotedLanding ? c.tryWeb : c.downloadNow}</a>
++            <a className="beta-link-button" href={isPromotedLanding ? "https://app.navopath.com/" : downloadHref}>{isPromotedLanding ? c.tryWeb : c.downloadNow}</a>
 @@ -134 +149 @@ export default function BetaLandingPage() {
 -    {openPortal && <LandingPortalPanel {...openPortal} lang={lang} onClose={closePortal} />}
 +    {openPortal && <LandingPortalPanel key={openPortal.href} {...openPortal} lang={lang} onClose={closePortal} />}
@@ -296,12 +296,18 @@ index 98021d3a..1ab0a350 100644
 -        <Page embedded={{ lang, scroller, close }} />
 +        <div className="beta-copy-change" key={path}><Page embedded={{ lang, scroller, close }} /></div>
 diff --git a/src/ProductDemoFrame.tsx b/src/ProductDemoFrame.tsx
-index 4d3efe24..09b4e2f8 100644
+index 4d3efe24..c5a0a85f 100644
 --- a/src/ProductDemoFrame.tsx
 +++ b/src/ProductDemoFrame.tsx
+@@ -2 +2 @@ import { useEffect, useRef, useState } from "react";
+-import { featureNames, siteHref, type ProductPageEmbed } from "./productSite";
++import { featureNames, isPromotedLanding, siteHref, type ProductPageEmbed } from "./productSite";
 @@ -123 +123 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
 -        <span role="status">{status === "failed" ? (zh ? "试玩未能加载。" : "The demo couldn’t load.") : (zh ? "正在加载试玩…" : "Loading demo…")}</span>
 +        <span role="status">{status === "failed" ? (zh ? "试玩未能加载" : "The demo couldn’t load") : (zh ? "正在加载试玩…" : "Loading demo…")}</span>
+@@ -126 +126 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
+-          {home && <a href="/app">{zh ? "打开网页版" : "Open web app"}</a>}
++          {home && <a href={isPromotedLanding ? "https://app.navopath.com/" : "/app"}>{zh ? "打开网页版" : "Open web app"}</a>}
 diff --git a/src/beta-landing.css b/src/beta-landing.css
 index ecd962b0..1e5dd7aa 100644
 --- a/src/beta-landing.css

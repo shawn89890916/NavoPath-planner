@@ -88,8 +88,8 @@ describe("createSupabasePlannerApi", () => {
       return { auth, api: createSupabasePlannerApi("https://supabase.test", "anon") };
     }
 
-    it("sends packaged desktop recovery emails to the HTTPS app", async () => {
-      const { api, auth } = await createApi("file:///C:/NavoPath/dist/index.html");
+    it.each(["file:///C:/NavoPath/dist/index.html", "https://app.navopath.com/"])("uses the established HTTPS recovery callback from %s", async (href) => {
+      const { api, auth } = await createApi(href);
       await api.sendPasswordResetEmail?.(user.email);
       expect(auth.resetPasswordForEmail).toHaveBeenCalledWith(user.email, {
         redirectTo: "https://navopath.com/app?auth_callback=recovery",

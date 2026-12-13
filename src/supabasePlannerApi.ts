@@ -113,7 +113,9 @@ function wait(ms: number) {
 const CLOUD_REQUEST_TIMEOUT_MS = 15_000;
 
 function emailConfirmationRedirectUrl() {
-  return new URL("/app?auth_callback=1", window.location.origin).toString();
+  const origin = window.location.origin;
+  // Keep emails on the established auth callback while the new app domain rolls out.
+  return new URL("/app?auth_callback=1", origin === "https://app.navopath.com" ? "https://navopath.com" : origin).toString();
 }
 
 function clearAuthCallbackUrl() {
@@ -133,6 +135,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   const recoveryCallback = isPasswordRecoveryCallback(pageUrl);
   const useSameOriginProxy = pageUrl.protocol === "https:"
     && (pageUrl.hostname === "navopath.com"
+      || pageUrl.hostname === "app.navopath.com"
       || pageUrl.hostname.endsWith(".navopath-xiaoyang.pages.dev"));
   // Capture the local identity before the SDK tries to refresh its session.
   const startupAccount = recoveryCallback ? Promise.resolve(null)
@@ -637,7 +640,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     sendPasswordResetEmail: async (email) => {
-      const origin = window.desktopApi || !["https:", "http:"].includes(pageUrl.protocol)
+      const origin = window.desktopApi || pageUrl.hostname === "app.navopath.com" || !["https:", "http:"].includes(pageUrl.protocol)
         ? "https://navopath.com"
         : pageUrl.origin;
       const { error } = await supabase.auth.resetPasswordForEmail(email, {

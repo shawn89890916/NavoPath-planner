@@ -992,7 +992,8 @@ function YearCalendarOverview({
 }
 function App() {
   const isOAuthConsentRoute = window.location.pathname === "/oauth/consent";
-  const isWorkspaceRoute = Boolean(productDemo) || isOAuthConsentRoute || window.location.pathname === "/app" || window.location.pathname.startsWith("/app/") || Boolean(window.desktopApi);
+  const isWorkspaceHome = window.location.hostname === "app.navopath.com" && window.location.pathname === "/";
+  const isWorkspaceRoute = isWorkspaceHome || Boolean(productDemo) || isOAuthConsentRoute || window.location.pathname === "/app" || window.location.pathname.startsWith("/app/") || Boolean(window.desktopApi);
   const [data, setData] = useState<PlannerData | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const workspaceLoaded = Boolean(data && settings);

@@ -4,14 +4,54 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <link rel="icon" type="image/png" href="/navopath-favicon.png">
-  <title>页面未找到 / Page not found · NavoPath</title>
-  <style>body{margin:0;background:#f4f7f9;color:#27231e;font:1rem/1.55 system-ui,sans-serif}main{max-width:38rem;margin:auto;padding:clamp(3rem,15vh,8rem) 1.5rem}h1{font-size:clamp(2rem,7vw,3.5rem);line-height:1.15;margin:.3em 0}a{color:#284e70;text-underline-offset:.2em}</style>
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f4f7f9">
+  <link rel="icon" type="image/png" href="https://navopath.com/navopath-favicon.png">
+  <title>404 · NavoPath</title>
+  <script>
+    // Cloudflare serves this file only when no route or asset matches.
+    // Never pass the original path, query, or hash to the other origin.
+    if (location.hostname === "navopath.com" && !/^\/404(?:\.html)?\/?$/.test(location.pathname)) {
+      location.replace("https://404.navopath.com/");
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #f4f7f9; color: #1b2630; font: 1rem/1.5 system-ui, sans-serif }
+    main { width: min(100%, 67rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .62fr); align-items: center; gap: clamp(2rem, 7vw, 6rem); padding: clamp(1.5rem, 5vw, 4rem) }
+    .code { margin: 0; font-size: clamp(7rem, 21vw, 15rem); line-height: .85; letter-spacing: -.09em; font-weight: 770; font-variant-numeric: lining-nums tabular-nums }
+    .summary { margin: 1.6rem 0 0; color: #455766; font-weight: 600 }
+    nav { border-inline-start: 1px solid #ced7df; padding-inline-start: clamp(1.5rem, 3.5vw, 3rem) }
+    ul { list-style: none; padding: 0; margin: 0 }
+    li + li { border-block-start: 1px solid #d9e1e7 }
+    a { color: #223e54; text-decoration: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; padding: .45rem .5rem; font-weight: 600; border-radius: .5rem; transition: background-color 160ms, color 160ms }
+    a::after { content: "↗"; color: #536a7d; transition: transform 160ms }
+    a:hover, a:focus-visible { background: #e5edf3; color: #142d40 }
+    a:hover::after, a:focus-visible::after { transform: translate(2px, -2px) }
+    a:focus-visible { outline: 2px solid #284e70; outline-offset: 2px }
+    @media (max-width: 670px) {
+      main { width: min(100%, 32rem); grid-template-columns: 1fr; gap: 2rem }
+      nav { border-inline-start: 0; border-block-start: 1px solid #ced7df; padding: .65rem 0 0 }
+      .code { font-size: clamp(7rem, 24vw, 11rem) }
+    }
+    @media (prefers-reduced-motion: reduce) { a, a::after { transition: none } }
+  </style>
 </head>
-<body><main>
-  <a href="/">NavoPath</a>
-  <h1>页面未找到 <span lang="en">/ Page not found</span></h1>
-  <p>该页面可能已移动，或者地址有误。<br><span lang="en">This page may have moved, or the address may be incorrect.</span></p>
-  <p><a href="/">返回首页 <span lang="en">/ Back to home</span></a></p>
-</main></body>
+<body>
+  <main>
+    <div>
+      <h1 class="code">404</h1>
+      <p class="summary">这个页面找不到了</p>
+    </div>
+    <nav aria-label="NavoPath 站点导航">
+      <ul>
+        <li><a href="https://navopath.com/">NavoPath 主网站</a></li>
+        <li><a href="https://app.navopath.com/">NavoPath 网页版</a></li>
+        <li><a href="https://island.navopath.com/">Windows 灵动岛</a></li>
+        <li><a href="https://chatcxy.navopath.com/">ChatCXY</a></li>
+        <li><a href="https://caleb.navopath.com/">Caleb 游戏站</a></li>
+      </ul>
+    </nav>
+  </main>
+</body>
 </html>
