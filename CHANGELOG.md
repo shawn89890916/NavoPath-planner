@@ -9,6 +9,9 @@
 - 首页产品试玩窗口采用 32 px 圆角；右上角和页底主按钮直达最新 Windows 正式版，页底仍可先试试网页版。
 - 网页版新增独立入口 app.navopath.com，旧入口仍可访问原浏览器内的数据；无效的官网地址会打开 404 导航页。
 - 网页版定期检查正式发布，有新的正式版才自动更新，不同步 Beta；浏览器中的本地工作区继续保留。
+#### 修复
+
+- 收到正式版发布后网页可自动更新，不必等下一轮定时检查；Beta 不会替换网页版。
 
 ## 2026-12-12
 
@@ -3477,6 +3480,9 @@
 - The homepage demo now uses 32 px corners. The top-right and main bottom buttons download the latest stable Windows version, with a secondary link to try the web app.
 - Open the web app at app.navopath.com, or use the original address to access existing browser data. Missing website pages now lead to a 404 page with links to the public sites.
 - The web app checks for stable releases and updates only when a new stable version is available. It skips betas and keeps local browser workspaces.
+#### Fixed
+
+- The web app now checks for an update as soon as a release finishes, without waiting for the scheduled check. Beta versions still do not replace the web app.
 
 ## 2026-12-12
 

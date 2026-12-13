@@ -5,10 +5,18 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      deploy_backend:
+        description: Also deploy Supabase and the MCP Worker
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: ["Desktop Release"]
+    types: [completed]
   release:
     types: [published]
-  # Desktop publishes with GITHUB_TOKEN, which does not emit downstream
-  # release workflow runs. Poll the official stable release as a backstop.
+  # A successful Desktop Release run can be observed even when its GITHUB_TOKEN
+  # publication does not fan out a release event. Keep polling as a backstop.
   schedule:
     - cron: "19 * * * *"
 
@@ -18,7 +26,12 @@ concurrency:
 
 jobs:
   stable:
-    if: github.event_name != 'release' || (!github.event.release.prerelease && !github.event.release.draft)
+    if: >-
+      (github.event_name != 'release' || (!github.event.release.prerelease && !github.event.release.draft)) &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -43,7 +56,7 @@ jobs:
           sha="$(awk -v ref="$tag_ref" '$2==ref {direct=$1} $2==ref"^{}" {peeled=$1} END {print (peeled ? peeled : direct)}' <<< "$refs")"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           deploy=true
-          if [[ "$EVENT" == schedule || "$EVENT" == release ]]; then
+          if [[ "$EVENT" == schedule || "$EVENT" == release || "$EVENT" == workflow_run ]]; then
             if curl -fsS --max-time 15 https://app.navopath.com/stable-app/version.json \
                 | jq -e --arg tag "$tag" --arg sha "$sha" '.tag == $tag and .sha == $sha' > /dev/null; then
               deploy=false
@@ -63,15 +76,18 @@ jobs:
           ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.ref }}
           fetch-depth: 0
 
-      - name: Determine whether this push only changes Pages content
+      - name: Determine whether to deploy only Pages
         id: scope
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.event.before }}
+          DEPLOY_BACKEND: ${{ inputs.deploy_backend }}
         run: |
           pages_only=false
-          if [[ "$EVENT" == schedule || "$EVENT" == release ]]; then
+          if [[ "$EVENT" == schedule || "$EVENT" == release || "$EVENT" == workflow_run ]]; then
+            pages_only=true
+          elif [[ "$EVENT" == workflow_dispatch && "$DEPLOY_BACKEND" != true ]]; then
             pages_only=true
           elif [[ "$EVENT" == push ]] && git cat-file -e "$BASE_REF^{commit}"; then
             git diff --name-only --no-renames -z "$BASE_REF" HEAD > "$RUNNER_TEMP/deploy-changed-paths"
