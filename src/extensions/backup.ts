@@ -3,6 +3,9 @@ import { decodeReadingLibrary, type ReadingLibrary } from "../../plugin-previews
 import { cacheGet } from "./cache";
 import { readVersionedBackupValue } from "./versionedStorage";
 import { normalizeExtensionPreferences } from "./packages";
+import type { InstalledExtension } from "./model";
+
+export type RestoredExtension = InstalledExtension & { restoredFromBackup?: true };
 
 const readingOwner = "official:reading";
 // Large packages remain subject to the existing snapshot limits. Prefer
@@ -123,7 +126,8 @@ export function restoredExtensionSettings(backup: Settings, current: Settings, h
   for (const key of Object.keys(old.installed)) if (!next.installed[key]) removed[key] = now;
   for (const key of Object.keys(next.installed)) {
     delete removed[key];
-    next.installed[key] = { ...next.installed[key], updatedAt: now, restoredFromBackup: true };
+    const restored: RestoredExtension = { ...next.installed[key], updatedAt: now, restoredFromBackup: true };
+    next.installed[key] = restored;
   }
   const configs = { ...backup.extensionConfigs };
   for (const key of Object.keys(current.extensionConfigs ?? {})) configs[key] ??= {};

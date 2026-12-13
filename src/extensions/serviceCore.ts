@@ -1,4 +1,4 @@
-import type { PortablePluginData } from "./backup";
+import type { PortablePluginData, RestoredExtension } from "./backup";
 import { replaceTimerModeDuring } from "./timerModeReplacement";
 import { nativeFeatureIds } from "./nativeFeatures";
 import type { CatalogEntry, Dispose, ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionKind, ExtensionUpdateBatch, ExtensionCatalogStatus, ExtensionPackage, ExtensionPlatform, ExtensionPreferences, ExtensionSnapshot, InstalledExtension, Mount, NativeShelfViewMode, PluginLauncherStatus } from "./types";
@@ -938,7 +938,7 @@ export class ExtensionService {
   private async resumeBackupDownloads(generation: number, preferences: ExtensionPreferences) {
     const scope = this.scope();
     for (const item of Object.values(preferences.installed)) {
-      if (!item.restoredFromBackup || compatibility(item.manifest, platform()) ||
+      if (!(item as RestoredExtension).restoredFromBackup || compatibility(item.manifest, platform()) ||
         (item.manifest.apiVersion === 2 && !this.allowsV2Preview())) continue;
       const hasPackage = await cacheGet(scope + "package:" + item.sha256);
       if (generation !== this.generation) return;
@@ -1088,7 +1088,7 @@ export class ExtensionService {
     // A new Class Timetable package is a user-visible update, not a legacy
     // conversion. Surface it through the ordinary manual/opt-in update flow.
     const legacyTools = Object.values(next.installed).filter((item) =>
-      !item.restoredFromBackup && item.manifest.id !== "class-timetable" && toolPageMigrations.has(item.manifest.id) && (item.sourceId === "official" ||
+      !(item as RestoredExtension).restoredFromBackup && item.manifest.id !== "class-timetable" && toolPageMigrations.has(item.manifest.id) && (item.sourceId === "official" ||
         (item.sourceId === "imported" && item.manifest.author === "NavoPath" && item.manifest.repository === "https://github.com/shawn89890916/NavoPath-planner")));
     for (const item of legacyTools) {
       const entry = getBundledExtension(item.manifest.id);
