@@ -46,8 +46,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     text: habit.title.toLowerCase(),
     actions: ["open", "schedule_now"],
   }));
-  const visibleSettings = SETTINGS_SEARCH_ENTRIES.filter((item) => !(settings.theme === "dark" && item.id === "accent-colors"));
-  const settingResults: CommandSearchResult[] = visibleSettings.map((item) => ({
+  const settingResults: CommandSearchResult[] = SETTINGS_SEARCH_ENTRIES.map((item) => ({
     id: `setting:${item.id}`,
     kind: "setting",
     title: language === "zh" ? item.labelZh : item.labelEn,

@@ -1,3 +1,4 @@
+import { accentColorInk, buildThemePreferencePatch, getThemePreference, resolveEffectiveTheme, systemIsDark, type EffectiveTheme } from "./utils/theme";
 import { OnboardingSettingsHint, type OnboardingSettingsTopic } from "./components/OnboardingGuide";
 import { APP_VERSION } from "./extensions/packages";
 import { formatVersionLabel } from "./versionLabel";
@@ -56,9 +57,7 @@ const McpTokenManager = lazy(() => import("./components/McpTokenManager"));
 const SyncBridgeManager = lazy(() => import("./components/SyncBridgeManager"));
 const DesktopDockSettings = lazy(() => import("./components/DesktopDockControls").then((module) => ({ default: module.DesktopDockSettings })));
 
-const EXECUTE_THEME_PRESETS_LIGHT = ["#D7816A", "#584D3D", "#7EA172", "#0F0326", "#BE185D", "#D97706", "#2563EB"];
-
-const EXECUTE_THEME_PRESETS_DARK  = ["#D7816A", "#FBF9FF", "#7EA172", "#584D3D", "#EC4899", "#F59E0B", "#3B82F6"];
+const ACCENT_PRESETS = ["#D7816A", "#584D3D", "#7EA172", "#0F0326", "#BE185D", "#D97706", "#2563EB"];
 
 const ACCENT_COLOR_NAMES: Record<string, [string, string]> = {
   "#D7816A": ["珊瑚", "Coral"],
@@ -72,7 +71,6 @@ const ACCENT_COLOR_NAMES: Record<string, [string, string]> = {
   "#2563EB": ["蓝色", "Blue"],
   "#3B82F6": ["蓝色", "Blue"],
   "#27231E": ["黑色", "Black"],
-  "#FBF9FF": ["柔白", "Soft white"],
   "#EEE9DF": ["白色", "White"],
 };
 
@@ -306,12 +304,10 @@ function AccountMoreSection({ lang, onShowAbout }: { lang: Language; onShowAbout
   );
 }
 
-function settingsCategoryDescription(category: SettingsCategory, lang: Language, isDark: boolean): string {
+function settingsCategoryDescription(category: SettingsCategory, lang: Language): string {
   const descriptions: Record<SettingsCategory, [string, string]> = {
     general: ["语言、通知、启动与应用更新。", "Language, notifications, startup and updates."],
-    appearance: isDark
-      ? ["深色交互高亮使用柔和白色；浅色模式可继续使用已保存的强调色。", "Dark mode uses a softened white interaction accent; saved accents remain available in light mode."]
-      : ["界面模式、字体、圆角与强调色。", "Interface mode, typography, corners and accent color."],
+    appearance: ["界面模式、字体、圆角与强调色。", "Interface mode, typography, corners and accent color."],
     workflow: ["规划视图、智能排程与工作习惯。", "Planning views, smart scheduling, and work habits."],
     "account-data": ["账户、同步、导入导出与数据控制。", "Account, sync, imports, exports, and data controls."],
     ai: ["Navo AI 的模型、记忆与主动助理。", "Navo AI models, memory, and proactive assistant."],
@@ -335,7 +331,7 @@ function SettingsCategoryIcon({ category }: { category: SettingsCategory }) {
   }
 }
 
-export function UtilityPanel({ kind, settings, initialSection, onboardingSettings, compactLayout, data, authEmail, readingLibrary, readingBusy, onReadingLibraryChange, onClose, onRestartOnboarding, onSave: saveSettingsPatch, onSaveProfile, onWidgetAction, onSaveData, isCurrentWorkspace, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, offlineCopy, onOpenDeviceWorkspace, onMergeDeviceWorkspace, settingsSavePhase = "idle", lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; onboardingSettings?: OnboardingSettingsTopic; compactLayout: boolean; data: PlannerData; authEmail: string; readingLibrary:ReadingLibrary|null; readingBusy:boolean; onReadingLibraryChange:ReadingMutate; onClose: () => void; onRestartOnboarding: () => void; onSave: (patch: Partial<Settings>) => void | Promise<void>; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void | Promise<void>; isCurrentWorkspace?: () => boolean; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; offlineCopy?: boolean; onOpenDeviceWorkspace?: () => void; onMergeDeviceWorkspace?: () => void; settingsSavePhase?: SavePhase; lang: Language }) {
+export function UtilityPanel({ kind, settings, effectiveTheme = resolveEffectiveTheme(settings, systemIsDark()), initialSection, onboardingSettings, compactLayout, data, authEmail, readingLibrary, readingBusy, onReadingLibraryChange, onClose, onRestartOnboarding, onSave: saveSettingsPatch, onSaveProfile, onWidgetAction, onSaveData, isCurrentWorkspace, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, offlineCopy, onOpenDeviceWorkspace, onMergeDeviceWorkspace, settingsSavePhase = "idle", lang }: { kind: "settings" | "about"; settings: Settings; effectiveTheme?: EffectiveTheme; initialSection?: SettingsTargetInput; onboardingSettings?: OnboardingSettingsTopic; compactLayout: boolean; data: PlannerData; authEmail: string; readingLibrary:ReadingLibrary|null; readingBusy:boolean; onReadingLibraryChange:ReadingMutate; onClose: () => void; onRestartOnboarding: () => void; onSave: (patch: Partial<Settings>) => void | Promise<void>; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void | Promise<void>; isCurrentWorkspace?: () => boolean; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; offlineCopy?: boolean; onOpenDeviceWorkspace?: () => void; onMergeDeviceWorkspace?: () => void; settingsSavePhase?: SavePhase; lang: Language }) {
   const resolvedInitial = normalizeSettingsTarget(initialSection);
   const isDesktopRuntime = Boolean(window.desktopApi);
   const resolveRuntimeTarget = (target: SettingsTarget): SettingsTarget => target.category === "plugins" && (target.pluginOwner === SP_PLUGIN_KEY || Boolean(target.pluginPage && target.pluginPage === spPluginConnection(extensionService.getSnapshot()).page?.id)) ? { category: "integrations", anchor: "connection-super-productivity" } : target.category === "widget" && !isDesktopRuntime ? { category: "general" } : target;
@@ -544,10 +540,11 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
     [theme]: { ...widgetAppearance[theme], ...patch },
   });
   const updateWidgetTimerDraft = (patch: Partial<typeof widgetTimerDraft>) => setWidgetTimerDraft(normalizeWidgetTimerPreferences({ ...widgetTimerDraft, ...patch }));
-  const defaultAccent = settings.theme === "dark" ? "#EEE9DF" : "#27231E";
-  const selectedAccent = settings.executeAccentColor || settings.planningAccentColor || defaultAccent;
-  const accentPresets = [...(settings.theme === "dark" ? EXECUTE_THEME_PRESETS_DARK : EXECUTE_THEME_PRESETS_LIGHT), defaultAccent];
-  const accentOptions = [selectedAccent, ...accentPresets.filter((color) => color.toUpperCase() !== selectedAccent.toUpperCase())];
+  const selectedAccent = settings.executeAccentColor || settings.planningAccentColor || "";
+  const defaultAccentLabel = lang === "zh" ? "主题默认" : "Theme default";
+  const accentOptions = [...new Set(["", selectedAccent.toUpperCase(), ...ACCENT_PRESETS])];
+  const saveAccent = (color: string) => onSave({ executeAccentColor: color, planningAccentColor: color });
+
   const shortcutGroups = groupShortcutsByScope(SHORTCUTS);
   const shortcutScopeLabel = (scope: ShortcutScope) => {
     if (lang === "zh") {
@@ -727,25 +724,25 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                     <div className="df-settings-home-quick-row">
                       <div className="df-settings-home-quick-label"><UiPencilIcon size={19} strokeWidth={1.8} /><span>{lang === "zh" ? "界面模式" : "Appearance"}</span></div>
                       <SettingSegments<"light" | "dark" | "system">
-                        value={settings.baseMode || settings.theme}
+                        value={getThemePreference(settings)}
                         ariaLabel={lang === "zh" ? "界面模式" : "Appearance"}
-                        onChange={(value) => onSave({ baseMode: value, theme: value === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : value })}
+                        onChange={(value) => onSave(buildThemePreferencePatch(value))}
                         options={[{ value: "light", label: t(lang, "settings.light") }, { value: "dark", label: t(lang, "settings.dark") }, { value: "system", label: lang === "zh" ? "跟随系统" : "System" }]}
                       />
                     </div>
-                    {settings.theme !== "dark" && <div className="df-settings-home-quick-row df-settings-home-quick-row--accent">
+                    <div className="df-settings-home-quick-row df-settings-home-quick-row--accent">
                       <div className="df-settings-home-quick-label"><UiCopyIcon size={19} strokeWidth={1.8} /><span>{lang === "zh" ? "强调色" : "Accent color"}</span></div>
                       <div className="df-settings-accent-native">
-                        <span className="df-settings-accent-dot" style={{ backgroundColor: selectedAccent }} />
+                        <span className="df-settings-accent-dot" aria-hidden="true" />
                         <SettingSelect<string>
-                          value={selectedAccent}
+                          value={selectedAccent.toUpperCase()}
                           ariaLabel={lang === "zh" ? "强调色" : "Accent color"}
-                          onChange={(color) => onSave({ executeAccentColor: color, planningAccentColor: color })}
-                          options={accentOptions.map((color) => ({ value: color, label: ACCENT_COLOR_NAMES[color.toUpperCase()]?.[lang === "zh" ? 0 : 1] || color }))}
+                          onChange={saveAccent}
+                          options={accentOptions.map((color) => ({ value: color, label: !color ? defaultAccentLabel : ACCENT_COLOR_NAMES[color]?.[lang === "zh" ? 0 : 1] || color }))}
                         />
                         <span className="df-settings-accent-arrows" aria-hidden="true"><span>⌃</span><span>⌄</span></span>
                       </div>
-                    </div>}
+                    </div>
                     <div className="df-settings-home-quick-row">
                       <div className="df-settings-home-quick-label"><UiBellIcon size={19} strokeWidth={1.8} /><span>{lang === "zh" ? "语言" : "Language"}</span></div>
                       <SettingSegments<Language>
@@ -768,7 +765,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                         <span className="df-settings-home-entry-icon"><SettingsCategoryIcon category={category.id} /></span>
                         <span className="df-settings-home-entry-copy">
                           <strong>{lang === "zh" ? category.labelZh : category.labelEn}</strong>
-                          <small>{settingsCategoryDescription(category.id, lang, settings.theme === "dark")}</small>
+                          <small>{settingsCategoryDescription(category.id, lang)}</small>
                         </span>
                         <span className="df-settings-home-entry-chevron" aria-hidden="true">›</span>
                       </button>
@@ -817,21 +814,27 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
                 anchor="theme" controlLayout="inline"
                 title={t(lang, "settings.uiMode")}
                 control={<SettingSegments<"light" | "dark" | "system">
-                  value={settings.baseMode || settings.theme}
+                  value={getThemePreference(settings)}
                   ariaLabel={t(lang, "settings.uiMode")}
-                  onChange={(value) => onSave({ baseMode: value, theme: value === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : value })}
+                  onChange={(value) => onSave(buildThemePreferencePatch(value))}
                   options={[
                     { value: "light", label: t(lang, "settings.light") },
                     { value: "dark", label: t(lang, "settings.dark") }, { value: "system", label: lang === "zh" ? "跟随系统" : "System" },
                   ]}
                 />}
               />
-              {settings.theme !== "dark" && <SettingRow anchor="accent-colors" controlLayout="inline"
-                title={lang === "zh" ? "强调色" : "Accent color"}
-                control={<ThemeAccentSetting lang={lang} presets={EXECUTE_THEME_PRESETS_LIGHT}
-                  value={selectedAccent}
-                  onChange={(color) => onSave({ executeAccentColor: color, planningAccentColor: color })} />}
-              />}
+              <SettingRow anchor="accent-colors" layout="stacked"
+                title={<span className="df-theme-accent-heading">
+                  {lang === "zh" ? "强调色" : "Accent color"}
+                  <span className="df-settings-accent-dot" aria-hidden="true" />
+                  <SettingActionButton disabled={!selectedAccent} onClick={() => saveAccent("")}>
+                    {selectedAccent ? (lang === "zh" ? "重置为主题默认" : "Reset to theme default") : defaultAccentLabel}
+                  </SettingActionButton>
+                </span>}
+                description={lang === "zh" ? "深色模式会自动柔化强调色的亮度和饱和度。" : "Dark mode softens accent brightness and saturation."}
+                control={<ThemeAccentSetting lang={lang} presets={ACCENT_PRESETS} dark={effectiveTheme === "dark"}
+                  value={selectedAccent} onChange={saveAccent} />}
+              />
             </SettingSection>}
             {settingsTarget.category === "appearance" && <Suspense fallback={null}><ExtensionSettings
               lang={lang} kind="theme" appearanceCatalog themePresetManaged legacyLiquidGlass={settings.surfaceStyle === "liquid-glass"}
@@ -1343,18 +1346,19 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   );
 }
 
-function ThemeAccentSetting({ presets, value, onChange, lang }: { presets: string[]; value: string; onChange: (color: string) => void; lang: Language }) {
+function ThemeAccentSetting({ presets, value, onChange, lang, dark }: { dark: boolean; presets: string[]; value: string; onChange: (color: string) => void; lang: Language }) {
   const active = value.toLowerCase();
-  const custom = !presets.some(color => color.toLowerCase() === active);
+  const preview = (color: string) => dark ? accentColorInk(color) : color;
+  const custom = Boolean(value) && !presets.some(color => color.toLowerCase() === active);
   const customLabel = lang === "zh" ? "自定义强调色" : "Custom accent color";
   return (
     <div className="df-settings-accent-swatches" role="group" aria-label={lang === "zh" ? "强调色" : "Accent color"}>
       {presets.map(color => <button key={color} type="button" className="df-settings-accent-swatch" aria-label={color} aria-pressed={color.toLowerCase() === active} onClick={() => onChange(color)}>
-        <span aria-hidden="true" style={{ backgroundColor: color }} />
+        <span aria-hidden="true" style={{ backgroundColor: preview(color) }} />
       </button>)}
       <label className="df-settings-accent-swatch df-settings-accent-swatch--custom" data-selected={custom}>
-        <input type="color" aria-label={customLabel} value={value} onChange={event => onChange(event.target.value)} />
-        <span aria-hidden="true" style={custom ? { backgroundColor: value } : undefined}><UiPlusIcon size={13} /></span>
+        <input type="color" aria-label={customLabel} value={value || "#584D3D"} onChange={event => onChange(event.target.value)} />
+        <span aria-hidden="true" style={custom ? { backgroundColor: preview(value) } : undefined}><UiPlusIcon size={13} /></span>
       </label>
     </div>
   );

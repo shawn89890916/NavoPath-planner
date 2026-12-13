@@ -144,9 +144,12 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     const settings = read("src/SettingsPanel.tsx");
     expect(settings).toContain("<ProductIcon compact />");
 
-    // The same N keeps its white face in light/dark and compact/normal layouts.
+    // Only the header and standalone sign-in logo receive the dark treatment.
     const logoRules = read("src/app.css").match(/[^{}]*\.dayflow-icon[^{}]*\{[^{}]*\}/g) ?? [];
     expect(logoRules.length).toBeGreaterThan(0);
-    expect(logoRules.join("\n")).not.toMatch(/filter:\s*invert\(/);
+    expect(logoRules.filter(rule => rule.includes(".df-auth-brand"))).toEqual([
+      expect.stringContaining("filter: invert(1) opacity(0.88)"),
+    ]);
+    expect(logoRules.filter(rule => !rule.includes(".df-auth-brand")).join("\n")).not.toMatch(/filter:\s*invert\(/);
   });
 });

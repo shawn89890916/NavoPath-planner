@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld("desktopApi", {
     removeItem: (key) => ipcRenderer.invoke("auth-storage:remove", key)
   },
   takePostUpdateNotice: () => ipcRenderer.invoke("updater:takePostUpdateNotice"),
+  getThemeState: () => ipcRenderer.invoke("theme:get"),
+  setThemeSource: (source) => ipcRenderer.invoke("theme:set-source", source),
   getUpdateState: () => ipcRenderer.invoke("updater:getState"),
   getAcceptBetaUpdates: () => ipcRenderer.invoke("updater:getAcceptBetaUpdates"),
   setAcceptBetaUpdates: (enabled) => ipcRenderer.invoke("updater:setAcceptBetaUpdates", enabled),

@@ -42,7 +42,7 @@ function createCompactWindowService(deps) {
       alwaysOnTop,
       resizable: true,
       autoHideMenuBar: true,
-      backgroundColor: "#FBF9FF",
+      backgroundColor: deps.getBackgroundColor?.() || "#F5F1E8",
       show: false,
       webPreferences: {
         preload: deps.preloadPath,

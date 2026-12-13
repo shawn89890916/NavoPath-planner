@@ -1,6 +1,11 @@
 import type { PluginMcpAccess } from "./pluginMcp";
 import type { ExtensionPreferences } from "./extensions";
 import type { WorkspaceGuideStep } from "./onboarding";
+
+export type EffectiveTheme = "light" | "dark";
+export type ThemePreference = EffectiveTheme | "system";
+type DesktopThemeState = { source: ThemePreference; effectiveTheme: EffectiveTheme };
+
 export type Category = "exam" | "uk" | "us" | "essay" | "materials" | "project" | "personal";
 export type Priority = "high" | "medium" | "low";
 export type NullablePriority = Priority | null;
@@ -545,7 +550,7 @@ export interface Settings {
   dailyFocusTime: string;
   weekStartsOn: 0 | 1;
   theme: "light" | "dark";
-  baseMode?: "light" | "dark" | "system";
+  baseMode?: ThemePreference;
   surfaceStyle?: "flat" | "liquid-glass";
   extensions?: ExtensionPreferences;
   extensionMcpAccess?: PluginMcpAccess;
@@ -851,6 +856,8 @@ declare global {
         setItem: (key: string, value: string) => Promise<void>;
         removeItem: (key: string) => Promise<void>;
       };
+      getThemeState?: () => Promise<DesktopThemeState>;
+      setThemeSource?: (source: ThemePreference) => Promise<DesktopThemeState>;
       getUpdateState: () => Promise<DesktopUpdateState>;
       getAcceptBetaUpdates: () => Promise<boolean>;
       setAcceptBetaUpdates: (enabled: boolean) => Promise<boolean>;

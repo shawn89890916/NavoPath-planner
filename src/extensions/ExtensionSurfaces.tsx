@@ -219,7 +219,7 @@ export function ExtensionHeader({ lang, activeOwner, historyActive, onHistory, o
           const page = pages.get(owner)!;
           const item = snapshot.preferences.installed[owner];
           const status = snapshot.launcherStatus[owner];
-          return <IconButton key={owner} className="df-extension-header-launcher" label={status?.label || page.name}
+          return <IconButton key={owner} className="df-extension-header-launcher" data-plugin={item.manifest.id} label={status?.label || page.name}
             aria-pressed={activeOwner === owner} data-running={status?.active || undefined} aria-busy={snapshot.busy || undefined}
             data-dragging={dragOwner === owner || undefined} data-drop-target={dropOwner === owner && dragOwner !== owner || undefined}
             draggable

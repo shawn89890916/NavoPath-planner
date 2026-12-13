@@ -1,12 +1,14 @@
 # NavoPath Style
 
+**Appearance 2.0 · 外观规范 2.0**
+
 This document is the source of truth for visual design work in the NavoPath
 repository. Read it before changing application, product-site, authentication,
 or portfolio interfaces.
 
 ## Design Position
 
-NavoPath is an editorial planning tool, not a generic SaaS dashboard.
+NavoPath is an editorial planning tool.
 
 NavoPath should feel like a clean editorial paper planner rendered as software.
 It helps users turn candidate tasks into an executable day through paper-like
@@ -30,17 +32,48 @@ NavoPath is not:
 
 ## Brand And Theme
 
-- Desktop Betas use the approved standalone N in `assets/brand/v1.0/` beginning with Beta 37. Keep the English combination wordmark for a separately approved cutover. Preserve their outlines, proportions, transparent exterior and palette, and use the approved inverse asset on dark surfaces. See the [Notion Brand V1.0 specification](https://app.notion.com/p/4293b677169a81849f22eabfbe2b0f53).
-- Core palette: brown `#584D3D`, sage `#7EA172`, coral `#D7816A`, aubergine `#0F0326`, and neutral paper `#F8F7F3`.
-- Light mode uses charcoal `#27231E` as the primary text and ink color. It is not a large filled accent.
-- Dark mode uses a graphite interface with softened white text and a fixed muted-stone interaction accent.
-- Execute coral `#D7816A`, Planning sage `#7EA172`, and custom project colors remain data markers; they do not tint dark-mode controls or large surfaces.
-- Keep the current-time marker coral as a small temporal cue; dark interaction emphasis remains muted stone.
-- Shared application controls must use the active page theme variables, especially `--accent-active`, rather than hard-coded purple or lime.
-- Light mode uses charcoal ink on warm soft-white paper.
-- Dark mode uses softened neutral ink on layered charcoal surfaces.
-- Legacy purple and lime remain optional custom accents only.
-- Product and portfolio pages map their local accent variables to the shared interaction tokens.
+Appearance 2.0 pairs **Warm Editorial Paper** (暖纸面) with **Zero-Tint Neutral Charcoal** (纯中性炭灰). Both modes preserve task order, grouping, typography settings, timeline scale, resize handles, panel geometry and input behavior. Use the same semantic roles in Execute and Planning.
+
+Use the approved standalone N from `assets/brand/v1.0/` and preserve its outline, proportions, perspective and transparent exterior. Keep the combination wordmark for its separately approved uses. See the [Brand V1.0 specification](https://app.notion.com/p/4293b677169a81849f22eabfbe2b0f53). In the workspace header and standalone authentication header, use the original image in light mode and `filter: invert(1) opacity(0.88)` in dark mode. Scope this treatment to those two placements. On dark roots use `-webkit-font-smoothing: antialiased` where supported.
+
+### Theme preference and startup
+
+| Input | Account update | Device result |
+| --- | --- | --- |
+| Explicit Light or Dark | Save both `baseMode` and the matching legacy `theme` for older clients | Use the chosen mode until the preference changes |
+| System | Save only `{ baseMode: "system" }` | Resolve the current device’s light or dark appearance |
+| System appearance changes | No settings write | Recompute locally when following the system |
+
+`baseMode` holds the account preference (`light`, `dark` or `system`). `effectiveTheme` is the device’s live `light` or `dark` value. Never save the derived result to the cloud. A system appearance event must never call `saveSettings`. Two devices following the system may display different modes simultaneously.
+
+1. Before first paint, read `navopath:theme-preference`, then `navopath:resolved-theme` as a fallback. Resolve System or a missing cache with `prefers-color-scheme`. Set the root theme, native `color-scheme` and `theme-color` immediately. Reuse the root result for the React skeleton. Keep the public home page, site introductions and product demos on their own startup treatment.
+2. Once settings arrive, prefer a valid `baseMode`, then legacy `theme`, then the local cache, with light as the final settings fallback. Only refresh the local startup cache after settings are ready. Storage failures must leave rendering functional.
+3. Apply `data-theme` and `data-theme-preference` to the document root. Mirror the effective mode in `body[data-navopath-base-theme]`, `body[data-theme]` and workspace theme classes. The shell, browser theme color and native window background use `#F5F1E8` or `#171717`. The dark boot skeleton uses `#1E1E1E` paper, `#2E2E2E` lines and `#262626` placeholders.
+4. Electron restores the last local theme source before creating windows. Pass the preference to `nativeTheme` through trusted IPC. When returning to System, reconcile the renderer with the native result. Refresh both main and compact backgrounds on native changes, even if saving the local preference fails. On iOS, observe the root theme for status bar appearance, with the workspace class as fallback.
+
+### Cascade and surface coverage
+
+Apply the following layers in order of increasing priority.
+
+**Base tokens < community theme CSS < explicit inline user preferences**
+
+- Define defaults in `src/app.css` on the document, body and themed roots. Resolve semantic aliases at the surface that consumes them.
+- Let the active community stylesheet supply its own surfaces and controls in both modes. Never use high-specificity RGB overrides to force a base palette onto a theme. The default dark desktop task list background applies only without a community stylesheet.
+- Apply explicit user choices for corner radius, timeline type scale and accent at the shared roots. Clear the corresponding override on reset. Preserve theme preset values when no override is present.
+- Body portals, menus, dialogs, drag previews, mobile Dock and floating actions must inherit the effective mode, active tokens, corner settings and native control scheme outside the workspace tree. Use the shared scrim and shadow tokens. Sign-in, registration, password recovery and OAuth consent must work before settings load. A standalone dark sign-in card uses the card surface and soft boundary.
+- Desktop widget snapshots carry the effective mode. Dark defaults use main paper, primary text, success for the timer and danger for overrun. Preserve existing custom colors and the light widget defaults of `#F8F7F3`, `#27231E`, `#5D9B63` and `#B34F47` in that order. Apply the native control scheme to both widget and popover roots.
+
+### Adaptive accents
+
+Offer the accent picker in both modes, including the explicit **主题默认 / Theme default** choice and reset action. An empty preference leaves `--accent-active` and its foreground to the active theme. Store the original selection unchanged.
+
+| Custom accent | Light | Dark |
+| --- | --- | --- |
+| Color | Original normalized color | Preserve OKLCH hue, clamp L to [0.70, 0.80], multiply chroma by 0.62 |
+| Foreground | Choose `#27231E` or `#FFFFFF` according to brightness | `#171717` |
+| Lightness minimum / maximum / chroma multiplier | 0 / 1 / 1 | 0.70 / 0.80 / 0.62 |
+
+Use `accentColorInk` for the dark transformation. Derive washes, badges and previews with `color-mix` from `--accent-active`. The legacy RGB triplet cannot represent the transformed color. The picker preview and active controls must use the same transformation. Verify WCAG AA contrast on the rendered foreground and fill, including custom swatches and community themes.
 
 ## Annotation Color Usage
 
@@ -54,7 +87,7 @@ The workspace should be built primarily from:
 - spacing
 - typography
 
-Accent and project colors should be used sparingly for:
+Use annotation colors sparingly for the following purposes. Reserve coral for the current time and use the active accent for focus.
 
 - categorization
 - focus
@@ -82,54 +115,50 @@ hierarchy.
 - Light mode uses warm ivory paper with charcoal ink.
 - Texture is allowed only on large surfaces and must remain extremely subtle.
 - Separate regions with whitespace, fine rules, and small tonal shifts.
-- Avoid stacked rounded cards, glassmorphism, neon glow, colored shadows, and decorative gradients on controls.
+- Keep the default paper themes free of stacked rounded cards, glass effects, neon glow, colored shadows and decorative gradients on controls.
 - Paper feeling should come from layout, rules, quiet surfaces, and typography, not from heavy decoration.
 
 ### Dark Mode Tokens And Contrast
 
-Dark-mode surfaces use this graphite hierarchy:
+Warm Editorial Paper uses warm ivory surfaces and brown ink. Zero-Tint Neutral Charcoal keeps **R = G = B** for default surfaces, text, neutral rules and interaction accents. Reserve chromatic cues for status, time, project identity and user choices.
 
-- App ground: `#080808`
-- Subtle ground: `#0C0C0C`
-- Main surface: `#101010`
-- Task/card surface: `#141414`
-- Raised surface: `#191919`
-- Primary text: `#D9D6CF`
-- Secondary text: `#B1AEA7`
-- Supporting text: `#898781`
-- Subtle rule: `#2A2A2A`
-- Interactive control boundary: `#555452`
-- Interaction accent: muted stone `#A9A49B`, with `#1B1B1B` text on accent-filled actions
-- Alert text: muted rose `#B58F88`; priority marks use subdued rose, sand and slate.
-- Project display colors retain their hue with 45% of their original OKLCH chroma
-  and lightness constrained to 0.55–0.68. Saved colors and light-mode rendering
-  remain unchanged. Project names use secondary text rather than saturated ink.
-- The current-time cue uses muted coral `#9C7C72`.
+The dark shell is the base. Six successive levels distinguish main paper, the desktop task list and project tree, alternating hour bands, cards, raised panels and the selected or hovered surface.
 
-Normal text must meet WCAG AA contrast of at least 4.5:1. Large text, meaningful
-control boundaries, icons, and focus indicators must reach at least 3:1. Keyboard
-focus uses a 2px muted-stone outline with a visible offset, without a glow. Keep muted
-text readable; do not use opacity alone to communicate a disabled or secondary state.
+| Semantic role | Token | Warm Editorial Paper | Zero-Tint Neutral Charcoal |
+| --- | --- | --- | --- |
+| Shell | `--bg-app` | `#F5F1E8` | `#171717` |
+| Main paper and timeline | `--surface-main`, `--timeline-paper` | `#F8F7F3` | `#1E1E1E` |
+| Desktop task list and project tree | `--candidate-panel-bg` | Falls back to main paper | `#212121` |
+| Alternating hour bands | `--bg-app-soft`, `--timeline-hour-band` | `#EFECE4` | `#232323` |
+| Task rows, scheduled blocks, settings cards | `--surface-card` | `#FFFFFF` | `#262626` |
+| Dialogs, drawers, Navo AI and details | `--surface-raised` | `#FCFBF8` | `#2C2C2C` |
+| Hover and single selection | `--surface-tint` | `#EEEBE3` | `#343434` |
+| Primary text and header ink | `--text-main`, `--header-fg` | `#27231E` | `#ECECEC` |
+| Secondary text and header labels | `--text-muted`, `--header-fg-muted` | `#665E53` | `#A0A0A0` |
+| Low-emphasis detail | `--text-faint` | `#877E72` | `#737373` |
+| Dividers | `--border-subtle` | `#E7E2D8` | `rgba(255, 255, 255, 0.07)` |
+| Panel and control edges | `--border-soft` | `#D4CCC0` | `rgba(255, 255, 255, 0.12)` |
+| Field background | `--input-bg` | `#FCFBF8` | `#222222` |
+| Field edge | `--input-border` | `#CFC6B9` | `rgba(255, 255, 255, 0.16)` |
+| Header | `--header-bg` | `#F5F1E8` | `rgba(23, 23, 23, 0.96)` |
+| Header divider | `--header-border` | `rgba(88, 77, 61, 0.14)` | `rgba(255, 255, 255, 0.07)` |
+| Default accent | `--accent-active` | `#584D3D` | `#D4D4D4` |
+| Default accent channels | `--accent-rgb` | `88, 77, 61` | `212, 212, 212` |
+| Ink on accent | `--accent-on` | `#FFFFFF` | `#171717` |
+| Danger | `--danger-ink`, `--danger`, `--color-danger`, `--df-danger` | `#B44B42` | `#E08C85` |
+| Warning | `--warning-ink` | `#9A6B19` | `#D1B474` |
+| Success and completion | `--color-success`, `--paper-complete` | `#537E4B` | `#8DB884` |
+| Current time | `--navo-coral` | `#D7816A` | `#D48977` |
+| Time label ink | `--coral-on` | `#27231E` | `#171717` |
+| Scrim | `--backdrop-scrim` | `rgb(39 35 30 / 16%)` | `rgb(0 0 0 / 50%)` |
+| Soft shadow | `--shadow-soft` | `0 12px 28px rgba(39, 35, 30, 0.10)` | `0 18px 44px rgba(0, 0, 0, 0.42)` |
+| Floating shadow | `--paper-float-shadow` | `0 20px 48px rgba(39, 35, 30, 0.16)` | `0 22px 52px rgba(0, 0, 0, 0.52)` |
 
-Dark mode preserves the light-mode page geometry, task order, candidate grouping,
-desktop panel layering, resize handle, and timeline scale. The two themes share the
-same layout and pointer interactions; theme switching changes their visual tokens.
-Use graphite surfaces, fine neutral rules, and very subtle alternating hour bands to
-retain the timeline's time structure. Dark hour bands alternate between the subtle
-ground and main surface. Surface tints use `--surface-tint`, mapped to the raised
-surface in dark mode, rather than mixing foreground text into large backgrounds.
-Candidate groups keep their headers and
-project-color markers. Schedule blocks use the raised surface with restrained
-project-color edges; project colors remain data markers and do not fill large areas.
-Keep the current-time line behind scheduled blocks so it never obscures their labels.
+Dark project marks preserve hue, clamp OKLCH L to [0.60, 0.72] and multiply chroma by 0.50. Preserve the saved color and light rendering. Use secondary ink for project labels. High, medium, low and normal or unset priority marks use `#C9857C`, `#C4A96E`, `#8BA3B3` and `#8B877E`, respectively.
 
-The dark interaction accent is fixed muted stone. Avoid pure-white control fills,
-bright outlines, and neon glows. Saved custom accent values remain
-stored and resume in light mode; hide accent selectors while dark mode is active.
-Invert the original top-left product mark in dark mode, preserving its internal
-light and dark details so its outline stays legible without becoming a solid-white shape.
-The Execute quick-add action uses a white fill with black text in light mode and a
-black fill with white text in dark mode. Keep its fill distinguishable from the surrounding surface when disabled without adding a decorative border, and use a pointer cursor on hover.
+Require 4.5:1 for normal text and 3:1 for large text, essential icons, meaningful boundaries and focus indicators. Check the actual composited pair. Faint ink and translucent separators are insufficient as the only cue for required information. Use stronger ink where needed. Keep the 2px focus outline offset, visible and free of glow.
+
+Alternate main paper and the hour-band token. Keep the coral line at `z-index: 2` behind scheduled tasks. Use primary ink on card paper for light quick add and on the shell for dark quick add, with a soft edge. Filled confirmation actions use the accent foreground. Distinguish disabled controls through fill, ink and interaction state.
 
 ## Paper Expression
 
@@ -140,7 +169,7 @@ The core app workspace should avoid literal notebook or scrapbook styling.
 
 Allowed:
 
-- warm paper-like surfaces
+- warm light paper or neutral dark paper
 - subtle large-surface texture
 - fine ruled lines
 - quiet row rhythm
@@ -276,7 +305,7 @@ draggable dashboard widgets.
 
 Use:
 
-- very light project-tinted fills
+- card paper with restrained project marks and optional user-selected task fills
 - 1px borders
 - subtle left or top annotation rules
 - restrained checkbox accents
@@ -301,13 +330,12 @@ an extra badge border.
 
 ### Current Time Indicator
 
-The current time indicator may use coral, but it must stay editorial and
-precise.
+Use the theme’s coral token for the current time. Keep the marker precise.
 
 Use:
 
 - a thin coral rule
-- a small time label
+- a small time label when shown, with the corresponding coral foreground
 - a small dot or pointer only when useful
 
 Avoid:
@@ -321,11 +349,11 @@ The current-time line should guide the eye without dominating the schedule.
 ### Workspace Controls
 
 Workspace actions such as planning suggestions, add task, filters, and compact
-tools should appear as light editorial controls.
+tools should remain visually quiet in both modes.
 
 Use:
 
-- transparent or lightly tinted button surfaces, with no outline at rest
+- transparent or lightly tinted ordinary actions, with subtle edges for distinct control surfaces
 - concise labels
 - small line icons
 - active theme variables
@@ -344,15 +372,15 @@ Controls should never compete visually with the timeline or task content.
 
 ## Button Language
 
-**Default: no visible button outline.** Use typography, semantic icons, spacing and quiet fills for hierarchy. A focus ring, selected-state indicator or forced-colors boundary is a state/accessibility affordance, not a persistent decorative border. This rule does not remove the track from switches or structural boundaries from fields, task blocks, and panels.
+**Ordinary buttons are borderless at rest.** Quick add, floating actions, detail controls and Navo AI suggestions may use a soft structural edge. Use typography, semantic icons, spacing and quiet fills for hierarchy. A focus ring, selected-state indicator or forced-colors boundary is a state/accessibility affordance, not a persistent decorative border. This rule does not remove the track from switches or structural boundaries from fields, task blocks, and panels.
 
 ### Primary Annotation
 
 Use for the single most important action in a local context, such as Add, Save,
-Register, or Adopt.
+Register, or Apply.
 
-- Use a quiet active-accent paper tint with readable ink, without a surrounding stroke.
-- Never use a fully filled purple/lime rectangle.
+- Use a quiet accent tint for inline actions. A filled sign-in or confirmation button pairs `--accent-active` with `--accent-on`.
+- Avoid hard-coded brand fills that bypass the active accent.
 - No gradient, glow, colored shadow, or hover lift.
 - Primary controls should still feel like paper annotations, not SaaS buttons.
 
@@ -360,7 +388,7 @@ Register, or Adopt.
 
 Use for cancel, navigation, filters, and low-priority actions.
 
-- Use text or an icon on a transparent surface, with no border at rest.
+- Default to text or an icon on a transparent surface. Preserve the shared structural exceptions above.
 - Hover may add a light fill or change ink; it should not introduce a border.
 - Keep ordinary secondary actions compact and use the shared control radius.
 - Keep secondary controls visually quiet.
@@ -369,7 +397,7 @@ Use for cancel, navigation, filters, and low-priority actions.
 
 Use for compact workspace tools, close controls, arrows, and utility actions.
 
-- Icon actions and close buttons are borderless at rest. Keep their target the same size even when the visible glyph is small.
+- Inline icon actions and close buttons are borderless at rest. Keep their target the same size even when the visible glyph is small.
 - Hover may use a faint annotation wash; no added stroke.
 - Icon-only touch targets remain at least 34px on desktop and 44px on touch layouts.
 - Icons should be line-based, quiet, and functional.
@@ -397,7 +425,7 @@ Use for compact workspace tools, close controls, arrows, and utility actions.
 - Button hover: ink color or annotation wash, with unchanged geometry and no added stroke.
 - Active: `translateY(1px)` only.
 - Keyboard focus-visible: a 2px theme focus ring with a clear offset. Keep it distinct from any resting treatment and visible in light, dark and forced-colors modes.
-- Disabled: reduced opacity, no decorative effects, and a `not-allowed` cursor.
+- Disabled controls use subdued, readable ink and a `not-allowed` cursor. A distinct surface can convey the disabled state at full opacity.
 - Loading: quiet ink-opacity breathing; never glow, bounce, or spin purely for decoration.
 - Respect `prefers-reduced-motion`.
 - Do not use scale, hover lift, bloom, neon, or decorative bounce.
@@ -461,12 +489,14 @@ paper, ink, and annotation principles.
 - Fully filled accent capsules for tabs and toggles.
 - Bottom-only or partially wrapped selected states for option lists, tabs, and view switchers.
 - Hard-coded purple/lime on shared application controls.
-- Lavender or purple-tinted structural surfaces; new light-mode UI must inherit neutral paper surfaces from `--timeline-paper` or `--surface-main`.
+- Hard-coded structural tints that override the active palette. Use the semantic paper and surface tokens.
 - Emoji used as substitute icons.
 - Thick colored outlines on candidate task rows.
 - Nested group-card and task-block stacks.
 - Large saturated schedule blocks.
 - Project color used as the main structural border.
+- Hard-coded surface colors in high-specificity rules that override community CSS.
+- Saving a device’s resolved system appearance as an account preference.
 - Dashboard-style task widgets.
 - Overly literal notebook decoration in the core workspace.
 - Torn-paper labels in primary app navigation.
@@ -480,18 +510,20 @@ Before adding or changing a control:
 
 1. Identify whether it is Primary Annotation, Secondary Text, Icon Tool, Toggle/Tab, or Danger.
 2. Confirm it reads the correct local or active theme variables.
-3. Verify buttons are borderless at rest, primary actions are distinguishable by a quiet fill, and keyboard focus is unmistakable. Check hover, active, disabled and loading states.
+3. Verify ordinary buttons are borderless at rest, structural edges are quiet and keyboard focus is unmistakable. Check hover, active, disabled and loading states.
 4. Confirm there is no glow, gradient, scale, colored shadow, or hover lift.
 5. Verify desktop and mobile target sizes.
-6. Check dark/light themes, Execute/Planning accents, and reduced motion.
+6. Check both modes and System, accent customization and reset, community themes, and reduced motion.
 7. Confirm project color is used as annotation, not structure.
 8. Confirm candidate tasks remain distinct compact blocks without nested group surfaces.
 9. Confirm scheduled blocks read as annotated time regions, not dashboard widgets.
-10. Confirm the interface feels like clean paper software, not a literal notebook or generic SaaS dashboard.
+10. Confirm that the workspace retains its editorial hierarchy.
+11. Check cold startup, system changes on two devices, authentication, body portals, mobile controls, desktop window backgrounds and widget defaults.
+12. Verify that enabled Navo AI and add actions are available in day, three-day, week and month views. While Navo AI is open, keep its send button unobstructed.
 
 ## Shared UI Tokens And Primitives
 
-The token layer lives in the `:root` block of `src/app.css`; shared controls live in
+Base tokens and theme scopes live in `src/app.css`. Shared controls live in
 `src/components/UiPrimitives.tsx` and `src/ui-primitives.css`. New application
 controls should use these tokens and primitives instead of adding page-level
 visual values.
@@ -499,14 +531,14 @@ visual values.
 | Token group | Canonical values |
 | --- | --- |
 | Spacing | `4 / 8 / 12 / 16 / 24 / 32px` (`--space-1` to `--space-6`) |
-| Radius | control `4px`, card `8px`, overlay `12px`, round `999px` |
+| Radius | Active theme radius for cards and overlays, shared action radius for controls, quarter radius for details |
 | Icon and touch size | icon `16px`; desktop hit area `34px`; touch target `44px` |
 | Motion | instant `90ms`, fast `140ms`, base `180ms`, layout `240ms` |
-| Borders | `subtle` for inputs and separators, `default` for overlays, `strong` for structure/state, and `focus` for keyboard focus. Buttons have no visible stroke at rest. |
+| Borders | `--border-subtle` for separators, `--border-soft` for panels and structural controls, `--input-border` for fields, and a distinct keyboard focus ring. |
 
 ### Border Semantics
 
-- Group containers remain borderless. Candidate task blocks may use one subtle outline and paper surface; avoid wrapping them in a second group surface.
+- Task group containers remain borderless. Candidate task blocks may use one subtle outline and paper surface; avoid wrapping them in a second group surface.
 - Inputs, popovers, and modals may use a subtle or default border to express structure.
 - Contiguous menu options and rows on a shared surface are borderless. Use one
   `1px` line in `--border-subtle` per boundary, with no extra line above the first
@@ -531,13 +563,13 @@ visual values.
 - Use `Button`, `IconButton`, `CloseButton`, `Input`, `Surface`, `Divider`, `Popover`, and `Modal` for shared controls.
 - All close actions use the Lucide `X` icon through `CloseButton`; do not add a new close selector or a text `×`/`✕` implementation.
 - Buttons may change ink or use a faint wash on hover; do not add a stroke or change geometry. Active state is limited to `translateY(1px)`.
-- Focus-visible uses the shared focus ring. Disabled controls reduce opacity and retain a readable label.
+- Focus-visible uses the shared focus ring. Disabled controls retain a readable label and expose their disabled state.
 - `TaskBlock` remains the shared task structure for candidate tasks, planning tasks, and timeline blocks. `SettingsControls` composes the shared button, input, and divider primitives.
 
 ### Workspace tool panels
 
 - A workspace toolbar has one active panel at a time. A second activation of the same entry closes its panel. Activating another entry replaces the current panel. Running timers and plugin data follow their own lifecycle.
-- The host owns panel bounds, scrolling, the backdrop, and the selected outline. Use the shared workspace panel treatment on wide and compact layouts. Landscape uses a right-hand panel up to 560 px wide. Portrait uses the available width. Keep the active layout's launchers outside the panel and backdrop so they remain clickable.
+- The host owns panel bounds, scrolling, the backdrop, and the selected outline. Use the shared workspace panel treatment on wide and compact layouts. Use the shared panel width in landscape and the available width in portrait. Keep toolbar launchers reachable. Hide desktop floating add and Navo AI actions while the chat panel is open or closing. Reserve the enabled AI entry during startup and allow interaction after plugin activation.
 - Use one rectangular selected outline on the launcher. The host draws the launcher from the plugin’s icon and status data. Settings pages and Tasks views use their existing navigation surfaces.
 - Each plugin registers one workspace page with `ui.registerPage`. The host mounts that content in both orientations. The portrait More button opens an anchored launcher menu above the dock. Use fluid widths, allow content to wrap, and return cleanup when mounting listeners or resources. Leave viewport positioning and opening state to the host.
 
@@ -547,7 +579,7 @@ visual values.
 
 - Center the content column in the available settings pane (maximum 620px), not the entire workspace. Keep category titles and rows aligned, with stable header actions and close affordance. Use container width for complex control wrapping. Batch extension updates expose actual processed counts, preserve individual controls and report failures for retry.
 
-- Workspace cards, controls, and overlays read the same radius from Appearance. The radius is adjustable from 0–64 px, with a default of 32 px. Small details such as checkbox corners use one quarter of that value. Circular indicators and edge-to-edge joins retain their geometry.
+- Workspace cards, controls, and overlays read the same radius from Appearance. Resolve the saved radius per theme and preset through `themeCorners`. The flat workspace, Liquid Glass and Neumorphic default to 32 px. Retro 98 defaults to 0 px. Other presets default to 64 px. The range is 0–64 px, extended to 80 px for glass surfaces. Small details such as checkbox corners use one quarter of that value. Circular indicators and edge-to-edge joins retain their geometry.
 
 - Settings primitives own `src/components/SettingsControls.css`; pages compose them without redefining row typography or geometry. Settings navigation, section titles and controls use the sans-serif operational font; monospace is reserved for time and numeric metadata.
 - Setting rows use 14px labels, 12px supporting text, 56px minimum height and shared spacing tokens. Narrow rows respond to the content container, placing wide controls below their description.

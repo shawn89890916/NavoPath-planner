@@ -13,7 +13,7 @@
 .df-extension-search > svg { position: absolute; left: 12px; pointer-events: none; }
 .df-extension-guide { margin: 18px 0; font: 400 12px/1.5 var(--paper-sans); }
 .df-extension-guide a { color: var(--text-muted); text-underline-offset: 3px; }
-.ui-modal.df-extension-market { display: flex; flex-direction: column; width: min(1120px, calc(100vw - 48px)); min-height: min(640px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--paper-rule-strong); border-radius: var(--radius-card); background: var(--surface-main, #faf9f5); color: var(--text-main, #25292e); font: 400 14px/1.55 var(--paper-sans, sans-serif); overflow: hidden; }
+.ui-modal.df-extension-market { display: flex; flex-direction: column; width: min(1120px, calc(100vw - 48px)); min-height: min(640px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--paper-rule-strong); border-radius: var(--radius-card); background: var(--surface-main); color: var(--text-main); font: 400 14px/1.55 var(--paper-sans, sans-serif); overflow: hidden; }
 .df-extension-market-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 24px 24px 18px; border-bottom: 1px solid var(--paper-rule); }
 .df-extension-market-head h2 { margin: 0; font: 600 21px/1.35 var(--paper-sans, sans-serif); }
 .df-extension-market-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--paper-rule); }
@@ -44,9 +44,9 @@
 .df-extension-preview-image { position: absolute; inset: 0; display: grid; place-items: center; }
 .df-extension-preview--split .df-extension-preview-image--dark { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 .df-extension-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.df-extension-preview-label { position: absolute; padding: 3px 7px; border-radius: var(--radius-card); font-size: 10px; line-height: 1.4; background: #fffffff0; color: #202020; }
+.df-extension-preview-label { position: absolute; padding: 3px 7px; border-radius: var(--radius-card); font-size: 10px; line-height: 1.4; background: var(--surface-raised); color: var(--text-main); }
 .df-extension-preview-label--light { top: 8px; left: 8px; }
-.df-extension-preview-label--dark { right: 8px; bottom: 8px; background: #202020eb; color: #fff; }
+.df-extension-preview-label--dark { right: 8px; bottom: 8px; background: var(--text-main); color: var(--surface-raised); }
 .df-extension-detail { max-width: 780px; margin: 0 auto; }
 .df-extension-detail > .df-extension-preview { margin-top: 18px; }
 .df-extension-detail h3 { margin: 24px 0 6px; font: 600 26px/1.3 var(--paper-sans, sans-serif); }

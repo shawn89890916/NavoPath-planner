@@ -1,3 +1,6 @@
+import { themeVars } from "../WorkspacePresentation";
+import { defaultSettings } from "../defaultSettings";
+import { accentColorInk } from "../utils/theme";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -425,8 +428,9 @@ describe("TaskBlock shared component contract", () => {
     const darkCurrent = css.match(/^\.df-app\.theme-dark \.df-now-line \{[^}]+\}/m)?.[0];
     const course = css.match(/\.df-task-block\.df-course-background \{[^}]*z-index:\s*(\d+)/);
     const timed = presentation.match(/style=\{\{ zIndex: (\d+), \.\.\.extraStyle, top: resolvedTop/);
-    expect(current?.[1]).toBe("1");
-    expect(darkCurrent).not.toContain("z-index");
+    expect(current?.[1]).toBe("2");
+    expect(darkCurrent).toBeUndefined();
+    expect(css).toMatch(/\.df-now-line \{[^}]*border-top: \d+px solid var\(--navo-coral\)/);
     expect(Number(course?.[1])).toBeLessThan(Number(current?.[1]));
     expect(Number(timed?.[1])).toBeGreaterThan(Number(current?.[1]));
   });
@@ -489,7 +493,6 @@ describe("TaskBlock shared component contract", () => {
   it("keeps Planning fallbacks bound to the active theme accent", () => {
     const planning = readFileSync(resolve(__dirname, "../PlanningView.tsx"), "utf8");
     const appCss = readFileSync(resolve(__dirname, "../app.css"), "utf8");
-    const theme = readFileSync(resolve(__dirname, "../WorkspacePresentation.tsx"), "utf8");
 
     expect(planning).toContain('const DEFAULT_PROJECT_COLOR = "var(--accent-active)"');
     expect(planning).toContain("color-mix(in srgb, ${color} ${alpha * 100}%, transparent)");
@@ -498,8 +501,14 @@ describe("TaskBlock shared component contract", () => {
     expect(planning).not.toContain("rgba(202, 255, 114");
     expect(appCss).not.toContain("--accent-plan");
     expect(appCss).not.toContain("#CAFF72");
-    expect(theme).toContain('const active = mode === "execute" ? execute : planning;');
-    expect(theme).toContain('overrides["--accent-active"] = normalized;');
+    const settings = { ...defaultSettings, executeAccentColor: "#0F0326", planningAccentColor: "#2563EB" };
+    expect(themeVars(defaultSettings, "execute", "dark")).not.toHaveProperty("--accent-active");
+    expect(themeVars(defaultSettings, "planning", "light")).not.toHaveProperty("--accent-active");
+    expect(themeVars(settings, "planning", "light")).toHaveProperty("--accent-active", "#2563EB");
+    expect(themeVars(settings, "execute", "dark")).toMatchObject({
+      "--accent-active": accentColorInk("#0F0326"),
+      "--accent-on": "#171717",
+    });
     expect(appCss).toContain('--accent-active: #584D3D;');
   });
 

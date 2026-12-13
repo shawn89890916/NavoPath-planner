@@ -1,5 +1,39 @@
 # NavoPath 更新日志
 
+## 2026-12-14
+
+### Desktop · 2.2.0 Beta 1
+
+#### 新增
+
+- 从本地备份或 JSON 恢复时，会还原插件清单、启用状态和设置，并自动下载缺失的对应版本。新备份也保存可用的阅读书库、进度和能容纳的本地插件包，不保存登录凭据。
+
+#### 改进
+
+- 浅色模式保留暖纸面，深色模式改用中性炭灰。任务卡片与左侧任务列表更易区分，时间轴的交替小时带更清晰，项目树和统计图表的描边更柔和。
+- 浅色和深色模式都可以自选强调色。深色模式会自动柔化颜色，选择「主题默认」即可恢复当前主题的配色。
+- 主窗口和紧凑窗口从启动时就使用所选的浅色或深色外观。选择「跟随系统」后，窗口底色和原生控件会随本机系统切换。
+- 桌面小组件的默认深色背景改为中性炭灰，计时和超时提示更易区分。已自定义的颜色保持不变。
+
+#### 修复
+
+- 默认主题的界面圆角从 64 px 改为 32 px，与液态玻璃和新拟态一致。已有的自定义圆角不变。
+- 登录、找回密码、授权和弹窗界面会沿用当前外观，深色启动时不再短暂显示浅色背景。
+- 切换时间轴视图时，Navo AI 入口不再短暂消失。打开 Navo AI 后，悬浮按钮不再遮挡发送键。
+- 选择「跟随系统」后，在一台设备上切换系统外观不再改变其他设备的显示模式。
+
+### Web
+
+#### 改进
+
+- 浅色模式保留暖纸面，深色模式改用中性炭灰。任务卡片与左侧任务列表更易区分，时间轴的交替小时带更清晰，项目树和统计图表的描边更柔和。
+- 浅色和深色模式都可以自选强调色。深色模式会自动柔化颜色，选择「主题默认」即可恢复当前主题的配色。
+
+#### 修复
+
+- 登录、找回密码、授权和弹窗界面会沿用当前外观，深色启动时不再短暂显示浅色背景。
+- 切换时间轴视图时，Navo AI 入口不再短暂消失。打开 Navo AI 后，悬浮按钮不再遮挡发送键。
+
 ## 2026-12-13
 
 ### Desktop · 2.1.1 Beta 1
@@ -11,6 +45,19 @@
 #### 修复
 
 - 默认主题的界面圆角从 64 px 改为 32 px，与液态玻璃和新拟态一致。已有的自定义圆角不变。
+
+### Desktop · 2.1.0
+
+#### 新增
+
+- 右键任务、项目或习惯即可安排时间、更改项目或打卡。聚焦任务或项目后，也可按 Shift+F10 打开菜单。
+- 按住 Ctrl 或 Command 点选多个任务，按住 Shift 连选。右键可批量改期、调整优先级或删除，一次撤销即可恢复整批改动。
+- 在时间轴空白处右键，可按所点时间新建任务、放入候选任务，或为当天应用排程模板。
+
+#### 改进
+
+- 拖动时间块时可查看起止时间、时长和重叠情况。周视图可展开重叠任务，逐项查看项目和勾选完成。
+- 触控和紧凑布局下，看板、四象限及列表保留更多操作按钮。桌面端可通过右键修改时段和全天任务的项目。
 
 ### Desktop · 2.0.1 Beta 5
 
@@ -3570,6 +3617,40 @@
 
 # NavoPath Changelog
 
+## 2026-12-14
+
+### Desktop · 2.2.0 Beta 1
+
+#### Added
+
+- Restoring a local or JSON backup restores installed plugins, enabled states and settings, and downloads missing package versions. New backups also save the available reading library and progress and local packages that fit, without sign-in credentials.
+
+#### Improved
+
+- Light mode keeps its warm paper background. Dark mode now uses neutral charcoal. Task cards stand out from the task list on the left, alternating hour bands are clearer on the timeline, and the project tree and charts have softer outlines.
+- You can choose an accent color in both light and dark modes. Dark mode softens it automatically. Select Theme default to restore the active theme’s colors.
+- The main and compact windows use your selected light or dark appearance from startup. With System selected, window backgrounds and native controls follow this device’s appearance.
+- Desktop widgets now use a neutral charcoal background in dark mode by default. Timer and overrun colors are easier to distinguish. Your custom colors stay unchanged.
+
+#### Fixed
+
+- The Default theme now starts at 32 px instead of 64 px, matching Liquid Glass and Neumorphic. Saved corner radii stay unchanged.
+- Sign-in, password recovery, authorization screens and dialogs follow your current appearance. A light background no longer flashes when starting in dark mode.
+- The Navo AI shortcut no longer disappears briefly when switching timeline views. Floating buttons no longer cover the send button when Navo AI is open.
+- With System selected, changing the system appearance on one device no longer changes the display mode on other devices.
+
+### Web
+
+#### Improved
+
+- Light mode keeps its warm paper background. Dark mode now uses neutral charcoal. Task cards stand out from the task list on the left, alternating hour bands are clearer on the timeline, and the project tree and charts have softer outlines.
+- You can choose an accent color in both light and dark modes. Dark mode softens it automatically. Select Theme default to restore the active theme’s colors.
+
+#### Fixed
+
+- Sign-in, password recovery, authorization screens and dialogs follow your current appearance. A light background no longer flashes when starting in dark mode.
+- The Navo AI shortcut no longer disappears briefly when switching timeline views. Floating buttons no longer cover the send button when Navo AI is open.
+
 ## 2026-12-13
 
 ### Desktop · 2.1.1 Beta 1
@@ -3581,6 +3662,19 @@
 #### Fixed
 
 - The Default theme now starts at 32 px instead of 64 px, matching Liquid Glass and Neumorphic. Saved corner radii stay unchanged.
+
+### Desktop · 2.1.0
+
+#### Added
+
+- Right-click a task, project or habit to schedule work, change projects or check in. With a task or project in focus, press Shift+F10 to open the menu.
+- Ctrl-click or Command-click to select multiple tasks, or Shift-click to select a range. Right-click to reschedule, change priorities or delete tasks. One undo restores the entire batch.
+- Right-click an empty timeline slot to create a task at that time, place a candidate there or apply a schedule template for the day.
+
+#### Improved
+
+- Drag a time block to see its start, end, duration and overlaps. In week view, expand overlapping tasks to see their projects and mark them complete individually.
+- Boards, the matrix and lists keep a More button on touch devices and in compact layouts. On desktop, right-click a timed or all-day task to change its project.
 
 ### Desktop · 2.0.1 Beta 5
 

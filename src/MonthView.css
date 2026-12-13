@@ -123,9 +123,9 @@
   .df-month-cell-header .df-month-cell-strong { min-width: 22px; }
   .df-month-cell-header .df-month-add { width: 22px; }
 }
-.df-month-cell:hover {
-  border-color: #E5E7EB;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+.df-app .df-month-cell:not(.today):hover {
+  background: var(--surface-tint);
+  border-color: var(--border-soft);
 }
 .df-app.theme-dark .df-month-cell.muted .df-month-cell-strong {
   color: var(--text-faint);
@@ -177,12 +177,12 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
   position: relative;
   padding: 6px 5px;
   border-right: 1px solid var(--border-subtle);
-  background: #FFFFFF;
+  background: var(--timeline-paper);
   cursor: pointer;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid #EEF0F4;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   box-shadow: none;
   transition: all .15s ease; border-color: var(--paper-rule); corner-shape: var(--corner-shape, squircle); }
@@ -194,9 +194,8 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
   padding: 2px 0 6px; font-family: var(--paper-mono); }
 .df-month-cell.today { box-shadow: none; background: var(--paper-note);
   border-color: var(--mode-primary); }
-.df-app.theme-light .df-month-cell.focus-month .df-month-cell-strong { color:#000; opacity:1; }
+.df-app .df-month-cell.focus-month .df-month-cell-strong { color:var(--text-main); opacity:1; }
 .df-app .df-month-cell.muted .df-month-cell-strong { opacity:.34; }
-.df-app.theme-dark .df-month-cell.focus-month .df-month-cell-strong { color:var(--paper-ink); opacity:1; }
 .df-app .df-month-scroll::-webkit-scrollbar {
   display: none;
   width: 0;
@@ -215,10 +214,7 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
   background: transparent;
 }
 .df-app .df-month-week-row[data-week-parity="odd"] {
-  background: color-mix(in srgb, #c9a46f 10%, transparent);
-}
-.df-app.theme-dark .df-month-week-row[data-week-parity="odd"] {
-  background: color-mix(in srgb, var(--surface-tint, var(--text-main)) 3%, var(--surface-main));
+  background: var(--timeline-hour-band);
 }
 .df-app .df-month-week-row[data-week-parity="even"] {
   background: transparent;

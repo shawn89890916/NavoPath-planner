@@ -28,7 +28,7 @@ const snapshot: WidgetSnapshot = {
   theme: "light",
   appearance: {
     light: { backgroundColor: "#F8F7F3", fontColor: "#27231E", timerColor: "#5D9B63", overrunColor: "#B34F47" },
-    dark: { backgroundColor: "#27231E", fontColor: "#EEE9DF", timerColor: "#70D978", overrunColor: "#E27C68" },
+    dark: { backgroundColor: "#1E1E1E", fontColor: "#ECECEC", timerColor: "#8DB884", overrunColor: "#E08C85" },
     opacity: 0.96,
     fontFamily: "system-ui, sans-serif",
     fontScale: 1,
@@ -124,6 +124,8 @@ describe("WidgetView", () => {
   it("uses the active theme and overrun phase without replacing More", () => {
     const html = renderToStaticMarkup(<WidgetView snapshot={{ ...snapshot, theme: "dark", timerPhase: "overrun", popoverOpen: true }} density="full" onToggleTimer={() => undefined} onTogglePopover={() => undefined} onMove={() => undefined} onResize={() => undefined} />);
     expect(html).toContain('data-theme="dark"');
+    expect(html).toContain("--widget-bg:#1E1E1E");
+    expect(html).toContain("--widget-overrun:#E08C85");
     expect(html).toContain('data-phase="overrun"');
     expect(html).toContain('aria-label="More"');
     expect(html).toContain("Overdue");
@@ -407,7 +409,7 @@ describe("WidgetPopoverView", () => {
     expect(css).toMatch(/\.df-widget-opacity-row input::\-webkit-slider-runnable-track\s*\{[^}]*background:\s*var\(--widget-ink\)/);
     expect(css).toMatch(/\.df-widget-opacity-row input::\-webkit-slider-thumb\s*\{[^}]*\-webkit-appearance:\s*none[^}]*background:\s*var\(--widget-ink\)/);
     expect(css).toMatch(/\.df-widget-right\s*\{[^}]*align-items:\s*center/);
-    expect(css).toMatch(/\.df-widget-mode-tooltip\s*\{[^}]*border:\s*0/);
+    expect(css).toMatch(/\.df-widget-mode-tooltip\s*\{[^}]*border:\s*1px solid var\(--widget-border\)/);
     const segmentedCss = readFileSync(new URL("../components/SegmentedControl.css", import.meta.url), "utf8");
     expect(segmentedCss).toContain("--navo-segment-selected");
     expect(css).toMatch(/\.df-widget-mode-details\s*\{[^}]*display:\s*none/);
