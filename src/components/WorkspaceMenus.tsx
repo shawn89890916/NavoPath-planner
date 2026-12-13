@@ -10,6 +10,30 @@ type Builders = typeof import("../utils/contextMenuBuilders");
 type Build = (builders: Builders) => ContextMenuItem[];
 type TaskMenu = (ids: Set<string>) => Build;
 
+export async function copyMenuText(text: string, lang: Language, notify: (message: string) => void) {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(text);
+  } catch {
+    notify(lang === "zh" ? "复制失败" : "Copy failed");
+    return;
+  }
+  notify(lang === "zh" ? "已复制" : "Copied");
+}
+
+export function useCompactMenu(compact: boolean) {
+  const [noHover, setNoHover] = useState(() => !!window.matchMedia?.("(hover: none)").matches);
+  useEffect(() => {
+    const query = window.matchMedia?.("(hover: none)");
+    if (!query) return;
+    const sync = () => setNoHover(query.matches);
+    sync();
+    query.addEventListener?.("change", sync);
+    return () => query.removeEventListener?.("change", sync);
+  }, []);
+  return compact || noHover;
+}
+
 export function useWorkspaceMenus(resetKey: string, blocked: boolean) {
   const [selection, set] = useState(emptySelection);
   const [loaded, setLoaded] = useState(false);
@@ -66,10 +90,10 @@ export function useWorkspaceMenus(resetKey: string, blocked: boolean) {
       }
     });
   }
-  function bind(build: Build, keep = emptySelection) {
+  function bind(build: Build, keep = emptySelection, { focusable = true }: { focusable?: boolean } = {}) {
     const launch = (event: Trigger) => open(event, build, keep);
     return {
-      tabIndex: 0,
+      tabIndex: focusable ? 0 : undefined,
       onContextMenu: launch,
       onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
         if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) launch(e);
@@ -114,7 +138,8 @@ type Menus = ReturnType<typeof useWorkspaceMenus>;
 export const WorkspaceMenus = createContext<{
   bind: Menus["bind"];
   selectable: Menus["taskProps"];
-  editSubtasks: (transform: (data: PlannerData) => PlannerData, title: string) => void;
+  editSubtasks: (prepare: (data: PlannerData) => ReturnType<Builders["prepareSubtasks"]>) => void;
+  copyText: (text: string) => Promise<void>;
   project: (project: Project) => ReturnType<Menus["bind"]>;
   clear: () => void;
   task: (task: Task, scope: Exclude<Scope, "subtasks">) => ReturnType<Menus["taskProps"]>;

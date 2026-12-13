@@ -102,17 +102,72 @@ it("keeps the batch order on undo and leaves historical schedules alone", () => 
 it("keeps subtask dates distinct from titles and offers day and habit actions", async () => {
   const b = await import("./contextMenuBuilders");
   const sub = { id: "s", title: "Nested", completed: false, createdAt: task.createdAt };
-  const updated = b.changeSubtasks(
+  const updated = b.prepareSubtasks(
     { ...data, tasks: [{ ...task, subtasks: [sub] }] },
     new Set(["s"]),
     "due",
     ctx.today,
     task.createdAt,
-  );
+    "en",
+  ).next;
   expect(updated.tasks[0].subtasks?.[0]).toMatchObject({ title: "Nested", dueDate: ctx.today });
   expect(b.buildSubtaskContextMenu({ ...ctx, count: 2, canSchedule: true, done: false })[0].label).toBe(
     "2 subtasks selected",
   );
   expect(b.buildMonthDayContextMenu({ ...ctx, date: ctx.today, past: true }).at(-1)?.disabled).toBe(true);
   expect(b.buildHabitContextMenu({ ...ctx, done: true, available: true })[0].label).toContain("Undo");
+});
+
+it("does not mark a single project's or date's value for several subtasks", async () => {
+  const { buildSubtaskContextMenu } = await import("./contextMenuBuilders");
+  const build = (count: number) => buildSubtaskContextMenu({
+    ...ctx, task: { ...task, projectId: data.projects[0].id, dueDate: ctx.today },
+    count, done: false, canSchedule: false,
+  }).filter(item => item.submenu);
+  expect(build(1).every(item => item.submenu?.some(choice => choice.checked))).toBe(true);
+  expect(build(2).flatMap(item => item.submenu).every(choice => choice?.checked === undefined)).toBe(true);
+});
+
+it("caps duration increments and disables them at one day", () => {
+  const run = vi.fn();
+  const plus = (minutes: number) => buildTaskContextMenu({ ...ctx, kind: "scheduled", minutes, run })
+    .flatMap(item => item.submenu || []).find(item => item.label === "+15m")!;
+  plus(1435).action?.();
+  expect(run).toHaveBeenCalledWith("duration", "1440");
+  expect(plus(1440).disabled).toBe(true);
+  expect(plus(1450).disabled).toBe(true);
+});
+
+it("counts changed tasks only and restores a scheduled owner on one undo", async () => {
+  const { prepareTaskChange, operationLabel } = await import("./contextMenuBuilders");
+  const other = { ...task, id: "other", title: "Other", scheduledDate: ctx.today, scheduledStart: "12:00" };
+  const source = { ...data, tasks: [{ ...task, timelineRecords: [], scheduledDate: undefined }, other] };
+  const ids = new Set([task.id, other.id]);
+  const change = { now: task.createdAt, today: ctx.today };
+  const update = prepareTaskChange(source, ids, { ...change, command: "unschedule" });
+  expect(update.titles).toEqual(["Other"]);
+  expect(operationLabel("en", "unschedule", update.titles.length)).toBe("Updated 1 task");
+  expect(prepareTaskChange(source, ids, { ...change, command: "priority", value: "high" }).next).toBe(source);
+  const del = prepareTaskChange(source, new Set([other.id]), { ...change, command: "delete" });
+  expect(del.next.tasks).toHaveLength(1);
+  expect(operationLabel("zh", "delete", del.titles.length)).toBe("已删除 1 项任务");
+  const restored = undoTaskChanges(del.next, captureTaskUndo(source, del.next));
+  // Undo advances the sync timestamp while restoring the original payload.
+  expect(restored.tasks).toEqual(source.tasks.map(row => ({ ...row, updatedAt: expect.any(String) })));
+});
+
+it.each(["zh", "en"] as const)("records affected subtask titles and localized undo text in %s", async lang => {
+  const { prepareSubtasks } = await import("./contextMenuBuilders");
+  const a = { title: "A", id: "a", completed: false, createdAt: task.createdAt };
+  const b = { ...a, id: "b", title: "B", dueDate: ctx.today };
+  const source = { ...data, tasks: [{ ...task, subtasks: [{ ...a, subtasks: [b] }] }] };
+  const ids = new Set(["a", "b"]);
+  const del = prepareSubtasks(source, ids, "delete", "", task.createdAt, lang);
+  expect(del).toMatchObject({ kind: "delete", titles: ["A", "B"], toast: lang === "zh" ? "已删除 2 项子任务" : "Deleted 2 subtasks" });
+  expect(del.next.tasks[0].subtasks).toEqual([]);
+  const restored = undoTaskChanges(del.next, captureTaskUndo(source, del.next));
+  // Undo advances the sync timestamp while restoring the original payload.
+  expect(restored.tasks).toEqual(source.tasks.map(row => ({ ...row, updatedAt: expect.any(String) })));
+  const edit = prepareSubtasks(source, ids, "due", ctx.today, task.createdAt, lang);
+  expect(edit).toMatchObject({ kind: "edit", titles: ["A"], toast: lang === "zh" ? "已更新 1 项子任务" : "Updated 1 subtask" });
 });

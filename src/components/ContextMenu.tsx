@@ -102,6 +102,7 @@ function Panel({
             "ArrowRight",
             "Escape",
             "Enter",
+            " ",
             "Tab",
           ];
           if (!keys.includes(event.key)) return;
@@ -110,9 +111,15 @@ function Panel({
           cancel();
           const rows = enabled(),
             index = rows.indexOf(document.activeElement as HTMLButtonElement);
-          if (["Escape", "ArrowLeft"].includes(event.key)) return collapse ? collapse() : close(true);
+          if (event.key === "Escape") return collapse ? collapse() : close(true);
+          if (event.key === "ArrowLeft") return collapse?.();
           if (event.key === "Tab") return close(true);
-          if (event.key === "ArrowRight" || event.key === "Enter") return rows[index]?.click();
+          const row = rows[index];
+          if (event.key === "ArrowRight") {
+            if (row?.getAttribute("aria-haspopup") === "menu") row.click();
+            return;
+          }
+          if (event.key === "Enter" || event.key === " ") return row?.click();
           setActive(undefined);
           rows[
             event.key === "Home"

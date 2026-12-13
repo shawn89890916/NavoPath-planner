@@ -1017,9 +1017,10 @@
 :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--paper-note); }
 :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button:focus-visible { outline: 2px solid var(--accent-active); outline-offset: -2px; }
 .ui-context-panel kbd { font: 12px monospace; color: var(--text-muted); }
-.ui-context-panel i { width: 8px; height: 8px; border-radius: 50%; }
+.ui-context-panel button.ui-button svg { flex: none; }
+.ui-context-panel i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .ui-context-root[data-motion-closing] .ui-context-panel { pointer-events: none; animation: ui-fade-out var(--motion-fade-ms, 140ms) forwards; }
-.ui-selection-note { bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 950; }
+.ui-selection-note { display: flex; align-items: center; gap: var(--space-2); bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 950; }
 @media (hover: none), (pointer: coarse) {
   :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button { min-height: 44px; }
 }

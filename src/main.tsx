@@ -1,5 +1,5 @@
 import { getExecutionLane,validIsoDate } from "./utils/taskEditorFields";
-import { MenuLayer, WorkspaceMenus, useWorkspaceMenus } from "./components/WorkspaceMenus";
+import { copyMenuText, MenuLayer, WorkspaceMenus, useCompactMenu, useWorkspaceMenus } from "./components/WorkspaceMenus";
 import type { Scope } from "./utils/taskSelection";
 import type { Command } from "./utils/contextMenuBuilders";
 import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor";
@@ -289,7 +289,7 @@ type SchedulePreview = {
 /** Auto-schedule state machine. */
 
 function timelineFocusViewportOffset(container: HTMLElement): number {
-  if (!window.matchMedia("(orientation: portrait)").matches) return container.clientHeight / 3;
+  if (!window.matchMedia?.("(orientation: portrait)").matches) return container.clientHeight / 3;
   const containerTop = container.getBoundingClientRect().top;
   return Math.max(0, Math.min(container.clientHeight, window.innerHeight / 3 - containerTop));
 }
@@ -835,10 +835,10 @@ function App() {
   const [projectFilterAnchor, setProjectFilterAnchor] = useState<HTMLSpanElement | null>(null);
   const [showScheduledCandidates, setShowScheduledCandidates] = useState(false);
   const shelfTitleRef = useRef<HTMLButtonElement>(null);
-  const [compactLayout, setCompactLayout] = useState(() => window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches);
-  const [overlayFillsWorkspace, setOverlayFillsWorkspace] = useState(() => window.matchMedia(OVERLAY_FILLS_WORKSPACE).matches);
-  const [overlayFoldsCandidates, setOverlayFoldsCandidates] = useState(() => window.matchMedia(OVERLAY_FOLDS_CANDIDATES).matches);
-  const [portraitLayout, setPortraitLayout] = useState(() => window.matchMedia("(orientation: portrait)").matches);
+  const [compactLayout, setCompactLayout] = useState(() => !!window.matchMedia?.(COMPACT_LAYOUT_MEDIA_QUERY).matches);
+  const [overlayFillsWorkspace, setOverlayFillsWorkspace] = useState(() => !!window.matchMedia?.(OVERLAY_FILLS_WORKSPACE).matches);
+  const [overlayFoldsCandidates, setOverlayFoldsCandidates] = useState(() => !!window.matchMedia?.(OVERLAY_FOLDS_CANDIDATES).matches);
+  const [portraitLayout, setPortraitLayout] = useState(() => !!window.matchMedia?.("(orientation: portrait)").matches);
   const inlineTimelineDraft = Boolean(window.desktopApi) || !portraitLayout;
   const [desktopDockSide, setDesktopDockSide] = useState<"left" | "right" | null>(null);
   const dockMouseLayout = Boolean(desktopDockSide) && compactLayout;
@@ -1415,6 +1415,7 @@ function App() {
   }, [fullscreen]);
 
   useEffect(() => {
+    if (!window.matchMedia) return;
     const media = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY);
     const portrait = window.matchMedia("(orientation: portrait)");
     const fullOverlay = window.matchMedia(OVERLAY_FILLS_WORKSPACE);
@@ -3598,7 +3599,7 @@ if (cached?.data && cached?.settings) {
     document.body.dataset.navopathBaseTheme = settings.theme;
     document.documentElement.dataset.theme = settings.theme;
     emitPluginEvent("settings:changed", settings);
-    if (settings.baseMode !== "system") return;
+    if (settings.baseMode !== "system" || !window.matchMedia) return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => { const theme = media.matches ? "dark" : "light"; if (settingsRef.current?.theme !== theme) void saveSettings({ theme }); };
     apply(); media.addEventListener("change", apply);
@@ -9348,6 +9349,7 @@ if (cached?.data && cached?.settings) {
     return () => { if (retry !== undefined) window.clearTimeout(retry); };
   }, [trayIdle, workspaceLoaded, hasOpenEditor, selectedDate]);
 
+  const compactMenu = useCompactMenu(compactLayout);
   const menus = useWorkspaceMenus([lang,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
   const [menuRepeat,setMenuRepeat]=useState(false);
   useEffect(()=>{if(!drawerOpen)setMenuRepeat(false)},[drawerOpen]);
@@ -9833,16 +9835,15 @@ if (cached?.data && cached?.settings) {
       <button type="button" className="df-timeline-draft-handle end" aria-label={lang === "zh" ? "拖动调整结束时间" : "Drag to adjust end"} onPointerDown={(event) => beginDragCreateResize(event, "end")} />
     </div>
   );
-  const compactMenu = compactLayout || window.matchMedia("(hover: none)").matches;
+  const copyText = (text: string) => copyMenuText(text, lang, showToast);
   const menuBindings = {
     compact: compactMenu,
-    editSubtasks: (transform: (data: PlannerData) => PlannerData, title: string) => {
+    copyText,
+    editSubtasks: (prepare: (data: PlannerData) => ReturnType<typeof import("./utils/menuOperations").prepareSubtasks>) => {
       const current = dataRef.current;
-      if (current)
-        void saveTaskOperation(transform(current), "edit", {
-          title,
-          toast: lang === "zh" ? "已更新子任务" : "Subtasks updated",
-        });
+      if (!current) return;
+      const { next, kind, titles, toast } = prepare(current);
+      if (titles.length) void saveTaskOperation(next, kind, { titles, toast });
     },
     bind: menus.bind,
     selectable: menus.taskProps,
@@ -9875,7 +9876,7 @@ if (cached?.data && cached?.settings) {
         const running = timerTaskId === owner.id && timerRunning;
         const run = async (command: Command, value = "") => {
           menus.clear();
-          if (command === "copyText") return navigator.clipboard.writeText(b.taskText(task));
+          if (command === "copyText") return copyText(b.taskText(task));
           if (readonly || command === "cancel") return;
           const id = owner.id;
           if (command === "details") return openTaskEdit(task);
@@ -9924,32 +9925,40 @@ if (cached?.data && cached?.settings) {
           if (recordId && command === "unschedule") return returnTimelineTaskToCandidates(task.id);
           if (command === "toggleDay" && !task.scheduledStart)
             value = findCandidatePlacement(owner, task.scheduledDate || today)?.scheduledStart || "09:00";
-          if (!batch && command === "delete") return deleteTaskById(task.id);
+          // A generated occurrence or a stored repeat record represents one instance, not the series.
+          if (!batch && command === "delete" &&
+              (parseRecurrenceOccurrenceId(task.id) || (record && hasRecurringRule(owner)))) {
+            return deleteTaskById(task.id);
+          }
           const snapshot = dataRef.current;
           if (!snapshot) return;
           if (
             command === "delete" &&
             (scheduled || selected.some((t) => t.timelineRecords?.length || t.scheduledDate)) &&
             !(await dialog.confirm(
-              lang === "zh"
-                ? "删除所选任务及其排程？可一次撤销。"
-                : "Delete selected tasks and their schedules? You can undo this in one step.",
+              batch
+                ? lang === "zh"
+                  ? "删除所选任务及其排程？可一次撤销。"
+                  : "Delete selected tasks and their schedules? You can undo this in one step."
+                : lang === "zh"
+                  ? "删除此任务及其全部排程？可一步撤销。"
+                  : "Delete this task and all its schedules? You can undo this in one step.",
             ))
           )
             return;
           if (snapshot !== dataRef.current)
             return showToast(lang === "zh" ? "数据已更改，请重试" : "Data changed. Try again.");
-          const next = b.batchUpdateTasks(snapshot, new Set(selected.map((t) => t.id)), {
+          const { next, titles } = b.prepareTaskChange(snapshot, new Set(selected.map((t) => t.id)), {
             command,
             value,
             recordId,
             today,
             now: workspaceNow().toISOString(),
           });
-          const kind = b.operationKind(command);
-          void saveTaskOperation(next, kind, {
-            titles: selected.map((t) => t.title),
-            toast: b.operationLabel(lang, command, selected.length),
+          if (!titles.length) return;
+          void saveTaskOperation(next, b.operationKind(command), {
+            titles,
+            toast: b.operationLabel(lang, command, titles.length),
           });
         };
         const common = { lang, projects, scheduled, today, run };
@@ -10087,7 +10096,7 @@ if (cached?.data && cached?.settings) {
       },
     );
     menus.open(event, (b) => {
-      if (course) return b.readOnlyText(lang, course.innerText);
+      if (course) return b.readOnlyText(lang, course.innerText, copyText);
       const templates =
         extensionSnapshot.views
           .find((v) => v.timelinePresets)
@@ -10128,7 +10137,7 @@ if (cached?.data && cached?.settings) {
     });
   }
   const renderAllDayBlock = (task: Task) => (
-    <AllDayBlock resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
+    <AllDayBlock compactMenu={compactMenu} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
   );
   const renderScheduledBlock = (task: Task, isPreview: boolean, style: CSSProperties, viewMode: "daily" | "3day" | "weekly") => (
     <TimeBlock showRange={inlineRange && resizePreview?.taskId === task.id} blockRef={returnGuideAnchorFor(task)} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={compactMenu} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
@@ -12051,7 +12060,7 @@ function AllDayDropPreview({ task, projects, lang }: { task: Task; projects: Pro
   </TaskBlock>;
 }
 
-function AllDayBlock({ task, resolvedUnfinished, engagementEnabled, dragging, projectName, projects, onEdit, onToggleDone, onProjectChange, onProjectColorChange, onCreateProject, onPointerDragStart, lang }: { task: Task; resolvedUnfinished: boolean; engagementEnabled?: boolean; dragging?: boolean; projectName: string; projects: Project[]; onEdit: () => void; onToggleDone: () => void; onProjectChange: (projectId: string) => void; onProjectColorChange: (projectId: string, color: string) => void; onCreateProject: (title: string) => void; onPointerDragStart: (event: React.PointerEvent) => void; lang: Language }) {
+function AllDayBlock({ compactMenu, task, resolvedUnfinished, engagementEnabled, dragging, projectName, projects, onEdit, onToggleDone, onProjectChange, onProjectColorChange, onCreateProject, onPointerDragStart, lang }: { compactMenu: boolean; task: Task; resolvedUnfinished: boolean; engagementEnabled?: boolean; dragging?: boolean; projectName: string; projects: Project[]; onEdit: () => void; onToggleDone: () => void; onProjectChange: (projectId: string) => void; onProjectColorChange: (projectId: string, color: string) => void; onCreateProject: (title: string) => void; onPointerDragStart: (event: React.PointerEvent) => void; lang: Language }) {
   const [projectOpen, setProjectOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [newProjectTitle, setNewProjectTitle] = useState("");
@@ -12064,12 +12073,13 @@ function AllDayBlock({ task, resolvedUnfinished, engagementEnabled, dragging, pr
   const isSkipped = task.executionStatus === "skipped";
   const [badgeWidth, setBadgeWidth] = useState(0);
   useLayoutEffect(() => {
-    if (hovered && projectBtnRef.current) {
+    if (!compactMenu) setProjectOpen(false);
+    if (compactMenu && hovered && projectBtnRef.current) {
       setBadgeWidth(projectBtnRef.current.offsetWidth);
-    } else if (!hovered) {
+    } else {
       setBadgeWidth(0);
     }
-  }, [hovered]);
+  }, [compactMenu, hovered]);
   return (
     <TaskBlock menuTask={task} menuScope="timeline" lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="article" variant="allDay" appearance="calm" priority={taskBlockPriorityFor(task.priority)} checked={!isEvent && task.completed} selected={projectOpen} dragging={dragging} projectColor={stripeColor} className={`df-all-day-block ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${projectOpen ? "project-open" : ""} ${isShortName ? "short-name" : ""}${dragging ? " is-dragging" : ""}`} dataAttrs={{ kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, readonly: isEvent ? "true" : undefined }} style={{ "--badge-width": badgeWidth ? `${badgeWidth}px` : "0px" } as CSSProperties} onPointerDown={isEvent || isSkipped ? undefined : onPointerDragStart} onClick={task.fixedCourse ? undefined : onEdit} onMouseEnter={() => setHovered(true)} onMouseLeave={() => { setProjectOpen(false); setHovered(false); }} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? "已回到规划，可重新安排" : undefined}>
       <TaskRecurrenceIndicator recurrence={task.recurrence} lang={lang} />
@@ -12081,11 +12091,11 @@ function AllDayBlock({ task, resolvedUnfinished, engagementEnabled, dragging, pr
         <TaskBlockContent className="df-all-day-main" title={task.title}>
           {isExternalEvent && <span className="df-external-calendar-label">{lang === "zh" ? "外部日历" : "External"}</span>}
         </TaskBlockContent>
-        {!isEvent && hovered && <TaskActions className="df-all-day-actions" onClick={(event) => event.stopPropagation()}>
+        {compactMenu && !isEvent && hovered && <TaskActions className="df-all-day-actions" onClick={(event) => event.stopPropagation()}>
           <button ref={projectBtnRef} className="df-block-project" title={projectName} onClick={(event) => { event.stopPropagation(); setProjectOpen((open) => !open); }}># {projectName}</button>
         </TaskActions>}
       </TaskBlockRow>
-      {projectOpen && projectBtnRef.current && createPortal(
+      {compactMenu && projectOpen && projectBtnRef.current && createPortal(
           <div style={{ position: 'fixed', inset: 0, zIndex: 99998 }} onClick={() => setProjectOpen(false)}>
             <div className="df-project-popover-portal ui-divided-list" onClick={(event) => event.stopPropagation()} style={{
               top: projectBtnRef.current.getBoundingClientRect().bottom + 8,

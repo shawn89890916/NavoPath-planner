@@ -122,7 +122,7 @@ export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgro
                 if(cmd==="new")onAddTask(date);
                 if(cmd==="view")open();
                 if(cmd==="plan")onPlanDate?.(date);
-              }})))} className={`df-month-cell${date.slice(0, 7) === focus ? " focus-month" : " muted"}${date === today ? " today" : ""}${activeDrag ? " drag-active" : ""}${(pointerDropDate || dropDate) === date ? " drag-hover" : ""}`}
+              }}), undefined, { focusable: false }))} className={`df-month-cell${date.slice(0, 7) === focus ? " focus-month" : " muted"}${date === today ? " today" : ""}${activeDrag ? " drag-active" : ""}${(pointerDropDate || dropDate) === date ? " drag-hover" : ""}`}
               onClick={(event) => { if (!(event.target as HTMLElement).closest("button,input,.df-quick-add-input-box")) open(); }}>
               <div className="df-month-cell-header">
                 <button type="button" className="df-month-cell-strong" aria-label={dateFormatter.format(dateObj)} aria-current={date === today ? "date" : undefined}
@@ -137,7 +137,7 @@ export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgro
                   const isExternalEvent = task ? isEvent(task) : false;
                   return (
                     <TaskBlock key={item.id} menuTask={activeDrag?undefined:task} menuScope="month"
-                      {...(isCourse && menus?.bind(b=>b.readOnlyText(lang,[item.title,date,item.scheduledStart,item.scheduledEnd].join(" "))))} as={isCourse ? "div" : "button"} type={isCourse ? undefined : "button"}
+                      {...(isCourse && menus?.bind(b=>b.readOnlyText(lang,[item.title,date,item.scheduledStart,item.scheduledEnd].join(" "), menus.copyText)))} as={isCourse ? "div" : "button"} type={isCourse ? undefined : "button"}
                       variant={isCourse ? "course" : "compact"} appearance={isCourse ? undefined : "calm"}
                       checked={!isCourse && !isExternalEvent && Boolean(task?.completed)}
                       projectColor={isCourse ? "#8A8173" : projects.find((project) => project.id === task?.projectId)?.color || projectColor(task!)}

@@ -2,6 +2,15 @@
 
 ## 2026-12-13
 
+### Desktop · 2.0.1 Beta 5
+
+#### 修复
+
+- 右键菜单中按右方向键只会展开子菜单，不会执行删除等操作。月视图中按 Tab 可直接聚焦日期按钮。
+- 删除已排程任务前会请求确认，删除后可一步撤销。批量操作只统计实际改动，选中多个子任务时不再误标项目和截止日期。
+- 看板、四象限和列表在触控或紧凑布局中提供更多操作按钮。桌面全天任务的项目选择已收进右键菜单。
+- 复制日历事件或课程信息后会提示结果。时间块每次增加 15 分钟时，最长可调至 24 小时。
+
 ### Desktop · 2.0.1 Beta 4
 
 #### 新增
@@ -3552,6 +3561,15 @@
 # NavoPath Changelog
 
 ## 2026-12-13
+
+### Desktop · 2.0.1 Beta 5
+
+#### Fixed
+
+- In context menus, the right arrow only opens submenus and can no longer trigger actions such as Delete. In month view, Tab goes directly to date buttons.
+- Deleting scheduled tasks now asks for confirmation and offers one-step undo. Batch counts reflect actual changes, and selecting multiple subtasks no longer shows misleading project or due date checkmarks.
+- Boards, the matrix and lists now include a More button on touch devices and in compact layouts. On desktop, use the context menu to change an all-day task’s project.
+- Copying calendar event or class details now reports the result. Adding 15 minutes to a time block stops at 24 hours.
 
 ### Desktop · 2.0.1 Beta 4
 

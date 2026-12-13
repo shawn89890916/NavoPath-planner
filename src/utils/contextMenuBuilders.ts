@@ -131,7 +131,7 @@ function options(ctx: Common, task?: Task) {
     t("截止日期", "Due date"),
     [ctx.today, date(1), date((7 - new Date(ctx.today + "T12:00").getDay()) % 7), ""].map((d, i) =>
       action([dates[0], dates[1], t("本周末", "This weekend"), t("清除截止日期", "Clear due date")][i], "due", d, {
-        checked: task?.dueDate === d,
+        checked: task ? task.dueDate === d : undefined,
       }),
     ),
   );
@@ -166,7 +166,7 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
         t("调整时长", "Duration"),
         [
           ...o.durations(minutes),
-          action("+15m", "duration", String(minutes + 15)),
+          action("+15m", "duration", String(Math.min(1440, minutes + 15)), { disabled: minutes >= 1440 }),
           action("−15m", "duration", String(minutes - 15), { disabled: minutes <= 15 }),
         ],
         fixed,
@@ -316,10 +316,10 @@ export function buildProjectContextMenu(ctx: Base & { project?: Project; colors:
   return items;
 }
 
-export { batchUpdateTasks, removeProject, operationKind, operationLabel, taskText } from "./menuOperations";
+export { prepareTaskChange, batchUpdateTasks, removeProject, operationKind, operationLabel, taskText } from "./menuOperations";
 export { readTemplatePeriods } from "./scheduleTemplates";
-export function readOnlyText(lang: Language, text: string) {
-  const { header, action, t } = kit({ lang, run: () => navigator.clipboard.writeText(text) });
+export function readOnlyText(lang: Language, text: string, copy: (value: string) => Promise<void>) {
+  const { header, action, t } = kit({ lang, run: () => copy(text) });
   return [header(text), action(t("复制标题与时间", "Copy title and time"), "copyText")];
 }
 
@@ -327,7 +327,7 @@ export function buildSubtaskContextMenu(
   ctx: Common & { task: Task; count: number; done: boolean; canSchedule: boolean },
 ): Item[] {
   const { t, action, header, remove } = kit(ctx);
-  const o = options(ctx, ctx.task);
+  const o = options(ctx, ctx.count > 1 ? undefined : ctx.task);
   const n = ctx.count;
   const items =
     n > 1
@@ -380,4 +380,4 @@ export function buildHabitContextMenu(ctx: Base & { done: boolean; available: bo
     action(t("归档习惯", "Archive habit"), "archive", undefined, { danger: true }),
   ];
 }
-export { changeSubtasks } from "./menuOperations";
+export { prepareSubtasks } from "./menuOperations";

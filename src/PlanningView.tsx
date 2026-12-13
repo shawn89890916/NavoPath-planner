@@ -212,9 +212,8 @@ function PlanningSubtaskNode(props: {
                       ))
                     )
                       return;
-                    menus.editSubtasks(
-                      (data) => b.changeSubtasks(data, ids, command, value, new Date().toISOString()),
-                      subtask.title,
+                    menus.editSubtasks((data) =>
+                      b.prepareSubtasks(data, ids, command, value, new Date().toISOString(), props.lang),
                     );
                   },
                 });
@@ -636,6 +635,7 @@ export default function PlanningView(props: {
   const safeProjects = Array.isArray(props.projects) ? props.projects : [];
   const safeTasks = Array.isArray(props.tasks) ? props.tasks : [];
   const { session } = props;
+  const menus = useMenuBindings();
   const [collapsedSubtasks, setCollapsedSubtasks] = useState<Record<string, boolean>>(() => session?.current?.collapsedSubtasks ?? {});
   const [dragNode, setDragNode] = useState<TreeDragNode | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -1625,7 +1625,12 @@ export default function PlanningView(props: {
       meta={<span className="df-shelf-task-meta">
         <span>{projectName(task.projectId)}</span>{task.dueDate && <time dateTime={task.dueDate}>{task.dueDate.slice(5)}</time>}
       </span>}
-      actions={<TaskActions>{scheduleButton(task)}</TaskActions>}>
+      actions={<TaskActions>
+        {scheduleButton(task)}
+        {!props.demo && menus?.compact && <IconButton label={t(props.lang, "planning.more")}
+          icon={<UiMoreIcon size={16} />} onPointerDown={event => event.stopPropagation()}
+          onClick={event => menus.task(task, "planning").onContextMenu(event)} />}
+      </TaskActions>}>
       {scheduleSubtasks(task)}
     </PlanningCandidateCard>;
   }

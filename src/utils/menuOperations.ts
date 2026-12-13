@@ -1,4 +1,4 @@
-import type { PlannerData, Task, TimelineRecord, Subtask } from "../types";
+import type { Language, PlannerData, Task, TimelineRecord, Subtask } from "../types";
 import type { Command } from "./contextMenuBuilders";
 import { completeTaskRow } from "./taskCompletion";
 import { engagementPatch } from "./engagement";
@@ -14,10 +14,15 @@ function changeRow(task: Task, { command, value = "", recordId, today, now }: Ch
   switch (command) {
     case "complete":
     case "reopen":
+      if (task.completed === (command === "complete") &&
+          !task.timelineRecords?.some(r => r.executionStatus === (task.completed ? "scheduled" : "completed")))
+        return task;
       return completeTaskRow(task, command === "complete", now);
     case "priority":
+      if ((task.priority || "") === value) return task;
       return patch({ priority: (value || null) as Task["priority"] });
     case "project":
+      if ((task.projectId || "") === value) return task;
       return patch({
         projectId: value || undefined,
         aiInference: {
@@ -37,6 +42,8 @@ function changeRow(task: Task, { command, value = "", recordId, today, now }: Ch
     case "due":
       return patch({ dueDate: value, dueDateSource: value ? "manual" : undefined });
     case "duration":
+      value = String(Math.min(1440, Number(value)));
+      if (!recordId && task.estimatedHours === Number(value) / 60) return task;
       if (!recordId || (!record?.scheduledStart && !task.scheduledStart))
         return patch({
           estimatedHours: Number(value) / 60,
@@ -80,6 +87,7 @@ function changeRow(task: Task, { command, value = "", recordId, today, now }: Ch
       .filter(active)
       .map((r) => r.scheduledDate)
       .sort()[0];
+    if ((!first || first === value) && (!legacy || task.scheduledDate === value) && task.plannedForDate === value) return task;
     const offset = first ? Math.round((Date.parse(value) - Date.parse(first)) / 86400000) : 0;
     return patch({
       plannedForDate: value,
@@ -132,10 +140,15 @@ function changeRow(task: Task, { command, value = "", recordId, today, now }: Ch
 }
 
 export function batchUpdateTasks(data: PlannerData, ids: Set<string>, change: Change): PlannerData {
+  return prepareTaskChange(data, ids, change).next;
+}
+
+export function prepareTaskChange(data: PlannerData, ids: Set<string>, change: Change) {
+  const titles: string[] = [];
   const { command, now, today } = change;
   if (command === "copy") {
     const task = data.tasks.find((t) => ids.has(t.id));
-    if (!task) return data;
+    if (!task) return { next: data, titles };
     function cloneChildren(items?: Subtask[]): Subtask[] | undefined {
       return items?.map((item) => ({
         ...item,
@@ -166,15 +179,21 @@ export function batchUpdateTasks(data: PlannerData, ids: Set<string>, change: Ch
       createdAt: now,
       updatedAt: now,
     };
-    return { ...data, tasks: [...data.tasks, copy] };
+    return { next: { ...data, tasks: [...data.tasks, copy] }, titles: [task.title] };
   }
-  return {
-    ...data,
-    tasks:
-      command === "delete"
-        ? data.tasks.filter((t) => !ids.has(t.id))
-        : data.tasks.map((t) => (ids.has(t.id) ? changeRow(t, change) : t)),
-  };
+  const tasks = command === "delete"
+    ? data.tasks.filter(task => {
+        if (!ids.has(task.id)) return true;
+        titles.push(task.title);
+        return false;
+      })
+    : data.tasks.map(task => {
+        if (!ids.has(task.id)) return task;
+        const updated = changeRow(task, change);
+        if (updated !== task) titles.push(task.title);
+        return updated;
+      });
+  return { next: titles.length ? { ...data, tasks } : data, titles };
 }
 
 export function taskText(task: Task) {
@@ -213,30 +232,42 @@ export function removeProject(data: PlannerData, id: string, now: string): Plann
   };
 }
 
-export function changeSubtasks(
+export function prepareSubtasks(
   data: PlannerData,
   ids: Set<string>,
   command: Command,
   value: string,
   now: string,
-): PlannerData {
+  lang: Language,
+) {
+  const titles: string[] = [];
+  const kind = command === "delete" ? "delete" as const : "edit" as const;
   const tasks = data.tasks.map((task) => {
-    let changed = false;
+    const before = titles.length;
     function visit(list: Subtask[]): Subtask[] {
       return list.flatMap((item) => {
-        const selected = ids.has(item.id);
-        if (selected) changed = true;
-        if (selected && command === "delete") return [];
+        const selected = ids.has(item.id) && (
+          command === "delete" ||
+          (command === "project" && (task.projectId || "") !== value) ||
+          (command === "due" && (item.dueDate || "") !== value) ||
+          ((command === "complete" || command === "reopen") && !!(item.completed || item.done) !== (command === "complete"))
+        );
+        if (selected) titles.push(item.title);
         const nested = item.subtasks ? { ...item, subtasks: visit(item.subtasks) } : item;
+        if (selected && command === "delete") return [];
         if (!selected || command === "project") return [nested];
         if (command === "due") return [{ ...nested, dueDate: value || undefined }];
         return [{ ...nested, done: command === "complete", completed: command === "complete" }];
       });
     }
     const subtasks = visit(task.subtasks || []);
-    return changed
+    return titles.length > before
       ? { ...task, subtasks, updatedAt: now, ...(command === "project" ? { projectId: value || undefined } : {}) }
       : task;
   });
-  return { ...data, tasks };
+  const n = titles.length;
+  const toast = lang === "zh"
+    ? (kind === "delete" ? "已删除" : "已更新") + " " + n + " 项子任务"
+    : (kind === "delete" ? "Deleted " : "Updated ") + n + (n === 1 ? " subtask" : " subtasks");
+  return { next: n ? { ...data, tasks } : data, titles, kind, toast };
 }

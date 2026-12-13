@@ -30,6 +30,7 @@ it("navigates menus, executes and dismisses on outside press", () => {
     focus() {
       doc.activeElement = this;
     },
+    getAttribute: (key: string) => key === "aria-haspopup" && i === 0 ? "menu" : null,
     click() {
       buttons()[i].props.onClick({ currentTarget: this });
     },
@@ -67,6 +68,11 @@ it("navigates menus, executes and dismisses on outside press", () => {
   expect(doc.activeElement).toBe(rows[0]);
   key("ArrowDown");
   expect(doc.activeElement).toBe(rows[1]);
+  key("ArrowRight");
+  expect(action).not.toHaveBeenCalled();
+  key("ArrowLeft");
+  expect(close).not.toHaveBeenCalled();
+  expect(doc.activeElement).toBe(rows[1]);
   key("ArrowUp");
   key("ArrowRight");
   expect(panels()).toHaveLength(2);
@@ -75,12 +81,59 @@ it("navigates menus, executes and dismisses on outside press", () => {
   key("End");
   key("Enter");
   expect(action).toHaveBeenCalledOnce();
+  key("End");
+  key(" ");
+  expect(action).toHaveBeenCalledTimes(2);
   key("Home");
   key("Escape");
-  expect(close).toHaveBeenCalledTimes(2);
-  win.dispatchEvent(new Event("pointerdown"));
   expect(close).toHaveBeenCalledTimes(3);
+  win.dispatchEvent(new Event("pointerdown"));
+  expect(close).toHaveBeenCalledTimes(4);
   act(() => root.update(<ContextMenu menu={null} onClose={close} />));
   expect(panels()).toHaveLength(0);
+  act(() => root.unmount());
+});
+
+it("reports clipboard success, denial and missing APIs", async () => {
+  const { copyMenuText } = await import("./WorkspaceMenus");
+  const notify = vi.fn();
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await copyMenuText("Class", "zh", notify);
+  expect(writeText).toHaveBeenCalledWith("Class");
+  expect(notify).toHaveBeenLastCalledWith("已复制");
+  await copyMenuText("Class", "en", notify);
+  expect(notify).toHaveBeenLastCalledWith("Copy failed");
+  vi.stubGlobal("navigator", {});
+  await copyMenuText("Class", "zh", notify);
+  expect(notify).toHaveBeenLastCalledWith("复制失败");
+});
+
+it("responds to hover capability changes without adding a tab stop to date cells", async () => {
+  const { useCompactMenu, useWorkspaceMenus } = await import("./WorkspaceMenus");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const media = Object.assign(new EventTarget(), { matches: false });
+  const win = Object.assign(new EventTarget(), { matchMedia: () => media });
+  vi.stubGlobal("window", win);
+  function Probe() {
+    const compact = useCompactMenu(false);
+    const { bind } = useWorkspaceMenus("month", false);
+    return <div data-compact={compact} {...bind(() => [], undefined, { focusable: false })}>
+      <button {...bind(() => [])} />
+    </div>;
+  }
+  let root!: ReactTestRenderer;
+  act(() => { root = create(<Probe />); });
+  const cell = () => root.root.findByType("div").props;
+  expect(cell().tabIndex).toBeUndefined();
+  expect(cell().onContextMenu).toBeTypeOf("function");
+  expect(root.root.findByType("button").props.tabIndex).toBe(0);
+  expect(cell()["data-compact"]).toBe(false);
+  act(() => { media.matches = true; media.dispatchEvent(new Event("change")); });
+  expect(cell()["data-compact"]).toBe(true);
+  act(() => root.unmount());
+  vi.stubGlobal("window", new EventTarget());
+  act(() => { root = create(<Probe />); });
+  expect(cell()["data-compact"]).toBe(false);
   act(() => root.unmount());
 });
