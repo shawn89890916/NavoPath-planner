@@ -282,13 +282,6 @@ export function previewEventsToTaskSpecs(
 // ── Main scheduler ──
 //
 /** Candidate planning uses local wall time, independently of historical execution records. */
-export function isPastCandidatePlacement(date: string, startTime: string, now: Date): boolean {
-  const today = localIsoDate(now);
-  return date < today || (date === today && !!startTime &&
-    timeToMinutes(startTime) * 60_000 <
-      ((now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds()) * 1000 + now.getMilliseconds());
-}
-
 export function autoScheduleTasks(params: {
   tasks: ScheduleTask[];
   scheduledEvents: ScheduledEvent[];

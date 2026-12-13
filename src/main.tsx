@@ -41,7 +41,7 @@ import type { PlanningViewSession } from "./PlanningView";
 
 import { AI_PROVIDER_MODELS, readLocalAiProviderConfig } from "./aiProviderConfig";
 import { removeEmptyAiConversations } from "./aiConversationHistory";
-import { autoScheduleTasks, isPastCandidatePlacement, type UnscheduledTask } from "./autoSchedule";
+import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
@@ -4310,16 +4310,9 @@ if (cached?.data && cached?.settings) {
       && (replaceLegacyAllDay || !hasActiveTaskSchedule(task)) && !hasRecurrenceOccurrenceOnDate(task, date);
   }
 
-  function rejectPastPlacement(date: string, startTime: string) {
-    if (!isPastCandidatePlacement(date, startTime, workspaceNow())) return false;
-    showToast(lang === "zh" ? "请选择未来时段" : "Choose a future time.", "candidate");
-    return true;
-  }
-
   function commitShelfSchedule(taskId: string, date: string, startTime: string, options: { subtask?: ShelfSubtask; moveLegacyAllDay?: boolean } = {}): TimelineRecord | undefined {
     const current = dataRef.current;
     if (!current) return;
-    if (rejectPastPlacement(date, startTime)) return;
     const { subtask, moveLegacyAllDay } = options;
     const task = shelfTask(current, taskId, subtask);
     if (!task || task.completed) return;
@@ -5864,11 +5857,6 @@ if (cached?.data && cached?.settings) {
       showToast(lang === "zh" ? "任务已变更，请重新安排" : "Task changed. Please schedule it again.");
       return;
     }
-    if (rejectPastPlacement(choice.date, choice.startTime)) {
-      mobileCommitRef.current = false;
-      cancelPlacementPreview();
-      return;
-    }
     let recordId = session.recordId;
     if (recordId) {
       const block = onboardingBlock(task, false);
@@ -5897,10 +5885,6 @@ if (cached?.data && cached?.settings) {
     const target = resolveDropTarget(event.clientX, event.clientY);
     const task = dataRef.current && shelfTask(dataRef.current, session.taskId, session.subtask);
     if (target && task) {
-      if (rejectPastPlacement(target.date, target.startTime)) {
-        cancelPlacementPreview();
-        return true;
-      }
       writePlacementChoices([makePlacementChoice(task.id, target.date, target.startTime, session.durationMinutes)]);
     }
     return true;
@@ -6017,7 +6001,7 @@ if (cached?.data && cached?.settings) {
     };
   }
 
-  function commitDragCreatedTask(state: NonNullable<DragCreateState>, title: string, projectId: string | null, subtasks: Subtask[] = [], openDetails = false) {
+  function commitDragCreatedTask(state: NonNullable<DragCreateState>, title: string, projectId: string | null, subtasks: Subtask[] = [], openDetails = false, completed = false) {
     const current = dataRef.current;
     if (!current) return;
     const { date, startMinutes, endMinutes } = state;
@@ -6025,7 +6009,8 @@ if (cached?.data && cached?.settings) {
     const durationMinutes = endMinutes - startMinutes;
     const task = makeSmartTask({ ...defaultForm("task"), title, projectId: projectId || "", dueDate: addDays(date, 1), estimatedHours: durationMinutes / 60 });
     const scheduledRecord = createScheduledRecord(task, date, startTime, durationMinutes);
-    void saveTaskOperation({ ...current, tasks: [...current.tasks, { ...task, subtasks, plannedForDate: date, executionLane: undefined, timelineRecords: [scheduledRecord] }] }, "create");
+    const created = { ...current, tasks: [...current.tasks, { ...task, subtasks, plannedForDate: date, executionLane: undefined, timelineRecords: [scheduledRecord] }] };
+    void saveTaskOperation(completed ? toggleTaskCompletion(created, scheduledRecord.id, workspaceNow().toISOString()) : created, "create");
     requestTimelineFocus({ date, startTime, taskId: scheduledRecord.id, source: "schedule" });
     revealResizeHandles(scheduledRecord.id);
     setDragCreate(null);
@@ -6245,7 +6230,6 @@ if (cached?.data && cached?.settings) {
   }
 
   function applyCandidateTimeSettings(taskId: string, settings: CandidateTimeSettings, options: { focusTimeline?: boolean } = {}) {
-    if (!settings.clearSchedule && rejectPastPlacement(settings.date, settings.allDay ? "" : settings.startTime)) return;
     const task = data?.tasks.find((item) => item.id === taskId);
     if (!task || !data) return;
     const now = workspaceNow().toISOString();
@@ -6314,7 +6298,7 @@ if (cached?.data && cached?.settings) {
     const allDayRecord = recordByIdMap.get(taskId);
     const allDayOwner = recordToTaskMap.get(taskId);
     if (allDayRecord && allDayOwner && !allDayRecord.scheduledStart && !allDayRecord.scheduledEnd) {
-      if (!rejectPastPlacement(targetDate, startTime)) moveTimelineRecord(taskId, startTime, targetDate, taskDuration(allDayOwner));
+      moveTimelineRecord(taskId, startTime, targetDate, taskDuration(allDayOwner));
       setHoverSlot("");
       setDrag(null);
       dragTargetDateRef.current = "";
@@ -9837,11 +9821,29 @@ if (cached?.data && cached?.settings) {
     const column = computeConflictStyle("__moving__", conflictLayout, Number(bounds.width), Number(bounds.left), timelineView === "weekly" ? 3 : 4, timelineView);
     return column ? { width: column.width, left: column.left } : bounds;
   };
+  const inlineRange = timelineView === "daily" && dailyCanvasWidth >= 350 && !slotPreview?.overlap;
+  const timelineDraft = dragCreate && (
+    <div className="drag-create-preview" style={{
+      top: dragCreate.top, height: dragCreate.height, ...draftConflictStyle(dragCreate, timelineView),
+    }}>
+      {dragCreate.committed && inlineTimelineDraft ? (
+        <DragCreateQuickAdd state={dragCreate} projects={projects} lang={lang}
+          onSave={(title, projectId, subtasks, completed) => commitDragCreatedTask(dragCreate, title, projectId, subtasks, false, completed)}
+          onCancel={() => setDragCreate(null)} />
+      ) : (
+        <TaskBlock as="div" variant="scheduled" appearance="calm" className="df-time-block" projectColor="var(--accent-active)">
+          <span className="df-timeline-draft-time">{minutesToTime(dragCreate.startMinutes)}–{minutesToTime(dragCreate.endMinutes)}</span>
+        </TaskBlock>
+      )}
+      <button type="button" className="df-timeline-draft-handle start" aria-label={lang === "zh" ? "拖动调整开始时间" : "Drag to adjust start"} onPointerDown={(event) => beginDragCreateResize(event, "start")} />
+      <button type="button" className="df-timeline-draft-handle end" aria-label={lang === "zh" ? "拖动调整结束时间" : "Drag to adjust end"} onPointerDown={(event) => beginDragCreateResize(event, "end")} />
+    </div>
+  );
   const renderAllDayBlock = (task: Task) => (
     <AllDayBlock resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
   );
   const renderScheduledBlock = (task: Task, isPreview: boolean, style: CSSProperties, viewMode: "daily" | "3day" | "weekly") => (
-    <TimeBlock blockRef={returnGuideAnchorFor(task)} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={!compactLayout} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
+    <TimeBlock showRange={inlineRange && resizePreview?.taskId === task.id} blockRef={returnGuideAnchorFor(task)} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={!compactLayout} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
     if (!suppressBlockClickRef.current) openTaskEdit(task);
     }} onToggleDone={() => toggleTaskDone(task.id)} onTaskUpdate={(patch) => updateTask(resolveOwningTask(task.id)?.id || task.id, patch)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => {
     createProjectForTask(task.id, title);
@@ -9858,7 +9860,7 @@ if (cached?.data && cached?.settings) {
   );
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
   const toastAction = toast?.action;
-  const toastNotice = toast && (
+  const toastNotice = toast && !slotPreview && (
     <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={candidateFeedback && portraitLayout && !dockFeedback || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
       {toast.shift && <Button variant="text" onClick={() => { dismissToast(); toast.shift?.onClick(); }}>{toast.shift.label}</Button>}
@@ -10300,6 +10302,7 @@ if (cached?.data && cached?.settings) {
                   today={today}
                   lang={lang}
                   onToggle={toggleHabitDaily}
+                  onSchedule={scheduleHabitAt}
                   onPointerDragStart={beginHabitDrag}
                   onFocusScheduled={focusHabitSchedule}
                   onEditHabit={openHabitDetail}
@@ -10381,8 +10384,8 @@ if (cached?.data && cached?.settings) {
           >
 
             <div className="df-timeline-body">
-              {slotPreview && <div className="df-schedule-feedback" role="status">
-                <strong>{resizePreview ? (lang === "zh" ? "调整时长" : "Resize") : drag?.kind === "block" ? (lang === "zh" ? "移动" : "Move") : (lang === "zh" ? "安排" : "Schedule")} · {slotTime}–{slotPreview.task.scheduledEnd} · {formatMinutes(slotDuration)}</strong>
+              {slotPreview && !inlineRange && <div className="df-schedule-feedback" role="status">
+                <strong>{slotTime}–{slotPreview.task.scheduledEnd} · {formatMinutes(slotDuration)}</strong>
                 {slotPreview.overlap && (() => {
                   const { first, count, overlap, next } = slotPreview.overlap;
                   const nextTime = (next >= 1440 ? addDays(slotDate, Math.floor(next / 1440)).slice(5) + " " : "") + minutesToTime(next % 1440);
@@ -10400,7 +10403,8 @@ if (cached?.data && cached?.settings) {
                   {timelineView !== "daily" ? (lang === "zh" ? "这段时间还没有任务" : "No tasks in this period")
                     : timelineWindowAnchorDate === today ? (lang === "zh" ? "今天还没有任务" : "No tasks today")
                     : (lang === "zh" ? "这一天还没有任务" : "No tasks on this day")}
-                  {taskPaneVisible && timelineView !== "daily" && onboardingStep !== "schedule" && <span className="df-empty-schedule-tip">{lang === "zh" ? "拖动任务到时间轴，或点击任务旁的日历安排时间" : "Drag a task onto the timeline or use its calendar button"}</span>}
+                  {taskPaneVisible && timelineView !== "month" && onboardingStep !== "schedule" &&
+                    (lang === "zh" ? "，拖动任务到这里添加" : ". Drag a task here to add it.")}
                 </p>}
                 {fullscreen && (
                   <button
@@ -10732,15 +10736,15 @@ if (cached?.data && cached?.settings) {
                                   const gap = timelineView === "weekly" ? 3 : 4;
                                   const bounds = timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap);
                                   const cs = computeConflictStyle(task.id, conflictLayout, bounds.width, bounds.left, gap, timelineView);
-                                  const group = cs && cs.width < 78 && !slotPreview && !dragCreate ? conflictGroups.get(task.id) : undefined;
-                                  if (group && !group.some(id => previewIdByClonedId.has(id))) {
+                                  const group = cs && cs.width < 78 ? conflictGroups.get(task.id) : undefined;
+                                  if (group && !group.some(id => id === "__timeline_draft__" || id === slotPreview?.task.id || previewIdByClonedId.has(id))) {
                                     if (group[0] !== task.id) return null;
                                     const items = group.map(id => taskByDisplayId.get(id)!);
                                     const start = task.scheduledStart!;
                                     const top = continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate!, start) : timeBlockTop(start, dayStartHour, timelineHourHeight);
                                     const height = Math.max(timelineSlotHeight, ...items.map(item =>
                                       (timeToMinutes(item.scheduledStart!) - timeToMinutes(start) + clockTimeSpanMinutes(item.scheduledStart!, item.scheduledEnd!)) * timelineHourHeight / 60));
-                                    return <OverlapMenu key={task.id} items={items} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} />;
+                                    return <OverlapMenu key={task.id} items={items} projects={projects} onToggle={toggleTaskDone} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} />;
                                   }
                                   const isPreview = previewIdByClonedId.has(task.id);
                                   return (
@@ -10809,25 +10813,7 @@ if (cached?.data && cached?.settings) {
                                   return <NowLine highlighted={nowLineReturnPulse} extraStyle={{ left: todayIdx * multiColWidth, width: multiColWidth, top: continuousTimelineEnabled ? continuousTimedTop(today, `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`) : undefined }} lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} />;
                                 })()}
                               </div>
-                              {dragCreate && (
-                                <div className="drag-create-preview df-task-block df-task-block--scheduled df-time-block-quick-add" style={{
-                                  position: "absolute", zIndex: 99998,
-                                  overflow: "visible",
-                                  top: `${dragCreate.top}px`, height: `${dragCreate.height}px`,
-                                  ...draftConflictStyle(dragCreate, timelineView),
-                                }}>
-                                  <button type="button" className="df-timeline-draft-handle start" aria-label={lang === "zh" ? "拖动调整开始时间" : "Drag to adjust start"} onPointerDown={(event) => beginDragCreateResize(event, "start")} />
-                                  <button type="button" className="df-timeline-draft-handle end" aria-label={lang === "zh" ? "拖动调整结束时间" : "Drag to adjust end"} onPointerDown={(event) => beginDragCreateResize(event, "end")} />
-                                  {dragCreate.committed && inlineTimelineDraft ? (
-                                    <DragCreateQuickAdd state={dragCreate} projects={projects} lang={lang}
-                                      onSave={(title, projectId, subtasks) => commitDragCreatedTask(dragCreate, title, projectId, subtasks)}
-                                      onCancel={() => setDragCreate(null)}
-                                    />
-                                  ) : (
-                                    null
-                                  )}
-                                </div>
-                              )}
+                              {timelineDraft}
                             </div>
                           </div>
                         </div>
@@ -10876,15 +10862,15 @@ if (cached?.data && cached?.settings) {
                       aria-label={productPresentation ? (lang === "zh" ? "当前日期" : "Current date") : (lang === "zh" ? "打开日期快选" : "Open quick date picker")}
                       onClick={productPresentation || compactLayout ? undefined : toggleTimelineDatePicker}
                     >
-                      <span className="df-date-num">{new Date(timelineWindowAnchorDate + "T00:00:00").toLocaleDateString(lang === "zh" ? "zh-CN" : "en-GB", { month: "short", day: "numeric" })}</span>
-                      <span className="df-date-sep"></span>
-                      <span className="df-date-wd">
-                        {(() => {
-                          const weekdayShort = lang === "zh" ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-                          const d = new Date(`${timelineWindowAnchorDate}T00:00:00`);
-                          return weekdayShort[d.getDay()];
-                        })()}
-                      </span>
+                      {(() => {
+                        const date = new Date(timelineWindowAnchorDate + "T00:00:00");
+                        return <>
+                          <span className="df-date-num">{lang === "zh"
+                            ? <>{date.getMonth() + 1}<small>月</small>{date.getDate()}<small>日</small></>
+                            : date.toLocaleDateString("en-GB", { month: "short", day: "numeric" })}</span>
+                          <span className="df-date-wd">{weekdayName(lang, date.getDay())}</span>
+                        </>;
+                      })()}
                       {!productPresentation && <UiChevronDownIcon className={`df-date-title-chevron${mobileDatePickerOpen ? " open" : ""}`} size={14} />}
                     </TimelineDateTag>
                     {!compactLayout && timelineDatePicker}
@@ -10926,10 +10912,6 @@ if (cached?.data && cached?.settings) {
                           <AllDayQuickAddPopover add={allDayQuickAdd} projects={projects} onSave={(title, projectId) => createAllDayTask(title, allDayQuickAdd.date, projectId)} onCancel={() => setAllDayQuickAdd(null)} />
                         )}
                         {allDayDragDate === timelineWindowAnchorDate && drag && draggedTask && <AllDayDropPreview task={draggedTask} projects={projects} lang={lang} />}
-                        {(usesLocalPreview() || timelineEmpty) && !productDemo && !compactLayout && !drag && !allDayQuickAdd && !resizePreview && isViewingToday && onboardingStep !== "schedule" &&
-                          <span className="df-schedule-tip">{tasks.length === 0
-                            ? (lang === "zh" ? "在左侧添加任务，再拖到时间轴上" : "Add a task on the left, then drag it onto the timeline")
-                            : (lang === "zh" ? "拖动任务到时间轴，或点击任务旁的日历安排时间" : "Drag a task onto the timeline or use its calendar button")}</span>}
                         {[
                           ...tasks.filter((task) => isAllDayTask(task) && task.scheduledDate === timelineWindowAnchorDate),
                           ...allDayTimelineTasks.filter((task) => task.scheduledDate === timelineWindowAnchorDate),
@@ -11096,7 +11078,7 @@ if (cached?.data && cached?.settings) {
                             extraStyle={{ ...dailyTimedBounds, top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
                           />
                         ))}
-                        {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ ...previewBounds(dailyTimedBounds), top: continuousTimelineEnabled ? continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) : undefined }} />}
+                        {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock showRange={inlineRange} task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ ...previewBounds(dailyTimedBounds), top: continuousTimelineEnabled ? continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) : undefined }} />}
                         {placementPreviewTask && placementPreview && placementChoices.filter((choice) => continuousTimelineDates.includes(choice.date)).map((choice) => (
                           <PreviewBlock
                             key={`${choice.date}-${choice.startTime}`}
@@ -11129,26 +11111,7 @@ if (cached?.data && cached?.settings) {
                             ...(productAiPresentation ? { "--product-arrival-order": scheduledTasks.filter(other => (other.scheduledStart || "") < (task.scheduledStart || "")).length } as CSSProperties : {}),
                           }, "daily");
                         })}
-                        {dragCreate && (
-                          <div className="drag-create-preview df-task-block df-task-block--scheduled df-time-block-quick-add" style={{
-                            position: "absolute", zIndex: 99998,
-                            overflow: "visible",
-                            top: `${dragCreate.top}px`, height: `${dragCreate.height}px`,
-                            ...draftConflictStyle(dragCreate, "daily"),
-                          }}>
-                            {(!dragCreate.committed || !inlineTimelineDraft) && <span className="df-timeline-draft-time">{minutesToTime(dragCreate.startMinutes)} – {minutesToTime(dragCreate.endMinutes)}</span>}
-                            <button type="button" className="df-timeline-draft-handle start" aria-label={lang === "zh" ? "拖动调整开始时间" : "Drag to adjust start"} onPointerDown={(event) => beginDragCreateResize(event, "start")} />
-                            <button type="button" className="df-timeline-draft-handle end" aria-label={lang === "zh" ? "拖动调整结束时间" : "Drag to adjust end"} onPointerDown={(event) => beginDragCreateResize(event, "end")} />
-                            {dragCreate.committed && inlineTimelineDraft ? (
-                              <DragCreateQuickAdd state={dragCreate} projects={projects} lang={lang} showTime
-                                onSave={(title, projectId, subtasks) => commitDragCreatedTask(dragCreate, title, projectId, subtasks)}
-                                onCancel={() => setDragCreate(null)}
-                              />
-                            ) : (
-                              null
-                            )}
-                          </div>
-                        )}
+                        {timelineDraft}
                     </TimelineCanvas>
                   </div>
                 )}
@@ -11521,17 +11484,17 @@ function TaskMetaIconBar({ task, lang, onUpdate }: { task: Task; lang: Language;
 }
 
 /** Quick‑add input shown on top of a drag‑created preview block. */
-function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRangeChange, sheet = false, lang = "zh", showTime = false }: {
+function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRangeChange, sheet = false, lang = "zh" }: {
   state: NonNullable<DragCreateState>;
   projects: Project[];
-  onSave: (title: string, projectId: string | null, subtasks: Subtask[]) => void;
+  onSave: (title: string, projectId: string | null, subtasks: Subtask[], completed?: boolean) => void;
   onMore?: (title: string, projectId: string | null, subtasks: Subtask[]) => void;
   onCancel: () => void;
   onRangeChange?: (edge: "start" | "end", minutes: number) => void;
   sheet?: boolean;
   lang?: Language;
-  showTime?: boolean;
 }) {
+  const [completed, setCompleted] = useState(false);
   const [input, setInput] = useState("");
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [projectQuery, setProjectQuery] = useState("");
@@ -11552,7 +11515,7 @@ function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRange
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       const container = sheet ? sheetRef.current : containerRef.current;
-      if (!container || container.contains(e.target as Node)) return;
+      if (!container || container.contains(e.target as Node) || (e.target as Element).closest(".df-timeline-draft-handle")) return;
       if (inputRef.current?.value.replace(/#[^\s#]+/g, "").trim()) handleSave();
       else onCancel();
     };
@@ -11580,7 +11543,7 @@ function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRange
     const title = cleanTitle();
     if (!title || savingRef.current) return;
     savingRef.current = true;
-    (openDetails && onMore ? onMore : onSave)(title, selectedProjectRef.current?.id || null, subtasks);
+    (openDetails && onMore ? onMore : onSave)(title, selectedProjectRef.current?.id || null, subtasks, completed);
   }
 
   function addSubtask() {
@@ -11643,10 +11606,18 @@ function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRange
     <form ref={containerRef} className="drag-create-quick-add"
       onSubmit={(event) => { event.preventDefault(); handleSave(); }}
       onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-      style={{ "--cat": selectedProject?.color || "var(--accent-active)" } as CSSProperties}>
-      <div className="drag-create-quick-add-row">
-        {showTime && <span className="df-timeline-draft-time">{minutesToTime(state.startMinutes)}</span>}
+      onClick={(event) => event.stopPropagation()}>
+      <TaskBlock as="div" variant="scheduled" appearance="calm" className="df-time-block" lang={lang}
+        checked={completed} projectColor={selectedProject?.color || "var(--accent-active)"}
+        density={state.height < 56 ? "compact" : "normal"}
+        dataAttrs={{ kind: "task", "schedule-size": state.height < 56 ? "short" : state.height >= 120 ? "tall" : "normal" }}>
+        <div className="df-time-card-shell">
+          <TaskBlockRow className="df-time-card-row" align="start">
+            <TaskCheckbox lang={lang} checked={completed} tone={completed ? "done" : "muted"}
+              onMouseDown={event => event.preventDefault()}
+              onClick={event => { event.stopPropagation(); setCompleted(!completed); inputRef.current?.focus(); }}>
+              {completed && <UiCheckIcon size={12} strokeWidth={4.5} />}
+            </TaskCheckbox>
         <input ref={inputRef} value={input} onChange={(e) => handleInputChange(e.target.value)}
           enterKeyHint="done"
           onBlur={() => {
@@ -11656,9 +11627,11 @@ function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRange
             }, 0);
           }}
           aria-label={lang === "zh" ? "任务名称" : "Task title"}
-          placeholder={lang === "zh" ? "任务名称" : "Task title"}
+          placeholder={state.width < 140 ? (lang === "zh" ? "任务" : "Task") : (lang === "zh" ? "任务名称" : "Task title")}
         />
-      </div>
+          </TaskBlockRow>
+        </div>
+      </TaskBlock>
       {showProjectMenu && filtered.length > 0 && (
         <div className="df-quick-add-project-menu drag-create-project-menu ui-divided-list"
           onPointerDown={(event) => event.stopPropagation()}
@@ -11676,35 +11649,68 @@ function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRange
  *  Three horizontal bars + a checkmark in the bottom-right.
  *  Uses the project color for fill/stroke via currentColor. */
 
-function OverlapMenu({ items, lang, style, onSelect }: {
-  items: Task[]; lang: Language; style: CSSProperties; onSelect: (task: Task) => void;
+function OverlapMenu({ items, projects, lang, style, onSelect, onToggle }: {
+  items: Task[]; projects: Project[]; lang: Language; style: CSSProperties;
+  onSelect: (task: Task) => void; onToggle: (id: string) => void;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"hover" | "focus" | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const clear = () => window.clearTimeout(timer.current);
+  useEffect(() => clear, []);
+  const close = () => { clear(); setOpen(null); };
+  const leave = () => {
+    clear();
+    if (open === "hover") timer.current = window.setTimeout(close, 220);
+  };
   const label = items.length + (lang === "zh" ? " 项重叠" : " overlapping");
+  const project = (item: Task) => projects.find(p => p.id === item.projectId);
+  const colors = [...new Set(items.map(item => project(item)?.color || "var(--text-muted)"))];
   return <>
-    <button type="button" className="df-overlap-trigger" ref={anchor} style={style} aria-expanded={open}
-      aria-label={label} title={items.map(item => item.title).join("\n")}
-      onPointerDown={event => event.stopPropagation()}
-      onClick={event => { event.stopPropagation(); setOpen(value => !value); }}>
+    <button type="button" className="df-overlap-trigger" ref={anchor} style={style} aria-expanded={!!open}
+      aria-label={label} onPointerEnter={event => {
+        clear();
+        if (event.pointerType === "mouse" && !event.buttons && !open) timer.current = window.setTimeout(() => setOpen("hover"), 130);
+      }} onPointerLeave={leave} onPointerDown={event => event.stopPropagation()}
+      onClick={event => { event.stopPropagation(); clear(); setOpen(open === "focus" ? null : "focus"); }}
+      onKeyDown={event => { if (event.key === "Escape") close(); }}>
       {Number(style.width) < (lang === "zh" ? 70 : 92) ? items.length + (lang === "zh" ? " 项" : " items") : label}
+      {Number(style.height) >= 36 && <span aria-hidden="true">{colors.slice(0, 5).map(color => <i key={color} style={{ background: color }} />)}</span>}
     </button>
-    <AnchoredNarrowMenu open={open} anchorRef={anchor} label={label} focusOnOpen onClose={() => setOpen(false)} className="df-overlap-menu">
-      {items.map(item => <button type="button" key={item.id} onClick={event => {
-        event.stopPropagation();
-        setOpen(false);
-        onSelect(item);
-      }}><strong>{item.title}</strong><span>{item.scheduledStart}–{item.scheduledEnd}</span></button>)}
+    <AnchoredNarrowMenu open={!!open} anchorRef={anchor} label={label} focusOnOpen={open === "focus"} onClose={close} className="df-overlap-menu">
+      <div onPointerEnter={clear} onPointerLeave={leave} onFocus={e => { clear(); if (e.target.matches(":focus-visible")) setOpen("focus"); }} onPointerDown={e => e.stopPropagation()}>
+        {items.map(item => {
+          const owner = project(item);
+          const toggle = lang === "zh" ? (item.completed ? "标为未完成" : "标为完成") : (item.completed ? "Mark incomplete" : "Mark complete");
+          return <TaskBlock key={item.id} as="div" className="df-overlap-item" variant="candidate" appearance="calm"
+            checked={item.completed} projectColor={owner?.color} priority={taskBlockPriorityFor(item.priority)}>
+            <TaskBlockRow>
+            {!isEventDisplayTask(item) && <TaskCheckbox lang={lang} checked={item.completed} tone={normalizeTaskCheckTone(item)}
+              priority={item.priority} ariaLabel={toggle + " · " + item.title}
+              onClick={e => { e.stopPropagation(); onToggle(item.id); }}>
+              {item.completed && <UiCheckIcon size={12} strokeWidth={4.5} />}
+            </TaskCheckbox>}
+            <button type="button" onClick={event => { event.stopPropagation(); close(); onSelect(item); }}>
+              <TaskBlockContent title={item.title}>
+                <small>{owner?.title || (lang === "zh" ? "未归属" : "Unassigned")}</small>
+                <time>{item.scheduledStart}–{item.scheduledEnd}</time>
+              </TaskBlockContent>
+            </button>
+            </TaskBlockRow>
+          </TaskBlock>;
+        })}
+      </div>
     </AnchoredNarrowMenu>
   </>;
 }
 
-function SnappedTimelineDragBlock({ task, startTime, duration, projectName, projects, viewMode, lang, extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT }: { task?: Task; startTime: string; duration: number; projectName: string; projects: Project[]; viewMode: "daily" | "3day" | "weekly"; lang: Language; extraStyle?: CSSProperties; dayStartHour?: number; hourHeight?: number }) {
+function SnappedTimelineDragBlock({ task, showRange, startTime, duration, projectName, projects, viewMode, lang, extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT }: { task?: Task; showRange?: boolean; startTime: string; duration: number; projectName: string; projects: Project[]; viewMode: "daily" | "3day" | "weekly"; lang: Language; extraStyle?: CSSProperties; dayStartHour?: number; hourHeight?: number }) {
   if (!task) return null;
   const snappedTask = { ...task, scheduledStart: startTime, scheduledEnd: addMinutes(startTime, duration) };
   return (
     <TimeBlock
       task={snappedTask}
+      showRange={showRange}
       preview={null}
       projectName={projectName}
       projects={projects}

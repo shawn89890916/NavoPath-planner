@@ -402,6 +402,7 @@ describe("TaskBlock shared component contract", () => {
         lang="en"
         onToggle={() => {}}
         onPointerDragStart={() => {}}
+        onSchedule={() => {}}
         onFocusScheduled={() => {}}
         onEditHabit={() => {}}
         onOpenOverview={() => {}}
@@ -413,6 +414,8 @@ describe("TaskBlock shared component contract", () => {
     expect(markup).toContain('data-kind="habit"');
     expect(markup).toContain('aria-pressed="true"');
     expect(markup).toContain('aria-label="Jump to planned habit schedule"');
+    expect(markup).toContain("icon-schedule");
+    expect(markup).toContain(">30m</span>");
   });
 
   it("paints the current time above course backgrounds and below timed cards", () => {

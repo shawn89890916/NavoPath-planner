@@ -1,5 +1,20 @@
 # NavoPath 更新日志
 
+## 2026-12-13
+
+### Desktop · 2.0.1 Beta 2
+
+#### 改进
+
+- 周视图可直接勾选任务。悬停或点击重叠组即可查看所属项目、时段和完成状态，展开后也能逐项勾选。项目色条沿任务块左侧圆角显示。
+- 在时间轴上新建时使用通用任务块，输入标题后可直接勾选完成。手动排程支持补记过去的时间，自动推荐仍优先使用可用的未来时段。
+- 日视图缩小日期标题并对齐星期，拖动时在任务块内或时间轴下方显示时间。操作提示并入空状态，全天栏留给全天安排。
+- 习惯行与普通任务对齐，可通过日历按钮安排今天的时间或定位已安排的习惯。
+
+#### 修复
+
+- 在时间轴上新建任务时，其他时段的重叠组保持折叠。展开列表内的勾选框与项目名分开显示，去掉每一行的重复描边。
+
 ## 2026-12-12
 
 ### Desktop · 2.0.1 Beta 1
@@ -3505,6 +3520,21 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-13
+
+### Desktop · 2.0.1 Beta 2
+
+#### Improved
+
+- Check off tasks directly in Week view. Hover over or click an overlap group to see projects, times and completion status and check off individual items. Project colors follow the rounded left edge of each task.
+- New timeline tasks use the standard task block. Enter a title and mark it complete immediately. Manual scheduling accepts past times for logging work, while automatic suggestions still favor available future slots.
+- Day view pairs a smaller date with a centered weekday. During dragging, times appear inside the block or near the bottom of the timeline. Empty-state guidance leaves the all-day row free.
+- Habit rows align with tasks. Use the calendar button to schedule a habit for today or locate its existing time.
+
+#### Fixed
+
+- Creating a timeline task keeps overlap groups in other time slots collapsed. Expanded rows separate checkboxes from project names and remove redundant borders.
 
 ## 2026-12-12
 

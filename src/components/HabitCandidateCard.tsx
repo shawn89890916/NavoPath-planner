@@ -1,9 +1,12 @@
-import { useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import type { Habit, HabitDailyState, Language, Project } from "../types";
 import type { V2RecurrenceRules } from "../extensions/sdkV2";
-import { UiCheckIcon } from "./UiIcons";
+import { workspaceNow } from "../workspaceEnvironment";
+import { AnchoredNarrowMenu } from "./AnchoredNarrowMenu";
+import { Button, IconButton } from "./UiPrimitives";
+import { UiCalendarClockIcon, UiCheckIcon } from "./UiIcons";
 import { habitDragTaskId } from "../utils/habits";
-import { TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox, TaskGroup } from "./TaskBlock";
+import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox, TaskGroup } from "./TaskBlock";
 
 export default function HabitCandidateCard(props: {
   recurrence: V2RecurrenceRules;
@@ -12,6 +15,7 @@ export default function HabitCandidateCard(props: {
   habitDailyStates: HabitDailyState[];
   today: string;
   lang: Language;
+  onSchedule: (habitId: string, date: string, time: string) => void;
   onToggle: (habitId: string, completed: boolean) => void;
   onPointerDragStart: (event: PointerEvent, habit: Habit) => void;
   onFocusScheduled: (recordId: string) => void;
@@ -20,6 +24,9 @@ export default function HabitCandidateCard(props: {
   isClickSuppressed?: () => boolean;
   draggedHabitId: string | null;
 }) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [scheduling, setScheduling] = useState<Habit | null>(null);
+  const [time, setTime] = useState("");
   const [collapsed, setCollapsed] = useState(false);
   const zh = props.lang === "zh";
   const active = props.habits
@@ -79,24 +86,41 @@ export default function HabitCandidateCard(props: {
                   {isDone ? <UiCheckIcon size={12} strokeWidth={4.5} /> : null}
                 </TaskCheckbox>
                 <TaskBlockContent className="df-candidate-main" title={habit.title} />
-                <TaskBlockDuration>
-                  {state?.timelineRecordId ? (
-                    <button
-                      type="button"
-                      className="df-duration-pill"
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => { event.stopPropagation(); props.onFocusScheduled(state.timelineRecordId!); }}
-                      aria-label={props.lang === "zh" ? "跳转到已规划的习惯安排" : "Jump to planned habit schedule"}
-                    >
-                      {props.lang === "zh" ? "已规划" : "Planned"}
-                    </button>
-                  ) : (`${habit.defaultDurationMinutes || 15}m`)}
-                </TaskBlockDuration>
+                <TaskBlockDuration>{habit.defaultDurationMinutes || 15}m</TaskBlockDuration>
+                <TaskActions>
+                  <div className="df-candidate-schedule-actions">
+                    <IconButton className="df-icon-button icon-schedule" disabled={!inDateRange}
+                      icon={<UiCalendarClockIcon size={18} />}
+                      aria-expanded={scheduling?.id === habit.id}
+                      label={state?.timelineRecordId ? (zh ? "跳转到已规划的习惯安排" : "Jump to planned habit schedule") : (zh ? "安排" : "Schedule") + " · " + habit.title}
+                      onPointerDown={event => event.stopPropagation()}
+                      onClick={event => {
+                        event.stopPropagation();
+                        if (state?.timelineRecordId) return props.onFocusScheduled(state.timelineRecordId);
+                        anchor.current = event.currentTarget;
+                        const now = workspaceNow();
+                        setTime([now.getHours(), now.getMinutes()].map(value => String(value).padStart(2, "0")).join(":"));
+                        setScheduling(scheduling?.id === habit.id ? null : habit);
+                      }} />
+                  </div>
+                </TaskActions>
               </TaskBlockRow>
             </TaskBlock>
           </div>
         );
       })}
+      <AnchoredNarrowMenu open={!!scheduling} anchorRef={anchor} placement="below" focusOnOpen
+        onClose={() => setScheduling(null)} label={zh ? "安排习惯" : "Schedule habit"}>
+        {scheduling && <form className="df-habit-schedule" onSubmit={event => {
+          event.preventDefault();
+          props.onSchedule(scheduling.id, props.today, time);
+          setScheduling(null);
+        }}>
+          <strong>{scheduling.title}</strong>
+          <label>{zh ? "今天" : "Today"}<input required type="time" value={time} onChange={event => setTime(event.target.value)} /></label>
+          <Button type="submit">{zh ? "安排" : "Schedule"}</Button>
+        </form>}
+      </AnchoredNarrowMenu>
     </TaskGroup>
   );
 }
