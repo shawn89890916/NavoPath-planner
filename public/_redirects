@@ -1,6 +1,6 @@
 /.well-known/caldav /caldav/ 307
-/app / 200
-/app/ / 200
+/app /stable-app/ 200
+/app/ /stable-app/ 200
 /auth/callback / 200
 /oauth/consent / 200
 /beta / 200
@@ -43,6 +43,6 @@
 /principles/views/ / 200
 /principles/records / 200
 /principles/records/ / 200
-/app/* / 200
+/app/* /stable-app/ 200
 /beta/* / 200
 /beta2/* / 200

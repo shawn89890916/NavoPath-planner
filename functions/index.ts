@@ -24,7 +24,12 @@ export async function onRequest({ request, env, next }: {
   const isNavigation = request.method === "GET" || request.method === "HEAD";
   if (url.hostname === "app.navopath.com") {
     if (!isNavigation || url.pathname !== "/") return next();
-    const app = await next();
+    const app = await env.ASSETS.fetch(new Request(new URL("/stable-app/", url), { method: request.method }));
+    if (!app.ok || !app.headers.get("content-type")?.includes("text/html")) {
+      return new Response("The stable web app is temporarily unavailable.", {
+        status: 503, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+      });
+    }
     const response = new Response(app.body, app);
     response.headers.set("X-Robots-Tag", "noindex");
     return response;

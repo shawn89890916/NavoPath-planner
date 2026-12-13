@@ -5,15 +5,62 @@ on:
     branches:
       - main
   workflow_dispatch:
+  release:
+    types: [published]
+  # Desktop publishes with GITHUB_TOKEN, which does not emit downstream
+  # release workflow runs. Poll the official stable release as a backstop.
+  schedule:
+    - cron: "19 * * * *"
+
+concurrency:
+  group: navopath-pages-production
+  cancel-in-progress: false
 
 jobs:
+  stable:
+    if: github.event_name != 'release' || (!github.event.release.prerelease && !github.event.release.draft)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.select.outputs.tag }}
+      sha: ${{ steps.select.outputs.sha }}
+      deploy: ${{ steps.select.outputs.deploy }}
+    steps:
+      - name: Select the latest public stable release
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
+          tag="$(jq -er 'select(.draft == false and .prerelease == false) | .tag_name' <<< "$release")"
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          tag_ref="refs/tags/$tag"
+          refs="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$tag_ref" "$tag_ref^{}")"
+          sha="$(awk -v ref="$tag_ref" '$2==ref {direct=$1} $2==ref"^{}" {peeled=$1} END {print (peeled ? peeled : direct)}' <<< "$refs")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          deploy=true
+          if [[ "$EVENT" == schedule || "$EVENT" == release ]]; then
+            if curl -fsS --max-time 15 https://app.navopath.com/stable-app/version.json \
+                | jq -e --arg tag "$tag" --arg sha "$sha" '.tag == $tag and .sha == $sha' > /dev/null; then
+              deploy=false
+            fi
+          fi
+          printf 'tag=%s\nsha=%s\ndeploy=%s\n' "$tag" "$sha" "$deploy" >> "$GITHUB_OUTPUT"
+
   deploy:
+    needs: stable
+    if: needs.stable.outputs.deploy == 'true'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.ref }}
           fetch-depth: 0
 
       - name: Determine whether this push only changes Pages content
@@ -24,14 +71,16 @@ jobs:
           BASE_REF: ${{ github.event.before }}
         run: |
           pages_only=false
-          if [[ "$EVENT" == push ]] && git cat-file -e "$BASE_REF^{commit}"; then
+          if [[ "$EVENT" == schedule || "$EVENT" == release ]]; then
+            pages_only=true
+          elif [[ "$EVENT" == push ]] && git cat-file -e "$BASE_REF^{commit}"; then
             git diff --name-only --no-renames -z "$BASE_REF" HEAD > "$RUNNER_TEMP/deploy-changed-paths"
             pages_only=true
             changed=false
             while IFS= read -r -d '' file; do
               changed=true
               case "$file" in
-                index.html|functions/index.ts|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
+                index.html|functions/index.ts|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
                 *) pages_only=false ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
@@ -120,6 +169,30 @@ jobs:
           mkdir -p dist/old-version dist/promoted-site
           cp dist/index.html dist/old-version/1.html
           cp -r "$build/index.html" "$build/assets" "$build/navopath-icon.png" dist/promoted-site/
+
+      - name: Check out the exact stable application release
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.stable.outputs.sha }}
+          path: .wrangler/stable-app-source
+          persist-credentials: false
+
+      - name: Build the stable web application independently
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          STABLE_TAG: ${{ needs.stable.outputs.tag }}
+          STABLE_SHA: ${{ needs.stable.outputs.sha }}
+        run: |
+          set -euo pipefail
+          source=.wrangler/stable-app-source
+          [[ "$(git -C "$source" rev-parse HEAD)" == "$STABLE_SHA" ]]
+          node deploy/stable-web/adapt-release.mjs "$source" "$STABLE_TAG"
+          npm ci --prefix "$source"
+          assets="$GITHUB_WORKSPACE/dist/stable-app"
+          npm run build:navopath --prefix "$source" -- --base=/stable-app/ --outDir "$assets"
+          rm -f "$assets/_headers" "$assets/_routes.json" "$assets/_redirects"
+          jq -n --arg tag "$STABLE_TAG" --arg sha "$STABLE_SHA" '{tag: $tag, sha: $sha}' > "$assets/version.json"
+          printf 'Production web app: %s (%s)\n' "$STABLE_TAG" "$STABLE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy to Cloudflare Pages
         run: npx wrangler pages deploy dist --project-name navopath-xiaoyang --branch production

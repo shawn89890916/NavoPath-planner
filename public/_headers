@@ -27,3 +27,11 @@
 
 /promoted-site/
   X-Robots-Tag: noindex
+
+
+/stable-app/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/stable-app/version.json
+  Cache-Control: no-store
+  X-Robots-Tag: noindex
