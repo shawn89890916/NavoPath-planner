@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Language, PlannerData, Settings } from "../types";
 import { parsePlannerBackupJson } from "../dataExport";
-import { preparePlannerDataRestore } from "../syncMerge";
+import { applyPlannerBackup, backupRestoreMessage, captureBackupPluginData } from "../restorePlannerBackup";
 import {
   listLocalBackupSnapshots,
   openLocalBackupDirectory,
@@ -29,12 +29,14 @@ export function LocalAutoBackupControls({
   lang,
   onSave,
   onSaveData,
+  isCurrentWorkspace,
 }: {
   data: PlannerData;
   settings: Settings;
   lang: Language;
-  onSave: (patch: Partial<Settings>) => void;
-  onSaveData: (next: PlannerData) => void;
+  onSave: (patch: Partial<Settings>) => void | Promise<void>;
+  onSaveData: (next: PlannerData) => void | Promise<void>;
+  isCurrentWorkspace?: () => boolean;
 }) {
   const isDesktop = typeof window !== "undefined" && Boolean(window.desktopApi?.writeSnapshot);
   const enabled = settings.autoLocalBackupEnabled !== false;
@@ -58,13 +60,16 @@ export function LocalAutoBackupControls({
     setBusy(true);
     setStatus("");
     try {
-      const result = await writeLocalBackupSnapshot({ data, settings, forceStamped: true });
+      const pluginData = await captureBackupPluginData(settings);
+      const result = await writeLocalBackupSnapshot({ data, settings, pluginData, forceStamped: true });
       if (!result.ok) {
         setStatus(result.error || (lang === "zh" ? "本地备份失败。" : "Local backup failed."));
         return;
       }
       await refresh();
       setStatus(lang === "zh" ? "已创建新的本地备份。" : "Saved a new local backup.");
+    } catch {
+      setStatus(lang === "zh" ? "本地备份失败。" : "Local backup failed.");
     } finally {
       setBusy(false);
     }
@@ -72,11 +77,6 @@ export function LocalAutoBackupControls({
 
   const restore = async (entry: LocalBackupSummary) => {
     const label = formatBackupTime(entry.exportedAt, lang);
-    if (!confirm(lang === "zh"
-      ? `确定要恢复 ${label} 的本地备份（${entry.taskCount} 条任务）吗？这将覆盖当前数据。`
-      : `Restore the local backup from ${label} (${entry.taskCount} tasks)? This overwrites current data.`)) {
-      return;
-    }
     setBusy(true);
     setStatus("");
     try {
@@ -90,12 +90,13 @@ export function LocalAutoBackupControls({
         version: payload.data.version ?? data.version,
         data: payload.data,
         settings: payload.settings || settings,
+        pluginData: payload.pluginData,
       }));
-      onSaveData(preparePlannerDataRestore(backup.data, data));
-      onSave({ ...backup.settings, autoLocalBackupEnabled: settings.autoLocalBackupEnabled });
-      setStatus(lang === "zh" ? `已恢复 ${label} 的本地备份。` : `Restored backup from ${label}.`);
+      const result = await applyPlannerBackup(backup, { data, settings }, lang, onSaveData, onSave,
+        { label, current: isCurrentWorkspace });
+      if (result) setStatus(backupRestoreMessage(result, lang));
     } catch {
-      setStatus(lang === "zh" ? "备份文件格式无效，无法恢复。" : "Invalid backup format; restore cancelled.");
+      setStatus(lang === "zh" ? "未能恢复此备份，请检查文件或本地存储后重试。" : "Could not restore this backup. Check the file or local storage and retry.");
     } finally {
       setBusy(false);
     }

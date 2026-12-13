@@ -178,3 +178,12 @@ test("offline upgrade selects the newest healthy automatic backup for the curren
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("keeps portable plugin data in the disk snapshot without copying arbitrary fields", () => {
+  const payload = { data: { tasks: [], projects: [] }, settings: {},
+    pluginData: { version: 1, readingV1: { version: 1, books: [], taskLinks: [] } },
+    connectionSecrets: "never export" };
+  const result = JSON.parse(serializeSnapshot(payload, "test"));
+  assert.deepEqual(result.pluginData, payload.pluginData);
+  assert.equal(result.connectionSecrets, undefined);
+});

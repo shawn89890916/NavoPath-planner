@@ -1,6 +1,7 @@
 import type { PlannerData, Project, Settings, Task } from "./types";
 import { normalizeData } from "./browserFallback";
 import { normalizeSettings } from "./defaultSettings";
+import { parsePortablePluginData, type PortablePluginData } from "./extensions/backup";
 import { isIsoDate } from "./utils/localDate";
 
 export const MAX_BACKUP_IMPORT_BYTES = 20 * 1024 * 1024;
@@ -72,8 +73,8 @@ function csvCell(value: unknown) {
   return `"${protectedValue.replace(/"/g, '""')}"`;
 }
 
-export function buildPlannerBackupJson(data: PlannerData, settings: Settings, exportedAt = new Date().toISOString()) {
-  return JSON.stringify({ exportedAt, version: data.version, data, settings }, null, 2);
+export function buildPlannerBackupJson(data: PlannerData, settings: Settings, exportedAt = new Date().toISOString(), pluginData?: PortablePluginData) {
+  return JSON.stringify({ exportedAt, version: data.version, data, settings, pluginData }, null, 2);
 }
 
 function assertSafeBackupStructure(value: object) {
@@ -104,7 +105,7 @@ function assertSafeBackupStructure(value: object) {
   }
 }
 
-export function parsePlannerBackupJson(content: string): { data: PlannerData; settings: Settings } {
+export function parsePlannerBackupJson(content: string): { data: PlannerData; settings: Settings; hasExtensionSettings?: boolean; pluginData?: PortablePluginData } {
   const parsed: unknown = JSON.parse(content);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid planner backup envelope.");
@@ -121,6 +122,8 @@ export function parsePlannerBackupJson(content: string): { data: PlannerData; se
   return {
     data: normalizeData(candidate as PlannerData),
     settings: normalizeSettings(settings),
+    ...(Object.hasOwn(settings, "extensions") ? { hasExtensionSettings: true } : {}),
+    ...("pluginData" in parsed && parsed.pluginData !== undefined ? { pluginData: parsePortablePluginData(parsed.pluginData) } : {}),
   };
 }
 
@@ -268,9 +271,9 @@ function downloadText(content: string, type: string, filename: string) {
   }
 }
 
-export function exportDataAsJson(data: PlannerData, settings: Settings) {
+export function exportDataAsJson(data: PlannerData, settings: Settings, pluginData?: PortablePluginData) {
   const now = new Date().toISOString();
-  downloadText(buildPlannerBackupJson(data, settings, now), "application/json", `navopath-backup-${now.slice(0, 10)}.json`);
+  downloadText(buildPlannerBackupJson(data, settings, now, pluginData), "application/json", `navopath-backup-${now.slice(0, 10)}.json`);
 }
 
 export function exportTasksAsCsv(data: PlannerData) {

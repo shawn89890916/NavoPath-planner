@@ -36,7 +36,7 @@ export interface ExtensionSource { id: string; name: string; url: string }
 export interface CatalogEntry { manifest: ExtensionManifest; downloadUrl: string; sha256: string; sourceId: string; previewUrl?: string; previewUrls?: { light: string; dark: string }; iconUrl?: string; downloads?: number; publishedAt?: string }
 export interface InstalledExtension {
   key: string; sourceId: string; manifest: ExtensionManifest; sha256: string; downloadUrl?: string;
-  enabled: boolean; installedAt: string; updatedAt?: string; previous?: { manifest: ExtensionManifest; sha256: string; downloadUrl?: string };
+  enabled: boolean; installedAt: string; updatedAt?: string; restoredFromBackup?: true; previous?: { manifest: ExtensionManifest; sha256: string; downloadUrl?: string };
 }
 export type CompactPluginPlacement = "auto" | "bottom" | "more" | "settings";
 export interface ExtensionPreferences {

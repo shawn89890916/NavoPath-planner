@@ -26,7 +26,7 @@ import { getTimerModes, subscribeTimerModes, getTimerModeRevision } from "./exte
 import { nativeFeatureActive } from "./extensions/nativeFeatures";
 import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "./utils/shortcuts";
 import { exportDataAsJson, exportTasksAsCsv, isImportFileSizeAllowed, parsePlannerBackupJson, parseTasksCsv } from "./dataExport";
-import { preparePlannerDataRestore } from "./syncMerge";
+import { applyPlannerBackup, backupRestoreMessage, captureBackupPluginData } from "./restorePlannerBackup";
 import { MobileSheetDismissHandle, ProductIcon } from "./WorkspacePresentation";
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
@@ -336,7 +336,7 @@ function SettingsCategoryIcon({ category }: { category: SettingsCategory }) {
   }
 }
 
-export function UtilityPanel({ kind, settings, initialSection, onboardingSettings, compactLayout, data, authEmail, readingLibrary, readingBusy, onReadingLibraryChange, onClose, onRestartOnboarding, onSave: saveSettingsPatch, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, offlineCopy, onOpenDeviceWorkspace, onMergeDeviceWorkspace, settingsSavePhase = "idle", lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; onboardingSettings?: OnboardingSettingsTopic; compactLayout: boolean; data: PlannerData; authEmail: string; readingLibrary:ReadingLibrary|null; readingBusy:boolean; onReadingLibraryChange:ReadingMutate; onClose: () => void; onRestartOnboarding: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; offlineCopy?: boolean; onOpenDeviceWorkspace?: () => void; onMergeDeviceWorkspace?: () => void; settingsSavePhase?: SavePhase; lang: Language }) {
+export function UtilityPanel({ kind, settings, initialSection, onboardingSettings, compactLayout, data, authEmail, readingLibrary, readingBusy, onReadingLibraryChange, onClose, onRestartOnboarding, onSave: saveSettingsPatch, onSaveProfile, onWidgetAction, onSaveData, isCurrentWorkspace, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, offlineCopy, onOpenDeviceWorkspace, onMergeDeviceWorkspace, settingsSavePhase = "idle", lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; onboardingSettings?: OnboardingSettingsTopic; compactLayout: boolean; data: PlannerData; authEmail: string; readingLibrary:ReadingLibrary|null; readingBusy:boolean; onReadingLibraryChange:ReadingMutate; onClose: () => void; onRestartOnboarding: () => void; onSave: (patch: Partial<Settings>) => void | Promise<void>; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void | Promise<void>; isCurrentWorkspace?: () => boolean; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; offlineCopy?: boolean; onOpenDeviceWorkspace?: () => void; onMergeDeviceWorkspace?: () => void; settingsSavePhase?: SavePhase; lang: Language }) {
   const resolvedInitial = normalizeSettingsTarget(initialSection);
   const isDesktopRuntime = Boolean(window.desktopApi);
   const resolveRuntimeTarget = (target: SettingsTarget): SettingsTarget => target.category === "plugins" && (target.pluginOwner === SP_PLUGIN_KEY || Boolean(target.pluginPage && target.pluginPage === spPluginConnection(extensionService.getSnapshot()).page?.id)) ? { category: "integrations", anchor: "connection-super-productivity" } : target.category === "widget" && !isDesktopRuntime ? { category: "general" } : target;
@@ -347,7 +347,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
   function onSave(patch: Partial<Settings>) {
     const at = Date.now();
     setPreferenceUndo(previous => recordPreferenceUndo(previous, settings, patch, at));
-    saveSettingsPatch(patch);
+    return saveSettingsPatch(patch);
   }
   const latestUndo = preferenceUndo.at(-1);
   function undoPreference() {
@@ -595,15 +595,14 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         try {
           const content = event.target?.result as string;
           const backup = parsePlannerBackupJson(content);
-          onSaveData(preparePlannerDataRestore(backup.data, data));
-          onSave(backup.settings);
-          alert(lang === "zh" ? "数据导入成功！" : "Data imported successfully!");
+          const result = await applyPlannerBackup(backup, { data, settings }, lang, onSaveData, onSave, { current: isCurrentWorkspace });
+          if (result) alert(backupRestoreMessage(result, lang));
         } catch {
-          alert(lang === "zh" ? "数据导入失败，无法解析文件。" : "Import failed: unable to parse file.");
+          alert(lang === "zh" ? "未能恢复此备份，请检查文件或本地存储后重试。" : "Could not restore this backup. Check the file or local storage and retry.");
         }
       };
       reader.readAsText(file);
@@ -641,7 +640,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
           });
           alert(lang === "zh" ? `成功导入 ${newTasks.length} 个任务！` : `Successfully imported ${newTasks.length} tasks!`);
         } catch {
-          alert(lang === "zh" ? "数据导入失败，无法解析文件。" : "Import failed: unable to parse file.");
+          alert(lang === "zh" ? "未能恢复此备份，请检查文件或本地存储后重试。" : "Could not restore this backup. Check the file or local storage and retry.");
         }
       };
       reader.readAsText(file);
@@ -1236,12 +1235,15 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               title={lang === "zh" ? "数据与备份" : "Data & Backup"}
             >
               <Suspense fallback={null}>
-                <LocalAutoBackupControls data={data} settings={settings} lang={lang} onSave={onSave} onSaveData={onSaveData} />
+                <LocalAutoBackupControls data={data} settings={settings} lang={lang} onSave={onSave} onSaveData={onSaveData} isCurrentWorkspace={isCurrentWorkspace} />
               </Suspense>
               <SettingRow
                 title={lang === "zh" ? "导出为 JSON" : "Export as JSON"}
-                description={lang === "zh" ? "包含任务、项目、习惯、时间记录与设置的完整备份。" : "Full backup including tasks, projects, habits, time entries, and settings."}
-                control={<SettingActionButton onClick={() => exportDataAsJson(data, settings)}>{lang === "zh" ? "导出" : "Export"}</SettingActionButton>}
+                description={lang === "zh" ? "包含工作区、插件设置与受支持的插件数据，不含登录凭据。" : "Includes the workspace, plugin settings, and supported plugin data. Sign-in credentials are excluded."}
+                control={<SettingActionButton onClick={async () => {
+                  try { exportDataAsJson(data, settings, await captureBackupPluginData(settings)); }
+                  catch { alert(lang === "zh" ? "未能导出备份，请重试。" : "Could not export the backup. Try again."); }
+                }}>{lang === "zh" ? "导出" : "Export"}</SettingActionButton>}
               />
               <SettingRow
                 title={lang === "zh" ? "导出任务为 CSV" : "Export tasks as CSV"}
@@ -1251,11 +1253,7 @@ export function UtilityPanel({ kind, settings, initialSection, onboardingSetting
               <SettingRow
                 title={lang === "zh" ? "导入 JSON（完整数据）" : "Import JSON (full data)"}
                 description={lang === "zh" ? "覆盖当前所有数据与设置。" : "Overwrites all current data and settings."}
-                control={<SettingActionButton onClick={() => {
-                  if (confirm(lang === "zh" ? "导入 JSON 将覆盖当前所有数据，确定要继续吗？" : "Importing JSON will overwrite all current data. Are you sure you want to continue?")) {
-                    importDataFromJson();
-                  }
-                }}>{lang === "zh" ? "导入" : "Import"}</SettingActionButton>}
+                control={<SettingActionButton onClick={importDataFromJson}>{lang === "zh" ? "导入" : "Import"}</SettingActionButton>}
               />
               <SettingRow
                 title={lang === "zh" ? "导入任务 CSV" : "Import tasks CSV"}

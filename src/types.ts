@@ -835,6 +835,7 @@ export type WidgetAction =
   | { type: "resetPosition" };
 
 export type LocalBackupPayload = {
+  pluginData?: import("./extensions/backup").PortablePluginData;
   exportedAt?: string;
   appVersion?: string;
   data?: PlannerData | null;
