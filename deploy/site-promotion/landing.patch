@@ -146,7 +146,7 @@ index 159335ac..288cec03 100644
 +        <h2 id="beta-themes-title"><span className="beta-copy-change" key={lang}>{copy.themes}</span></h2>
 +        <SectionInfo label={copy.appearanceInfo} text={copy.themeIntro} key={copy.appearanceInfo} />
 diff --git a/src/BetaLandingPage.tsx b/src/BetaLandingPage.tsx
-index 21188f79..0c08dd0c 100644
+index 21188f79..69a4ae36 100644
 --- a/src/BetaLandingPage.tsx
 +++ b/src/BetaLandingPage.tsx
 @@ -1 +1 @@
@@ -167,31 +167,25 @@ index 21188f79..0c08dd0c 100644
 +  return "other";
 +}
 +
-@@ -22,2 +32,6 @@ const copy = {
+@@ -22,2 +32,3 @@ const copy = {
 -    title: "把项目拆进今天的时间轴，计划有变随时调。",
 -    downloadNow: "下载桌面端", features: "功能介绍",
 +    title: "项目拆进时间轴，计划有变随时调",
 +    downloadNow: "下载桌面端", downloadDesktop: "下载客户端", downloadWin: "下载 Windows 版", downloadMac: "下载 macOS 版",
 +    tryWeb: "先试试网页版", features: "功能介绍",
-+    directSetup: "直接下载 Setup.exe", winGuide: "Windows 安装教程", macUniversal: "macOS 通用版",
-+    directDmg: "直接下载通用包 (.dmg)", macGuide: "macOS 安装教程", winShort: "Windows 版",
-+    winInstallShort: "Windows", guideShort: "安装教程",
-@@ -25 +39 @@ const copy = {
+@@ -25 +36 @@ const copy = {
 -    closeHeading: "从今天的第一件事开始。", skip: "跳到正文",
 +    closeHeading: "准备好让你的明天井然有序了吗？", skip: "跳到正文",
-@@ -30,2 +44,6 @@ const copy = {
+@@ -30,2 +41,3 @@ const copy = {
 -    title: "Turn projects into today's timeline, and adjust on the fly.",
 -    downloadNow: "Download App", features: "Features",
 +    title: "Put projects on the timeline. Adjust as plans change",
 +    downloadNow: "Download App", downloadDesktop: "Download", downloadWin: "Download for Windows", downloadMac: "Download for macOS",
 +    tryWeb: "Try the Web App", features: "Features",
-+    directSetup: "Direct Setup.exe", winGuide: "Windows Install Guide", macUniversal: "macOS Universal",
-+    directDmg: "Direct Universal (.dmg)", macGuide: "macOS Install Guide", winShort: "Windows",
-+    winInstallShort: "Windows", guideShort: "Install Guide",
-@@ -33 +51 @@ const copy = {
+@@ -33 +45 @@ const copy = {
 -    closeHeading: "Start with one task today.", skip: "Skip to content",
 +    closeHeading: "Ready for a more organized tomorrow?", skip: "Skip to content",
-@@ -42 +60,13 @@ export default function BetaLandingPage() {
+@@ -42 +54,13 @@ export default function BetaLandingPage() {
 -  const closePortal = useCallback(() => setOpenPortal(null), []);
 +  const returnFocus = useRef<HTMLAnchorElement | null>(null);
 +  const closePortal = useCallback((opener?: HTMLAnchorElement) => {
@@ -206,68 +200,55 @@ index 21188f79..0c08dd0c 100644
 +    const target = opener.closest("[inert]") ? document.getElementById("workspace") : opener;
 +    target?.focus({ preventScroll: true });
 +  }, [openPortal]);
-@@ -44,0 +75,10 @@ export default function BetaLandingPage() {
-+  const downloadHref = isPromotedLanding ? `/download/${lang}` : siteHref("/download");
+@@ -44,0 +69,5 @@ export default function BetaLandingPage() {
++  const downloadHref = isPromotedLanding ? (lang === "en" ? "/download?lang=en" : "/download") : siteHref("/download");
 +  const visitorOs = useMemo(detectVisitorOs, []);
 +  const detectedDownloadLabel = !isPromotedLanding ? c.web : visitorOs === "mac" ? c.downloadMac : visitorOs === "win" ? c.downloadWin : c.downloadDesktop;
 +  const heroDownloadLabel = visitorOs === "mac" ? c.downloadMac : visitorOs === "win" ? c.downloadWin : c.downloadNow;
 +  const featuredClass = isPromotedLanding && visitorOs !== "other" ? "beta-primary beta-primary--featured" : "beta-primary";
-+  const quickLinks = visitorOs === "mac"
-+    ? [[`/download/mac`, c.directDmg], [`/download/${lang}#macos-guide`, c.macGuide], [`/download/win-stable`, c.winShort]]
-+    : visitorOs === "win"
-+      ? [[`/download/win-stable`, c.directSetup], [`/download/${lang}#windows-guide`, c.winGuide], [`/download/mac`, c.macUniversal]]
-+      : [[`/download/win-stable`, c.winInstallShort], [`/download/mac`, c.macUniversal], [`/download/${lang}#macos-guide`, c.guideShort]];
-@@ -57,0 +98 @@ export default function BetaLandingPage() {
+@@ -57,0 +87 @@ export default function BetaLandingPage() {
 +    const landingTitle = isPromotedLanding ? meta[lang].title.replace("NavoPath Beta", "NavoPath") : meta[lang].title;
-@@ -60 +101 @@ export default function BetaLandingPage() {
+@@ -60 +90 @@ export default function BetaLandingPage() {
 -    document.title = meta[lang].title;
 +    document.title = landingTitle;
-@@ -71,2 +112,2 @@ export default function BetaLandingPage() {
+@@ -71,2 +101,2 @@ export default function BetaLandingPage() {
 -    setMeta("property", "og:title", meta[lang].title);
 -    setMeta("property", "og:description", meta[lang].share);
 +    setMeta("property", "og:title", landingTitle);
 +    setMeta("property", "og:description", isPromotedLanding ? meta[lang].share.replace("NavoPath Beta", "NavoPath") : meta[lang].share);
-@@ -75 +116 @@ export default function BetaLandingPage() {
+@@ -75 +105 @@ export default function BetaLandingPage() {
 -      url.pathname = siteHref("/");
 +      url.pathname = landingHref;
-@@ -84 +125 @@ export default function BetaLandingPage() {
+@@ -84 +114 @@ export default function BetaLandingPage() {
 -      <a className="landing-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
 +      <a className="landing-brand" href={`${landingHref}?lang=${lang}`}><ProductIcon compact /><span>NavoPath</span></a>
-@@ -92 +133 @@ export default function BetaLandingPage() {
+@@ -92 +122 @@ export default function BetaLandingPage() {
 -        <a className="np-start-link" href="/app">{c.web}</a>
 +        <a className="np-start-link" href={isPromotedLanding ? downloadHref : "/app"}>{detectedDownloadLabel}</a>
-@@ -103,2 +144,5 @@ export default function BetaLandingPage() {
+@@ -103,2 +133,2 @@ export default function BetaLandingPage() {
 -            <h1 className="landing-slogan">{c.title}</h1>
 -            <a className="beta-primary" href={siteHref("/download")} inert={portalExit === 1}>{c.downloadNow}</a>
 +            <h1 className="landing-slogan"><span key={lang} className="beta-copy-change">{c.title}</span></h1>
 +            <a className={featuredClass} href={downloadHref} inert={portalExit === 1}>{isPromotedLanding ? heroDownloadLabel : c.downloadNow}</a>
-+            {isPromotedLanding && <nav className="beta-platform-links" aria-label={c.downloadNow} inert={portalExit === 1}>
-+              {quickLinks.map(([href, label], index) => <span key={href} className="beta-platform-item">{index > 0 && <span aria-hidden="true">·</span>}<a href={href}>{label}</a></span>)}
-+            </nav>}
-@@ -109 +153 @@ export default function BetaLandingPage() {
+@@ -109 +139 @@ export default function BetaLandingPage() {
 -      <section className="landing-product-rise beta-workspace-window" id="workspace" aria-label={navigation.features.workspace} tabIndex={-1}>
 +      <section className="landing-product-rise beta-workspace-window" id="workspace" data-promoted={isPromotedLanding || undefined} aria-label={navigation.features.workspace} tabIndex={-1}>
-@@ -125,4 +169,9 @@ export default function BetaLandingPage() {
+@@ -125,4 +155,4 @@ export default function BetaLandingPage() {
 -          <h2 id="beta-end-title">{c.closeHeading}</h2>
 -          <div>
 -            <a className="beta-primary" href="/app">{c.web}</a>
 -            <a className="beta-link-button" href={siteHref("/download")}>{c.downloadNow}</a>
 +          <h2 id="beta-end-title"><span key={lang} className="beta-copy-change">{c.closeHeading}</span></h2>
-+          <div className="beta-final-actions-stack">
-+            <div className="beta-final-actions-buttons">
-+              <a className={featuredClass} href={isPromotedLanding ? downloadHref : "/app"}>{isPromotedLanding ? heroDownloadLabel : c.web}</a>
-+              <a className="beta-link-button" href={isPromotedLanding ? "https://app.navopath.com/" : downloadHref}>{isPromotedLanding ? c.tryWeb : c.downloadNow}</a>
-+            </div>
-+            {isPromotedLanding && <nav className="beta-platform-links" aria-label={c.downloadNow}>
-+              {quickLinks.map(([href, label], index) => <span key={href} className="beta-platform-item">{index > 0 && <span aria-hidden="true">·</span>}<a href={href}>{label}</a></span>)}
-+            </nav>}
-@@ -134 +183 @@ export default function BetaLandingPage() {
++          <div className="beta-final-actions-buttons">
++            <a className={featuredClass} href={isPromotedLanding ? downloadHref : "/app"}>{isPromotedLanding ? heroDownloadLabel : c.web}</a>
++            <a className="beta-link-button" href={isPromotedLanding ? "https://app.navopath.com/" : downloadHref}>{isPromotedLanding ? c.tryWeb : c.downloadNow}</a>
+@@ -134 +164 @@ export default function BetaLandingPage() {
 -    {openPortal && <LandingPortalPanel {...openPortal} lang={lang} onClose={closePortal} />}
 +    {openPortal && <LandingPortalPanel key={openPortal.href} {...openPortal} lang={lang} onClose={closePortal} />}
-@@ -137 +186 @@ export default function BetaLandingPage() {
+@@ -137 +167 @@ export default function BetaLandingPage() {
 -      <a className="beta-brand" href={siteHref(`/?lang=${lang}`)}><ProductIcon compact /><span>NavoPath</span></a>
 +      <a className="beta-brand" href={`${landingHref}?lang=${lang}`}><ProductIcon compact /><span>NavoPath</span></a>
-@@ -141,0 +191 @@ export default function BetaLandingPage() {
+@@ -141,0 +172 @@ export default function BetaLandingPage() {
 +        <a href={downloadHref}>{c.downloadNow}</a>
 diff --git a/src/BetaPluginMarket.tsx b/src/BetaPluginMarket.tsx
 index 6a53b05d..96a972e0 100644
@@ -348,28 +329,19 @@ index 4d3efe24..c5a0a85f 100644
 -          {home && <a href="/app">{zh ? "打开网页版" : "Open web app"}</a>}
 +          {home && <a href={isPromotedLanding ? "https://app.navopath.com/" : "/app"}>{zh ? "打开网页版" : "Open web app"}</a>}
 diff --git a/src/beta-landing.css b/src/beta-landing.css
-index ecd962b0..4cfefeb3 100644
+index ecd962b0..5d719faa 100644
 --- a/src/beta-landing.css
 +++ b/src/beta-landing.css
 @@ -39,0 +40 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 +.beta-landing .beta-primary--featured { min-height: 50px; padding: 10px 26px; font-size: 15.5px; border-radius: 8px; box-shadow: 0 8px 22px rgb(39 35 30 / 14%); }
 @@ -45,0 +47 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 +.landing-cover.beta-hero { pointer-events: none; }
-@@ -47,0 +50,8 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
-+.beta-platform-links {
-+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px;
-+  margin-block-start: 12px; font: 500 13px/1.4 var(--l-body); color: var(--beta-muted);
-+}
-+.beta-platform-item { display: inline-flex; align-items: center; gap: 10px; }
-+.beta-hero .beta-platform-links { pointer-events: auto; }
-+.beta-platform-links a { color: var(--beta-muted); text-decoration: none; }
-+.beta-platform-links a:hover { color: var(--beta-ink); text-decoration: underline; }
-@@ -82,0 +93 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -82,0 +85 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 +.landing.beta-landing .beta-workspace-window[data-promoted] { border-radius: 32px; }
-@@ -87 +98 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -87 +90 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -.beta-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 26px; }
 +.beta-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-@@ -91 +102,23 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -91 +94,23 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -.beta-section-heading > p { margin: 0; flex: 0 1 41ch; color: var(--beta-muted); font-size: 16px; line-height: 1.62; text-wrap: pretty; }
 +/* Keep secondary copy out of the layout until the reader asks for it. */
 +.beta-section-info { flex: none; position: relative; z-index: 4; }
@@ -394,7 +366,7 @@ index ecd962b0..4cfefeb3 100644
 +.beta-section-info[data-open="true"] .beta-info-panel {
 +  visibility: visible; opacity: 1; translate: 0 0; pointer-events: auto; transition-delay: 0s;
 +}
-@@ -96 +129,27 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -96 +121,27 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -.beta-feature-card { display: flex; flex-direction: column; border-top: 1px solid var(--beta-rule); padding: 19px 0 4px; }
 +/* An open card reads like a small sheet of paper on top of its title.
 +   The desktop grid stays still while it is being skimmed. */
@@ -423,27 +395,22 @@ index ecd962b0..4cfefeb3 100644
 +  padding: 13px 14px 15px; border: 1px solid var(--beta-rule); border-radius: 8px;
 +  background: var(--beta-raised); box-shadow: 0 9px 24px rgb(39 35 30 / 12%);
 +}
-@@ -100 +159 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -100 +151 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -.beta-feature-card p, .beta-theme-card p {
 +.beta-feature-detail p, .beta-theme-card p {
-@@ -103,2 +162,3 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -103,2 +154,3 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -.beta-feature-card > a { align-self: flex-start; margin-top: auto; color: var(--beta-accent); font-weight: 650; font-size: 14px; text-decoration: none; }
 -.beta-feature-card > a:hover { text-decoration: underline; }
 +.beta-feature-detail p { margin-top: 0; }
 +.beta-feature-detail > a { color: var(--beta-accent); font-weight: 650; font-size: 14px; text-decoration: none; }
 +.beta-feature-detail > a:hover { text-decoration: underline; }
-@@ -155 +215,3 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -155 +207 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -.beta-final-actions > div { display: flex; flex-wrap: wrap; gap: 9px; }
-+.beta-final-actions-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 +.beta-final-actions-buttons { display: flex; flex-wrap: wrap; gap: 9px; }
-+.beta-final-actions .beta-platform-links { margin-block-start: 0; justify-content: flex-end; }
-@@ -168,0 +231,2 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
-+  .beta-final-actions-stack { align-items: flex-start; }
-+  .beta-final-actions .beta-platform-links { justify-content: flex-start; }
-@@ -177,2 +240,0 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -177,2 +228,0 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -  .beta-section-heading { display: block; }
 -  .beta-section-heading > p { margin-top: 9px; }
-@@ -183 +245,37 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -183 +233,37 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -  .beta-feature-card { padding-block: 16px 4px; }
 +  .beta-feature-title { min-height: 52px; }
 +}
@@ -482,7 +449,7 @@ index ecd962b0..4cfefeb3 100644
 +@media (prefers-reduced-motion: reduce) {
 +  .beta-landing .np-quick-menu[data-expanded],
 +  .beta-landing :is(.beta-primary, .beta-link-button, .np-start-link) { transition: none; }
-@@ -184,0 +283 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -184,0 +271 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 +.beta-portal-reader > .beta-copy-change { display: block; }
 diff --git a/src/components/ProductMenu.tsx b/src/components/ProductMenu.tsx
 index 16be5130..f9e23116 100644
