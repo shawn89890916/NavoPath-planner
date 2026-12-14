@@ -239,7 +239,7 @@ function loadWidgetTimerRuntime(): WidgetTimerRuntime {
 }
 export type AddType = "task" | "project" | "habit";
 type CompactExecuteView = "tasks" | "schedule";
-type WorkspacePanelKind = "ai" | "settings" | "about" | "search" | "notifications" | "metrics" | "extension" | "templates" | "timer";
+type WorkspacePanelKind = "ai" | "settings" | "about" | "search" | "notifications" | "metrics" | "extension" | "templates" | "timer" | "habit";
 type UtilityPanelKind = "settings" | "about" | "metrics" | "extension";
 type WorkspacePanel = { kind: WorkspacePanelKind; owner?: string; id?: string };
 function utilityPanelKind(panel: WorkspacePanel | null): UtilityPanelKind | null {
@@ -998,7 +998,8 @@ function App() {
       (event.target instanceof Element && event.target.closest(".df-dialog, .ui-modal-overlay"))) return;
     if (isOverlayPanelOpen) {
       event.preventDefault();
-      closeUtilityPanel();
+      if (habitPanel && habitPanelRef.current) habitPanelRef.current.close();
+      else closeUtilityPanel();
     } else {
       setWorkspacePanel(null);
     }
@@ -1120,7 +1121,10 @@ function App() {
   const timelinePinchPendingZoomRef = useRef<number | null>(null);
   const [resizeHintTaskId, setResizeHintTaskId] = useState("");
   const utilityPanel = utilityPanelKind(workspacePanel);
-  const isOverlayPanelOpen = Boolean(utilityPanel || scheduleTemplateOpen || workspacePanel?.kind === "timer");
+  const habitPanel = workspacePanel?.kind === "habit"
+    ? (workspacePanel.id === "detail" ? "detail" : "overview")
+    : null;
+  const isOverlayPanelOpen = Boolean(utilityPanel || scheduleTemplateOpen || workspacePanel?.kind === "timer" || habitPanel);
   const candidatesFoldedForOverlay = isOverlayPanelOpen && overlayFoldsCandidates && !mobileExecution;
   const isDraggingTask = activeDragItem?.source === "candidate";
   const setUtilityPanel = (kind: UtilityPanelKind | null) => setWorkspacePanel((current) =>
@@ -1128,7 +1132,13 @@ function App() {
   const activeExtensionPanelId = workspacePanel?.kind === "extension" ? workspacePanel.id : undefined;
   const layerExitHandlesRef = useRef(new Map<string, ReturnType<typeof scheduleMotionCommit> | null>());
   const layerTriggerRef = useRef(new Map<string, HTMLElement>());
-  const [habitPanel, setHabitPanel] = useState<"overview" | "detail" | null>(null);
+  const habitPanelRef = useRef<{ close: () => void }>(null);
+  function setHabitPanel(mode: "overview" | "detail" | null) {
+    if (mode) {
+      if (workspacePanelRef.current?.kind !== "habit") rememberLayerTrigger("utility");
+      showWorkspacePanel({ kind: "habit", id: mode });
+    } else setWorkspacePanelOpen("habit", false);
+  }
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
   const [newHabitDraft, setNewHabitDraft] = useState<Habit | null>(null);
   const [settingsSectionTarget, setSettingsSectionTarget] = useState<SettingsTargetInput>();
@@ -10281,6 +10291,18 @@ if (cached?.data && cached?.settings) {
   const overlayPanelContent = isOverlayPanelOpen && workspacePanel ? {
     key: [workspacePanel.kind, workspacePanel.kind === "timer" ? workspacePanel.owner : workspacePanel.id].join(":"),
     children: <>
+      {habitPanel && habitsEnabled && (
+        <Suspense fallback={<RightUtilityPanel label={lang === "zh" ? "习惯" : "Habits"} closeLabel={t(lang, "settings.close")} onClose={closeUtilityPanel}>
+          <p role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</p>
+        </RightUtilityPanel>}>
+          <HabitPanelLazy ref={habitPanelRef} recurrence={recurrence} mode={habitPanel} habitId={editingHabitId}
+            draft={newHabitDraft} data={data} today={today} lang={lang}
+            onClose={() => { closeUtilityPanel(); setEditingHabitId(null); setNewHabitDraft(null); }}
+            onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit}
+            onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently}
+            onCreateHabit={createHabit} onConvertTo={openHabitConvert} />
+        </Suspense>
+      )}
       {utilityPanel === "metrics" && metricsAvailable && <RightUtilityPanel label={lang === "zh" ? "指标" : "Metrics"} closeLabel={t(lang, "settings.close")} className="df-metrics-utility" onClose={() => closeUtilityPanel()}>
         <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "指标面板" : "Metrics"} resetKey="metrics">
           <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
@@ -11598,7 +11620,6 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} onNavigate={openSettingsSection} /></Suspense>}
-      {habitPanel && data && habitsEnabled && <Suspense fallback={null}><HabitPanelLazy recurrence={recurrence} mode={habitPanel} habitId={editingHabitId} draft={newHabitDraft} data={data} today={today} lang={lang} onClose={() => { setHabitPanel(null); setEditingHabitId(null); setNewHabitDraft(null); }} onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit} onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently} onCreateHabit={createHabit} onConvertTo={openHabitConvert} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer
           pointer={drag.pointer}

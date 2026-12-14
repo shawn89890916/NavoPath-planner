@@ -1,14 +1,16 @@
-import { Suspense, lazy, useRef, useState } from "react";
+import { Suspense, lazy, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Habit, HabitDailyState, Language, PlannerData } from "../types";
 import { addDays } from "../utils/recurrence";
 import { buildHabitMetrics, habitRules, weekdayLabels, type HabitMetrics } from "../utils/habits";
 import { EmptyState } from "./EmptyState";
-import { Button, CloseButton } from "./UiPrimitives";
+import { Button } from "./UiPrimitives";
+import { RightUtilityPanel } from "./RightUtilityPanel";
 import { DateQuickPicker } from "./DateQuickPicker";
 
 const HabitDetailBodyLazy = lazy(() => import("./HabitDetailBody"));
 
 export default function HabitPanel(props: {
+  ref?: Ref<{ close: () => void }>;
   recurrence: typeof habitRules;
   mode: "overview" | "detail";
   habitId: string | null;
@@ -42,25 +44,21 @@ export default function HabitPanel(props: {
     props.onClose();
   };
 
+  useImperativeHandle(props.ref, () => ({ close }));
+  const label = creating ? (zh ? "创建习惯" : "Create Habit")
+    : props.mode === "detail" && detailHabit ? (zh ? "编辑习惯" : "Edit Habit")
+    : (zh ? "习惯总览" : "Habits Overview");
+
   return (
-    <>
-      <div className="df-utility-backdrop" onMouseDown={close} />
-      <aside className="df-utility-panel df-habit-panel">
-        <div className="df-utility-head">
-          <h2>{creating ? (zh ? "创建习惯" : "Create Habit") : props.mode === "detail" && detailHabit ? (zh ? "编辑习惯" : "Edit Habit") : (zh ? "习惯总览" : "Habits Overview")}</h2>
-          <CloseButton label={zh ? "关闭" : "Close"} onClick={close} />
-        </div>
-        <div className="df-utility-body">
-          {props.mode === "overview" ? (
-            <HabitOverviewBody recurrence={props.recurrence} metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
-          ) : detailHabit ? (
-            <Suspense fallback={<p className="df-habit-empty">{zh ? "正在打开习惯…" : "Opening habit…"}</p>}><HabitDetailBodyLazy recurrence={props.recurrence} key={detailHabit.id} ref={editorRef} habit={detailHabit} creating={creating} projects={props.data.projects} dailyStates={props.data.habitDailyStates || []} today={props.today} zh={zh} weekdays={weekdays} onSave={(patch) => props.onSave(detailHabit.id, patch)} onToggleDay={(date, completed) => props.onToggleDay(detailHabit.id, date, completed)} onDelete={() => props.onDeleteHabit(detailHabit.id)} onBack={() => { editorRef.current?.save(); props.onBack(); }} onConvertTo={(targetType) => { editorRef.current?.save(); props.onConvertTo(detailHabit, targetType); }} /></Suspense>
-          ) : (
-            <p className="df-habit-empty">{zh ? "未找到该习惯。" : "Habit not found."}</p>
-          )}
-        </div>
-      </aside>
-    </>
+    <RightUtilityPanel className="df-habit-panel" label={label} closeLabel={zh ? "关闭" : "Close"} onClose={close} focusOnOpen={!creating}>
+      {props.mode === "overview" ? (
+        <HabitOverviewBody recurrence={props.recurrence} metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
+      ) : detailHabit ? (
+        <Suspense fallback={<p className="df-habit-empty">{zh ? "正在打开习惯…" : "Opening habit…"}</p>}><HabitDetailBodyLazy recurrence={props.recurrence} key={detailHabit.id} ref={editorRef} habit={detailHabit} creating={creating} projects={props.data.projects} dailyStates={props.data.habitDailyStates || []} today={props.today} zh={zh} weekdays={weekdays} onSave={(patch) => props.onSave(detailHabit.id, patch)} onToggleDay={(date, completed) => props.onToggleDay(detailHabit.id, date, completed)} onDelete={() => props.onDeleteHabit(detailHabit.id)} onBack={() => { editorRef.current?.save(); props.onBack(); }} onConvertTo={(targetType) => { editorRef.current?.save(); props.onConvertTo(detailHabit, targetType); }} /></Suspense>
+      ) : (
+        <p className="df-habit-empty">{zh ? "未找到该习惯。" : "Habit not found."}</p>
+      )}
+    </RightUtilityPanel>
   );
 }
 

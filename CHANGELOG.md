@@ -2,6 +2,12 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 11
+
+#### 修复
+
+- 修复习惯总览和编辑页与任务列表叠在一起的问题；习惯面板现在在独立的工作区面板中打开。
+
 ### Desktop · 2.2.0 Beta 10
 
 #### 新增
@@ -3699,6 +3705,12 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 11
+
+#### Fixed
+
+- Fixed the habits overview and editor overlapping the task list. Both now open in their own workspace panel.
 
 ### Desktop · 2.2.0 Beta 10
 
