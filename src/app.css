@@ -10186,7 +10186,8 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   text-align: left;
   cursor: pointer;
 }
-.df-command-results button:hover {
+.df-command-results button:hover,
+.df-command-results button[aria-selected="true"] {
   background: color-mix(in srgb, var(--surface-main) 93%, var(--accent-active) 7%);
 }
 .df-command-results button:last-of-type { border-bottom: 0; }

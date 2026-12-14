@@ -22,4 +22,6 @@ module.exports = {
   writeAcceptBetaUpdates: (filePath, enabled) => writeBooleanPreference(filePath, "acceptBetaUpdates", enabled),
   readLowMemoryMode: (filePath) => readBooleanPreference(filePath, "lowMemoryMode"),
   writeLowMemoryMode: (filePath, enabled) => writeBooleanPreference(filePath, "lowMemoryMode", enabled),
+  readTrayCloseHintShown: (filePath) => readBooleanPreference(filePath, "trayCloseHintShown"),
+  writeTrayCloseHintShown: (filePath, shown) => writeBooleanPreference(filePath, "trayCloseHintShown", shown),
 };

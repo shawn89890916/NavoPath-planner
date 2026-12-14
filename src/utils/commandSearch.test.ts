@@ -48,4 +48,12 @@ describe("command search", () => {
     expect(lightSettingsIndex.some((item) => item.id === "setting:accent-colors")).toBe(true);
     expect(darkSettingsIndex.some((item) => item.id === "setting:accent-colors")).toBe(true);
   });
+
+  it("surfaces quick actions first on empty query and matches quick action keywords", () => {
+    const index = buildCommandSearchIndex(data, { language: "zh" } as Settings);
+    const emptyResults = searchCommands(index, "");
+    expect(emptyResults.slice(0, 4).map((item) => item.kind)).toEqual(["action", "action", "action", "action"]);
+    expect(searchCommands(index, "backup").some((item) => item.id === "action:backup")).toBe(true);
+    expect(searchCommands(index, "新建").some((item) => item.id === "action:new-task")).toBe(true);
+  });
 });

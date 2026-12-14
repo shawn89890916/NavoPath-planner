@@ -104,10 +104,20 @@ export function AccountDataSettings({
         )}
 
         <div data-settings-anchor="sync" tabIndex={-1}>
-          {cloudAvailable === false && (
+          {cloudAvailable === false ? (
             <SettingNotice
               status={
                 lang === "zh" ? "云服务暂不可用，目前只能在本机使用。" : "Cloud service is temporarily unavailable. You can still work locally."
+              }
+            />
+          ) : (
+            <SettingNotice
+              status={
+                cloudReady
+                  ? (lang === "zh" ? "当前工作区已连接云端账户，修改会自动同步。" : "Connected to your cloud account. Changes sync automatically.")
+                  : offlineCopy
+                    ? (lang === "zh" ? "当前正在编辑原账号的离线副本，改动仅保存在本机，重新登录不会自动合并。" : "Editing an offline copy of your previous account. Edits stay local and do not auto-merge at sign-in.")
+                    : (lang === "zh" ? "当前为本机工作区，数据保存在当前设备；登录账户后可将本机规划合并到云端。" : "Using a local workspace on this device. Sign in anytime to merge local plans into the cloud.")
               }
             />
           )}

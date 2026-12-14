@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, shell, Tray, Menu, nativeImage, nativeTheme, screen, dialog, utilityProcess } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage, shell, Tray, Menu, nativeImage, nativeTheme, Notification, screen, dialog, utilityProcess } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createWidgetWindowService } = require("./widget-window.cjs");
@@ -36,7 +36,7 @@ const {
   DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
   applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
 } = require("./desktop-brand.cjs");
-const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode } = require("./device-preferences.cjs");
+const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode, readTrayCloseHintShown, writeTrayCloseHintShown } = require("./device-preferences.cjs");
 const { buildRecoveryPageDataUrl, createCrashLoopGuard } = require("./window-recovery.cjs");
 const { pathToFileURL } = require("node:url");
 
@@ -77,6 +77,7 @@ function getAutoUpdater() {
 app.setName(DESKTOP_PRODUCT_NAME);
 if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 const renderingPreferencesPath = path.join(app.getPath("userData"), "rendering-preferences.json");
+const trayCloseHintPath = path.join(app.getPath("userData"), "tray-close-hint.json");
 if (process.platform === "win32" && readLowMemoryMode(renderingPreferencesPath)) {
   app.disableHardwareAcceleration();
 }
@@ -352,6 +353,20 @@ function createWindow({ showWhenReady = true } = {}) {
     event.preventDefault();
     win.hide();
     trayIdle.arm();
+    if (!readTrayCloseHintShown(trayCloseHintPath)) {
+      try { writeTrayCloseHintShown(trayCloseHintPath, true); } catch { /* best-effort flag */ }
+      try {
+        if (Notification?.isSupported?.()) {
+          const zh = app.getLocale().startsWith("zh");
+          new Notification({
+            title: DESKTOP_PRODUCT_NAME,
+            body: zh
+              ? "NavoPath 已最小化到托盘继续运行，可在托盘菜单彻底退出。"
+              : "NavoPath stays running in the tray. Use the tray menu to quit.",
+          }).show();
+        }
+      } catch { /* ignore notification failures */ }
+    }
   });
   win.on("closed", () => primaryWindowRegistry.clear(win));
 
