@@ -11229,8 +11229,10 @@ if (cached?.data && cached?.settings) {
                                   const todayOffset = continuousDateOffset(today);
                                   const todayIdx = continuousTimelineEnabled ? ((todayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(today);
                                   if (todayIdx === -1) return null;
-                                  const now = workspaceNow();
-                                  return <NowLine highlighted={nowLineReturnPulse} extraStyle={{ left: todayIdx * multiColWidth, width: multiColWidth, top: continuousTimelineEnabled ? continuousTimedTop(today, `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`) : undefined }} lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} />;
+                                  return <NowLine highlighted={nowLineReturnPulse} lang={lang} inDayColumn
+                                    extraStyle={{ left: todayIdx * multiColWidth, width: multiColWidth }}
+                                    getTop={continuousTimelineEnabled ? time => continuousTimedTop(today, time) : undefined}
+                                    dayStartHour={dayStartHour} hourHeight={timelineHourHeight} />;
                                 })()}
                               </div>
                               {timelineDraft}
@@ -11473,7 +11475,9 @@ if (cached?.data && cached?.settings) {
                             range is the 7-day vertical canvas. Position uses `dayStartHour`
                             in non-continuous mode (via NowLine's internal timeBlockTop) and
                             the continuous absolute coordinate in continuous mode. */}
-                        {continuousTimelineDates.includes(today) && (() => { const now = workspaceNow(); return <NowLine highlighted={nowLineReturnPulse} lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ top: continuousTimelineEnabled ? continuousTimedTop(today, `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`) : undefined }} />; })()}
+                        {continuousTimelineDates.includes(today) && <NowLine highlighted={nowLineReturnPulse} lang={lang}
+                          getTop={continuousTimelineEnabled ? time => continuousTimedTop(today, time) : undefined}
+                          dayStartHour={dayStartHour} hourHeight={timelineHourHeight} />}
                         {guideSlotHint}
                         {courseBackgrounds.filter(background => background.scheduledStart && background.scheduledEnd).map(background => (
                           <CourseBackgroundBlock
@@ -12282,22 +12286,30 @@ function AllDayBlock({ compactMenu, task, resolvedUnfinished, engagementEnabled,
   );
 }
 
-function NowLine({ extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT, highlighted = false }: { extraStyle?: CSSProperties; lang?: Language; dayStartHour?: number; hourHeight?: number; highlighted?: boolean }) {
-  const [now, setNow] = useState(workspaceNow());
+function NowLine({ extraStyle, getTop, lang, inDayColumn, dayStartHour = 0, hourHeight = HOUR_HEIGHT, highlighted }: {
+  extraStyle?: CSSProperties; getTop?: (time: string) => number; lang: Language;
+  inDayColumn?: boolean; dayStartHour?: number; hourHeight?: number; highlighted?: boolean;
+}) {
+  const [now, setNow] = useState(workspaceNow);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(workspaceNow()), 60000);
-    return () => window.clearInterval(timer);
+    let timer: number;
+    const tick = () => {
+      window.clearTimeout(timer);
+      setNow(workspaceNow());
+      timer = window.setTimeout(tick, 60_000 - Date.now() % 60_000);
+    };
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  if (minutes < 0 || minutes > 24 * 60) return null;
-  const top = timeBlockTop(`${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`, dayStartHour, hourHeight);
-  // Merge so an `undefined` top from extraStyle (non-continuous mode) does NOT
-  // clobber the computed, day-start-aware top. Continuous mode supplies a real
-  // top via extraStyle and wins; non-continuous mode omits it and the computed
-  // top is used.
-  const mergedStyle: CSSProperties = { ...extraStyle };
-  if (mergedStyle.top === undefined) mergedStyle.top = top;
-  return <div className={`df-now-line${highlighted ? " is-return-highlighted" : ""}`} style={mergedStyle} />;
+  const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const top = getTop?.(time) ?? timeBlockTop(time, dayStartHour, hourHeight);
+  return <div className={`df-now-line${highlighted ? " is-return-highlighted" : ""}`} data-day-column={inDayColumn || undefined} style={{ ...extraStyle, top }}>
+    <time dateTime={time} aria-label={lang === "zh" ? `现在 ${time}` : `Current time ${time}`}>{time}</time>
+  </div>;
 }
 
 const rootElement = document.getElementById("root")!;

@@ -2,6 +2,12 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 15
+
+#### 改进
+
+- 日、三日和周视图的当前时线现在显示具体时间，并随分钟自动更新。
+
 ### Desktop · 2.2.0 Beta 14
 
 #### 新增
@@ -3735,6 +3741,12 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 15
+
+#### Improved
+
+- The current-time line in Day, 3-Day, and Week views now shows the exact time and updates every minute.
 
 ### Desktop · 2.2.0 Beta 14
 

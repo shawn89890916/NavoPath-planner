@@ -7377,15 +7377,22 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   z-index: 5;
   pointer-events: none;
 }
-.df-now-line span {
+.df-now-line time {
   position: absolute;
-  left: -50px;
-  top: -10px;
-  padding: 2px 6px;
+  inset-inline-end: calc(100% + 1px);
+  top: 0;
+  transform: translateY(calc(-50% - 1.5px));
+  padding: 2px 5px;
   border-radius: var(--radius-detail);
   background: var(--navo-coral);
   color: var(--coral-on);
-  font: 11px var(--paper-mono);
+  font: 700 11px/1.2 var(--paper-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.df-now-line[data-day-column] time {
+  inset-inline-start: 2px;
+  inset-inline-end: auto;
 }
 .df-view-switch-vertical {
   border-color: color-mix(in srgb, var(--mode-primary) 34%, var(--border-soft));
@@ -15635,8 +15642,12 @@ body.df-unified-dragging .df-unified-drag-overlay {
     font-size: 10px;
     text-align: left;
   }
-  #root .df-app .df-timeline-scroll .df-now-line span {
-    left: -35px;
+  #root .df-app .df-now-line time {
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+  #root .df-app .df-timeline-scroll .df-now-line time {
+    inset-inline-end: calc(100% - 2px);
   }
   #root .df-app .df-timeline-3day-ruler .df-slot-ruler .df-timeline-ruler-label b {
     font: inherit;

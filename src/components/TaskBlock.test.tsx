@@ -449,6 +449,10 @@ describe("TaskBlock shared component contract", () => {
     expect(Number(course?.[1])).toBeLessThan(Number(current?.[1]));
     expect(Number(timed?.[1])).toBeLessThan(Number(current?.[1]));
     expect(css).toMatch(/^\.df-now-line \{[^}]*pointer-events: none;/m);
+    const app = readFileSync(resolve(__dirname, "../main.tsx"), "utf8");
+    expect(app).toContain("<time dateTime={time}");
+    expect(app).toContain("getTop?.(time) ?? timeBlockTop(time");
+    expect(css).toMatch(/\.df-now-line\[data-day-column\] time/);
   });
 
   it("keeps narrow habit checkbox buttons square for mouse and touch input", () => {
