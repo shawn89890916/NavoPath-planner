@@ -544,9 +544,6 @@
   background: var(--cat, var(--accent-active));
   border-color: var(--cat, var(--accent-active));
 }
-.df-app.theme-dark .df-time-block.completed .df-block-check svg {
-  color: #1F2430;
-}
 /* Dark mode: returned-to-planning blocks */
 .df-app.theme-dark .df-time-block.returned-unfinished {
   background: color-mix(in srgb, var(--cat, var(--accent-active)) 7%, rgba(255,255,255,0.02));
@@ -2162,7 +2159,7 @@ body:has(:active)::-webkit-scrollbar-thumb {
   border-color: var(--cat, var(--accent-active));
 }
 .df-task-card.completed .df-block-check svg {
-  color: #1F2430;
+  color: var(--task-check-mark, #1F2430);
 }
 /* Completed card styling */
 .df-task-card.completed {
@@ -2376,14 +2373,14 @@ body:has(:active)::-webkit-scrollbar-thumb {
   width: 12px;
   height: 12px;
   stroke-width: 2.8;
-  color: #1F2430;
+  color: var(--task-check-mark, #1F2430);
 }
 .df-time-block.completed .df-block-check svg {
   display: block;
   width: 12px;
   height: 12px;
   stroke-width: 2.8;
-  color: #1F2430;
+  color: var(--task-check-mark, #1F2430);
 }
 /* Ghost / flat buttons */
 /* Gentle scale on active for tactile feedback */
@@ -2483,9 +2480,6 @@ body:has(:active)::-webkit-scrollbar-thumb {
 .df-app.theme-dark .df-task-card.completed .df-block-check {
   background: var(--cat, var(--accent-active));
   border-color: var(--cat, var(--accent-active));
-}
-.df-app.theme-dark .df-task-card.completed .df-block-check svg {
-  color: #1F2430;
 }
 .df-app.theme-dark .df-repeat-option span {
   color: var(--text-main);
@@ -3510,9 +3504,6 @@ body:has(:active)::-webkit-scrollbar-thumb {
   opacity: 1;
   background: color-mix(in srgb, var(--accent-active) 75%, transparent);
   border-color: color-mix(in srgb, var(--accent-active) 80%, white);
-}
-.df-app.theme-dark .df-event-blocks-layer .df-time-block.completed .df-block-check svg {
-  color: var(--accent-on);
 }
 .df-app.theme-dark .df-time-block.recurring:hover {
   background: var(--surface-raised);
@@ -9688,7 +9679,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   height: 18px;
   display: inline-grid;
   place-items: center;
-  border: 1px solid var(--paper-rule-strong);
+  border: 1px solid var(--form-checkbox-stroke, var(--paper-rule-strong));
   border-radius: var(--radius-detail);
   background: transparent;
   box-shadow: none;
@@ -9700,7 +9691,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   height: 18px;
   display: inline-grid;
   place-items: center;
-  border: 1px solid var(--paper-rule-strong);
+  border: 1px solid var(--form-checkbox-stroke, var(--paper-rule-strong));
   border-radius: var(--radius-detail);
   background: transparent;
   box-shadow: none;
@@ -18793,7 +18784,7 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   width: 12px;
   height: 12px;
   stroke-width: 2.8;
-  color: #1f2430;
+  color: var(--task-check-mark, #1f2430);
 }
 /* Keep narrow landscape in the same single-panel compact mode as portrait. */
 @media (min-width: 761px) and (max-width: 980px) and (orientation: landscape) {
@@ -19150,6 +19141,9 @@ body[data-navopath-base-theme="dark"],
 .theme-dark:where(.df-app, .df-mobile-dock, .df-mobile-floating-actions) {
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
+  --task-check-base: var(--surface-card);
+  --task-check-mark: var(--text-main);
+  --form-checkbox-stroke: var(--text-muted);
   --bg-app: #171717;
   --bg-app-soft: #232323;
   --surface-main: #1E1E1E;

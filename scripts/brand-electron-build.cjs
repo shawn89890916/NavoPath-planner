@@ -1,6 +1,7 @@
 const path = require("node:path");
+const { readFile } = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
-const { DESKTOP_PRODUCT_NAME } = require("../electron/desktop-brand.cjs");
+const { DESKTOP_PRODUCT_NAME, WINDOWS_BRAND_ICON_NAME } = require("../electron/desktop-brand.cjs");
 
 module.exports = async function brandElectronBuild(context) {
   if (context.electronPlatformName !== "win32") return;
@@ -10,6 +11,13 @@ module.exports = async function brandElectronBuild(context) {
   const executablePath = path.join(context.appOutDir, `${productName}.exe`);
   const iconPath = path.join(context.packager.projectDir, "build", "icon.ico");
   const version = context.packager.appInfo.version;
+  // An installed shortcut references this stable path, not the asar or an
+  // extraction directory. Reject a package missing the approved ICO bytes.
+  const [sourceIcon, packagedIcon] = await Promise.all([
+    readFile(iconPath),
+    readFile(path.join(context.appOutDir, "resources", WINDOWS_BRAND_ICON_NAME)),
+  ]);
+  if (!sourceIcon.equals(packagedIcon)) throw new Error("Packaged Windows shortcut icon differs from the approved NavoPath icon.");
 
   await rcedit(executablePath, {
     icon: iconPath,
