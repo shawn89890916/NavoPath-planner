@@ -6,11 +6,11 @@
 
 #### 新增
 
-- 官方下载页新增 macOS（Apple 芯片与 Intel）安装包下载入口与首次打开安装教程，自动识别系统并优先展示对应平台。
+- 官方下载页新增 macOS 通用版安装包下载与图文安装教程，并新增 Windows 未签名安装与 SmartScreen 放行图文教程。
 
 #### 改进
 
-- 官网首页顶部、首屏与页底的下载入口改为覆盖 Windows 与 macOS，并提供一键直达安装包与 macOS 安装教程的快捷链接。
+- 官网首页与下载页支持自动识别 Windows 或 macOS 系统并突出放大当前平台的下载主按钮；同步更新下载页与全站品牌图标为新版 N 标。
 - 网页版临时同步 2.2.0 Beta 6，默认、Liquid Glass 和新拟物主题使用 32 px 默认圆角；下一正式版发布后恢复正式版同步。
 
 ## 2026-12-13
@@ -3490,11 +3490,11 @@
 
 #### Added
 
-- Added macOS (Apple Silicon and Intel) installer downloads and a first-launch installation guide to the official download page, automatically highlighting the visitor's platform.
+- Added macOS universal installer downloads with an illustrated installation guide and a new Windows SmartScreen installation guide on the official download page.
 
 #### Improved
 
-- Updated homepage download buttons across the header, hero, and footer to cover both Windows and macOS, with direct links to installers and the macOS installation guide.
+- Updated the homepage and download page to detect Windows or macOS visitors and enlarge the matching primary download button, and updated the download page and site brand icon to the new N mark.
 - The web app temporarily follows 2.2.0 Beta 6, with 32 px default corners in the default, Liquid Glass and Neumorphic themes. Stable-only updates resume with the next stable release.
 
 ## 2026-12-13
