@@ -19,6 +19,14 @@ describe("timeline mouse hover contracts", () => {
     expect(appCss).not.toContain(':has(> .df-block-project-wrap) .df-time-card-row');
   });
 
+  it("limits mouse resize hits to the grabber instead of the task body", () => {
+    const handle = appCss.match(/\[data-mouse-hovered="true"\] \.df-resize-dot\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(handle).toContain("width: min(36px, 100%)");
+    expect(handle).toContain("height: min(8px, 40%)");
+    expect(appCss).not.toContain('[data-mouse-hovered="true"] .df-resize-dot::before');
+    expect(appCss).toContain("button:not([role=\"switch\"]):not(.df-task-block-check):not(.df-resize-dot):not(.df-timeline-draft-handle)");
+  });
+
   it("keeps the engagement border visible on hover and in narrow timeline columns", () => {
     expect(appCss).toMatch(/#root \.df-app \.df-task-block\[data-task-appearance\]\[data-task-variant="scheduled"\]\s*\{\s*overflow:\s*visible;/);
     expect(appCss).not.toMatch(/\[data-mouse-hovered="true"\]\s*\{[^}]*overflow\s*:\s*(?:hidden|clip)/);
