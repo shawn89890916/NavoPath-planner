@@ -1,7 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { navoAiPluginEnabled, buildBehaviorProfile, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
+import { navoAiPluginEnabled, batchUpdateTasks, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getLatestCloudProfile, getWorkspaceEvents, hasReusableAssistantSnapshots, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
 
 test("workspace reads start from recent account-owned events, including processed changes", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -300,4 +300,383 @@ test("AI lifecycle rejects disabled and removed packages without disabling legac
   assert.equal(navoAiPluginEnabled({ extensions: { installed: { [key]: { enabled: false } } } }), false);
   assert.equal(navoAiPluginEnabled({ extensions: { removed: { [key]: "2026-11-27" } } }), false);
   assert.equal(navoAiPluginEnabled({ extensions: { removed: { [key]: "2026-11-27" }, installed: { [key]: { enabled: true } } } }), true);
+});
+
+
+test("reuses Queue planner and behavior snapshots only for the same revision and date", () => {
+  const profile = {
+    data: { tasks: [task()], habits: [], habitDailyStates: [], timeEntries: [], aiMemories: [] },
+    settings: {},
+    revision: 7,
+  };
+  const cachedPlanner = { revision: 7, date: "2026-08-28", tasks: [{ id: "cached-task" }] };
+  const cachedBehavior = { version: 1, projects: { cached: true } };
+  const cachedFiles = [{ path: "existing.md", timestamp: "2026-08-28T00:00:00.000Z" }];
+  const state = {
+    last_snapshot: { version: 1, planner: cachedPlanner, files: cachedFiles },
+    behavior_profile: cachedBehavior,
+  };
+
+  const cached = buildAssistantSnapshots({ ...profile, data: {} }, state, [], "2026-08-28");
+  assert.deepEqual(cached.cacheHits, { planner: true, behaviorProfile: true, fileSnapshot: true });
+  assert.strictEqual(cached.plannerSnapshot, cachedPlanner);
+  assert.strictEqual(cached.behaviorProfile, cachedBehavior);
+  assert.strictEqual(cached.fileSnapshot, cachedFiles);
+
+  const changedRevision = buildAssistantSnapshots({ ...profile, revision: 8 }, state, [], "2026-08-28");
+  assert.equal(changedRevision.cacheHits.planner, false);
+  assert.equal(changedRevision.cacheHits.behaviorProfile, false);
+  assert.equal(changedRevision.plannerSnapshot.revision, 8);
+
+  const newEvent = [{
+    changed_files: [{ path: "existing.md", change_type: "deleted" }],
+    fragments: [{ path: "new.md", excerpt: "latest context" }],
+    source_timestamp: "2026-08-28T01:00:00.000Z",
+  }];
+  const eventUpdate = buildAssistantSnapshots(profile, state, newEvent, "2026-08-28");
+  assert.equal(eventUpdate.cacheHits.planner, true);
+  assert.equal(eventUpdate.cacheHits.behaviorProfile, true);
+  assert.equal(eventUpdate.cacheHits.fileSnapshot, false);
+  assert.deepEqual(eventUpdate.fileSnapshot.map((file) => file.path), ["new.md"]);
+});
+
+test("gap-check Queue jobs skip the unused recent activity query", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedUrls.push(url.toString());
+    if (url.pathname.endsWith("/rpc/claim_navopath_assistant_job")) {
+      return Response.json([{ claimed: true, job_id: "job-1" }]);
+    }
+    if (url.pathname.endsWith("/dayflow_profiles")) {
+      return Response.json([{ data: { tasks: [] }, settings: {}, revision: 1 }]);
+    }
+    if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
+      assert.equal(url.searchParams.get("select"), "enabled,intro_seen,preferences,quiet_after");
+      return Response.json([{ enabled: true, intro_seen: true, preferences: { gapCheck: { enabled: false } } }]);
+    }
+    if (url.pathname.endsWith("/navopath_cloud_assistant_state")) {
+      assert.equal(url.searchParams.get("select"), "last_snapshot,behavior_profile,last_scan_summary,event_cursor");
+      return Response.json([{ last_snapshot: {}, behavior_profile: {} }]);
+    }
+    return Response.json([]);
+  };
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv;
+
+  assert.deepEqual(
+    await processAssistantMessage(env, { userId: "user-1", trigger: "gap_check", scheduledDate: "2026-08-28" }),
+    { skipped: "gap_check_disabled" },
+  );
+  assert.equal(requestedUrls.some((url) => url.includes("/navopath_cloud_change_sets?")), false);
+  assert.equal(requestedUrls.some((url) => url.includes("/navopath_calendar_occurrences?")), false);
+});
+
+test("scheduled notification ticks use one shared timestamp for every enabled user", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const notifications: Json[] = [];
+  const requestedUrls: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    requestedUrls.push(url.toString());
+    if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
+      const select = url.searchParams.get("select") || "";
+      if (select.startsWith("user_id,")) {
+        return Response.json([
+          { user_id: "user-1", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+          { user_id: "user-2", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+        ]);
+      }
+      return Response.json([{ email_enabled: false }]);
+    }
+    if (url.pathname.endsWith("/dayflow_profiles")) {
+      assert.equal(url.searchParams.get("user_id"), "in.(user-1,user-2)");
+      return Response.json([
+        {
+          user_id: "user-1",
+          revision: 1,
+          settings: {},
+          tasks: [{
+            id: "task-1",
+            title: "Scheduled task",
+            completed: false,
+            timelineRecords: [{
+              id: "record-1",
+              taskId: "task-1",
+              scheduledDate: "2026-08-28",
+              scheduledStart: "09:00",
+              scheduledEnd: "10:00",
+              executionStatus: "scheduled",
+            }],
+          }],
+        },
+        {
+          user_id: "user-2",
+          revision: 1,
+          settings: {},
+          tasks: [{
+            id: "task-2",
+            title: "Second scheduled task",
+            completed: false,
+            timelineRecords: [{
+              id: "record-2",
+              taskId: "task-2",
+              scheduledDate: "2026-08-28",
+              scheduledStart: "09:00",
+              scheduledEnd: "10:00",
+              executionStatus: "scheduled",
+            }],
+          }],
+        },
+      ]);
+    }
+    if (url.pathname.endsWith("/navopath_notifications")) {
+      if (init?.method === "POST") {
+        notifications.push(JSON.parse(String(init.body || "{}")));
+        return Response.json([{ id: "notification-1" }]);
+      }
+      return Response.json([]);
+    }
+    return Response.json([]);
+  };
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv;
+
+  const count = await processNotificationTicks(env, "2026-08-28", new Date("2026-08-28T00:59:00.000Z"));
+  assert.equal(count, 2);
+  assert.deepEqual(notifications.map((notification) => notification.user_id).sort(), ["user-1", "user-2"]);
+  assert.deepEqual(notifications.map((notification) => notification.metadata.taskId).sort(), ["task-1", "task-2"]);
+  assert.ok(notifications.every((notification) => notification.idempotency_key.startsWith("task-start:2026-08-28:record-")));
+  assert.equal(requestedUrls.filter((url) => url.includes("/dayflow_profiles?")).length, 1);
+});
+
+test("scheduled notification ticks isolate a missing user profile after the batched read", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const notifications: Json[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/navopath_cloud_assistant_settings")) {
+      return Response.json([
+        { user_id: "user-1", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+        { user_id: "user-2", enabled: true, email_enabled: false, morning_time: "08:30", evening_time: "20:30", quiet_after: "19:00", quiet_until: "08:30", preferences: {} },
+      ]);
+    }
+    if (url.pathname.endsWith("/dayflow_profiles")) {
+      return Response.json([{
+        user_id: "user-1",
+        revision: 1,
+        settings: {},
+        tasks: [{
+          id: "task-1",
+          title: "Scheduled task",
+          completed: false,
+          timelineRecords: [{
+            id: "record-1",
+            taskId: "task-1",
+            scheduledDate: "2026-08-28",
+            scheduledStart: "09:00",
+            scheduledEnd: "10:00",
+            executionStatus: "scheduled",
+          }],
+        }],
+      }]);
+    }
+    if (url.pathname.endsWith("/navopath_notifications")) {
+      if (init?.method === "POST") {
+        notifications.push(JSON.parse(String(init.body || "{}")));
+        return Response.json([{ id: "notification-1" }]);
+      }
+      return Response.json([]);
+    }
+    return Response.json([]);
+  };
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv;
+
+  await assert.rejects(
+    processNotificationTicks(env, "2026-08-28", new Date("2026-08-28T00:59:00.000Z")),
+    /1 notification tick\(s\) failed/,
+  );
+  assert.deepEqual(notifications.map((notification) => notification.user_id), ["user-1"]);
+});
+
+
+test("reuses cached assistant workspace data when the revision is unchanged and refreshes settings", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedUrls.push(url.toString());
+    assert.equal(url.pathname.endsWith("/dayflow_profiles"), true);
+    assert.equal(url.searchParams.get("select"), "revision,settings");
+    return Response.json([{ revision: 7, settings: { proactiveAssistantEnabled: false } }]);
+  };
+  const cachedData = { tasks: [{ id: "cached-task" }], timeEntries: [] };
+  const cachedProfile = { data: cachedData, settings: { proactiveAssistantEnabled: true }, revision: 7 };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", cachedProfile, { requireData: true, cachedDataLoaded: true });
+
+  assert.strictEqual(latest.data, cachedData);
+  assert.deepEqual(latest.settings, { proactiveAssistantEnabled: false });
+  assert.equal(latest.revision, 7);
+  assert.equal(requestedUrls.length, 1);
+});
+
+test("reloads the full assistant workspace only when the cached revision has drifted", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedSelects: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedSelects.push(url.searchParams.get("select") || "");
+    if (url.searchParams.get("select") === "revision,settings") {
+      return Response.json([{ revision: 8, settings: { proactiveAssistantEnabled: true } }]);
+    }
+    return Response.json([{
+      revision: 8,
+      settings: { proactiveAssistantEnabled: true },
+      data: { tasks: [{ id: "fresh-task" }], timeEntries: [] },
+    }]);
+  };
+  const cachedProfile = {
+    data: { tasks: [{ id: "stale-task" }], timeEntries: [] },
+    settings: {},
+    revision: 7,
+  };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", cachedProfile, { requireData: true, cachedDataLoaded: true });
+
+  assert.deepEqual(requestedSelects, ["revision,settings", "data,settings,revision"]);
+  assert.equal(latest.revision, 8);
+  assert.deepEqual(latest.data.tasks.map((task) => task.id), ["fresh-task"]);
+});
+
+
+test("batch task updates use a revision-validated profile without another workspace read", async (t) => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return Response.json([]);
+  };
+  const profile = {
+    data: { tasks: [], timeEntries: [] },
+    settings: {},
+    revision: 7,
+  };
+  const result = await batchUpdateTasks({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", {
+    operations: [],
+    dryRun: false,
+    commit: true,
+    idempotencyKey: "queue-cache-0001",
+    profile,
+  });
+
+  assert.deepEqual(result, { applied: false, revision: 7, changes: [] });
+  assert.equal(fetchCalls, 0);
+});
+
+
+test("reuses assistant snapshots only when revision, date and behavior cache all match", () => {
+  const state = {
+    last_snapshot: { version: 1, planner: { revision: 7, date: "2026-08-28" } },
+    behavior_profile: { version: 1, projects: {} },
+  };
+  assert.equal(hasReusableAssistantSnapshots(state, 7, "2026-08-28"), true);
+  assert.equal(hasReusableAssistantSnapshots(state, 8, "2026-08-28"), false);
+  assert.equal(hasReusableAssistantSnapshots(state, 7, "2026-08-29"), false);
+  assert.equal(hasReusableAssistantSnapshots({ last_snapshot: state.last_snapshot }, 7, "2026-08-28"), false);
+  assert.equal(hasReusableAssistantSnapshots({ last_snapshot: { ...state.last_snapshot, version: 0 }, behavior_profile: state.behavior_profile }, 7, "2026-08-28"), false);
+});
+
+test("metadata-only Queue updates avoid loading full workspace JSON when no task changes are needed", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedSelects: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedSelects.push(url.searchParams.get("select") || "");
+    return Response.json([{ revision: 7, settings: { proactiveAssistantEnabled: true } }]);
+  };
+  const emptyProfile = { data: {}, settings: {}, revision: 7 };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", emptyProfile, {
+    requireData: false,
+    cachedDataLoaded: false,
+  });
+
+  assert.strictEqual(latest.data, emptyProfile.data);
+  assert.equal(latest.revision, 7);
+  assert.deepEqual(requestedSelects, ["revision,settings"]);
+});
+
+
+test("loads full workspace data for task validation when a cached snapshot is available but data was not loaded", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const requestedSelects: string[] = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requestedSelects.push(url.searchParams.get("select") || "");
+    return Response.json([{
+      revision: 7,
+      settings: { proactiveAssistantEnabled: true },
+      data: { tasks: [{ id: "task-1" }], timeEntries: [] },
+    }]);
+  };
+  const metadataProfile = { data: {}, settings: {}, revision: 7 };
+  const latest = await getLatestCloudProfile({
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+  } as unknown as CloudAssistantEnv, "user-1", metadataProfile, {
+    requireData: true,
+    cachedDataLoaded: false,
+    latestMeta: { revision: 7, settings: { proactiveAssistantEnabled: true } },
+  });
+
+  assert.deepEqual(requestedSelects, ["data,settings,revision"]);
+  assert.deepEqual(latest.data.tasks.map((task) => task.id), ["task-1"]);
+});
+
+
+test("snapshot schema version changes invalidate planner, behavior and file caches together", () => {
+  const profile = {
+    data: { tasks: [], habits: [], habitDailyStates: [], timeEntries: [], aiMemories: [] },
+    settings: {},
+    revision: 7,
+  };
+  const state = {
+    last_snapshot: {
+      version: 0,
+      planner: { revision: 7, date: "2026-08-28", tasks: [{ id: "stale" }] },
+      files: [{ path: "stale.md" }],
+    },
+    behavior_profile: { version: 1, projects: { stale: true } },
+  };
+  const snapshots = buildAssistantSnapshots(profile, state, [], "2026-08-28");
+
+  assert.deepEqual(snapshots.cacheHits, { planner: false, behaviorProfile: false, fileSnapshot: false });
+  assert.deepEqual(snapshots.fileSnapshot, []);
+  assert.deepEqual(snapshots.plannerSnapshot.tasks, []);
 });

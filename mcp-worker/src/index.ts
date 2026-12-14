@@ -3,6 +3,7 @@ import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { McpAgent } from "agents/mcp";
 import { fromSupabaseUrl, withOAuthProtectedResource, withSupabase } from "@supabase/server";
 import { z } from "zod";
+import { withMcpPropsNamespace } from "./mcpNamespace";
 import { cloudDriveSyncAllowed, combineSyncSnapshot } from "./syncSnapshot";
 import { buildCalendarFeed, buildSuperProductivityHistoryFeed } from "./calendarFeed";
 import { createHistoryToken, parseHistoryToken, verifyHistoryToken } from "./calendarHistoryToken";
@@ -599,7 +600,7 @@ function oauthProtectedMcp(request: Request, env: Env, ctx: ExecutionContext) {
       // Existing tools use the NavoPath profile and sync bridge service path.
       // The user ID comes only from the verified Supabase JWT, never tool input.
       (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: userClaims.id };
-      return mcpHandler.fetch(oauthRequest, env, ctx);
+      return mcpHandler.fetch(oauthRequest, withMcpPropsNamespace(env, (ctx as ExecutionContext & { props?: AgentProps }).props), ctx);
     }),
   );
   return oauthHandler(request, env).then((response) => {
@@ -737,7 +738,7 @@ export default {
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
       if (auth) {
         (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: auth.userId };
-        return mcpHandler.fetch(request, env, ctx);
+        return mcpHandler.fetch(request, withMcpPropsNamespace(env, (ctx as ExecutionContext & { props?: AgentProps }).props), ctx);
       }
       return new Response(JSON.stringify({ error: "Invalid or revoked NavoPath device token." }), {
         status: 401,
@@ -749,7 +750,23 @@ export default {
     return oauthProtectedMcp(request, env, ctx);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(processNotificationTicks(env).then((count) => console.log("Processed NavoPath notification ticks", { count })));
+    const startedAt = performance.now();
+    ctx.waitUntil(
+      processNotificationTicks(env)
+        .then((count) => console.log("Processed NavoPath notification ticks", {
+          count,
+          cron: controller.cron,
+          wallMs: Math.round((performance.now() - startedAt) * 100) / 100,
+        }))
+        .catch((error) => {
+          console.error("NavoPath notification tick failed", {
+            cron: controller.cron,
+            wallMs: Math.round((performance.now() - startedAt) * 100) / 100,
+            error: error instanceof Error ? error.message : "unknown",
+          });
+          throw error;
+        }),
+    );
   },
   async queue(batch: MessageBatch<AssistantMessage>, env: Env) {
     for (const message of batch.messages) {
