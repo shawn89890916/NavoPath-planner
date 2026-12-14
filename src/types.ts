@@ -603,7 +603,6 @@ export interface Settings {
   timelineFontScale?: number;
   workspaceCornerRadius?: number;
   themeCornerRadii?: Record<string, number>;
-  themeCornerDefaultsVersion?: number;
   /** 任务块以归属项目色整块填充（true）或仅描边（false）。 */
   taskBlockFill?: boolean;
   /** 自动同步频率（分钟）。0 或未设置表示仅手动同步。 */

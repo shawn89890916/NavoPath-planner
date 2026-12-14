@@ -18,7 +18,7 @@ import { normalizeExtensionPreferences } from "./extensions/packages";
  */
 export const WORKSPACE_CORNER_RADIUS = { min: 0, max: 64, defaultValue: THEME_CORNER_DEFAULT } as const;
 
-export const defaultSettings: Settings = {
+export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } = {
   activeMode: "execute",
   defaultTimelineView: "daily",
   continuousCrossDayScroll: true,
