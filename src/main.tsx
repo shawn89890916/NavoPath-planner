@@ -6895,25 +6895,16 @@ if (cached?.data && cached?.settings) {
       return;
     }
     if (isEventDisplayTask(task) || (event.pointerType !== "mouse" && resizeHintTaskId !== resolveTimelineRecordId(task.id) && hoveredBlock !== task.id)) return;
+    if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.button !== 0 && event.pointerType === "mouse") return;
-    const pointerId = event.pointerId;
-    suppressBlockClickRef.current = true;
-    setDragCreate(null);
-    document.body.classList.add("df-resizing");
+    const { pointerId, clientX: originX, clientY: originY } = event;
+    const activationDistance = event.pointerType === "touch" ? 8 : 5;
+    let active = false;
     const owningRecord = recordByIdMap.get(task.id);
     const taskAnchorDate = owningRecord?.scheduledDate || task.scheduledDate || timelineWindowAnchorDate;
     const origStart = owningRecord?.scheduledStart || task.scheduledStart || "09:00";
     const origDuration = owningRecord ? Math.max(timelineRecordDurationMinutes(owningRecord), SLOT_MINUTES) : taskDuration(task);
-    const initialEnd = calculateTimelineRecordEnd(taskAnchorDate, origStart, origDuration);
-    setResizePreview({
-      taskId: task.id,
-      start: origStart,
-      end: initialEnd.scheduledEnd,
-      startDate: taskAnchorDate,
-    });
-
     // Resize works in continuous absolute minutes (relative to
     // `continuousTimelineStartDate`) so that dragging the bottom handle past
     // midnight yields a 60m duration instead of clamping to the end of day.
@@ -6922,12 +6913,16 @@ if (cached?.data && cached?.settings) {
     const startAbs = dateTimeToContinuousAbs(taskAnchorDate, origStart);
     const endAbs = startAbs + origDuration;
 
+    const pointerAbsoluteMinutes = (clientX: number, clientY: number) => {
+      const target = resolveDropTarget(clientX, clientY);
+      return target ? dateTimeToContinuousAbs(target.date, target.startTime)
+        : startAbs + timeToMinutes(slotFromPointer(clientY, 0, clientX)) - timeToMinutes(origStart);
+    };
+    // Keep the grabbed point on the edge; the hit target can sit inside or
+    // outside the card, and very short cards can be taller than their time range.
+    const grabbedAt = pointerAbsoluteMinutes(originX, originY);
     const computeResize = (clientX: number, clientY: number): { nextStart: string; nextEnd: string; nextDuration: number; nextStartDate: string } => {
-      const pointerTarget = resolveDropTarget(clientX, clientY);
-      const fallbackSlot = slotFromPointer(clientY, 0, clientX);
-      const pointerAbs = pointerTarget
-        ? dateTimeToContinuousAbs(pointerTarget.date, pointerTarget.startTime)
-        : startAbs + timeToMinutes(fallbackSlot) - timeToMinutes(origStart);
+      const pointerAbs = (edge === "start" ? startAbs : endAbs) + pointerAbsoluteMinutes(clientX, clientY) - grabbedAt;
       if (edge === "start") {
         const newStartAbs = Math.min(pointerAbs, endAbs - SLOT_MINUTES);
         const newDuration = Math.max(SLOT_MINUTES, endAbs - newStartAbs);
@@ -6949,20 +6944,34 @@ if (cached?.data && cached?.settings) {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", keydown);
+      window.removeEventListener("blur", abort);
+      if (!active) return;
       window.setTimeout(() => {
         suppressBlockClickRef.current = false;
       }, 0);
     };
     const move = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
+      if (!active) {
+        if (Math.abs(moveEvent.clientY - originY) < activationDistance) return;
+        active = true;
+        suppressBlockClickRef.current = true;
+        setDragCreate(null);
+        document.body.classList.add("df-resizing");
+      }
       moveEvent.preventDefault();
       const { nextStart, nextEnd, nextStartDate } = computeResize(moveEvent.clientX, moveEvent.clientY);
       setResizePreview({ taskId: task.id, start: nextStart, end: nextEnd, startDate: nextStartDate });
     };
     const up = (upEvent: PointerEvent) => {
       if (upEvent.pointerId !== pointerId) return;
-      if (!data) { cleanup(); return; }
+      if (!active || !data) { abort(); return; }
       const { nextStart, nextEnd, nextDuration, nextStartDate } = computeResize(upEvent.clientX, upEvent.clientY);
+      if (nextStart === origStart && nextDuration === origDuration && nextStartDate === taskAnchorDate) {
+        abort();
+        return;
+      }
       const durationHours = nextDuration / 60;
       const now = workspaceNow().toISOString();
       // Start-edge resize may shift the scheduled date when the new start
@@ -7001,14 +7010,21 @@ if (cached?.data && cached?.settings) {
       setResizePreview(null);
       cleanup();
     };
-    const cancel = (cancelEvent: PointerEvent) => {
-      if (cancelEvent.pointerId !== pointerId) return;
-      setResizePreview(null);
+    const abort = () => {
+      if (active) setResizePreview(null);
       cleanup();
+    };
+    const cancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId === pointerId) abort();
+    };
+    const keydown = (keyboardEvent: KeyboardEvent) => {
+      if (keyboardEvent.key === "Escape") abort();
     };
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", keydown);
+    window.addEventListener("blur", abort);
   }
 
   function rememberLayerTrigger(key: string) {

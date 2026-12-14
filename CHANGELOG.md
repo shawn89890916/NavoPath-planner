@@ -8,6 +8,7 @@
 
 - 深色模式下，任务和时间轴的完成勾选标记、面板复选框的边框更清晰，浅色模式不变。
 - Windows 快捷方式和任务栏使用 NavoPath 的 N 图标。便携版固定到任务栏后仍指向原启动文件。
+- 缩小时间轴任务块上下调整条的触发范围。单击或轻微抖动不会再改动开始或结束时间，拖动后才调整。
 
 ### Desktop · 2.2.0 Beta 2
 
@@ -3639,6 +3640,7 @@
 
 - Dark mode now shows clearer completion marks on task and timeline checkboxes and more visible checkbox outlines in panels. Light mode is unchanged.
 - Windows shortcuts and taskbar entries use the NavoPath N icon. Pinning the portable app now keeps its original launcher.
+- Timeline task resize handles take up less space. Clicking or slight pointer movement no longer changes the start or end time; drag the handle to adjust it.
 
 ### Desktop · 2.2.0 Beta 2
 

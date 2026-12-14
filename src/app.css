@@ -2896,11 +2896,12 @@ body:has(:active)::-webkit-scrollbar-thumb {
   word-break: break-word;
 }
 #root .df-app .df-time-block .df-resize-dot {
-  --resize-outset: 4px;
+  --resize-outset: 8px;
   position: absolute;
   left: 50%;
-  width: min(64px, 100%);
-  height: calc(var(--resize-outset) + min(var(--resize-hit-depth, 12px), 50%));
+  width: min(44px, 100%);
+  height: calc(var(--resize-outset) + min(12px, 50%));
+  min-height: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2923,7 +2924,7 @@ body:has(:active)::-webkit-scrollbar-thumb {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  width: min(32px, 68%);
+  width: min(32px, 90%);
   height: 4px;
   border-radius: var(--radius-detail);
   background: var(--accent-active);
@@ -12394,8 +12395,8 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
  * historical stylesheet (.df-task-card / .df-time-block / .df-candidate-row) via
  * [data-task-appearance] specificity so the shared anatomy is enforced everywhere.
  */
-/* Timeline resize handles use 44px touch targets that intentionally extend
- * beyond the task border. Keep the shell visible; inner content clips itself. */
+/* Touch handles can extend slightly beyond the task border. Keep the shell
+ * visible; inner content clips itself. */
 #root .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"] {
   overflow: visible;
 }
@@ -13840,27 +13841,19 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
  * Scheduled block extras — project chip and preview.
  * Kept here so the scheduled variant shares the same tokens.
  * ============================================================ */
-/* Mouse resize targets cover the visible border. Keep the outer
-   border-box visible so the engagement stripe and its tooltip are not clipped.
-   The inner time-card shell already clips content. */
+/* Give the visible mouse grabber a small margin without taking over the card. */
 #root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot {
   --resize-outset: 0px;
   left: 50%;
   right: auto;
-  width: min(48%, 180px);
+  width: min(36px, 100%);
   min-width: 0;
-  height: min(14px, 36%);
+  height: min(8px, 40%);
   min-height: 0;
   transform: translateX(-50%);
 }
 #root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot.top { top: 0; bottom: auto; }
 #root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot.bottom { top: auto; bottom: 0; }
-#root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot::before {
-  content: "";
-  position: absolute;
-  inset: -2px 0;
-  pointer-events: auto;
-}
 .df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"] .df-block-project-wrap {
   position: absolute;
   right: 6px;
@@ -16326,8 +16319,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
     -webkit-overflow-scrolling: touch;
   }
   #root .df-app .df-time-block .df-resize-dot {
-    --resize-outset: 22px;
-    --resize-hit-depth: 22px;
+    --resize-outset: 12px;
     z-index: 11;
     pointer-events: none;
     opacity: 0;
@@ -17316,7 +17308,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   }
   #root .df-app.mode-execute .df-candidate-panel { padding: 10px 10px 0; }
   /* Timeline edge handles own their hit area and must stay centered on the edge. */
-  #root .df-app.mode-execute button:not([role="switch"]):not(.df-task-block-check):not(.df-timeline-draft-handle):not(.df-brand-dock-help) { min-height: 44px; }
+  #root .df-app.mode-execute button:not([role="switch"]):not(.df-task-block-check):not(.df-resize-dot):not(.df-timeline-draft-handle):not(.df-brand-dock-help) { min-height: 44px; }
   #root .df-app.mode-execute [role="button"] { min-height: 44px; }
   #root .df-app.mode-execute .df-candidate-list { overflow-x: hidden; }
 }
