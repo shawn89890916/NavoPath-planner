@@ -31,7 +31,10 @@ const {
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
 const { takePostUpdateNotice } = require("./post-update-notice.cjs");
 const { formatUpdateDetail, readInstalledHighlights } = require("./update-highlights.cjs");
-const { DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, applyWindowsTaskbarBrand, repairInstalledToastShortcut } = require("./desktop-brand.cjs");
+const {
+  DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
+  applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
+} = require("./desktop-brand.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode } = require("./device-preferences.cjs");
 
 // Let Windows integrations open the installed desktop app directly.
@@ -260,6 +263,7 @@ function resolveDesktopIconPath({ preferIco = process.platform === "win32" } = {
   // Always use the shipped mark. Do not select old files from the profile.
   const icoCandidates = app.isPackaged
     ? [
+        path.join(process.resourcesPath || "", WINDOWS_BRAND_ICON_NAME),
         path.join(process.resourcesPath || "", "icon.ico"),
         path.join(app.getAppPath(), "build", "icon.ico"),
       ]
@@ -362,7 +366,10 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(() => {
-  repairInstalledToastShortcut({ app, shell });
+  const brandIcon = path.join(process.resourcesPath || "", WINDOWS_BRAND_ICON_NAME);
+  const shortcutOptions = { app, shell, iconPath: fs.existsSync(brandIcon) ? brandIcon : undefined };
+  repairInstalledToastShortcut(shortcutOptions);
+  repairInstalledTaskbarAndDesktopShortcuts(shortcutOptions);
   // Open the workspace before deferred, non-critical initialization
   const restoreCompactDock = dockWindowService.hasSavedMode("compact");
   createWindow({ showWhenReady: !restoreCompactDock });

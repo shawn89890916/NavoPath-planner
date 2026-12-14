@@ -47,6 +47,20 @@ describe("TaskBlock shared component contract", () => {
     expect(returned).not.toContain("--navo-check-");
   });
 
+  it("uses dark palette ink on checked task glyphs and contrast for form checkbox outlines", () => {
+    const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+    const dark = css.match(/color-scheme: dark;\s*-webkit-font-smoothing: antialiased;[^}]+/)?.[0];
+    expect(dark).toContain("--task-check-base: var(--surface-card)");
+    expect(dark).toContain("--task-check-mark: var(--text-main)");
+    expect(dark).toContain("--form-checkbox-stroke: var(--text-muted)");
+    expect(css).toMatch(/\.df-block-check\.completed svg \{[^}]*color: var\(--task-check-mark, #1F2430\)/);
+    expect(css).not.toMatch(/\.theme-dark [^{]*\.df-block-check svg \{[^}]*color: (?:#1[fF]2430|var\(--accent-on\))/);
+    for (const scope of ["drawer", "utility-panel"]) {
+      expect(css).toContain(`.df-app .df-${scope} input[type="checkbox"] {`);
+    }
+    expect(css).toContain("border: 1px solid var(--form-checkbox-stroke, var(--paper-rule-strong))");
+  });
+
   it("does not assign task priority semantics to a habit checkbox", () => {
     const markup = renderToStaticMarkup(<TaskCheckbox lang="zh" checked={false} />);
     expect(markup).toContain('aria-label="标记为完成"');

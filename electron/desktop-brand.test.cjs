@@ -1,10 +1,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, applyWindowsTaskbarBrand, repairInstalledToastShortcut } = require("./desktop-brand.cjs");
+const {
+  DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
+  applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
+} = require("./desktop-brand.cjs");
 const { build } = require("../package.json");
 
 const executable = "C:\\Program Files\\NavoPath\\NavoPath.exe";
 const customIcon = "C:\\Profiles\\NavoPath\\desktop-icon.ico";
+const brandIcon = `C:\\Program Files\\NavoPath\\resources\\${WINDOWS_BRAND_ICON_NAME}`;
+const oldIcon = "C:\\Program Files\\NavoPath\\resources\\icon.ico";
 const clsid = "{dbcea1f8-b5ec-4acb-8497-f7ca4bd255ad}";
 
 test("runtime uses the existing NSIS app ID, name and executable identity", () => {
@@ -13,6 +18,9 @@ test("runtime uses the existing NSIS app ID, name and executable identity", () =
     assert.equal(name, DESKTOP_PRODUCT_NAME);
   }
   assert.equal(WINDOWS_APP_USER_MODEL_ID, "com.local.admission.goal.calendar");
+  const brandedResource = build.extraResources.find(resource => resource.to === WINDOWS_BRAND_ICON_NAME);
+  assert.equal(brandedResource?.from, build.win.icon);
+  assert.equal(build.nsis.installerIcon, build.win.icon);
 });
 
 test("taskbar surfaces share the same tooltip and relaunch identity without replacing the custom icon", () => {
@@ -49,7 +57,7 @@ function setup(link) {
     app: {
       isPackaged: true,
       toastActivatorCLSID: clsid,
-      getPath: () => "C:\\Profile\\AppData\\Roaming",
+      getPath: name => name === "desktop" ? "D:\\Personal Desktop" : "C:\\Profile\\AppData\\Roaming",
       setToastActivatorCLSID: value => calls.push(["activate", value]),
     },
     shell: {
@@ -84,4 +92,64 @@ test("does not rewrite healthy links, unrelated shortcuts, or portable builds", 
   assert.equal(repairInstalledToastShortcut({ ...portable, portable: "NavoPath-Portable.exe" }), false);
   assert.deepEqual(portable.calls, []);
   assert.equal(repairInstalledToastShortcut(setup(null)), false);
+});
+
+
+test("portable taskbar identity keeps the permanent wrapper and never relies on extracted files", () => {
+  let options;
+  const win = { setAppDetails: details => { options = details; } };
+  const wrapper = "D:\\Portable programs\\NavoPath Toolbox.exe";
+  const extracted = "C:\\Users\\AppData\\Local\\Temp\\nar-001\\NavoPath.exe";
+  const exists = target => target === wrapper;
+  const args = { platform: "win32", executable: extracted, iconPath: brandIcon, portable: wrapper, exists };
+  applyWindowsTaskbarBrand(win, args);
+  assert.equal(options.relaunchCommand, `"${wrapper}"`);
+  assert.equal(options.appIconPath, wrapper);
+  assert.equal(options.appIconIndex, 0);
+  assert.equal(options.appId, WINDOWS_APP_USER_MODEL_ID);
+  applyWindowsTaskbarBrand(win, { ...args, portable: "NavoPath.exe" });
+  assert.equal(options.relaunchCommand, `"${extracted}"`);
+  assert.equal(options.appIconPath, brandIcon);
+  applyWindowsTaskbarBrand(win, { ...args, developmentEntry: "C:\\dev\\app" });
+  assert.equal(options.relaunchCommand, `"${extracted}" "C:\\dev\\app"`);
+});
+
+test("refreshes the generated Start Menu icon even if its AUMID and CLSID are correct", () => {
+  for (const icon of [undefined, executable, oldIcon, "C:\\Tools\\node_modules\\electron\\dist\\electron.exe"]) {
+    const env = setup({ target: executable, appUserModelId: WINDOWS_APP_USER_MODEL_ID, toastActivatorClsid: clsid, icon });
+    assert.equal(repairInstalledToastShortcut({ ...env, iconPath: brandIcon }), true);
+    assert.deepEqual(env.calls.at(-1).slice(2), ["update", {
+      target: executable, appUserModelId: WINDOWS_APP_USER_MODEL_ID, toastActivatorClsid: clsid,
+      icon: brandIcon, iconIndex: 0,
+    }]);
+  }
+  for (const icon of [brandIcon, customIcon, "C:\\Art\\electron.exe"]) {
+    const env = setup({ target: executable, appUserModelId: WINDOWS_APP_USER_MODEL_ID, toastActivatorClsid: clsid, icon });
+    assert.equal(repairInstalledToastShortcut({ ...env, iconPath: brandIcon }), false);
+  }
+});
+
+test("refreshes only the exact installed NavoPath Desktop and classic taskbar links", () => {
+  const env = setup({ target: executable, icon: executable, iconIndex: 0, args: "--keep-my-arguments" });
+  assert.equal(repairInstalledTaskbarAndDesktopShortcuts({ ...env, iconPath: brandIcon }), 2);
+  const writes = env.calls.filter(([type]) => type === "write");
+  assert.deepEqual(writes, [
+    ["write", "D:\\Personal Desktop\\NavoPath.lnk", "update", { icon: brandIcon, iconIndex: 0 }],
+    ["write", "C:\\Profile\\AppData\\Roaming\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\NavoPath.lnk", "update", { icon: brandIcon, iconIndex: 0 }],
+  ]);
+
+  for (const link of [
+    { target: "C:\\Other\\NavoPath.exe", icon: oldIcon },
+    { target: "C:\\Users\\AppData\\Local\\Temp\\old-wrapper\\NavoPath.exe", icon: oldIcon },
+    { target: executable, icon: customIcon },
+    { target: executable, icon: executable, iconIndex: 12 },
+    { target: executable, icon: brandIcon },
+  ]) {
+    const env = setup(link);
+    assert.equal(repairInstalledTaskbarAndDesktopShortcuts({ ...env, iconPath: brandIcon }), 0);
+    assert.ok(env.calls.every(([operation]) => operation === "read"));
+  }
+  const portable = setup({ target: executable });
+  assert.equal(repairInstalledTaskbarAndDesktopShortcuts({ ...portable, iconPath: brandIcon, portable: "D:\\Fixture.exe" }), 0);
+  assert.deepEqual(portable.calls, []);
 });

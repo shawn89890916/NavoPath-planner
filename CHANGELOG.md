@@ -2,6 +2,13 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 3
+
+#### 修复
+
+- 深色模式下，任务和时间轴的完成勾选标记、面板复选框的边框更清晰，浅色模式不变。
+- Windows 快捷方式和任务栏使用 NavoPath 的 N 图标。便携版固定到任务栏后仍指向原启动文件。
+
 ### Desktop · 2.2.0 Beta 2
 
 #### 修复
@@ -3625,6 +3632,13 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 3
+
+#### Fixed
+
+- Dark mode now shows clearer completion marks on task and timeline checkboxes and more visible checkbox outlines in panels. Light mode is unchanged.
+- Windows shortcuts and taskbar entries use the NavoPath N icon. Pinning the portable app now keeps its original launcher.
 
 ### Desktop · 2.2.0 Beta 2
 

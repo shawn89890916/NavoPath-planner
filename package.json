@@ -258,7 +258,7 @@
     "extraResources": [
       {
         "from": "build/icon.ico",
-        "to": "icon.ico"
+        "to": "navopath-brand-v1.ico"
       },
       {
         "from": "public/navopath-icon.png",
