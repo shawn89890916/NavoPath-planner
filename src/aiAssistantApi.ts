@@ -5,7 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { localIsoDate } from "./utils/localDate";
 import { filterAiModels } from "./utils/aiModels";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
-import type { AgentAuditEntry, AgentRunState } from "./types";
+import type { AgentAuditEntry, AgentRunState, Language } from "./types";
 
 export type AiMode = "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory";
 export type AiStep = { label: string; status: "pending" | "running" | "done" | "error" };
@@ -149,7 +149,19 @@ function getClient(): SupabaseClient | null {
   return cachedClient;
 }
 
-async function readFunctionError(error: unknown): Promise<AiServiceError> {
+function resolveAiLang(lang?: Language, context?: unknown): Language {
+  if (lang === "zh" || lang === "en") return lang;
+  const ctxLang = (context as { language?: unknown } | undefined)?.language;
+  if (ctxLang === "zh" || ctxLang === "en") return ctxLang;
+  if (typeof navigator !== "undefined" && String(navigator.language || "").toLowerCase().startsWith("zh")) return "zh";
+  return "zh";
+}
+
+function aiMsg(lang: Language, zh: string, en: string) {
+  return lang === "en" ? en : zh;
+}
+
+async function readFunctionError(error: unknown, lang: Language): Promise<AiServiceError> {
   const candidate = error as { message?: string; context?: Response; payload?: any };
   let payload: any = candidate.payload || null;
   try {
@@ -162,16 +174,24 @@ async function readFunctionError(error: unknown): Promise<AiServiceError> {
       code: payload.error.code,
       retryable: Boolean(payload.error.retryable),
       requestId: payload.error.requestId,
-      message: payload.error.message || "AI 服务暂时不可用。",
+      message: payload.error.message || aiMsg(lang, "AI 服务暂时不可用。", "AI service is temporarily unavailable."),
     };
   }
   const message = candidate.message || "";
-  if (/not found|not deployed/i.test(message)) return { code: "AI_NOT_CONFIGURED", retryable: false, message: "AI 服务尚未部署。" };
+  if (/not found|not deployed/i.test(message)) {
+    return { code: "AI_NOT_CONFIGURED", retryable: false, message: aiMsg(lang, "云端 AI 服务暂未就绪。", "Cloud AI service is not ready yet.") };
+  }
   const status = candidate.context?.status;
-  if (status === 401 || status === 403) return { code: "AI_AUTH", retryable: false, message: "云端登录已失效，请重新登录后重试。" };
-  if (status === 402 || status === 429) return { code: "AI_RATE_LIMIT", retryable: status === 429, message: "AI 服务额度不足或请求过于频繁，请稍后重试。" };
-  if (status === 404) return { code: "AI_NOT_CONFIGURED", retryable: false, message: "AI 服务尚未部署。" };
-  return { code: "AI_PROVIDER", retryable: true, message: "AI 服务暂时不可用，请稍后重试。" };
+  if (status === 401 || status === 403) {
+    return { code: "AI_AUTH", retryable: false, message: aiMsg(lang, "账户登录已失效，请重新登录后重试。", "Your sign-in session expired. Sign in again and retry.") };
+  }
+  if (status === 402 || status === 429) {
+    return { code: "AI_RATE_LIMIT", retryable: status === 429, message: aiMsg(lang, "AI 服务额度不足或请求过于频繁，请稍后重试。", "AI usage limit reached or too many requests. Try again shortly.") };
+  }
+  if (status === 404) {
+    return { code: "AI_NOT_CONFIGURED", retryable: false, message: aiMsg(lang, "云端 AI 服务暂未就绪。", "Cloud AI service is not ready yet.") };
+  }
+  return { code: "AI_PROVIDER", retryable: true, message: aiMsg(lang, "AI 服务暂时不可用，请稍后重试。", "AI service is temporarily unavailable. Please try again.") };
 }
 
 export async function invokeAiAssistant(client: SupabaseClient, params: {
@@ -189,8 +209,10 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
   runId?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  lang?: Language;
   providerConfig?: ReturnType<typeof readLocalAiProviderConfig>;
 }): Promise<AiAssistantResponse> {
+  const lang = resolveAiLang(params.lang, params.context);
   const timeoutMs = params.timeoutMs || (params.mode === "agent" ? AI_AGENT_REQUEST_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS);
   const controller = new AbortController();
   let timedOut = false;
@@ -215,18 +237,18 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
       if (!refreshError) invocation = await invoke();
     }
     const { data, error } = invocation;
-    if (error) return failure(await readFunctionError(error));
-    if (!data) return failure({ code: "AI_BAD_RESPONSE", retryable: true, message: "AI 返回格式异常，请重试。" });
-    if (typeof data === "string") return { ok: true, reply: data, actions: [], steps: [{ label: "AI 回复", status: "done" }] };
+    if (error) return failure(await readFunctionError(error, lang));
+    if (!data) return failure({ code: "AI_BAD_RESPONSE", retryable: true, message: aiMsg(lang, "AI 返回格式异常，请重试。", "AI returned an unexpected response. Please retry.") });
+    if (typeof data === "string") return { ok: true, reply: data, actions: [], steps: [{ label: aiMsg(lang, "AI 回复", "AI reply"), status: "done" }] };
     if (data.ok === false && data.error) return failure({
       code: data.error.code || "AI_PROVIDER",
       retryable: Boolean(data.error.retryable),
       requestId: data.error.requestId,
-      message: data.error.message || "AI 服务暂时不可用。",
+      message: data.error.message || aiMsg(lang, "AI 服务暂时不可用。", "AI service is temporarily unavailable."),
     });
     return unwrapNestedResponse({
       ok: true,
-      reply: data.reply || "完成",
+      reply: data.reply || aiMsg(lang, "完成", "Done"),
       actions: Array.isArray(data.actions) ? data.actions : [],
       steps: Array.isArray(data.steps) ? data.steps : [],
       memories: Array.isArray(data.memories) ? data.memories : [],
@@ -245,9 +267,13 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
   } catch (error) {
     console.error("AI Assistant network error:", error);
     if (controller.signal.aborted) {
-      return failure({ code: timedOut ? "AI_TIMEOUT" : "AI_CANCELLED", retryable: true, message: timedOut ? "AI 响应超时，请重试。" : "请求已取消。" });
+      return failure({
+        code: timedOut ? "AI_TIMEOUT" : "AI_CANCELLED",
+        retryable: true,
+        message: timedOut ? aiMsg(lang, "AI 响应超时，请重试。", "AI request timed out. Please retry.") : aiMsg(lang, "请求已取消。", "Request cancelled."),
+      });
     }
-    return failure({ code: "AI_NETWORK", retryable: true, message: "网络异常，请检查连接后重试。" });
+    return failure({ code: "AI_NETWORK", retryable: true, message: aiMsg(lang, "网络异常，请检查连接后重试。", "Network error. Check your connection and retry.") });
   } finally {
     window.clearTimeout(timeoutId);
     params.signal?.removeEventListener("abort", abort);
@@ -270,8 +296,9 @@ export async function callAiAssistant(params: Parameters<typeof invokeAiAssistan
     } as unknown as SupabaseClient;
     return invokeAiAssistant(adapter, params);
   }
+  const lang = resolveAiLang(params.lang, params.context);
   const client = getClient();
-  if (!client) return failure({ code: "AI_NOT_CONFIGURED", retryable: false, message: "AI 服务未配置，请在设置中连接 Supabase。" });
+  if (!client) return failure({ code: "AI_NOT_CONFIGURED", retryable: false, message: aiMsg(lang, "云端 AI 服务暂未配置，请先连接或登录账户。", "Cloud AI is not configured yet. Connect or sign in to an account first.") });
   return invokeAiAssistant(client, params);
 }
 

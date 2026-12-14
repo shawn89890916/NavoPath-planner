@@ -3,6 +3,7 @@ import { SegmentedControl } from "../components/SegmentedControl";
 import React, { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WidgetAction, WidgetBounds, WidgetResizeFixedEdges, WidgetSnapshot, WidgetTimerMode, WidgetTimerPreferences } from "../types";
 import { UiIcon } from "../components/UiIconRegistry";
+import { ModuleErrorBoundary } from "../components/ModuleErrorBoundary";
 import {
   DEFAULT_WIDGET_APPEARANCE,
   getWidgetDensity,
@@ -158,6 +159,7 @@ function WidgetResizeHandles({ onResize }: { onResize: WidgetViewProps["onResize
 export function WidgetView({ snapshot, density, onToggleTimer, onTogglePopover, onMove, onResize }: WidgetViewProps) {
   const zh = snapshot.lang === "zh";
   const [timerPrecision, setTimerPrecision] = useState<"minutes" | "seconds">("seconds");
+  const [pendingModeSwitch, setPendingModeSwitch] = useState<WidgetTimerMode | null>(null);
   const pointer = useRef<{ startX: number; startY: number; lastX: number; lastY: number; dragged: boolean } | null>(null);
   const suppressNextClick = useRef(false);
   const showTask = density === "full";
@@ -166,6 +168,11 @@ export function WidgetView({ snapshot, density, onToggleTimer, onTogglePopover, 
   const showPrimaryControl = density === "full" && timelineActive && !(snapshot.timerRuntime.mode === "countdown" && snapshot.timerRuntime.running);
   const showMoreControl = density !== "timerOnly";
   const effectiveRunning = timelineActive && (snapshot.timerRuntime.mode === "stopwatch" ? snapshot.timerRunning : snapshot.timerRuntime.running);
+  useEffect(() => {
+    if (pendingModeSwitch && (!effectiveRunning || snapshot.timerRuntime.mode === pendingModeSwitch)) {
+      setPendingModeSwitch(null);
+    }
+  }, [effectiveRunning, snapshot.timerRuntime.mode, pendingModeSwitch]);
   const controlLabel = effectiveRunning ? (zh ? "暂停计时" : "Pause timer") : (zh ? "开始计时" : "Start timer");
   const timerContext = !unlinked && snapshot.timelineState === "upcoming"
     ? (zh ? "距开始" : "Starts in")
@@ -208,21 +215,39 @@ export function WidgetView({ snapshot, density, onToggleTimer, onTogglePopover, 
       if (choice === "hide") void api.close();
       if (choice === "reset") api.sendAction({ type:"resetWidgetTimer", draft:snapshot.timerPreferences });
       if (choice && choice !== mode && modes.includes(choice)) {
-        if (requiresRunningTimerModeConfirmation(effectiveRunning, mode, choice)
-          && !window.confirm(zh ? "停止当前计时并切换模式？" : "Stop the current timer and switch modes?")) return;
+        if (requiresRunningTimerModeConfirmation(effectiveRunning, mode, choice)) {
+          setPendingModeSwitch(choice);
+          return;
+        }
         api.sendAction({ type:"setTimerMode", mode:choice });
       }
     }} className="df-widget-root" data-density={density} data-theme={snapshot.theme} data-phase={snapshot.timerPhase} style={appearanceStyle(snapshot)}>
       <section className="df-widget-card" aria-label={zh ? "桌面小组件" : "Desktop widget"}>
-        {showTask && <span className="df-widget-task-title" title={snapshot.taskTitle || (zh ? "在 NavoPath 时间轴安排任务" : "Schedule a task on the NavoPath timeline")}>{snapshot.taskTitle || (zh ? "暂无后续任务" : "No upcoming task")}</span>}
-        <div className="df-widget-right">
-          <div className="df-widget-timer" onPointerDown={onTimerPointerDown} onPointerMove={onTimerPointerMove} onPointerUp={onTimerPointerUp} onPointerCancel={() => { pointer.current = null; suppressNextClick.current = false; }}>
-            {timerContext && <span className="df-widget-timer-context">{timerContext}</span>}
-            <button type="button" className="df-widget-timer-display" aria-label={zh ? "切换分钟或秒显示" : "Toggle minute or second display"} title={zh ? "点击切换分钟或秒显示" : "Click to toggle minute or second display"} onClick={toggleTimerPrecision}>{snapshot.timelineState === "empty" && !unlinked ? "--:--" : formatTimer(snapshot.timerDisplaySeconds, timerPrecision)}</button>
+        {pendingModeSwitch ? (
+          <div className="df-widget-inline-confirm df-widget-inline-confirm--card" role="alertdialog" aria-label={zh ? "确认切换模式" : "Confirm mode switch"}>
+            <span>{zh ? "停止当前计时并切换？" : "Stop timer and switch?"}</span>
+            <div className="df-widget-inline-confirm-actions">
+              <button type="button" onClick={() => {
+                const next = pendingModeSwitch;
+                setPendingModeSwitch(null);
+                getWidgetApi()?.sendAction({ type: "setTimerMode", mode: next });
+              }}>{zh ? "确认" : "Confirm"}</button>
+              <button type="button" onClick={() => setPendingModeSwitch(null)}>{zh ? "取消" : "Cancel"}</button>
+            </div>
           </div>
-          {showPrimaryControl && <button type="button" className="df-widget-icon-btn" aria-label={controlLabel} title={controlLabel} onClick={onToggleTimer}>{effectiveRunning ? <UiIcon name="pause" size={18} /> : <UiIcon name="play" size={18} />}</button>}
-          {showMoreControl && <button type="button" className="df-widget-icon-btn" aria-label={zh ? "更多" : "More"} aria-haspopup="dialog" aria-expanded={snapshot.popoverOpen} onClick={onTogglePopover}><UiIcon name="more" size={18} /></button>}
-        </div>
+        ) : (
+          <>
+            {showTask && <span className="df-widget-task-title" title={snapshot.taskTitle || (zh ? "在 NavoPath 时间轴安排任务" : "Schedule a task on the NavoPath timeline")}>{snapshot.taskTitle || (zh ? "暂无后续任务" : "No upcoming task")}</span>}
+            <div className="df-widget-right">
+              <div className="df-widget-timer" onPointerDown={onTimerPointerDown} onPointerMove={onTimerPointerMove} onPointerUp={onTimerPointerUp} onPointerCancel={() => { pointer.current = null; suppressNextClick.current = false; }}>
+                {timerContext && <span className="df-widget-timer-context">{timerContext}</span>}
+                <button type="button" className="df-widget-timer-display" aria-label={zh ? "切换分钟或秒显示" : "Toggle minute or second display"} title={zh ? "点击切换分钟或秒显示" : "Click to toggle minute or second display"} onClick={toggleTimerPrecision}>{snapshot.timelineState === "empty" && !unlinked ? "--:--" : formatTimer(snapshot.timerDisplaySeconds, timerPrecision)}</button>
+              </div>
+              {showPrimaryControl && <button type="button" className="df-widget-icon-btn" aria-label={controlLabel} title={controlLabel} onClick={onToggleTimer}>{effectiveRunning ? <UiIcon name="pause" size={18} /> : <UiIcon name="play" size={18} />}</button>}
+              {showMoreControl && <button type="button" className="df-widget-icon-btn" aria-label={zh ? "更多" : "More"} aria-haspopup="dialog" aria-expanded={snapshot.popoverOpen} onClick={onTogglePopover}><UiIcon name="more" size={18} /></button>}
+            </div>
+          </>
+        )}
       </section>
       <WidgetResizeHandles onResize={onResize} />
     </main>
@@ -283,6 +308,7 @@ interface WidgetTimerSettingsViewProps { snapshot: WidgetSnapshot; onSave: (draf
 export function WidgetTimerSettingsView({ snapshot, onSave, onSchedule }: WidgetTimerSettingsViewProps) {
   const zh = snapshot.lang === "zh";
   const [draft, setDraft] = useState(snapshot.timerPreferences);
+  const [pendingModeSwitch, setPendingModeSwitch] = useState<WidgetTimerMode | null>(null);
   const [modeTooltip, setModeTooltip] = useState<{ mode: WidgetTimerMode; x: number; y: number } | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState<{ left: number; top: number } | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -291,7 +317,13 @@ export function WidgetTimerSettingsView({ snapshot, onSave, onSchedule }: Widget
   useEffect(() => {
     setDraft(snapshot.timerPreferences);
     setDuration(String(Math.max(1, Math.round(snapshot.timerPreferences.countdownSeconds / 60))));
+    setPendingModeSwitch(null);
   }, [timerPreferencesSignature]);
+  useEffect(() => {
+    if (pendingModeSwitch && (!snapshot.timerRuntime.running || snapshot.timerRuntime.mode === pendingModeSwitch)) {
+      setPendingModeSwitch(null);
+    }
+  }, [snapshot.timerRuntime.running, snapshot.timerRuntime.mode, pendingModeSwitch]);
   useLayoutEffect(() => {
     const tooltip = tooltipRef.current;
     if (!modeTooltip || !tooltip) {
@@ -314,8 +346,11 @@ export function WidgetTimerSettingsView({ snapshot, onSave, onSchedule }: Widget
     && !snapshot.taskDueDate
     && !snapshot.taskScheduleEndAt;
   const chooseMode = (mode: WidgetTimerMode) => {
-    if (requiresRunningTimerModeConfirmation(snapshot.timerRuntime.running, snapshot.timerRuntime.mode, mode)
-      && typeof window !== "undefined" && !window.confirm(zh ? "停止当前计时并切换模式？" : "Stop the current timer and switch modes?")) return;
+    if (requiresRunningTimerModeConfirmation(snapshot.timerRuntime.running, snapshot.timerRuntime.mode, mode)) {
+      setPendingModeSwitch(mode);
+      return;
+    }
+    setPendingModeSwitch(null);
     const next = { ...draft, mode };
     setDraft(next);
     onSave(next);
@@ -327,6 +362,20 @@ export function WidgetTimerSettingsView({ snapshot, onSave, onSchedule }: Widget
         const hover = (event: ReactPointerEvent<HTMLButtonElement>) => setModeTooltip({ mode: item.mode, x: event.clientX, y: event.clientY });
         return { value: item.mode, label: item[snapshot.lang], pointer: { onPointerEnter: hover, onPointerMove: hover, onPointerLeave: () => setModeTooltip(null) } };
       })} onChange={chooseMode} />
+    {pendingModeSwitch && (
+      <div className="df-widget-inline-confirm" role="alertdialog" aria-label={zh ? "确认切换模式" : "Confirm mode switch"}>
+        <span>{zh ? "停止当前计时并切换模式？" : "Stop the current timer and switch modes?"}</span>
+        <div className="df-widget-inline-confirm-actions">
+          <button type="button" onClick={() => {
+            const next = { ...draft, mode: pendingModeSwitch };
+            setPendingModeSwitch(null);
+            setDraft(next);
+            onSave(next);
+          }}>{zh ? "确认" : "Confirm"}</button>
+          <button type="button" onClick={() => setPendingModeSwitch(null)}>{zh ? "取消" : "Cancel"}</button>
+        </div>
+      </div>
+    )}
     {modeTooltip && <div ref={tooltipRef} className="df-widget-mode-tooltip" role="tooltip" style={{ left: tooltipPosition?.left ?? 0, top: tooltipPosition?.top ?? 0, visibility: tooltipPosition ? "visible" : "hidden" }}>{modes.find((item) => item.mode === modeTooltip.mode)?.description?.[snapshot.lang]}</div>}
     {draft.mode !== "stopwatch" && <div className="df-widget-mode-details"><div className="df-widget-mode-settings">
       {draft.mode !== "countdown" && <p className="df-widget-no-duration">{zh ? "在社区插件设置中配置此计时模式" : "Configure this mode in community plugin settings"}</p>}
@@ -416,7 +465,7 @@ export function WidgetApp() {
   const move = (deltaX: number, deltaY: number) => {
     const api = getWidgetApi();
     if (!api) return;
-    geometryQueueRef.current = geometryQueueRef.current.then(async () => {
+    geometryQueueRef.current = geometryQueueRef.current.catch(() => undefined).then(async () => {
       const bounds = await api.getBounds();
       if (bounds) await api.setBounds({ x: bounds.x + deltaX, y: bounds.y + deltaY });
     });
@@ -424,7 +473,7 @@ export function WidgetApp() {
   const resize = (direction: WidgetResizeDirection, deltaX: number, deltaY: number) => {
     const api = getWidgetApi();
     if (!api) return;
-    geometryQueueRef.current = geometryQueueRef.current.then(async () => {
+    geometryQueueRef.current = geometryQueueRef.current.catch(() => undefined).then(async () => {
       const [bounds, workArea] = await Promise.all([api.getBounds(), api.getWorkArea()]);
       if (bounds) await api.setBounds({
         ...resizeWidgetBounds(bounds, direction, { x: deltaX, y: deltaY }, workArea),
@@ -433,7 +482,7 @@ export function WidgetApp() {
     });
   };
   const renderedSnapshot = nativePopoverOpen === null ? snapshot : withPopoverState(snapshot, nativePopoverOpen);
-  return <WidgetView snapshot={renderedSnapshot} density={density} onToggleTimer={() => send({ type: "toggleWidgetTimer" })} onTogglePopover={() => { void getWidgetApi()?.togglePopover(); }} onMove={move} onResize={resize} />;
+  return <ModuleErrorBoundary lang={snapshot.lang}><WidgetView snapshot={renderedSnapshot} density={density} onToggleTimer={() => send({ type: "toggleWidgetTimer" })} onTogglePopover={() => { void getWidgetApi()?.togglePopover(); }} onMove={move} onResize={resize} /></ModuleErrorBoundary>;
 }
 
 export function WidgetPopoverApp() {
@@ -444,5 +493,5 @@ export function WidgetPopoverApp() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  return <WidgetPopoverView snapshot={snapshot} onClosePopover={closePopover} onCloseWidget={() => { void getWidgetApi()?.close(); }} onSaveTimerSettings={(draft) => send({ type: "saveTimerSettings", draft })} onResetTimer={(draft) => send({ type: "resetWidgetTimer", draft })} onSchedule={(durationMinutes) => send({ type: "scheduleWidgetCountdown", durationMinutes })} onToggleAlwaysOnTop={() => send({ type: "setAlwaysOnTop", enabled: !snapshot.alwaysOnTop })} onOpacityChange={(value) => send(opacityAction(value))} />;
+  return <ModuleErrorBoundary lang={snapshot.lang}><WidgetPopoverView snapshot={snapshot} onClosePopover={closePopover} onCloseWidget={() => { void getWidgetApi()?.close(); }} onSaveTimerSettings={(draft) => send({ type: "saveTimerSettings", draft })} onResetTimer={(draft) => send({ type: "resetWidgetTimer", draft })} onSchedule={(durationMinutes) => send({ type: "scheduleWidgetCountdown", durationMinutes })} onToggleAlwaysOnTop={() => send({ type: "setAlwaysOnTop", enabled: !snapshot.alwaysOnTop })} onOpacityChange={(value) => send(opacityAction(value))} /></ModuleErrorBoundary>;
 }

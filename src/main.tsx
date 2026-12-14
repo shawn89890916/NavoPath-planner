@@ -50,7 +50,7 @@ import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
-import { installBrowserFallback, createLocalWorkspaceApi, getCloudAuthenticationApi, forceLocalPreviewMode, usesLocalPreview } from "./browserFallback";
+import { installBrowserFallback, createLocalWorkspaceApi, getCloudAuthenticationApi, forceLocalPreviewMode, usesLocalPreview, STORAGE_WRITE_ERROR_EVENT, reportStorageWriteError } from "./browserFallback";
 import { isWorkspaceOutage } from "./legacyWorkspace";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineColumnBounds, timelineHourSlots } from "./timelineGeometry";
@@ -86,6 +86,8 @@ import { ProductStorySlot } from "./ProductStorySlot";
 import { ExecutionSplitLayout, CandidatePanelShell, CandidatePanelHeader, TimelineCanvas } from "./components/ExecutionSharedLayout";
 
 import { EmptyState } from "./components/EmptyState";
+import { FullscreenErrorBoundary } from "./components/FullscreenErrorBoundary";
+import { ModuleErrorBoundary } from "./components/ModuleErrorBoundary";
 import { OnboardingCue, OnboardingTour, useTaskExample, type OnboardingSettingsTopic } from "./components/OnboardingGuide";
 import { isOnboardingTask, onboardingBlock, onboardingStage, onboardingTarget, ONBOARDING_ADD, ONBOARDING_DONE, ONBOARDING_START, type OnboardingTourStep } from "./onboarding";
 import { ActionDisclosure, Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
@@ -635,8 +637,8 @@ function writeBootstrapCache(
         : sync.settingsPendingSavedAt ?? current?.settingsPendingSavedAt,
       remoteRevision: sync.remoteRevision ?? current?.remoteRevision,
     } satisfies BootstrapCache));
-  } catch {
-    // Ignore cache write failures in private mode or quota pressure.
+  } catch (error) {
+    if (!userId || usesLocalPreview()) reportStorageWriteError(bootstrapCacheKey(userId), error);
   }
 }
 
@@ -824,6 +826,13 @@ function App() {
   const [data, setData] = useState<PlannerData | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<SaveFeedback>(IDLE_SAVE_FEEDBACK);
+  const [storageWriteError, setStorageWriteError] = useState(false);
+  const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
+  useEffect(() => {
+    const onWriteError = () => setStorageWriteError(true);
+    window.addEventListener(STORAGE_WRITE_ERROR_EVENT, onWriteError);
+    return () => window.removeEventListener(STORAGE_WRITE_ERROR_EVENT, onWriteError);
+  }, []);
   const savePhase = aggregateSavePhase(saveFeedback);
   function markSaveFeedback(kind: keyof SaveFeedback, phase: SavePhase) {
     setSaveFeedback(current => current[kind] === phase ? current : { ...current, [kind]: phase });
@@ -2938,6 +2947,7 @@ if (cached?.data && cached?.settings) {
           dataSaveRetryCountRef.current = 0;
           dataSaveNoticeShownRef.current = false;
           if (job.version === dataSaveVersionRef.current && !pendingDataSaveRef.current) {
+            setStorageWriteError(false);
             markSaveFeedback("data", "confirmed");
             dataRef.current = saved;
             setData(saved);
@@ -2953,6 +2963,9 @@ if (cached?.data && cached?.settings) {
           }
         } catch (caught) {
           const latestPending = pendingDataSaveRef.current as QueuedDataSave | null;
+          if (authStateRef.current?.mode !== "cloud" || (caught instanceof Error && /quota|storage/i.test(caught.name + caught.message))) {
+            setStorageWriteError(true);
+          }
           const shouldRetry = shouldRequeueFailedSave(job.version, dataSaveVersionRef.current, latestPending?.version);
           if (shouldRetry) {
             pendingDataSaveRef.current = job;
@@ -3143,7 +3156,7 @@ if (cached?.data && cached?.settings) {
     const sync = operation.sync, workspaceKey = operation.workspaceKey;
     const current = dataRef.current;
     if (!current || !undoSyncBatch(current, operation.undo, sync, workspaceNow().toISOString())) { showToast(lang === "zh" ? "同步涉及的数据后来有改动，无法安全撤销。" : "Synced records have changed since this batch; undo is unsafe."); return; }
-    if (!window.confirm(lang === "zh" ? "撤销本次同步对 NavoPath 的更改？将先暂停双向同步，保留 SP 原始数据。之后需重新配对。" : "Undo this batch in NavoPath? Sync will pause first, preserving SP data. Pair again to resume.")) return;
+    if (!await dialog.confirm(lang === "zh" ? "撤销本次同步对 NavoPath 的更改？将先暂停双向同步，保留 SP 原始数据。之后需重新配对。" : "Undo this batch in NavoPath? Sync will pause first, preserving SP data. Pair again to resume.")) return;
     syncUndoLockRef.current = true;
     try {
       const api = window.plannerApi?.requestSuperProductivitySync;
@@ -3478,14 +3491,11 @@ if (cached?.data && cached?.settings) {
         await flushPendingSettings({ urgent: true });
       } else if (direction === "pull") {
         // Pull is intentionally non-destructive: acknowledge local work first,
-        // then reconcile the cloud baseline. Import/restore remains the explicit
-        // workflow for replacing local data.
+        // then let scheduler.runPullOnly() reconcile the cloud baseline once.
         await Promise.all([
           flushPendingSave({ urgent: true }),
           flushPendingSettings({ urgent: true }),
         ]);
-        queuedRemoteRefreshRef.current = true;
-        await refreshQueuedRemote();
       }
       const result = direction === "push"
         ? await scheduler.runPushOnly()
@@ -7574,7 +7584,7 @@ if (cached?.data && cached?.settings) {
     if (!(messageOverride ?? aiInput).trim() && !aiAttachment) return false;
     if (!data) return false;
     if (!authStateRef.current?.user || authStateRef.current.mode !== "cloud") {
-      showToast(lang === "zh" ? "全局 AI 需要先登录云端账号" : "Sign in to use the global AI agent");
+      showToast(lang === "zh" ? "请先登录 NavoPath 账户以使用 Navo AI。" : "Sign in to your NavoPath account to use Navo AI.");
       return false;
     }
     const submittedInput = messageOverride === undefined ? aiInput : null;
@@ -7621,7 +7631,7 @@ if (cached?.data && cached?.settings) {
       : (lang === "zh" ? ["正在连接 AI", "正在读取工作区", "正在分析请求", "正在准备执行", "正在整理答案"] : ["Connecting to AI", "Reading workspace", "Analyzing request", "Preparing actions", "Organizing answer"]);
     let progressIndex = 0;
     const progressTimer = window.setInterval(() => {
-      progressIndex = (progressIndex + 1) % progressPhases.length;
+      progressIndex = Math.min(progressIndex + 1, progressPhases.length - 1);
       setAiMessages((current) => current.map((message) => message.id === assistantId && message.status === "thinking" && !message.streaming
         ? { ...message, steps: [{ label: progressPhases[progressIndex], status: "running" }] }
         : message));
@@ -7645,6 +7655,7 @@ if (cached?.data && cached?.settings) {
           language: settings?.language || lang,
           timerStatus: { taskId: timerTaskId || "", running: timerRunning, elapsedSeconds: timerElapsed },
         },
+        lang,
         conversationId,
         trigger,
         signal: requestController.signal,
@@ -9352,7 +9363,7 @@ if (cached?.data && cached?.settings) {
       if (!shortcut) return;
       if (shortcut.id === "undo-task-operation") {
         if (drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || habitPanel || drag || dragCreate
-          || dragOverlay || mobilePlacement || commandOpen || document.querySelector('[aria-modal="true"]')
+          || dragOverlay || mobilePlacement || commandOpen || scheduleTemplateOpen || dialog.host || unfinishedNotification || notificationCenterOpen || document.querySelector('[aria-modal="true"]')
           || (utilityPanel && activeExtensionPanel?.nativeMode !== "activity-history")) return;
         const operation = latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime());
         if (!operation || !dataRef.current) return;
@@ -9362,6 +9373,7 @@ if (cached?.data && cached?.settings) {
         void Promise.resolve(undoTaskOperation(operation, true)).finally(() => { shortcutUndoLockRef.current = false; });
         return;
       }
+      if (dialog.host || unfinishedNotification || notificationCenterOpen || commandOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || scheduleTemplateOpen || document.querySelector('[aria-modal="true"]')) return;
       if ((drawerOpen || aiOpen || utilityPanel || habitPanel) && shortcut.id !== "command-search" && shortcut.id !== "help") return;
       event.preventDefault();
       switch (shortcut.id) {
@@ -9406,7 +9418,7 @@ if (cached?.data && cached?.settings) {
     };
     document.addEventListener("keydown", handleShortcut);
     return () => document.removeEventListener("keydown", handleShortcut);
-  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, timelineView, timerTaskId, timerRunning, headerTask, lang, today]);
+  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, timerTaskId, timerRunning, headerTask, lang, today]);
 
   const hasOpenEditor = Boolean(drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || workspacePanel
     || habitPanel || dialog.host || drag || dragCreate || dragOverlay || mobilePlacement || scheduleTemplateOpen);
@@ -9601,7 +9613,7 @@ if (cached?.data && cached?.settings) {
   </div> : undefined;
   const workspaceChatPanel = !productPresentation;
   const closeWorkspaceChat = () => { cancelAi(); setAiOpen(false); clearAiAttachment(); };
-  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <AiPanel workspace={workspaceChatPanel} closing={aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string) => sendAi(message)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "advanced", detail: "ai", anchor: "ai-memory" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} />;
+  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel workspace={workspaceChatPanel} closing={aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string) => sendAi(message)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "advanced", detail: "ai", anchor: "ai-memory" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => openSettingsSection({ category: "account-data", anchor: "account" })} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
 
   const planningViewProps = {
     lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, onSetProjectFold: setManualBranchFold, onRevealProject: revealPlanningBranch,
@@ -10264,15 +10276,17 @@ if (cached?.data && cached?.settings) {
     key: [workspacePanel.kind, workspacePanel.kind === "timer" ? workspacePanel.owner : workspacePanel.id].join(":"),
     children: <>
       {utilityPanel === "metrics" && metricsAvailable && <RightUtilityPanel label={lang === "zh" ? "指标" : "Metrics"} closeLabel={t(lang, "settings.close")} className="df-metrics-utility" onClose={() => closeUtilityPanel()}>
-        <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
-          <PlanningViewLazy {...planningViewProps} viewMode="metrics" readingLibrary={readingEnabled ? reading.library ?? undefined : undefined} tasks={tasks} analyticsScope={productDemo?undefined:authState?.user?.id||"preview"} dayStartTime={settings.dayStartTime} weekStartsOn={settings.weekStartsOn}
-            metricsRangePreset={settings.metricsRangePreset} metricsGroupBy={settings.metricsGroupBy}
-            metricsDisplayMetric={settings.metricsDisplayMetric} metricsIncludeHabits={settings.metricsIncludeHabits}
-            metricsCompletionFilter={settings.metricsCompletionFilter} metricsCustomStart={settings.metricsCustomStart}
-            metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
-        </Suspense>
+        <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "指标面板" : "Metrics"} resetKey="metrics">
+          <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
+            <PlanningViewLazy {...planningViewProps} viewMode="metrics" readingLibrary={readingEnabled ? reading.library ?? undefined : undefined} tasks={tasks} analyticsScope={productDemo?undefined:authState?.user?.id||"preview"} dayStartTime={settings.dayStartTime} weekStartsOn={settings.weekStartsOn}
+              metricsRangePreset={settings.metricsRangePreset} metricsGroupBy={settings.metricsGroupBy}
+              metricsDisplayMetric={settings.metricsDisplayMetric} metricsIncludeHabits={settings.metricsIncludeHabits}
+              metricsCompletionFilter={settings.metricsCompletionFilter} metricsCustomStart={settings.metricsCustomStart}
+              metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
+          </Suspense>
+        </ModuleErrorBoundary>
       </RightUtilityPanel>}
-      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
+      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "设置" : "Settings"} resetKey={utilityPanel}><Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
           void saveSettings(ONBOARDING_START);
           setShelfViewId("");
@@ -10281,7 +10295,7 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
@@ -10386,6 +10400,20 @@ if (cached?.data && cached?.settings) {
     </>,
   } : null;
 
+  const saveStatusText = storageWriteError && authState?.mode !== "cloud"
+    ? (lang === "zh" ? "本机存储写入失败" : "Local storage write failed")
+    : isManualSyncing ? t(lang, "sync.syncing") : saveFeedbackLabel(savePhase, lang, authState?.mode === "cloud");
+  const isOfflineCopy = Boolean(window.plannerApi?.offlineWorkspaceAccount);
+  const activeWorkspaceNotice: "storage" | "safe-mode" | "offline" | null = productDemo
+    ? null
+    : storageWriteError
+      ? "storage"
+      : extensionSnapshot.safeMode
+        ? "safe-mode"
+        : isOfflineCopy && !offlineBannerDismissed
+          ? "offline"
+          : null;
+
   return (
     <WorkspaceMenus.Provider value={menuBindings}>
     <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
@@ -10398,8 +10426,8 @@ if (cached?.data && cached?.settings) {
             {!productDemo && <Suspense fallback={null}><ExtensionHeader lang={lang} activeOwner={workspacePanel?.owner} historyActive={activeExtensionPanelId === coreHistoryView.id} onHistory={openTaskHistory} onOpenPage={openExtensionPage} /></Suspense>}
           </div>
           {!productDemo && <div className="df-header-right">
-          <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={savePhase}>
-            {isManualSyncing ? t(lang, "sync.syncing") : saveFeedbackLabel(savePhase, lang, authState?.mode === "cloud")}
+          <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>
+            {saveStatusText}
           </span>
           <button
             className="df-user-avatar"
@@ -10426,6 +10454,36 @@ if (cached?.data && cached?.settings) {
         </div>}
       </header>}
       <div className="df-header-fade" />
+      {activeWorkspaceNotice && (
+        <div className="df-workspace-status-strip" role="status" data-notice-kind={activeWorkspaceNotice}>
+          {activeWorkspaceNotice === "storage" && (
+            <>
+              <span>{lang === "zh" ? "本机浏览器存储空间不足或不可用，刷新后修改可能丢失，请立即导出 JSON 备份。" : "Local browser storage is full or unavailable. Changes may not persist after reload — export a JSON backup."}</span>
+              <div className="df-workspace-status-actions">
+                <Button variant="secondary" onClick={() => openSettingsSection({ category: "account-data", anchor: "data-backup" })}>{lang === "zh" ? "数据与备份" : "Data & backup"}</Button>
+              </div>
+            </>
+          )}
+          {activeWorkspaceNotice === "safe-mode" && (
+            <>
+              <span>{lang === "zh" ? "插件受限模式已开启，已安装插件（如番茄钟、课表、看板等）暂时停用。" : "Restricted mode is on; installed plugins are temporarily paused."}</span>
+              <div className="df-workspace-status-actions">
+                <Button variant="primary" onClick={() => void extensionService.setSafeMode(false)}>{lang === "zh" ? "恢复插件" : "Resume plugins"}</Button>
+                <Button variant="text" onClick={() => openSettingsSection({ category: "plugins", anchor: "plugins" })}>{lang === "zh" ? "管理插件" : "Manage plugins"}</Button>
+              </div>
+            </>
+          )}
+          {activeWorkspaceNotice === "offline" && (
+            <>
+              <span>{lang === "zh" ? "当前正在编辑离线副本，此副本的修改在重新登录时不会自动合并到云端。" : "Editing an offline copy. Changes here will not automatically merge when you sign back in."}</span>
+              <div className="df-workspace-status-actions">
+                <Button variant="secondary" onClick={() => openSettingsSection({ category: "account-data", anchor: "account" })}>{lang === "zh" ? "账户与同步" : "Account & sync"}</Button>
+                <CloseButton label={lang === "zh" ? "收起提示" : "Dismiss notice"} onClick={() => setOfflineBannerDismissed(true)} />
+              </div>
+            </>
+          )}
+        </div>
+      )}
       {compactLayout && quickAddPresence.present && <div className={`df-drawer-backdrop${quickAddPresence.closing ? " is-closing" : ""}`} onMouseDown={() => void closeMobileQuickAdd()} />}
       {compactLayout && quickAddPresence.present && (
         <Suspense fallback={null}><MobileQuickAddSheet
@@ -10488,6 +10546,7 @@ if (cached?.data && cached?.settings) {
         notification={unfinishedNotification}
         data={data}
         lang={lang}
+        aiAvailable={Boolean(!settings.hideAi && authState?.mode === "cloud" && authState.user)}
         onClose={() => setUnfinishedNotification(null)}
         onSaveData={(next) => void saveData(next)}
         onOpenAi={openUnfinishedAi}
@@ -10497,7 +10556,7 @@ if (cached?.data && cached?.settings) {
         <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
             {portraitLayout && !productPresentation && <div className="df-compact-brand">{brandControl}</div>}
-            {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={savePhase}>{isManualSyncing ? t(lang, "sync.syncing") : saveFeedbackLabel(savePhase, lang, authState?.mode === "cloud")}</span>}
+            {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>{saveStatusText}</span>}
             {!mobileExecution && !narrowSplitLayout && <nav className="df-compact-execute-tabs" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "执行视图" : "Execute view"}>
               <button
                 className={`active ${compactExecuteView === "schedule" ? "schedule-state" : "tasks-state"}`}
@@ -10730,23 +10789,27 @@ if (cached?.data && cached?.settings) {
             </Activity>
             {shelfView && !shelfTreeOpen && (
               <div className="df-shelf-scroll" data-shelf-scroll="views">
-                <Suspense fallback={<div className="df-shelf-loading" role="status">{(lang === "zh" ? "正在打开…" : "Opening…")}</div>}>
-                  {shelfView.owner === "official:reading" && readingEnabled
-                      ? <ReadingShelfLazy account={readingAccount} library={reading.library} busy={reading.busy} error={reading.error} lang={lang} onCreateTask={createReadingTask} mutate={reading.mutate} tasks={tasks} entries={data.timeEntries || []} engagementEnabled={engagementEnabled} showUndoToast={showUndoToast} showToast={showToast} />
-                      : shelfView.nativeMode && shelfView.nativeMode !== "activity-history"
-                      ? <PlanningViewLazy {...planningViewProps} {...scheduleViewProps} viewMode={shelfView.nativeMode} taskList={shelfView.taskList} taskBoard={shelfView.taskBoard} tasks={visibleCandidates} showCompleted={showCompletedCandidates} />
-                      : <ExtensionMount contribution={shelfView} lang={lang} />}
-                </Suspense>
+                <ModuleErrorBoundary lang={lang} moduleLabel={shelfView.name || (lang === "zh" ? "任务视图" : "Task view")} resetKey={shelfView.id}>
+                  <Suspense fallback={<div className="df-shelf-loading" role="status">{(lang === "zh" ? "正在打开…" : "Opening…")}</div>}>
+                    {shelfView.owner === "official:reading" && readingEnabled
+                        ? <ReadingShelfLazy account={readingAccount} library={reading.library} busy={reading.busy} error={reading.error} lang={lang} onCreateTask={createReadingTask} mutate={reading.mutate} tasks={tasks} entries={data.timeEntries || []} engagementEnabled={engagementEnabled} showUndoToast={showUndoToast} showToast={showToast} />
+                        : shelfView.nativeMode && shelfView.nativeMode !== "activity-history"
+                        ? <PlanningViewLazy {...planningViewProps} {...scheduleViewProps} viewMode={shelfView.nativeMode} taskList={shelfView.taskList} taskBoard={shelfView.taskBoard} tasks={visibleCandidates} showCompleted={showCompletedCandidates} />
+                        : <ExtensionMount contribution={shelfView} lang={lang} />}
+                  </Suspense>
+                </ModuleErrorBoundary>
               </div>
             )}
             {shelfTreeOpen && (
               <div className="df-shelf-scroll" data-shelf-scroll="projects">
-                <Suspense fallback={<div className="df-shelf-loading" role="status">{(lang === "zh" ? "正在打开…" : "Opening…")}</div>}>
-                  <PlanningViewLazy {...planningViewProps} {...scheduleViewProps} viewMode="tree" tasks={tasks}
-                    session={planningSessionRef} filterAnchor={projectFilterAnchor} focusTaskId={planningFocusTaskId}
-                    onFocusHandled={() => setPlanningFocusTaskId(null)} demo={Boolean(productDemo)}
-                    referenceDate={productDemo?.date} presentationNote={productDemo?.story} />
-                </Suspense>
+                <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "规划视图" : "Planning"} resetKey="tree">
+                  <Suspense fallback={<div className="df-shelf-loading" role="status">{(lang === "zh" ? "正在打开…" : "Opening…")}</div>}>
+                    <PlanningViewLazy {...planningViewProps} {...scheduleViewProps} viewMode="tree" tasks={tasks}
+                      session={planningSessionRef} filterAnchor={projectFilterAnchor} focusTaskId={planningFocusTaskId}
+                      onFocusHandled={() => setPlanningFocusTaskId(null)} demo={Boolean(productDemo)}
+                      referenceDate={productDemo?.date} presentationNote={productDemo?.story} />
+                  </Suspense>
+                </ModuleErrorBoundary>
               </div>
             )}
             {!productAiPresentation && <span className="df-candidate-resize-zone" aria-hidden="true" onPointerDown={startCandidatePanelResize} />}
@@ -11186,6 +11249,7 @@ if (cached?.data && cached?.settings) {
                     </div>
                   );
                 })() : timelineView === "month" ? (
+                  <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "月视图" : "Month view"} resetKey="month">
                   <Suspense fallback={null}><MonthView onPlanDate={date=>{openTimelineDay(date,[]);void planMyDay({scope:"day"},undefined,date)}} weeks={monthWeeks} tasks={tasks} backgrounds={courseBackgrounds} projects={projects}
                     schedules={[...explicitVisibleTimeline.tasks, ...recurrenceVisibleTimeline.tasks, ...allDayTimelineTasks, ...eventVisibleTimeline.tasks]
                       .map((task) => isResolvedUnfinished(task) ? { ...task, completed: true } : task)}
@@ -11218,6 +11282,7 @@ if (cached?.data && cached?.settings) {
                         setMonthQuickAdd(null);
                       }} onCancel={() => setMonthQuickAdd(null)} />}
                   /></Suspense>
+                  </ModuleErrorBoundary>
                 ) : (
                   <div className="df-timeline-daily">
                     <TimelineDateTag
@@ -12225,37 +12290,6 @@ function NowLine({ extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT, highl
   return <div className={`df-now-line${highlighted ? " is-return-highlighted" : ""}`} style={mergedStyle} />;
 }
 
-// ── AppErrorBoundary: permanent top-level error boundary ──
-// Catches React render errors and displays the error message + stack so the
-// user sees a diagnostic screen instead of a blank white window. Without this,
-// any uncaught render error in the App tree unmounts the entire root and
-// leaves the Electron window blank.
-class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
-  state: { error: Error | null } = { error: null };
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-  componentDidCatch(error: Error, info: { componentStack: string }) {
-    console.error("[AppErrorBoundary]", error, info);
-    if (productDemo && parent !== window) parent.postMessage({ channel: "navopath-product-demo", type: "error" }, location.origin);
-  }
-  render() {
-    if (this.state.error) {
-      const message = String(this.state.error?.message || this.state.error);
-      const stack = String(this.state.error?.stack || "");
-      return (
-        <div style={{ padding: 24, fontFamily: "monospace", fontSize: 13, whiteSpace: "pre-wrap", color: "#C96F5B", background: "#fff", minHeight: "100vh" }}>
-          <h2 style={{ color: "#C96F5B", margin: "0 0 12px" }}>Render Error</h2>
-          <pre>{message}</pre>
-          {stack && <pre style={{ marginTop: 12, color: "#666" }}>{stack}</pre>}
-          <button onClick={() => window.location.reload()} style={{ marginTop: 12, padding: "6px 12px", fontSize: 14 }}>Reload</button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 const rootElement = document.getElementById("root")!;
 const rootKey = "__plannerRoot";
 const rootWindow = window as typeof window & { [rootKey]?: ReturnType<typeof createRoot> };
@@ -12279,5 +12313,7 @@ root.render(
         ? <Suspense fallback={<div className="df-loading-inline">Loading guide...</div>}><PluginGuidePageLazy /></Suspense>
       : window.location.pathname === "/guidelines" || window.location.pathname === "/plugin-guidelines"
         ? <Suspense fallback={<div className="df-loading-inline">Loading API docs...</div>}><PluginGuidePageLazy /></Suspense>
-      : <AppErrorBoundary><App /></AppErrorBoundary>,
+      : <FullscreenErrorBoundary onReport={() => {
+          if (productDemo && parent !== window) parent.postMessage({ channel: "navopath-product-demo", type: "error" }, location.origin);
+        }}><App /></FullscreenErrorBoundary>,
 );

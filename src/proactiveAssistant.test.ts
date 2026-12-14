@@ -136,4 +136,31 @@ describe("proactive notification auth guard", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("applies unfinished task decisions per recordId when a task has multiple incomplete blocks", () => {
+    const data = {
+      tasks: [
+        {
+          id: "t1",
+          title: "Deep work",
+          completed: false,
+          timelineRecords: [
+            { id: "r1", taskId: "t1", scheduledDate: "2026-12-14", scheduledStart: "09:00", scheduledEnd: "10:00", executionStatus: "scheduled" },
+            { id: "r2", taskId: "t1", scheduledDate: "2026-12-14", scheduledStart: "14:00", scheduledEnd: "15:00", executionStatus: "scheduled" },
+          ],
+        },
+      ],
+    } as any;
+    const items = [
+      { taskId: "t1", recordId: "r1", title: "Deep work", date: "2026-12-14", startTime: "09:00", endTime: "10:00" },
+      { taskId: "t1", recordId: "r2", title: "Deep work", date: "2026-12-14", startTime: "14:00", endTime: "15:00" },
+    ];
+    const result = applyUnfinishedTaskDecisions(data, items, { r1: "complete", r2: "tomorrow" }, "2026-12-14T22:00:00Z");
+    const updated = result.data.tasks[0];
+    expect(updated.completed).toBe(false);
+    expect(updated.plannedForDate).toBe("2026-12-15");
+    expect(updated.timelineRecords?.find((r: any) => r.id === "r1")?.executionStatus).toBe("completed");
+    expect(updated.timelineRecords?.find((r: any) => r.id === "r2")?.executionStatus).toBe("returned_unfinished");
+    expect(result.aiTaskIds).toEqual([]);
+  });
 });

@@ -30,6 +30,7 @@ export function ProactiveNotificationCenter({
   onSaveData: (data: PlannerData) => void;
 }) {
   const [selection, setSelection] = useState<Record<string, string>>({});
+  const [newTaskTitles, setNewTaskTitles] = useState<Record<string, string>>({});
   const presence = useMotionPresence(open);
 
   if (!presence.present) return null;
@@ -37,7 +38,7 @@ export function ProactiveNotificationCenter({
     const metadata = item.metadata;
     if (!metadata?.date || !metadata.startTime || !metadata.endTime) return;
     const selected = selection[item.id];
-    const title = selected === "__new__" ? window.prompt(lang === "zh" ? "新任务名称" : "New task title")?.trim() : "";
+    const title = selected === "__new__" ? (newTaskTitles[item.id] || "").trim() : "";
     if (!selected || (selected === "__new__" && !title)) return;
     onSaveData(recordGapActivity(data, {
       taskId: selected === "__new__" ? undefined : selected,
@@ -46,6 +47,8 @@ export function ProactiveNotificationCenter({
       startTime: metadata.startTime,
       endTime: metadata.endTime,
     }));
+    setSelection((current) => ({ ...current, [item.id]: "" }));
+    setNewTaskTitles((current) => ({ ...current, [item.id]: "" }));
     onDismiss(item);
   };
 
@@ -66,12 +69,35 @@ export function ProactiveNotificationCenter({
           {item.kind === "daily_review" && <button type="button" className="df-proactive-center-action" onClick={() => onOpenReview(item)}>{lang === "zh" ? "打开每日复盘" : "Open daily review"}</button>}
           {item.kind === "unfinished_tasks" && <button type="button" className="df-proactive-center-action" onClick={() => onOpenUnfinished(item)}>{lang === "zh" ? "确认未完成任务" : "Review incomplete tasks"}</button>}
           {item.kind === "gap_check" && item.metadata?.date && <div className="df-proactive-center-gap">
-            <select value={selection[item.id] || ""} onChange={(event) => setSelection((current) => ({ ...current, [item.id]: event.target.value }))} aria-label={lang === "zh" ? "选择实际执行的任务" : "Choose completed task"}>
+            <select value={selection[item.id] || ""} onChange={(event) => {
+              const nextValue = event.target.value;
+              setSelection((current) => ({ ...current, [item.id]: nextValue }));
+              if (nextValue !== "__new__") setNewTaskTitles((current) => ({ ...current, [item.id]: "" }));
+            }} aria-label={lang === "zh" ? "选择实际执行的任务" : "Choose completed task"}>
               <option value="">{lang === "zh" ? "选择任务…" : "Choose task…"}</option>
               <option value="__new__">{lang === "zh" ? "+ 新建任务" : "+ New task"}</option>
               {data.tasks.filter((task) => !task.completed).map((task) => <option value={task.id} key={task.id}>{task.title}</option>)}
             </select>
-            <button type="button" className="df-proactive-center-action" onClick={() => logGap(item)}>{lang === "zh" ? "补记" : "Log"}</button>
+            {selection[item.id] === "__new__" && <input
+              type="text"
+              className="df-proactive-gap-input"
+              value={newTaskTitles[item.id] || ""}
+              onChange={(event) => setNewTaskTitles((current) => ({ ...current, [item.id]: event.target.value }))}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  logGap(item);
+                }
+              }}
+              placeholder={lang === "zh" ? "输入新任务名称" : "Enter new task title"}
+              aria-label={lang === "zh" ? "新任务名称" : "New task title"}
+            />}
+            <button
+              type="button"
+              className="df-proactive-center-action"
+              disabled={!selection[item.id] || (selection[item.id] === "__new__" && !(newTaskTitles[item.id] || "").trim())}
+              onClick={() => logGap(item)}
+            >{lang === "zh" ? "补记" : "Log"}</button>
           </div>}
         </article>)}
       </div>

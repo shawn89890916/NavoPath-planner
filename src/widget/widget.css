@@ -105,6 +105,11 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 .df-widget-popover-action { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 8px; border: 1px solid transparent; border-radius: var(--np-action-radius, 8px); background: transparent; color: var(--widget-ink); font: 600 13px inherit; cursor: pointer; corner-shape: var(--corner-shape, squircle); }
 .df-widget-timer-settings-view { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 8px; }
 .df-widget-timer-settings-view > .df-widget-mode-switch { flex: 0 0 auto; }
+.df-widget-inline-confirm { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border: 1px solid var(--widget-border); border-radius: var(--np-action-radius, 8px); background: var(--widget-wash); color: var(--widget-ink); font-size: 11px; line-height: 1.3; -webkit-app-region: no-drag; }
+.df-widget-inline-confirm--card { grid-column: 1 / -1; align-self: center; width: 100%; }
+.df-widget-inline-confirm-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.df-widget-inline-confirm-actions button { min-height: 30px; padding: 0 8px; border: 1px solid var(--widget-border); border-radius: var(--np-action-radius, 6px); background: transparent; color: var(--widget-ink); font: 600 11px inherit; cursor: pointer; -webkit-app-region: no-drag; }
+.df-widget-inline-confirm-actions button:hover { background: var(--widget-wash); }
 .df-widget-schedule-guidance { padding: 6px 0; border-block: 1px solid var(--widget-border); }
 .df-widget-pomodoro-preview { padding: 7px 8px; border-top: 1px solid var(--widget-border); font-size: 11px; }
 .df-widget-pomodoro-preview > div, .df-widget-deadline { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; color: var(--widget-muted); }
