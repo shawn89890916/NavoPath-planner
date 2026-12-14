@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BackupSizeError,
   MAX_BACKUP_IMPORT_BYTES,
   MAX_BACKUP_STRUCTURE_NODES,
   MAX_TASK_CSV_IMPORT_BYTES,
@@ -80,6 +81,38 @@ describe("planner backup export", () => {
       data,
       settings,
     });
+  });
+
+  it("keeps a full embedded package when removing whitespace brings the backup within the limit", () => {
+    const data = plannerData(Array.from({ length: 4_000 }, (_, i) => task(String(i), "阅读")));
+    const settings = { language: "zh" } as Settings;
+    const exportedAt = "2026-07-26T10:00:00.000Z";
+    const hash = "a".repeat(64);
+    const base64 = "QUJD".repeat(680_000);
+    const pluginData = { version: 1 as const, packages: { [hash]: base64 } };
+    const envelope = { exportedAt, version: data.version, data, settings, pluginData };
+    let remaining = MAX_BACKUP_IMPORT_BYTES - new Blob([JSON.stringify(envelope)]).size;
+    for (const item of data.tasks) {
+      const size = Math.min(4_900, remaining);
+      item.notes = "a".repeat(size);
+      remaining -= size;
+      if (!remaining) break;
+    }
+    expect(remaining).toBe(0);
+    const oldFormat = new Blob([JSON.stringify(envelope, null, 2)]).size;
+    expect(oldFormat).toBeGreaterThan(MAX_BACKUP_IMPORT_BYTES);
+    const json = buildPlannerBackupJson(data, settings, exportedAt, pluginData);
+    expect(new Blob([json]).size).toBe(MAX_BACKUP_IMPORT_BYTES);
+    const restored = parsePlannerBackupJson(json);
+    expect(restored.data.tasks).toHaveLength(4_000);
+    expect(restored.data.tasks.every((entry, i) => entry.notes === data.tasks[i].notes)).toBe(true);
+    expect(restored.pluginData?.packages?.[hash] === base64).toBe(true);
+  });
+
+  it("refuses an unimportable export instead of dropping extension packages or counting characters", () => {
+    const data = plannerData([task("1", "任务")]);
+    data.tasks[0].notes = "汉".repeat(Math.ceil(MAX_BACKUP_IMPORT_BYTES / 3));
+    expect(() => buildPlannerBackupJson(data, { language: "zh" } as Settings)).toThrow(BackupSizeError);
   });
 
   it("normalizes legacy backups before applying them", () => {

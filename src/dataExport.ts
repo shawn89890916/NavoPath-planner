@@ -4,7 +4,17 @@ import { normalizeSettings } from "./defaultSettings";
 import { parsePortablePluginData, type PortablePluginData } from "./extensions/backup";
 import { isIsoDate } from "./utils/localDate";
 
-export const MAX_BACKUP_IMPORT_BYTES = 20 * 1024 * 1024;
+import { workspaceBackupBytes } from "../electron/backup-limits.json";
+
+export const MAX_BACKUP_IMPORT_BYTES = workspaceBackupBytes;
+export const MAX_BACKUP_SIZE_MIB = MAX_BACKUP_IMPORT_BYTES / (1024 * 1024);
+
+export class BackupSizeError extends RangeError {
+  constructor() {
+    super("Backup exceeds the maximum file size.");
+    this.name = "BackupSizeError";
+  }
+}
 export const MAX_TASK_CSV_IMPORT_BYTES = 10 * 1024 * 1024;
 export const MAX_TASK_CSV_ROWS = 20_000;
 export const MAX_TASK_CSV_ID_LENGTH = 200;
@@ -74,7 +84,13 @@ function csvCell(value: unknown) {
 }
 
 export function buildPlannerBackupJson(data: PlannerData, settings: Settings, exportedAt = new Date().toISOString(), pluginData?: PortablePluginData) {
-  return JSON.stringify({ exportedAt, version: data.version, data, settings, pluginData }, null, 2);
+  const payload = { exportedAt, version: data.version, data, settings, pluginData };
+  const formatted = JSON.stringify(payload, null, 2);
+  if (isImportFileSizeAllowed(new Blob([formatted]).size, "backup")) return formatted;
+  // Strip only whitespace before refusing the export; never remove plugin data.
+  const compact = JSON.stringify(payload);
+  if (isImportFileSizeAllowed(new Blob([compact]).size, "backup")) return compact;
+  throw new BackupSizeError();
 }
 
 function assertSafeBackupStructure(value: object) {

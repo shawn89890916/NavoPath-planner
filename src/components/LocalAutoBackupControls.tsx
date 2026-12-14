@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Language, PlannerData, Settings } from "../types";
-import { exportDataAsJson, isImportFileSizeAllowed, parsePlannerBackupJson } from "../dataExport";
+import { BackupSizeError, exportDataAsJson, isImportFileSizeAllowed, MAX_BACKUP_SIZE_MIB, parsePlannerBackupJson } from "../dataExport";
 import {
   listLocalBackupSnapshots,
   openLocalBackupDirectory,
@@ -108,8 +108,20 @@ export function LocalAutoBackupControls({
     setStatus("");
     try {
       const { captureBackupPluginData } = await import("../restorePlannerBackup");
-      exportDataAsJson(data, settings, await captureBackupPluginData(settings));
-    } catch {
+      const pluginData = await captureBackupPluginData(settings);
+      exportDataAsJson(data, settings, pluginData);
+      const needsOriginal = Object.values(settings.extensions?.installed ?? {}).some(item =>
+        item.manifest.apiVersion === 1 && !item.downloadUrl && !pluginData?.packages?.[item.sha256]);
+      if (needsOriginal) {
+        setStatus(lang === "zh" ? "备份已导出。部分本地插件包未包含，请另外保留原安装包。" :
+          "Backup exported. Some local plugin packages are not included. Keep their original installers.");
+      }
+    } catch (error) {
+      if (error instanceof BackupSizeError) {
+        setStatus(lang === "zh" ? `完整备份超过 ${MAX_BACKUP_SIZE_MIB} MiB，未下载文件。` :
+          `The full backup exceeds ${MAX_BACKUP_SIZE_MIB} MiB. No file was downloaded.`);
+        return;
+      }
       setStatus(lang === "zh" ? "未能导出备份，请重试。" : "Could not export the backup. Try again.");
     } finally {
       setBusy(false);
@@ -124,7 +136,7 @@ export function LocalAutoBackupControls({
       const file = input.files?.[0];
       if (!file) return;
       if (!isImportFileSizeAllowed(file.size, "backup")) {
-        setStatus(lang === "zh" ? "备份文件超过 20 MB 限制。" : "Backup file exceeds the 20 MB limit.");
+        setStatus(lang === "zh" ? `备份文件超过 ${MAX_BACKUP_SIZE_MIB} MiB。` : `Backup file exceeds ${MAX_BACKUP_SIZE_MIB} MiB.`);
         return;
       }
       setBusy(true);
