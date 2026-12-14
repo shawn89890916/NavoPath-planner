@@ -74,6 +74,7 @@ export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } 
   aiBriefsEnabled: true,
   aiStartBriefTime: "08:00",
   aiEndBriefTime: "21:30",
+  taskStartRemindersEnabled: true,
   proactiveAssistantEnabled: true,
   showInAppNotificationBadge: true,
   proactiveAssistantIntroSeen: false,
@@ -343,6 +344,8 @@ export function normalizeSettings(value: unknown): Settings {
   normalized.aiStartBriefTime = typeof stored.aiStartBriefTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(stored.aiStartBriefTime)
     ? stored.aiStartBriefTime
     : defaults.aiStartBriefTime;
+  normalized.taskStartRemindersEnabled = typeof stored.taskStartRemindersEnabled === "boolean"
+    ? stored.taskStartRemindersEnabled : stored.proactiveAssistantEnabled !== false;
   normalized.aiEndBriefTime = typeof stored.aiEndBriefTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(stored.aiEndBriefTime)
     ? stored.aiEndBriefTime
     : defaults.aiEndBriefTime;

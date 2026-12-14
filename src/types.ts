@@ -584,6 +584,7 @@ export interface Settings {
   aiLastStartBriefDate?: string;
   aiLastEndReviewDate?: string;
   /** Cloud proactive assistant preferences, stored with the user profile for offline-safe configuration. */
+  taskStartRemindersEnabled?: boolean;
   proactiveAssistantEnabled?: boolean;
   showInAppNotificationBadge?: boolean;
   proactiveAssistantIntroSeen?: boolean;

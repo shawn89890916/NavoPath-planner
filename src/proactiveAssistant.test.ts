@@ -81,7 +81,8 @@ describe("proactive notification auth guard", () => {
     const limit = vi.fn().mockResolvedValue({ data: [{ id: "n1", kind: "summary", title: "Hi", body: "Body", created_at: "2026-12-02T00:00:00Z" }], error: null });
     const order = vi.fn(() => ({ limit }));
     const is = vi.fn(() => ({ order }));
-    const select = vi.fn(() => ({ is }));
+    const neq = vi.fn(() => ({ is }));
+    const select = vi.fn(() => ({ neq }));
     const from = vi.fn(() => ({ select }));
     configureProactiveAssistantClient({
       auth: { getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "jwt" } }, error: null }) },
@@ -89,6 +90,7 @@ describe("proactive notification auth guard", () => {
     } as any);
     const items = await listProactiveNotifications();
     expect(items).toHaveLength(1);
+    expect(neq).toHaveBeenCalledWith("kind", "task_start");
     expect(from).toHaveBeenCalledWith("navopath_notifications");
   });
 

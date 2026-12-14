@@ -98,6 +98,7 @@ import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheck
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings } from "./defaultSettings";
 import { themeCorners } from "./themeCorners";
+import { watchTaskStarts } from "./taskStartReminders";
 import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
 import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
@@ -7766,6 +7767,15 @@ if (cached?.data && cached?.settings) {
     });
     return () => { active = false; cleanup(); };
   }, [authState?.mode, authState?.user?.id, authState?.user?.email]);
+
+  useEffect(() => {
+    if (!data || !settings || !(settings.taskStartRemindersEnabled ?? (settings.proactiveAssistantEnabled !== false))) return;
+    return watchTaskStarts(data.tasks, (task, time) => {
+      const title = lang === "zh" ? "任务开始" : "Task starting";
+      const body = time + " · " + task;
+      if (!showWorkspaceSystemNotification({ title, body })) showToast(body);
+    });
+  }, [data?.tasks, settings?.taskStartRemindersEnabled, settings?.proactiveAssistantEnabled, lang]);
 
   useEffect(() => {
     const cloudUserId = authState?.mode === "cloud" ? authState.user?.id : undefined;

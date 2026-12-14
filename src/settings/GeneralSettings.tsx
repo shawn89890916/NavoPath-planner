@@ -75,6 +75,18 @@ export function GeneralSettings({
             />
           }
         />
+        <SettingRow
+          anchor="task-start-reminders"
+          title={lang === "zh" ? "任务开始提醒" : "Task start reminders"}
+          description={lang === "zh" ? "保持工作区打开。允许系统通知后，可在其他窗口工作时收到提醒。" : "Keep the workspace open. Allow system notifications to receive alerts while working in another window."}
+          control={<SettingToggle checked={settings.taskStartRemindersEnabled !== false}
+            ariaLabel={lang === "zh" ? "任务开始提醒" : "Task start reminders"}
+            onChange={next => {
+              onSave({ taskStartRemindersEnabled: next });
+              if (next && typeof Notification !== "undefined" && Notification.permission === "default")
+                void Notification.requestPermission().catch(() => undefined);
+            }} />}
+        />
         {onOpenNotifications && (
           <SettingRow
             anchor="notifications"

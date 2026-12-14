@@ -16,6 +16,7 @@ export interface RegisteredPreference {
 // Native device controls and credential/configuration secrets have separate owners.
 const definitions = [
   ["language", "language", "basic"],
+  ["task-start-reminders", "taskStartRemindersEnabled", "basic"],
   ["notification-badge", "showInAppNotificationBadge", "basic"],
   ["surface-style", "surfaceStyle", "basic"],
   ["typography", "typographyStyle", "basic"],

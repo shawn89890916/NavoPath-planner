@@ -110,6 +110,7 @@ export async function listProactiveNotifications() {
   const { data, error } = await api
     .from("navopath_notifications")
     .select("id,kind,title,body,metadata,read_at,created_at")
+    .neq("kind", "task_start")
     .is("read_at", null)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -142,7 +143,7 @@ export function subscribeToProactiveNotifications(onNotification: (notification:
       .channel("navopath-proactive-notifications")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "navopath_notifications" }, (payload) => {
         const notification = payload.new as ProactiveNotification;
-        if (notification?.id) onNotification(notification);
+        if (notification?.id && notification.kind !== "task_start") onNotification(notification);
       })
       .subscribe();
   });
