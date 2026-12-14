@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-14
+
+### Web
+
+#### 改进
+
+- 网页版临时同步 2.2.0 Beta 6，默认、Liquid Glass 和新拟物主题使用 32 px 默认圆角；下一正式版发布后恢复正式版同步。
+
 ## 2026-12-13
 
 ### Web
@@ -3470,6 +3478,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-14
+
+### Web
+
+#### Improved
+
+- The web app temporarily follows 2.2.0 Beta 6, with 32 px default corners in the default, Liquid Glass and Neumorphic themes. Stable-only updates resume with the next stable release.
 
 ## 2026-12-13
 

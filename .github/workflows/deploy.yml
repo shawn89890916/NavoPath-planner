@@ -40,7 +40,7 @@ jobs:
       sha: ${{ steps.select.outputs.sha }}
       deploy: ${{ steps.select.outputs.deploy }}
     steps:
-      - name: Select the latest public stable release
+      - name: Select the published application release
         id: select
         shell: bash
         env:
@@ -51,10 +51,28 @@ jobs:
           release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
           tag="$(jq -er 'select(.draft == false and .prerelease == false) | .tag_name' <<< "$release")"
           [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          tag_ref="refs/tags/$tag"
-          refs="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$tag_ref" "$tag_ref^{}")"
-          sha="$(awk -v ref="$tag_ref" '$2==ref {direct=$1} $2==ref"^{}" {peeled=$1} END {print (peeled ? peeled : direct)}' <<< "$refs")"
+          resolve_tag() {
+            local tag_ref="refs/tags/$1" refs
+            refs="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$tag_ref" "$tag_ref^{}")"
+            awk -v ref="$tag_ref" '$2==ref {direct=$1} $2==ref"^{}" {peeled=$1} END {print (peeled ? peeled : direct)}' <<< "$refs"
+          }
+          sha="$(resolve_tag "$tag")"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          # Explicit, one-time web exception. A new stable release retires it
+          # automatically; later beta releases never extend or replace it.
+          if [[ "$tag" == v2.1.0 && "$sha" == d8248ec016d42fdf6fde3d6d56429e33b2387728 ]]; then
+            beta=v2.2.0-beta.6
+            beta_sha=4c1e8f12c1754a2f2fc4b54b789cbdd2671c166b
+            if beta_release="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$beta")" &&
+                jq -e --arg beta "$beta" 'select(.tag_name == $beta and .draft == false and .prerelease == true and (.published_at | type == "string"))' <<< "$beta_release" > /dev/null &&
+                [[ "$(resolve_tag "$beta")" == "$beta_sha" ]]; then
+              tag="$beta"
+              sha="$beta_sha"
+            else
+              echo "Pinned web beta could not be verified; skipping deployment." >&2
+              exit 1
+            fi
+          fi
           deploy=true
           if [[ "$EVENT" == schedule || "$EVENT" == release || "$EVENT" == workflow_run ]]; then
             if curl -fsS --max-time 15 https://app.navopath.com/stable-app/version.json \
@@ -186,14 +204,14 @@ jobs:
           cp dist/index.html dist/old-version/1.html
           cp -r "$build/index.html" "$build/assets" "$build/navopath-icon.png" dist/promoted-site/
 
-      - name: Check out the exact stable application release
+      - name: Check out the exact published application release
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.stable.outputs.sha }}
           path: .wrangler/stable-app-source
           persist-credentials: false
 
-      - name: Build the stable web application independently
+      - name: Build the web application independently
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
           STABLE_TAG: ${{ needs.stable.outputs.tag }}
