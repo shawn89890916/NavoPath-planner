@@ -12,6 +12,7 @@
 
 - 访问官网下载入口时会自动识别 Windows 或 macOS 系统并跳转至对应平台页面（也可直接访问 Windows 或 macOS 专属地址），简化下载页与首页展示并同步全站新版 N 标。
 - 网页版临时同步 2.2.0 Beta 6，默认、Liquid Glass 和新拟物主题使用 32 px 默认圆角；下一正式版发布后恢复正式版同步。
+- 网页版一次性更新至 2.2.0 Beta 15，加入首次工作区配置与引导；日、三日和周视图的当前时线显示实时钟点。下一正式版发布后继续自动跟随正式版。
 
 ## 2026-12-13
 
@@ -3496,6 +3497,7 @@
 
 - Automatically detects Windows or macOS visitors on the download entry route and redirects to platform-specific download pages (also directly reachable by URL), streamlines landing and download page copy, and updates the site brand icon to the new N mark.
 - The web app temporarily follows 2.2.0 Beta 6, with 32 px default corners in the default, Liquid Glass and Neumorphic themes. Stable-only updates resume with the next stable release.
+- The web app now runs 2.2.0 Beta 15 as a one-time update, with first-run workspace setup and a live clock on the current-time line in Day, 3-Day, and Week views. Automatic syncing resumes with the next stable release.
 
 ## 2026-12-13
 

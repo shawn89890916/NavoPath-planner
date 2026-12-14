@@ -61,8 +61,8 @@ jobs:
           # Explicit, one-time web exception. A new stable release retires it
           # automatically; later beta releases never extend or replace it.
           if [[ "$tag" == v2.1.0 && "$sha" == d8248ec016d42fdf6fde3d6d56429e33b2387728 ]]; then
-            beta=v2.2.0-beta.6
-            beta_sha=4c1e8f12c1754a2f2fc4b54b789cbdd2671c166b
+            beta=v2.2.0-beta.15
+            beta_sha=2f1980fa297ad6c5ee7651803490586770b8087a
             if beta_release="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$beta")" &&
                 jq -e --arg beta "$beta" 'select(.tag_name == $beta and .draft == false and .prerelease == true and (.published_at | type == "string"))' <<< "$beta_release" > /dev/null &&
                 [[ "$(resolve_tag "$beta")" == "$beta_sha" ]]; then

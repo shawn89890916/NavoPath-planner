@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const [, , source, tag] = process.argv;
-const webBetaException = "v2.2.0-beta.6";
+const webBetaException = "v2.2.0-beta.15";
 if (!source || (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag ?? "") && tag !== webBetaException)) {
   throw new Error("Expected an exact approved release tag");
 }
