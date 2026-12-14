@@ -38,7 +38,7 @@ import { useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { Suspense, lazy } from "react";
 import type { AgentAuditEntry, AgentRunState, AiConversation, CalendarEvent, Category, ExecutionLane, ExternalCalendarOccurrence, ExternalCalendarSource, Habit, Language, NullablePriority, PlannerApi, PlannerData, Priority, Project, RecurrenceFrequency, Settings, Subtask, Task, TaskLevel, TaskRecurrence, TimelineRecord, WidgetAction, WidgetSnapshot, WidgetTimerRuntime } from "./types";
-import { callAiAssistant, decideAgentRun, listAgentAuditRuns, type AiAction } from "./aiAssistantApi";
+import type { AiAction } from "./aiAssistantApi";
 import { compactText, extractLocalMemories, mergeAiMemories } from "./aiContext";
 
 import type { ParsedAttachment } from "./fileParser";
@@ -3320,6 +3320,7 @@ if (cached?.data && cached?.settings) {
     const promise = (async () => {
       const snapshot = dataRef.current;
       if (!snapshot) return undefined;
+      const { callAiAssistant } = await import("./aiAssistantApi");
       const result = await callAiAssistant({
         mode: "enrich_task",
         message: task.title,
@@ -7642,6 +7643,7 @@ if (cached?.data && cached?.settings) {
       await flushPendingSave({ urgent: true });
       await flushPendingSettings({ urgent: true });
       if (trigger !== "manual") await refreshExternalCalendarLayer("force");
+      const { callAiAssistant } = await import("./aiAssistantApi");
       const result = await callAiAssistant({
         mode: "agent",
         model: settings?.model,
@@ -7981,6 +7983,7 @@ if (cached?.data && cached?.settings) {
     setAiAuditLoading(true);
     setAiAuditError("");
     try {
+      const { listAgentAuditRuns } = await import("./aiAssistantApi");
       setAiAuditRuns(await listAgentAuditRuns());
     } catch (error) {
       setAiAuditError(error instanceof Error ? error.message : (lang === "zh" ? "暂时无法读取审计记录" : "Could not load audit history"));
@@ -8682,6 +8685,7 @@ if (cached?.data && cached?.settings) {
     setAiBusy(true);
     try {
       const mode = decision === "approve" ? "agent_confirm" : decision === "reject" ? "agent_reject" : "agent_undo";
+      const { decideAgentRun, listAgentAuditRuns } = await import("./aiAssistantApi");
       const result = await decideAgentRun(mode, existing.runId);
       if (!result.ok) {
         showToast(result.error.message);
@@ -8843,6 +8847,7 @@ if (cached?.data && cached?.settings) {
     const task = editingId ? tasks.find((item) => item.id === editingId) : null;
     setClarifyLoading(true);
     try {
+      const { callAiAssistant } = await import("./aiAssistantApi");
       const result = await callAiAssistant({
         mode: "parse_task",
         model: settings?.model,
@@ -8937,6 +8942,7 @@ if (cached?.data && cached?.settings) {
     if (!snapshot || !task || subtaskAiBusyId) return;
     setSubtaskAiBusyId(taskId);
     try {
+      const { callAiAssistant } = await import("./aiAssistantApi");
       const result = await callAiAssistant({
         mode: "suggest_subtasks",
         model: settings?.model,
