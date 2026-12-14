@@ -108,7 +108,7 @@ export function appearanceStyle(snapshot: WidgetSnapshot): CSSProperties {
   // follow the active community theme, while saved custom values stay explicit.
   const themed = (value: string, fallback: string, token: string) => snapshot.extensionTheme && value === fallback ? `var(${token}, ${value})` : value;
   return {
-    "--workspace-corner-radius": (snapshot.workspaceCornerRadius ?? 64) + "px",
+    "--workspace-corner-radius": (snapshot.workspaceCornerRadius ?? 32) + "px",
     "--widget-bg": themed(colors.backgroundColor, defaults.backgroundColor, "--surface-card"),
     "--widget-opacity": String(appearance.opacity),
     "--widget-ink": themed(colors.fontColor, defaults.fontColor, "--text-main"),

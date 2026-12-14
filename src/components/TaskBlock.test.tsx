@@ -421,18 +421,20 @@ describe("TaskBlock shared component contract", () => {
     expect(markup).toContain(">30m</span>");
   });
 
-  it("paints the current time above course backgrounds and below timed cards", () => {
+  it("paints the current time over timed cards without capturing pointer input", () => {
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     const presentation = readFileSync(resolve(__dirname, "../WorkspacePresentation.tsx"), "utf8");
     const current = css.match(/^\.df-now-line \{[^}]*z-index:\s*(\d+)/m);
     const darkCurrent = css.match(/^\.df-app\.theme-dark \.df-now-line \{[^}]+\}/m)?.[0];
     const course = css.match(/\.df-task-block\.df-course-background \{[^}]*z-index:\s*(\d+)/);
     const timed = presentation.match(/style=\{\{ zIndex: (\d+), \.\.\.extraStyle, top: resolvedTop/);
-    expect(current?.[1]).toBe("2");
+    const overlap = css.match(/\.df-app \.df-time-grid \.df-overlap-trigger \{[^}]*z-index:\s*(\d+)/);
+    expect(Number(current?.[1])).toBeGreaterThan(Number(overlap?.[1]));
     expect(darkCurrent).toBeUndefined();
     expect(css).toMatch(/\.df-now-line \{[^}]*border-top: \d+px solid var\(--navo-coral\)/);
     expect(Number(course?.[1])).toBeLessThan(Number(current?.[1]));
-    expect(Number(timed?.[1])).toBeGreaterThan(Number(current?.[1]));
+    expect(Number(timed?.[1])).toBeLessThan(Number(current?.[1]));
+    expect(css).toMatch(/^\.df-now-line \{[^}]*pointer-events: none;/m);
   });
 
   it("keeps narrow habit checkbox buttons square for mouse and touch input", () => {

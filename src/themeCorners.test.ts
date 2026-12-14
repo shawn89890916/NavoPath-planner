@@ -19,11 +19,37 @@ describe("theme preset corners", () => {
     expect(themeCorners(normalizeSettings({}))).toEqual({ id: "flat", max: 64, value: 32 });
     expect(themeCorners(normalizeSettings({ surfaceStyle: "liquid-glass" }))).toEqual({ id: "liquid-glass", max: 80, value: 32 });
   });
-  it("keeps saved default-theme radii including 64 px and square corners", () => {
-    for (const value of [0, 48, 64]) {
+  it("defaults installed themes and all their presets to 32 px", () => {
+    const key = "community:aqua";
+    const manifest: ExtensionManifest = {
+      ...glass, id: "aqua", name: "Aqua", surfaceEngine: undefined,
+      options: [{ key: "preset", label: "Preset", variable: "--preset", type: "select", default: "paper", choices: [{ label: "Paper", value: "paper" }, { label: "Blue", value: "blue" }] }],
+    };
+    const installed = { ...extensions.installed, [key]: { ...extensions.installed["official:liquid-glass"], key, sourceId: "community", manifest } };
+    const prefs = { ...extensions, activeTheme: key, installed };
+    for (const preset of ["paper", "blue"]) {
+      const settings = normalizeSettings({ extensions: prefs, extensionConfigs: { [key]: { preset } } });
+      expect(themeCorners(settings)).toEqual({ id: `theme/${key}/${preset}`, max: 64, value: 32 });
+    }
+  });
+  it("migrates old 64 px overrides only once and keeps new explicit 64 px choices", () => {
+    const old = { flat: 64, "liquid-glass": 64, "theme/official:neumorphic": 64,
+      "theme/official:liquid-glass/paper": 64, "theme/official:liquid-glass/frost": 80,
+      "theme/community:aqua/blue": 48, "theme/official:retro-98": 0 };
+    const migrated = normalizeSettings({ extensions, workspaceCornerRadius: 64, themeCornerRadii: old });
+    expect(migrated.themeCornerRadii).toEqual({ ...old, flat: 32, "liquid-glass": 32,
+      "theme/official:neumorphic": 32, "theme/official:liquid-glass/paper": 32 });
+    expect(migrated.workspaceCornerRadius).toBe(32);
+    expect(normalizeSettings(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated);
+    expect(themeCorners(normalizeSettings({ workspaceCornerRadius: 64 })).value).toBe(32);
+    const newChoice = normalizeSettings({ ...migrated, themeCornerRadii: old });
+    expect(themeCorners(newChoice).value).toBe(64);
+    expect(themeCorners(normalizeSettings(JSON.parse(JSON.stringify(newChoice)))).value).toBe(64);
+  });
+  it("preserves saved custom values other than the legacy 64 px value", () => {
+    for (const value of [0, 48]) {
       expect(themeCorners(normalizeSettings({ themeCornerRadii: { flat: value } })).value).toBe(value);
     }
-    expect(themeCorners(normalizeSettings({ workspaceCornerRadius: 64 })).value).toBe(64);
   });
   it("defaults installed Neumorphism to 32 px without touching explicitly saved radii", () => {
     const key = "official:neumorphic";

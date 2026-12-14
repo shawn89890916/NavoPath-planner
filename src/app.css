@@ -7483,7 +7483,8 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   right: -4px;
   height: 0;
   border-top: 3px solid var(--navo-coral);
-  z-index: 2;
+  /* Above scheduled/overlap cards; below active drag previews. */
+  z-index: 5;
   pointer-events: none;
 }
 .df-now-line span {
@@ -14130,7 +14131,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   --space-6: 32px;
   --radius-control: var(--np-action-radius);
   /* The active theme preset owns the workspace radius. */
-  --radius-card: var(--workspace-corner-radius, 64px);
+  --radius-card: var(--workspace-corner-radius, 32px);
   --radius-detail: calc(var(--radius-card) / 4);
   --radius-overlay: var(--radius-card);
   --radius-round: var(--radius-card);

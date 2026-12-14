@@ -1,4 +1,4 @@
-import { normalizeThemeCorners, themeCorners } from "./themeCorners";
+import { normalizeThemeCorners, THEME_CORNER_DEFAULT, THEME_CORNER_DEFAULTS_VERSION, themeCorners } from "./themeCorners";
 import { WORKSPACE_GUIDE_STEPS } from "./onboarding";
 import { isSafePluginConfigKey, normalizePluginMcpAccess } from "../shared/pluginMcp";
 import type { Settings } from "./types";
@@ -16,7 +16,7 @@ import { normalizeExtensionPreferences } from "./extensions/packages";
  * own internal copies for now to avoid a larger refactor, but any new field
  * added to {@link Settings} should land here first.
  */
-export const WORKSPACE_CORNER_RADIUS = { min: 0, max: 64, defaultValue: 32 } as const;
+export const WORKSPACE_CORNER_RADIUS = { min: 0, max: 64, defaultValue: THEME_CORNER_DEFAULT } as const;
 
 export const defaultSettings: Settings = {
   activeMode: "execute",
@@ -52,6 +52,7 @@ export const defaultSettings: Settings = {
   typographyStyle: "editorial",
   workspaceCornerRadius: WORKSPACE_CORNER_RADIUS.defaultValue,
   themeCornerRadii: {},
+  themeCornerDefaultsVersion: THEME_CORNER_DEFAULTS_VERSION,
   accentColor: "",
   executeAccentColor: "",
   planningAccentColor: "",
@@ -401,6 +402,14 @@ export function normalizeSettings(value: unknown): Settings {
     ? Math.min(WORKSPACE_CORNER_RADIUS.max, Math.max(WORKSPACE_CORNER_RADIUS.min, Math.round(cornerRadius)))
     : defaults.workspaceCornerRadius;
   const themeCornerRadii = normalizeThemeCorners(stored.themeCornerRadii);
+  // Retire old 64 px values once; intentionally choosing 64 again still works.
+  if (stored.themeCornerDefaultsVersion !== THEME_CORNER_DEFAULTS_VERSION) {
+    if (normalized.workspaceCornerRadius === 64) normalized.workspaceCornerRadius = THEME_CORNER_DEFAULT;
+    for (const key of Object.keys(themeCornerRadii)) {
+      if (themeCornerRadii[key] === 64) themeCornerRadii[key] = THEME_CORNER_DEFAULT;
+    }
+  }
+  normalized.themeCornerDefaultsVersion = THEME_CORNER_DEFAULTS_VERSION;
   // Carry over an explicit old value once, scoped only to the theme used at migration.
   if (!isRecord(stored.themeCornerRadii) && normalized.workspaceCornerRadius !== WORKSPACE_CORNER_RADIUS.defaultValue) {
     themeCornerRadii[themeCorners(normalized as unknown as Settings).id] = Number(normalized.workspaceCornerRadius);

@@ -2,6 +2,13 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 2
+
+#### 修复
+
+- 日、三日和周视图的当前时间线不会再被任务块遮住，仍可正常点击或拖动任务。
+- 外观预设默认统一为 32 px，Retro 98 保留直角。已有的 64 px 设置会在升级时调整为 32 px，其他自定义值不变。
+
 ### Desktop · 2.2.0 Beta 1
 
 #### 新增
@@ -3618,6 +3625,13 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 2
+
+#### Fixed
+
+- The current-time line stays visible over task blocks in Day, 3-Day, and Week views without blocking clicks or dragging.
+- Appearance presets now default to 32 px, except Retro 98, which keeps its square corners. Existing 64 px settings move to 32 px on upgrade; other custom values stay as they are.
 
 ### Desktop · 2.2.0 Beta 1
 

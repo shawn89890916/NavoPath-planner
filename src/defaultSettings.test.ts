@@ -8,8 +8,8 @@ describe("workspace corner radius", () => {
     }
   });
 
-  it("keeps zero and constrains custom values to whole pixels in the supported range", () => {
-    for (const [input, expected] of [[0, 0], [9.6, 10], [32, 32], [48, 48], [64, 64], [90, 64], [-3, 0]]) {
+  it("keeps zero, normalizes legacy 64 px, and constrains older saved values", () => {
+    for (const [input, expected] of [[0, 0], [9.6, 10], [32, 32], [48, 48], [64, 32], [90, 32], [-3, 0]]) {
       expect(normalizeSettings({ workspaceCornerRadius: input }).workspaceCornerRadius).toBe(expected);
     }
   });
