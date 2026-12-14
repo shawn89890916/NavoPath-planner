@@ -96,7 +96,7 @@ import { DateQuickPicker } from "./components/DateQuickPicker";
 import type { TaskScheduleRange } from "./components/TaskDetailSchedule";
 
 
-import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderInputIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon} from "./components/UiIcons";
+import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiCloseIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderIcon, UiFolderInputIcon, UiFolderPlusIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPanelLeftCloseIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon } from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings } from "./defaultSettings";
 import { themeCorners } from "./themeCorners";
@@ -164,6 +164,7 @@ const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistor
 const MobileExecutionControls = lazy(() => import("./components/MobileExecutionControls"));
 const WorkspaceSetup = lazy(() => import("./components/WorkspaceSetup").then((module) => ({ default: module.WorkspaceSetup })));
 const SetupChecklist = lazy(() => import("./components/SetupChecklist").then((module) => ({ default: module.SetupChecklist })));
+const WebDownloadCta = lazy(() => import("./components/WebDownloadCta").then((module) => ({ default: module.WebDownloadCta })));
 const MobileQuickAddSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileQuickAddSheet })));
 const MobileTimelineDraftSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileTimelineDraftSheet })));
 const EditDrawer = lazy(()=>import("./EditDrawer"));
@@ -10430,6 +10431,11 @@ if (cached?.data && cached?.settings) {
           <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>
             {saveStatusText}
           </span>
+          {!window.desktopApi && !compactLayout && (
+            <Suspense fallback={null}>
+              <WebDownloadCta lang={lang} />
+            </Suspense>
+          )}
           <button
             className="df-user-avatar"
             type="button"
@@ -10518,8 +10524,16 @@ if (cached?.data && cached?.settings) {
         anchor={guideRowVisible ? onboardingTaskRowRef : tasksGuideAnchor}
         followRow={guideRowVisible} lang={lang} onClose={() => void saveSettings(ONBOARDING_DONE)}>
         {guideRowVisible ? (lang === "zh"
-          ? (mobileExecution ? "长按拖到时间轴，或点「安排」按钮选时间" : "按住拖到右侧时间轴，或点右侧日历按钮安排时间")
-          : (mobileExecution ? "Press and hold to drag onto the timeline, or tap Plan to schedule it" : "Drag this task onto the timeline, or click the calendar button to schedule it"))
+          ? (mobileExecution
+            ? "长按拖到时间轴，或点「安排」按钮选时间"
+            : timelineView === "month"
+              ? "拖到右侧日历格，或点右侧日历按钮安排时间"
+              : "按住拖到右侧时间轴，或点右侧日历按钮安排时间")
+          : (mobileExecution
+            ? "Press and hold to drag onto the timeline, or tap Plan to schedule it"
+            : timelineView === "month"
+              ? "Drag this task onto a day, or click the calendar button to schedule it"
+              : "Drag this task onto the timeline, or click the calendar button to schedule it"))
           : <Button variant="text" className="df-workspace-guide-action" onClick={revealTasks}>{lang === "zh" ? "打开任务列表" : "Open Tasks"}</Button>}
       </OnboardingCue>}
       {dialog.host}
@@ -10688,18 +10702,18 @@ if (cached?.data && cached?.settings) {
             }
             />
             <AnchoredNarrowMenu open={shelfMoreOpen} anchorRef={shelfMoreRef} placement="below" focusOnOpen label={lang === "zh" ? "更多候选操作" : "More task options"} onClose={() => setShelfMoreOpen(false)} className="df-shelf-more-menu">
-              {compactLayout && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openQuickTaskAdd(); }}>{t(lang, "fab.add")}</Button>}
+              {compactLayout && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openQuickTaskAdd(); }}><UiPlusIcon size={15} /><span>{t(lang, "fab.add")}</span></Button>}
               {compactLayout && shelfTreeOpen && <span ref={setProjectFilterAnchor} className="df-project-filter-anchor" />}
-              {compactLayout && shelfTreeOpen && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openAdd("project"); }}>{lang === "zh" ? "新建项目" : "New project"}</Button>}
-              {compactLayout && !shelfView && <Button variant="ghost" aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)}>{lang === "zh" ? "按项目分类" : "Group by project"}</Button>}
-              {compactLayout && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)}>{t(lang, "candidate.showCompleted")}</Button>}
-              {!productDemo && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showScheduledCandidates} onClick={() => setShowScheduledCandidates((show) => !show)}>{lang === "zh" ? "显示已安排" : "Show scheduled"}</Button>}
+              {compactLayout && shelfTreeOpen && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openAdd("project"); }}><UiFolderPlusIcon size={15} /><span>{lang === "zh" ? "新建项目" : "New project"}</span></Button>}
+              {compactLayout && !shelfView && <Button variant="ghost" aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)}><UiFolderIcon size={15} /><span>{lang === "zh" ? "按项目分类" : "Group by project"}</span></Button>}
+              {compactLayout && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)}><UiCheckIcon size={15} /><span>{t(lang, "candidate.showCompleted")}</span></Button>}
+              {!productDemo && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showScheduledCandidates} onClick={() => setShowScheduledCandidates((show) => !show)}><UiCalendarCheckIcon size={15} /><span>{lang === "zh" ? "显示已安排" : "Show scheduled"}</span></Button>}
               {compactLayout && schedulePreviews.length > 0 && autoScheduleState === "preview" && <>
-                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); acceptAllPreviews(); }}>{t(lang, "timeline.adoptAll")}</Button>
-                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); cancelAutoSchedule(); }}>{t(lang, "timeline.cancelPreview")}</Button>
+                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); acceptAllPreviews(); }}><UiCheckIcon size={15} /><span>{t(lang, "timeline.adoptAll")}</span></Button>
+                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); cancelAutoSchedule(); }}><UiCloseIcon size={15} /><span>{t(lang, "timeline.cancelPreview")}</span></Button>
               </>}
-              {compactLayout && groupByProject && !shelfView && groupCandidates(ordinaryCandidates).map(([id, tasks]) => <Button key={id} variant="ghost" disabled={autoScheduleState === "generating" || autoScheduleState === "committing"} onClick={() => { setShelfMoreOpen(false); void planMyDay(undefined, tasks); }}>{lang === "zh" ? "规划" : "Plan"} · {projects.find((project) => project.id === id)?.title || t(lang, "candidate.unassigned")}</Button>)}
-              {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setCandidatePanelCollapsed(true); setFullscreen(false); }}>{t(lang, "candidate.collapse")}</Button>}
+              {compactLayout && groupByProject && !shelfView && groupCandidates(ordinaryCandidates).map(([id, tasks]) => <Button key={id} variant="ghost" disabled={autoScheduleState === "generating" || autoScheduleState === "committing"} onClick={() => { setShelfMoreOpen(false); void planMyDay(undefined, tasks); }}><UiSparklesIcon size={15} /><span>{lang === "zh" ? "规划" : "Plan"} · {projects.find((project) => project.id === id)?.title || t(lang, "candidate.unassigned")}</span></Button>)}
+              {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setCandidatePanelCollapsed(true); setFullscreen(false); }}><UiPanelLeftCloseIcon size={15} /><span>{t(lang, "candidate.collapse")}</span></Button>}
             </AnchoredNarrowMenu>
             <AnchoredNarrowMenu open={shelfMenuOpen} anchorRef={shelfTitleRef} placement="below" focusOnOpen label={switchViewsLabel} onClose={() => setShelfMenuOpen(false)} className="df-shelf-view-menu" intentPreload={planningViewPromise ? undefined : preloadPlanningView}>
               <Button variant="ghost" aria-pressed={!shelfView} onClick={() => selectShelfView("")}><UiListChecksIcon size={16} />{shelfTitle}</Button>

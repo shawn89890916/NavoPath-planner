@@ -293,9 +293,14 @@ export function requiresRunningTimerModeConfirmation(running: boolean, currentMo
 
 const formatClock = (value: Date) => `${String(value.getHours()).padStart(2, "0")}:${String(value.getMinutes()).padStart(2, "0")}`;
 
+function widgetTimerModeIcon(mode: string) {
+  const name = mode === "stopwatch" ? "clock" : mode === "pomodoro" ? "timer" : mode === "countdown" ? "hourglass" : "zap";
+  return <UiIcon name={name} size={14} />;
+}
+
 export function TimerModeTabs({ lang, mode, onSelect }: { lang: WidgetSnapshot["lang"]; mode: WidgetTimerMode; onSelect: (mode: WidgetTimerMode) => void }) {
   return <SegmentedControl className="df-widget-mode-switch" label={lang === "zh" ? "计时模式" : "Timer mode"} value={mode}
-    items={getTimerModes().map(item => ({ value: item.mode, label: item[lang] }))} onChange={onSelect} />;
+    items={getTimerModes().map(item => ({ value: item.mode, label: item[lang], icon: widgetTimerModeIcon(item.mode) }))} onChange={onSelect} />;
 }
 
 export function WidgetPopoverUtilities({ lang, alwaysOnTop, onResetTimer, onToggleAlwaysOnTop, onCloseWidget }: { lang: WidgetSnapshot["lang"]; alwaysOnTop: boolean; onResetTimer: () => void; onToggleAlwaysOnTop: () => void; onCloseWidget: () => void }) {
@@ -360,7 +365,7 @@ export function WidgetTimerSettingsView({ snapshot, onSave, onSchedule }: Widget
     <SegmentedControl className="df-widget-mode-switch" label={zh ? "计时模式" : "Timer mode"} value={draft.mode}
       items={modes.map(item => {
         const hover = (event: ReactPointerEvent<HTMLButtonElement>) => setModeTooltip({ mode: item.mode, x: event.clientX, y: event.clientY });
-        return { value: item.mode, label: item[snapshot.lang], pointer: { onPointerEnter: hover, onPointerMove: hover, onPointerLeave: () => setModeTooltip(null) } };
+        return { value: item.mode, label: item[snapshot.lang], icon: widgetTimerModeIcon(item.mode), pointer: { onPointerEnter: hover, onPointerMove: hover, onPointerLeave: () => setModeTooltip(null) } };
       })} onChange={chooseMode} />
     {pendingModeSwitch && (
       <div className="df-widget-inline-confirm" role="alertdialog" aria-label={zh ? "确认切换模式" : "Confirm mode switch"}>

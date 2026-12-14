@@ -1,7 +1,7 @@
 import { Suspense, lazy, useState } from "react";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingSlider } from "../components/SettingsControls";
 import ThemePresetSettings from "../components/ThemePresetSettings";
-import { UiPlusIcon } from "../components/UiIcons";
+import { UiMonitorIcon, UiMoonIcon, UiPlusIcon, UiSunIcon } from "../components/UiIcons";
 import { extensionService } from "../extensions/service";
 import { t } from "../i18n";
 import { applyMotionPreference, readMotionPreference, type MotionPreference } from "../motion";
@@ -80,9 +80,9 @@ export function AppearanceSettings({
               ariaLabel={t(lang, "settings.uiMode")}
               onChange={(value) => onSave(buildThemePreferencePatch(value))}
               options={[
-                { value: "light", label: t(lang, "settings.light") },
-                { value: "dark", label: t(lang, "settings.dark") },
-                { value: "system", label: lang === "zh" ? "跟随系统" : "System" },
+                { value: "light", label: t(lang, "settings.light"), icon: <UiSunIcon size={14} /> },
+                { value: "dark", label: t(lang, "settings.dark"), icon: <UiMoonIcon size={14} /> },
+                { value: "system", label: lang === "zh" ? "跟随系统" : "System", icon: <UiMonitorIcon size={14} /> },
               ]}
             />
           }

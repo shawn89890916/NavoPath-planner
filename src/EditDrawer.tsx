@@ -18,17 +18,44 @@ import { projectColorInk } from "./utils/presentationColor";
 import { ActionDisclosure, Button, CloseButton, IconButton } from "./components/UiPrimitives";
 import type { TaskScheduleRange } from "./components/TaskDetailSchedule";
 import { EditorActionRow, EditorConversion, EditorDate, EditorNotes, EditorRemove, EditorTitle } from "./components/EntityEditor";
-import { UiCheckIcon, UiChevronDownIcon, UiPlusIcon, UiSparklesIcon, UiTimerIcon } from "./components/UiIcons";
+import {
+  UiCalendarClockIcon,
+  UiCalendarDaysIcon,
+  UiCalendarXIcon,
+  UiCheckIcon,
+  UiChevronDownIcon,
+  UiChevronRightIcon,
+  UiCircleXIcon,
+  UiClockIcon,
+  UiCloseIcon,
+  UiCopyIcon,
+  UiFolderIcon,
+  UiListTreeIcon,
+  UiLocateIcon,
+  UiPlusIcon,
+  UiRepeatIcon,
+  UiReturnIcon,
+  UiSkipForwardIcon,
+  UiSparklesIcon,
+  UiSquareCheckIcon,
+  UiTimerIcon,
+} from "./components/UiIcons";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { calculateTimelineRecordEnd, clockTimeSpanMinutes, normalizeTimelineRecord, rescheduleTimelineRecord } from "./utils/timelineRecords";
 import { getExecutionLane,validIsoDate } from "./utils/taskEditorFields";
 import type {FormState,AddType,EditingOccurrence} from "./main";
 
 const INCOMPLETE_OUTCOMES = ["unfinished-return", "unfinished-stay", "skipped-return", "skipped-stay"] as const;
+const INCOMPLETE_OUTCOME_ICONS = [UiReturnIcon, UiCircleXIcon, UiSkipForwardIcon, UiCloseIcon] as const;
 const INCOMPLETE_LABELS = {
   en: ["Unfinished · continue", "Unfinished · stop", "Skipped · do later", "Skipped · no return"],
   zh: ["没完成 · 继续", "没完成 · 不继续", "没做 · 之后再做", "没做 · 之后不做"],
 };
+const CREATE_TYPE_ICONS = {
+  task: UiSquareCheckIcon,
+  project: UiFolderIcon,
+  habit: UiRepeatIcon,
+} as const;
 const TaskDetailSchedule = lazy(() => import("./components/TaskDetailSchedule").then(({ TaskDetailSchedule }) => ({ default: TaskDetailSchedule })));
 const MobileTaskSummary = lazy(() => import("./MobileTaskSummary"));
 const EngagementRating = lazy(() => import("./components/EngagementRating").then(module => ({ default: module.EngagementRating })));
@@ -331,7 +358,10 @@ export default function EditDrawer(props: {
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} onClick={props.onClose} />
         <SegmentedControl className="df-segment df-detail-type-segment"
           label={zh ? "选择添加类型" : "Choose what to add"} value={type}
-          items={(["task", "project", "habit"] as const).map(value => ({ value, label: typeName(value), disabled: value === "habit" && !props.habitsEnabled }))}
+          items={(["task", "project", "habit"] as const).map(value => {
+            const Icon = CREATE_TYPE_ICONS[value];
+            return { value, label: typeName(value), icon: <Icon size={14} />, disabled: value === "habit" && !props.habitsEnabled };
+          })}
           onChange={option => {
             keepCreateChooserFocus.current = true;
             setProjectPickerOpen(false);
@@ -512,7 +542,7 @@ export default function EditDrawer(props: {
 
         <EditorActionRow className="df-editor-action-row--equal">
           <button className={`df-detail-pill-trevor action ${props.task.completed ? "green" : ""}`} onClick={props.onToggleDone}>
-            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 6l3 3 5-6"/></svg>
+            <UiCheckIcon size={13} />
             <span>{t(props.lang, "drawer.complete")}</span>
           </button>
           {!isScheduled && selectDuration(Math.round((f.estimatedHours || 0.5) * 60), t(props.lang, "form.estimatedTime"))}
@@ -529,20 +559,26 @@ export default function EditDrawer(props: {
               incompleteMenuHoverTimer.current = null;
               setIncompleteMenuOpen(true);
             }}>
-              <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 3l-6 6M3 3l6 6"/></svg>
+              <UiCircleXIcon size={13} />
               <span>{t(props.lang, "drawer.unfinished")}</span>
-              <svg className="df-detail-incomplete-chevron" viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 2l4 3-4 3" /></svg>
+              <UiChevronRightIcon className="df-detail-incomplete-chevron" size={12} />
             </button>
             {incompleteMenuOpen && <div className="df-detail-incomplete-options" role="menu" aria-label={props.lang === "zh" ? "未完成处理方式" : "Incomplete options"}>
-              {INCOMPLETE_OUTCOMES.map((outcome, index) => <button key={outcome} type="button" role="menuitem" onClick={() => chooseIncompleteOutcome(outcome)}>{INCOMPLETE_LABELS[props.lang === "zh" ? "zh" : "en"][index]}</button>)}
+              {INCOMPLETE_OUTCOMES.map((outcome, index) => {
+                const OutcomeIcon = INCOMPLETE_OUTCOME_ICONS[index];
+                return <button key={outcome} type="button" role="menuitem" onClick={() => chooseIncompleteOutcome(outcome)}><OutcomeIcon size={15} /><span>{INCOMPLETE_LABELS[props.lang === "zh" ? "zh" : "en"][index]}</span></button>;
+              })}
             </div>}
           </div>}
           <ActionDisclosure label={props.lang === "zh" ? "更多" : "More"}>
-            {timelineLocation && <Button onClick={() => props.onLocateTimeline(timelineLocation.date, timelineLocation.startTime, timelineLocation.taskId)}>{props.lang === "zh" ? `跳转到时间轴 · ${timelineLocation.date} ${timelineLocation.startTime}` : `Go to timeline · ${timelineLocation.date} ${timelineLocation.startTime}`}</Button>}
-            {props.onLocateTree && !props.task.completed && props.task.workflowStatus !== "done" && <Button onClick={() => props.onLocateTree?.(props.task!)}>{props.lang === "zh" ? "在 Tree 中查看任务" : "Go to task in Tree"}</Button>}
-            <Button onClick={() => { setQuickActionMenu(null); setRecurrenceDraft({ ...fixedRecurrence, mode: "scheduled" }); setRecurrenceOpen(true); }}>{t(props.lang, "drawer.setRepeat")}</Button>
-            <Button onClick={props.onCopy}>{t(props.lang, "drawer.duplicate")}</Button>
-            {!isScheduled && showUncomplete && INCOMPLETE_OUTCOMES.map((outcome, index) => <Button key={outcome} onClick={() => chooseIncompleteOutcome(outcome)}>{INCOMPLETE_LABELS[zh ? "zh" : "en"][index]}</Button>)}
+            {timelineLocation && <Button onClick={() => props.onLocateTimeline(timelineLocation.date, timelineLocation.startTime, timelineLocation.taskId)}><UiLocateIcon size={15} /><span>{props.lang === "zh" ? `跳转到时间轴 · ${timelineLocation.date} ${timelineLocation.startTime}` : `Go to timeline · ${timelineLocation.date} ${timelineLocation.startTime}`}</span></Button>}
+            {props.onLocateTree && !props.task.completed && props.task.workflowStatus !== "done" && <Button onClick={() => props.onLocateTree?.(props.task!)}><UiListTreeIcon size={15} /><span>{props.lang === "zh" ? "在 Tree 中查看任务" : "Go to task in Tree"}</span></Button>}
+            <Button onClick={() => { setQuickActionMenu(null); setRecurrenceDraft({ ...fixedRecurrence, mode: "scheduled" }); setRecurrenceOpen(true); }}><UiRepeatIcon size={15} /><span>{t(props.lang, "drawer.setRepeat")}</span></Button>
+            <Button onClick={props.onCopy}><UiCopyIcon size={15} /><span>{t(props.lang, "drawer.duplicate")}</span></Button>
+            {!isScheduled && showUncomplete && INCOMPLETE_OUTCOMES.map((outcome, index) => {
+              const OutcomeIcon = INCOMPLETE_OUTCOME_ICONS[index];
+              return <Button key={outcome} onClick={() => chooseIncompleteOutcome(outcome)}><OutcomeIcon size={15} /><span>{INCOMPLETE_LABELS[zh ? "zh" : "en"][index]}</span></Button>;
+            })}
             <EditorConversion targets={["project", "habit"]} lang={props.lang} onConvert={props.setType} />
           </ActionDisclosure>
         </EditorActionRow>
@@ -561,17 +597,17 @@ export default function EditDrawer(props: {
               quickRescheduleHoverTimer.current = null;
               setQuickActionMenu((open) => open === "reschedule" ? null : "reschedule");
             }}>
-              <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 2v4l2 2"/><circle cx="6" cy="6" r="5"/></svg>
+              <UiClockIcon size={13} />
               <span>{isScheduled ? t(props.lang, "drawer.quickReschedule") : zh ? "安排至" : "Schedule to"}</span>
-              <svg className="df-detail-incomplete-chevron" viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 2l4 3-4 3" /></svg>
+              <UiChevronRightIcon className="df-detail-incomplete-chevron" size={12} />
             </button>
             {quickActionMenu === "reschedule" && <div className="df-detail-incomplete-options" role="menu" aria-label={props.lang === "zh" ? "快速改期选项" : "Quick reschedule options"}>
-              {quickRescheduleOptions.map((option) => <button key={option.date} type="button" role="menuitem" onClick={() => setCandidateReschedule(option.date)}>{props.lang === "zh" ? option.zh : option.en}</button>)}
-              <button type="button" role="menuitem" onClick={() => { setQuickActionMenu(null); setRescheduleDate(props.task!.plannedForDate || props.today); setRescheduleOpen(true); }}>{props.lang === "zh" ? "选择日期…" : "Choose a date…"}</button>
+              {quickRescheduleOptions.map((option) => <button key={option.date} type="button" role="menuitem" onClick={() => setCandidateReschedule(option.date)}><UiCalendarClockIcon size={15} /><span>{props.lang === "zh" ? option.zh : option.en}</span></button>)}
+              <button type="button" role="menuitem" onClick={() => { setQuickActionMenu(null); setRescheduleDate(props.task!.plannedForDate || props.today); setRescheduleOpen(true); }}><UiCalendarDaysIcon size={15} /><span>{props.lang === "zh" ? "选择日期…" : "Choose a date…"}</span></button>
             </div>}
           </div>
           {isScheduled && <button className="df-detail-pill-trevor action" onClick={() => props.onTaskUpdate(props.task!.id, { scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: (props.task!.timelineRecords || []).filter((record) => record.executionStatus !== "scheduled") })}>
-              <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 3l-6 6M3 3l6 6"/></svg>
+              <UiCalendarXIcon size={13} />
               <span>{t(props.lang, "drawer.cancelSchedule")}</span>
           </button>}
           <EditorRemove confirmLabel={removeConfirmLabel} onClick={props.onDelete}>{t(props.lang, "drawer.remove")}</EditorRemove>
@@ -646,7 +682,7 @@ export default function EditDrawer(props: {
           <Button className="df-editor-action" variant="primary" onClick={props.onSave}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
           {props.project && <EditorRemove onClick={props.onDelete}>{t(props.lang, "drawer.remove")}</EditorRemove>}
           <ActionDisclosure label={props.lang === "zh" ? "更多" : "More"}>
-            {props.project && !props.project.completed && <Button variant="ghost" onClick={() => props.onCompleteProject(props.project!.id)}>{zh ? "完成项目" : "Complete project"}</Button>}
+            {props.project && !props.project.completed && <Button variant="ghost" onClick={() => props.onCompleteProject(props.project!.id)}><UiCheckIcon size={15} /><span>{zh ? "完成项目" : "Complete project"}</span></Button>}
             <EditorConversion targets={["task", "habit"]} lang={props.lang} onConvert={props.setType} />
           </ActionDisclosure>
         </EditorActionRow>

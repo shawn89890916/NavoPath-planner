@@ -5,7 +5,7 @@ import type { Language } from "../types";
 import { SettingActionButton, SettingNotice, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingSlider, SettingTextInput, SettingToggle } from "../components/SettingsControls";
 import { EmptyState } from "../components/EmptyState";
 import { ActionDisclosure, Button, CloseButton, IconButton, Modal } from "../components/UiPrimitives";
-import { UiPlusIcon, UiRefreshIcon, UiSearchIcon } from "../components/UiIcons";
+import { UiLinkIcon, UiPlusIcon, UiRefreshIcon, UiRotateCcwIcon, UiSearchIcon, UiTrashIcon } from "../components/UiIcons";
 import { PluginMarketIdentity } from "./PluginMarketIdentity";
 import { extensionService } from "./service";
 import type { CatalogEntry, CompactPluginPlacement, ExtensionKind, ThemeOption, PluginSettingOption } from "./types";
@@ -371,7 +371,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
             : status === "partial" ? text("部分插件来源不可用，结果可能不完整。", "Some extension sources are unavailable; results may be incomplete.")
             : text("插件目录检查失败，已保留上次可用结果。", "Catalog check failed; previous results were retained."));
         })}>{text("检查更新", "Check updates")}</SettingActionButton>
-        <ActionDisclosure label={text("更多安装方式", "More installation options")}><SettingActionButton onClick={() => navigate("url")}>{text("从网址安装", "Install from URL")}</SettingActionButton></ActionDisclosure>
+        <ActionDisclosure label={text("更多安装方式", "More installation options")}><SettingActionButton onClick={() => navigate("url")}><UiLinkIcon size={15} /><span>{text("从网址安装", "Install from URL")}</span></SettingActionButton></ActionDisclosure>
       </div>
       {plugin && safeMode && <SettingRow title={text("受限模式已开启", "Restricted mode is on")} description={text("所有插件已暂停，安装与配置仍保留。", "Plugins are paused; installations and settings are preserved.")} control={<SettingActionButton onClick={() => void run(() => extensionService.setSafeMode(false))}>{text("退出受限模式", "Resume plugins")}</SettingActionButton>} />}
       {!plugin && <SettingSection title={text("主题", "Theme")}>
@@ -410,8 +410,8 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
               {snapshot.updates[item.key] && <SettingActionButton pending={pending === (zh ? "正在更新…" : "Updating…")} disabled={busy || batchRunning} onClick={() => void run(() => extensionService.update(item.key), text("正在更新…", "Updating…"))}>{pending === (zh ? "正在更新…" : "Updating…") ? text("正在更新…", "Updating…") : text("更新", "Update")}</SettingActionButton>}
               {backupDownloadPending && !safeMode ? <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.retryBackupPackage(item.key))}>{text("重试下载", "Retry download")}</SettingActionButton> : plugin && item.enabled && !safeMode && snapshot.status[item.key] && snapshot.status[item.key] !== "运行中 / Running" && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.toggle(item.key, true))}>{text("重试", "Retry")}</SettingActionButton>}
               <ActionDisclosure label={text(`${displayName(item)} 更多操作`, `More actions for ${displayName(item)}`)}>
-                {item.previous && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.rollback(item.key), text("正在回退…", "Rolling back…"))}>{text("回退", "Roll back")} {item.previous.manifest.version}</SettingActionButton>}
-                <SettingActionButton disabled={busy} tone="danger" onClick={() => setConfirmation(item.key)}>{text("卸载", "Uninstall")}</SettingActionButton>
+                {item.previous && <SettingActionButton disabled={busy} onClick={() => void run(() => extensionService.rollback(item.key), text("正在回退…", "Rolling back…"))}><UiRotateCcwIcon size={15} /><span>{text("回退", "Roll back")} {item.previous.manifest.version}</span></SettingActionButton>}
+                <SettingActionButton disabled={busy} tone="danger" onClick={() => setConfirmation(item.key)}><UiTrashIcon size={15} /><span>{text("卸载", "Uninstall")}</span></SettingActionButton>
               </ActionDisclosure>
               
             </>} />{!directSettings && inline && expandedInline === item.key && <div className="df-settings-inline-plugin" ref={inlineRoot}>{inline}</div>}</div>;

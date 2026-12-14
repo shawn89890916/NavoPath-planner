@@ -6618,6 +6618,9 @@ body:has(:active)::-webkit-scrollbar-thumb {
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app .df-detail-incomplete-options button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   min-height: 38px;
   padding: 8px 10px;
@@ -6630,11 +6633,19 @@ body:has(:active)::-webkit-scrollbar-thumb {
   font: 600 12px/1.3 var(--paper-sans);
   cursor: pointer;
 }
+.df-app .df-detail-incomplete-options button svg {
+  flex: none;
+  color: var(--text-muted);
+}
 .df-app .df-detail-incomplete-options button:hover,
 .df-app .df-detail-incomplete-options button:focus-visible {
   background: var(--paper-note);
   color: var(--accent-active);
   outline: 0;
+}
+.df-app .df-detail-incomplete-options button:hover svg,
+.df-app .df-detail-incomplete-options button:focus-visible svg {
+  color: currentColor;
 }
 /* Resize controls must remain visible outside the task border. Content owns
    clipping instead of the task shell so the 44px touch targets are not cut. */
@@ -10165,7 +10176,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 #root .df-app .df-command-results button {
   min-height: 52px;
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 9px 10px;
@@ -10188,9 +10199,13 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   outline-offset: -1px;
 }
 .df-command-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-muted);
   font: 650 10px/1.2 var(--paper-mono);
 }
+.df-command-kind svg { flex: none; }
 .df-command-main {
   min-width: 0;
   display: grid;
@@ -11721,7 +11736,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   .df-skeleton-workbench { grid-template-columns: 1fr; }
   .df-skeleton-timeline { display: none; }
   .df-command-results button {
-    grid-template-columns: 54px minmax(0, 1fr) auto;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
   }
 }
 /* Keep the direct accent controls visually flat in every theme state. */
@@ -13280,6 +13295,29 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 .navo-demo-app .df-task-block[data-task-appearance] .df-duration-pill:hover {
   color: var(--task-title-color);
   border-color: var(--task-border-hover);
+}
+#root .df-app .df-task-block[data-task-appearance] .df-candidate-schedule-link,
+.navo-demo-app .df-task-block[data-task-appearance] .df-candidate-schedule-link {
+  grid-column: 3 / 4;
+  justify-self: end;
+  align-self: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 24px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: var(--radius-detail);
+  background: transparent;
+  color: var(--task-duration-color, var(--text-muted));
+  font: 550 11px/1.2 var(--paper-mono, var(--paper-ui, inherit));
+  font-variant-numeric: tabular-nums;
+  transition: color 140ms var(--paper-ease, ease), background-color 140ms var(--paper-ease, ease);
+}
+#root .df-app .df-task-block[data-task-appearance] .df-candidate-schedule-link:is(:hover, :focus-visible),
+.navo-demo-app .df-task-block[data-task-appearance] .df-candidate-schedule-link:is(:hover, :focus-visible) {
+  border: 0;
+  color: var(--task-title-color, var(--text-main));
+  background: color-mix(in srgb, var(--task-project-color, var(--accent-active)) 8%, transparent);
 }
 /* ============================================================
  * Scheduled block extras — project chip and preview.
@@ -16504,8 +16542,10 @@ body.df-unified-dragging .df-unified-drag-overlay {
 .df-ai-composer-setting select { min-width: 0; width: 100%; min-height: 34px; border: 0; border-bottom: 1px solid var(--paper-rule); border-radius: 0; color: var(--text-main); background: transparent; box-shadow: none; }
 #root .df-app .df-ai-panel-reference .df-ai-composer-menu-model select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; background-color: transparent; background-image: none; box-shadow: none; }
 .df-ai-composer-menu-rule { height: 1px; margin: 4px 8px; background: var(--paper-rule); }
-.df-ai-composer-upload { min-height: 42px; display: flex; align-items: center; padding: 0 10px; color: var(--text-main); cursor: pointer; }
+.df-ai-composer-upload { min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-main); cursor: pointer; }
+.df-ai-composer-upload svg { flex: none; color: var(--text-muted); }
 .df-ai-composer-upload:hover { background: var(--paper-note); }
+.df-ai-composer-upload:hover svg { color: currentColor; }
 .df-ai-composer-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 @media (max-width: 700px) {
   #root .df-app .df-ai-panel-reference {

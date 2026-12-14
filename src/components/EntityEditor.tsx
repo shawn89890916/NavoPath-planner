@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import type { Language } from "../types";
 import { isIsoDate } from "../utils/localDate";
 import { DateQuickPicker } from "./DateQuickPicker";
-import { UiCalendarDaysIcon, UiExpandIcon, UiPencilIcon, UiTrashIcon } from "./UiIcons";
+import { UiCalendarDaysIcon, UiExpandIcon, UiFolderIcon, UiPencilIcon, UiRepeatIcon, UiSquareCheckIcon, UiTrashIcon } from "./UiIcons";
 import { Button, IconButton, Modal } from "./UiPrimitives";
 
 export function EditorTitle({ label, value, ...props }: ComponentProps<"textarea"> & { label: string; value: string }) {
@@ -48,6 +48,11 @@ export function EditorRemove({ children, confirmLabel, onClick, ...props }: Comp
 }
 
 type EntityType = "task" | "project" | "habit";
+const ENTITY_CONVERSION_ICONS: Record<EntityType, typeof UiFolderIcon> = {
+  task: UiSquareCheckIcon,
+  project: UiFolderIcon,
+  habit: UiRepeatIcon,
+};
 export function EditorConversion<T extends EntityType>({ targets, lang, onConvert }: {
   targets: readonly T[];
   lang: Language;
@@ -55,7 +60,8 @@ export function EditorConversion<T extends EntityType>({ targets, lang, onConver
 }) {
   return <>{targets.map((target) => {
     const name = target === "habit" ? (lang === "zh" ? "习惯" : "Habit") : t(lang, `form.${target}`);
-    return <Button key={target} onClick={() => onConvert(target)}>{lang === "zh" ? `转换为${name}` : `Convert to ${name}`}</Button>;
+    const Icon: typeof UiFolderIcon = ENTITY_CONVERSION_ICONS[target];
+    return <Button key={target} onClick={() => onConvert(target)}><Icon size={15} /><span>{lang === "zh" ? `转换为${name}` : `Convert to ${name}`}</span></Button>;
   })}</>;
 }
 

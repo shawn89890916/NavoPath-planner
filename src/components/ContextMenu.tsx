@@ -146,6 +146,7 @@ function Panel({
               <div className="ui-divided-list" role="group">
                 {group.map((item, k) => {
                   const Icon = item.icon;
+                  const hasLeading = group.some((entry) => entry.type !== "header" && Boolean(entry.icon || entry.colorDot));
                   return item.type === "header" ? (
                     <div key={k} className="ui-context-heading">
                       {item.label}
@@ -170,8 +171,11 @@ function Panel({
                         }
                       }}
                     >
-                      {Icon && <Icon size={15} />}
-                      {item.colorDot && <i aria-hidden style={{ background: projectColorInk(item.colorDot) }} />}
+                      {hasLeading && (
+                        <span className="ui-context-leading" aria-hidden="true">
+                          {Icon ? <Icon size={15} /> : item.colorDot ? <i style={{ background: projectColorInk(item.colorDot) }} /> : null}
+                        </span>
+                      )}
                       <span>{item.label}</span>
                       {item.shortcut && <kbd>{item.shortcut}</kbd>}
                       {item.checked && <UiCheckIcon size={15} />}

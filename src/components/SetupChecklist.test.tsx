@@ -107,4 +107,46 @@ describe("SetupChecklist", () => {
     });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it("treats live-detected items (ai, account) as live-only and does not mark them done on click", async () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    const onMarkDone = vi.fn();
+    const onNavigate = vi.fn();
+
+    await act(async () => {
+      renderer = create(
+        <SetupChecklist
+          lang="zh"
+          compactLayout={false}
+          doneIds={["ai", "account"]}
+          hasAiConfigured={false}
+          cloudSignedIn={false}
+          cloudConfigured={true}
+          isDesktopRuntime={false}
+          onMarkDone={onMarkDone}
+          onNavigate={onNavigate}
+          onDismiss={vi.fn()}
+        />,
+      );
+    });
+
+    const root = renderer!.root;
+    const items = root.findAllByType("button").filter((btn) => btn.props.className?.includes("df-setup-checklist-item"));
+    // ai (index 0) and account (index 2) remain un-done despite stale doneIds
+    expect(items[0].props.className).not.toContain("is-done");
+    expect(items[2].props.className).not.toContain("is-done");
+    expect(nodeText(root.findByType("header"))).toContain("0/4");
+
+    await act(async () => {
+      items[0].props.onClick();
+    });
+    expect(onMarkDone).not.toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenCalledWith({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" });
+
+    await act(async () => {
+      items[2].props.onClick();
+    });
+    expect(onMarkDone).not.toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenCalledWith({ category: "account-data", anchor: "account" });
+  });
 });

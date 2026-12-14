@@ -260,8 +260,8 @@ export const SETUP_SCENARIO_PRESETS = [
   {
     id: "minimal",
     label: { zh: "极简执行", en: "Minimal focus" },
-    description: { zh: "专注核心任务与时间轴，保持最干净的纸面。", en: "Core tasks and timeline with a quiet, minimal workspace." },
-    modules: ["navo-ai"],
+    description: { zh: "核心任务、时间轴、习惯与 AI，保持最安静的纸面。", en: "Core tasks, timeline, habits, and Navo AI with a calm, minimal paper workspace." },
+    modules: ["habits", "navo-ai"],
   },
   {
     id: "study",
@@ -272,12 +272,12 @@ export const SETUP_SCENARIO_PRESETS = [
   {
     id: "deep-work",
     label: { zh: "项目与深度工作", en: "Deep work & projects" },
-    description: { zh: "看板、四象限、正计时、日程模板与统计分析。", en: "Kanban, matrix, flowtime, templates, metrics, and Navo AI." },
-    modules: ["kanban", "matrix", "flowtime", "schedule-templates", "metrics", "navo-ai"],
+    description: { zh: "看板、四象限、习惯、心流计时、排程模板与统计分析。", en: "Kanban, matrix, habits, flowtime, templates, metrics, and Navo AI." },
+    modules: ["kanban", "matrix", "habits", "flowtime", "schedule-templates", "metrics", "navo-ai"],
   },
   {
     id: "complete",
-    label: { zh: "全能工作台", en: "Complete planner" },
+    label: { zh: "完整规划", en: "Complete planner" },
     description: { zh: "开启每日概览、多视图、习惯、专注计时与天气。", en: "Daily overview, views, habits, Pomodoro, metrics, and weather." },
     modules: ["daily-overview", "kanban", "list", "habits", "pomodoro", "metrics", "weather", "navo-ai"],
   },
@@ -295,7 +295,7 @@ export const SETUP_MANAGED_MODULES: readonly SetupManagedModule[] = [
   { id: "list", group: "views", label: { zh: "紧凑列表", en: "List" } },
   { id: "daily-overview", group: "views", label: { zh: "每日概览", en: "Daily Overview" } },
   { id: "pomodoro", group: "focus", label: { zh: "番茄钟", en: "Pomodoro" } },
-  { id: "flowtime", group: "focus", label: { zh: "正计时", en: "Flowtime" } },
+  { id: "flowtime", group: "focus", label: { zh: "心流计时", en: "Flowtime" } },
   { id: "countdown", group: "focus", label: { zh: "倒计时", en: "Countdown" } },
   { id: "habits", group: "tools", label: { zh: "习惯", en: "Habits" } },
   { id: "class-timetable", group: "tools", label: { zh: "课表", en: "Class Timetable" } },

@@ -61,14 +61,15 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.df-setup-checklist-item {
+#root .df-app .df-setup-checklist-item {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   min-height: 40px;
   padding: 8px 12px 8px 14px;
-  border: none;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--text-main);
   text-align: left;
@@ -77,8 +78,16 @@
   transition: background-color 140ms ease;
 }
 
-.df-setup-checklist-item:hover {
+#root .df-app .df-setup-checklist-item:hover {
+  border: 0;
   background: var(--surface-tint);
+}
+
+#root .df-app .df-setup-checklist-item:focus-visible {
+  border: 0;
+  background: var(--surface-tint);
+  outline: 2px solid var(--accent-active);
+  outline-offset: -2px;
 }
 
 .df-setup-checklist-item.is-done {
@@ -145,17 +154,23 @@
   box-shadow: var(--shadow-soft);
 }
 
-.df-setup-checklist-pill {
+#root .df-app .df-setup-checklist-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 32px;
   padding: 0 4px 0 0;
-  border: none;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--text-main);
   cursor: pointer;
   font: 550 0.8rem/1 var(--paper-sans, var(--df-font-ui));
+}
+
+#root .df-app .df-setup-checklist-pill:is(:hover, :focus-visible) {
+  border: 0;
+  background: transparent;
 }
 
 .df-setup-checklist-pill-close {
@@ -169,11 +184,11 @@
     min-height: 44px;
   }
 
-  .df-setup-checklist-item {
+  #root .df-app .df-setup-checklist-item {
     min-height: 44px;
   }
 
-  .df-setup-checklist-pill {
+  #root .df-app .df-setup-checklist-pill {
     min-height: 44px;
   }
 }

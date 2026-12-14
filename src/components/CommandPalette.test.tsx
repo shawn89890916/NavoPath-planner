@@ -48,6 +48,7 @@ describe("CommandPalette", () => {
       const options = renderer.root.findAllByProps({ role: "option" });
       expect(options.length).toBeGreaterThan(3);
       expect(options[0].props["aria-selected"]).toBe(true);
+      expect(options[0].findByProps({ className: "df-command-kind" }).findAllByType("svg").length).toBe(1);
 
       await act(async () => {
         input.props.onKeyDown({ key: "ArrowDown", preventDefault: () => {} });

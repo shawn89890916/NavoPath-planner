@@ -94,6 +94,53 @@ it("navigates menus, executes and dismisses on outside press", () => {
   act(() => root.unmount());
 });
 
+it("renders fixed leading slots across a menu group only when an item has an icon or colorDot", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { innerWidth: 800, innerHeight: 600, clearTimeout }));
+  vi.stubGlobal("Node", EventTarget);
+  vi.stubGlobal("document", { getElementById: () => null, body: {}, activeElement: null as unknown });
+  const DummyIcon = () => <svg data-testid="dummy" />;
+  const trigger = { focus() {} } as unknown as HTMLElement;
+  let root!: ReactTestRenderer;
+  act(() => {
+    root = create(
+      <ContextMenu
+        onClose={() => {}}
+        menu={{
+          x: 20,
+          y: 20,
+          trigger,
+          items: [
+            { type: "header", label: "Mixed" },
+            { type: "action", label: "With icon", icon: DummyIcon as any },
+            { type: "action", label: "Plain row" },
+            { type: "separator" },
+            { type: "action", label: "Text only 1" },
+            { type: "action", label: "Text only 2" },
+          ],
+        }}
+      />,
+      {
+        createNodeMock: () => ({
+          style: {},
+          focus() {},
+          querySelectorAll: () => [],
+          contains: () => false,
+          offsetWidth: 240,
+          offsetHeight: 120,
+        }),
+      },
+    );
+  });
+  const buttons = root.root.findAllByType("button");
+  expect(buttons).toHaveLength(4);
+  expect(buttons[0].findAllByProps({ className: "ui-context-leading" })).toHaveLength(1);
+  expect(buttons[1].findAllByProps({ className: "ui-context-leading" })).toHaveLength(1);
+  expect(buttons[2].findAllByProps({ className: "ui-context-leading" })).toHaveLength(0);
+  expect(buttons[3].findAllByProps({ className: "ui-context-leading" })).toHaveLength(0);
+  act(() => root.unmount());
+});
+
 it("reports clipboard success, denial and missing APIs", async () => {
   const { copyMenuText } = await import("./WorkspaceMenus");
   const notify = vi.fn();

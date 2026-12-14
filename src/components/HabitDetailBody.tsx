@@ -6,7 +6,7 @@ import { habitEditor } from "../../plugin-previews/habits/editor";
 import { addDays } from "../utils/recurrence";
 import { ActionDisclosure, Button, IconButton } from "./UiPrimitives";
 import { EditorActionRow, EditorConversion, EditorDate, EditorNotes, EditorRemove, EditorTitle } from "./EntityEditor";
-import { UiCheckIcon, UiChevronLeftIcon, UiChevronRightIcon, UiPlusIcon, UiReturnIcon } from "./UiIcons";
+import { UiArchiveIcon, UiCheckIcon, UiChevronLeftIcon, UiChevronRightIcon, UiPlusIcon, UiReturnIcon, UiRotateCcwIcon } from "./UiIcons";
 import { SettingToggle } from "./SettingsControls";
 import { DateQuickPicker } from "./DateQuickPicker";
 import "./habit-detail.css";
@@ -264,7 +264,10 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
         if (confirmDelete) onDelete(); else setConfirmDelete(true);
       }}>{confirmDelete ? (zh ? "确认删除" : "Confirm delete") : (zh ? "永久删除" : "Delete permanently")}</EditorRemove>
       <ActionDisclosure label={zh ? "更多" : "More"}>
-        <Button onClick={() => setHabitEnabled(!enabled)}>{enabled ? (zh ? "归档习惯" : "Archive Habit") : (zh ? "恢复习惯" : "Restore Habit")}</Button>
+        <Button onClick={() => setHabitEnabled(!enabled)}>
+          {enabled ? <UiArchiveIcon size={15} /> : <UiRotateCcwIcon size={15} />}
+          <span>{enabled ? (zh ? "归档习惯" : "Archive Habit") : (zh ? "恢复习惯" : "Restore Habit")}</span>
+        </Button>
         <EditorConversion targets={["task", "project"]} lang={lang} onConvert={onConvertTo} />
       </ActionDisclosure>
       {confirmDelete && <span className="df-habit-delete-status" id="df-habit-delete-status" role="status">{zh ? "再次点击以永久删除此习惯" : "Click again to permanently delete this habit"}</span>}

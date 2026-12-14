@@ -6,7 +6,12 @@ import type { PomodoroClockFont } from "../widget/pomodoroAppearance";
 import { Button, Input } from "./UiPrimitives";
 import { EmptyState } from "./EmptyState";
 import { SegmentedControl } from "./SegmentedControl";
-import { UiChevronDownIcon, UiPlusIcon } from "./UiIcons";
+import { UiChevronDownIcon, UiClockIcon, UiHourglassIcon, UiPlusIcon, UiSparklesIcon, UiTimerIcon, UiZapIcon } from "./UiIcons";
+
+function timerModeIcon(mode: string) {
+  const Icon = mode === "stopwatch" ? UiClockIcon : mode === "pomodoro" ? UiTimerIcon : mode === "countdown" ? UiHourglassIcon : UiZapIcon;
+  return <Icon size={14} />;
+}
 
 type PomodoroControls = {
   runtime: WidgetTimerRuntime;
@@ -78,7 +83,8 @@ function PomodoroTaskMenu({ lang, controls, task, project }: {
     </Button>
     <AnchoredNarrowMenu open={open} anchorRef={anchorRef} onClose={close} placement="below" label={label} focusOnOpen>
       <Button variant="ghost" aria-pressed={controls.taskChoice === undefined} onClick={() => select()}>
-        {zh ? "自动关联当前任务" : "Auto-link current task"}
+        <UiSparklesIcon size={15} />
+        <span>{zh ? "自动关联当前任务" : "Auto-link current task"}</span>
       </Button>
       <Button variant="ghost" onClick={() => {
         close();
@@ -132,7 +138,7 @@ export function FocusTimerPanel({
   const canEndUnlinked = pomodoro?.started && pomodoro.runtime.unlinked;
   return <div className="df-focus-panel">
     <SegmentedControl className="df-focus-mode-switch" label={zh ? "计时模式" : "Timer mode"}
-      value={mode} items={modes.map(item=>({value:item.mode,label:item[lang]}))} onChange={onModeChange} />
+      value={mode} items={modes.map(item=>({value:item.mode,label:item[lang],icon:timerModeIcon(item.mode)}))} onChange={onModeChange} />
     <div className="df-focus-clock">
       <div className="df-focus-timer-display" data-focus-clock-font={clockFont} style={{ "--focus-clock-characters": clock.length } as CSSProperties} role="timer">{clock}</div>
       {status && <div className="df-focus-mode-note" role="status">{status}</div>}

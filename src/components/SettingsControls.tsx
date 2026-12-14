@@ -210,7 +210,7 @@ export function SettingSegments<T extends string>({
 }: {
   value: T;
   onChange: (next: T) => void;
-  options: readonly { value: T; label: ReactNode }[];
+  options: readonly { value: T; label: ReactNode; icon?: ReactNode }[];
   disabled?: boolean;
   ariaLabel: string;
 }) {

@@ -112,6 +112,9 @@ describe("WorkspaceSetup", () => {
       findButtonByText(root, "下一步").props.onClick();
     });
     expect(nodeText(root.findByType("h1"))).toBe("按场景装配模块");
+    expect(nodeText(root.findByProps({ role: "status" }))).toBe("极简执行");
+    expect(root.findAllByProps({ className: "df-setup-scenario-title" })[0].findAllByType("svg").length).toBe(1);
+    expect(root.findAllByProps({ className: "df-setup-module-toggle" })[0].findAllByType("svg").length).toBeGreaterThanOrEqual(1);
 
     // Select Study preset, then toggle one module to switch to customized status
     await act(async () => {
@@ -131,7 +134,7 @@ describe("WorkspaceSetup", () => {
     expect(nodeText(root.findByType("h1"))).toBe("启动内容与端侧设置");
     expect(JSON.stringify(renderer!.toJSON())).toContain("添加 3 条轻量示例任务");
     expect(JSON.stringify(renderer!.toJSON())).toContain("进入后登录账号");
-    expect(JSON.stringify(renderer!.toJSON())).not.toContain("启用桌面微件");
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain("启用桌面小组件");
 
     // Backtrack directly to Step 1 via visited progress tab
     await act(async () => {

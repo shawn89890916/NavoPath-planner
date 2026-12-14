@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ProductIcon, themeVars } from "../WorkspacePresentation";
 import { readAutoLaunchState } from "../desktopAutoLaunch";
 import { extensionService } from "../extensions/service";
@@ -6,7 +6,64 @@ import { t, viewLabel } from "../i18n";
 import type { Language, Settings, Task, ThemePreference } from "../types";
 import { accentColorInk, applyDocumentTheme, getThemePreference, resolveEffectiveTheme, subscribeSystemTheme, systemIsDark } from "../utils/theme";
 import { SettingSegments, SettingTextInput, SettingToggle } from "./SettingsControls";
-import { UiCheckIcon, UiChevronLeftIcon, UiChevronRightIcon, UiPlusIcon } from "./UiIcons";
+import {
+  UiBookOpenIcon,
+  UiCalendarClockIcon,
+  UiCalendarDaysIcon,
+  UiCheckIcon,
+  UiChevronLeftIcon,
+  UiChevronRightIcon,
+  UiClockIcon,
+  UiCloudSunIcon,
+  UiHourglassIcon,
+  UiKanbanIcon,
+  UiLayoutGridIcon,
+  UiLayoutTemplateIcon,
+  UiListIcon,
+  UiMatrixIcon,
+  UiMetricsIcon,
+  UiMoonIcon,
+  UiPlusIcon,
+  UiRepeatIcon,
+  UiSparklesIcon,
+  UiSunIcon,
+  UiTargetIcon,
+  UiTimerIcon,
+  UiWorkflowIcon,
+  UiZapIcon,
+} from "./UiIcons";
+
+const SETUP_RHYTHM_ICONS = {
+  early: UiSunIcon,
+  standard: UiClockIcon,
+  office: UiCalendarClockIcon,
+  late: UiMoonIcon,
+} as const;
+
+const SETUP_SCENARIO_ICONS = {
+  minimal: UiTargetIcon,
+  study: UiBookOpenIcon,
+  "deep-work": UiWorkflowIcon,
+  complete: UiLayoutGridIcon,
+} as const;
+
+const SETUP_MODULE_ICONS: Record<string, typeof UiKanbanIcon> = {
+  kanban: UiKanbanIcon,
+  matrix: UiMatrixIcon,
+  list: UiListIcon,
+  "daily-overview": UiLayoutGridIcon,
+  pomodoro: UiTimerIcon,
+  flowtime: UiClockIcon,
+  countdown: UiHourglassIcon,
+  habits: UiRepeatIcon,
+  "class-timetable": UiCalendarDaysIcon,
+  reading: UiBookOpenIcon,
+  "schedule-templates": UiLayoutTemplateIcon,
+  metrics: UiMetricsIcon,
+  weather: UiCloudSunIcon,
+  "quick-capture": UiZapIcon,
+  "navo-ai": UiSparklesIcon,
+};
 import { Button } from "./UiPrimitives";
 import { WorkspaceSetupPreview } from "./WorkspaceSetupPreview";
 import {
@@ -61,7 +118,7 @@ function resolveInitialThemeId(): SetupThemeId {
 
 function resolveInitialModules(settings: Settings, hasExistingTasks: boolean): Set<string> {
   if (!hasExistingTasks) {
-    return new Set(SETUP_SCENARIO_PRESETS[2].modules);
+    return new Set(SETUP_SCENARIO_PRESETS[0].modules);
   }
   const installed = extensionService.getSnapshot().preferences.installed;
   const active = new Set<string>();
@@ -138,6 +195,8 @@ export function WorkspaceSetup({
 
   const zh = language === "zh";
   const effectiveTheme = resolveEffectiveTheme({ baseMode: appearance }, systemDark);
+  const latestSettingsRef = useRef(settings);
+  latestSettingsRef.current = settings;
 
   useEffect(() => {
     applyDocumentTheme(effectiveTheme, appearance, { persist: false });
@@ -145,10 +204,11 @@ export function WorkspaceSetup({
 
   useEffect(() => {
     return () => {
-      const savedPref = getThemePreference(settings);
-      applyDocumentTheme(resolveEffectiveTheme(settings, systemIsDark()), savedPref, { persist: false });
+      const saved = latestSettingsRef.current;
+      const savedPref = getThemePreference(saved);
+      applyDocumentTheme(resolveEffectiveTheme(saved, systemIsDark()), savedPref, { persist: false });
     };
-  }, [settings]);
+  }, []);
   const scenarioId: SetupScenarioId = useMemo(() => matchScenarioPreset(selectedModules), [selectedModules]);
   const rhythmInvalid = !scheduleDayStartTime || !dayEndTime || dayEndTime <= scheduleDayStartTime;
 
@@ -533,6 +593,7 @@ export function WorkspaceSetup({
                   <div className="df-setup-rhythm-presets">
                     {SETUP_RHYTHM_PRESETS.map((preset) => {
                       const active = scheduleDayStartTime === preset.start && dayEndTime === preset.end;
+                      const RhythmIcon = SETUP_RHYTHM_ICONS[preset.id];
                       return (
                         <button
                           key={preset.id}
@@ -544,7 +605,10 @@ export function WorkspaceSetup({
                             setDayEndTime(preset.end);
                           }}
                         >
-                          <span>{preset.label[language]}</span>
+                          <span className="df-setup-rhythm-head">
+                            <RhythmIcon size={14} />
+                            <span>{preset.label[language]}</span>
+                          </span>
                           <small>{preset.start}–{preset.end}</small>
                         </button>
                       );
@@ -609,6 +673,7 @@ export function WorkspaceSetup({
                   <div className="df-setup-scenario-grid" role="radiogroup" aria-label={zh ? "场景预设" : "Scenario presets"}>
                     {SETUP_SCENARIO_PRESETS.map((preset) => {
                       const selected = scenarioId === preset.id;
+                      const ScenarioIcon = SETUP_SCENARIO_ICONS[preset.id];
                       return (
                         <button
                           key={preset.id}
@@ -619,7 +684,10 @@ export function WorkspaceSetup({
                           onClick={() => setSelectedModules(new Set(preset.modules))}
                         >
                           <div className="df-setup-scenario-head">
-                            <strong>{preset.label[language]}</strong>
+                            <span className="df-setup-scenario-title">
+                              <ScenarioIcon size={15} />
+                              <strong>{preset.label[language]}</strong>
+                            </span>
                             <span className="df-setup-scenario-count">
                               {zh ? `${preset.modules.length} 项` : `${preset.modules.length}`}
                             </span>
@@ -638,6 +706,7 @@ export function WorkspaceSetup({
                       <div className="df-setup-module-grid">
                         {SETUP_MANAGED_MODULES.filter((item) => item.group === group).map((item) => {
                           const enabled = selectedModules.has(item.id);
+                          const ModuleIcon = SETUP_MODULE_ICONS[item.id];
                           return (
                             <button
                               key={item.id}
@@ -649,6 +718,7 @@ export function WorkspaceSetup({
                               <span className="df-setup-module-check" aria-hidden="true">
                                 {enabled && <UiCheckIcon size={13} strokeWidth={2.5} />}
                               </span>
+                              {ModuleIcon && <ModuleIcon className="df-setup-module-icon" size={15} />}
                               <span>{item.label[language]}</span>
                             </button>
                           );
@@ -692,7 +762,7 @@ export function WorkspaceSetup({
                     <h3>{zh ? "桌面端" : "Desktop"}</h3>
                     <div className="df-setup-toggle-row">
                       <div className="df-setup-toggle-copy">
-                        <strong>{zh ? "启用桌面微件（Desktop Widget）" : "Enable Desktop Widget"}</strong>
+                        <strong>{zh ? "启用桌面小组件" : "Enable Desktop Widget"}</strong>
                         <span>{zh ? "在桌面悬浮显示当前任务与专注计时。" : "Keep your active task and focus timer floating on the desktop."}</span>
                       </div>
                       <SettingToggle
@@ -701,13 +771,13 @@ export function WorkspaceSetup({
                           setDesktopWidgetEnabled(next);
                           if (!next) setWidgetOpenOnLaunch(false);
                         }}
-                        ariaLabel={zh ? "启用桌面微件" : "Enable Desktop Widget"}
+                        ariaLabel={zh ? "启用桌面小组件" : "Enable Desktop Widget"}
                       />
                     </div>
                     <div className="df-setup-toggle-row">
                       <div className="df-setup-toggle-copy">
                         <strong>{zh ? "启动时自动打开小组件" : "Open widget on launch"}</strong>
-                        <span>{zh ? "打开 NavoPath 时同步唤起桌面微件。" : "Open the desktop widget automatically when NavoPath starts."}</span>
+                        <span>{zh ? "打开 NavoPath 时同步唤起桌面小组件。" : "Open the desktop widget automatically when NavoPath starts."}</span>
                       </div>
                       <SettingToggle
                         checked={desktopWidgetEnabled && widgetOpenOnLaunch}

@@ -1,5 +1,25 @@
 # NavoPath 更新日志
 
+## 2026-12-15
+
+### Desktop · 2.2.0 Beta 16
+
+#### 改进
+
+- 为右键菜单、候选栏及详情抽屉中的「更多」动作菜单、AI 附件与会话菜单、全局搜索分类标签、配置向导中的场景与模块选项，以及界面模式、实体类型、计时模式和统计图表等高语义分段切换器统一补齐了克制的线形前置图标，并让同一分组内的文字左缘对齐。
+- 新用户首次打开工作区配置向导时默认选中包含习惯与 Navo AI 的「极简执行」起点组合，并统一「完整规划」「心流计时」与「桌面小组件」的中文命名；月视图下的首次排程引导文案同步适配日历格。
+
+#### 修复
+
+- 修复「继续配置」清单条目、已排程候选任务的时间链接以及工作区配置向导中的步骤标签与选项卡片出现多余内层描边的问题，恢复单层纸面边界与清晰的任务标题排版。
+- 修复完成工作区配置向导时文档外观短暂闪回旧主题、预览区每日规划时段色带与时间刻度错位，以及「继续配置」清单中 Navo AI 与账户同步项仅点击浏览即被误标为已完成的问题。
+
+### Web
+
+#### 新增
+
+- 网页版工作区顶栏在搜索与设置按钮左侧新增常驻的白色圆角「下载桌面端」按钮，悬停时显示关闭按钮可按需隐藏。
+
 ## 2026-12-14
 
 ### Desktop · 2.2.0 Beta 15
@@ -3739,6 +3759,26 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-15
+
+### Desktop · 2.2.0 Beta 16
+
+#### Improved
+
+- Added restrained line icons across context menus, "More" action menus in the candidate panel and detail drawer, AI conversation and attachment menus, global search category badges, setup wizard presets and module toggles, and high-semantic segmented switchers (appearance mode, entity type, timer mode, and metrics chart types), with consistent left-edge text alignment across menu groups.
+- New users now start the workspace setup wizard on the "Minimal focus" preset (including Habits and Navo AI) with unified Chinese naming for Complete planner, Flowtime, and Desktop Widget; the first-schedule guide prompt also adapts when Month view is active.
+
+#### Fixed
+
+- Fixed extra nested borders on Setup checklist rows, scheduled candidate task time links, and setup wizard step tabs and option cards, restoring single-layer paper boundaries and clean task title layout.
+- Fixed a brief theme flash when finishing the workspace setup wizard, misaligned daily planning window shading against the preview hour ticks, and Setup checklist items for Navo AI and account sync being marked complete merely on click before actually configured.
+
+### Web
+
+#### Added
+
+- Added a permanent white rounded "Download" button on the web workspace top bar to the left of Search and Settings, with a close button revealed on hover to hide it anytime.
 
 ## 2026-12-14
 

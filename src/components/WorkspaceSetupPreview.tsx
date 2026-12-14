@@ -11,11 +11,14 @@ import {
   type SetupTimelineView,
 } from "./workspaceSetupPresets";
 
+const PREVIEW_START_MIN = 6 * 60;
+const PREVIEW_SPAN_MIN = 18 * 60;
+
 function parseTimeRatio(value: string, fallback: number): number {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
   if (!match) return fallback;
   const minutes = Number(match[1]) * 60 + Number(match[2]);
-  return Math.max(0, Math.min(1, minutes / (24 * 60)));
+  return Math.max(0, Math.min(1, (minutes - PREVIEW_START_MIN) / PREVIEW_SPAN_MIN));
 }
 
 export function WorkspaceSetupPreview({
@@ -88,8 +91,8 @@ export function WorkspaceSetupPreview({
         ? [zh ? "今天" : "Today", zh ? "明天" : "Tmrw", weekdayName(language, (new Date().getDay() + 2) % 7)]
         : weekdayIndices.map((day) => weekdayName(language, day));
 
-  const startRatio = parseTimeRatio(scheduleDayStartTime, 8 / 24);
-  const endRatio = Math.max(startRatio + 0.08, parseTimeRatio(dayEndTime, 22 / 24));
+  const startRatio = parseTimeRatio(scheduleDayStartTime, (8 - 6) / 18);
+  const endRatio = Math.max(startRatio + 0.08, parseTimeRatio(dayEndTime, (22 - 6) / 18));
   const starterTasks = showStarterTasks ? buildStarterTasks(language, "2026-12-14") : [];
   const activeModuleItems = SETUP_MANAGED_MODULES.filter((item) => selectedModules.has(item.id));
   const visibleChips = activeModuleItems.slice(0, compact ? 3 : 4);
@@ -182,7 +185,7 @@ export function WorkspaceSetupPreview({
                   style={{ gridTemplateColumns: `34px repeat(${columnCount}, minmax(0, 1fr))` }}
                 >
                   <div className="df-setup-preview-hours">
-                    {["07:00", "10:00", "13:00", "16:00", "19:00", "22:00"].map((hour) => (
+                    {["06:00", "09:00", "12:00", "15:00", "18:00", "21:00", "24:00"].map((hour) => (
                       <span key={hour}>{hour}</span>
                     ))}
                   </div>

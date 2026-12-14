@@ -50,8 +50,8 @@
 #root .df-app .df-ai-conversation-menu > button:hover,
 #root .df-app .df-ai-conversation-menu > button:focus-visible { background: var(--paper-note); }
 #root .df-app .df-ai-conversation-menu > button.danger { color: var(--danger-ink); }
-.df-ai-conversation-menu svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.df-ai-conversation-menu svg.is-unpin .pin-slash { stroke-width: 2; }
+.df-ai-conversation-menu svg { width: 15px; height: 15px; color: var(--text-muted); }
+#root .df-app .df-ai-conversation-menu > button:is(:hover, :focus-visible, .danger) svg { color: currentColor; }
 .df-ai-conversation-rename {
   grid-column: 1 / -1;
   min-width: 0;

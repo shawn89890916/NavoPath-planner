@@ -171,3 +171,17 @@ it.each(["zh", "en"] as const)("records affected subtask titles and localized un
   const edit = prepareSubtasks(source, ids, "due", ctx.today, task.createdAt, lang);
   expect(edit).toMatchObject({ kind: "edit", titles: ["A"], toast: lang === "zh" ? "已更新 1 项子任务" : "Updated 1 subtask" });
 });
+
+it("assigns icons to primary items across all context menu builders", async () => {
+  const b = await import("./contextMenuBuilders");
+  const hasIcons = (items: ReturnType<typeof buildTaskContextMenu>) =>
+    items.filter((i) => i.type === "action" || i.type === "submenu").every((i) => Boolean(i.icon));
+  expect(hasIcons(b.buildTaskContextMenu({ ...ctx, kind: "candidate", aiEnabled: true, engagementEnabled: true, habitsEnabled: true, tree: true }))).toBe(true);
+  expect(hasIcons(b.buildTaskContextMenu({ ...ctx, kind: "scheduled", scheduled: true }))).toBe(true);
+  expect(hasIcons(b.buildBatchTaskContextMenu({ ...ctx, count: 2 }))).toBe(true);
+  expect(hasIcons(b.buildTimelineSlotContextMenu({ ...ctx, date: ctx.today, startTime: "09:00", view: "daily", candidates: [], templates: [] }))).toBe(true);
+  expect(hasIcons(b.buildProjectContextMenu({ ...ctx, project: data.projects[0], colors: ["#584D3D"] }))).toBe(true);
+  expect(hasIcons(b.buildSubtaskContextMenu({ ...ctx, count: 1, done: false, canSchedule: true }))).toBe(true);
+  expect(hasIcons(b.buildMonthDayContextMenu({ ...ctx, date: ctx.today, past: false }))).toBe(true);
+  expect(hasIcons(b.buildHabitContextMenu({ ...ctx, done: false, available: true }))).toBe(true);
+});

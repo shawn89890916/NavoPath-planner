@@ -11,6 +11,7 @@ interface ChecklistItemConfig {
   label: { zh: string; en: string };
   target: SettingsTargetInput;
   autoDone?: boolean;
+  liveOnly?: boolean;
 }
 
 export interface SetupChecklistProps {
@@ -48,6 +49,7 @@ export function SetupChecklist({
         label: { zh: "配置 Navo AI（模型或密钥）", en: "Configure Navo AI (model or API key)" },
         target: { category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" },
         autoDone: hasAiConfigured,
+        liveOnly: true,
       },
       {
         id: "integrations",
@@ -61,6 +63,7 @@ export function SetupChecklist({
         label: { zh: "登录或注册以开启跨端云同步", en: "Sign in for cloud sync across devices" },
         target: { category: "account-data", anchor: "account" },
         autoDone: cloudSignedIn,
+        liveOnly: true,
       });
     }
     if (isDesktopRuntime) {
@@ -79,7 +82,9 @@ export function SetupChecklist({
   }, [hasAiConfigured, cloudSignedIn, cloudConfigured, isDesktopRuntime]);
 
   const doneSet = useMemo(() => new Set(doneIds), [doneIds]);
-  const completedCount = items.filter((item) => Boolean(item.autoDone || doneSet.has(item.id))).length;
+  const isItemDone = (item: ChecklistItemConfig) =>
+    item.liveOnly ? Boolean(item.autoDone) : Boolean(item.autoDone || doneSet.has(item.id));
+  const completedCount = items.filter(isItemDone).length;
   const allDone = items.length > 0 && completedCount === items.length;
 
   useEffect(() => {
@@ -145,14 +150,14 @@ export function SetupChecklist({
       ) : (
         <ul className="df-setup-checklist-list">
           {items.map((item) => {
-            const done = Boolean(item.autoDone || doneSet.has(item.id));
+            const done = isItemDone(item);
             return (
               <li key={item.id}>
                 <button
                   type="button"
                   className={`df-setup-checklist-item${done ? " is-done" : ""}`}
                   onClick={() => {
-                    onMarkDone(item.id);
+                    if (!item.liveOnly) onMarkDone(item.id);
                     onNavigate(item.target);
                   }}
                 >

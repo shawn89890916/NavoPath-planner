@@ -2,7 +2,7 @@ import { useRef, type ReactNode, type ButtonHTMLAttributes } from "react";
 import "../controlRadii.css";
 import "./SegmentedControl.css";
 
-type Segment<T extends string> = { value: T; label: ReactNode; disabled?: boolean; pointer?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onPointerEnter" | "onPointerMove" | "onPointerLeave"> };
+type Segment<T extends string> = { value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean; pointer?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onPointerEnter" | "onPointerMove" | "onPointerLeave"> };
 type Props<T extends string> = {
   label: string;
   value: T;
@@ -84,6 +84,7 @@ export function SegmentedControl<T extends string>({ label, value, items, onChan
         aria-selected={tabs ? active : undefined} aria-checked={tabs ? undefined : active}
         tabIndex={active ? 0 : -1} className={active ? "np-segmented-option active" : "np-segmented-option"}
         {...item.pointer} data-mode={item.value} disabled={item.disabled} onClick={() => { if (!active) onChange(item.value); }}>
+        {item.icon && <span className="np-segmented-icon" aria-hidden="true">{item.icon}</span>}
         {item.label}
       </button>;
     })}

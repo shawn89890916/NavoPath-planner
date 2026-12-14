@@ -5,10 +5,13 @@ import {
   UiCableIcon,
   UiCircleUserRoundIcon,
   UiLanguagesIcon,
+  UiMonitorIcon,
+  UiMoonIcon,
   UiPaletteIcon,
   UiPuzzleIcon,
   UiSettingsIcon,
   UiSparklesIcon,
+  UiSunIcon,
   UiSunMoonIcon,
   UiSwatchBookIcon,
   UiWorkflowIcon,
@@ -125,9 +128,9 @@ export function SettingsHome({
                   ariaLabel={lang === "zh" ? "界面模式" : "Appearance"}
                   onChange={(value) => onSave(buildThemePreferencePatch(value))}
                   options={[
-                    { value: "light", label: t(lang, "settings.light") },
-                    { value: "dark", label: t(lang, "settings.dark") },
-                    { value: "system", label: lang === "zh" ? "跟随系统" : "System" },
+                    { value: "light", label: t(lang, "settings.light"), icon: <UiSunIcon size={14} /> },
+                    { value: "dark", label: t(lang, "settings.dark"), icon: <UiMoonIcon size={14} /> },
+                    { value: "system", label: lang === "zh" ? "跟随系统" : "System", icon: <UiMonitorIcon size={14} /> },
                   ]}
                 />
               </div>

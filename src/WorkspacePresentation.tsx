@@ -21,7 +21,7 @@ import { countSubtasks, countDoneSubtasks } from "./utils/treeOrder";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockPriority, TaskBlockRow, TaskCheckbox, TaskSubtaskShelf, type TaskBlockDragState } from "./components/TaskBlock";
 import { Button, CloseButton, IconButton, Input } from "./components/UiPrimitives";
 import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
-import { UiCalendarCheckIcon, UiCalendarClockIcon, UiCheckIcon, UiDockSidebarIcon, UiFlagIcon, UiReturnIcon } from "./components/UiIcons";
+import { UiCalendarCheckIcon, UiCalendarClockIcon, UiCheckIcon, UiCloseIcon, UiDockSidebarIcon, UiFlagIcon, UiReturnIcon } from "./components/UiIcons";
 import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { projectColorInk } from "./utils/presentationColor";
 
@@ -711,8 +711,8 @@ export function TaskCard({
 
       <AnchoredNarrowMenu open={popoverOpen === "deadline"} anchorRef={deadlineTriggerRef} onClose={() => setPopoverOpen(null)} label={lang === "zh" ? "设置截止日期" : "Set due date"} className="df-candidate-deadline-menu">
         <label><input type="date" value={draftDueDate} onChange={(event) => setDraftDueDate(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { onSaveDueDate(draftDueDate); setPopoverOpen(null); } }} /></label>
-        <button type="button" onClick={() => { onSaveDueDate(draftDueDate); setPopoverOpen(null); }}>{lang === "zh" ? "保存日期" : "Save date"}</button>
-        <button type="button" onClick={() => { onSaveDueDate(""); setPopoverOpen(null); }}>{lang === "zh" ? "清除截止日期" : "Clear due date"}</button>
+        <button type="button" onClick={() => { onSaveDueDate(draftDueDate); setPopoverOpen(null); }}><UiCheckIcon size={15} /><span>{lang === "zh" ? "保存日期" : "Save date"}</span></button>
+        <button type="button" onClick={() => { onSaveDueDate(""); setPopoverOpen(null); }}><UiCloseIcon size={15} /><span>{lang === "zh" ? "清除截止日期" : "Clear due date"}</span></button>
       </AnchoredNarrowMenu>
 
       <AnchoredNarrowMenu open={popoverOpen === "schedule-more"} anchorRef={scheduleMoreTriggerRef} onClose={() => setPopoverOpen(null)} label={lang === "zh" ? "更多安排日期" : "More schedule dates"}>

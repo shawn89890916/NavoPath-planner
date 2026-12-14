@@ -1,4 +1,5 @@
 import { SegmentedControl } from "../components/SegmentedControl";
+import { UiCalendarDaysIcon, UiTableIcon, UiTrendingUpIcon } from "../components/UiIcons";
 import { useEffect,useMemo,useState } from "react";
 import type { Language,PlannerData } from "../types";
 import type { TimeAllocationMetrics } from "./timeAllocation";
@@ -37,7 +38,7 @@ export default function MetricsTimeSeries(p:Props){
     <p>{t("计时关联覆盖","Linked measurement coverage")}: {r.measuredExecutionCount}/{r.measurementEligibleCount} {t("条已存在的排程，排除预测实例。","existing executions, excluding projections.")}</p>
     {r.trackedSessions>0&&<p>{t("计时来源：秒表 / 手动 / 空闲调整 / 外部记录","Tracked sources: timer / manual / idle-adjusted / external")}: {Object.values(r.trackedBySource).map(minutes).join(" / ")}</p>}
     <h3>{t("时间趋势","Time trend")}</h3>
-    <div className="df-metric-insight-actions"><SegmentedControl label={t("图表类型","Chart type")} value={p.chart} items={(['trend','heatmap','table'] as const).map(value=>({value,label:value==="trend"?t("趋势","Trend"):value==="heatmap"?t("日历热力图","Calendar heatmap"):t("数据表","Table")}))} onChange={p.setChart} /><button type="button" className="df-metrics-text-action" onClick={exportCsv} disabled={!rows.length}>{t("导出当前图表 CSV","Export chart CSV")}</button></div>
+    <div className="df-metric-insight-actions"><SegmentedControl label={t("图表类型","Chart type")} value={p.chart} items={(['trend','heatmap','table'] as const).map(value=>({value,label:value==="trend"?t("趋势","Trend"):value==="heatmap"?t("日历热力图","Calendar heatmap"):t("数据表","Table"),icon:value==="trend"?<UiTrendingUpIcon size={14}/>:value==="heatmap"?<UiCalendarDaysIcon size={14}/>:<UiTableIcon size={14}/>}))} onChange={p.setChart} /><button type="button" className="df-metrics-text-action" onClick={exportCsv} disabled={!rows.length}>{t("导出当前图表 CSV","Export chart CSV")}</button></div>
     {p.chart==="trend"&&<SegmentedControl label={t("时间粒度","Time grouping")} value={p.grain} items={(['day','week','month'] as const).map(value=>({value,label:value==="day"?t("日","Day"):value==="week"?t("周","Week"):t("月","Month")}))} onChange={p.setGrain} />}
     <p>{t("排程 / 完成 / 计时；空白计时表示没有测量记录。","Scheduled / Completed / Tracked; blank tracked time means no measurement.")}</p>
     {buckets.truncated&&<p>{t("仅显示最近 366 个连续时间区间，汇总仍涵盖完整筛选范围。","Showing the latest 366 consecutive buckets; totals still cover the full range.")}</p>}

@@ -17,7 +17,21 @@ import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockP
 import { EmptyState } from "./components/EmptyState";
 import { Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
 import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
-import { UiCalendarCheckIcon, UiCalendarClockIcon, UiDockSidebarIcon, UiFlagIcon, UiFolderInputIcon, UiReturnIcon, UiTrashIcon } from "./components/UiIcons";
+import {
+  UiCalendarCheckIcon,
+  UiCalendarClockIcon,
+  UiCameraIcon,
+  UiDockSidebarIcon,
+  UiFlagIcon,
+  UiFolderInputIcon,
+  UiImageIcon,
+  UiPaperclipIcon,
+  UiPencilIcon,
+  UiPinIcon,
+  UiPinOffIcon,
+  UiReturnIcon,
+  UiTrashIcon,
+} from "./components/UiIcons";
 import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { SLOT_MINUTES, ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuestionsLazy, AiMarkdownLazy, addMinutes, sortAiConversations, formatMinutes, MobileSheetDismissHandle, aiStepLabel, AttachmentCard } from "./WorkspacePresentation";
 
@@ -294,7 +308,7 @@ export default function AiPanel({ embedded = false, workspace = false, closing =
               <button type="button" className="df-ai-conversation-main" aria-current={active || undefined} onClick={() => onSelectConversation(conversation.id)}>
                 <span className="df-ai-conversation-copy">
                   <span className="df-ai-conversation-title-line">
-                    {conversation.pinned && <svg className="df-ai-conversation-pin" viewBox="0 0 24 24" aria-label={text.pinned}><path d="M9 3h6l-.8 5.1 3.3 3.3v1.1h-11v-1.1l3.3-3.3L9 3Z" /><path d="M12 12.5V21" /></svg>}
+                    {conversation.pinned && <UiPinIcon className="df-ai-conversation-pin" size={14} aria-label={text.pinned} />}
                     <strong>{conversation.title || text.untitled}</strong>
                   </span>
                   <span className="df-ai-conversation-preview">{conversationPreview(conversation)}</span>
@@ -308,15 +322,15 @@ export default function AiPanel({ embedded = false, workspace = false, closing =
                     setConversationDraftTitle(conversation.title || "");
                     setRenamingConversationId(conversation.id);
                     setConversationMenuId(null);
-                  }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-.8 4.8L8 20l11-11-4-4L4 16Z" /><path d="m13.5 6.5 4 4" /></svg><span>{text.rename}</span></button>
+                  }}><UiPencilIcon size={15} /><span>{text.rename}</span></button>
                   <button type="button" role="menuitem" onClick={() => {
                     onToggleConversationPinned(conversation.id);
                     setConversationMenuId(null);
-                  }}><svg className={conversation.pinned ? "is-unpin" : ""} viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-.8 5.1 3.3 3.3v1.1h-11v-1.1l3.3-3.3L9 3Z" /><path d="M12 12.5V21" />{conversation.pinned && <path className="pin-slash" d="M4 4l16 16" />}</svg><span>{conversation.pinned ? text.unpin : text.pin}</span></button>
+                  }}>{conversation.pinned ? <UiPinOffIcon size={15} /> : <UiPinIcon size={15} />}<span>{conversation.pinned ? text.unpin : text.pin}</span></button>
                   <button type="button" role="menuitem" className="danger" onClick={() => {
                     onDeleteConversation(conversation.id);
                     setConversationMenuId(null);
-                  }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" /></svg><span>{text.delete}</span></button>
+                  }}><UiTrashIcon size={15} /><span>{text.delete}</span></button>
                 </div>}
               </div>
             </>}
@@ -500,11 +514,17 @@ export default function AiPanel({ embedded = false, workspace = false, closing =
           <label className="df-ai-composer-setting df-ai-composer-menu-model"><span>{lang === "zh" ? "模型" : "Model"}</span><select aria-label={lang === "zh" ? "选择模型" : "Choose model"} value={model} onChange={(event) => onModelChange(event.target.value)}>{models.map((option) => <option key={option} value={option}>{option.split("/").pop() || option}</option>)}</select></label>
           <label className="df-ai-composer-setting"><span>{lang === "zh" ? "权限等级" : "Permission level"}</span><select aria-label={lang === "zh" ? "选择权限等级" : "Choose permission level"} value={safetyLevel} onChange={(event) => onSafetyLevelChange(event.target.value as Settings["aiSafetyLevel"])}><option value="ask">{lang === "zh" ? "请求批准 · 编辑外部文件和使用互联网时始终询问" : "Ask for approval · Always ask for external files and internet"}</option><option value="approve">{lang === "zh" ? "帮我批准 · 仅检测到风险的操作询问" : "Help me approve · Ask only for risky operations"}</option><option value="full">{lang === "zh" ? "完全访问权限 · 自动执行普通工作区操作" : "Full access · Auto-run ordinary workspace actions"}</option></select></label>
           <div className="df-ai-composer-menu-rule" />
-          {[
-          [lang === "zh" ? "相机" : "Camera", "image/*", "environment"],
-          [lang === "zh" ? "照片" : "Photos", "image/*", ""],
-          [lang === "zh" ? "文件" : "Files", ATTACHMENT_ACCEPT, ""],
-        ].map(([label, accept, capture]) => <label className="df-ai-composer-upload" key={label}>{label}<input type="file" accept={accept} capture={capture === "environment" ? "environment" : undefined} onChange={acceptAttachment} /></label>)}</div>}
+          {([
+            [lang === "zh" ? "相机" : "Camera", "image/*", "environment", UiCameraIcon],
+            [lang === "zh" ? "照片" : "Photos", "image/*", "", UiImageIcon],
+            [lang === "zh" ? "文件" : "Files", ATTACHMENT_ACCEPT, "", UiPaperclipIcon],
+          ] as const).map(([label, accept, capture, UploadIcon]) => (
+            <label className="df-ai-composer-upload" key={label}>
+              <UploadIcon size={15} />
+              <span>{label}</span>
+              <input type="file" accept={accept} capture={capture === "environment" ? "environment" : undefined} onChange={acceptAttachment} />
+            </label>
+          ))}</div>}
         <button className="df-ai-send-btn" onClick={busy ? onCancel : () => void onSend()} disabled={!busy && !input.trim() && !attachment} title={busy ? (lang === "zh" ? "取消请求" : "Cancel request") : t(lang, "aiPanel.send")} aria-label={busy ? (lang === "zh" ? "停止生成" : "Stop generating") : t(lang, "aiPanel.send")}>{busy ? <span className="df-ai-stop-icon" aria-hidden="true" /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M7 10l5-5 5 5" /></svg>}</button>
       </div>}
     </div>}
