@@ -20,13 +20,15 @@ in `D:/navopath-build`:
 - `NavoPath-Setup.exe.blockmap`
 - `NavoPath-Portable.exe`
 
-On macOS (`macos-latest` in GitHub Actions), `npm run dist:mac` builds an ad-hoc
-signed universal (`arm64` + `x64`) disk image and prepares all three macOS
-assets in `release-build/`:
+On macOS (`macos-latest` in GitHub Actions), `npm run dist:mac` builds ad-hoc
+signed disk images (`universal`, `arm64`, and `x64`) and prepares all five
+macOS assets in `release-build/`:
 
 - `latest-mac.yml`
 - `beta-mac.yml`
 - `NavoPath-macOS-universal.dmg`
+- `NavoPath-macOS-arm64.dmg`
+- `NavoPath-macOS-x64.dmg`
 
 Each platform's pair of YAML files describes the same build. `latest*.yml`
 serves stable clients; `beta*.yml` serves opted-in clients. Unsigned macOS

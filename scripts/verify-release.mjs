@@ -94,7 +94,7 @@ const directory = mkdtempSync(path.join(os.tmpdir(), "navopath-release-"));
 try {
   verifyManifestGroup(directory, isBeta ? ["latest.yml", "beta.yml"] : ["latest.yml"], ["NavoPath-Setup.exe"]);
   if (checkMac) {
-    verifyManifestGroup(directory, isBeta ? ["latest-mac.yml", "beta-mac.yml"] : ["latest-mac.yml"], ["NavoPath-macOS-universal.dmg"]);
+    verifyManifestGroup(directory, isBeta ? ["latest-mac.yml", "beta-mac.yml"] : ["latest-mac.yml"], ["NavoPath-macOS-universal.dmg", "NavoPath-macOS-arm64.dmg", "NavoPath-macOS-x64.dmg"]);
   }
 } finally {
   rmdirSync(directory);

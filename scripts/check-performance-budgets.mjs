@@ -86,6 +86,9 @@ async function checkDesktop() {
     const archive = path.join(output, "mac-universal", "NavoPath.app", "Contents", "Resources", "app.asar");
     await checkAsar(archive, "macOS universal app.asar");
     check("NavoPath-macOS-universal.dmg", (await stat(path.join(output, "NavoPath-macOS-universal.dmg"))).size, 260_000_000);
+    for (const file of ["NavoPath-macOS-arm64.dmg", "NavoPath-macOS-x64.dmg"]) {
+      check(file, (await stat(path.join(output, file))).size, 150_000_000);
+    }
     return;
   }
 

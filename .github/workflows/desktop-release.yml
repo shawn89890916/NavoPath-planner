@@ -124,7 +124,7 @@ jobs:
       - name: Verify Electron and release script tests on macOS
         run: node --test "electron/*.test.cjs" "scripts/prepare-desktop-release.test.mjs"
 
-      - name: Build macOS universal desktop release
+      - name: Build macOS desktop release
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:mac
@@ -139,6 +139,8 @@ jobs:
             release-build/latest-mac.yml
             release-build/beta-mac.yml
             release-build/NavoPath-macOS-universal.dmg
+            release-build/NavoPath-macOS-arm64.dmg
+            release-build/NavoPath-macOS-x64.dmg
 
   publish-release:
     needs: [build-windows, build-macos]
@@ -188,6 +190,8 @@ jobs:
             "release-staging/latest-mac.yml"
             "release-staging/beta-mac.yml"
             "release-staging/NavoPath-macOS-universal.dmg"
+            "release-staging/NavoPath-macOS-arm64.dmg"
+            "release-staging/NavoPath-macOS-x64.dmg"
           )
 
           for asset in "${assets[@]}"; do

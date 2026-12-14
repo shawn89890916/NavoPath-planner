@@ -2,6 +2,12 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 14
+
+#### 新增
+
+- macOS 客户端在默认安装包之外，同时提供 Apple 芯片与 Intel 独立安装包供按需下载。
+
 ### Desktop · 2.2.0 Beta 13
 
 #### 新增
@@ -3729,6 +3735,12 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 14
+
+#### Added
+
+- macOS releases now provide separate Apple Silicon and Intel installers alongside the default installer.
 
 ### Desktop · 2.2.0 Beta 13
 
