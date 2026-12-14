@@ -1,7 +1,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
-import {SettingSection,SettingRow,SettingToggle,SettingSelect,SettingSegments,SettingTextInput,SettingColorInput,SettingNumberInput,SettingSlider,SettingActionButton,SettingDisclosure} from "../src/components/SettingsControls.tsx";
+import {SettingSection,SettingRow,SettingToggle,SettingSelect,SettingSegments,SettingTextInput,SettingColorInput,SettingNumberInput,SettingSlider,SettingActionButton,SettingDisclosure,SettingNotice} from "../src/components/SettingsControls.tsx";
 import {ActionDisclosure} from "../src/components/UiPrimitives.tsx";
 import {DesktopDockSettings} from "../src/components/DesktopDockControls.tsx";
 import ReadingSettings from "../src/reading/ReadingSettings.tsx";
@@ -286,6 +286,9 @@ export async function exerciseSettings({layoutOnly=false}={}){
     click("View statistics");await wait(()=>document.body.textContent.includes("30 min")&&document.querySelector(".reading-stat-row"),"External statistics missing");
     for(const el of document.querySelectorAll(".reading-shelf,.reading-sync,.reading-book,.reading-week"))assert(el.scrollWidth<=el.clientWidth+2,"Reading shelf overflow at "+innerWidth);
   }finally{core.readingWeRead=original;window.desktopApi=oldDesktop;}
+  flushSync(()=>root.render(h(SettingNotice,{error:"Retry"})));
+  const clip=getComputedStyle(document.querySelector(".df-settings-notice").parentElement);
+  assert(clip.overflowX==="visible" && clip.overflowY==="clip","Notice spring must leave horizontal room for text");
   flushSync(()=>root.render(h(SettingDisclosure,{title:"Keyboard"},"Content")));
   document.querySelector(".df-settings-disclosure-toggle").focus();
   style.remove();document.documentElement.style.removeProperty("--workspace-corner-radius");return {width:innerWidth,cases,sharedRadius:true,fieldAlignment:true,pluginSwitchAlignment:true,sectionHierarchy:true,dockNumberValidation:true,readingConnection:true,readingImport:true};

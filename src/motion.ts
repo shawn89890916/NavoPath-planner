@@ -30,13 +30,16 @@ export function springCurve(bounce = 0) {
   const decay = -Math.log(bounce);
   const ratio = bounce ? decay / Math.hypot(Math.PI, decay) : 1;
   const frequency = Math.sqrt(1 - ratio * ratio);
+  // Normalize the finite critical response so tall panels never jump on the last sample.
+  const end = frequency ? (3 * Math.PI - Math.acos(ratio)) / frequency : 9;
+  const amplitude = frequency ? 1 : 1 - (1 + end) * Math.exp(-end);
   const samples = Array.from({ length: 61 }, (_, i) => {
     if (i === 60) return 1;
-    const t = i / 60 * (frequency ? (3 * Math.PI - Math.acos(ratio)) / frequency : 9);
+    const t = i / 60 * end;
     const displacement = frequency
       ? Math.cos(frequency * t) + ratio / frequency * Math.sin(frequency * t)
       : 1 + t;
-    return Number((1 - Math.exp(-ratio * t) * displacement).toFixed(5));
+    return Number(((1 - Math.exp(-ratio * t) * displacement) / amplitude).toFixed(5));
   });
   return `linear(${samples.join(",")})`;
 }

@@ -427,7 +427,8 @@
 .df-settings-notice-slot[data-motion-closing] {
   animation: settings-notice-collapse var(--motion-feedback-exit) var(--motion-spring-smooth) forwards;
 }
-.df-settings-notice-slot > div { min-height: 0; overflow: hidden; }
+/* Allow the spring peak to extend beyond the text column on both sides. */
+.df-settings-notice-slot > div { min-height: 0; overflow-y: clip; }
 @keyframes settings-notice-space { from { grid-template-rows: 0fr; } }
 @keyframes settings-notice-collapse { to { grid-template-rows: 0fr; } }
 .df-settings-notice {
