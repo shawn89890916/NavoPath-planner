@@ -18583,6 +18583,60 @@ body[data-navopath-base-theme="light"],
 }
 .df-workspace-save-feedback:empty { display: none; }
 .df-workspace-save-feedback[data-save-phase="retrying"] { color: var(--danger-ink, var(--text-main)); }
+.df-workspace-status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 18px 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised, var(--surface-main));
+  color: var(--text-main);
+  font: 12px/1.45 var(--paper-sans);
+}
+.df-workspace-status-strip[data-notice-kind="storage"] {
+  border-color: var(--danger-ink, var(--border-soft));
+}
+.df-workspace-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.df-module-error-boundary {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  margin: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised, var(--surface-main));
+  color: var(--text-main);
+  font: 13px/1.5 var(--paper-sans);
+}
+.df-module-error-boundary p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.df-module-error-actions {
+  display: flex;
+  gap: 8px;
+}
+.df-module-error-details {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.df-module-error-details summary { cursor: pointer; }
+.df-module-error-details pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--paper-mono, monospace);
+}
 
 /* Responsive surfaces share the same edge and feedback vocabulary. */
 .df-app[data-workspace-layout="dock-left"] { --workspace-panel-origin: left center; }

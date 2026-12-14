@@ -52,6 +52,13 @@ const MAX_TASK_ESTIMATED_HOURS = 24;
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+export const STORAGE_WRITE_ERROR_EVENT = "navopath:storage-write-error";
+
+export function reportStorageWriteError(key: string, error: unknown) {
+  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function" || typeof CustomEvent !== "function") return;
+  window.dispatchEvent(new CustomEvent(STORAGE_WRITE_ERROR_EVENT, { detail: { key, error } }));
+}
+
 export function createResilientStorage(storage: StorageLike) {
   const sessionOverrides = new Map<string, string | null>();
   return {
@@ -67,8 +74,10 @@ export function createResilientStorage(storage: StorageLike) {
       sessionOverrides.set(key, value);
       try {
         storage.setItem(key, value);
-      } catch {
-        // Keep the latest value in memory when browser storage is unavailable.
+      } catch (error) {
+        // Keep the latest value in memory when browser storage is unavailable,
+        // and notify the workspace so the user knows edits may not survive reload.
+        reportStorageWriteError(key, error);
       }
     },
     removeItem(key: string) {

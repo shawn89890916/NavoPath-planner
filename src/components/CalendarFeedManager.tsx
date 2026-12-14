@@ -3,6 +3,7 @@ import { SettingDisclosure } from "./SettingsControls";
 import { useCallback, useEffect, useState } from "react";
 import type { CalendarFeedTokenMetadata, Language } from "../types";
 import { EmptyState } from "./EmptyState";
+import { useInAppDialog } from "../InAppDialog";
 
 const CALENDAR_FEED_ENDPOINT = import.meta.env.VITE_MCP_ENDPOINT || "https://navopath.com";
 
@@ -22,6 +23,7 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const dialog = useInAppDialog(lang);
   const api = window.plannerApi;
   const supported = Boolean(api.listCalendarFeedTokens && api.createCalendarFeedToken && api.revokeCalendarFeedToken);
   const refresh = useCallback(async () => {
@@ -101,8 +103,8 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
       <p>{supported
         ? (lang === "zh" ? "将时间轴排程、日历事件和未排程任务的截止日订阅到 iPhone、Notion Calendar 或其他日历。链接包含私密令牌，请勿公开分享。" : "Subscribe to timeline blocks, calendar events, and unscheduled task deadlines from iPhone, Notion Calendar, or another calendar. The link contains a private token; do not share it publicly.")
         : (lang === "zh" ? "登录云端账户后可生成日历订阅链接。" : "Sign in to a cloud account to create a calendar subscription link.")}</p>
-      {supported && <Button className="df-calendar-generate" type="button" disabled={busy || loading} onClick={() => {
-        if (tokens.length && !window.confirm(lang === "zh" ? "更换将使现有普通和历史订阅链接失效。确定继续？" : "Replacing invalidates existing regular and history subscriptions. Continue?")) return;
+      {supported && <Button className="df-calendar-generate" type="button" disabled={busy || loading} onClick={async () => {
+        if (tokens.length && !await dialog.confirm(lang === "zh" ? "更换将使现有普通和历史订阅链接失效。确定继续？" : "Replacing invalidates existing regular and history subscriptions. Continue?")) return;
         void createFeed();
       }}>{busy
         ? (lang === "zh" ? "正在生成…" : "Generating…")
@@ -122,7 +124,7 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
       {loading && <p className="df-mcp-status">{lang === "zh" ? "正在读取订阅状态…" : "Loading subscription status…"}</p>}
       {!loading && supported && tokens.length === 0 && !error && <EmptyState compact announce title={lang === "zh" ? "还没有日历订阅" : "No calendar subscription yet"} />}
       {tokens.map((token) => <div className="df-mcp-token-row" key={token.id}><span><strong>{lang === "zh" ? "NavoPath 日历" : "NavoPath Calendar"}</strong><small>{token.tokenPrefix}… · {new Date(token.createdAt).toLocaleDateString()}</small></span><Button type="button" disabled={busy} onClick={async () => {
-        if (!api.revokeCalendarFeedToken || !window.confirm(lang === "zh" ? "撤销将使所有普通和历史订阅链接失效，确定继续？" : "Revoking invalidates all regular and history subscriptions. Continue?")) return;
+        if (!api.revokeCalendarFeedToken || !await dialog.confirm(lang === "zh" ? "撤销将使所有普通和历史订阅链接失效，确定继续？" : "Revoking invalidates all regular and history subscriptions. Continue?")) return;
         setBusy(true);
         setError("");
         try {
@@ -136,6 +138,7 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
           setBusy(false);
         }
       }}>{lang === "zh" ? "撤销" : "Revoke"}</Button></div>)}
+      {dialog.host}
     </section>
   );
 }

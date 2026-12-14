@@ -289,15 +289,16 @@ describe("WidgetPopoverView", () => {
 
   it("preserves unsaved mode, number, and duration edits across equal-preference rerenders", async () => {
     reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    const pausedSnapshot = { ...snapshot, timerRuntime: { ...snapshot.timerRuntime, running: false } };
     let renderer!: ReactTestRenderer;
-    await act(async () => { renderer = create(timerSettings(snapshot)); });
+    await act(async () => { renderer = create(timerSettings(pausedSnapshot)); });
     await act(async () => { renderer.root.findByProps({ "data-mode": "countdown" }).props.onClick(); });
     const inputs = renderer.root.findAllByType("input");
     await act(async () => {
       inputs[0].props.onChange({ target: { value: "1234" } });
       inputs[1].props.onChange({ target: { value: "37" } });
     });
-    await act(async () => { renderer.update(timerSettings({ ...snapshot, elapsedSeconds: 126, timerPreferences: { ...snapshot.timerPreferences } })); });
+    await act(async () => { renderer.update(timerSettings({ ...pausedSnapshot, elapsedSeconds: 126, timerPreferences: { ...pausedSnapshot.timerPreferences } })); });
     expect(renderer.root.findByProps({ "data-mode": "countdown" }).props["aria-checked"]).toBe(true);
     expect(renderer.root.findAllByType("input").map((input) => input.props.value)).toEqual([1234, "37"]);
     await act(async () => { renderer.unmount(); });
@@ -305,10 +306,11 @@ describe("WidgetPopoverView", () => {
 
   it("resets the mounted draft when timer preference primitive values change", async () => {
     reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    const pausedSnapshot = { ...snapshot, timerRuntime: { ...snapshot.timerRuntime, running: false } };
     let renderer!: ReactTestRenderer;
-    await act(async () => { renderer = create(timerSettings(snapshot)); });
+    await act(async () => { renderer = create(timerSettings(pausedSnapshot)); });
     await act(async () => { renderer.root.findByProps({ "data-mode": "countdown" }).props.onClick(); });
-    const changed = { ...snapshot, timerPreferences: { ...snapshot.timerPreferences, mode: "stopwatch" as const, countdownSeconds: 1800 } };
+    const changed = { ...pausedSnapshot, timerPreferences: { ...pausedSnapshot.timerPreferences, mode: "stopwatch" as const, countdownSeconds: 1800 } };
     await act(async () => { renderer.update(timerSettings(changed)); });
     expect(renderer.root.findByProps({ "data-mode": "stopwatch" }).props["aria-checked"]).toBe(true);
     expect(renderer.root.findAllByType("input")).toHaveLength(0);
@@ -459,4 +461,48 @@ it("shows the shared standalone session even without an active timeline task", (
     expect(html).not.toContain("Starts in");
     expect(html).not.toContain("--:--");
   }
+});
+
+describe("WidgetApp stability and inline confirmation", () => {
+  it("asks for inline confirmation instead of window.confirm when switching modes while running", async () => {
+    reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    const saved: string[] = [];
+    const runningSnapshot: WidgetSnapshot = {
+      ...snapshot,
+      timerPreferences: { ...snapshot.timerPreferences, mode: "stopwatch" },
+      timerRuntime: { mode: "stopwatch", phase: "stopwatch", running: true, round: 1, phaseStartedAt: 1000 },
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        <WidgetTimerSettingsView
+          snapshot={runningSnapshot}
+          onSave={(next) => { saved.push(next.mode); }}
+          onCancel={() => undefined}
+          onReset={() => undefined}
+          onSchedule={() => undefined}
+        />,
+      );
+    });
+    await act(async () => {
+      renderer.root.findByProps({ "data-mode": "countdown" }).props.onClick();
+    });
+    expect(saved).toEqual([]);
+    const dialog = renderer.root.findByProps({ role: "alertdialog" });
+    expect(dialog.findByType("span").children.join("")).toContain("Stop the current timer and switch modes?");
+    const buttons = dialog.findAllByType("button");
+    await act(async () => {
+      buttons[0].props.onClick();
+    });
+    expect(saved).toEqual(["countdown"]);
+    expect(renderer.root.findAllByProps({ role: "alertdialog" })).toHaveLength(0);
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it("keeps widget move queue operational after an IPC failure", () => {
+    const source = readFileSync(new URL("./WidgetApp.tsx", import.meta.url), "utf8");
+    expect(source).toContain("geometryQueueRef.current.catch(() => undefined).then");
+  });
 });

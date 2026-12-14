@@ -37,6 +37,12 @@ const {
   applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
 } = require("./desktop-brand.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode } = require("./device-preferences.cjs");
+const { buildRecoveryPageDataUrl, createCrashLoopGuard } = require("./window-recovery.cjs");
+const { pathToFileURL } = require("node:url");
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[main:unhandledRejection]", reason);
+});
 
 // Let Windows integrations open the installed desktop app directly.
 if (process.platform === "win32") {
@@ -349,8 +355,38 @@ function createWindow({ showWhenReady = true } = {}) {
   });
   win.on("closed", () => primaryWindowRegistry.clear(win));
 
-  win.webContents.on("did-fail-load", (_e, errorCode, errorDescription, validatedURL) => {
+  const crashGuard = createCrashLoopGuard();
+  const targetUrl = useLocalFile
+    ? pathToFileURL(localIndexPath).toString()
+    : resolveDevAppUrl(process.env.VITE_DEV_SERVER_URL).toString();
+
+  win.webContents.on("render-process-gone", (_e, details) => {
+    if (details?.reason === "clean-exit") return;
+    console.warn(`[render-process-gone] reason=${details?.reason} exitCode=${details?.exitCode}`);
+    const status = crashGuard.recordCrash();
+    if (status.shouldAutoReload && !win.isDestroyed()) {
+      win.webContents.reloadIgnoringCache();
+      return;
+    }
+    if (!win.isDestroyed()) {
+      const zh = app.getLocale().startsWith("zh");
+      void win.loadURL(buildRecoveryPageDataUrl({
+        zh,
+        reason: details?.reason || "crashed",
+        reloadUrl: targetUrl,
+      }));
+    }
+  });
+
+  win.webContents.on("did-fail-load", (_e, errorCode, errorDescription, validatedURL, isMainFrame) => {
     console.error(`[did-fail-load] code=${errorCode} desc=${errorDescription} url=${validatedURL}`);
+    if (errorCode === -3 || !isMainFrame || String(validatedURL || "").startsWith("data:") || win.isDestroyed()) return;
+    const zh = app.getLocale().startsWith("zh");
+    void win.loadURL(buildRecoveryPageDataUrl({
+      zh,
+      reason: `${errorDescription || "Load failed"} (${errorCode})`,
+      reloadUrl: targetUrl,
+    }));
   });
 
   rendererPolicy.secureWindowNavigation(win, (url) => shell.openExternal(url));
@@ -358,7 +394,7 @@ function createWindow({ showWhenReady = true } = {}) {
   if (useLocalFile) {
     win.loadFile(localIndexPath);
   } else {
-    win.loadURL(resolveDevAppUrl(process.env.VITE_DEV_SERVER_URL).toString());
+    win.loadURL(targetUrl);
   }
   return win;
 }

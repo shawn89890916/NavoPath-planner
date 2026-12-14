@@ -40,6 +40,17 @@ export function isTypingContext(target: EventTarget | null): boolean {
   return tag === "input" || tag === "textarea" || tag === "select" || Boolean(candidate.isContentEditable);
 }
 
+export function isInteractiveControl(target: EventTarget | null): boolean {
+  if (!target || typeof target !== "object") return false;
+  if (typeof HTMLElement !== "undefined" && target instanceof HTMLElement) {
+    return Boolean(target.closest('button, a[href], summary, [role="button"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="tab"], [role="radio"], [role="option"], [role="slider"]'));
+  }
+  const candidate = target as { tagName?: string; role?: string };
+  const tag = String(candidate.tagName || "").toLowerCase();
+  const role = String(candidate.role || "").toLowerCase();
+  return tag === "button" || tag === "a" || tag === "summary" || ["button", "checkbox", "switch", "menuitem", "tab", "radio", "option", "slider"].includes(role);
+}
+
 export function groupShortcutsByScope(shortcuts: ShortcutDefinition[] = SHORTCUTS): ShortcutGroup[] {
   const groups: ShortcutGroup[] = [];
   for (const shortcut of shortcuts) {
@@ -60,6 +71,9 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
   return shortcuts.find((shortcut) => shortcut.keys.some((combo) => {
     if (combo === "Ctrl/Cmd+Z") return hasPrimary && !event.shiftKey && !event.altKey && !event.repeat && key === "Z";
     if (combo === "Ctrl/Cmd+K") return hasPrimary && key === "K";
+    if (combo.toUpperCase() === "SPACE") {
+      return !event.ctrlKey && !event.metaKey && !event.altKey && !isInteractiveControl(event.target) && (event.key === " " || key.toUpperCase() === "SPACE");
+    }
     return !event.ctrlKey && !event.metaKey && !event.altKey && combo.toUpperCase() === key.toUpperCase();
   })) || null;
 }

@@ -2,6 +2,21 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 9
+
+#### 改进
+
+- 工作区顶部现在会明确提示插件受限模式、离线副本和本机存储空间不足状态，并提供一键恢复插件、跳转账户设置或导出备份入口。
+- 未登录账户打开 Navo AI 时会直接显示清晰的登录引导与隐藏选项，不再发出会失败的请求；AI 请求失败时的错误提示会根据当前语言显示。
+- 应用某块区域或页面加载异常时支持局部重试，桌面端主窗口异常中断后会自动重载或提供安全模式重启恢复页。
+
+#### 修复
+
+- 修复桌面端在主动助理中补记空档并新建任务时无响应的问题，并把日历订阅、同步撤销与桌面小组件模式切换的确认改为应用内或组件内交互。
+- 修复打开弹窗或搜索框时仍误触单键快捷键、以及按钮或勾选框获得焦点时按空格键误切换计时器的问题。
+- 修复「收工前确认」在无 AI 时仍默认选择 AI 安排、且同一任务有多个未完成时间块时选项互相覆盖的问题。
+- 修复手动拉取云端数据时重复请求一次云端、以及 AI 长时间处理时进度提示倒退循环的问题。
+
 ### Desktop · 2.2.0 Beta 8
 
 #### 新增
@@ -3675,6 +3690,21 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 9
+
+#### Improved
+
+- The workspace header now surfaces clear status notices for plugin restricted mode, offline account copies, and full local browser storage, with quick actions to resume plugins, open account settings, or export backups.
+- Opening Navo AI while signed out now shows clear sign-in guidance and an option to hide AI instead of sending requests that fail; AI request errors follow your selected language.
+- Isolated section errors so a failing view or plugin can retry independently, and added automatic reload or safe-mode recovery if the desktop window fails to load or exits unexpectedly.
+
+#### Fixed
+
+- Fixed logging an unplanned gap as a new task in Proactive Assistant doing nothing on Desktop, and replaced native browser confirmation popups in calendar subscriptions, sync undo, and the floating widget with in-app controls.
+- Fixed single-key shortcuts firing while dialogs or overlays are open, and Spacebar hijacking focused buttons or checkboxes to toggle the timer.
+- Fixed the end-of-day unfinished check-in defaulting to AI when AI is unavailable and colliding when the same task had multiple incomplete blocks.
+- Fixed manual cloud pull fetching remote data twice and AI thinking progress labels looping backwards during longer requests.
 
 ### Desktop · 2.2.0 Beta 8
 

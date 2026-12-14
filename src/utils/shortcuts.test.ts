@@ -33,4 +33,16 @@ describe("shortcuts", () => {
     expect(groups[0].shortcuts.map((shortcut) => shortcut.id)).toContain("command-search");
     expect(groups[1].shortcuts.map((shortcut) => shortcut.id)).toContain("today");
   });
+
+  it("does not hijack Space on buttons, checkboxes, or summaries", () => {
+    for (const target of [
+      { tagName: "button" },
+      { tagName: "summary" },
+      { tagName: "div", role: "checkbox" },
+      { tagName: "a" },
+    ]) {
+      expect(matchShortcut({ key: " ", target: target as unknown as EventTarget } as KeyboardEvent)).toBeNull();
+    }
+    expect(matchShortcut({ key: " ", target: null } as KeyboardEvent)?.id).toBe("timer-toggle");
+  });
 });

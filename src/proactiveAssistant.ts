@@ -242,21 +242,35 @@ export function applyUnfinishedTaskDecisions(data: PlannerData, items: Proactive
   const tomorrowDate = tomorrow.toISOString().slice(0, 10);
   const aiTaskIds: string[] = [];
   const tasks = data.tasks.map((task) => {
-    const item = items.find((candidate) => candidate.taskId === task.id && decisions[candidate.taskId]);
-    if (!item) return task;
-    const decision = decisions[item.taskId];
-    if (decision === "ai") {
-      aiTaskIds.push(task.id);
-      return task;
-    }
-    const timelineRecords = (task.timelineRecords || []).map((record) => record.id !== item.recordId ? record : {
-      ...record,
-      executionStatus: decision === "complete" ? "completed" as const : "returned_unfinished" as const,
+    const matched = items.flatMap((candidate) => {
+      if (candidate.taskId !== task.id) return [];
+      const decision = decisions[candidate.recordId] ?? decisions[candidate.taskId];
+      return decision ? [{ item: candidate, decision }] : [];
     });
+    if (!matched.length) return task;
+    if (matched.some(({ decision }) => decision === "ai") && !aiTaskIds.includes(task.id)) {
+      aiTaskIds.push(task.id);
+    }
+    const recordDecisions = new Map(
+      matched
+        .filter(({ decision }) => decision !== "ai")
+        .map(({ item, decision }) => [item.recordId, decision] as const),
+    );
+    if (!recordDecisions.size) return task;
+    const timelineRecords = (task.timelineRecords || []).map((record) => {
+      const decision = recordDecisions.get(record.id);
+      if (!decision) return record;
+      return {
+        ...record,
+        executionStatus: decision === "complete" ? "completed" as const : "returned_unfinished" as const,
+      };
+    });
+    const hasTomorrow = matched.some(({ decision }) => decision === "tomorrow");
+    const allComplete = matched.every(({ decision }) => decision === "complete");
     return {
       ...task,
-      completed: decision === "complete" ? true : task.completed,
-      ...(decision === "complete" ? { completedAt: now } : { plannedForDate: tomorrowDate, executionLane: "candidate" as const }),
+      completed: allComplete ? true : task.completed,
+      ...(allComplete ? { completedAt: now } : hasTomorrow ? { plannedForDate: tomorrowDate, executionLane: "candidate" as const } : {}),
       timelineRecords,
       updatedAt: now,
     };
