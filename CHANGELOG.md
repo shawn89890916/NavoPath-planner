@@ -8,6 +8,9 @@
 
 - 工作区顶部现在会明确提示插件受限模式、离线副本和本机存储空间不足状态，并提供一键恢复插件、跳转账户设置或导出备份入口。
 - 未登录账户打开 Navo AI 时会直接显示清晰的登录引导与隐藏选项，不再发出会失败的请求；AI 请求失败时的错误提示会根据当前语言显示。
+- 在账户与同步、主动助理设置中明确展示本机或云端工作区状态，并将开发者实验项收进折叠分组中。
+- 全局搜索面板支持方向键、Home/End 与回车快速选择结果，并新增新建任务、回到现在、打开插件市场和备份数据等快捷操作。
+- 桌面端首次关闭主窗口最小化到托盘时，会弹出一条温和提示说明应用仍在托盘运行及退出方式。
 - 应用某块区域或页面加载异常时支持局部重试，桌面端主窗口异常中断后会自动重载或提供安全模式重启恢复页。
 
 #### 修复
@@ -3697,6 +3700,9 @@
 
 - The workspace header now surfaces clear status notices for plugin restricted mode, offline account copies, and full local browser storage, with quick actions to resume plugins, open account settings, or export backups.
 - Opening Navo AI while signed out now shows clear sign-in guidance and an option to hide AI instead of sending requests that fail; AI request errors follow your selected language.
+- Account & Sync and Proactive Assistant settings now clearly show whether you are in a local, offline-copy, or cloud workspace, and developer preview toggles live inside an expandable section.
+- Command search now supports arrow keys, Home/End, and Enter selection along with quick actions to create a task, jump to now, browse plugins, or open backups.
+- Closing the desktop window to the tray for the first time shows a one-time notice explaining that NavoPath stays running in the tray and how to quit.
 - Isolated section errors so a failing view or plugin can retry independently, and added automatic reload or safe-mode recovery if the desktop window fails to load or exits unexpectedly.
 
 #### Fixed

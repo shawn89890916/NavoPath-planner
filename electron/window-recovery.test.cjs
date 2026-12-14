@@ -1,5 +1,12 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const test = require("node:test");
+const {
+  readTrayCloseHintShown,
+  writeTrayCloseHintShown,
+} = require("./device-preferences.cjs");
 const {
   buildRecoveryPageDataUrl,
   buildSafeModeTarget,
@@ -41,4 +48,16 @@ test("buildRecoveryPageDataUrl escapes reason text and encodes reload/safe-mode 
   assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
   assert.ok(!html.includes("<script>alert(1)</script>"));
   assert.ok(html.includes("file:///D:/NavoPath/dist/index.html?safe-mode=1"));
+});
+
+test("readTrayCloseHintShown and writeTrayCloseHintShown persist once-only tray hint state", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "navopath-tray-hint-"));
+  const filePath = path.join(dir, "tray-close-hint.json");
+  try {
+    assert.equal(readTrayCloseHintShown(filePath), false);
+    writeTrayCloseHintShown(filePath, true);
+    assert.equal(readTrayCloseHintShown(filePath), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -9317,6 +9317,12 @@ if (cached?.data && cached?.settings) {
       });
       return;
     }
+    if (result.kind === "action") {
+      if (result.settingsTarget) openSettingsSection(result.settingsTarget);
+      else if (result.id === "action:new-task") openAdd("task");
+      else if (result.id === "action:today") goToNow();
+      return;
+    }
     if (result.kind === "setting") {
       openSettingsSection(result.settingsTarget || "general");
       return;
