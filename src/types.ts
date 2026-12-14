@@ -583,8 +583,9 @@ export interface Settings {
   aiEndBriefTime?: string;
   aiLastStartBriefDate?: string;
   aiLastEndReviewDate?: string;
-  /** Cloud proactive assistant preferences, stored with the user profile for offline-safe configuration. */
+  /** Enables local task start reminders independently of Navo AI. */
   taskStartRemindersEnabled?: boolean;
+  /** Cloud proactive assistant preferences, stored with the user profile for offline-safe configuration. */
   proactiveAssistantEnabled?: boolean;
   showInAppNotificationBadge?: boolean;
   proactiveAssistantIntroSeen?: boolean;

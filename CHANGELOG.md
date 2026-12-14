@@ -6,7 +6,7 @@
 
 #### 新增
 
-- 在通用设置中可单独开关任务开始提醒。保持工作区打开，即使未登录、离线或关闭 Navo AI，也会按本机排程时间提醒。恢复运行时会补提醒过去五分钟内开始的任务。
+- 在通用设置中可单独开关任务开始提醒。保持工作区打开，即使未登录、离线或关闭 Navo AI，也会按本机排程时间提醒。恢复运行时会补提醒过去五分钟内开始的任务。改期、完成或取消任务后，不会再按旧时间提醒。
 
 ### Desktop · 2.2.0 Beta 9
 
@@ -3704,7 +3704,7 @@
 
 #### Added
 
-- Control task start reminders in General settings. Keep the workspace open for reminders at the scheduled local time, including while signed out, offline, or using NavoPath with Navo AI disabled. Resuming the workspace catches starts from the past five minutes.
+- Control task start reminders in General settings. Keep the workspace open for reminders at the scheduled local time, including while signed out, offline, or using NavoPath with Navo AI disabled. Resuming the workspace catches starts from the past five minutes. Rescheduled, completed, or canceled tasks no longer trigger a reminder at the old time.
 
 ### Desktop · 2.2.0 Beta 9
 
