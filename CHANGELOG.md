@@ -2,11 +2,15 @@
 
 ## 2026-12-14
 
-### Desktop · 2.2.0 Beta 8
+### Desktop · 2.2.0 Beta 9
 
 #### 新增
 
 - 在通用设置中可单独开关任务开始提醒。保持工作区打开，即使未登录、离线或关闭 Navo AI，也会按本机排程时间提醒。恢复运行时会补提醒过去五分钟内开始的任务。
+
+### Desktop · 2.2.0 Beta 8
+
+#### 新增
 
 - 新增 macOS 桌面客户端（同时提供 Apple 芯片与 Intel 安装包），支持标准应用菜单与快捷键、菜单栏常驻、悬浮小组件与侧边贴边停靠。首次打开如遇系统安全提示，请在“系统设置 → 隐私与安全性”中选择“仍要打开”。
 - macOS 客户端支持自动检查稳定版与 Beta 更新并展示更新亮点，确认后将在浏览器下载对应芯片的新版安装包覆盖安装。
@@ -3678,11 +3682,15 @@
 
 ## 2026-12-14
 
-### Desktop · 2.2.0 Beta 8
+### Desktop · 2.2.0 Beta 9
 
 #### Added
 
 - Control task start reminders in General settings. Keep the workspace open for reminders at the scheduled local time, including while signed out, offline, or using NavoPath with Navo AI disabled. Resuming the workspace catches starts from the past five minutes.
+
+### Desktop · 2.2.0 Beta 8
+
+#### Added
 
 - Added the macOS desktop app with both Apple Silicon and Intel installers, including the standard application menu and shortcuts, menu bar tray, floating widget, and edge docking. On first launch, if macOS blocks the unsigned app, allow it in System Settings → Privacy & Security → Open Anyway.
 - Added automatic stable and Beta update checks with release highlights on macOS; confirming an update downloads the matching installer in your browser to replace the app.
