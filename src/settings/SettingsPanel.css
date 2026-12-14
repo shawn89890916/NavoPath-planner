@@ -51,7 +51,7 @@ html[data-motion-scope="settings"] .df-app .df-settings-content {
   view-transition-name: navo-motion-surface;
 }
 html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-content {
-  animation: navo-settings-content-in var(--motion-base) var(--motion-ease) backwards;
+  animation: navo-settings-content-in var(--motion-base) var(--motion-spring-smooth) backwards;
 }
 .df-utility-panel:has(.df-settings-shell) { --paper-display: var(--paper-sans); }
 .df-app .df-settings-avatar input {
@@ -357,8 +357,11 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 .df-settings-header { justify-content: space-between; min-width: 0; }
 .df-settings-header > .df-utility-head-leading { flex: 1 1 0; min-width: 0; }
 .df-settings-header-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
-.df-settings-undo-slot { display: inline-flex; }
-.df-settings-undo-slot[data-visible="false"] { visibility: hidden; }
+.df-settings-undo-slot {
+  display: inline-flex;
+  transition: opacity var(--motion-base) var(--motion-spring-smooth), visibility var(--motion-base);
+}
+.df-settings-undo-slot[data-visible="false"] { visibility: hidden; opacity: 0; pointer-events: none; }
 @media (max-width: 380px) {
   .df-settings-header-actions { gap: 2px; }
 }

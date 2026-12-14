@@ -165,6 +165,17 @@ async function runRenderer() {
       await win.loadURL(url+"?phase=exerciseSettings");
       const settings=await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Settings fixture missing');})()");
       if(!settings||settings.error)throw Error(settings?.error||"Settings UI fixture failed");
+      win.webContents.debugger.attach("1.3");
+      try {
+        for (const [key,code,windowsVirtualKeyCode,expanded] of [["Enter","Enter",13,"true"],[" ","Space",32,"false"]]) {
+          for (const type of ["keyDown","keyUp"]) {
+            const text = type === "keyDown" && code === "Enter" ? "\r" : "";
+            await win.webContents.debugger.sendCommand("Input.dispatchKeyEvent",{type,key,code,windowsVirtualKeyCode,text});
+          }
+          const state=await win.webContents.executeJavaScript('document.activeElement.getAttribute("aria-expanded")');
+          if (state!==expanded) throw Error("Disclosure keyboard activation failed: "+code);
+        }
+      } finally { win.webContents.debugger.detach(); }
       console.log("Settings Chromium UI: "+JSON.stringify(settings.value));
     }
     win.webContents.debugger.attach("1.3");

@@ -1,3 +1,36 @@
+:root {
+  --motion-spring-smooth: var(--motion-ease, ease-out);
+  --motion-spring-pop: var(--motion-ease, ease-out);
+  --motion-smooth-duration: 320ms;
+  --motion-pop-duration: 390ms;
+  --motion-feedback-exit: 190ms;
+}
+:root[data-motion-preference="rich"] {
+  --motion-smooth-duration: 340ms;
+  --motion-pop-duration: 420ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-preference="off"]) :is(.df-toast, .df-settings-notice, .df-settings-save-status) {
+    animation: ui-feedback-in var(--motion-pop-duration) var(--motion-spring-pop) backwards;
+  }
+  :root:not([data-motion-preference="off"]) :is(.df-toast, .df-settings-notice, .df-settings-save-status)[data-motion-closing] {
+    animation: ui-feedback-out var(--motion-feedback-exit) var(--motion-spring-smooth) forwards;
+  }
+}
+:is(.df-settings-notice, .df-settings-save-status) { transform-origin: center top; }
+@keyframes ui-feedback-in {
+  from { scale: .88; translate: 0 8px; opacity: 0; }
+  to { scale: 1; translate: 0 0; opacity: 1; }
+}
+@keyframes ui-feedback-out {
+  from { scale: 1; translate: 0 0; opacity: 1; }
+  to { scale: .9; translate: 0 4px; opacity: 0; }
+}
+:root[data-motion-preference="off"] { --motion-smooth-duration: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  :root, :root[data-motion-preference] { --motion-smooth-duration: 0ms; }
+}
+
 .ui-action-disclosure { position: relative; flex: 0 0 auto; }
 .ui-action-disclosure > summary {
   display: flex;

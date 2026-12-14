@@ -48,6 +48,7 @@ import { SelectionIndicator } from "./components/SelectionIndicator";
 import { SettingNotice, SettingRow, SettingSection, SettingToggle } from "./components/SettingsControls";
 import { Button, CloseButton, IconButton, Input, Modal } from "./components/UiPrimitives";
 import { runMotionTransition } from "./motion";
+import { useFeedbackPresence } from "./useMotionPresence";
 import { saveFeedbackLabel, type SavePhase } from "./motion/feedback";
 import { MobileSheetDismissHandle } from "./WorkspacePresentation";
 
@@ -261,6 +262,9 @@ function SettingsShell({
     if (settingsTarget.anchor?.startsWith("widget-light")) setWidgetColorScheme("light");
     if (settingsTarget.anchor?.startsWith("widget-dark")) setWidgetColorScheme("dark");
   }, [settingsTarget.anchor]);
+  const save = useFeedbackPresence(settingsSavePhase === "idle" ? null : {
+    phase: settingsSavePhase, label: saveFeedbackLabel(settingsSavePhase, lang, Boolean(cloudReady)),
+  });
   useSettingsAnchor(settingsContentRef, settingsTarget, settingsHome || searchActive, widgetColorScheme);
   useEffect(() => {
     if (compactLayout && !settingsHome && !settingsTarget.anchor) settingsHeadingRef.current?.focus({ preventScroll: true });
@@ -544,14 +548,15 @@ function SettingsShell({
             </h2>
           </div>
           <div className="df-settings-header-actions">
-            <span
+            {save.content && <span key={save.content.phase}
               className="df-settings-save-status"
+              data-motion-closing={save.closing || undefined}
               role="status"
-              data-save-phase={settingsSavePhase}
-              title={saveFeedbackLabel(settingsSavePhase, lang, Boolean(cloudReady))}
+              data-save-phase={save.content.phase}
+              title={save.content.label}
             >
-              {saveFeedbackLabel(settingsSavePhase, lang, Boolean(cloudReady))}
-            </span>
+              {save.content.label}
+            </span>}
             <span className="df-settings-undo-slot" data-visible={Boolean(latestUndo)}>
               <IconButton
                 icon={<UiRefreshIcon size={16} />}

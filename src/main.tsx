@@ -123,7 +123,7 @@ import { hasActiveTaskSchedule, applyScheduledTimelineRecord, calculateTimelineR
 import { anchoredTimelineScrollTop, timelineZoomFromPinch } from "./utils/timelineZoom";
 import { expandTimedCalendarEvent } from "./utils/calendarEventSlices";
 import { MOTION, runMotionTransition, scheduleMotionCommit } from "./motion";
-import { useMotionPresence } from "./useMotionPresence";
+import { useFeedbackPresence, useMotionPresence } from "./useMotionPresence";
 import { useMotionSelection } from "./useMotionSelection";
 import { applyMotionPreference, readMotionPreference } from "./motion";
 import { useTaskLayoutMotion } from "./motion/useTaskLayoutMotion";
@@ -1126,11 +1126,13 @@ function App() {
   const commandPresence = useMotionPresence(commandOpen);
   const setCommandOpen = (open: boolean) => setWorkspacePanelOpen("search", open);
   const [commandQuery, setCommandQuery] = useState("");
-  const [toast, setToast] = useState<{
+  const [activeToast, setToast] = useState<{
+    id: string;
     message: string; deletionId?: string; candidateFeedback?: boolean;
     action?: { label: string; onClick: () => void; undo?: boolean };
     shift?: { label: string; onClick: () => void };
   } | null>(null);
+  const { content: toast, closing: toastClosing } = useFeedbackPresence(activeToast);
   const [proactiveNotifications, setProactiveNotifications] = useState<ProactiveNotification[]>([]);
   const notificationCenterOpen = workspacePanel?.kind === "notifications";
   const setNotificationCenterOpen = (open: boolean) => setWorkspacePanelOpen("notifications", open);
@@ -4658,8 +4660,8 @@ if (cached?.data && cached?.settings) {
     updateProject(projectId, { completed: true });
   }
 
-  function showNotice(notice: NonNullable<typeof toast>) {
-    setToast(notice);
+  function showNotice(notice: Omit<NonNullable<typeof toast>, "id">) {
+    setToast({ ...notice, id: uid("toast") });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(dismissToast, notice.action ? 5000 : 2600);
   }
@@ -10238,7 +10240,8 @@ if (cached?.data && cached?.settings) {
   const compactChat = !productPresentation && aiEnabled && <IconButton className="df-mobile-dock-action df-mobile-ai" label={t(lang, "fab.askNavo")} icon={<UiChatIcon />} aria-pressed={aiOpen} onClick={() => aiOpen ? closeWorkspaceChat() : setAiOpen(true)} />;
   const toastAction = toast?.action;
   const toastNotice = toast && !slotPreview && (
-    <div key={toast.deletionId} className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={candidateFeedback && portraitLayout && !dockFeedback || undefined}>
+    <div key={toast.id} inert={toastClosing} data-motion-closing={toastClosing || undefined}
+      className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={candidateFeedback && portraitLayout && !dockFeedback || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
       {toast.shift && <Button variant="text" onClick={() => { dismissToast(); toast.shift?.onClick(); }}>{toast.shift.label}</Button>}
       {toastAction && (toastAction.undo

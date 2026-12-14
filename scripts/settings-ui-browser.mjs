@@ -23,6 +23,10 @@ export async function exerciseSettings({layoutOnly=false}={}){
   const root=createRoot(document.getElementById("root"));
   const noop=()=>{};
   const row=(anchor,title,control,extra={})=>h(SettingRow,{anchor,title,control,...extra});
+  function ControlledGroup(props) {
+    const [open,onToggle]=React.useState(true);
+    return h(SettingDisclosure,{...props,open,onToggle});
+  }
   let cases=0;
   for(const dark of [false,true])for(const lang of ["en","zh"])for(const r of [0,16,32,48,64]){
     const tr=(en,zh)=>lang==="en"?en:zh;
@@ -55,7 +59,7 @@ export async function exerciseSettings({layoutOnly=false}={}){
         ),
         h(SettingSection,{title:tr("Advanced","高级"),variant:"plain",anchor:"legacy"},row("plain",tr("Name","名称"),h(SettingTextInput,{value:"",onChange:noop,ariaLabel:"Other name"})),
           h("div",null,h(SettingSection,{title:tr("Nested plugin","插件子组"),anchor:"embedded"},row("embedded-row","Nested",null)))),
-        h(SettingDisclosure,{title:tr("More options","更多选项"),anchor:"disclosure",open:true},
+        h(ControlledGroup,{title:tr("More options","更多选项"),anchor:"disclosure"},
           h(SettingSection,{title:tr("Inner","内部"),anchor:"disclosure-child"},row("disclosure-row","Option",null))),
         h(SettingSection,{title:tr("Danger","危险操作"),tone:"danger",anchor:"danger"},row("danger-row","Reset",null)),
         h("div",{className:"df-settings-home-card df-settings-home-quick-card","data-settings-anchor":"home"},h("div",{className:"df-settings-home-quick-row"},h("span",null,tr("Language","语言")),h(SettingSelect,{value:"en",onChange:noop,ariaLabel:"Language",options:[{value:"en",label:"English"}]})))
@@ -129,18 +133,23 @@ export async function exerciseSettings({layoutOnly=false}={}){
       close(parseFloat(cs.paddingLeft),0,"Nested inset "+anchor);
     }
     const before=disclosure.getBoundingClientRect();
-    const summary=box(f,pick("disclosure")+" summary");
+    const toggle=disclosure.querySelector("button[aria-expanded]");
+    const panel=document.getElementById(toggle.getAttribute("aria-controls"));
+    const summary=toggle.getBoundingClientRect();
+    close(parseFloat(getComputedStyle(toggle).borderLeftWidth),0,"No extra button frame");
     close(summary.left,before.left+1,"Disclosure hover reaches left edge");
     close(summary.right,before.right-1,"Disclosure hover reaches right edge");
-    close(box(f,pick("disclosure")+" summary .df-settings-row-title").left,box(f,pick("disclosure-row")+" .df-settings-row-title").left,"Disclosure label aligns with its expanded rows");
+    close(box(f,pick("disclosure")+" button .df-settings-row-title").left,box(f,pick("disclosure-row")+" .df-settings-row-title").left,"Disclosure label aligns with its expanded rows");
     const connect=box(f,pick("connection-plugin")+" .df-settings-action");
     const connectSwitch=box(f,pick("connection-plugin")+" [role=switch]");
     close(connect.top+connect.height/2,connectSwitch.top+connectSwitch.height/2,"Connection action shares the switch row");
     assert(connect.right<=connectSwitch.left+1,"Connection overlaps switch");
-    disclosure.open=false;
+    flushSync(()=>toggle.click());
+    assert(toggle.getAttribute("aria-expanded")==="false" && panel.inert,"Close removes controls from tab order");
     close(disclosure.getBoundingClientRect().left,before.left,"Closed left");
     close(disclosure.getBoundingClientRect().width,before.width,"Closed width");
-    disclosure.open=true;
+    flushSync(()=>toggle.click());
+    assert(toggle.getAttribute("aria-expanded")==="true" && !panel.inert,"Open restores controls");
     cases++;
   }
   if(layoutOnly){root.unmount();return {cases};}
@@ -277,7 +286,9 @@ export async function exerciseSettings({layoutOnly=false}={}){
     click("View statistics");await wait(()=>document.body.textContent.includes("30 min")&&document.querySelector(".reading-stat-row"),"External statistics missing");
     for(const el of document.querySelectorAll(".reading-shelf,.reading-sync,.reading-book,.reading-week"))assert(el.scrollWidth<=el.clientWidth+2,"Reading shelf overflow at "+innerWidth);
   }finally{core.readingWeRead=original;window.desktopApi=oldDesktop;}
-  root.unmount();style.remove();document.documentElement.style.removeProperty("--workspace-corner-radius");return {width:innerWidth,cases,sharedRadius:true,fieldAlignment:true,pluginSwitchAlignment:true,sectionHierarchy:true,dockNumberValidation:true,readingConnection:true,readingImport:true};
+  flushSync(()=>root.render(h(SettingDisclosure,{title:"Keyboard"},"Content")));
+  document.querySelector(".df-settings-disclosure-toggle").focus();
+  style.remove();document.documentElement.style.removeProperty("--workspace-corner-radius");return {width:innerWidth,cases,sharedRadius:true,fieldAlignment:true,pluginSwitchAlignment:true,sectionHierarchy:true,dockNumberValidation:true,readingConnection:true,readingImport:true};
 }
 
 /** A browser driver can use real pointer events against the production rail and Dock row. */

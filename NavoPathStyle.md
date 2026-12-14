@@ -428,7 +428,7 @@ Use for compact workspace tools, close controls, arrows, and utility actions.
 - Disabled controls use subdued, readable ink and a `not-allowed` cursor. A distinct surface can convey the disabled state at full opacity.
 - Loading: quiet ink-opacity breathing; never glow, bounce, or spin purely for decoration.
 - Respect `prefers-reduced-motion`.
-- Do not use scale, hover lift, bloom, neon, or decorative bounce.
+- Keep buttons and cards flat. No hover lift, scale, bloom, neon, or decorative bounce. Only transient feedback may scale as described below.
 
 ## Accessibility And Responsive Rules
 
@@ -589,6 +589,10 @@ visual values.
 - Use `/dev/ui-review.html` during development to inspect the actual shared controls in light/dark themes and both languages. This page is excluded from the production entrypoints.
 
 ## Motion system
+
+- Use the sampled damped oscillator in `motion.ts` with CSS `linear()` and the paper easing fallback. Smooth is critically damped with zero bounce. Settings disclosures use it for reversible grid height, chevron rotation, opacity and a 4px offset (320ms Standard, 340ms Rich). Release clipping once open. Search waits for every enclosing panel to settle before focusing and scrolling.
+- Reserve spring scale for transient action banners and save feedback. Pop enters from 0.88 and 8px below over 390/420ms. Overshoot is 20/24% of the 0.12 travel, or 2.4/2.88% of final size. Smooth exits to 0.90 and 4px below in 190ms. Anchor scale at the dock edge and center independently. Off and system reduced motion switch immediately.
+- Never lift or scale buttons or cards on hover. Never scale, rotate or bounce tasks during drag or reordering. Decorative bounce remains prohibited.
 
 - Keep the established 90/140/180/240/320/520ms tokens and shared paper easing. Device-local Off, Standard and Rich preferences never override system reduced motion.
 - Animate committed task layout changes only: exact presentation keys first, unique shared task identity second. Different scheduled occurrences retain distinct keys.

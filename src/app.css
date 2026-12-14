@@ -1217,10 +1217,6 @@ input[type="range"] {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@keyframes df-slide-up {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 .df-timeline-content {
   flex: 1;
   min-width: 0;
@@ -6746,18 +6742,13 @@ html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-exe
 /* Settings keep the shell and moving selection pill in place. Let only the
    selected page content softly crossfade, like the nearby island controls. */
 html[data-motion-scope="settings"]::view-transition-old(navo-motion-surface) {
-  animation: navo-settings-content-out var(--motion-base) var(--motion-ease) both;
+  animation: navo-settings-content-out var(--motion-base) var(--motion-spring-smooth) both;
 }
 html[data-motion-scope="settings"]::view-transition-new(navo-motion-surface) {
-  animation: navo-settings-content-in var(--motion-base) var(--motion-ease) both;
+  animation: navo-settings-content-in var(--motion-base) var(--motion-spring-smooth) both;
 }
-@keyframes navo-settings-content-out {
-  to { opacity: 0; transform: scale(.995); }
-}
-@keyframes navo-settings-content-in {
-  from { opacity: 0; transform: scale(.995); }
-  to { opacity: 1; transform: scale(1); }
-}
+@keyframes navo-settings-content-out { to { opacity: 0; } }
+@keyframes navo-settings-content-in { from { opacity: 0; } }
 @keyframes navo-motion-old {
   to { opacity: 0; transform: translateX(calc(var(--motion-shift-x) * -1)); }
 }
@@ -7918,16 +7909,18 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-toast {
   position: fixed;
   bottom: 24px;
-  right: 90px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  transform-origin: center bottom;
   z-index: 80;
   padding: 10px 14px; border-radius: var(--paper-radius); background: var(--surface-raised); border: 1px solid var(--paper-rule-strong); box-shadow: var(--paper-float-shadow);
   color: #fff;
   font-weight: 600;
   font-size: 13px;
   pointer-events: none;
-  animation: df-slide-up .2s ease-out;
-  left: 50%;
-  transform: translateX(-50%); backdrop-filter: none; corner-shape: var(--corner-shape, squircle); }
+  backdrop-filter: none; corner-shape: var(--corner-shape, squircle); }
 /* Restrained floating actions */
 .df-add-fab:hover {
   box-shadow: 0 10px 24px color-mix(in srgb, var(--mode-primary-strong) 48%, transparent); transform: none;
@@ -8214,18 +8207,11 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
     0 0 0 1px color-mix(in srgb, var(--mode-primary) 10%, transparent);
   font-weight: 650;
   line-height: 1.35;
-  text-shadow: none; animation: paper-sheet-in var(--motion-base) var(--motion-ease) both; transform-origin: center top; corner-shape: var(--corner-shape, squircle); }
+  text-shadow: none; corner-shape: var(--corner-shape, squircle); }
 .df-toast-message:has(.df-toast-delete-icon) { display: inline-flex; align-items: center; gap: 6px; }
 .df-toast-delete-icon {
   color: var(--text-muted);
-  animation: df-toast-delete-icon var(--motion-layout) var(--motion-ease) both;
-}
-@keyframes df-toast-delete-icon {
-  from { opacity: 0; transform: translateY(-5px) rotate(-12deg) scale(1.1); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .df-toast-delete-icon { animation: none; }
+  flex: none;
 }
 .df-app .df-modal-backdrop { animation: dfFadeIn var(--motion-fade-ms) var(--motion-ease) both; }
 .df-app .df-drawer-backdrop { animation: dfFadeIn var(--motion-fade-ms) var(--motion-ease) both; }

@@ -458,7 +458,6 @@
     align-items: center;
     gap: 4px;
     padding: 0 6px;
-    animation-name: ui-fade-in;
     text-align: start;
   }
   #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button {

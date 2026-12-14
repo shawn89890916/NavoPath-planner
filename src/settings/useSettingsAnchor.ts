@@ -20,16 +20,22 @@ export function useSettingsAnchor(ref: RefObject<HTMLDivElement | null>, target:
         if (!pane) return;
         const node = Array.from(pane.querySelectorAll<HTMLElement>("[data-settings-anchor]")).find((n) => n.dataset.settingsAnchor === id);
         if (!node) return;
+        let waiting = false;
         for (let n: HTMLElement | null = node; n && n !== pane; n = n.parentElement) {
           if (n instanceof HTMLDetailsElement && !n.open) n.open = true;
+          if (!n.classList.contains("df-settings-disclosure")) continue;
+          const toggle = n.querySelector<HTMLButtonElement>(":scope > .df-settings-disclosure-toggle");
+          if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+          if (!n.querySelector(":scope > .df-settings-disclosure-panel[data-settled]")) waiting = true;
         }
+        if (waiting) return;
         if (!node.getClientRects().length) return;
         observer.disconnect();
         node.focus({ preventScroll: true });
         pane.scrollTop += node.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12;
       });
     }
-    observer.observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "data-settings-anchor"] });
+    observer.observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-expanded", "data-settled", "data-settings-anchor"] });
     schedule();
     return () => {
       observer.disconnect();

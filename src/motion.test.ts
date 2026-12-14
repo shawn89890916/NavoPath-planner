@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MOTION, prefersReducedMotion, runMotionTransition, scheduleMotionCommit } from "./motion";
+import { springCurve, MOTION, prefersReducedMotion, runMotionTransition, scheduleMotionCommit } from "./motion";
 
 function motionWindow(reduced = false) {
   return {
@@ -28,6 +28,16 @@ function motionDocument(targetWindow: Window, startViewTransition?: (callback: (
 }
 
 describe("motion helpers", () => {
+  it("keeps Smooth monotone and limits Pop to 2–3% scale overshoot", () => {
+    const samples = (bounce: number) => springCurve(bounce).slice(7, -1).split(",").map(Number);
+    const smooth = samples(0);
+    expect(smooth[0]).toBe(0);
+    expect(smooth.at(-1)).toBe(1);
+    expect(smooth.every((x, i) => !i || x >= smooth[i - 1])).toBe(true);
+    for (const bounce of [.20, .24]) {
+      expect(.88 + .12 * Math.max(...samples(bounce))).toBeCloseTo(1 + .12 * bounce, 3);
+    }
+  });
   it("reads the reduced-motion preference", () => {
     expect(prefersReducedMotion(motionWindow(false))).toBe(false);
     expect(prefersReducedMotion(motionWindow(true))).toBe(true);

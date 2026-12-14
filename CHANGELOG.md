@@ -2,6 +2,13 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 6
+
+#### 改进
+
+- 设置分组展开和收起时，内容和箭头同步过渡，连续点击可随时反向。搜索会等分组展开后再定位到设置项。
+- 操作提示和保存状态轻弹出现、平滑收起，提示消失前保留文字。关闭动效或开启系统减少动态效果后，直接切换状态。
+
 ### Desktop · 2.2.0 Beta 5
 
 #### 改进
@@ -3655,6 +3662,13 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 6
+
+#### Improved
+
+- Settings groups now open and close with the arrow moving in sync. Click again to reverse the motion. Search waits for groups to expand before focusing the matching setting.
+- Action banners and save status now spring gently into view and shrink away with their text intact. Turning motion off or enabling reduced motion switches states immediately.
 
 ### Desktop · 2.2.0 Beta 5
 

@@ -1,7 +1,8 @@
-import React, { useId, useState, type ReactNode } from "react";
+import React, { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Input } from "./UiPrimitives";
 import { UiChevronDownIcon } from "./UiIcons";
 import { SegmentedControl } from "./SegmentedControl";
+import { useFeedbackPresence } from "../useMotionPresence";
 import "./SettingsControls.css";
 
 /**
@@ -133,18 +134,41 @@ export function SettingDisclosure({ title, description, children, anchor, open, 
   open?: boolean;
   onToggle?: (open: boolean) => void;
 }) {
+  const id = useId();
+  const [localOpen, setLocalOpen] = useState(false);
+  const expanded = open ?? localOpen;
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = panel.current;
+    if (!node || !expanded) return;
+    // Only clip while the grid track is moving. Reversals cancel stale releases.
+    let cancelled = false;
+    const animations = node.getAnimations?.() ?? [];
+    const release = () => { if (!cancelled) node.dataset.settled = "true"; };
+    if (animations.length) void Promise.allSettled(animations.map(a => a.finished)).then(release);
+    else release();
+    return () => { cancelled = true; delete node.dataset.settled; };
+  }, [expanded]);
+
   return (
-    <details className="df-settings-disclosure" data-settings-anchor={anchor} tabIndex={anchor ? -1 : undefined}
-      open={open} onToggle={onToggle ? (event) => onToggle(event.currentTarget.open) : undefined}>
-      <summary className="df-settings-disclosure-toggle">
+    <div className="df-settings-disclosure" data-settings-anchor={anchor} tabIndex={anchor ? -1 : undefined}>
+      <button type="button" className="df-settings-disclosure-toggle" aria-expanded={expanded}
+        aria-controls={id} onClick={() => {
+          if (open === undefined) setLocalOpen(!expanded);
+          onToggle?.(!expanded);
+        }}>
         <span className="df-settings-row-label">
           <span className="df-settings-row-title">{title}</span>
           {description && <span className="df-settings-row-desc">{description}</span>}
         </span>
         <UiChevronDownIcon size={16} />
-      </summary>
-      <div className="df-settings-disclosure-body">{children}</div>
-    </details>
+      </button>
+      <div ref={panel} id={id} className="df-settings-disclosure-panel" inert={!expanded} aria-hidden={!expanded}>
+        <div className="df-settings-disclosure-clip">
+          <div className="df-settings-disclosure-body">{children}</div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -385,7 +409,16 @@ export function SettingActionButton({
 
 /** Actionable feedback shares the same leading axis and is silent when empty. */
 export function SettingNotice({ error, status }: { error?: string; status?: string }) {
-  return error || status ? <p className="df-settings-notice" role={error ? "alert" : "status"}>{error || status}</p> : null;
+  const text = error || status;
+  const { content, closing } = useFeedbackPresence(text ? { text, role: error ? "alert" : "status" } : null);
+  return content && (
+    <div className="df-settings-notice-slot" data-motion-closing={closing || undefined}>
+      <div>
+        <p key={content.text} className="df-settings-notice" role={content.role}
+          data-motion-closing={closing || undefined}>{content.text}</p>
+      </div>
+    </div>
+  );
 }
 
 export function SettingDescription({ children }: { children: ReactNode }) {

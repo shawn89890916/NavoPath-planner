@@ -7,6 +7,7 @@ export const MOTION = {
   story: 520,
   panelClose: 260,
   panelSwitch: 150,
+  feedbackExit: 190,
 } as const;
 
 export type MotionPreference = "off" | "standard" | "rich";
@@ -22,10 +23,34 @@ export function readMotionPreference(targetWindow: Window | undefined = typeof w
   catch { return "standard"; }
 }
 
+/** Unit step response from rest, sampled at equal intervals of natural time.
+ * Bounce is the first peak above the target, relative to travel (not scale).
+ * Stop at the target crossing after the first undershoot. */
+export function springCurve(bounce = 0) {
+  const decay = -Math.log(bounce);
+  const ratio = bounce ? decay / Math.hypot(Math.PI, decay) : 1;
+  const frequency = Math.sqrt(1 - ratio * ratio);
+  const samples = Array.from({ length: 61 }, (_, i) => {
+    if (i === 60) return 1;
+    const t = i / 60 * (frequency ? (3 * Math.PI - Math.acos(ratio)) / frequency : 9);
+    const displacement = frequency
+      ? Math.cos(frequency * t) + ratio / frequency * Math.sin(frequency * t)
+      : 1 + t;
+    return Number((1 - Math.exp(-ratio * t) * displacement).toFixed(5));
+  });
+  return `linear(${samples.join(",")})`;
+}
+
 /** Local device preference: does not alter workspace data or cloud settings. */
 export function applyMotionPreference(preference: MotionPreference, targetWindow: Window | undefined = typeof window === "undefined" ? undefined : window) {
   if (!targetWindow?.document?.documentElement) return;
-  targetWindow.document.documentElement.dataset.motionPreference = preference;
+  const root = targetWindow.document.documentElement;
+  root.dataset.motionPreference = preference;
+  root.style.setProperty("--motion-feedback-exit", `${MOTION.feedbackExit}ms`);
+  if (globalThis.CSS?.supports("animation-timing-function", "linear(0, 1)")) {
+    root.style.setProperty("--motion-spring-smooth", springCurve());
+    root.style.setProperty("--motion-spring-pop", springCurve(preference === "rich" ? .24 : .20));
+  }
   try { targetWindow.localStorage.setItem(MOTION_PREFERENCE_KEY, preference); } catch { /* Session-only when storage is unavailable. */ }
 }
 
