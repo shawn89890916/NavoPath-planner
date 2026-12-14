@@ -210,7 +210,9 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   box-shadow: none;
 }
 .df-settings-home-detail-card {
+  --settings-surface-inset: 0px;
   display: grid;
+  overflow: clip;
 }
 .df-settings-home-quick-row {
   display: grid;
@@ -278,6 +280,22 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 }
 .df-settings-surface .df-settings-home button.df-settings-home-entry:last-child {
   border-bottom: 0;
+}
+
+/* Let the category button paint and receive input across the whole card.
+   Keep the original content and divider insets independent of the hit area. */
+.df-settings-surface .df-settings-home-detail-card > button.df-settings-home-entry {
+  position: relative;
+  padding-inline: var(--settings-row-inset);
+  border-bottom-color: transparent;
+}
+.df-settings-home-detail-card > .df-settings-home-entry:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--settings-row-inset);
+  inset-block-end: -1px;
+  border-block-end: 1px solid var(--paper-rule);
+  pointer-events: none;
 }
 
 .df-settings-home-entry:hover,

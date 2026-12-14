@@ -3,6 +3,9 @@ import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
 import {SettingSection,SettingRow,SettingToggle,SettingSelect,SettingSegments,SettingTextInput,SettingColorInput,SettingNumberInput,SettingSlider,SettingActionButton,SettingDisclosure,SettingNotice} from "../src/components/SettingsControls.tsx";
 import {ActionDisclosure} from "../src/components/UiPrimitives.tsx";
+import {SettingsHome} from "../src/settings/SettingsHome.tsx";
+import {normalizeSettings} from "../src/defaultSettings.ts";
+import {visibleSettingsCategories} from "../src/settingsNavigation.ts";
 import {DesktopDockSettings} from "../src/components/DesktopDockControls.tsx";
 import ReadingSettings from "../src/reading/ReadingSettings.tsx";
 import ReadingShelf from "../src/reading/ReadingShelf.tsx";
@@ -152,6 +155,31 @@ export async function exerciseSettings({layoutOnly=false}={}){
     assert(toggle.getAttribute("aria-expanded")==="true" && !panel.inert,"Open restores controls");
     cases++;
   }
+  const opened=[];
+  flushSync(()=>root.render(h("div",{id:"settings-fixture",className:"df-app mode-execute"},
+    h("main",{className:"fixture-pane df-settings-surface"},
+      h(SettingsHome,{settings:normalizeSettings({}),lang:"zh",categories:visibleSettingsCategories(true),
+        onSave:noop,saveAccent:noop,selectedAccent:"",accentOptions:[""],defaultAccentLabel:"主题默认",
+        navigateSettings:target=>opened.push(target.category),pluginNavRows:()=>null})))));
+  const categoryCard=document.querySelector(".df-settings-home-detail-card");
+  const categoryRows=[...categoryCard.querySelectorAll("button")];
+  assert(categoryRows.length>=5,"Settings category fixture should include the full list");
+  for(const row of [categoryRows[0],categoryRows[1],categoryRows.at(-1)]){
+    row.scrollIntoView({block:"center"});
+    const card=categoryCard.getBoundingClientRect(),entry=row.getBoundingClientRect();
+    close(entry.left,card.left+1,"Category reaches the left card edge");
+    close(entry.right,card.right-1,"Category reaches the right card edge");
+    const style=getComputedStyle(row);
+    close(parseFloat(style.paddingInlineStart),16,"Category icon keeps the leading inset");
+    close(parseFloat(style.paddingInlineEnd),16,"Category chevron keeps the trailing inset");
+    for(const x of [card.left+3,card.right-3]){
+      const target=document.elementFromPoint(x,entry.top+entry.height/2);
+      assert(target?.closest("button")===row,"Category gutter must hit its own row");
+      target.click();
+    }
+    assert(opened.at(-1)===opened.at(-2),"Both category edges must open the same destination");
+  }
+  assert(new Set(opened).size===3,"Edge clicks must reach the intended categories");
   if(layoutOnly){root.unmount();return {cases};}
   const wait=async(fn,message)=>{for(let i=0;i<100;i++){const value=fn();if(value)return value;await new Promise(r=>setTimeout(r,20));}throw Error(message);};
   const desktopApi=window.desktopApi;

@@ -2,6 +2,12 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 7
+
+#### 修复
+
+- 设置分类整行可点击，悬停高亮覆盖整行，图标、文字与分隔线仍保持对齐。
+
 ### Desktop · 2.2.0 Beta 6
 
 #### 改进
@@ -3662,6 +3668,12 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 7
+
+#### Fixed
+
+- Settings categories can be opened by clicking anywhere on the row. Hover highlights fill the row without moving its icon, label or divider.
 
 ### Desktop · 2.2.0 Beta 6
 
