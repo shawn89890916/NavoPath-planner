@@ -158,7 +158,7 @@ Dark project marks preserve hue, clamp OKLCH L to [0.60, 0.72] and multiply chro
 
 Require 4.5:1 for normal text and 3:1 for large text, essential icons, meaningful boundaries and focus indicators. Check the actual composited pair. Faint ink and translucent separators are insufficient as the only cue for required information. Use stronger ink where needed. Keep the 2px focus outline offset, visible and free of glow.
 
-Alternate main paper and the hour-band token. Keep the coral line at `z-index: 2` behind scheduled tasks. Use primary ink on card paper for light quick add and on the shell for dark quick add, with a soft edge. Filled confirmation actions use the accent foreground. Distinguish disabled controls through fill, ink and interaction state.
+Alternate main paper and the hour-band token. Keep the coral line at `z-index: 5` above scheduled tasks and collapsed overlap groups, but below active drag previews. It must not capture pointer input. Use primary ink on card paper for light quick add and on the shell for dark quick add, with a soft edge. Filled confirmation actions use the accent foreground. Distinguish disabled controls through fill, ink and interaction state.
 
 ## Paper Expression
 
@@ -579,7 +579,7 @@ visual values.
 
 - Center the content column in the available settings pane (maximum 620px), not the entire workspace. Keep category titles and rows aligned, with stable header actions and close affordance. Use container width for complex control wrapping. Batch extension updates expose actual processed counts, preserve individual controls and report failures for retry.
 
-- Workspace cards, controls, and overlays read the same radius from Appearance. Resolve the saved radius per theme and preset through `themeCorners`. The flat workspace, Liquid Glass and Neumorphic default to 32 px. Retro 98 defaults to 0 px. Other presets default to 64 px. The range is 0–64 px, extended to 80 px for glass surfaces. Small details such as checkbox corners use one quarter of that value. Circular indicators and edge-to-edge joins retain their geometry.
+- Workspace cards, controls, and overlays read the same radius from Appearance. Resolve the saved radius per theme and preset through `themeCorners`. Every appearance preset defaults to 32 px except Retro 98, which defaults to 0 px. Existing 64 px settings move to 32 px once on upgrade, and other custom values remain unchanged. The range is 0–64 px, extended to 80 px for glass surfaces. Small details such as checkbox corners use one quarter of that value. Circular indicators and edge-to-edge joins retain their geometry.
 
 - Settings primitives own `src/components/SettingsControls.css`; pages compose them without redefining row typography or geometry. Settings navigation, section titles and controls use the sans-serif operational font; monospace is reserved for time and numeric metadata.
 - Setting rows use 14px labels, 12px supporting text, 56px minimum height and shared spacing tokens. Narrow rows respond to the content container, placing wide controls below their description.
