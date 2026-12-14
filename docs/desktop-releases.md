@@ -20,19 +20,18 @@ in `D:/navopath-build`:
 - `NavoPath-Setup.exe.blockmap`
 - `NavoPath-Portable.exe`
 
-On macOS (`macos-latest` in GitHub Actions), `npm run dist:mac` builds ad-hoc
-signed Apple Silicon (`arm64`) and Intel (`x64`) disk images and prepares all
-four macOS assets in `release-build/`:
+On macOS (`macos-latest` in GitHub Actions), `npm run dist:mac` builds an ad-hoc
+signed universal (`arm64` + `x64`) disk image and prepares all three macOS
+assets in `release-build/`:
 
 - `latest-mac.yml`
 - `beta-mac.yml`
-- `NavoPath-macOS-arm64.dmg`
-- `NavoPath-macOS-x64.dmg`
+- `NavoPath-macOS-universal.dmg`
 
 Each platform's pair of YAML files describes the same build. `latest*.yml`
 serves stable clients; `beta*.yml` serves opted-in clients. Unsigned macOS
-builds check updates via `latest-mac.yml` / `beta-mac.yml` and open the matching
-architecture `.dmg` download in the browser rather than running Squirrel.Mac
+builds check updates via `latest-mac.yml` / `beta-mac.yml` and open the
+universal `.dmg` download in the browser rather than running Squirrel.Mac
 in-place installation. Beta releases are published as prereleases
 with `--latest=false`; stable releases are published as the GitHub Latest
 release. Beta updates remain off by default.

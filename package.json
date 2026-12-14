@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.2.0-beta.11",
+  "version": "2.2.0-beta.12",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -323,8 +323,7 @@
         {
           "target": "dmg",
           "arch": [
-            "arm64",
-            "x64"
+            "universal"
           ]
         }
       ]

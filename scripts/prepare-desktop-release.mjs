@@ -11,7 +11,7 @@ const { load, dump } = require("js-yaml");
 const { normalizeUpdateHighlights } = require("../electron/update-highlights.cjs");
 const root = fileURLToPath(new URL("../", import.meta.url));
 export const desktopReleaseAssets = ["latest.yml", "beta.yml", "NavoPath-Setup.exe", "NavoPath-Setup.exe.blockmap", "NavoPath-Portable.exe"];
-export const macDesktopReleaseAssets = ["latest-mac.yml", "beta-mac.yml", "NavoPath-macOS-arm64.dmg", "NavoPath-macOS-x64.dmg"];
+export const macDesktopReleaseAssets = ["latest-mac.yml", "beta-mac.yml", "NavoPath-macOS-universal.dmg"];
 const approvedStableReleaseVersions = new Set(["1.6.0", "1.6.3", "2.0.0", "2.1.0"]);
 
 export function resolveDesktopOutputDir(pkg, platform = process.platform, env = process.env) {
@@ -55,7 +55,7 @@ export async function prepareDesktopRelease(pkg, outputDir, highlights, options 
   const sourcePath = path.join(outputDir, sourceName);
   const metadata = load(await readFile(sourcePath, "utf8"));
   if (metadata?.version !== pkg.version) throw new Error("Desktop manifest version does not match package.json.");
-  const installers = isMac ? ["NavoPath-macOS-arm64.dmg", "NavoPath-macOS-x64.dmg"] : ["NavoPath-Setup.exe"];
+  const installers = isMac ? ["NavoPath-macOS-universal.dmg"] : ["NavoPath-Setup.exe"];
   for (const installerName of installers) {
     await verifyManifestFile(outputDir, metadata, installerName);
   }

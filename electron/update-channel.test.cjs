@@ -23,7 +23,7 @@ function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags, stable
       assert.ok(tag, `Unexpected request ${path}`);
       if ((path.endsWith("/beta.yml") || path.endsWith("/beta-mac.yml")) && !tag.includes("-beta.") && !stableHasBetaManifest) throw new Error("404: legacy stable releases have no beta manifest");
       if (platform === "darwin") {
-        return `version: ${tag}\nfiles:\n  - url: NavoPath-macOS-arm64.dmg\n    sha512: fixture\n    size: 100\n  - url: NavoPath-macOS-x64.dmg\n    sha512: fixture\n    size: 100\npath: NavoPath-macOS-arm64.dmg\nsha512: fixture\n`;
+        return `version: ${tag}\nfiles:\n  - url: NavoPath-macOS-universal.dmg\n    sha512: fixture\n    size: 100\npath: NavoPath-macOS-universal.dmg\nsha512: fixture\n`;
       }
       return `version: ${tag}\nfiles:\n  - url: NavoPath-Setup.exe\n    sha512: fixture\n    size: 100\npath: NavoPath-Setup.exe\nsha512: fixture\n`;
     } },

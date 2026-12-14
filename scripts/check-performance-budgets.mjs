@@ -83,13 +83,9 @@ async function checkDesktop() {
   const platform = platformArg || (process.platform === "darwin" ? "darwin" : "win32");
   const output = resolveDesktopOutputDir(manifest, platform);
   if (platform === "darwin") {
-    for (const [dirName, label] of [["mac-arm64", "macOS arm64 app.asar"], ["mac", "macOS x64 app.asar"]]) {
-      const archive = path.join(output, dirName, "NavoPath.app", "Contents", "Resources", "app.asar");
-      await checkAsar(archive, label);
-    }
-    for (const file of ["NavoPath-macOS-arm64.dmg", "NavoPath-macOS-x64.dmg"]) {
-      check(file, (await stat(path.join(output, file))).size, 165_000_000);
-    }
+    const archive = path.join(output, "mac-universal", "NavoPath.app", "Contents", "Resources", "app.asar");
+    await checkAsar(archive, "macOS universal app.asar");
+    check("NavoPath-macOS-universal.dmg", (await stat(path.join(output, "NavoPath-macOS-universal.dmg"))).size, 260_000_000);
     return;
   }
 

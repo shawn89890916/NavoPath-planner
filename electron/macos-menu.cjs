@@ -1,11 +1,10 @@
 const GITHUB_RELEASES_BASE = "https://github.com/shawn89890916/NavoPath-planner/releases";
 const SEMVER_TAG = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.[1-9]\d*)?$/;
 
-function buildMacManualDownloadUrl(version, arch = process.arch) {
+function buildMacManualDownloadUrl(version, _arch = process.arch) {
   const normalizedVersion = typeof version === "string" ? version.trim().replace(/^v/, "") : "";
   if (!SEMVER_TAG.test(normalizedVersion)) return GITHUB_RELEASES_BASE;
-  const macArch = arch === "arm64" ? "arm64" : "x64";
-  return `${GITHUB_RELEASES_BASE}/download/v${normalizedVersion}/NavoPath-macOS-${macArch}.dmg`;
+  return `${GITHUB_RELEASES_BASE}/download/v${normalizedVersion}/NavoPath-macOS-universal.dmg`;
 }
 
 function buildMacApplicationMenu({ zh = false, productName = "NavoPath", onShowMainWindow } = {}) {

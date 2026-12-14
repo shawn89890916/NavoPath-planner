@@ -92,7 +92,7 @@ try {
   if (targetMac) {
     const outputDir = resolveDesktopOutputDir(pkg, "darwin");
     await build({
-      targets: Platform.MAC.createTarget(["dmg"], Arch.arm64, Arch.x64),
+      targets: Platform.MAC.createTarget(["dmg"], Arch.universal),
       publish: "never",
       config: {
         directories: { output: outputDir },

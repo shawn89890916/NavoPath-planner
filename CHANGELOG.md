@@ -2,6 +2,12 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 12
+
+#### 改进
+
+- macOS 客户端合并为通用安装包（同时原生支持 Apple 芯片与 Intel Mac），下载和更新时无需再手动区分芯片型号。
+
 ### Desktop · 2.2.0 Beta 11
 
 #### 修复
@@ -3705,6 +3711,12 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 12
+
+#### Improved
+
+- Combined macOS downloads into a single universal installer supporting both Apple Silicon and Intel Macs natively, removing the need to pick a chip architecture.
 
 ### Desktop · 2.2.0 Beta 11
 

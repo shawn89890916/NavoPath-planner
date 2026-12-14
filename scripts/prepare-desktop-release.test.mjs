@@ -83,31 +83,25 @@ test("adds bounded bilingual highlights to both published manifests without chan
   await assert.rejects(prepareDesktopRelease(betaPkg, directory, {zh:["新功能"]}), /Chinese and English/);
 });
 
-test("prepares matching macOS beta-mac.yml and latest-mac.yml for arm64 and x64 installers", async (t) => {
+test("prepares matching macOS beta-mac.yml and latest-mac.yml for the universal installer", async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "navopath-mac-release-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const arm64 = Buffer.from("arm64 dmg fixture");
-  const x64 = Buffer.from("x64 dmg fixture");
-  const arm64Hash = createHash("sha512").update(arm64).digest("base64");
-  const x64Hash = createHash("sha512").update(x64).digest("base64");
+  const universal = Buffer.from("universal dmg fixture");
+  const universalHash = createHash("sha512").update(universal).digest("base64");
   const metadata = [
     `version: ${betaPkg.version}`,
     "files:",
-    "  - url: NavoPath-macOS-arm64.dmg",
-    `    sha512: ${arm64Hash}`,
-    `    size: ${arm64.length}`,
-    "  - url: NavoPath-macOS-x64.dmg",
-    `    sha512: ${x64Hash}`,
-    `    size: ${x64.length}`,
-    "path: NavoPath-macOS-arm64.dmg",
-    `sha512: ${arm64Hash}`,
+    "  - url: NavoPath-macOS-universal.dmg",
+    `    sha512: ${universalHash}`,
+    `    size: ${universal.length}`,
+    "path: NavoPath-macOS-universal.dmg",
+    `sha512: ${universalHash}`,
     "",
   ].join("\n");
   await writeFile(path.join(directory, "beta-mac.yml"), metadata);
-  await writeFile(path.join(directory, "NavoPath-macOS-arm64.dmg"), arm64);
-  await writeFile(path.join(directory, "NavoPath-macOS-x64.dmg"), x64);
+  await writeFile(path.join(directory, "NavoPath-macOS-universal.dmg"), universal);
 
-  const highlights = { zh: ["支持 macOS 双架构"], en: ["Added macOS arm64 and x64 builds"] };
+  const highlights = { zh: ["支持 macOS 通用包"], en: ["Added macOS universal build"] };
   assert.deepEqual(
     await prepareDesktopRelease(betaPkg, directory, highlights, { platform: "darwin" }),
     macDesktopReleaseAssets,
@@ -115,9 +109,9 @@ test("prepares matching macOS beta-mac.yml and latest-mac.yml for arm64 and x64 
   const betaMac = await readFile(path.join(directory, "beta-mac.yml"), "utf8");
   assert.equal(await readFile(path.join(directory, "latest-mac.yml"), "utf8"), betaMac);
   assert.match(betaMac, /navoReleaseHighlights:/);
-  assert.match(betaMac, /支持 macOS 双架构/);
+  assert.match(betaMac, /支持 macOS 通用包/);
 
-  await writeFile(path.join(directory, "NavoPath-macOS-x64.dmg"), "tampered");
+  await writeFile(path.join(directory, "NavoPath-macOS-universal.dmg"), "tampered");
   await assert.rejects(prepareDesktopRelease(betaPkg, directory, highlights, { platform: "darwin" }), /size|checksum/);
   assert.ok(resolveDesktopOutputDir({ build: { directories: { output: "D:/navopath-build" } } }, "darwin", {}).endsWith("release-build"));
 });

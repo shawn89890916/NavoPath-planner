@@ -2,14 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildMacApplicationMenu, buildMacManualDownloadUrl, createMacTrayImage } = require("./macos-menu.cjs");
 
-test("buildMacManualDownloadUrl targets matching macOS architecture installers and rejects invalid versions", () => {
+test("buildMacManualDownloadUrl targets the universal macOS installer and rejects invalid versions", () => {
   assert.equal(
-    buildMacManualDownloadUrl("2.2.0-beta.7", "arm64"),
-    "https://github.com/shawn89890916/NavoPath-planner/releases/download/v2.2.0-beta.7/NavoPath-macOS-arm64.dmg",
+    buildMacManualDownloadUrl("2.2.0-beta.12", "arm64"),
+    "https://github.com/shawn89890916/NavoPath-planner/releases/download/v2.2.0-beta.12/NavoPath-macOS-universal.dmg",
   );
   assert.equal(
     buildMacManualDownloadUrl("v2.2.0", "x64"),
-    "https://github.com/shawn89890916/NavoPath-planner/releases/download/v2.2.0/NavoPath-macOS-x64.dmg",
+    "https://github.com/shawn89890916/NavoPath-planner/releases/download/v2.2.0/NavoPath-macOS-universal.dmg",
   );
   assert.equal(
     buildMacManualDownloadUrl("../evil", "arm64"),
