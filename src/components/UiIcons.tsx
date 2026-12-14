@@ -1,4 +1,4 @@
-import { Bell, ChartNoAxesColumn, Columns3, Grid2X2, History, List, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Ellipsis, ListChecks, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RotateCw, Search, Settings, Sparkles, Trash2, X, Zap, type LucideIcon, type LucideProps } from "lucide-react";
+import { Palette, Workflow, CircleUserRound, Cable, AppWindow, Languages, SunMoon, SwatchBook, Bell, ChartNoAxesColumn, Columns3, Grid2X2, History, List, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Ellipsis, ListChecks, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RotateCw, Search, Settings, Sparkles, Trash2, X, Zap, type LucideIcon, type LucideProps } from "lucide-react";
 import { CalendarDays, CloudSun, LayoutTemplate, ListTree, MoveDiagonal, Puzzle } from "lucide-react";
 
 function createNamedIcon(Icon: LucideIcon) {
@@ -78,3 +78,11 @@ export function UiDockRightIcon({ size = 20, strokeWidth = 1.8, absoluteStrokeWi
     <path d="M15 4v16M7 9l3 3-3 3" />
   </svg>;
 }
+export const UiPaletteIcon = createNamedIcon(Palette);
+export const UiWorkflowIcon = createNamedIcon(Workflow);
+export const UiCircleUserRoundIcon = createNamedIcon(CircleUserRound);
+export const UiCableIcon = createNamedIcon(Cable);
+export const UiAppWindowIcon = createNamedIcon(AppWindow);
+export const UiLanguagesIcon = createNamedIcon(Languages);
+export const UiSunMoonIcon = createNamedIcon(SunMoon);
+export const UiSwatchBookIcon = createNamedIcon(SwatchBook);

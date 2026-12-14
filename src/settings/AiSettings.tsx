@@ -1,0 +1,293 @@
+import { Suspense, lazy } from "react";
+import { EmptyState } from "../components/EmptyState";
+import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSelect, SettingToggle } from "../components/SettingsControls";
+import { Button, Input } from "../components/UiPrimitives";
+import { t } from "../i18n";
+import { type SettingsTarget } from "../settingsNavigation";
+import type { UtilityPanelProps } from "../SettingsPanel";
+import type { AiMemory, Settings } from "../types";
+import { reasoningModesForModel } from "../utils/aiModels";
+import { uid } from "../utils/ids";
+import { workspaceNow } from "../workspaceEnvironment";
+const AiProviderSettings = lazy(() => import("../components/AiProviderSettings"));
+const ProactiveAssistantSettings = lazy(() =>
+  import("../components/ProactiveAssistantSettings").then((module) => ({ default: module.ProactiveAssistantSettings })),
+);
+
+export default function AiSettings({
+  lang,
+  settings,
+  data,
+  cloudReady,
+  onSave,
+  onSaveData,
+  onClearChatHistory,
+  navigateSettings,
+  setError,
+}: Pick<UtilityPanelProps, "lang" | "settings" | "data" | "cloudReady" | "onSave" | "onSaveData" | "onClearChatHistory"> & {
+  navigateSettings: (target: SettingsTarget) => void;
+  setError: (message: string) => void;
+}) {
+  const visibleMemories = (data.aiMemories || [])
+    .filter((memory) => !memory.archived)
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
+  const saveMemory = (memoryId: string, patch: Partial<AiMemory>) => {
+    const now = workspaceNow().toISOString();
+    onSaveData({
+      ...data,
+      aiMemories: (data.aiMemories || []).map((memory) => (memory.id === memoryId ? { ...memory, ...patch, updatedAt: now } : memory)),
+    });
+  };
+  const addManualMemory = () => {
+    const now = workspaceNow().toISOString();
+    onSaveData({
+      ...data,
+      aiMemories: [
+        ...(data.aiMemories || []),
+        {
+          id: uid("memory"),
+          content: lang === "zh" ? "新的 AI 记忆" : "New AI memory",
+          tags: ["manual"],
+          source: "manual",
+          createdAt: now,
+          updatedAt: now,
+          pinned: false,
+          archived: false,
+        },
+      ],
+    });
+  };
+
+  const requestProactiveLocation = () => {
+    setError("");
+    if (!navigator.geolocation) {
+      setError(lang === "zh" ? "此设备不支持定位服务。" : "Location is not supported on this device.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        onSave({
+          proactiveAssistantLocation: {
+            latitude: Math.round(position.coords.latitude * 10_000) / 10_000,
+            longitude: Math.round(position.coords.longitude * 10_000) / 10_000,
+            capturedAt: workspaceNow().toISOString(),
+          },
+        }),
+      () =>
+        setError(
+          lang === "zh" ? "未获得定位权限；晨间简报会跳过天气建议。" : "Location permission was not granted; morning briefs will skip weather.",
+        ),
+      { enableHighAccuracy: false, maximumAge: 24 * 60 * 60_000, timeout: 10_000 },
+    );
+  };
+  return (
+    <>
+      <SettingSection variant="grouped" title={lang === "zh" ? "智能辅助" : "Smart assistance"}>
+        <SettingRow
+          anchor="ai-estimate"
+          title={lang === "zh" ? "自动估算任务用时" : "Estimate task duration"}
+          description={lang === "zh" ? "影响之后新增的任务；已有任务不变。" : "Applies to new tasks; existing tasks stay unchanged."}
+          control={
+            <SettingToggle
+              checked={settings.autoEstimateTaskDuration !== false}
+              ariaLabel={lang === "zh" ? "自动估算任务用时" : "Estimate task duration"}
+              onChange={(next) => onSave({ autoEstimateTaskDuration: next })}
+            />
+          }
+        />
+        <SettingRow
+          anchor="ai-project"
+          title={lang === "zh" ? "自动归入项目" : "Auto-assign project"}
+          description={
+            lang === "zh" ? "新增任务时，仅在判断置信度较高时归入已有项目。" : "Assign new tasks to an existing project only at high confidence."
+          }
+          control={
+            <SettingToggle
+              checked={settings.autoAssignTaskProject !== false}
+              ariaLabel={lang === "zh" ? "自动归入项目" : "Auto-assign project"}
+              onChange={(next) => onSave({ autoAssignTaskProject: next })}
+            />
+          }
+        />
+        <SettingRow
+          anchor="ai-memory"
+          title={t(lang, "settings.allowAiContext")}
+          control={
+            <SettingToggle
+              checked={Boolean(settings.aiMemoryEnabled)}
+              ariaLabel={t(lang, "settings.allowAiContext")}
+              onChange={(next) => onSave({ aiMemoryEnabled: next })}
+            />
+          }
+        />
+      </SettingSection>
+      <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
+        <SettingDisclosure title={lang === "zh" ? "模型服务与密钥" : "Model service and key"}>
+          <SettingRow
+            layout="stacked"
+            anchor="ai-provider"
+            title={lang === "zh" ? "AI 提供商与密钥" : "AI provider and key"}
+            description={
+              lang === "zh"
+                ? "默认使用服务端已配置的模型。填写密钥后，网关会优先使用你的服务。"
+                : "The gateway uses its configured model by default. Add a key to use your own provider."
+            }
+            control={
+              <Suspense fallback={null}>
+                <AiProviderSettings lang={lang} onSave={onSave} />
+              </Suspense>
+            }
+          />
+          <SettingRow
+            anchor="ai-reasoning"
+            title={lang === "zh" ? "思考模式" : "Reasoning mode"}
+            control={
+              <SettingSelect
+                value={settings.reasoningMode || "instant"}
+                ariaLabel={lang === "zh" ? "思考模式" : "Reasoning mode"}
+                onChange={(value) => onSave({ reasoningMode: value as Settings["reasoningMode"] })}
+                options={[
+                  { value: "instant", label: lang === "zh" ? "即时" : "Instant" },
+                  ...reasoningModesForModel(settings.model)
+                    .filter((mode) => mode === "high" || mode === "xhigh")
+                    .map((mode) => ({ value: mode, label: mode === "xhigh" ? "Xhigh" : "High" })),
+                ]}
+              />
+            }
+          />
+        </SettingDisclosure>
+
+        <SettingDisclosure title={lang === "zh" ? "简报与主动助理" : "Briefs and proactive assistant"}>
+          <SettingRow
+            anchor="ai-briefs"
+            title={lang === "zh" ? "每日开工与收工简报" : "Daily start and end briefs"}
+            description={
+              cloudReady
+                ? lang === "zh"
+                  ? "由云端按工作时间调度；应用关闭时邮件仍可送达，打开应用后收工复盘会追加到固定的每日复盘对话。简报只读。"
+                  : "Scheduled in the cloud using your work hours; morning email can arrive while the app is closed, and the end-of-day review is appended to the fixed Daily review conversation when you open the app. Briefs are read-only."
+                : lang === "zh"
+                  ? "登录云端账号后可启用。"
+                  : "Sign in to a cloud account to enable briefs."
+            }
+            control={
+              <SettingToggle
+                checked={Boolean(settings.aiBriefsEnabled)}
+                disabled={!cloudReady}
+                ariaLabel={lang === "zh" ? "每日 AI 简报" : "Daily AI briefs"}
+                onChange={(next) => onSave({ aiBriefsEnabled: next })}
+              />
+            }
+          />
+          <SettingRow
+            title={lang === "zh" ? "简报工作时段" : "Brief work hours"}
+            description={lang === "zh" ? "与智能排程共用工作时段。" : "Uses the same working hours as smart scheduling."}
+            control={
+              <SettingActionButton onClick={() => navigateSettings({ category: "workflow", anchor: "schedule-start" })}>
+                {lang === "zh" ? "调整" : "Edit"}
+              </SettingActionButton>
+            }
+          />
+          <Suspense fallback={null}>
+            <ProactiveAssistantSettings
+              settings={settings}
+              data={data}
+              lang={lang}
+              cloudReady={Boolean(cloudReady)}
+              onSave={onSave}
+              onSaveData={onSaveData}
+              onRequestLocation={requestProactiveLocation}
+            />
+          </Suspense>
+        </SettingDisclosure>
+
+        <SettingDisclosure title={lang === "zh" ? "AI 数据与记忆管理" : "AI data and memory management"}>
+          <SettingRow
+            anchor="ai-reset"
+            title={lang === "zh" ? "AI 数据操作" : "AI data actions"}
+            description={
+              lang === "zh"
+                ? "重置个性化不会删除任务；清空对话只移除对话历史。"
+                : "Resetting personalization keeps tasks; clearing conversations removes chat history only."
+            }
+            control={
+              <>
+                <SettingActionButton
+                  onClick={() => {
+                    const now = workspaceNow().toISOString();
+                    onSaveData({
+                      ...data,
+                      aiProfile: {
+                        version: 1,
+                        updatedAt: now,
+                        historySince: now,
+                        durationByProject: {},
+                        projectTokenWeights: {},
+                        preferredStartHourByProject: {},
+                        feedback: { durationCorrections: 0, projectCorrections: 0, assignmentUndos: 0, scheduleAccepts: 0, scheduleRejects: 0 },
+                      },
+                    });
+                  }}
+                >
+                  {lang === "zh" ? "重置个性化" : "Reset personalization"}
+                </SettingActionButton>
+                <SettingActionButton disabled={(data.chat || []).length === 0} onClick={onClearChatHistory}>
+                  {lang === "zh" ? "清空对话" : "Clear conversations"}
+                </SettingActionButton>
+              </>
+            }
+          />
+          {Boolean(settings.aiMemoryEnabled) && (
+            <section className="df-ai-memory-settings" data-settings-anchor="ai-memory-list" tabIndex={-1}>
+              <div className="df-ai-memory-settings-head">
+                <div>
+                  <strong>{lang === "zh" ? "AI 记忆" : "AI memory"}</strong>
+                  <small>{lang === "zh" ? `${visibleMemories.length} 条会参与上下文` : `${visibleMemories.length} available to context`}</small>
+                </div>
+                <Button onClick={addManualMemory}>{lang === "zh" ? "新增" : "Add"}</Button>
+              </div>
+              <div className="df-ai-memory-list">
+                {visibleMemories.length === 0 && (
+                  <EmptyState compact title={lang === "zh" ? "还没有保存的记忆" : "No saved memories yet"}>
+                    <Button onClick={addManualMemory}>{lang === "zh" ? "新增记忆" : "Add memory"}</Button>
+                  </EmptyState>
+                )}
+                {visibleMemories.map((memory) => (
+                  <article key={memory.id} className={`df-ai-memory-item ${memory.pinned ? "pinned" : ""}`}>
+                    <textarea value={memory.content} onChange={(event) => saveMemory(memory.id, { content: event.target.value })} />
+                    <Input
+                      value={(memory.tags || []).join(", ")}
+                      onChange={(event) =>
+                        saveMemory(memory.id, {
+                          tags: event.target.value
+                            .split(",")
+                            .map((tag) => tag.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      placeholder="tags"
+                    />
+                    {memory.sourceMessages && memory.sourceMessages.length > 0 && (
+                      <small>
+                        {lang === "zh" ? `保存自 ${memory.sourceMessages.length} 条对话原文` : `Saved from ${memory.sourceMessages.length} messages`}
+                      </small>
+                    )}
+                    <div className="df-ai-memory-actions">
+                      <span>{memory.source || "auto"}</span>
+                      <Button onClick={() => saveMemory(memory.id, { pinned: !memory.pinned })}>
+                        {memory.pinned ? (lang === "zh" ? "取消置顶" : "Unpin") : lang === "zh" ? "置顶" : "Pin"}
+                      </Button>
+                      <Button variant="danger" onClick={() => saveMemory(memory.id, { archived: true })}>
+                        {lang === "zh" ? "删除" : "Delete"}
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+        </SettingDisclosure>
+      </SettingSection>
+    </>
+  );
+}

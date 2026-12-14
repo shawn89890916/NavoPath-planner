@@ -55,7 +55,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("schedule-start", { category: "workflow" }, "规划开始", "Planning starts", "AI schedule 排程"),
   entry("schedule-end", { category: "workflow" }, "规划结束", "Planning ends", "AI schedule 排程"),
   entry("schedule-buffer", { category: "workflow" }, "排程任务间隔", "Gap between scheduled tasks", "任务缓冲 Task buffer minutes AI schedule 间隔 排程"),
-  entry("templates", { category: "workflow" }, "模板", "Templates", "schedule template 时间段"),
   entry("habits", { category: "plugins", pluginOwner: "official:habits" }, "习惯", "Habits", "candidate metrics 每日 每周"),
   entry("metrics", { category: "plugins" }, "指标", "Metrics", "range grouping completion 统计 范围 分组 完成"),
   entry("metrics-range", { category: "plugins" }, "指标时间范围", "Metrics time range", "statistics period 时间 统计"),
@@ -82,6 +81,15 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("ai-estimate", { category: "plugins", pluginOwner: "official:navo-ai" }, "自动估算任务用时", "Estimate task duration", "AI duration"),
   entry("ai-project", { category: "plugins", pluginOwner: "official:navo-ai" }, "自动归入项目", "Auto-assign project", "AI confidence"),
   entry("ai-briefs", { category: "plugins", pluginOwner: "official:navo-ai" }, "每日开工与收工简报", "Daily start and end briefs", "08:00 21:30 proactive review 主动 开工 收工 复盘"),
+  entry("proactive-assistant", { category: "plugins", pluginOwner: "official:navo-ai" }, "主动日程助理", "Proactive schedule assistant", "主动助理 AI proactive"),
+  entry("ai-adjust", { category: "plugins", pluginOwner: "official:navo-ai" }, "直接调整普通任务", "Auto-adjust ordinary tasks", "主动助理 AI proactive"),
+  entry("ai-gaps", { category: "plugins", pluginOwner: "official:navo-ai" }, "补记未安排空档", "Ask about unplanned gaps", "主动助理 AI proactive"),
+  entry("ai-gap-threshold", { category: "plugins", pluginOwner: "official:navo-ai" }, "空档阈值", "Gap threshold", "主动助理 AI proactive"),
+  entry("ai-weather", { category: "plugins", pluginOwner: "official:navo-ai" }, "晨间天气地点", "Morning weather location", "主动助理 AI proactive 天气定位 location"),
+  entry("ai-email", { category: "plugins", pluginOwner: "official:navo-ai" }, "邮件通知", "Email notifications", "主动助理 AI proactive"),
+  entry("ai-notifications", { category: "plugins", pluginOwner: "official:navo-ai" }, "系统通知", "System notifications", "主动助理 AI proactive"),
+  entry("desktop-window-settings", { category: "general" }, "贴边栏", "Dock", "desktop windows 桌面窗口 贴边栏设置"),
+  entry("notifications", { category: "general" }, "通知中心", "Notification center"),
   entry("ai-memory", { category: "plugins", pluginOwner: "official:navo-ai" }, "AI 记忆", "AI memory", "context personalization 上下文 个性化"),
   entry("ai-reset", { category: "plugins", pluginOwner: "official:navo-ai" }, "重置 AI 个性化", "Reset AI personalization", "clear history 清空历史"),
 
@@ -117,7 +125,7 @@ export function searchSettings(query: string, lang: Language, desktopAvailable =
   return SETTINGS_SEARCH_ENTRIES
     .filter((item) => item.id !== "modified-settings" && (!modifiedIds || modifiedIds.has(item.id)))
     .filter((item) => desktopAvailable || (item.target.category !== "widget" && item.target.pluginOwner !== "official:desktop-widget" && item.id !== "portrait-window"))
-    .filter((item) => desktopAvailable || !["beta-updates", "auto-launch", "updates"].includes(item.id))
+    .filter((item) => desktopAvailable || !["desktop-window-settings", "beta-updates", "auto-launch", "updates"].includes(item.id))
     .filter((item) => tokens.every((token) => searchableText(item).includes(token)))
     .sort((a, b) => {
       const aLabel = (lang === "zh" ? a.labelZh : a.labelEn).toLocaleLowerCase();
@@ -130,6 +138,11 @@ export function searchSettings(query: string, lang: Language, desktopAvailable =
 
 export function settingsSearchPath(item: SettingsSearchEntry, lang: Language): string {
   const path = [settingsCategoryLabel(item.target.category, lang)];
+  if (item.target.pluginOwner === "official:navo-ai") {
+    path.push("Navo AI");
+    if (["ai-briefs", "proactive-assistant", "ai-adjust", "ai-gaps", "ai-gap-threshold", "ai-weather", "ai-email", "ai-notifications"].includes(item.id)) path.push(lang === "zh" ? "简报与主动助理" : "Briefs and proactive assistant");
+  }
+  if (item.target.pluginOwner === "official:desktop-widget" && item.id !== "desktop-widget") path.push(lang === "zh" ? "桌面小组件" : "Desktop widget");
   if (item.target.detail) path.push(settingsDetailLabel(item.target.detail, lang));
   path.push(lang === "zh" ? item.labelZh : item.labelEn);
   return path.join(" › ");

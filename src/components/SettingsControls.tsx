@@ -149,12 +149,14 @@ export function SettingDisclosure({ title, description, children, anchor, open, 
 }
 
 export function SettingSelect<T extends string>({
+  id,
   value,
   onChange,
   options,
   disabled,
   ariaLabel,
 }: {
+  id?: string;
   value: T;
   onChange: (next: T) => void;
   options: { value: T; label: ReactNode }[];
@@ -162,7 +164,7 @@ export function SettingSelect<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <select
+    <select id={id}
       className="df-settings-select"
       value={value}
       aria-label={ariaLabel}
@@ -295,6 +297,7 @@ export function SettingNumberInput({
 }
 
 export function SettingTextInput({
+  activeDescendant,
   value,
   onChange,
   disabled,
@@ -307,10 +310,12 @@ export function SettingTextInput({
   disabled?: boolean;
   ariaLabel?: string;
   placeholder?: string;
+  activeDescendant?: string;
   type?: "text" | "password" | "time" | "email";
 }) {
   return (
     <Input
+      aria-activedescendant={activeDescendant}
       type={type}
       className="df-settings-input df-utility-input"
       value={value}

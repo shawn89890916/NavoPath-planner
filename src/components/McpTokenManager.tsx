@@ -1,3 +1,4 @@
+import { SettingDisclosure } from "./SettingsControls";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Language, McpTokenMetadata } from "../types";
@@ -122,11 +123,8 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
         </li>
       </ol>}
 
-      <details className="df-mcp-manual">
-        <summary>
-          <span>{lang === "zh" ? "手动客户端配置" : "Manual client configuration"}</span>
-          <small>{lang === "zh" ? "端点、请求头与可复制配置" : "Endpoint, authorization header, and copyable config"}</small>
-        </summary>
+      <SettingDisclosure title={<><span>{lang === "zh" ? "手动客户端配置" : "Manual client configuration"}</span>
+          <small>{lang === "zh" ? "端点、请求头与可复制配置" : "Endpoint, authorization header, and copyable config"}</small></>}>
         <div className="df-mcp-docs">
           <div className="df-mcp-doc-head"><span>{lang === "zh" ? "服务地址" : "Server endpoint"}</span><Button variant="ghost" onClick={() => void copyText(MCP_ENDPOINT)}>{lang === "zh" ? "复制" : "Copy"}</Button></div>
           <code>{MCP_ENDPOINT}</code>
@@ -134,7 +132,7 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
           <pre>{codexConfig}</pre>
           <small>{lang === "zh" ? "连接方式：Streamable HTTP。令牌通过 Authorization: Bearer 请求头发送。" : "Transport: Streamable HTTP. Send the token in the Authorization: Bearer header."}</small>
         </div>
-      </details>
+      </SettingDisclosure>
 
       {supported && <section className="df-mcp-active" aria-labelledby="mcp-active-title">
         <div className="df-mcp-section-head">

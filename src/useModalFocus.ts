@@ -8,8 +8,9 @@ export function useModalFocus(open: boolean, ref: RefObject<HTMLElement | null>)
     const modal = ref.current;
     if (!open || !modal) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusable = () => Array.from(modal.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href], [tabindex]"))
-      .filter((element) => element.tabIndex >= 0 && !element.matches(":disabled") && !element.closest("[inert]") && element.getClientRects().length > 0);
+    const focusable = () => Array.from(modal.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href], summary, [tabindex]"))
+      .filter((element) => element.tabIndex >= 0 && !element.matches(":disabled") && !element.closest("[inert]") && element.getClientRects().length > 0
+        && (element.checkVisibility?.({ visibilityProperty: true }) ?? getComputedStyle(element).visibility === "visible"));
     const focusFirst = () => (focusable()[0] || modal).focus({ preventScroll: true });
     activeModals.push(modal);
     if (!modal.contains(document.activeElement)) focusFirst();

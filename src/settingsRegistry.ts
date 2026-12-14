@@ -36,6 +36,11 @@ const definitions = [
   ["metrics-completion", "metricsCompletionFilter", "advanced"],
   ["ai-estimate", "autoEstimateTaskDuration", "basic"],
   ["ai-project", "autoAssignTaskProject", "basic"],
+  ["ai-briefs", "aiBriefsEnabled", "basic"],
+  ["proactive-assistant", "proactiveAssistantEnabled", "advanced"],
+  ["ai-adjust", "proactiveAssistantAutoAdjust", "advanced"],
+  ["ai-gaps", "proactiveAssistantGapChecks", "advanced"],
+  ["ai-gap-threshold", "proactiveAssistantGapThresholdMinutes", "advanced"],
   ["ai-memory", "aiMemoryEnabled", "basic"],
   ["ai-reasoning", "reasoningMode", "advanced"],
   ["auto-local-backup", "autoLocalBackupEnabled", "basic"],
@@ -89,7 +94,7 @@ export function registeredPreferenceValue(pref: RegisteredPreference, settings: 
   if (typeof value === "boolean") return value ? (zh ? "开启" : "On") : (zh ? "关闭" : "Off");
   if (pref.search.id === "corner-radius") return themeCorners(settings).value + " px";
   if (pref.search.id === "timeline-font") return Math.round(Number(value) * 100) + "%";
-  if (pref.search.id === "schedule-buffer") return String(value) + (zh ? " 分钟" : " min");
+  if (pref.search.id === "schedule-buffer" || pref.search.id === "ai-gap-threshold") return String(value) + (zh ? " 分钟" : " min");
   const names: Record<string, [string, string]> = {
     zh: ["中文", "Chinese"], en: ["英语", "English"],
     light: ["浅色", "Light"], dark: ["深色", "Dark"], system: ["跟随系统", "System"],
@@ -120,4 +125,8 @@ export function recordPreferenceUndo(history: readonly PreferenceUndo[], setting
 }
 export function canUndoPreference(entry: PreferenceUndo | undefined, settings: Settings): boolean {
   return Boolean(entry && (Object.keys(entry.after) as (keyof Settings)[]).every(key => equal(key, settings[key], entry.after[key])));
+}
+
+export function preferenceDefaultLabel(pref: RegisteredPreference, settings: Settings, lang: Language) {
+  return registeredPreferenceValue(pref, { ...settings, ...pref.defaultPatch }, lang);
 }

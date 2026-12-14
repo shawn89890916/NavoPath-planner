@@ -1,3 +1,5 @@
+import { Button } from "./UiPrimitives";
+import { SettingDisclosure } from "./SettingsControls";
 import { useCallback, useEffect, useState } from "react";
 import type { CalendarFeedTokenMetadata, Language } from "../types";
 import { EmptyState } from "./EmptyState";
@@ -86,10 +88,10 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
   };
   if (historyOnly) return <section className="df-mcp-settings df-calendar-settings">
     {supported && api.getCalendarHistoryToken ? <div className="df-calendar-actions">
-      <button type="button" disabled={busy || loading} onClick={() => void copyFeedUrl(true)}>{busy ? (lang === "zh" ? "处理中…" : "Working…") : (lang === "zh" ? "复制历史订阅链接" : "Copy history subscription link")}</button>
+      <Button type="button" disabled={busy || loading} onClick={() => void copyFeedUrl(true)}>{busy ? (lang === "zh" ? "处理中…" : "Working…") : (lang === "zh" ? "复制历史订阅链接" : "Copy history subscription link")}</Button>
     </div> : <p>{lang === "zh" ? "登录云端账户后可获取历史订阅链接。" : "Sign in to obtain a history subscription link."}</p>}
     {historyUrl && <div className="df-mcp-token"><small>{lang === "zh" ? "私密链接，请勿公开分享。" : "Private link; do not share publicly."}</small><code>{historyUrl}</code></div>}
-    {feedUrl && <details className="df-mcp-manual"><summary>{lang === "zh" ? "同时保存完整日历订阅链接（仅首次生成时显示）" : "Also save full calendar link (shown only on first creation)"}</summary><div className="df-mcp-token"><code>{feedUrl}</code><button type="button" disabled={busy} onClick={() => void copyFeedUrl()}>{lang === "zh" ? "复制完整日历链接" : "Copy full calendar link"}</button></div></details>}
+    {feedUrl && <SettingDisclosure title={lang === "zh" ? "同时保存完整日历订阅链接（仅首次生成时显示）" : "Also save full calendar link (shown only on first creation)"}><div className="df-mcp-token"><code>{feedUrl}</code><Button type="button" disabled={busy} onClick={() => void copyFeedUrl()}>{lang === "zh" ? "复制完整日历链接" : "Copy full calendar link"}</Button></div></SettingDisclosure>}
     {error && <p className="df-mcp-status error" role="alert">{error}</p>}
     {notice && <p className="df-mcp-status" role="status">{notice}</p>}
   </section>;
@@ -99,27 +101,27 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
       <p>{supported
         ? (lang === "zh" ? "将时间轴排程、日历事件和未排程任务的截止日订阅到 iPhone、Notion Calendar 或其他日历。链接包含私密令牌，请勿公开分享。" : "Subscribe to timeline blocks, calendar events, and unscheduled task deadlines from iPhone, Notion Calendar, or another calendar. The link contains a private token; do not share it publicly.")
         : (lang === "zh" ? "登录云端账户后可生成日历订阅链接。" : "Sign in to a cloud account to create a calendar subscription link.")}</p>
-      {supported && <button className="df-calendar-generate" type="button" disabled={busy || loading} onClick={() => {
+      {supported && <Button className="df-calendar-generate" type="button" disabled={busy || loading} onClick={() => {
         if (tokens.length && !window.confirm(lang === "zh" ? "更换将使现有普通和历史订阅链接失效。确定继续？" : "Replacing invalidates existing regular and history subscriptions. Continue?")) return;
         void createFeed();
       }}>{busy
         ? (lang === "zh" ? "正在生成…" : "Generating…")
         : tokens.length > 0
           ? (lang === "zh" ? "更换订阅链接" : "Replace subscription link")
-          : (lang === "zh" ? "生成订阅链接" : "Create subscription link")}</button>}
+          : (lang === "zh" ? "生成订阅链接" : "Create subscription link")}</Button>}
       {feedUrl && <div className="df-mcp-token">
         <small>{lang === "zh" ? "此完整链接只显示一次；更换链接会让旧订阅失效。" : "This complete link is shown once. Replacing it invalidates the old subscription."}</small>
         <code>{feedUrl}</code>
         <div className="df-calendar-actions">
-          <button type="button" onClick={() => void copyFeedUrl()}>{lang === "zh" ? "复制链接" : "Copy link"}</button>
-          <button type="button" onClick={() => { window.location.href = feedUrl.replace(/^https?:/, "webcal:"); }}>{lang === "zh" ? "在日历中订阅" : "Subscribe in Calendar"}</button>
+          <Button type="button" onClick={() => void copyFeedUrl()}>{lang === "zh" ? "复制链接" : "Copy link"}</Button>
+          <Button type="button" onClick={() => { window.location.href = feedUrl.replace(/^https?:/, "webcal:"); }}>{lang === "zh" ? "在日历中订阅" : "Subscribe in Calendar"}</Button>
         </div>
       </div>}
       {error && <p className="df-mcp-status error" role="alert">{error}</p>}
       {notice && <p className="df-mcp-status" role="status">{notice}</p>}
       {loading && <p className="df-mcp-status">{lang === "zh" ? "正在读取订阅状态…" : "Loading subscription status…"}</p>}
       {!loading && supported && tokens.length === 0 && !error && <EmptyState compact announce title={lang === "zh" ? "还没有日历订阅" : "No calendar subscription yet"} />}
-      {tokens.map((token) => <div className="df-mcp-token-row" key={token.id}><span><strong>{lang === "zh" ? "NavoPath 日历" : "NavoPath Calendar"}</strong><small>{token.tokenPrefix}… · {new Date(token.createdAt).toLocaleDateString()}</small></span><button type="button" disabled={busy} onClick={async () => {
+      {tokens.map((token) => <div className="df-mcp-token-row" key={token.id}><span><strong>{lang === "zh" ? "NavoPath 日历" : "NavoPath Calendar"}</strong><small>{token.tokenPrefix}… · {new Date(token.createdAt).toLocaleDateString()}</small></span><Button type="button" disabled={busy} onClick={async () => {
         if (!api.revokeCalendarFeedToken || !window.confirm(lang === "zh" ? "撤销将使所有普通和历史订阅链接失效，确定继续？" : "Revoking invalidates all regular and history subscriptions. Continue?")) return;
         setBusy(true);
         setError("");
@@ -133,7 +135,7 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
         } finally {
           setBusy(false);
         }
-      }}>{lang === "zh" ? "撤销" : "Revoke"}</button></div>)}
+      }}>{lang === "zh" ? "撤销" : "Revoke"}</Button></div>)}
     </section>
   );
 }

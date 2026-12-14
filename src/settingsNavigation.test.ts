@@ -51,7 +51,7 @@ describe("settings navigation", () => {
     expect(normalizeSettingsTarget("ai")).toEqual({ category: "plugins", pluginOwner: "official:navo-ai" });
     expect(normalizeSettingsTarget({ category: "widget", anchor: "widget-dark" })).toEqual({ category: "plugins", pluginOwner: "official:desktop-widget", anchor: "widget-dark" });
     expect(normalizeSettingsTarget("execution")).toEqual({ category: "workflow", anchor: "execution-defaults" });
-    expect(normalizeSettingsTarget("templates")).toEqual({ category: "workflow", anchor: "templates" });
+    expect(normalizeSettingsTarget("templates")).toEqual({ category: "workflow", anchor: "planning-views" });
     expect(normalizeSettingsTarget("account")).toEqual({ category: "account-data", anchor: "account" });
     expect(normalizeSettingsTarget("plugins")).toEqual({ category: "plugins", anchor: "plugins" });
     expect(normalizeSettingsTarget({ category: "integrations", anchor: "plugins" })).toEqual({ category: "plugins", anchor: "plugins" });
@@ -74,7 +74,7 @@ describe("settings navigation", () => {
   it("returns advanced details with a complete breadcrumb", () => {
     const result = searchSettings("dark appearance", "en")[0];
     expect(result.target).toEqual({ category: "plugins", pluginOwner: "official:desktop-widget", anchor: "widget-dark" });
-    expect(settingsSearchPath(result, "en")).toBe("Plugins › Widget dark appearance");
+    expect(settingsSearchPath(result, "en")).toBe("Plugins › Desktop widget › Widget dark appearance");
   });
 
   it("keeps desktop settings out of web search results", () => {
@@ -86,6 +86,18 @@ describe("settings navigation", () => {
     expect(searchSettings("", "en", true, ids).map(x => x.id).sort()).toEqual(["corner-radius", "schedule-buffer"]);
     expect(searchSettings("radius", "en", true, ids).map(x => x.id)).toEqual(["corner-radius"]);
     expect(searchSettings("language", "en", true, ids)).toEqual([]);
+  });
+
+  it("indexes hidden assistant controls and limits Dock to desktop", () => {
+    for (const query of ["空档阈值", "天气定位", "邮件通知", "系统通知", "主动日程助理"]) {
+      const item = searchSettings(query, "zh")[0];
+      expect(item.target.pluginOwner).toBe("official:navo-ai");
+      expect(settingsSearchPath(item, "zh")).toContain("简报与主动助理");
+    }
+    expect(searchSettings("贴边栏", "zh", false)).toEqual([]);
+    expect(searchSettings("Dock", "en", true)[0].target.anchor).toBe("desktop-window-settings");
+    expect(searchSettings("templates", "en")).toEqual([]);
+    expect(normalizeSettingsTarget({ category: "workflow", anchor: "templates" })).toEqual(normalizeSettingsTarget("planning"));
   });
 
   it("keeps search ids unique", () => {

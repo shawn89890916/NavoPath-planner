@@ -1,0 +1,195 @@
+import { Suspense, lazy } from "react";
+import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingToggle } from "../components/SettingsControls";
+import { type SettingsTarget } from "../settingsNavigation";
+import type { Language, Settings } from "../types";
+import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "../utils/shortcuts";
+const AutoLaunchToggle = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.AutoLaunchToggle })));
+const DesktopUpdateControl = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.DesktopUpdateControl })));
+const BetaUpdatePreference = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.BetaUpdatePreference })));
+const DesktopDockSettings = lazy(() => import("../components/DesktopDockControls").then((module) => ({ default: module.DesktopDockSettings })));
+
+export function GeneralSettings({
+  lang,
+  settings,
+  onSave,
+  isDesktopRuntime,
+  onOpenNotifications,
+  openNotifications,
+  navigateSettings,
+  onRestartOnboarding,
+  shortcutsOpen,
+  setShortcutsOpen,
+}: {
+  lang: Language;
+  settings: Settings;
+  onSave: (patch: Partial<Settings>) => void;
+  isDesktopRuntime: boolean;
+  onOpenNotifications?: () => void;
+  openNotifications: () => void;
+  navigateSettings: (target: SettingsTarget) => void;
+  onRestartOnboarding: () => void;
+  shortcutsOpen: boolean;
+  setShortcutsOpen: (value: boolean) => void;
+}) {
+  const shortcutGroups = groupShortcutsByScope(SHORTCUTS);
+  const shortcutScopeLabel = (scope: ShortcutScope) => {
+    if (lang === "zh") {
+      if (scope === "global") return "全局";
+      if (scope === "timeline") return "时间轴";
+      if (scope === "mode") return "模式";
+      return "计时";
+    }
+    if (scope === "global") return "Global";
+    if (scope === "timeline") return "Timeline";
+    if (scope === "mode") return "Mode";
+    return "Timer";
+  };
+  return (
+    <>
+      <SettingSection variant="grouped" anchor="general-basics">
+        <SettingRow
+          anchor="language"
+          controlLayout="inline"
+          title={lang === "zh" ? "语言" : "Language"}
+          control={
+            <SettingSegments<Language>
+              value={settings.language || lang}
+              ariaLabel={lang === "zh" ? "语言" : "Language"}
+              onChange={(value) => onSave({ language: value })}
+              options={[
+                { value: "zh", label: "中文" },
+                { value: "en", label: "English" },
+              ]}
+            />
+          }
+        />
+        <SettingRow
+          anchor="notification-badge"
+          controlLayout="inline"
+          title={lang === "zh" ? "应用内通知角标" : "In-app notification badge"}
+          control={
+            <SettingToggle
+              checked={settings.showInAppNotificationBadge !== false}
+              ariaLabel={lang === "zh" ? "应用内通知角标" : "In-app notification badge"}
+              onChange={(next) => onSave({ showInAppNotificationBadge: next })}
+            />
+          }
+        />
+        {onOpenNotifications && (
+          <SettingRow
+            anchor="notifications"
+            title={lang === "zh" ? "通知中心" : "Notification center"}
+            control={<SettingActionButton onClick={openNotifications}>{lang === "zh" ? "打开" : "Open"}</SettingActionButton>}
+          />
+        )}
+      </SettingSection>
+      <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
+        {isDesktopRuntime && (
+          <SettingDisclosure title={lang === "zh" ? "桌面窗口与启动" : "Desktop windows and startup"}>
+            {window.desktopApi?.dockWindow && (
+              <SettingSection
+                anchor="desktop-window-settings"
+                title={lang === "zh" ? "贴边栏" : "Dock"}
+                description={lang === "zh" ? "按回车或离开输入框，保存输入的数字。" : "Press Enter or leave the field to save the number."}
+              >
+                <Suspense fallback={null}>
+                  <DesktopDockSettings lang={lang} />
+                </Suspense>
+              </SettingSection>
+            )}
+            <SettingSection variant="grouped" anchor="portrait-window" title={lang === "zh" ? "竖屏小窗" : "Portrait window"}>
+              <SettingRow
+                title={lang === "zh" ? "窗口操作" : "Window controls"}
+                controlLayout="inline"
+                control={
+                  <>
+                    <SettingActionButton
+                      disabled={!Boolean(window.desktopApi?.compactWindow)}
+                      onClick={() => {
+                        void window.desktopApi?.compactWindow?.open({ alwaysOnTop: settings.compactWindowAlwaysOnTop !== false });
+                      }}
+                    >
+                      {lang === "zh" ? "打开" : "Open"}
+                    </SettingActionButton>
+                    <SettingActionButton
+                      disabled={!Boolean(window.desktopApi?.compactWindow)}
+                      onClick={() => {
+                        void window.desktopApi?.compactWindow?.close();
+                      }}
+                    >
+                      {lang === "zh" ? "关闭" : "Close"}
+                    </SettingActionButton>
+                  </>
+                }
+              />
+              <SettingRow
+                title={lang === "zh" ? "竖屏小窗置顶" : "Portrait window always on top"}
+                control={
+                  <SettingToggle
+                    checked={settings.compactWindowAlwaysOnTop !== false}
+                    disabled={!Boolean(window.desktopApi?.compactWindow)}
+                    ariaLabel={lang === "zh" ? "竖屏小窗置顶" : "Portrait window always on top"}
+                    onChange={(next) => {
+                      onSave({ compactWindowAlwaysOnTop: next });
+                      void window.desktopApi?.compactWindow?.setAlwaysOnTop(next);
+                    }}
+                  />
+                }
+              />
+            </SettingSection>
+            <div data-settings-anchor="auto-launch" tabIndex={-1}>
+              <Suspense fallback={null}>
+                <AutoLaunchToggle lang={lang} />
+              </Suspense>
+            </div>
+          </SettingDisclosure>
+        )}
+        {isDesktopRuntime && (
+          <SettingDisclosure title={lang === "zh" ? "应用更新" : "App updates"}>
+            <div data-settings-anchor="updates" tabIndex={-1}>
+              <Suspense fallback={null}>
+                <DesktopUpdateControl lang={lang} onNavigate={navigateSettings} />
+              </Suspense>
+            </div>
+            <div data-settings-anchor="beta-updates" tabIndex={-1}>
+              <Suspense fallback={null}>
+                <BetaUpdatePreference lang={lang} onSave={onSave} />
+              </Suspense>
+            </div>
+          </SettingDisclosure>
+        )}
+
+        <SettingDisclosure anchor="general-help" title={lang === "zh" ? "帮助" : "Help"}>
+          <SettingRow
+            anchor="restart-onboarding"
+            title={lang === "zh" ? "重新开始新手指南" : "Restart onboarding guide"}
+            control={<SettingActionButton onClick={onRestartOnboarding}>{lang === "zh" ? "重新开始" : "Restart"}</SettingActionButton>}
+          />
+          <SettingDisclosure
+            anchor="shortcuts"
+            title={lang === "zh" ? "快捷键参考" : "Shortcut reference"}
+            open={shortcutsOpen}
+            onToggle={setShortcutsOpen}
+          >
+            <p className="df-settings-desc">{lang === "zh" ? "本版本暂不支持自定义快捷键。" : "Custom shortcuts are not enabled in this version."}</p>
+            <div className="df-shortcut-reference">
+              {shortcutGroups.map((group) => (
+                <section key={group.scope} className="df-shortcut-group">
+                  <h4>{shortcutScopeLabel(group.scope)}</h4>
+                  <div className="df-shortcut-list">
+                    {group.shortcuts.map((shortcut) => (
+                      <div key={shortcut.id} className="df-shortcut-row">
+                        <span>{lang === "zh" ? shortcut.labelZh : shortcut.labelEn}</span>
+                        <kbd>{shortcut.keys.join(" / ")}</kbd>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </SettingDisclosure>
+        </SettingDisclosure>
+      </SettingSection>
+    </>
+  );
+}

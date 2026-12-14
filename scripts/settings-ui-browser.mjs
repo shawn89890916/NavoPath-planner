@@ -10,6 +10,7 @@ import {engine} from "../src/extensions/service.ts";
 import {emptyReadingLibrary,createBook,linkReadingTask} from "../src/reading/model.ts";
 import "../src/app.css";
 import "../src/ui-primitives.css";
+import "../src/settings/SettingsPanel.css";
 const h=React.createElement;
 const assert=(value,message)=>{if(!value)throw Error(message);};
 const close=(a,b,message)=>assert(Math.abs(a-b)<=1,message+": "+a+" / "+b);

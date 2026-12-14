@@ -62,7 +62,7 @@ const legacyTargets: Record<LegacySettingsSection, SettingsTarget> = {
   appearance: { category: "appearance" },
   execution: { category: "workflow", anchor: "execution-defaults" },
   planning: { category: "workflow", anchor: "planning-views" },
-  templates: { category: "workflow", anchor: "templates" },
+  templates: { category: "workflow", anchor: "planning-views" },
   habits: { category: "plugins", anchor: "habits", pluginOwner: "official:habits" },
   metrics: { category: "plugins", anchor: "metrics" },
   widget: { category: "general", anchor: "portrait-window" },
@@ -87,6 +87,7 @@ export function normalizeSettingsTarget(input?: SettingsTargetInput): SettingsTa
     if (input.detail === "integrations") return { category: "integrations", anchor: input.anchor };
     return { category: "account-data", anchor: input.anchor || "reset-settings" };
   }
+  if (input.anchor === "templates") return legacyTargets.templates;
   if (input.anchor && ["execution-defaults", "day-start", "default-timeline", "continuous-scroll", "hide-completed"].includes(input.anchor)) return { category: "workflow", anchor: input.anchor };
   if (input.anchor === "auto-launch") return { category: "general", anchor: input.anchor };
   if (input.anchor === "sync-bridge") return { category: "plugins", pluginOwner: "official:cloud-drive-sync", anchor: "sync-bridge" };

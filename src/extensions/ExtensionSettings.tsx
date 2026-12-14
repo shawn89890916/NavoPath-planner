@@ -245,7 +245,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const ownerItem = settingsOwner ? installed.find(item => item.key === settingsOwner) : undefined;
   const ownerRoot = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!settingsOwner || !settingsAnchor) return;
+    if (!settingsOwner || !settingsAnchor || ownerRoot.current?.closest(".df-settings-content")) return;
     const frame = window.requestAnimationFrame(() => {
       const anchor = Array.from(ownerRoot.current?.querySelectorAll<HTMLElement>("[data-settings-anchor]") ?? []).find(node => node.dataset.settingsAnchor === settingsAnchor);
       if (anchor) { anchor.scrollIntoView({ block: "nearest" }); anchor.focus({ preventScroll: true }); }
@@ -290,7 +290,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       : undefined;
     const fontLabel = text("计时数字字体", "Clock font");
     return <div className="df-extensions" aria-label={page.name}><SettingSection title={settingsPageId === undefined ? page.name : undefined}>
-      <div className="df-extension-back"><SettingActionButton onClick={() => setPageId(null)}>{text("返回插件", "Back to plugins")}</SettingActionButton></div>
+      {!onSelectOwner && <div className="df-extension-back"><SettingActionButton onClick={() => setPageId(null)}>{text("返回插件", "Back to plugins")}</SettingActionButton></div>}
       {focusClockFont && <SettingRow title={fontLabel} control={<>
         <span className="df-focus-font-preview" data-focus-clock-font={focusClockFont} aria-hidden="true">23:00</span>
         <SettingSelect ariaLabel={fontLabel} value={focusClockFont} disabled={pending === fontLabel}

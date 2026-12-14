@@ -1,3 +1,4 @@
+import { Button } from "./UiPrimitives";
 import { useEffect, useState } from "react";
 import type { Language } from "../types";
 import { SettingActionButton } from "./SettingsControls";
@@ -69,12 +70,12 @@ export default function CalDavManager({ lang, errorMessage }: { lang: Language; 
       <small>{zh ? "时区" : "Time zone"}</small><code>{account.timezone}</code>
       {password && <><small>{zh ? "密码仅显示这一次" : "Password is shown once"}</small><code>{password}</code></>}
       <div className="df-calendar-actions">
-        <button type="button" onClick={() => void copy(account.username)}>{zh ? "复制用户名" : "Copy username"}</button>
-        {password && <button type="button" onClick={() => void copy(password)}>{zh ? "复制密码" : "Copy password"}</button>}
-        {!confirmRevoke && <button type="button" disabled={busy} onClick={() => setConfirmRevoke(true)}>{zh ? "撤销密码" : "Revoke password"}</button>}
+        <Button type="button" onClick={() => void copy(account.username)}>{zh ? "复制用户名" : "Copy username"}</Button>
+        {password && <Button type="button" onClick={() => void copy(password)}>{zh ? "复制密码" : "Copy password"}</Button>}
+        {!confirmRevoke && <Button type="button" disabled={busy} onClick={() => setConfirmRevoke(true)}>{zh ? "撤销密码" : "Revoke password"}</Button>}
         {confirmRevoke && <>
-          <button type="button" disabled={busy} onClick={() => void changeAccount(true)}>{zh ? "确认断开所有设备" : "Confirm disconnect all devices"}</button>
-          <button type="button" disabled={busy} onClick={() => setConfirmRevoke(false)}>{zh ? "取消" : "Cancel"}</button>
+          <Button type="button" disabled={busy} onClick={() => void changeAccount(true)}>{zh ? "确认断开所有设备" : "Confirm disconnect all devices"}</Button>
+          <Button type="button" disabled={busy} onClick={() => setConfirmRevoke(false)}>{zh ? "取消" : "Cancel"}</Button>
         </>}
       </div>
     </div>}

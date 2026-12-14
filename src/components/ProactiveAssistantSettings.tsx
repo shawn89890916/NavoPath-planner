@@ -40,31 +40,31 @@ export function ProactiveAssistantSettings({ settings, data, lang, cloudReady, o
       control={<SettingActionButton onClick={() => onSave({ proactiveAssistantIntroSeen: true })}>{lang === "zh" ? "我知道了" : "Got it"}</SettingActionButton>}
     />}
     <SettingRow
-      title={lang === "zh" ? "直接调整普通任务" : "Auto-adjust ordinary tasks"}
+      anchor="ai-adjust" title={lang === "zh" ? "直接调整普通任务" : "Auto-adjust ordinary tasks"}
       description={lang === "zh" ? "关闭后仍给出主动简报和风险提示，但不自动改动任务。" : "When off, the assistant still briefs and flags risk but does not change tasks automatically."}
       control={<SettingToggle checked={settings.proactiveAssistantAutoAdjust !== false} disabled={settings.proactiveAssistantEnabled === false} ariaLabel={lang === "zh" ? "直接调整普通任务" : "Auto-adjust ordinary tasks"} onChange={(next) => onSave({ proactiveAssistantAutoAdjust: next })} />}
     />
     <SettingRow
-      title={lang === "zh" ? "补记未安排空档" : "Ask about unplanned gaps"}
+      anchor="ai-gaps" title={lang === "zh" ? "补记未安排空档" : "Ask about unplanned gaps"}
       description={lang === "zh" ? "云端每 30 分钟检查一次；工作时间内至少 1 小时的空档会提醒你补记实际工作。" : "The cloud checks every 30 minutes; gaps of at least one hour during working hours prompt you to log what you actually did."}
       control={<SettingToggle checked={settings.proactiveAssistantGapChecks !== false} disabled={settings.proactiveAssistantEnabled === false} ariaLabel={lang === "zh" ? "补记未安排空档" : "Ask about unplanned gaps"} onChange={(next) => onSave({ proactiveAssistantGapChecks: next })} />}
     />
     <SettingRow
-      title={lang === "zh" ? "空档阈值" : "Gap threshold"}
+      anchor="ai-gap-threshold" title={lang === "zh" ? "空档阈值" : "Gap threshold"}
       control={<SettingSelect<string> value={String(settings.proactiveAssistantGapThresholdMinutes || 60)} ariaLabel={lang === "zh" ? "空档阈值" : "Gap threshold"} onChange={(value) => onSave({ proactiveAssistantGapThresholdMinutes: Number(value) })} options={[30, 45, 60, 90].map((minutes) => ({ value: String(minutes), label: `${minutes} ${lang === "zh" ? "分钟" : "min"}` }))} />}
     />
     <SettingRow
-      title={lang === "zh" ? "晨间天气地点" : "Morning weather location"}
+      anchor="ai-weather" title={lang === "zh" ? "晨间天气地点" : "Morning weather location"}
       description={settings.proactiveAssistantLocation ? (lang === "zh" ? `已于 ${new Date(settings.proactiveAssistantLocation.capturedAt).toLocaleDateString()} 更新设备定位。` : `Device location updated ${new Date(settings.proactiveAssistantLocation.capturedAt).toLocaleDateString()}.`) : (lang === "zh" ? "允许设备定位后，晨间简报才会包含本地天气。" : "Allow device location to include local weather in morning briefs.")}
       control={<SettingActionButton onClick={onRequestLocation}>{lang === "zh" ? "更新定位" : "Update location"}</SettingActionButton>}
     />
     <SettingRow
-      title={lang === "zh" ? "邮件通知" : "Email notifications"}
+      anchor="ai-email" title={lang === "zh" ? "邮件通知" : "Email notifications"}
       description={lang === "zh" ? "仅在已连接邮件服务且当前账户地址可用时发送；应用内通知始终保留。" : "Sent only when email delivery is connected and this account has an address; in-app notifications remain available."}
       control={<SettingToggle checked={emailEnabled} disabled={!cloudReady || emailBusy} ariaLabel={lang === "zh" ? "邮件通知" : "Email notifications"} onChange={(next) => void changeEmail(next)} />}
     />
     <SettingRow
-      title={lang === "zh" ? "系统通知" : "System notifications"}
+      anchor="ai-notifications" title={lang === "zh" ? "系统通知" : "System notifications"}
       description={lang === "zh"
         ? (notificationPermission === "granted" ? "新的主动提醒会显示为系统通知。" : notificationPermission === "denied" ? "系统通知已被浏览器或系统阻止；请在系统权限中重新允许。" : "允许后，新的主动提醒会在应用外显示。")
         : (notificationPermission === "granted" ? "New proactive messages appear as system notifications." : notificationPermission === "denied" ? "System notifications are blocked. Re-enable them in your browser or system settings." : "Allow notifications to see new proactive messages outside the app.")}

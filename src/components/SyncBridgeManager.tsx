@@ -1,3 +1,4 @@
+import { SettingDisclosure, SettingSelect } from "./SettingsControls";
 import { EmptyState } from "./EmptyState";
 import { useCallback, useEffect, useState } from "react";
 import type { Language, SyncBridgeStatus } from "../types";
@@ -97,10 +98,9 @@ export default function SyncBridgeManager({ lang }: { lang: Language }) {
         : "This reports the bridge's connection to NavoPath cloud. Check the local iCloud Drive or other cloud client for file upload progress. Keep the bridge computer signed in and its cloud client running."}</p>}
     </section>
 
-    <details className="df-mcp-manual df-sync-bridge-setup" key={loaded ? (hasBridge ? "configured" : "unconfigured") : "loading"} open={loaded && !hasBridge && !error && !!api.listSyncBridgeStatuses}>
-      <summary>{lang === "zh" ? "首次配置或更换桥接电脑" : "Set up or replace the bridge computer"}</summary>
+    <SettingDisclosure key={loaded ? (hasBridge ? "configured" : "unconfigured") : "loading"} open={loaded && !hasBridge && !error && !!api.listSyncBridgeStatuses} title={lang === "zh" ? "首次配置或更换桥接电脑" : "Set up or replace the bridge computer"}>
       <div className="df-sync-bridge-setup-body">
-        <ol>
+        <ol className="df-bridge-instructions">
           <li>{lang === "zh" ? "选一台常开 Windows 或 macOS 电脑，确认 Node.js 20+ 和云盘客户端已安装；自己选定已在本机同步的文件夹。更换电脑时先停用旧桥接，一个账户只运行一台。" : "Choose one always-on Windows or macOS computer with Node.js 20+ and a running cloud client. Choose its existing local synced folder yourself. Stop the old bridge before replacing it; run only one per account."}</li>
           <li>{lang === "zh" ? "到旁边的 MCP 页签新建“Sync Bridge”专用令牌，并暂时保留在本机。" : "Create a dedicated “Sync Bridge” token in the adjacent MCP tab and keep it locally for setup."}</li>
           <li>{lang === "zh" ? "选择云盘服务，复制下面的提示词交给这台电脑上的 Agent。Agent 会检查脚本并引导你配置和安装后台任务。" : "Choose the cloud provider and copy the prompt below to an Agent on that computer. The Agent will inspect the script and guide setup and background installation."}</li>
@@ -109,9 +109,8 @@ export default function SyncBridgeManager({ lang }: { lang: Language }) {
         </ol>
         <label htmlFor="sync-bridge-provider">{lang === "zh" ? "本机云盘服务" : "Local cloud provider"}</label>
         <div className="df-sync-bridge-actions">
-          <select id="sync-bridge-provider" className="ui-input" value={provider} onChange={(event) => setProvider(event.target.value)}>
-            {providers.map((item) => <option key={item.id} value={item.id}>{lang === "zh" ? item.zh : item.en}</option>)}
-          </select>
+          <SettingSelect id="sync-bridge-provider" value={provider} onChange={setProvider}
+            options={providers.map(item => ({value:item.id,label:lang === "zh" ? item.zh : item.en}))} />
           <Button variant="primary" onClick={() => void copyPrompt()}>{lang === "zh" ? "复制给 Agent 的配置提示词" : "Copy setup prompt for agent"}</Button>
         </div>
         {notice && <p className="df-mcp-status" role="status">{notice}</p>}
@@ -120,16 +119,15 @@ export default function SyncBridgeManager({ lang }: { lang: Language }) {
           ? "如果显示 Setup cancelled 或找不到 sync-bridge.json，说明配置尚未完成：重新运行 setup 并在隐藏提示中提交令牌，再运行 install。连接超时或 401 时，请让 Agent 检查本机代理、令牌和云端状态；保留已有备份与冲突副本。"
           : "If you see Setup cancelled or a missing sync-bridge.json, setup did not finish. Run setup again, submit the token at the hidden prompt, then run install. For timeouts or 401 errors, ask the Agent to check the local proxy, token, and cloud status. Keep existing backups and conflict copies."}</p>
       </div>
-    </details>
+    </SettingDisclosure>
 
-    <details className="df-mcp-manual df-sync-bridge-manual">
-      <summary>{lang === "zh" ? "手动备份与恢复" : "Manual backup and restore"}</summary>
-      <ol>
+    <SettingDisclosure title={lang === "zh" ? "手动备份与恢复" : "Manual backup and restore"}>
+      <ol className="df-bridge-instructions">
         <li>{lang === "zh" ? "在「账户与数据 → 数据与备份」导出完整 JSON 备份，把下载的文件保存到自己已同步的云盘文件夹。" : "Export a full JSON backup from Account & Data → Data & Backup, then save it in your synced cloud folder."}</li>
         <li>{lang === "zh" ? "等待云盘客户端完成上传；在另一台设备上下载同一文件。" : "Wait for your cloud provider to upload it, then download the same file on your other device."}</li>
         <li>{lang === "zh" ? "在另一台设备的「数据与备份」导入该 JSON 文件。导入会覆盖该设备当前数据；先导出一份当前备份。" : "Import the JSON in Data & Backup on the other device. Import replaces that device's current data; export its current backup first."}</li>
       </ol>
       <p>{lang === "zh" ? "自动桥接使用 navopath-workspace.json；手动备份使用下载的 navopath-backup 文件。请保留云盘产生的冲突副本，先核对再处理。" : "The bridge uses navopath-workspace.json; manual backups use downloaded navopath-backup files. Keep any cloud conflict copies until you review them."}</p>
-    </details>
+    </SettingDisclosure>
   </div>;
 }

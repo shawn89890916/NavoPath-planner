@@ -2,6 +2,18 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 4
+
+#### 改进
+
+- 设置保留右侧面板，把字体、排程、桌面窗口和 AI 模型等低频选项收进可展开的分组。手机上的快速设置和分类入口更紧凑。
+- 在“已修改的设置”中对照当前值和默认值，按项或按分类恢复账户偏好。重置保留密钥、插件配置和设备设置。
+
+#### 修复
+
+- 搜索设置支持方向键和回车，可直接展开并定位到主动助理、贴边栏等选项。按 Esc 先取消当前编辑或关闭最上层确认框。
+- AI 高级配置格式有误时会保留草稿并提示未保存。
+
 ### Desktop · 2.2.0 Beta 3
 
 #### 修复
@@ -3633,6 +3645,18 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 4
+
+#### Improved
+
+- Settings stays in the right panel. Expand grouped options for typography, scheduling, desktop windows, and AI models. Quick settings and category links take up less space on phones.
+- Compare current and default values in Modified settings and reset account preferences individually or by category. Resets preserve keys, plugin configuration, and device settings.
+
+#### Fixed
+
+- Use the arrow keys and Enter in settings search to reveal options such as the proactive assistant and Dock. Escape cancels the current edit or closes the top confirmation first.
+- Invalid advanced AI configuration now keeps the draft and shows that it was not saved.
 
 ### Desktop · 2.2.0 Beta 3
 

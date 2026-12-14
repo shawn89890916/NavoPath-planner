@@ -29,9 +29,16 @@ describe("settings registry", () => {
     expect(recordPreferenceUndo(b, settings, { apiKeyPreview: "secret" }, 1300)).toEqual(b);
     expect(registeredPreferenceValue(SETTINGS_REGISTRY.find(p => p.search.id === "corner-radius")!, settings, "en")).toBe("32 px");
   });
+  it("resets only registered assistant choices, even with extra fields in a descriptor", () => {
+    const defaults = getDefaultSettings();
+    const prefs = getModifiedPreferences({ ...defaults, proactiveAssistantGapThresholdMinutes: 90, aiBriefsEnabled: false });
+    expect(prefs.map(p => p.search.id)).toEqual(["ai-briefs", "ai-gap-threshold"]);
+    const forged = prefs.map(p => ({ ...p, defaultPatch: { displayName: "ignored" } }));
+    expect(resetRegisteredPreferences(forged)).toEqual({ aiBriefsEnabled: true, proactiveAssistantGapThresholdMinutes: 60 });
+  });
   it("excludes device controls, secrets and operational fields", () => {
     const all = resetRegisteredPreferences(SETTINGS_REGISTRY);
-    for (const key of ["acceptBetaUpdates", "hasApiKey", "apiKeyPreview", "extensionConfigs", "extensionMcpAccess", "lastSyncedAt", "widgetAlwaysOnTop", "displayName"]) {
+    for (const key of ["acceptBetaUpdates", "hasApiKey", "apiKeyPreview", "extensionConfigs", "extensionMcpAccess", "lastSyncedAt", "widgetAlwaysOnTop", "displayName", "proactiveAssistantIntroSeen", "proactiveAssistantLocation", "widgetTimerPreferences", "model", "baseUrl"]) {
       expect(all).not.toHaveProperty(key);
     }
   });

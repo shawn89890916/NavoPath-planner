@@ -123,7 +123,6 @@ export default function ConnectionProviders({ lang, anchor, onSelect, errorMessa
   const spListed = spConnectionListed(status.pair, Boolean(installed));
   const selected = connectionProvider(anchor);
   const action = (target: string, title = t("打开", "Open")) => <SettingActionButton onClick={() => onSelect(target)}>{title}</SettingActionButton>;
-  const back = (target = "connections") => <SettingActionButton onClick={() => onSelect(target)}>{t("‹ 连接", "‹ Connections")}</SettingActionButton>;
   const sharedCalendar = <CalendarFeedManager lang={lang} errorMessage={errorMessage} />;
   const isHome = !anchor || anchor === "connections";
   return <div data-settings-anchor="connections" tabIndex={-1}>
@@ -139,7 +138,6 @@ export default function ConnectionProviders({ lang, anchor, onSelect, errorMessa
         <SettingRow title={t("高级连接", "Advanced connections")} control={action("connection-advanced")} />
       </SettingSection>
     </> : <>
-      {back(anchor === "calendar-feed" || anchor === "mcp" || anchor === "sync-bridge" ? "connection-advanced" : "connections")}
       <div data-settings-anchor={anchor} tabIndex={-1}>
         {anchor === "connection-add" ? <SettingSection variant="grouped" title={t("添加连接", "Add connection")}>
           {CONNECTION_PROVIDERS.filter(item => item.id !== "super-productivity" || !spListed).filter(item => item.id !== "apple-calendar" || status.apple !== true).map(item =>

@@ -1,0 +1,401 @@
+/* The existing workspace panel owns placement. Only its inner columns change. */
+.df-settings-surface .df-settings-shell {
+  display: grid;
+  grid-template-columns: 182px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  gap: 0;
+  overflow: hidden;
+  font-family: var(--paper-sans);
+}
+.df-settings-detail-shell > .df-settings-rail { grid-column: 1; }
+.df-settings-detail-shell > .df-settings-content { grid-column: 2; }
+.df-settings-surface .df-settings-shell:not(.df-settings-detail-shell) { grid-template-columns: minmax(0, 1fr); }
+.df-settings-rail {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  gap: 12px; padding-inline-end: 14px; border-inline-end: 1px solid var(--paper-rule);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.df-settings-nav.ui-choice-list {
+  display: flex; flex-direction: column; align-items: stretch; flex: 1 0 auto; gap: 2px;
+}
+.df-settings-surface :is(.df-settings-nav, .df-settings-home-plugin-nav) > .ui-choice-item {
+  display: flex; justify-content: start; align-items: center; gap: 8px;
+  padding: 8px 10px; min-height: 40px; height: auto;
+  font: 500 13px/1.4 var(--paper-sans); text-align: start;
+  white-space: normal; overflow-wrap: anywhere; border-radius: var(--radius-control);
+}
+.df-settings-nav svg { flex-shrink: 0; }
+.df-settings-modified > span { margin-inline-start: auto; font-family: var(--paper-mono); }
+.df-settings-surface .df-settings-content {
+  min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  container: settings-content / inline-size; padding-inline: 24px;
+}
+.df-settings-header-actions > .df-settings-save-status { max-width: 115px; text-align: end; white-space: normal; }
+.df-settings-result-link[data-highlight="true"] { color: var(--text-main); background: var(--paper-note); outline: 1px solid var(--accent-active); }
+.df-settings-surface .df-settings-result-link { min-height: 34px; }
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+  .df-settings-surface .df-settings-shell { grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .df-settings-shell.df-settings-detail-shell > .df-settings-rail { display: none; }
+  .df-settings-detail-shell > .df-settings-content { grid-column: 1; padding: 0 16px 28px; }
+  .df-settings-header-actions > .df-settings-save-status { max-width: 88px; }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .df-settings-surface :is(.df-settings-nav, .df-settings-home-plugin-nav) > .ui-choice-item,
+  .df-settings-surface .df-settings-result-link { min-height: 44px; }
+}
+
+
+html[data-motion-scope="settings"] .df-app .df-settings-content {
+  view-transition-name: navo-motion-surface;
+}
+html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-content {
+  animation: navo-settings-content-in var(--motion-base) var(--motion-ease) backwards;
+}
+.df-utility-panel:has(.df-settings-shell) { --paper-display: var(--paper-sans); }
+.df-app .df-settings-avatar input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.df-app .df-settings-sync-note {
+  margin: 0;
+  color: var(--text-muted);
+  font: 600 11px/1.4 var(--paper-sans);
+}
+.df-app .df-settings-desc {
+  margin: 6px 0 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.df-settings-surface,
+.df-settings-surface * {
+  scrollbar-width: none;
+}
+.df-settings-surface::-webkit-scrollbar,
+.df-settings-surface *::-webkit-scrollbar {
+  display: none;
+}
+.df-settings-profile-hero {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 4px 0 16px;
+  border-bottom: 0;
+}
+.df-settings-profile-hero .df-settings-avatar {
+  position: relative;
+  cursor: pointer;
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--text-main);
+  color: var(--surface-main);
+  overflow: hidden;
+}
+.df-settings-profile-hero .df-settings-avatar span {
+  font: 700 26px/1 var(--paper-sans);
+}
+.df-settings-profile-hero .df-settings-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.df-settings-profile-hero > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.df-settings-profile-hero strong {
+  overflow: hidden;
+  color: var(--text-main);
+  font: 700 18px/1.2 var(--paper-sans);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.df-settings-profile-hero div span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font: 500 12px/1.35 var(--paper-sans);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.df-settings-avatar-edit {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-control);
+  color: var(--text-main);
+  background: var(--surface-card);
+  pointer-events: none;
+}
+.df-settings-surface .df-settings-profile-hero button.df-settings-profile-name {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  color: var(--text-main);
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+.df-settings-profile-name:hover,
+.df-settings-profile-name:focus-visible {
+  color: var(--accent-active);
+}
+.df-settings-profile-name svg {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+@media (orientation: portrait),
+       (max-width: 980px) and (orientation: landscape) {
+  .df-settings-profile-hero {
+    gap: 12px;
+    padding: 0 16px;
+    background: transparent;
+  }
+  .df-settings-profile-hero .df-settings-avatar {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
+}
+.df-settings-home {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 0 18px;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+.df-settings-home-group {
+  min-width: 0;
+}
+.df-settings-home-heading {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding-inline: calc(var(--settings-row-inset, 16px) + 1px);
+}
+.df-settings-home-heading h3 {
+  margin: 0;
+  color: var(--text-muted);
+  font: 600 13px/1.45 var(--paper-sans);
+}
+.df-settings-home-card {
+  min-width: 0;
+  box-shadow: none;
+}
+.df-settings-home-detail-card {
+  display: grid;
+}
+.df-settings-home-quick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 16px;
+  min-height: 58px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--paper-rule);
+}
+.df-settings-home-quick-row:last-child {
+  border-bottom: 0;
+}
+.df-settings-home-quick-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  color: var(--text-main);
+  font: 500 14px/1.35 var(--paper-sans);
+}
+.df-settings-home-quick-label svg {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+.df-settings-home-quick-row--accent {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 16px;
+}
+.df-settings-accent-native {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  justify-self: end;
+  gap: 8px;
+}
+.df-settings-accent-dot {
+  display: block;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  border: 1px solid color-mix(in srgb, var(--text-main) 28%, transparent);
+  border-radius: 50%;
+  background: var(--accent-active);
+}
+.df-settings-accent-arrows {
+  display: grid;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font: 700 13px/8px var(--paper-sans);
+  text-align: center;
+}
+.df-settings-surface .df-settings-home button.df-settings-home-entry {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--paper-rule);
+  border-radius: 0;
+  color: var(--text-main);
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+.df-settings-surface .df-settings-home button.df-settings-home-entry:last-child {
+  border-bottom: 0;
+}
+
+.df-settings-home-entry:hover,
+.df-settings-home-entry:focus-visible {
+  color: var(--accent-active);
+  border-color: var(--accent-active);
+  background: var(--paper-note);
+}
+.df-settings-home-entry-icon {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.df-settings-home-entry-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.df-settings-home-entry-copy strong {
+  overflow: hidden;
+  font: 600 14px/1.35 var(--paper-sans);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.df-settings-home-entry-chevron {
+  color: var(--text-muted);
+}
+@media (max-width: 680px) {
+  .df-settings-home {
+    grid-column: 1;
+    grid-row: 1;
+    gap: 22px;
+    padding: 2px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+  .df-settings-home-quick-row {
+    gap: 10px;
+  }
+}
+.df-settings-back-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px 0 0;
+  border: 0;
+  color: var(--text-muted);
+  background: transparent;
+  font: 600 12px/1 var(--paper-sans);
+  cursor: pointer;
+}
+.df-settings-back-button span:first-child {
+  font: 400 29px/1 var(--paper-sans);
+}
+.df-settings-back-button:hover,
+.df-settings-back-button:focus-visible {
+  color: var(--accent-active);
+}
+.df-settings-profile-name-input {
+  width: min(240px, 100%);
+  min-height: 32px;
+  padding: 3px 8px;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-card);
+  color: var(--text-main);
+  background: var(--surface-card);
+  font: 700 18px/1.2 var(--paper-sans);
+  corner-shape: var(--corner-shape, squircle);
+}
+.df-settings-profile-name-input:focus {
+  outline: 2px solid var(--accent-active);
+  outline-offset: 1px;
+}
+.df-settings-content-column { width: min(100%, 620px); min-width: 0; margin-inline: auto; }
+.df-settings-content-title { padding-inline: calc(var(--settings-row-inset, 16px) + 1px); margin: 0 0 24px; font: 600 22px/1.25 var(--paper-sans); color: var(--text-main); overflow-wrap: anywhere; }
+.df-settings-header { justify-content: space-between; min-width: 0; }
+.df-settings-header > .df-utility-head-leading { flex: 1 1 0; min-width: 0; }
+.df-settings-header-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+.df-settings-undo-slot { display: inline-flex; }
+.df-settings-undo-slot[data-visible="false"] { visibility: hidden; }
+@media (max-width: 380px) {
+  .df-settings-header-actions { gap: 2px; }
+}
+.ui-choice-list > .df-settings-plugin-heading {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-block-start: 10px;
+  text-align: start;
+  font: 600 12px/1.4 var(--paper-sans);
+  cursor: pointer;
+}
+.ui-choice-list > .df-settings-plugin-heading::before {
+  position: absolute;
+  content: "";
+  inset: -6px 0 auto;
+  border-block-start: 1px solid var(--paper-rule);
+  pointer-events: none;
+}
+.ui-choice-list.df-settings-nav > .ui-choice-item.df-settings-plugin-heading:hover:not(:disabled) { background: var(--ui-choice-hover); }
+.df-settings-plugin-add { display: flex; align-items: center; justify-content: start; gap: 8px; color: var(--accent-active); }
+:is(.df-settings-nav, .df-settings-home-plugin-nav) { --ui-choice-radius: var(--radius-control); }
+.df-settings-home-plugin-nav { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
+.df-settings-surface .df-settings-profile-name-input { border-radius: var(--radius-control); }
+@media (orientation: landscape) and (min-width: 981px) {
+  .df-settings-surface .df-settings-header h2 { font-size: 13px; font-weight: 500; color: var(--text-muted); }
+}
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+  .df-workspace-overlay .df-settings-content,
+.df-workspace-overlay .df-settings-home {
+    padding-block-end: calc(28px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior-y: contain;
+  }
+}

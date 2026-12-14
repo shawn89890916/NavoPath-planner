@@ -141,7 +141,7 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     const landing = read("src/LandingPage.tsx");
     expect(landing).not.toContain("BrandWordmark");
 
-    const settings = read("src/SettingsPanel.tsx");
+    const settings = read("src/settings/AboutPanel.tsx");
     expect(settings).toContain("<ProductIcon compact />");
 
     // Only the header and standalone sign-in logo receive the dark treatment.

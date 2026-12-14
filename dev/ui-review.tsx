@@ -5,6 +5,7 @@ import { SettingSection, SettingRow, SettingToggle, SettingSelect, SettingTextIn
 import { UiCloseIcon } from "../src/components/UiIcons";
 import "../src/app.css";
 import "../src/ui-primitives.css";
+import "../src/settings/SettingsPanel.css";
 import "./ui-review.css";
 
 function Review() {

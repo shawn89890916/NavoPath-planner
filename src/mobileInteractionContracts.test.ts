@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const main = (readFileSync(resolve(__dirname, "main.tsx"), "utf8") + readFileSync(resolve(__dirname, "EditDrawer.tsx"), "utf8") + readFileSync(resolve(__dirname, "SettingsPanel.tsx"), "utf8") + readFileSync(resolve(__dirname, "components/MobileQuickAddButton.tsx"), "utf8") + readFileSync(resolve(__dirname, "components/OnboardingGuide.tsx"), "utf8") + readFileSync(resolve(__dirname, "WorkspacePresentation.tsx"), "utf8") + readFileSync(resolve(__dirname, "AiPanel.tsx"), "utf8")).replace(/\r\n/g, "\n");
-const appCss = readFileSync(resolve(__dirname, "app.css"), "utf8").replace(/\r\n/g, "\n");
+const main = (readFileSync(resolve(__dirname, "main.tsx"), "utf8") + readFileSync(resolve(__dirname, "EditDrawer.tsx"), "utf8") + readFileSync(resolve(__dirname, "settings/WorkflowSettings.tsx"), "utf8") + readFileSync(resolve(__dirname, "SettingsPanel.tsx"), "utf8") + readFileSync(resolve(__dirname, "components/MobileQuickAddButton.tsx"), "utf8") + readFileSync(resolve(__dirname, "components/OnboardingGuide.tsx"), "utf8") + readFileSync(resolve(__dirname, "WorkspacePresentation.tsx"), "utf8") + readFileSync(resolve(__dirname, "AiPanel.tsx"), "utf8")).replace(/\r\n/g, "\n");
+const appCss = (readFileSync(resolve(__dirname, "app.css"), "utf8") + readFileSync(resolve(__dirname, "settings/SettingsPanel.css"), "utf8")).replace(/\r\n/g, "\n");
 const planningCss = readFileSync(resolve(__dirname, "PlanningView.css"), "utf8");
 const defaults = readFileSync(resolve(__dirname, "defaultSettings.ts"), "utf8");
 const planning = readFileSync(resolve(__dirname, "PlanningView.tsx"), "utf8");
@@ -133,7 +133,7 @@ describe("portrait interaction contracts", () => {
     expect(main).toContain("compactLayout={compactLayout}");
     expect(main).toContain("useState(!initialSection && compactLayout)");
     expect(main).toContain("setSettingsHome(!initialSection && compactLayout)");
-    expect(main).toContain('kind === "settings" && compactLayout && !settingsHome');
+    expect(main).toContain('compactLayout && !settingsHome && back');
   });
 
   it("persists the AI sidebar preference when the panel closes and reopens", () => {
