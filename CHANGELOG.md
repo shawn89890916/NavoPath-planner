@@ -2,6 +2,16 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 5
+
+#### 改进
+
+- 手机上的“已修改的设置”紧跟搜索框，快速设置中的强调色选择框也更清晰。使用主题默认色时，外观页会隐藏“恢复默认”按钮。
+
+#### 修复
+
+- 调整手机上头像编辑图标的位置，避免遮住姓名首字母。
+
 ### Desktop · 2.2.0 Beta 4
 
 #### 改进
@@ -3645,6 +3655,16 @@
 # NavoPath Changelog
 
 ## 2026-12-14
+
+### Desktop · 2.2.0 Beta 5
+
+#### Improved
+
+- On mobile, “Modified settings” now sits directly below search, and the accent color picker is easier to spot. Appearance shows “Reset to default” only when you choose your own accent.
+
+#### Fixed
+
+- The edit icon no longer covers the initial on mobile profile pictures.
 
 ### Desktop · 2.2.0 Beta 4
 

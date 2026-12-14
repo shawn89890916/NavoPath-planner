@@ -87,8 +87,10 @@ export function SettingsHome({
   return (
     <div className="df-settings-home">
       {profileHero}
-      {searchBar}
-      <div className="ui-choice-list df-settings-home-plugin-nav">{modifiedLink}</div>
+      <div className="df-settings-home-search">
+        {searchBar}
+        <div className="ui-choice-list df-settings-home-plugin-nav">{modifiedLink}</div>
+      </div>
       {searchActive ? (
         searchResults
       ) : (
@@ -145,10 +147,6 @@ export function SettingsHome({
                       label: !color ? defaultAccentLabel : ACCENT_COLOR_NAMES[color]?.[lang === "zh" ? 0 : 1] || color,
                     }))}
                   />
-                  <span className="df-settings-accent-arrows" aria-hidden="true">
-                    <span>⌃</span>
-                    <span>⌄</span>
-                  </span>
                 </div>
               </div>
               <div className="df-settings-home-quick-row">

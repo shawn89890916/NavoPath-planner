@@ -57,7 +57,6 @@ export function AppearanceSettings({
   effectiveTheme,
   selectedAccent,
   saveAccent,
-  defaultAccentLabel,
 }: {
   lang: Language;
   settings: Settings;
@@ -66,7 +65,6 @@ export function AppearanceSettings({
   effectiveTheme: EffectiveTheme;
   selectedAccent: string;
   saveAccent: (color: string) => void;
-  defaultAccentLabel: string;
 }) {
   const [motionPreference, setMotionPreference] = useState<MotionPreference>(() => readMotionPreference());
   return (
@@ -96,9 +94,11 @@ export function AppearanceSettings({
             <span className="df-theme-accent-heading">
               {lang === "zh" ? "强调色" : "Accent color"}
               <span className="df-settings-accent-dot" aria-hidden="true" />
-              <SettingActionButton disabled={!selectedAccent} onClick={() => saveAccent("")}>
-                {selectedAccent ? (lang === "zh" ? "重置为主题默认" : "Reset to theme default") : defaultAccentLabel}
-              </SettingActionButton>
+              {selectedAccent && (
+                <SettingActionButton onClick={() => saveAccent("")}>
+                  {lang === "zh" ? "恢复默认" : "Reset to default"}
+                </SettingActionButton>
+              )}
             </span>
           }
           control={
