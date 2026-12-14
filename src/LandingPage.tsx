@@ -12,7 +12,7 @@ const copy = {
   en: {
     productName: "NavoPath",
     title: "See what to do today — and when to do it.",
-    scroll: "Scroll to explore", start: "Start now", download: "Download for Windows",
+    scroll: "Scroll to explore", start: "Start now", download: "Download Desktop (Windows / macOS)",
     productKicker: "Execute / Today", productLabel: "Candidates · Timeline",
     stepsKicker: "Execute", stepsTitle: "Shape your day and focus on the next realistic step.",
     steps: [
@@ -27,7 +27,7 @@ const copy = {
   zh: {
     productName: "NavoPath",
     title: "今天要做的事，排得清清楚楚",
-    scroll: "向下浏览", start: "立即开始", download: "下载 Windows 客户端",
+    scroll: "向下浏览", start: "立即开始", download: "下载桌面端（Windows / macOS）",
     productKicker: "今日执行", productLabel: "今日候选 · 时间轴",
     stepsKicker: "执行", stepsTitle: "理清任务节奏，从容推进每天的安排。",
     steps: [

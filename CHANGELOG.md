@@ -4,8 +4,13 @@
 
 ### Web
 
+#### 新增
+
+- 官方下载页新增 macOS（Apple 芯片与 Intel）安装包下载入口与首次打开安装教程，自动识别系统并优先展示对应平台。
+
 #### 改进
 
+- 官网首页顶部、首屏与页底的下载入口改为覆盖 Windows 与 macOS，并提供一键直达安装包与 macOS 安装教程的快捷链接。
 - 网页版临时同步 2.2.0 Beta 6，默认、Liquid Glass 和新拟物主题使用 32 px 默认圆角；下一正式版发布后恢复正式版同步。
 
 ## 2026-12-13
@@ -3483,8 +3488,13 @@
 
 ### Web
 
+#### Added
+
+- Added macOS (Apple Silicon and Intel) installer downloads and a first-launch installation guide to the official download page, automatically highlighting the visitor's platform.
+
 #### Improved
 
+- Updated homepage download buttons across the header, hero, and footer to cover both Windows and macOS, with direct links to installers and the macOS installation guide.
 - The web app temporarily follows 2.2.0 Beta 6, with 32 px default corners in the default, Liquid Glass and Neumorphic themes. Stable-only updates resume with the next stable release.
 
 ## 2026-12-13

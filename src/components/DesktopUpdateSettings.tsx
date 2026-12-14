@@ -1,7 +1,7 @@
 import { readAutoLaunchState, toggleAutoLaunchState } from "../desktopAutoLaunch";
 import { useEffect, useState } from "react";
 import type { DesktopUpdateState, Language, Settings } from "../types";
-import { DESKTOP_DOWNLOAD_URL, DESKTOP_RELEASES_URL } from "../downloads";
+import { DESKTOP_DOWNLOAD_PAGE_URL, DESKTOP_RELEASES_URL } from "../downloads";
 import { formatVersionLabel } from "../versionLabel";
 import { SettingRow, SettingToggle } from "./SettingsControls";
 
@@ -17,7 +17,7 @@ export function DesktopUpdateControl({ lang }: { lang: Language }) {
   }, [api, updaterAvailable]);
 
   if (!updaterAvailable) {
-    return <a className="df-download-link" href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "一键下载最新版 Windows 应用" : "Download the latest Windows app"}<span aria-hidden="true">↓</span></a>;
+    return <a className="df-download-link" href={DESKTOP_DOWNLOAD_PAGE_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "下载桌面端（Windows / macOS）" : "Download Desktop (Windows / macOS)"}<span aria-hidden="true">↓</span></a>;
   }
 
   const statusText = (() => {
