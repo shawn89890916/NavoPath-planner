@@ -8,6 +8,7 @@
 
 - 深色模式下，任务和时间轴的完成勾选标记、面板复选框的边框更清晰，浅色模式不变。
 - Windows 快捷方式和任务栏使用 NavoPath 的 N 图标。便携版固定到任务栏后仍指向原启动文件。
+- 备份导出和导入使用相同的大小上限。完整备份超出上限时不再下载无法导入的文件；未随 JSON 保存的本地插件包会提示另行保留。
 
 ### Desktop · 2.2.0 Beta 2
 
@@ -3639,6 +3640,7 @@
 
 - Dark mode now shows clearer completion marks on task and timeline checkboxes and more visible checkbox outlines in panels. Light mode is unchanged.
 - Windows shortcuts and taskbar entries use the NavoPath N icon. Pinning the portable app now keeps its original launcher.
+- Backup export and import use the same size limit. Oversized full backups are no longer downloaded as unusable files, and the app flags local plugin packages that must be kept separately from the JSON.
 
 ### Desktop · 2.2.0 Beta 2
 
