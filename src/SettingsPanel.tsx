@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { OnboardingSettingsHint, type OnboardingSettingsTopic } from "./components/OnboardingGuide";
 import { UiChevronDownIcon, UiChevronRightIcon, UiPencilIcon, UiPlusIcon, UiRefreshIcon } from "./components/UiIcons";
 import { extensionService } from "./extensions/service";
@@ -240,6 +240,11 @@ function SettingsShell({
     modifiedOnly ? new Set(modifiedPreferences.map((pref) => pref.search.id)) : undefined,
   );
   const matchingPluginPages = !modifiedOnly ? searchPluginSettings(pluginDestinations, navigationQuery) : [];
+  // A reset can remove both the focused row and the confirmation's return target.
+  useLayoutEffect(() => {
+    if (!modifiedOnly || batch.length || document.activeElement !== document.body) return;
+    panelRef.current?.querySelector<HTMLButtonElement>(".df-settings-modified")?.focus({ preventScroll: true });
+  }, [modifiedOnly, batch.length, modifiedPreferences.length]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [widgetColorScheme, setWidgetColorScheme] = useState<"light" | "dark">("light");
   const settingsContentRef = useRef<HTMLDivElement | null>(null);
@@ -967,7 +972,7 @@ function SettingsShell({
             if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();
-              (() => setBatch([]))();
+              setBatch([]);
             }
           }}
         >
@@ -996,7 +1001,7 @@ function SettingsShell({
             if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();
-              (() => setConfirmResetSettings(false))();
+              setConfirmResetSettings(false);
             }
           }}
         >
@@ -1033,10 +1038,8 @@ function SettingsShell({
             if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();
-              (() => {
-                setConfirmClearLocalData(false);
-                setClearLocalDataPhrase("");
-              })();
+              setConfirmClearLocalData(false);
+              setClearLocalDataPhrase("");
             }
           }}
         >

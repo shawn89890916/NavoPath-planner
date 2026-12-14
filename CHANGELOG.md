@@ -11,7 +11,7 @@
 
 #### 修复
 
-- 搜索设置支持方向键和回车，可直接展开并定位到主动助理、贴边栏等选项。按 Esc 先取消当前编辑或关闭最上层确认框。
+- 搜索设置支持方向键和回车，可直接展开并定位到主动助理、贴边栏等选项。按 Esc 先取消当前编辑或关闭最上层确认框。恢复偏好后，键盘焦点留在设置内。
 - AI 高级配置格式有误时会保留草稿并提示未保存。
 
 ### Desktop · 2.2.0 Beta 3
@@ -3655,7 +3655,7 @@
 
 #### Fixed
 
-- Use the arrow keys and Enter in settings search to reveal options such as the proactive assistant and Dock. Escape cancels the current edit or closes the top confirmation first.
+- Use the arrow keys and Enter in settings search to reveal options such as the proactive assistant and Dock. Escape cancels the current edit or closes the top confirmation first. Keyboard focus stays in Settings after a reset.
 - Invalid advanced AI configuration now keeps the draft and shows that it was not saved.
 
 ### Desktop · 2.2.0 Beta 3
