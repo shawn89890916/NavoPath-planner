@@ -19,7 +19,7 @@ describe("authentication copy", () => {
     expect(html).not.toContain('type="checkbox"');
     expect(html).toContain('aria-label="Show password"');
     expect((html.match(/<input /g) || [])).toHaveLength(2);
-    expect(html).toContain(">Sign in</button>");
+    expect(html).toContain(">Sign in or register</button>");
   });
   it("uses the supplied Chinese confirmation copy", () => {
     const html = renderToStaticMarkup(createElement(AuthGate, { ...props, lang: "zh" }));

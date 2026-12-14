@@ -207,7 +207,8 @@ export async function exerciseSettings({layoutOnly=false}={}){
     const key=(input,key)=>flushSync(()=>input.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true})));
     // Chromium fixtures use a hidden BrowserWindow, where blur() may omit focusout.
     const leave=(input)=>flushSync(()=>input.dispatchEvent(new FocusEvent("focusout",{bubbles:true})));
-    assert(height.closest(".df-settings-row").textContent.includes("32–8192 px"),"Allowed Dock range missing");
+    assert(height.min==="32" && height.max==="8192","Allowed Dock limits missing");
+    assert(!height.closest(".df-settings-row").querySelector(".df-settings-row-desc"),"Dock must not duplicate valid ranges in each row");
     type(height,"9999");
     key(height,"Enter");
     assert(height.value==="9999"&&document.activeElement===height,"Invalid entry moved focus or changed the draft");

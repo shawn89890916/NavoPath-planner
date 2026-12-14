@@ -20,6 +20,8 @@ function writeBooleanPreference(filePath, key, enabled) {
 module.exports = {
   readAcceptBetaUpdates: (filePath) => readBooleanPreference(filePath, "acceptBetaUpdates"),
   writeAcceptBetaUpdates: (filePath, enabled) => writeBooleanPreference(filePath, "acceptBetaUpdates", enabled),
+  readSkipAutomaticUpdateChecks: (filePath) => readBooleanPreference(filePath, "skipAutomaticUpdateChecks"),
+  writeSkipAutomaticUpdateChecks: (filePath, skip) => writeBooleanPreference(filePath, "skipAutomaticUpdateChecks", skip),
   readLowMemoryMode: (filePath) => readBooleanPreference(filePath, "lowMemoryMode"),
   writeLowMemoryMode: (filePath, enabled) => writeBooleanPreference(filePath, "lowMemoryMode", enabled),
   readTrayCloseHintShown: (filePath) => readBooleanPreference(filePath, "trayCloseHintShown"),

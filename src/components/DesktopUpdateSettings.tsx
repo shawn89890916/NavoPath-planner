@@ -60,6 +60,28 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
   </section>;
 }
 
+export function AutomaticUpdatePreference({ lang }: { lang: Language }) {
+  const api = window.desktopApi;
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const failure = lang === "zh" ? "无法更改更新偏好，请重试。" : "Could not change update preferences. Try again.";
+  useEffect(() => {
+    let active = true;
+    void api?.getAutomaticUpdateChecks?.().then(value => { if (active) setEnabled(value); })
+      .catch(() => { if (active) setError(lang === "zh" ? "无法读取更新偏好。" : "Could not read update preferences."); });
+    return () => { active = false; };
+  }, [api, lang]);
+  if (!api?.getAutomaticUpdateChecks || !api.setAutomaticUpdateChecks) return null;
+  const label = lang === "zh" ? "自动检查更新" : "Automatically check for updates";
+  return <SettingRow title={label} controlLayout="inline" description={error || undefined}
+    control={<SettingToggle checked={enabled === true} disabled={enabled === null || saving} ariaLabel={label} onChange={next => {
+      setSaving(true);
+      setError("");
+      void api.setAutomaticUpdateChecks!(next).then(setEnabled).catch(() => setError(failure)).finally(() => setSaving(false));
+    }} />} />;
+}
+
 export function BetaUpdatePreference({ lang, onSave }: { lang: Language; onSave: (patch: Partial<Settings>) => void }) {
   const api = window.desktopApi;
   const [enabled, setEnabled] = useState(false);

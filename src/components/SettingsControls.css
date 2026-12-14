@@ -81,7 +81,13 @@
 .df-settings-disclosure-panel[aria-hidden="false"] { grid-template-rows: 1fr; opacity: 1; translate: none; }
 .df-settings-disclosure-panel[data-settled] { overflow: visible; }
 .df-settings-disclosure-clip { min-height: 0; }
-#root .df-settings-disclosure > .df-settings-disclosure-toggle:is(:hover, [aria-expanded="true"]) { background: var(--paper-note); }
+#root .df-settings-disclosure > .df-settings-disclosure-toggle[aria-expanded="false"]:hover {
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+#root .df-settings-disclosure > .df-settings-disclosure-toggle[aria-expanded="true"] {
+  background: transparent;
+}
+#root .df-settings-disclosure > .df-settings-disclosure-toggle:hover:not(:focus-visible) { box-shadow: none; }
 .df-settings-disclosure > .df-settings-disclosure-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 #root .df-settings-disclosure-toggle:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .df-settings-row-title { color: var(--text-main); font: 500 14px/1.45 var(--paper-sans); overflow-wrap: anywhere; }
@@ -244,6 +250,8 @@
     justify-content: flex-start;
   }
 }
+
+[data-settings-anchor="desktop-window-settings"] .df-settings-number-wrap { inline-size: 7.5rem; }
 
 /* The paired slider already offers pointer adjustment. Reserve space only for
    the displayed unit, while keeping the number field's keyboard stepping. */

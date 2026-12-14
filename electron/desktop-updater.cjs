@@ -1,7 +1,8 @@
 const { normalizeUpdateHighlights } = require("./update-highlights.cjs");
 
-function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, manualDownloadOnly = false, openManualDownload = null, defer = setImmediate }) {
+function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, automaticChecks = true, persistAutomaticChecks = () => {}, manualDownloadOnly = false, openManualDownload = null, defer = setImmediate }) {
   let acceptsBeta = acceptBetaUpdates === true;
+  let checksAutomatically = automaticChecks === true;
   const isManualDownload = Boolean(manualDownloadOnly);
   let state = {
     status: isPackaged ? "idle" : "unsupported",
@@ -114,7 +115,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
   }
 
   function check(manual = false) {
-    if (!isPackaged) return Promise.resolve(state);
+    if (!isPackaged || (!manual && !checksAutomatically)) return Promise.resolve(state);
     if (checkPromise) return checkPromise;
     if (confirmationPromise) return confirmationPromise;
     if (state.status === "downloading") return Promise.resolve(state);
@@ -124,7 +125,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
         configure();
         publish({ status: "checking", progress: 0, message: "" });
         await getUpdater().checkForUpdates();
-        return await confirmAndUpdate(manual);
+        return manual || checksAutomatically ? await confirmAndUpdate(manual) : state;
       } catch (error) {
         return fail(error);
       }
@@ -132,7 +133,14 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     return checkPromise;
   }
 
-  return { getState: () => state, check, configure, install, getAcceptBetaUpdates: () => acceptsBeta, setAcceptBetaUpdates };
+  function setAutomaticUpdateChecks(enabled) {
+    if (typeof enabled !== "boolean") throw new TypeError("Automatic update preference must be a boolean.");
+    persistAutomaticChecks(enabled);
+    checksAutomatically = enabled;
+    return checksAutomatically;
+  }
+
+  return { getAutomaticUpdateChecks: () => checksAutomatically, setAutomaticUpdateChecks, getState: () => state, check, configure, install, getAcceptBetaUpdates: () => acceptsBeta, setAcceptBetaUpdates };
 }
 
 module.exports = { createDesktopUpdater };

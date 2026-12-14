@@ -864,6 +864,8 @@ declare global {
       getThemeState?: () => Promise<DesktopThemeState>;
       setThemeSource?: (source: ThemePreference) => Promise<DesktopThemeState>;
       getUpdateState: () => Promise<DesktopUpdateState>;
+      getAutomaticUpdateChecks?: () => Promise<boolean>;
+      setAutomaticUpdateChecks?: (enabled: boolean) => Promise<boolean>;
       getAcceptBetaUpdates: () => Promise<boolean>;
       setAcceptBetaUpdates: (enabled: boolean) => Promise<boolean>;
       checkForUpdates: () => Promise<DesktopUpdateState>;

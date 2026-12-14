@@ -27,6 +27,9 @@ export default function AuthGate(props: {
   const label = (key: string) => t(props.lang, "auth." + key);
   const visibilityLabel = showPassword ? (zh ? "隐藏密码" : "Hide password") : label("showPassword");
   const notice = props.notice?.email === email.trim() || !email ? props.notice : null;
+  const feedback = props.error === "signup_disabled"
+    ? zh ? "云端暂未开放新账号注册。已有账号仍可尝试登录，也可以继续本机使用。" : "New cloud registrations are currently closed. You can still try signing in or continue locally."
+    : props.error;
   const Wrapper = props.embedded ? "div" : "main";
   const policyHref = `${typeof location !== "undefined" && location.protocol === "file:" ? "https://navopath.com" : ""}/privacy?lang=${props.lang}`;
   return (
@@ -40,26 +43,26 @@ export default function AuthGate(props: {
             if (!props.busy && email.trim() && password) void props.onSubmit(email.trim(), password);
           }}>
             <label>{label("email")}<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required /></label>
-            <div className="df-auth-password-row">
-              <div className="df-auth-password-field">
+            <div className="df-auth-password-field">
+              <div className="df-auth-password-heading">
                 <label htmlFor={passwordId}>{label("password")}</label>
-                <div className="df-auth-password-input">
-                  <input id={passwordId} type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
-                  <Button type="button" variant="ghost" className="df-auth-reveal" aria-label={visibilityLabel} title={visibilityLabel} aria-controls={passwordId} onClick={() => setShowPassword(value => !value)}>
-                    <UiEyeIcon aria-hidden="true" />
-                    {showPassword && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4l16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>}
-                  </Button>
-                </div>
+                <Button type="button" variant="ghost" className="df-auth-forgot" disabled={props.busy} onClick={() => setForgotPassword(true)}>{label("forgotPassword")}</Button>
               </div>
-              <Button type="button" variant="ghost" className="df-auth-forgot" disabled={props.busy} onClick={() => setForgotPassword(true)}>{label("forgotPassword")}</Button>
+              <div className="df-auth-password-input">
+                <input id={passwordId} type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
+                <Button type="button" variant="ghost" className="df-auth-reveal" aria-label={visibilityLabel} title={visibilityLabel} aria-controls={passwordId} onClick={() => setShowPassword(value => !value)}>
+                  <UiEyeIcon aria-hidden="true" />
+                  {showPassword && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4l16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>}
+                </Button>
+              </div>
             </div>
             <button className="df-auth-submit" type="submit" aria-describedby={policyId} disabled={props.busy || !email.trim() || !password}>
-              {label(props.busy ? "processing" : "login")}
+              {props.busy ? label("processing") : zh ? "登录或注册" : "Sign in or register"}
             </button>
             <p id={policyId} className="df-auth-policy">{zh ? "登录或注册即代表你已阅读并同意" : "By signing in or registering, you agree to the "}
               <a href={policyHref} target="_blank" rel="noopener noreferrer">{zh ? "《隐私政策》" : "Privacy Policy"}</a>{zh ? "。" : "."}
             </p>
-            {props.error && <p className="df-auth-error" role="alert">{props.error}</p>}
+            {feedback && <p className="df-auth-error" role="alert">{feedback}</p>}
             {notice && <div className="df-auth-notice" role="status">
               <strong>{label("checkInbox")}</strong>
               <span>{zh ? "若收到确认邮件，请完成邮箱验证后再登录。如果你已有账号，请检查密码，或使用「忘记密码」。" : "If you receive a confirmation email, verify your address and sign in again. If you already have an account, check your password or reset it."}</span>

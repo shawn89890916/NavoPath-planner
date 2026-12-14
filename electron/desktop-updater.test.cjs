@@ -22,6 +22,8 @@ function harness(options = {}) {
     isPackaged: options.isPackaged ?? true,
     currentVersion: "1.4.7",
     acceptBetaUpdates: options.acceptBetaUpdates,
+    automaticChecks: options.automaticChecks,
+    persistAutomaticChecks: options.persistAutomaticChecks,
     persistAcceptBetaUpdates: options.persistAcceptBetaUpdates,
     getUpdater: () => updater,
     confirmUpdate: async (version, highlights) => {
@@ -280,4 +282,34 @@ test("manualDownloadOnly mode opens external installer after confirmation withou
   assert.deepEqual(opened, ["2.2.0-beta.7"]);
   assert.equal(downloaded, 0);
   assert.equal(installed, 0);
+});
+
+test("turning off automatic update checks does not disable manual checks", async () => {
+  const stored = [];
+  const h = harness({ confirm: () => false, persistAutomaticChecks: value => stored.push(value) });
+  assert.equal(h.service.getAutomaticUpdateChecks(), true);
+  assert.equal(h.service.setAutomaticUpdateChecks(false), false);
+  await h.service.check();
+  assert.equal(h.calls.checks, 0);
+  await h.service.check(true);
+  assert.equal(h.calls.checks, 1);
+  assert.equal(h.calls.confirmations.length, 1);
+  assert.equal(h.service.setAutomaticUpdateChecks(true), true);
+  await h.service.check();
+  assert.equal(h.calls.checks, 2);
+  assert.deepEqual(stored, [false, true]);
+  assert.throws(() => h.service.setAutomaticUpdateChecks("false"), /boolean/);
+});
+
+test("turning off automatic checks before a pending result suppresses the prompt", async () => {
+  let resolve;
+  const h = harness({ check: updater => new Promise(done => {
+    resolve = () => { updater.emit("update-available", { version: "1.4.8" }); done(); };
+  }) });
+  const checking = h.service.check();
+  h.service.setAutomaticUpdateChecks(false);
+  resolve();
+  await checking;
+  assert.equal(h.calls.confirmations.length, 0);
+  assert.equal(h.service.getState().status, "available");
 });

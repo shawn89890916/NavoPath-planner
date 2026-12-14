@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld("desktopApi", {
   getThemeState: () => ipcRenderer.invoke("theme:get"),
   setThemeSource: (source) => ipcRenderer.invoke("theme:set-source", source),
   getUpdateState: () => ipcRenderer.invoke("updater:getState"),
+  getAutomaticUpdateChecks: () => ipcRenderer.invoke("updater:getAutomaticUpdateChecks"),
+  setAutomaticUpdateChecks: (enabled) => ipcRenderer.invoke("updater:setAutomaticUpdateChecks", enabled),
   getAcceptBetaUpdates: () => ipcRenderer.invoke("updater:getAcceptBetaUpdates"),
   setAcceptBetaUpdates: (enabled) => ipcRenderer.invoke("updater:setAcceptBetaUpdates", enabled),
   checkForUpdates: () => ipcRenderer.invoke("updater:check"),

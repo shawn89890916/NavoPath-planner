@@ -536,7 +536,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       );
       if (outcome.kind === "confirmation") return { needsEmailCheck: true };
       const { data, error } = outcome.result;
-      if (error) throw Object.assign(new Error(authErrorMessage(error.message)), { status: error.status });
+      if (error) throw Object.assign(new Error(error.code === "signup_disabled" ? error.code : authErrorMessage(error.message)), { status: error.status });
       if (outcome.kind === "signup" && !data.session) return { needsEmailCheck: true };
       if (!data.user || !data.session) throw new Error("Missing session after authentication");
       offlineRecoveryAllowed = true;

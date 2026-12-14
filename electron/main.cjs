@@ -36,7 +36,7 @@ const {
   DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
   applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
 } = require("./desktop-brand.cjs");
-const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readLowMemoryMode, writeLowMemoryMode, readTrayCloseHintShown, writeTrayCloseHintShown } = require("./device-preferences.cjs");
+const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readSkipAutomaticUpdateChecks, writeSkipAutomaticUpdateChecks, readLowMemoryMode, writeLowMemoryMode, readTrayCloseHintShown, writeTrayCloseHintShown } = require("./device-preferences.cjs");
 const { buildRecoveryPageDataUrl, createCrashLoopGuard } = require("./window-recovery.cjs");
 const { pathToFileURL } = require("node:url");
 
@@ -125,6 +125,7 @@ function isPrimaryWindowEvent(event) {
 
 const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const updatePreferencesPath = path.join(app.getPath("userData"), "update-preferences.json");
+const autoCheckPreferencePath = path.join(app.getPath("userData"), "automatic-update-checks.json");
 function readCurrentUpdateHighlights() {
   if (!app.isPackaged) return null;
   try {
@@ -141,6 +142,8 @@ const desktopUpdater = createDesktopUpdater({
   getUpdater: getAutoUpdater,
   acceptBetaUpdates: readAcceptBetaUpdates(updatePreferencesPath),
   persistAcceptBetaUpdates: (enabled) => writeAcceptBetaUpdates(updatePreferencesPath, enabled),
+  automaticChecks: !readSkipAutomaticUpdateChecks(autoCheckPreferencePath),
+  persistAutomaticChecks: (enabled) => writeSkipAutomaticUpdateChecks(autoCheckPreferencePath, !enabled),
   manualDownloadOnly: isMac,
   openManualDownload: isMac
     ? (version) => shell.openExternal(buildMacManualDownloadUrl(version, process.arch))
@@ -549,6 +552,8 @@ handleTrusted("updater:takePostUpdateNotice", (event) => {
   });
 });
 handleTrusted("updater:getState", () => desktopUpdater.getState());
+handleTrusted("updater:getAutomaticUpdateChecks", () => desktopUpdater.getAutomaticUpdateChecks());
+handleTrusted("updater:setAutomaticUpdateChecks", (_event, enabled) => desktopUpdater.setAutomaticUpdateChecks(enabled));
 handleTrusted("updater:getAcceptBetaUpdates", () => desktopUpdater.getAcceptBetaUpdates());
 handleTrusted("updater:setAcceptBetaUpdates", (_event, enabled) => desktopUpdater.setAcceptBetaUpdates(enabled));
 handleTrusted("updater:check", () => desktopUpdater.check(true));

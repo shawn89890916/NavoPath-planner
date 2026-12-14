@@ -2,6 +2,18 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 17
+
+#### 改进
+
+- 精简贴边栏和通知设置，统一设置项与控件的对齐方式。
+- 将自动检查更新开关放到「应用更新」顶部；关闭后仍可手动检查，安装前仍需确认。
+- 在账号入口明确显示「登录或注册」，让邮箱与密码框等宽、找回密码入口紧贴密码区域。云端关闭注册时，会给出明确提示。
+
+#### 修复
+
+- 移除展开后的设置标题悬停时出现的深色背景，保留键盘焦点提示。
+
 ### Desktop · 2.2.0 Beta 16
 
 #### 改进
@@ -3761,6 +3773,18 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 17
+
+#### Improved
+
+- Simplified Dock and notification settings and aligned controls consistently.
+- Put automatic update checks at the top of App updates. Manual checks remain available, and installation still asks for confirmation.
+- Labeled the account entry “Sign in or register,” aligned the email and password fields, and moved password recovery closer to the password field. The form explains when cloud registration is closed.
+
+#### Fixed
+
+- Removed the dark hover background from expanded settings headers while preserving keyboard focus indicators.
 
 ### Desktop · 2.2.0 Beta 16
 

@@ -5,6 +5,7 @@ import type { Language, Settings } from "../types";
 import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "../utils/shortcuts";
 const AutoLaunchToggle = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.AutoLaunchToggle })));
 const DesktopUpdateControl = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.DesktopUpdateControl })));
+const AutomaticUpdatePreference = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.AutomaticUpdatePreference })));
 const BetaUpdatePreference = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.BetaUpdatePreference })));
 const DesktopDockSettings = lazy(() => import("../components/DesktopDockControls").then((module) => ({ default: module.DesktopDockSettings })));
 
@@ -78,7 +79,7 @@ export function GeneralSettings({
         <SettingRow
           anchor="task-start-reminders"
           title={lang === "zh" ? "任务开始提醒" : "Task start reminders"}
-          description={lang === "zh" ? "保持工作区打开。允许系统通知后，可在其他窗口工作时收到提醒。" : "Keep the workspace open. Allow system notifications to receive alerts while working in another window."}
+          controlLayout="inline"
           control={<SettingToggle checked={settings.taskStartRemindersEnabled !== false}
             ariaLabel={lang === "zh" ? "任务开始提醒" : "Task start reminders"}
             onChange={next => {
@@ -90,6 +91,7 @@ export function GeneralSettings({
         {onOpenNotifications && (
           <SettingRow
             anchor="notifications"
+            controlLayout="inline"
             title={lang === "zh" ? "通知中心" : "Notification center"}
             control={<SettingActionButton onClick={openNotifications}>{lang === "zh" ? "打开" : "Open"}</SettingActionButton>}
           />
@@ -102,7 +104,7 @@ export function GeneralSettings({
               <SettingSection
                 anchor="desktop-window-settings"
                 title={lang === "zh" ? "贴边栏" : "Dock"}
-                description={lang === "zh" ? "按回车或离开输入框，保存输入的数字。" : "Press Enter or leave the field to save the number."}
+                variant="grouped"
               >
                 <Suspense fallback={null}>
                   <DesktopDockSettings lang={lang} />
@@ -135,6 +137,7 @@ export function GeneralSettings({
                 }
               />
               <SettingRow
+                controlLayout="inline"
                 title={lang === "zh" ? "竖屏小窗置顶" : "Portrait window always on top"}
                 control={
                   <SettingToggle
@@ -160,6 +163,7 @@ export function GeneralSettings({
           <SettingDisclosure title={lang === "zh" ? "应用更新" : "App updates"}>
             <div data-settings-anchor="updates" tabIndex={-1}>
               <Suspense fallback={null}>
+                <AutomaticUpdatePreference lang={lang} />
                 <DesktopUpdateControl lang={lang} onNavigate={navigateSettings} />
               </Suspense>
             </div>

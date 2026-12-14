@@ -14,7 +14,7 @@ export default function LocalCloudRecoverySettings({
                 description={offlineCopy ? (lang === "zh" ? "修改只保存在这台设备，重新登录不会自动合并。切换前可导出 JSON。" : "Edits stay on this device and are not merged at sign-in. Export a JSON copy before switching.") : lang === "zh"
                   ? (isDesktopRuntime ? "数据保存在这台电脑。" : "清除站点数据会丢失本机记录，请先导出 JSON。")
                   : (isDesktopRuntime ? "Data stays on this computer." : "Export a JSON backup before clearing browser data.")}
-                control={cloudLogin && <SettingActionButton onClick={() => onToggleCloudLogin()}>{cloudLoginOpen ? (lang === "zh" ? "收起登录" : "Hide sign-in") : (lang === "zh" ? "登录以同步" : "Sign in to sync")}</SettingActionButton>}
+                control={cloudLogin && <SettingActionButton onClick={() => onToggleCloudLogin()}>{cloudLoginOpen ? (lang === "zh" ? "收起" : "Hide") : (lang === "zh" ? "登录或注册" : "Sign in or register")}</SettingActionButton>}
               />
               {onOpenDeviceWorkspace && <SettingRow
                 title={lang === "zh" ? "访客工作区" : "Guest workspace"}

@@ -107,12 +107,11 @@ export function DesktopDockSettings({ lang }: { lang: Language }) {
     });
     saveQueue.current = operation;
   }
-  function numberRow(key: keyof typeof dockPreferenceLimits, title: string, suffix: string, detail?: string) {
+  function numberRow(key: keyof typeof dockPreferenceLimits, title: string, suffix: string) {
     if (!preferences) return null;
     const { min, max } = dockPreferenceLimits[key];
     const range = suffix === "%" ? `${min}–${max}%` : `${min}–${max} ${suffix}`;
-    const description = lang === "zh" ? `范围 ${range}。` : `Range ${range}.`;
-    return <SettingRow title={title} description={detail ? `${description} ${detail}` : description}
+    return <SettingRow title={title} controlLayout="inline"
       control={<SettingNumberInput value={pending[key] ?? preferences[key]} min={min} max={max} step={1} suffix={suffix}
         ariaLabel={title} commitOnBlur
         invalidValueMessage={lang === "zh" ? `请输入 ${range} 范围内的整数。` : `Enter a whole number between ${min} and ${max}.`}
@@ -120,22 +119,18 @@ export function DesktopDockSettings({ lang }: { lang: Language }) {
   }
   if (!api) return null;
   return <>
-    <SettingRow title={lang === "zh" ? "贴边栏触发方式" : "Dock activation"}
-      description={lang === "zh" ? "从左上角 N 图标选择贴边方向；收起时可悬停或点击边缘小条展开，点击 Dock 窗口中的 N 图标即可恢复。" : "Choose a screen edge from the top-left N icon. Hover or click the edge tab to reopen; click N in the docked window to restore it."}
+    <SettingRow controlLayout="inline" title={lang === "zh" ? "触发方式" : "Activation"}
       control={<SettingSegments value={pending.activation ?? preferences?.activation ?? "hover"} disabled={!preferences}
         ariaLabel={lang === "zh" ? "贴边栏触发方式" : "Dock activation"}
         onChange={(activation) => save({ activation })} options={[
           { value: "hover", label: lang === "zh" ? "悬停打开" : "Open on hover" },
           { value: "click", label: lang === "zh" ? "点击打开" : "Open on click" },
         ]} />} />
-    {numberRow("handleHeight", lang === "zh" ? "小条长度" : "Tab height", "px",
-      lang === "zh" ? "显示长度最长为当前屏幕的可用高度。" : "The visible tab fits within the screen’s usable height.")}
-    {numberRow("position", lang === "zh" ? "小条位置" : "Tab position", "%",
-      lang === "zh" ? "0% 为顶部，100% 为底部。" : "0% is the top. 100% is the bottom.")}
+    {numberRow("handleHeight", lang === "zh" ? "小条长度" : "Tab height", "px")}
+    {numberRow("position", lang === "zh" ? "小条位置" : "Tab position", "%")}
     {numberRow("panelHeight", lang === "zh" ? "展开窗口高度" : "Expanded panel height", "%")}
     {preferences && <SettingDisclosure title={lang === "zh" ? "高级设置" : "Advanced Settings"}>
-      {numberRow("handleWidth", lang === "zh" ? "小条伸出宽度" : "Visible tab width", "px",
-        lang === "zh" ? "悬停和点击区域宽 36 px。" : "The hover and click area is 36 px.")}
+      {numberRow("handleWidth", lang === "zh" ? "小条伸出宽度" : "Visible tab width", "px")}
     </SettingDisclosure>}
     {error && <SettingDescription>{error}</SettingDescription>}
   </>;
