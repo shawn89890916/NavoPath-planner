@@ -59,6 +59,7 @@ function readWindowMode(value) {
 }
 
 function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen, getWindow, canControl,
+  platform = process.platform,
   readPreferences = () => ({}), writePreferences = () => {}, isQuitting = () => false, now = Date.now, timers = { setInterval, clearInterval } }) {
   const docked = new Map();
   const windowRoles = new WeakMap();
@@ -136,7 +137,8 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
     applyBounds(win, state);
     if (focus) { win.show(); win.focus(); } else win.showInactive();
     // Windows 的非激活显示可能保留旧层级；显示后再置顶，不抢走当前输入焦点。
-    win.setAlwaysOnTop(true);
+    if (platform === "darwin") win.setAlwaysOnTop(true, "floating");
+    else win.setAlwaysOnTop(true);
     win.moveTop();
   }
 
@@ -201,7 +203,9 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
     if (!isLiveWindow(state.handle) || !state.handleBounds) return;
     state.handle.setBounds(state.handleBounds);
     // Windows enforces a native minimum width; clip painting and hit-testing to the tab.
-    state.handle.setShape?.([{ x: 0, y: 0, width: state.handleBounds.width, height: state.handleBounds.height }]);
+    if (platform !== "darwin") {
+      state.handle.setShape?.([{ x: 0, y: 0, width: state.handleBounds.width, height: state.handleBounds.height }]);
+    }
     sendHandleGeometry(state);
   }
 

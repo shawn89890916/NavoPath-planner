@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createWidgetWindowService, positionPopover } = require("./widget-window.cjs");
 
-function makeDeps() {
+function makeDeps(overrides = {}) {
   const handlers = new Map();
   const screenEvents = new Map();
   const windows = [];
@@ -58,6 +58,8 @@ function makeDeps() {
       preloadPath: "C:/app/electron/preload.cjs",
       localIndexPath: "C:/app/dist/index.html",
       iconPath: "C:/app/dist/navopath-icon.png",
+      platform: "win32",
+      ...overrides,
     },
     screenEvents,
   };
@@ -86,6 +88,13 @@ test("opens and resets the widget at the compact 400 by 80 default", async () =>
 
   await handlers.get("widget:set-bounds")(null, { width: 128, height: 56 });
   assert.deepEqual(first.getBounds(), { x: 80, y: 80, width: 128, height: 56 });
+});
+
+test("omits Windows thickFrame option on macOS widget windows", () => {
+  const { deps } = makeDeps({ platform: "darwin" });
+  const service = createWidgetWindowService(deps);
+  const win = service.open();
+  assert.equal("thickFrame" in win.options, false);
 });
 
 test("clamps requested bounds to the current display", async () => {

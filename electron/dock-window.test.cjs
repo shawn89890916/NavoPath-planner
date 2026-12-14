@@ -59,7 +59,7 @@ class FakeWindow extends EventEmitter {
   }
 }
 
-function setup(options, saved = {}, isQuitting = () => false) {
+function setup(options, saved = {}, isQuitting = () => false, platform = "win32") {
   const win = new FakeWindow(options);
   const handlers = new Map();
   const screen = new EventEmitter();
@@ -80,6 +80,7 @@ function setup(options, saved = {}, isQuitting = () => false) {
   const service = createDockWindowService({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     screen,
+    platform,
     canControl: (event) => event.role === "app",
     getWindow: (event) => event.win,
     isQuitting,

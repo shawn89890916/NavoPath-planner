@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.2.0-beta.7",
+  "version": "2.2.0-beta.8",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -18,6 +18,7 @@
     "build:portfolio": "tsc && vite build --config vite.portfolio.config.ts",
     "preview:portfolio": "vite preview --config vite.portfolio.config.ts --host 127.0.0.1",
     "dist": "node scripts/prepare-desktop-release.mjs --check-policy && npm run build:navopath -- --base=./ && node scripts/package-desktop.mjs && node scripts/prepare-desktop-release.mjs && node scripts/check-performance-budgets.mjs --desktop",
+    "dist:mac": "node scripts/prepare-desktop-release.mjs --check-policy && npm run build:navopath -- --base=./ && node scripts/package-desktop.mjs --mac && node scripts/prepare-desktop-release.mjs --platform=darwin && node scripts/check-performance-budgets.mjs --desktop --platform=darwin",
     "preview": "vite preview --host 127.0.0.1",
     "mobile:preview": "vite --host 0.0.0.0",
     "ios:sync": "npm run build:navopath -- --base=./ && cap sync ios && node scripts/normalize-capacitor-spm-paths.mjs",
@@ -294,6 +295,43 @@
     },
     "portable": {
       "artifactName": "NavoPath-Portable.exe"
+    },
+    "mac": {
+      "icon": "public/navopath-icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "notarize": false,
+      "electronLanguages": [
+        "en-US",
+        "en-GB",
+        "zh-CN",
+        "zh-TW"
+      ],
+      "extendInfo": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLName": "NavoPath",
+            "CFBundleURLSchemes": [
+              "navopath"
+            ]
+          }
+        ]
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "artifactName": "NavoPath-macOS-${arch}.dmg",
+      "title": "NavoPath"
     },
     "publish": {
       "provider": "github",

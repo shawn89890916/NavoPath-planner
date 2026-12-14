@@ -21,12 +21,18 @@ function compactWindowPosition(workArea) {
 function createCompactWindowService(deps) {
   let compactWindow = null;
   let registered = false;
+  const platform = deps.platform ?? process.platform;
+
+  function applyAlwaysOnTop(win, enabled) {
+    if (platform === "darwin" && enabled) win.setAlwaysOnTop(true, "floating");
+    else win.setAlwaysOnTop(Boolean(enabled));
+  }
 
   function open(options = {}) {
     const alwaysOnTop = options.alwaysOnTop !== false;
     if (compactWindow && !compactWindow.isDestroyed()) {
       if (deps.showDock?.(compactWindow)) return compactWindow;
-      compactWindow.setAlwaysOnTop(alwaysOnTop);
+      applyAlwaysOnTop(compactWindow, alwaysOnTop);
       compactWindow.show();
       compactWindow.focus();
       return compactWindow;
@@ -52,6 +58,7 @@ function createCompactWindowService(deps) {
       },
     });
     deps.setTaskbarBrand?.(compactWindow, deps.iconPath);
+    if (platform === "darwin" && alwaysOnTop) applyAlwaysOnTop(compactWindow, true);
     deps.rendererPolicy?.secureWindowNavigation(compactWindow, deps.openExternal);
 
     const createdWindow = compactWindow;
@@ -87,7 +94,7 @@ function createCompactWindowService(deps) {
     });
     deps.ipcMain.handle("compact-window:set-always-on-top", (event, enabled) => {
       if (!canControl(event)) return false;
-      if (compactWindow && !compactWindow.isDestroyed()) compactWindow.setAlwaysOnTop(Boolean(enabled));
+      if (compactWindow && !compactWindow.isDestroyed()) applyAlwaysOnTop(compactWindow, Boolean(enabled));
       return true;
     });
   }

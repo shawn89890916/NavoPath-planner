@@ -4,7 +4,7 @@ const { AppUpdater } = require("electron-updater/out/AppUpdater");
 const { GitHubProvider } = require("electron-updater/out/providers/GitHubProvider");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
 
-function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags, stableHasBetaManifest = false) {
+function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags, stableHasBetaManifest = false, platform = "win32") {
   // Use the installed updater and GitHub provider with a local HTTP fixture.
   // This covers their real prerelease defaults, Atom selection and YAML paths.
   const updater = new AppUpdater(null, { version: currentVersion });
@@ -14,14 +14,17 @@ function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags, stable
   const requests = [];
   const tags = feedTags || ["v1.5.3-alpha.1", "v1.5.2-beta.2", `v${stableVersion}`];
   const provider = new GitHubProvider({ provider: "github", owner: "owner", repo: "repo" }, updater, {
-    platform: "win32",
+    platform,
     executor: { request: async ({ path }) => {
       requests.push(path);
       if (path.endsWith(".atom")) return `<feed>${tags.map((tag) => `<entry><title>${tag}</title><link href="https://github.com/owner/repo/releases/tag/${tag}"/><content>Notes</content></entry>`).join("")}</feed>`;
       if (path.endsWith("/latest")) return JSON.stringify({ tag_name: `v${stableVersion}` });
       const tag = path.match(/\/download\/v([^/]+)\//)?.[1];
       assert.ok(tag, `Unexpected request ${path}`);
-      if (path.endsWith("/beta.yml") && !tag.includes("-beta.") && !stableHasBetaManifest) throw new Error("404: legacy stable releases have no beta.yml");
+      if ((path.endsWith("/beta.yml") || path.endsWith("/beta-mac.yml")) && !tag.includes("-beta.") && !stableHasBetaManifest) throw new Error("404: legacy stable releases have no beta manifest");
+      if (platform === "darwin") {
+        return `version: ${tag}\nfiles:\n  - url: NavoPath-macOS-arm64.dmg\n    sha512: fixture\n    size: 100\n  - url: NavoPath-macOS-x64.dmg\n    sha512: fixture\n    size: 100\npath: NavoPath-macOS-arm64.dmg\nsha512: fixture\n`;
+      }
       return `version: ${tag}\nfiles:\n  - url: NavoPath-Setup.exe\n    sha512: fixture\n    size: 100\npath: NavoPath-Setup.exe\nsha512: fixture\n`;
     } },
   });
@@ -114,4 +117,16 @@ test("both the previous stable and 2.0.1 Beta 5 find the promoted 2.1.0 release"
       assert.ok(requests.includes(`/owner/repo/releases/download/v2.1.0/${channel}.yml`));
     }
   }
+});
+
+test("macOS GitHub channel selection reads latest-mac.yml by default and beta-mac.yml when opted in", async () => {
+  const h = githubHarness("2.1.0", "2.2.0", ["v2.2.0-beta.7", "v2.2.0"], true, "darwin");
+  await h.service.check();
+  assert.equal(h.service.getState().availableVersion, "2.2.0");
+  assert.ok(h.requests.includes("/owner/repo/releases/download/v2.2.0/latest-mac.yml"));
+  const beta = githubHarness("2.2.0-beta.6", "2.1.0", ["v2.2.0-beta.7", "v2.1.0"], true, "darwin");
+  await beta.service.setAcceptBetaUpdates(true);
+  await beta.service.check();
+  assert.equal(beta.service.getState().availableVersion, "2.2.0-beta.7");
+  assert.ok(beta.requests.includes("/owner/repo/releases/download/v2.2.0-beta.7/beta-mac.yml"));
 });

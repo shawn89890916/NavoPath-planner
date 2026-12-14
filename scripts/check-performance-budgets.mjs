@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { resolveDesktopOutputDir } from "./prepare-desktop-release.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const dist = path.join(root, "dist");
@@ -60,11 +61,7 @@ async function checkFrontend() {
   }
 }
 
-async function checkDesktop() {
-  const manifest = require("../package.json");
-  const output = path.resolve(manifest.build.directories.output);
-  const installed = path.join(output, "win-unpacked");
-  const archive = path.join(installed, "resources", "app.asar");
+async function checkAsar(archive, label) {
   const { getRawHeader, listPackage } = require("@electron/asar");
   const { header } = getRawHeader(archive);
   const modules = header.files.node_modules?.files ?? {};
@@ -77,11 +74,32 @@ async function checkDesktop() {
   if (listPackage(archive).some((file) => /\.m?js\.map$/.test(file))) {
     throw new Error("JavaScript source maps must stay outside the shipping archive");
   }
+  await check(label, (await stat(archive)).size, 15_000_000);
+}
+
+async function checkDesktop() {
+  const manifest = require("../package.json");
+  const platformArg = process.argv.find((arg) => arg.startsWith("--platform="))?.slice("--platform=".length);
+  const platform = platformArg || (process.platform === "darwin" ? "darwin" : "win32");
+  const output = resolveDesktopOutputDir(manifest, platform);
+  if (platform === "darwin") {
+    for (const [dirName, label] of [["mac-arm64", "macOS arm64 app.asar"], ["mac", "macOS x64 app.asar"]]) {
+      const archive = path.join(output, dirName, "NavoPath.app", "Contents", "Resources", "app.asar");
+      await checkAsar(archive, label);
+    }
+    for (const file of ["NavoPath-macOS-arm64.dmg", "NavoPath-macOS-x64.dmg"]) {
+      check(file, (await stat(path.join(output, file))).size, 165_000_000);
+    }
+    return;
+  }
+
+  const installed = path.join(output, "win-unpacked");
+  const archive = path.join(installed, "resources", "app.asar");
+  await checkAsar(archive, "Electron app.asar");
   const locales = (await readdir(path.join(installed, "locales"))).filter((file) => file.endsWith(".pak")).sort();
   const expected = manifest.build.win.electronLanguages.map((locale) => locale + ".pak").sort();
   if (locales.join(",") !== expected.join(",")) throw new Error("Unexpected Chromium locales: " + locales.join(", "));
 
-  await check("Electron app.asar", (await stat(archive)).size, 15_000_000);
   await check("Windows installed directory", await treeSize(installed), 355_000_000);
   for (const file of ["NavoPath-Setup.exe", "NavoPath-Portable.exe"]) {
     check(file, (await stat(path.join(output, file))).size, 112_000_000);

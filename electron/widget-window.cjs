@@ -86,6 +86,12 @@ function createWidgetWindowService(deps) {
   let widgetWindow = null;
   let popoverWindow = null;
   let registered = false;
+  const platform = deps.platform ?? process.platform;
+
+  function applyAlwaysOnTop(win, enabled) {
+    if (platform === "darwin" && enabled) win.setAlwaysOnTop(true, "floating");
+    else win.setAlwaysOnTop(Boolean(enabled));
+  }
 
   function displayFor(bounds) {
     return deps.screen.getDisplayMatching?.(bounds) || deps.screen.getPrimaryDisplay();
@@ -109,7 +115,7 @@ function createWidgetWindowService(deps) {
       icon: deps.iconPath,
       alwaysOnTop: true,
       frame: false,
-      thickFrame: true,
+      ...(platform === "win32" ? { thickFrame: true } : {}),
       resizable: true,
       transparent: true,
       autoHideMenuBar: true,
@@ -125,6 +131,7 @@ function createWidgetWindowService(deps) {
       },
     });
     deps.setTaskbarBrand?.(widgetWindow, deps.iconPath);
+    if (platform === "darwin") applyAlwaysOnTop(widgetWindow, true);
     deps.rendererPolicy?.secureWindowNavigation(widgetWindow, deps.openExternal);
 
     const useLocalFile = deps.app.isPackaged || (deps.fs.existsSync(deps.localIndexPath) && !deps.env.VITE_DEV_SERVER_URL);
@@ -229,7 +236,7 @@ function createWidgetWindowService(deps) {
     deps.ipcMain.handle("widget:toggle-popover", togglePopover);
     deps.ipcMain.handle("widget:close-popover", () => closePopover());
     deps.ipcMain.handle("widget:set-always-on-top", (_event, enabled) => {
-      if (widgetWindow && !widgetWindow.isDestroyed()) widgetWindow.setAlwaysOnTop(Boolean(enabled));
+      if (widgetWindow && !widgetWindow.isDestroyed()) applyAlwaysOnTop(widgetWindow, Boolean(enabled));
       return true;
     });
     deps.ipcMain.handle("widget:get-bounds", () => {

@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build-windows:
     runs-on: windows-latest
 
     steps:
@@ -71,65 +71,173 @@ jobs:
         env:
           NAVOPATH_INTENT_ONLY: "1"
 
-      - name: Build desktop release
+      - name: Build Windows desktop release
         run: npm run dist
 
-      - name: Publish desktop release assets
-        shell: pwsh
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-windows
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            D:/navopath-build/latest.yml
+            D:/navopath-build/beta.yml
+            D:/navopath-build/NavoPath-Setup.exe
+            D:/navopath-build/NavoPath-Setup.exe.blockmap
+            D:/navopath-build/NavoPath-Portable.exe
+
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check desktop release policy and tag
+        shell: bash
         run: |
-          $version = node -p "require('./package.json').version"
-          $tag = "v$version"
-          $assets = @(
-            "D:/navopath-build/latest.yml",
-            "D:/navopath-build/beta.yml",
-            "D:/navopath-build/NavoPath-Setup.exe",
-            "D:/navopath-build/NavoPath-Setup.exe.blockmap",
-            "D:/navopath-build/NavoPath-Portable.exe"
+          node scripts/prepare-desktop-release.mjs --check-policy
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Release tag must match package.json version v$version" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] || [ "$GITHUB_REF_NAME" != "desktop-beta" ] || [[ ! "$version" =~ -beta\.[0-9]+$ ]]; then
+              echo "Manual untagged releases must use desktop-beta and a new Beta version" >&2
+              exit 1
+            fi
+          fi
+
+      - name: Verify Electron and release script tests on macOS
+        run: node --test "electron/*.test.cjs" "scripts/prepare-desktop-release.test.mjs"
+
+      - name: Build macOS desktop release (arm64 and x64)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:mac
+
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-macos
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            release-build/latest-mac.yml
+            release-build/beta-mac.yml
+            release-build/NavoPath-macOS-arm64.dmg
+            release-build/NavoPath-macOS-x64.dmg
+
+  publish-release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download Windows release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-assets-windows
+          path: release-staging
+
+      - name: Download macOS release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-assets-macos
+          path: release-staging
+
+      - name: Publish desktop release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          assets=(
+            "release-staging/latest.yml"
+            "release-staging/beta.yml"
+            "release-staging/NavoPath-Setup.exe"
+            "release-staging/NavoPath-Setup.exe.blockmap"
+            "release-staging/NavoPath-Portable.exe"
+            "release-staging/latest-mac.yml"
+            "release-staging/beta-mac.yml"
+            "release-staging/NavoPath-macOS-arm64.dmg"
+            "release-staging/NavoPath-macOS-x64.dmg"
           )
 
-          foreach ($asset in $assets) {
-            if (-not (Test-Path -LiteralPath $asset)) {
-              throw "Required desktop release asset is missing: $asset"
-            }
-          }
+          for asset in "${assets[@]}"; do
+            if [ ! -s "$asset" ]; then
+              echo "Required desktop release asset is missing or empty: $asset" >&2
+              exit 1
+            fi
+          done
 
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            throw "Release $tag already exists. Published versions and assets must not be overwritten."
-          }
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Published versions and assets must not be overwritten." >&2
+            exit 1
+          fi
 
-          $isBeta = $version -match '-beta\.\d+$'
-          $label = $version -replace '-beta\.', ' Beta '
-          $createFlags = @("--draft", "--title", "NavoPath $label")
-          if ($isBeta) { $createFlags += "--prerelease" }
+          is_beta=false
+          if [[ "$version" =~ -beta\.[0-9]+$ ]]; then
+            is_beta=true
+          fi
+          label=$(node -e "console.log(process.argv[1].replace(/-beta\./, ' Beta '))" "$version")
+          create_flags=("--draft" "--title" "NavoPath $label")
+          if [ "$is_beta" = "true" ]; then
+            create_flags+=("--prerelease")
+          fi
+
           # Only explicit manual runs from desktop-beta may create a tag.
-          if ($env:GITHUB_REF_TYPE -ne "tag") {
-            $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
-            if ($LASTEXITCODE -ne 0) { throw "Could not verify release tag" }
-            if ($remoteTag) { throw "Tag $tag already exists; use a new version" }
-            git tag $tag $env:GITHUB_SHA
-            if ($LASTEXITCODE -ne 0) { throw "Creating release tag failed" }
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            remote_tag=$(git ls-remote --tags origin "refs/tags/$tag")
+            if [ -n "$remote_tag" ]; then
+              echo "Tag $tag already exists; use a new version" >&2
+              exit 1
+            fi
+            git tag "$tag" "$GITHUB_SHA"
             git push origin "refs/tags/$tag"
-            if ($LASTEXITCODE -ne 0) { throw "Publishing release tag failed" }
-          }
-          $notesFile = Join-Path $env:RUNNER_TEMP "desktop-release-notes.md"
-          node scripts/changelog-maintain.mjs --extract-desktop="$tag" --out="$notesFile"
-          if ($LASTEXITCODE -ne 0) { throw "Extracting bilingual desktop release notes failed" }
-          gh release create $tag @assets --verify-tag --notes-file $notesFile @createFlags
-          if ($LASTEXITCODE -ne 0) { throw "Creating the desktop draft release failed" }
-          if ($isBeta) {
-            gh release edit $tag --draft=false --prerelease --latest=false
-          } else {
-            gh release edit $tag --draft=false --latest=true
-          }
-          if ($LASTEXITCODE -ne 0) { throw "Publishing the desktop release failed" }
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          fi
+
+          notes_file="$RUNNER_TEMP/desktop-release-notes.md"
+          node scripts/changelog-maintain.mjs --extract-desktop="$tag" --out="$notes_file"
+          gh release create "$tag" "${assets[@]}" --verify-tag --notes-file "$notes_file" "${create_flags[@]}"
+          if [ "$is_beta" = "true" ]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$tag" --draft=false --latest=true
+          fi
 
       - name: Verify published desktop release
-        shell: pwsh
-        run: |
-          $version = node -p "require('./package.json').version"
-          node scripts/verify-release.mjs "v$version" --require-highlights
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          node scripts/verify-release.mjs "v$version" --require-highlights --require-mac

@@ -3,7 +3,7 @@ import type { SettingsTarget } from "../settingsNavigationCore";
 import { readAutoLaunchState, toggleAutoLaunchState } from "../desktopAutoLaunch";
 import { useEffect, useState } from "react";
 import type { DesktopUpdateState, Language, Settings } from "../types";
-import { DESKTOP_DOWNLOAD_URL, DESKTOP_RELEASES_URL } from "../downloads";
+import { DESKTOP_DOWNLOAD_URL, DESKTOP_RELEASES_PAGE_URL, DESKTOP_RELEASES_URL, isMacBrowser } from "../downloads";
 import { formatVersionLabel } from "../versionLabel";
 import { SettingActionButton, SettingNotice, SettingRow, SettingToggle } from "./SettingsControls";
 
@@ -19,13 +19,17 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
   }, [api, updaterAvailable]);
 
   if (!updaterAvailable) {
-    return <a className="df-download-link" href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "一键下载最新版 Windows 应用" : "Download the latest Windows app"}<span aria-hidden="true">↓</span></a>;
+    const mac = isMacBrowser();
+    return <a className="df-download-link" href={mac ? DESKTOP_RELEASES_PAGE_URL : DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer">{mac ? (lang === "zh" ? "下载 macOS 客户端（Apple 芯片 / Intel）" : "Download NavoPath for macOS") : (lang === "zh" ? "一键下载最新版 Windows 应用" : "Download the latest Windows app")}<span aria-hidden="true">↓</span></a>;
   }
 
   const statusText = (() => {
     if (!state) return lang === "zh" ? "正在读取版本…" : "Reading version…";
     if (state.status === "checking") return lang === "zh" ? "正在检查更新…" : "Checking for updates…";
-    if (state.status === "available") return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，确认后自动更新并重启` : `${formatVersionLabel(state.availableVersion || "")} available. Confirm to update and restart.`;
+    if (state.status === "available") {
+      if (state.manualDownload) return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，确认后前往下载新版 macOS 安装包` : `${formatVersionLabel(state.availableVersion || "")} available. Confirm to download the new macOS installer.`;
+      return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，确认后自动更新并重启` : `${formatVersionLabel(state.availableVersion || "")} available. Confirm to update and restart.`;
+    }
     if (state.status === "downloading") return lang === "zh" ? `正在下载 ${state.progress}%` : `Downloading ${state.progress}%`;
     if (state.status === "downloaded") return lang === "zh" ? `${formatVersionLabel(state.availableVersion || "")} 已准备好安装` : `${formatVersionLabel(state.availableVersion || "")} is ready to install`;
     if (state.status === "current") return lang === "zh" ? "当前已是最新版" : "You're up to date";
@@ -38,7 +42,9 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
   const actionLabel = state?.status === "downloaded"
     ? (lang === "zh" ? "重启并安装" : "Restart and install")
     : state?.status === "available"
-      ? (lang === "zh" ? "立即更新" : "Update now")
+      ? (state.manualDownload
+        ? (lang === "zh" ? "下载安装包" : "Download update")
+        : (lang === "zh" ? "立即更新" : "Update now"))
       : (lang === "zh" ? "立即检查更新" : "Check for updates");
 
   return <section className="df-update-card" aria-label={lang === "zh" ? "桌面应用更新" : "Desktop app updates"}>

@@ -774,6 +774,7 @@ export interface DesktopUpdateState {
   highlights?: { zh: string[]; en: string[] } | null;
   currentHighlights?: { zh: string[]; en: string[] } | null;
   progress: number;
+  manualDownload?: boolean;
   message: string;
 }
 

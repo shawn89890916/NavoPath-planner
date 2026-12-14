@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { extractDesktopHighlightCandidates } from "./changelog-maintain.mjs";
+import { resolveDesktopOutputDir } from "./prepare-desktop-release.mjs";
 import { normalizeUpdateHighlights } from "../electron/update-highlights.cjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -13,6 +14,7 @@ import { getMakeNsisPath, getNsisPluginsPath } from "app-builder-lib/out/toolset
 import { spawnAndWriteWithOutput } from "builder-util";
 
 const run = promisify(execFile);
+const targetMac = process.argv.includes("--mac") || (!process.argv.includes("--win") && process.platform === "darwin");
 const scratch = await mkdtemp(path.join(os.tmpdir(), "navopath-nsis-"));
 const archives = new Map();
 
@@ -81,25 +83,41 @@ async function compressPayload(source) {
 
 try {
   // This file is packaged with the matching executable; no online fetch or release metadata trust is needed after upgrade.
-  const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const { version } = pkg;
   const changelog = await readFile(new URL("../CHANGELOG.md", import.meta.url), "utf8");
   const highlights = normalizeUpdateHighlights(extractDesktopHighlightCandidates(changelog, "v" + version));
   if (!highlights) throw new Error("The installed desktop release needs bilingual highlights.");
   await writeFile(new URL("../dist/navopath-current-update.json", import.meta.url), JSON.stringify({ version, highlights }) + "\n");
-  await build({
-    targets: Platform.WINDOWS.createTarget(["nsis", "portable"], Arch.x64),
-    publish: "never",
-    effectiveOptionComputed: async ([defines]) => {
-      const source = defines.APP_64;
-      if (!source || defines.APP_32 || defines.APP_ARM64) throw new Error("Expected an offline x64 NSIS archive");
-      if (!archives.has(source)) archives.set(source, compressPayload(source));
-      const { archive, sha512 } = await archives.get(source);
-      defines.APP_64 = archive;
-      defines.APP_64_NAME = path.basename(archive);
-      defines.APP_64_HASH = sha512;
-      return false;
-    },
-  });
+  if (targetMac) {
+    const outputDir = resolveDesktopOutputDir(pkg, "darwin");
+    await build({
+      targets: Platform.MAC.createTarget(["dmg"], Arch.arm64, Arch.x64),
+      publish: "never",
+      config: {
+        directories: { output: outputDir },
+      },
+    });
+  } else {
+    const outputDir = resolveDesktopOutputDir(pkg, "win32");
+    await build({
+      targets: Platform.WINDOWS.createTarget(["nsis", "portable"], Arch.x64),
+      publish: "never",
+      config: {
+        directories: { output: outputDir },
+      },
+      effectiveOptionComputed: async ([defines]) => {
+        const source = defines.APP_64;
+        if (!source || defines.APP_32 || defines.APP_ARM64) throw new Error("Expected an offline x64 NSIS archive");
+        if (!archives.has(source)) archives.set(source, compressPayload(source));
+        const { archive, sha512 } = await archives.get(source);
+        defines.APP_64 = archive;
+        defines.APP_64_NAME = path.basename(archive);
+        defines.APP_64_HASH = sha512;
+        return false;
+      },
+    });
+  }
 } finally {
   await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
 }

@@ -254,3 +254,30 @@ test("shows only the offered version highlights and drops them when unavailable 
   assert.deepEqual(seen, [["1.4.8",{zh:["新功能"],en:["New feature"]}],["1.4.9",null]]);
   assert.equal(h.calls.downloads, 0);
 });
+
+test("manualDownloadOnly mode opens external installer after confirmation without calling Squirrel download or quitAndInstall", async () => {
+  const opened = [];
+  const updater = new EventEmitter();
+  let downloaded = 0;
+  let installed = 0;
+  updater.checkForUpdates = async () => {
+    updater.emit("update-available", { version: "2.2.0-beta.7", navoReleaseHighlights: { zh: ["支持 macOS"], en: ["macOS support"] } });
+  };
+  updater.downloadUpdate = async () => { downloaded += 1; };
+  updater.quitAndInstall = () => { installed += 1; };
+  const service = createDesktopUpdater({
+    isPackaged: true,
+    currentVersion: "2.2.0-beta.6",
+    manualDownloadOnly: true,
+    openManualDownload: async (version) => { opened.push(version); },
+    getUpdater: () => updater,
+    confirmUpdate: async () => true,
+    onState: () => {},
+  });
+  await service.check(true);
+  assert.equal(service.getState().manualDownload, true);
+  assert.equal(service.getState().status, "available");
+  assert.deepEqual(opened, ["2.2.0-beta.7"]);
+  assert.equal(downloaded, 0);
+  assert.equal(installed, 0);
+});

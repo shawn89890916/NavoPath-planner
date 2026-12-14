@@ -29,6 +29,7 @@ const {
   windowFromEvent,
 } = require("./window-lifecycle.cjs");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
+const { buildMacApplicationMenu, buildMacManualDownloadUrl, createMacTrayImage } = require("./macos-menu.cjs");
 const { takePostUpdateNotice } = require("./post-update-notice.cjs");
 const { formatUpdateDetail, readInstalledHighlights } = require("./update-highlights.cjs");
 const {
@@ -125,6 +126,7 @@ function readCurrentUpdateHighlights() {
     return null;
   }
 }
+const isMac = process.platform === "darwin";
 const desktopUpdater = createDesktopUpdater({
   isPackaged: app.isPackaged,
   currentVersion: app.getVersion(),
@@ -132,6 +134,10 @@ const desktopUpdater = createDesktopUpdater({
   getUpdater: getAutoUpdater,
   acceptBetaUpdates: readAcceptBetaUpdates(updatePreferencesPath),
   persistAcceptBetaUpdates: (enabled) => writeAcceptBetaUpdates(updatePreferencesPath, enabled),
+  manualDownloadOnly: isMac,
+  openManualDownload: isMac
+    ? (version) => shell.openExternal(buildMacManualDownloadUrl(version, process.arch))
+    : null,
   onState: (updateState) => {
     broadcastToLiveWindows(BrowserWindow.getAllWindows(), "updater:state", updateState);
   },
@@ -141,8 +147,10 @@ const desktopUpdater = createDesktopUpdater({
       type: "info",
       title: zh ? "NavoPath 更新" : "NavoPath update",
       message: zh ? `发现新版本 ${version.replace(/-beta\.([0-9]+)$/, " Beta $1")}` : `NavoPath ${version.replace(/-beta\.([0-9]+)$/, " Beta $1")} is available`,
-      detail: formatUpdateDetail(highlights, zh),
-      buttons: zh ? ["确认更新", "稍后"] : ["Update now", "Later"],
+      detail: formatUpdateDetail(highlights, zh, { manualDownload: isMac }),
+      buttons: isMac
+        ? (zh ? ["下载更新", "稍后"] : ["Download update", "Later"])
+        : (zh ? ["确认更新", "稍后"] : ["Update now", "Later"]),
       defaultId: 0,
       cancelId: 1,
       noLink: true,
@@ -365,7 +373,22 @@ if (!gotTheLock) {
   });
 }
 
+if (isMac) {
+  app.on("open-url", (event) => {
+    event.preventDefault();
+    if (app.isReady()) showMainWindow();
+  });
+}
+
 app.whenReady().then(() => {
+  if (isMac) {
+    const zh = app.getLocale().startsWith("zh");
+    Menu.setApplicationMenu(Menu.buildFromTemplate(buildMacApplicationMenu({
+      zh,
+      productName: DESKTOP_PRODUCT_NAME,
+      onShowMainWindow: () => showMainWindow(),
+    })));
+  }
   const brandIcon = path.join(process.resourcesPath || "", WINDOWS_BRAND_ICON_NAME);
   const shortcutOptions = { app, shell, iconPath: fs.existsSync(brandIcon) ? brandIcon : undefined };
   repairInstalledToastShortcut(shortcutOptions);
@@ -395,11 +418,13 @@ function createTray() {
     if (!loaded.isEmpty()) {
       trayIcon = process.platform === "win32" && iconPath.endsWith(".ico") && fs.existsSync(iconPath)
         ? iconPath
-        : loaded;
+        : (isMac ? createMacTrayImage(nativeImage, loaded) : loaded);
     } else {
       iconPath = resolveDesktopIconPath({ preferIco: false });
       const pngImage = nativeImage.createFromPath(iconPath);
-      trayIcon = !pngImage.isEmpty() ? pngImage : nativeImage.createEmpty();
+      trayIcon = !pngImage.isEmpty()
+        ? (isMac ? createMacTrayImage(nativeImage, pngImage) : pngImage)
+        : nativeImage.createEmpty();
     }
   } catch {
     trayIcon = nativeImage.createEmpty();
@@ -407,7 +432,7 @@ function createTray() {
   tray = new Tray(trayIcon);
   const zh = app.getLocale().startsWith("zh");
   const contextMenu = Menu.buildFromTemplate([
-    { label: "显示 NavoPath", click: () => showMainWindow() },
+    { label: zh ? "显示 NavoPath" : "Show NavoPath", click: () => showMainWindow() },
     {
       id: "low-memory-mode",
       label: zh ? "低内存模式（下次启动生效）" : "Low memory mode (applies on next launch)",
@@ -428,11 +453,11 @@ function createTray() {
       },
     },
     { type: "separator" },
-    { label: "退出", click: () => { isQuitting = true; app.quit(); } }
+    { label: zh ? "退出" : "Quit", click: () => { isQuitting = true; app.quit(); } }
   ]);
   tray.setToolTip(DESKTOP_PRODUCT_NAME);
   tray.setContextMenu(contextMenu);
-  tray.on("click", () => showMainWindow());
+  if (!isMac) tray.on("click", () => showMainWindow());
 }
 
 app.on("before-quit", () => { isQuitting = true; extensionHost.dispose(); });
@@ -575,6 +600,7 @@ const widgetWindowService = createWidgetWindowService({
   fs,
   path,
   env: process.env,
+  platform: process.platform,
   preloadPath: path.join(__dirname, "preload.cjs"),
   localIndexPath,
   iconPath: widgetIconPath,
@@ -613,6 +639,7 @@ compactWindowService = createCompactWindowService({
   screen,
   fs,
   env: process.env,
+  platform: process.platform,
   preloadPath: path.join(__dirname, "preload.cjs"),
   localIndexPath,
   iconPath: widgetIconPath,
@@ -628,16 +655,22 @@ compactWindowService.registerIpc();
 const dockWindowService = createDockWindowService({
   ipcMain: trustedIpcMain,
   handleIpcMain: ipcMain,
+  platform: process.platform,
   createHandle: (side) => {
     const handle = new BrowserWindow({
       width: 24, height: 64, show: false, frame: false, transparent: true,
       hasShadow: false, resizable: false, movable: false, minimizable: false,
-      maximizable: false, skipTaskbar: true, alwaysOnTop: true, thickFrame: false,
+      maximizable: false, skipTaskbar: true, alwaysOnTop: true,
+      ...(process.platform === "win32" ? { thickFrame: false } : {}),
       webPreferences: {
         preload: path.join(__dirname, "dock-handle-preload.cjs"),
         contextIsolation: true, nodeIntegration: false, sandbox: true,
       },
     });
+    if (isMac) {
+      handle.setAlwaysOnTop(true, "floating");
+      handle.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+    }
     handle.on("close", (event) => {
       if (!isQuitting) event.preventDefault();
     });

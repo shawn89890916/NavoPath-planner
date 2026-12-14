@@ -1,7 +1,8 @@
 const { normalizeUpdateHighlights } = require("./update-highlights.cjs");
 
-function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, defer = setImmediate }) {
+function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, manualDownloadOnly = false, openManualDownload = null, defer = setImmediate }) {
   let acceptsBeta = acceptBetaUpdates === true;
+  const isManualDownload = Boolean(manualDownloadOnly);
   let state = {
     status: isPackaged ? "idle" : "unsupported",
     currentVersion,
@@ -9,6 +10,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     availableVersion: "",
     highlights: null,
     progress: 0,
+    manualDownload: isManualDownload,
     message: isPackaged ? "" : "Update checks are available in the installed desktop app.",
   };
   let configured = false;
@@ -93,6 +95,10 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     confirmationPromise = (async () => {
       try {
         if (!await confirmUpdate(state.availableVersion, state.highlights)) return state;
+        if (isManualDownload) {
+          if (typeof openManualDownload === "function") await openManualDownload(state.availableVersion);
+          return state;
+        }
         if (state.status === "available") {
           publish({ status: "downloading", progress: 0, message: "" });
           await getUpdater().downloadUpdate();

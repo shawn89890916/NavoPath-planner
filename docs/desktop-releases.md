@@ -11,8 +11,8 @@ existing tag, release or asset; increment the Beta ordinal for another build of
 the same base version.
 
 `npm run dist` validates the version/channel policy, builds without publishing,
-verifies the installer checksum and size, and prepares all five assets in
-`D:/navopath-build`:
+verifies the installer checksum and size, and prepares all five Windows assets
+in `D:/navopath-build`:
 
 - `latest.yml`
 - `beta.yml`
@@ -20,8 +20,20 @@ verifies the installer checksum and size, and prepares all five assets in
 - `NavoPath-Setup.exe.blockmap`
 - `NavoPath-Portable.exe`
 
-The two YAML files describe the same build. `latest.yml` serves stable clients;
-`beta.yml` serves opted-in clients. Beta releases are published as prereleases
+On macOS (`macos-latest` in GitHub Actions), `npm run dist:mac` builds ad-hoc
+signed Apple Silicon (`arm64`) and Intel (`x64`) disk images and prepares all
+four macOS assets in `release-build/`:
+
+- `latest-mac.yml`
+- `beta-mac.yml`
+- `NavoPath-macOS-arm64.dmg`
+- `NavoPath-macOS-x64.dmg`
+
+Each platform's pair of YAML files describes the same build. `latest*.yml`
+serves stable clients; `beta*.yml` serves opted-in clients. Unsigned macOS
+builds check updates via `latest-mac.yml` / `beta-mac.yml` and open the matching
+architecture `.dmg` download in the browser rather than running Squirrel.Mac
+in-place installation. Beta releases are published as prereleases
 with `--latest=false`; stable releases are published as the GitHub Latest
 release. Beta updates remain off by default.
 
