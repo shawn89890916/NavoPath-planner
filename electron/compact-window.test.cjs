@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { compactWindowPosition, createCompactWindowService } = require("./compact-window.cjs");
 
-function makeDeps({ packaged = true, canControl } = {}) {
+function makeDeps({ packaged = true, canControl, platform = "win32" } = {}) {
   const handlers = new Map();
   const windows = [];
   class FakeWindow {
@@ -18,7 +18,7 @@ function makeDeps({ packaged = true, canControl } = {}) {
     show() { this.shown = true; }
     focus() { this.focused = true; }
     close() { this.destroyed = true; this.events.get("closed")?.(); }
-    setAlwaysOnTop(value) { this.alwaysOnTop = value; }
+    setAlwaysOnTop(value, level) { this.alwaysOnTop = value; this.alwaysOnTopLevel = level; }
     loadFile(file, options) { this.loaded = { file, options }; }
     loadURL(url) { this.loaded = { url }; }
     once(name, listener) { this.events.set(name, listener); }
@@ -35,6 +35,7 @@ function makeDeps({ packaged = true, canControl } = {}) {
       screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1280, height: 900 } }) },
       fs: { existsSync: () => packaged },
       env: packaged ? {} : { VITE_DEV_SERVER_URL: "http://127.0.0.1:5173" },
+      platform,
       preloadPath: "C:/app/electron/preload.cjs",
       localIndexPath: "C:/app/dist/index.html",
       iconPath: "C:/app/dist/navopath-icon.png",
@@ -110,4 +111,12 @@ test("wires portrait controls to primary or portrait application windows only", 
   assert.match(source, /win === primaryWindowRegistry\.get\(\)/);
   assert.match(source, /compactWindowService\?\.ownsWindow\(win\)/);
   assert.match(source, /canControl: isApplicationWindowEvent/);
+});
+
+test("uses macOS floating always-on-top level for compact windows on darwin", () => {
+  const { deps } = makeDeps({ platform: "darwin" });
+  const service = createCompactWindowService(deps);
+  const win = service.open({ alwaysOnTop: true });
+  assert.equal(win.alwaysOnTop, true);
+  assert.equal(win.alwaysOnTopLevel, "floating");
 });
