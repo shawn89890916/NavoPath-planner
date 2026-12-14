@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  createLocalWorkspaceApi,
   createResilientStorage,
+  emptyLocalWorkspace,
   fallbackData,
   normalizeData,
   parseLocalPreviewData,
   parseLocalPreviewSettings,
   shouldUseLocalPreviewByDefault,
 } from "./browserFallback";
+import { getDefaultSettings } from "./defaultSettings";
 
 describe("browser fallback preview mode", () => {
   it("keeps session writes usable when browser storage is unavailable", () => {
@@ -1086,6 +1089,55 @@ describe("browser fallback preview mode", () => {
     expect(message?.plan?.[0].durationMinutes).toBe(1_440);
     expect(message?.plan?.[0].reason).toHaveLength(10_000);
     expect(message?.format).toBe("text");
+  });
+
+  it("triggers workspace setup only on a truly empty first local launch without writing on read", async () => {
+    function memStorage() {
+      const map = new Map<string, string>();
+      return {
+        getItem: (key: string) => map.get(key) ?? null,
+        setItem: (key: string, value: string) => { map.set(key, value); },
+        removeItem: (key: string) => { map.delete(key); },
+      };
+    }
+
+    const freshStorage = memStorage();
+    const freshApi = createLocalWorkspaceApi(false, false, freshStorage);
+    const freshSettings = await freshApi.getSettings();
+    expect(freshSettings.workspaceGuideStep).toBe("setup");
+    expect(freshSettings.setupChecklistDismissed).toBe(false);
+    expect(freshSettings.setupChecklistDone).toEqual([]);
+    expect(freshStorage.getItem("navopath-local-workspace-settings")).toBeNull();
+
+    const emptyDataStorage = memStorage();
+    emptyDataStorage.setItem("navopath-local-workspace-data", JSON.stringify(emptyLocalWorkspace()));
+    const emptyDataApi = createLocalWorkspaceApi(true, false, emptyDataStorage);
+    expect((await emptyDataApi.getSettings()).workspaceGuideStep).toBe("setup");
+
+    const existingDataStorage = memStorage();
+    const seeded = emptyLocalWorkspace();
+    seeded.tasks.push(fallbackData().tasks[0]);
+    existingDataStorage.setItem("navopath-local-workspace-data", JSON.stringify(seeded));
+    const existingDataApi = createLocalWorkspaceApi(false, false, existingDataStorage);
+    const existingDataSettings = await existingDataApi.getSettings();
+    expect(existingDataSettings.workspaceGuideStep).toBe("done");
+    expect(existingDataSettings.setupChecklistDismissed).toBe(true);
+
+    const savedSettingsStorage = memStorage();
+    savedSettingsStorage.setItem("navopath-local-workspace-settings", JSON.stringify({ language: "zh" }));
+    const savedApi = createLocalWorkspaceApi(false, false, savedSettingsStorage);
+    const savedSettings = await savedApi.getSettings();
+    expect(savedSettings.workspaceGuideStep).toBe("done");
+    expect(savedSettings.setupChecklistDismissed).toBe(true);
+
+    const previewApi = createLocalWorkspaceApi(true, true, memStorage());
+    expect((await previewApi.getSettings()).workspaceGuideStep).toBe("done");
+
+    const offlineApi = createLocalWorkspaceApi(true, false, memStorage(), {
+      accountId: "user-1",
+      copy: { data: emptyLocalWorkspace(), settings: getDefaultSettings() },
+    });
+    expect((await offlineApi.getSettings()).workspaceGuideStep).toBe("done");
   });
 
   it("preserves bounded global Agent confirmation and undo state in conversations", () => {

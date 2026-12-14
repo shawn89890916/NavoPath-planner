@@ -436,8 +436,6 @@ export function TaskCard({
   onClick,
   onPointerDragStart,
   onMobileSchedule,
-  onGuidedSchedule,
-  scheduleButtonRef,
   onStartPlacementPreview,
   onCancelPlacementPreview,
   onConfirmPlacementPreview,
@@ -471,8 +469,6 @@ export function TaskCard({
   onClick: () => void;
   onPointerDragStart: (event: React.PointerEvent) => void;
   onMobileSchedule?: () => void;
-  onGuidedSchedule?: () => void;
-  scheduleButtonRef?: React.Ref<HTMLButtonElement>;
   onStartPlacementPreview: () => void;
   onCancelPlacementPreview: () => void;
   onConfirmPlacementPreview: () => void;
@@ -570,13 +566,11 @@ export function TaskCard({
   }, [schedulePanelOpen]);
 
   const previewPlacement = () => {
-    if (onGuidedSchedule) return;
     if (placementHoverTimerRef.current !== null) window.clearTimeout(placementHoverTimerRef.current);
     placementHoverTimerRef.current = null;
     if (!isPlacementArmed) onStartPlacementPreview();
   };
   const queuePlacementPreview = () => {
-    if (onGuidedSchedule) return;
     if (placementHoverTimerRef.current !== null) window.clearTimeout(placementHoverTimerRef.current);
     placementHoverTimerRef.current = window.setTimeout(() => {
       placementHoverTimerRef.current = null;
@@ -601,10 +595,6 @@ export function TaskCard({
     event.stopPropagation();
     cancelQueuedPlacementPreview();
     setPopoverOpen(null);
-    if (onGuidedSchedule) {
-      onGuidedSchedule();
-      return;
-    }
     const next = !schedulePanelOpen;
     setSchedulePanelOpen(next);
     if (next && !isPlacementArmed) onStartPlacementPreview();
@@ -670,12 +660,11 @@ export function TaskCard({
                 <UiCalendarClockIcon size={15} />
                 <span>{overdueDisplayTime}</span>
               </button>}
-            {((!scheduleSummary && !isOverdueCandidate) || scheduleButtonRef) && <div className="df-candidate-schedule-actions" onMouseLeave={() => { cancelQueuedPlacementPreview(); if (isPlacementArmed && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview(); }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) { cancelQueuedPlacementPreview(); if (isPlacementArmed && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview(); } }}>
-              <>{onMobileSchedule ? <Button ref={scheduleButtonRef} className="df-candidate-mobile-schedule" onClick={(event) => {
+            {!scheduleSummary && !isOverdueCandidate && <div className="df-candidate-schedule-actions" onMouseLeave={() => { cancelQueuedPlacementPreview(); if (isPlacementArmed && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview(); }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) { cancelQueuedPlacementPreview(); if (isPlacementArmed && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview(); } }}>
+              <>{onMobileSchedule ? <Button className="df-candidate-mobile-schedule" onClick={(event) => {
                 event.stopPropagation();
-                if (onGuidedSchedule && scheduleButtonRef) onGuidedSchedule();
-                else onMobileSchedule();
-              }}>{lang === "zh" ? "安排" : "Plan"}</Button> : <IconButton ref={scheduleButtonRef} className={`df-icon-button icon-schedule${schedulePanelOpen ? " is-active" : ""}`} icon={<UiCalendarClockIcon size={18} />} label={t(lang, "taskCard.openScheduling")} aria-expanded={schedulePanelOpen} onMouseEnter={queuePlacementPreview} onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) previewPlacement(); }} onClick={toggleSchedulePanel} />}</>
+                onMobileSchedule();
+              }}>{lang === "zh" ? "安排" : "Plan"}</Button> : <IconButton className={`df-icon-button icon-schedule${schedulePanelOpen ? " is-active" : ""}`} icon={<UiCalendarClockIcon size={18} />} label={t(lang, "taskCard.openScheduling")} aria-expanded={schedulePanelOpen} onMouseEnter={queuePlacementPreview} onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) previewPlacement(); }} onClick={toggleSchedulePanel} />}</>
               {renderPlacementLocateAction()}
             </div>}
             {isOverdueCandidate && !scheduleSummary && isPlacementArmed && <div className="df-candidate-schedule-actions" onBlur={(event) => {

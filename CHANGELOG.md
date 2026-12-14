@@ -2,6 +2,18 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 13
+
+#### 新增
+
+- 首次在本地工作区（未登录）或新云端账号打开 NavoPath 时，自动进入 4 步工作区配置向导（外观、每日节奏、模块装配与启动内容），并在右侧实时预览纸面效果；已有数据、已保存设置或老账号不会误触发，每一步均支持随时跳过。
+- 在配置向导中支持按场景预设（极简执行、学生与自学、项目与深度工作、全能工作台）或自由勾选，一键装配官方内置插件与精选纸面主题，桌面端同时提供桌面小组件与开机自启开关，并可选择添加 3 条轻量示例任务以立即体验拖拽排程。
+- 新增可收起、可永久关闭的轻量化「继续配置」清单，在工作区完成引导后承接 Navo AI、日历订阅与 MCP、云同步、桌面小组件及更多插件等延后配置项。
+
+#### 改进
+
+- 将工作区内的实操引导精简为“添加任务（若无示例）→ 安排到时间轴”核心步骤，移除原有多步阻塞提示；在「设置 → 通用 → 帮助」中重新开始时可再次进入 4 步配置向导，已有任务时不会重复添加示例任务。
+
 ### Desktop · 2.2.0 Beta 12
 
 #### 改进
@@ -117,8 +129,14 @@
 
 ### Web
 
+#### 新增
+
+- 首次在本地浏览器（未登录）或新云端账号打开工作区时，自动进入 4 步工作区配置向导（外观、每日节奏、模块装配与启动内容），支持实时纸面预览、场景预设一键装配内置插件与主题，以及可选的 3 条轻量示例任务；每一步均可跳过，已有本地数据或老账号不受影响。
+- 新增可收起、可永久关闭的「继续配置」清单（窄屏默认收起为不遮挡操作区的小胶囊），方便随时补充 Navo AI、日历订阅与 MCP、账号登录和更多插件。
+
 #### 改进
 
+- 将工作区内的操作引导精简为“添加任务（若无示例）→ 安排到时间轴”核心步骤，移除原有多步阻塞提示；重新开始新手指南时保留既有任务并再次打开 4 步配置向导。
 - 浅色模式保留暖纸面，深色模式改用中性炭灰。任务卡片与左侧任务列表更易区分，时间轴的交替小时带更清晰，项目树和统计图表的描边更柔和。
 - 浅色和深色模式都可以自选强调色。深色模式会自动柔化颜色，选择「主题默认」即可恢复当前主题的配色。
 
@@ -3712,6 +3730,18 @@
 
 ## 2026-12-14
 
+### Desktop · 2.2.0 Beta 13
+
+#### Added
+
+- Opening NavoPath on a brand-new local workspace or new cloud account now launches a 4-step setup wizard (Appearance, Rhythm, Modules, Ready) with a live editorial paper preview; existing users, saved settings, and existing data are unaffected, and every step can be skipped.
+- Added scenario presets (`Minimal focus`, `Study & learning`, `Deep work & projects`, `Complete planner`) and individual toggles to install and enable built-in plugins and curated paper themes in one step, desktop toggles for Desktop Widget and launch at login, and an optional toggle to add 3 lightweight starter tasks for immediate drag-to-schedule practice.
+- Added a collapsible, permanently dismissible Setup checklist after onboarding to follow up on Navo AI, calendar feeds and MCP, cloud sync, Desktop Widget, and additional plugins.
+
+#### Improved
+
+- Streamlined the in-workspace guide to the core flow (add a task if empty, then schedule it onto the timeline) by removing the multi-step follow-up tour; restarting the guide from Settings → General → Help reopens the 4-step setup wizard while preserving existing tasks without duplicating starter tasks.
+
 ### Desktop · 2.2.0 Beta 12
 
 #### Improved
@@ -3827,8 +3857,14 @@
 
 ### Web
 
+#### Added
+
+- Opening the web workspace on a brand-new local browser or new cloud account now launches the 4-step setup wizard with a live paper preview, one-click scenario presets for built-in plugins and themes, and optional 3 starter tasks; every step can be skipped, and existing local data or returning accounts are unaffected.
+- Added a collapsible, permanently dismissible Setup checklist (collapsed by default as a compact pill on narrow viewports) for follow-up setup of Navo AI, calendar feeds and MCP, sign-in, and additional plugins.
+
 #### Improved
 
+- Streamlined the in-workspace guide to the core flow (add a task if empty, then schedule it onto the timeline) by removing the multi-step follow-up tour; restarting onboarding preserves existing tasks and reopens the 4-step setup wizard.
 - Light mode keeps its warm paper background. Dark mode now uses neutral charcoal. Task cards stand out from the task list on the left, alternating hour bands are clearer on the timeline, and the project tree and charts have softer outlines.
 - You can choose an accent color in both light and dark modes. Dark mode softens it automatically. Select Theme default to restore the active theme’s colors.
 

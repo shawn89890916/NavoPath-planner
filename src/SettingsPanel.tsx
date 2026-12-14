@@ -1,5 +1,4 @@
 import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { OnboardingSettingsHint, type OnboardingSettingsTopic } from "./components/OnboardingGuide";
 import { UiChevronDownIcon, UiChevronRightIcon, UiPencilIcon, UiPlusIcon, UiRefreshIcon } from "./components/UiIcons";
 import { extensionService } from "./extensions/service";
 import { t } from "./i18n";
@@ -79,7 +78,6 @@ export type UtilityPanelProps = {
   settings: Settings;
   effectiveTheme?: EffectiveTheme;
   initialSection?: SettingsTargetInput;
-  onboardingSettings?: OnboardingSettingsTopic;
   compactLayout: boolean;
   data: PlannerData;
   authEmail: string;
@@ -116,7 +114,6 @@ function SettingsShell({
   settings,
   effectiveTheme = resolveEffectiveTheme(settings, systemIsDark()),
   initialSection,
-  onboardingSettings,
   compactLayout,
   data,
   authEmail,
@@ -803,15 +800,6 @@ function SettingsShell({
           )}
         </div>
       </aside>
-      {!settingsHome &&
-        onboardingSettings &&
-        (onboardingSettings === "plugins"
-          ? settingsTarget.category === "plugins" && !selectedPluginPage && !activePluginOwner && !marketOpen
-          : onboardingSettings === "ai"
-            ? activePluginOwner === "official:navo-ai"
-            : settingsTarget.category === "integrations" && settingsTarget.anchor === "mcp") && (
-          <OnboardingSettingsHint topic={onboardingSettings} contentRef={settingsContentRef} lang={lang} onContinue={onClose} />
-        )}
       {batch.length > 0 && (
         <Modal
           className="df-dialog"

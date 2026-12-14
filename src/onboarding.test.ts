@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
-import { onboardingBlock, onboardingStage, onboardingTarget, ONBOARDING_DONE, ONBOARDING_START, WORKSPACE_GUIDE_STEPS } from "./onboarding";
+import {
+  onboardingBlock,
+  onboardingStage,
+  onboardingTarget,
+  ONBOARDING_ADD,
+  ONBOARDING_DONE,
+  ONBOARDING_SCHEDULE,
+  ONBOARDING_START,
+  SETUP_CHECKLIST_ITEMS,
+  WORKSPACE_GUIDE_STEPS,
+} from "./onboarding";
 import type { Task, TimelineRecord } from "./types";
 
 const task: Task = {
@@ -25,6 +35,15 @@ describe("workspace onboarding", () => {
 
   it.each(WORKSPACE_GUIDE_STEPS)("preserves the %s step in saved settings", (step) => {
     expect(onboardingStage(normalizeSettings({ workspaceGuideStep: step }))).toBe(step);
+  });
+
+  it("falls back legacy tour steps to done and builds schedule/checklist helpers", () => {
+    for (const legacyStep of ["return", "plan", "views", "plugins", "integrations", "start"]) {
+      expect(onboardingStage(normalizeSettings({ workspaceGuideStep: legacyStep }))).toBe("done");
+    }
+    expect(ONBOARDING_ADD).toEqual({ workspaceGuideStep: "add", workspaceGuideTaskId: "" });
+    expect(ONBOARDING_SCHEDULE(task.id)).toEqual({ workspaceGuideStep: "schedule", workspaceGuideTaskId: task.id });
+    expect(SETUP_CHECKLIST_ITEMS).toEqual(["ai", "integrations", "account", "desktop-widget", "plugins"]);
   });
 
   it("prefers the current scheduled block over completed history", () => {

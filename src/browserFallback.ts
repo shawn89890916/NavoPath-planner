@@ -1,4 +1,5 @@
 import { detectSystemLanguage } from "./i18n";
+import { ONBOARDING_START } from "./onboarding";
 import { isUneditedMigratedCourse } from "./utils/courseBackground";
 import type { AgentRunState, AiAction, AiPersonalizationProfile, ChatMessage, HabitDailyState, PlannerApi, PlannerData, Settings, Subtask, Task, TaskAiInference, TaskRecurrence, TimelineRecord } from "./types";
 import { normalizeSettings } from "./defaultSettings";
@@ -1351,6 +1352,22 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
   const readSettings = () => {
     const raw = store.getItem(settingsKey);
     if (preview) return parseLocalPreviewSettings(raw);
+    if (!offline && raw === null) {
+      const rawData = store.getItem(dataKey);
+      const parsedData = rawData === null ? null : parseLocalPreviewData(rawData);
+      const isEmptyWorkspace = rawData === null
+        || (parsedData !== null && parsedData.tasks.length === 0 && parsedData.projects.length === 0 && parsedData.notes.length === 0);
+      if (isEmptyWorkspace) {
+        const systemLang = detectSystemLanguage();
+        return normalizeSettings({
+          language: systemLang,
+          weekStartsOn: systemLang === "zh" ? 1 : 0,
+          ...ONBOARDING_START,
+          setupChecklistDismissed: false,
+          setupChecklistDone: [],
+        });
+      }
+    }
     try { return normalizeSettings(raw ? JSON.parse(raw) : offline?.copy.settings ?? { language: detectSystemLanguage() }); } catch { return normalizeSettings(offline?.copy.settings ?? { language: detectSystemLanguage() }); }
   };
   const writeSettings = (settings: Partial<Settings>) => {

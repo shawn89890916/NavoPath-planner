@@ -1,12 +1,15 @@
 import type { Settings, Task, TimelineRecord } from "./types";
 
-export const WORKSPACE_GUIDE_STEPS = ["setup", "add", "schedule", "return", "plan", "views", "plugins", "integrations", "start", "done"] as const;
+export const WORKSPACE_GUIDE_STEPS = ["setup", "add", "schedule", "done"] as const;
 export type WorkspaceGuideStep = (typeof WORKSPACE_GUIDE_STEPS)[number];
-export type OnboardingTourStep = Exclude<WorkspaceGuideStep, "setup" | "add" | "schedule" | "done">;
 
 export const ONBOARDING_START = { workspaceGuideStep: "setup", workspaceGuideTaskId: "" } as const;
 export const ONBOARDING_ADD = { workspaceGuideStep: "add", workspaceGuideTaskId: "" } as const;
+export const ONBOARDING_SCHEDULE = (taskId: string) => ({ workspaceGuideStep: "schedule", workspaceGuideTaskId: taskId }) as const;
 export const ONBOARDING_DONE = { workspaceGuideStep: "done", workspaceGuideTaskId: "" } as const;
+
+export const SETUP_CHECKLIST_ITEMS = ["ai", "integrations", "account", "desktop-widget", "plugins"] as const;
+export type SetupChecklistItemId = (typeof SETUP_CHECKLIST_ITEMS)[number];
 
 export function onboardingStage(settings?: Settings | null) {
   return settings?.workspaceGuideStep ?? "done";

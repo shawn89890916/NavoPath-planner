@@ -6,6 +6,7 @@ import { configureExtensionTransport, purgePrivatePackages } from "./extensions/
 import { configureProactiveAssistantClient } from "./proactiveAssistant";
 import type { AiAction, CalendarFeedTokenMetadata, ExternalCalendarOccurrence, ExternalCalendarSource, McpTokenMetadata, PlannerApi, PlannerData, Settings } from "./types";
 import { fallbackData, normalizeData, type CloudAuthenticationApi } from "./browserFallback";
+import { detectSystemLanguage } from "./i18n";
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
 import { ONBOARDING_START } from "./onboarding";
 import { mergePlannerData } from "./syncMerge";
@@ -348,9 +349,14 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       }
 
       const initialData = emptyCloudData();
-      const initialSettings = {
+      const systemLang = detectSystemLanguage();
+      const initialSettings: Settings = {
         ...getDefaultSettings(),
+        language: systemLang,
+        weekStartsOn: systemLang === "zh" ? 1 : 0,
         ...ONBOARDING_START,
+        setupChecklistDismissed: false,
+        setupChecklistDone: [],
       };
       if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while loading profile");
       const { error: insertError } = await retryTransientRequest(() => supabase

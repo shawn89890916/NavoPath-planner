@@ -9705,22 +9705,6 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   color: var(--text-main);
   font: 600 12px/1.35 var(--df-font-ui);
 }
-.df-app[data-guide-return-drag] .df-candidate-panel,
-.df-mobile-floating-actions[data-guide-return-drag] .df-mobile-candidates-trigger {
-  outline: 2px dashed var(--accent-active);
-  outline-offset: -3px;
-}
-.df-shelf-view-guide {
-  margin: 0;
-  padding: 8px 10px;
-  color: var(--text-main);
-  font: 600 13px/1.4 var(--df-font-ui);
-}
-.df-workspace-guide-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 #root .df-app input[data-task-example="typing"]:placeholder-shown {
   caret-color: transparent;
 }

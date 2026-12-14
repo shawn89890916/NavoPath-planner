@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { Language } from "../types";
-import type { OnboardingTourStep } from "../onboarding";
-import { Button, CloseButton } from "./UiPrimitives";
+import { CloseButton } from "./UiPrimitives";
 
 const examples = {
   zh: ["整理桌面", "回复一条消息", "读两页书"],
@@ -222,91 +221,4 @@ export function OnboardingCue({ anchor, targetSelector, followRow, followTimelin
     <div className="df-workspace-guide-copy" aria-live="polite">{children}</div>
     {onClose && <CloseButton label={lang === "zh" ? "关闭教程提示" : "Dismiss guide"} onClick={onClose} />}
   </div>;
-}
-
-export function OnboardingTour({ step, anchor, waitingForTasks, phone, lang, onNext, onSettings, onClose }: {
-  step: OnboardingTourStep;
-  anchor?: RefObject<HTMLElement | null>;
-  waitingForTasks: boolean;
-  phone: boolean;
-  lang: Language;
-  onNext: () => void;
-  onSettings: (topic: OnboardingSettingsTopic) => void;
-  onClose: () => void;
-}) {
-  const zh = lang === "zh";
-  const instructions: Record<OnboardingTourStep, string> = {
-    return: zh ? (phone ? "长按刚安排的时间块，拖到左下角的任务按钮上，即可取消安排。" : "把刚安排的时间块拖回任务列表，即可取消安排。")
-      : (phone ? "Press and hold the time block, then drag it onto the Tasks button to unschedule it." : "Drag the time block back to Tasks to unschedule it."),
-    plan: zh ? (phone ? "你也可以点「安排」按钮来选时间。" : "你也可以点任务旁的日历按钮来选时间。")
-      : (phone ? "You can also tap Plan to pick a time." : "You can also use the task’s calendar button to pick a time."),
-    views: zh ? "在这里切换视图，用不同方式查看你的任务。" : "Switch views here to see your tasks in different ways.",
-    plugins: zh ? "在「设置 → 插件」里可以添加更多任务视图。" : "Add more task views in Settings → Plugins.",
-    integrations: zh ? "在设置里配置你的 AI，或连接 MCP。" : "Set up your AI or connect MCP in Settings.",
-    start: zh ? "开始规划你的一天吧！" : "Start planning your day!",
-  };
-  const nextLabel = waitingForTasks ? (zh ? "打开任务" : "Open Tasks")
-    : step === "return" ? (zh ? "跳过" : "Skip")
-    : step === "views" ? (zh ? "查看视图" : "View options")
-    : step === "plugins" || step === "integrations" ? (zh ? "稍后" : "Later")
-    : step === "start" ? (zh ? "开始规划" : "Start planning")
-    : (zh ? "下一步" : "Next");
-
-  return <OnboardingCue anchor={anchor} followRow={step === "plan" && !waitingForTasks} followTimeline={step === "return"} lang={lang} onClose={onClose}>
-    {(!waitingForTasks || step === "return") && <div>{instructions[step]}</div>}
-    <div className="df-workspace-guide-actions">
-      {step === "plugins" && !waitingForTasks && <Button variant="text" className="df-workspace-guide-action" onClick={() => onSettings("plugins")}>{zh ? "现在配置" : "Set up now"}</Button>}
-      {step === "integrations" && <>
-        <Button variant="text" className="df-workspace-guide-action" onClick={() => onSettings("ai")}>{zh ? "配置 AI" : "Set up AI"}</Button>
-        <Button variant="text" className="df-workspace-guide-action" onClick={() => onSettings("mcp")}>{zh ? "连接 MCP" : "Connect MCP"}</Button>
-      </>}
-      <Button variant="text" className="df-workspace-guide-action" onClick={onNext}>{nextLabel}</Button>
-    </div>
-  </OnboardingCue>;
-}
-
-export type OnboardingSettingsTopic = "plugins" | "ai" | "mcp";
-
-const settingsGuideTargets: Record<OnboardingSettingsTopic, string> = {
-  plugins: '[data-settings-anchor="plugin-market"] button',
-  ai: '[data-settings-anchor="ai-provider"] select',
-  mcp: ".df-mcp-create-row input, .df-mcp-settings:not(:has(.df-mcp-create-row)) .df-mcp-guide-link",
-};
-
-export function OnboardingSettingsHint({ topic, contentRef, lang, onContinue }: {
-  topic: OnboardingSettingsTopic;
-  contentRef: RefObject<HTMLElement | null>;
-  lang: Language;
-  onContinue: () => void;
-}) {
-  const zh = lang === "zh";
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    const content = contentRef.current;
-    if (dismissed || !content) return;
-    const dismissOnInteraction = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, summary")) {
-        setDismissed(true);
-      }
-    };
-    content.addEventListener("click", dismissOnInteraction);
-    content.addEventListener("input", dismissOnInteraction);
-    return () => {
-      content.removeEventListener("click", dismissOnInteraction);
-      content.removeEventListener("input", dismissOnInteraction);
-    };
-  }, [contentRef, dismissed]);
-  const instructions: Record<OnboardingSettingsTopic, string> = {
-    plugins: zh ? "在市场里选择要添加的任务视图。" : "Browse the market for task views.",
-    ai: zh ? "选择提供商，再填写 API 密钥。" : "Choose a provider and enter your API key.",
-    mcp: zh ? "创建令牌，再按此页的连接方式把 NavoPath 添加到 MCP 客户端。"
-      : "Create a token and follow this page’s steps to add NavoPath to your MCP client.",
-  };
-  if (dismissed) return null;
-  return <OnboardingCue anchor={contentRef} targetSelector={settingsGuideTargets[topic]} lang={lang} onClose={() => setDismissed(true)}>
-    <div>{instructions[topic]}</div>
-    <div className="df-workspace-guide-actions">
-      <Button variant="text" className="df-workspace-guide-action" onClick={onContinue}>{zh ? "继续引导" : "Continue guide"}</Button>
-    </div>
-  </OnboardingCue>;
 }

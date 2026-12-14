@@ -169,4 +169,20 @@ describe("plugin settings normalization", () => {
     expect(normalizeSettings({ surfaceStyle: "liquid-glass" }).surfaceStyle).toBe("liquid-glass");
     expect(normalizeSettings({ surfaceStyle: "neon" }).surfaceStyle).toBe("flat");
   });
+
+  it("defaults setup checklist to dismissed for existing users and filters done items", () => {
+    const defaults = normalizeSettings({});
+    expect(defaults.workspaceGuideStep).toBe("done");
+    expect(defaults.setupChecklistDismissed).toBe(true);
+    expect(defaults.setupChecklistDone).toEqual([]);
+
+    const normalized = normalizeSettings({
+      workspaceGuideStep: "plugins",
+      setupChecklistDismissed: false,
+      setupChecklistDone: ["ai", "ai", "unknown-item", 42, "plugins"],
+    });
+    expect(normalized.workspaceGuideStep).toBe("done");
+    expect(normalized.setupChecklistDismissed).toBe(false);
+    expect(normalized.setupChecklistDone).toEqual(["ai", "plugins"]);
+  });
 });

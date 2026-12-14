@@ -88,8 +88,8 @@ import { ExecutionSplitLayout, CandidatePanelShell, CandidatePanelHeader, Timeli
 import { EmptyState } from "./components/EmptyState";
 import { FullscreenErrorBoundary } from "./components/FullscreenErrorBoundary";
 import { ModuleErrorBoundary } from "./components/ModuleErrorBoundary";
-import { OnboardingCue, OnboardingTour, useTaskExample, type OnboardingSettingsTopic } from "./components/OnboardingGuide";
-import { isOnboardingTask, onboardingBlock, onboardingStage, onboardingTarget, ONBOARDING_ADD, ONBOARDING_DONE, ONBOARDING_START, type OnboardingTourStep } from "./onboarding";
+import { OnboardingCue, useTaskExample } from "./components/OnboardingGuide";
+import { isOnboardingTask, onboardingBlock, onboardingStage, onboardingTarget, ONBOARDING_ADD, ONBOARDING_DONE, ONBOARDING_SCHEDULE, ONBOARDING_START } from "./onboarding";
 import { ActionDisclosure, Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
 
 import { DateQuickPicker } from "./components/DateQuickPicker";
@@ -163,6 +163,7 @@ const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistory"));
 const MobileExecutionControls = lazy(() => import("./components/MobileExecutionControls"));
 const WorkspaceSetup = lazy(() => import("./components/WorkspaceSetup").then((module) => ({ default: module.WorkspaceSetup })));
+const SetupChecklist = lazy(() => import("./components/SetupChecklist").then((module) => ({ default: module.SetupChecklist })));
 const MobileQuickAddSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileQuickAddSheet })));
 const MobileTimelineDraftSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileTimelineDraftSheet })));
 const EditDrawer = lazy(()=>import("./EditDrawer"));
@@ -865,7 +866,6 @@ function App() {
   const [shelfMenuOpen, setShelfMenuOpen] = useState(false);
   const [shelfMoreOpen, setShelfMoreOpen] = useState(false);
   const shelfMoreRef = useRef<HTMLButtonElement>(null);
-  const [onboardingSettings, setOnboardingSettings] = useState<OnboardingSettingsTopic>();
   const planningSessionRef = useRef<PlanningViewSession | null>(null);
   const [projectFilterAnchor, setProjectFilterAnchor] = useState<HTMLSpanElement | null>(null);
   const [showScheduledCandidates, setShowScheduledCandidates] = useState(false);
@@ -1173,8 +1173,6 @@ function App() {
   const quickExampleRef = useTaskExample(!productDemo && onboardingStage(settings) === "add", settings?.language || "en", quickCandidateInputRef);
   const quickComposerRef = useRef<HTMLFormElement>(null);
   const onboardingTaskRowRef = useRef<HTMLDivElement>(null);
-  const onboardingPlanButtonRef = useRef<HTMLButtonElement>(null);
-  const onboardingReturnBlockRef = useRef<HTMLElement>(null);
   const candidateExpandRef = useRef<HTMLButtonElement>(null);
   const quickAddButtonRef = useRef<HTMLButtonElement>(null);
   const compactQuickInputRef = useRef<HTMLInputElement>(null);
@@ -3254,6 +3252,19 @@ if (cached?.data && cached?.settings) {
     advanceOnboarding(previous, optimistic);
   }
 
+  function completeScheduleOnboarding(block?: Pick<TimelineRecord, "id" | "scheduledDate" | "scheduledStart">) {
+    if (onboardingStage(settingsRef.current) === "done") return;
+    void saveSettings(ONBOARDING_DONE);
+    if (block) {
+      setSelectedDate(block.scheduledDate);
+      setCompactExecuteView("schedule");
+      if (timelineView === "month") setTimelineView("daily");
+      setCandidateDrawerOpen(false);
+      requestTimelineFocus({ date: block.scheduledDate, startTime: block.scheduledStart, taskId: block.id, source: "schedule" });
+    }
+    showToast(lang === "zh" ? "已安排第一条时间块，可以开始今天的工作了！" : "First time block scheduled — you're ready to go!");
+  }
+
   function advanceOnboarding(previous: PlannerData | null, next: PlannerData) {
     const current = settingsRef.current;
     if (productDemo || !previous || !current || !cloudBaselineReadyRef.current) return;
@@ -3266,28 +3277,27 @@ if (cached?.data && cached?.settings) {
     if (!task) return;
     const block = onboardingBlock(task);
     if (block) {
-      void saveSettings({ workspaceGuideStep: "return", workspaceGuideTaskId: task.id });
-      setSelectedDate(block.scheduledDate);
-      setCompactExecuteView("schedule");
-      if (timelineView === "month") setTimelineView("daily");
-      setCandidateDrawerOpen(false);
-      requestTimelineFocus({ date: block.scheduledDate, startTime: block.scheduledStart, taskId: block.id, source: "schedule" });
+      completeScheduleOnboarding(block);
     } else if (stage === "add") {
       if (timelineView === "month") setTimelineView("daily");
-      void saveSettings({ workspaceGuideStep: "schedule", workspaceGuideTaskId: task.id });
+      void saveSettings(ONBOARDING_SCHEDULE(task.id));
     }
   }
 
   useEffect(() => {
     if (productDemo || !data || !settings || !cloudBaselineReadyRef.current) return;
-    const stage = onboardingStage(settings);
-    if (stage !== "schedule" && stage !== "return") return;
+    if (onboardingStage(settings) !== "schedule") return;
     const task = onboardingTarget(settings, data.tasks);
     const block = onboardingBlock(task);
-    if (stage === "return") {
-      if (!block) void saveSettings({ workspaceGuideStep: "plan" });
-    } else if (block) void saveSettings({ workspaceGuideStep: "return" });
-    else if (!task || !isOnboardingTask(task)) void saveSettings(ONBOARDING_ADD);
+    if (block) {
+      completeScheduleOnboarding(block);
+      return;
+    }
+    if (!task || !isOnboardingTask(task)) {
+      const nextCandidate = data.tasks.find((item) => isOnboardingTask(item) && !onboardingBlock(item));
+      if (nextCandidate) void saveSettings(ONBOARDING_SCHEDULE(nextCandidate.id));
+      else void saveSettings(ONBOARDING_ADD);
+    }
   }, [data, settings]);
 
   useEffect(() => {
@@ -4242,16 +4252,14 @@ if (cached?.data && cached?.settings) {
   const unscheduledShelfTasks = useMemo(() => tasks.filter((task) =>
     !task.completed && !hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)
   ), [tasks, today]);
-  const guidePlanTaskId = cloudBaselineReadyRef.current && onboardingStage(settings) === "plan" ? settings?.workspaceGuideTaskId : undefined;
   const visibleCandidates = useMemo(() => {
     const candidateTasks = productDemo ? (showCompletedCandidates ? [...todayCandidates, ...completedCandidates] : todayCandidates) :
       tasks.filter((task) =>
-        (task.id === guidePlanTaskId && !task.completed) ||
-        ((showCompletedCandidates || !task.completed) &&
-          (showScheduledCandidates || (!hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today))))
+        (showCompletedCandidates || !task.completed) &&
+        (showScheduledCandidates || (!hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)))
       );
     return [...candidateTasks].sort((first, second) => (first.order || 0) - (second.order || 0));
-  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, guidePlanTaskId]);
+  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates]);
   function focusCandidateSchedule(schedule: CandidateScheduleSummary) {
     setCompactExecuteView("schedule");
     setTimelineView("daily");
@@ -5950,10 +5958,6 @@ if (cached?.data && cached?.settings) {
     setMobilePlacement(null);
     cancelPlacementPreview();
     requestTimelineFocus({ date: choice.date, startTime: choice.startTime, taskId: recordId, source: "schedule" });
-    if (onboardingStage(settingsRef.current) === "plan" && session.guided) {
-      void saveSettings({ workspaceGuideStep: "views" });
-      revealTasks();
-    }
   }
 
   function selectMobilePlacement(event: React.MouseEvent) {
@@ -6550,13 +6554,7 @@ if (cached?.data && cached?.settings) {
     }
     if (next === current) return;
     preserveTimelineViewportOnNextDataChange();
-    const guide = settingsRef.current;
-    const guideTask = guide?.workspaceGuideStep === "return" && onboardingTarget(guide, current.tasks);
     void saveTaskOperation(next, "unschedule", { toast: lang === "zh" ? "已取消这个时间块" : "Time block removed" });
-    if (guideTask && onboardingBlock(guideTask, false)?.id === resolveTimelineRecordId(taskId)) {
-      void saveSettings({ workspaceGuideStep: "plan" });
-      revealTasks();
-    }
     setDrag(null);
     setHoverSlot("");
   }
@@ -9203,9 +9201,6 @@ if (cached?.data && cached?.settings) {
   function selectShelfView(id: string) {
     setShelfViewId(id);
     setShelfMenuOpen(false);
-    if (shelfMenuOpen && onboardingStage(settingsRef.current) === "views") {
-      void saveSettings({ workspaceGuideStep: "plugins" });
-    }
     shelfTitleRef.current?.focus({ preventScroll: true });
   }
 
@@ -9295,10 +9290,6 @@ if (cached?.data && cached?.settings) {
     const trigger = layerTriggerRef.current.get("utility");
     layerTriggerRef.current.delete("utility");
     setWorkspacePanel(null);
-    if (onboardingSettings) {
-      setOnboardingSettings(undefined);
-      void saveSettings({ workspaceGuideStep: onboardingSettings === "plugins" ? "integrations" : "start" });
-    }
     afterClose?.();
     window.requestAnimationFrame(() => {
       if (!workspacePanelRef.current && trigger?.isConnected) trigger.focus({ preventScroll: true });
@@ -9526,12 +9517,58 @@ if (cached?.data && cached?.settings) {
   ].filter(Boolean)));
   const onboardingStep = !productDemo && cloudBaselineReadyRef.current ? onboardingStage(settings) : "done";
   if (onboardingStep === "setup") {
-    return <Suspense fallback={<ExecuteSkeleton />}><WorkspaceSetup key={loadedWorkspaceKeyRef.current} settings={settings} lang={lang} onContinue={(preferences) => {
-      if (onboardingStage(settingsRef.current) !== "setup") return;
-      if (preferences?.defaultTimelineView) setTimelineView(preferences.defaultTimelineView);
-      void saveSettings({ ...preferences, ...ONBOARDING_ADD });
-      if (compactLayout) openQuickTaskAdd();
-    }} /></Suspense>;
+    return (
+      <Suspense fallback={<ExecuteSkeleton />}>
+        <WorkspaceSetup
+          key={loadedWorkspaceKeyRef.current}
+          settings={settings}
+          lang={lang}
+          today={today}
+          hasExistingTasks={tasks.length > 0}
+          isDesktopRuntime={Boolean(window.desktopApi)}
+          cloudSignedIn={Boolean(authState?.mode === "cloud" && authState.user)}
+          cloudConfigured={Boolean(authState?.configured)}
+          onSkip={() => {
+            if (onboardingStage(settingsRef.current) !== "setup") return;
+            void saveSettings({ ...ONBOARDING_DONE, setupChecklistDismissed: false });
+          }}
+          onComplete={async (result) => {
+            if (onboardingStage(settingsRef.current) !== "setup") return;
+            await saveSettings(result.settingsPatch);
+            const currentData = dataRef.current;
+            const shouldInjectStarter = result.starterTasks.length > 0 && (currentData?.tasks.length ?? 0) === 0;
+            const nextGuideStep = shouldInjectStarter
+              ? ONBOARDING_SCHEDULE(result.starterTasks[0].id)
+              : (currentData?.tasks.length ?? 0) === 0
+                ? ONBOARDING_ADD
+                : ONBOARDING_DONE;
+            if (shouldInjectStarter && currentData) {
+              await saveData({ ...currentData, tasks: [...result.starterTasks, ...currentData.tasks] });
+            }
+            const { failedIds } = await result.applyExtensions();
+            if (result.autoLaunchChange !== undefined) {
+              await window.desktopApi?.setAutoLaunch?.(result.autoLaunchChange).catch((error) => {
+                console.warn("[workspace-setup] auto-launch update failed", error);
+              });
+            }
+            setTimelineView(result.defaultTimelineView);
+            await saveSettings(nextGuideStep);
+            if (failedIds.length > 0) {
+              showToast(
+                lang === "zh"
+                  ? "部分扩展未能立即启用，可在「设置 → 插件」中重试。"
+                  : "Some extensions could not be enabled yet. Retry anytime in Settings → Plugins.",
+              );
+            }
+            if (result.openAccountAfter) {
+              openSettingsSection({ category: "account-data", anchor: "account" });
+            } else if (nextGuideStep.workspaceGuideStep === "add" && compactLayout) {
+              openQuickTaskAdd();
+            }
+          }}
+        />
+      </Suspense>
+    );
   }
   const habits = data.habits || [];
   const habitDailyStates = data.habitDailyStates || [];
@@ -9657,7 +9694,7 @@ if (cached?.data && cached?.settings) {
                     toggleCandidateTaskDone(task);
                   }}
                 >
-                  {<TaskCard compact={compactLayout} demo={Boolean(productDemo)} task={task} scheduleButtonRef={guidePlanButtonVisible && onboardingTask?.id === task.id ? onboardingPlanButtonRef : undefined} onGuidedSchedule={onboardingTask?.id === task.id ? scheduleGuidedTask : undefined} onFocusSchedule={focusCandidateSchedule} projects={projects} focusDate={today} placementPreview={placementPreview} placementChoices={placementChoices.filter((choice) => choice.taskId === task.id)} isPlacementLocated={locatedPlacementTaskId === task.id} onLocatePlacement={(schedule) => locateCandidatePlacement(task.id, schedule)} onReturnFromPlacementLocation={() => returnFromCandidatePlacement(task.id)} onQuickDuration={(minutes) => updateTask(task.id, { estimatedHours: minutes / 60 })} onProjectChange={(projectId) => updateTask(task.id, { projectId: projectId || undefined })} onDelete={() => deleteTaskById(task.id)} onMobileSchedule={mobileExecution ? () => startMobilePlacement(task.id) : undefined} onStartPlacementPreview={() => { if (!mobileExecution) startPlacementPreview(task.id); }} onCancelPlacementPreview={() => { if (!mobilePlacementRef.current) cancelPlacementPreview(); }} onConfirmPlacementPreview={() => confirmPlacementPreview(task.id)} onConfirmPlacementChoice={confirmPlacementChoice} onScheduleDate={(date) => scheduleCandidateOnDate(task.id, date)} onSaveDueDate={(date) => updateTask(task.id, { dueDate: date, dueDateSource: date ? "manual" : undefined })} onSaveRecurrence={(recurrence) => saveTaskRecurrence(task.id, recurrence)} onClick={() => openTaskEdit(task)} onPointerDragStart={(event) => beginShelfDrag(event, task, "candidate")} onToggleDone={() => toggleTaskDone(task.id)} onToggleSubtask={(subtaskId) => updateTask(task.id, { subtasks: toggleSubtaskInTree(task.subtasks || [], subtaskId) })} onSubtaskDragStart={(event, subtaskId) => beginCandidateSubtaskDrag(event, task, subtaskId)} onMarkUnfinished={() => markCandidateUnfinished(task.id)} onUnschedule={() => unscheduleTask(task.id)} onMetaUpdate={(patch) => updateTask(task.id, patch)} dragState={drag?.source === "candidate" && drag.taskId === task.id ? "source-placeholder" : undefined} lang={lang} />}
+                  {<TaskCard compact={compactLayout} demo={Boolean(productDemo)} task={task} onFocusSchedule={focusCandidateSchedule} projects={projects} focusDate={today} placementPreview={placementPreview} placementChoices={placementChoices.filter((choice) => choice.taskId === task.id)} isPlacementLocated={locatedPlacementTaskId === task.id} onLocatePlacement={(schedule) => locateCandidatePlacement(task.id, schedule)} onReturnFromPlacementLocation={() => returnFromCandidatePlacement(task.id)} onQuickDuration={(minutes) => updateTask(task.id, { estimatedHours: minutes / 60 })} onProjectChange={(projectId) => updateTask(task.id, { projectId: projectId || undefined })} onDelete={() => deleteTaskById(task.id)} onMobileSchedule={mobileExecution ? () => startMobilePlacement(task.id) : undefined} onStartPlacementPreview={() => { if (!mobileExecution) startPlacementPreview(task.id); }} onCancelPlacementPreview={() => { if (!mobilePlacementRef.current) cancelPlacementPreview(); }} onConfirmPlacementPreview={() => confirmPlacementPreview(task.id)} onConfirmPlacementChoice={confirmPlacementChoice} onScheduleDate={(date) => scheduleCandidateOnDate(task.id, date)} onSaveDueDate={(date) => updateTask(task.id, { dueDate: date, dueDateSource: date ? "manual" : undefined })} onSaveRecurrence={(recurrence) => saveTaskRecurrence(task.id, recurrence)} onClick={() => openTaskEdit(task)} onPointerDragStart={(event) => beginShelfDrag(event, task, "candidate")} onToggleDone={() => toggleTaskDone(task.id)} onToggleSubtask={(subtaskId) => updateTask(task.id, { subtasks: toggleSubtaskInTree(task.subtasks || [], subtaskId) })} onSubtaskDragStart={(event, subtaskId) => beginCandidateSubtaskDrag(event, task, subtaskId)} onMarkUnfinished={() => markCandidateUnfinished(task.id)} onUnschedule={() => unscheduleTask(task.id)} onMetaUpdate={(patch) => updateTask(task.id, patch)} dragState={drag?.source === "candidate" && drag.taskId === task.id ? "source-placeholder" : undefined} lang={lang} />}
                 </div>; };
   const shelfTitle = term(lang, "todayCandidates");
   const readingTaskIds = new Set(reading.library?.taskLinks.map(link => link.taskId) ?? []);
@@ -9761,10 +9798,8 @@ if (cached?.data && cached?.settings) {
                   });
                 })()
               ) : candidates.map(renderCandidateTask));
-  const teachingSchedule = onboardingStep === "schedule" || onboardingStep === "plan";
-  const trackedTask = teachingSchedule || onboardingStep === "return" ? onboardingTarget(settings, tasks) : undefined;
+  const trackedTask = onboardingStep === "schedule" ? onboardingTarget(settings, tasks) : undefined;
   const onboardingTask = trackedTask && isOnboardingTask(trackedTask) ? trackedTask : undefined;
-  const savedGuideBlock = onboardingStep === "plan" ? onboardingBlock(onboardingTask, false) : undefined;
   const shelfPaneVisible = !fullscreen
     && (mobileExecution ? candidateDrawerOpen : !candidatePanelCollapsed && (!compactLayout || narrowSplitLayout || compactExecuteView === "tasks"));
   const taskPaneVisible = shelfPaneVisible && !shelfView;
@@ -9772,12 +9807,6 @@ if (cached?.data && cached?.settings) {
   const guideRowVisible = taskPaneVisible && Boolean(onboardingTask && visibleCandidates.some((task) => task.id === onboardingTask.id));
   const tasksGuideAnchor = mobileExecution && !candidateDrawerOpen ? candidateTriggerRef
     : candidatePanelCollapsed ? candidateExpandRef : shelfPaneVisible ? shelfTitleRef : undefined;
-  const returnGuideRecord = onboardingStep === "return" ? onboardingBlock(onboardingTask, false) : undefined;
-  const returningGuideBlock = Boolean(returnGuideRecord && drag?.kind === "block" && returnGuideRecord.id === resolveTimelineRecordId(drag.taskId));
-  const returnToTasksButton = mobileExecution && !candidateDrawerOpen;
-  const returnDropAnchor = returnToTasksButton ? candidateTriggerRef : candidatePanelRef;
-  const returnGuideAnchorFor = (task: Task) => returnGuideRecord && task.scheduledDate === returnGuideRecord.scheduledDate
-    && resolveTimelineRecordId(task.id) === returnGuideRecord.id ? onboardingReturnBlockRef : undefined;
   const guideSlot = onboardingStep === "schedule" && drag?.source === "candidate" && drag.taskId === onboardingTask?.id
     ? onboardingDropSlot(drag.duration) : undefined;
   const guideSlotHint = guideSlot && <div className="df-onboarding-drop-slot" style={guideSlot.style} aria-hidden="true">
@@ -9786,13 +9815,6 @@ if (cached?.data && cached?.settings) {
   const showGuide = !productDemo && !workspacePanel && !drawerOpen && !quickAddPresence.present
     && !commandOpen && !aiOpen && !notificationCenterOpen && !shelfMenuOpen && !mobileDatePickerOpen
     && !dialog.host && !drag && !dragCreate && !mobilePlacement;
-  const tourStep = onboardingStep !== "add" && onboardingStep !== "schedule" && onboardingStep !== "done" ? onboardingStep : undefined;
-  const tourWaitingForTasks = tourStep === "plan" ? !taskPaneVisible
-    : (tourStep === "views" || tourStep === "plugins") && !shelfPaneVisible;
-  const guidePlanButtonVisible = tourStep === "plan" && guideRowVisible;
-  const tourAnchor = tourStep === "return" ? onboardingReturnBlockRef
-    : guidePlanButtonVisible ? onboardingPlanButtonRef
-    : tourStep === "integrations" || tourStep === "start" ? undefined : tasksGuideAnchor;
 
   function onboardingDropSlot(duration: number) {
     if (timelineView === "month") return;
@@ -9817,55 +9839,6 @@ if (cached?.data && cached?.settings) {
       end: addMinutes(target.startTime, duration),
       style: { left: column * width + 4, width: Math.max(0, width - 8), top, height: Math.max(20, duration / SLOT_MINUTES * timelineSlotHeight) },
     };
-  }
-
-  function scheduleGuidedTask() {
-    if (!onboardingTask) return;
-    if (!savedGuideBlock && hasActiveTaskSchedule(onboardingTask)) {
-      const date = onboardingTask.timelineRecords?.find((record) => record.executionStatus === "scheduled")?.scheduledDate
-        || onboardingTask.scheduledDate || today;
-      setSelectedDate(date);
-      setVisibleTimelineDate(date);
-      setTimelineView("daily");
-      showTimelineWorkspace();
-      return;
-    }
-    void startMobilePlacement(onboardingTask.id, undefined, true, savedGuideBlock?.id);
-  }
-
-  function advanceOnboardingTour(step: OnboardingTourStep) {
-    if (tourWaitingForTasks) { revealTasks(); return; }
-    switch (step) {
-      case "return":
-        revealTasks();
-        void saveSettings({ workspaceGuideStep: "plan" });
-        break;
-      case "plan":
-        void saveSettings({ workspaceGuideStep: "views" });
-        break;
-      case "views":
-        setShelfMenuOpen(true);
-        break;
-      case "plugins":
-        showTimelineWorkspace();
-        void saveSettings({ workspaceGuideStep: "integrations" });
-        break;
-      case "integrations":
-        void saveSettings({ workspaceGuideStep: "start" });
-        break;
-      case "start":
-        showTimelineWorkspace();
-        void saveSettings(ONBOARDING_DONE);
-        break;
-    }
-  }
-
-  function openOnboardingSettings(topic: OnboardingSettingsTopic) {
-    setOnboardingSettings(topic);
-    showTimelineWorkspace();
-    openSettingsSection(topic === "ai" ? { category: "ai", anchor: "ai-provider" }
-      : topic === "mcp" ? { category: "integrations", anchor: "mcp" }
-      : { category: "plugins" });
   }
 
   function revealTasks() {
@@ -10260,7 +10233,7 @@ if (cached?.data && cached?.settings) {
     <AllDayBlock compactMenu={compactMenu} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
   );
   const renderScheduledBlock = (task: Task, isPreview: boolean, style: CSSProperties, viewMode: "daily" | "3day" | "weekly") => (
-    <TimeBlock showRange={inlineRange && resizePreview?.taskId === task.id} blockRef={returnGuideAnchorFor(task)} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={compactMenu} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
+    <TimeBlock showRange={inlineRange && resizePreview?.taskId === task.id} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={compactMenu} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
     if (!suppressBlockClickRef.current) openTaskEdit(task);
     }} onToggleDone={() => toggleTaskDone(task.id)} onTaskUpdate={(patch) => updateTask(resolveOwningTask(task.id)?.id || task.id, patch)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => {
     createProjectForTask(task.id, title);
@@ -10314,9 +10287,9 @@ if (cached?.data && cached?.settings) {
           </Suspense>
         </ModuleErrorBoundary>
       </RightUtilityPanel>}
-      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "设置" : "Settings"} resetKey={utilityPanel}><Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} onboardingSettings={onboardingSettings} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
+      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "设置" : "Settings"} resetKey={utilityPanel}><Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
-          void saveSettings(ONBOARDING_START);
+          void saveSettings({ ...ONBOARDING_START, setupChecklistDismissed: false, setupChecklistDone: [] });
           setShelfViewId("");
           setFullscreen(false);
           setCandidatePanelCollapsed(false);
@@ -10444,7 +10417,7 @@ if (cached?.data && cached?.settings) {
 
   return (
     <WorkspaceMenus.Provider value={menuBindings}>
-    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-guide-return-drag={returningGuideBlock || undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
+    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header">
@@ -10545,18 +10518,10 @@ if (cached?.data && cached?.settings) {
         anchor={guideRowVisible ? onboardingTaskRowRef : tasksGuideAnchor}
         followRow={guideRowVisible} lang={lang} onClose={() => void saveSettings(ONBOARDING_DONE)}>
         {guideRowVisible ? (lang === "zh"
-          ? (mobileExecution ? "长按任务块并移动到时间轴" : "按住任务块并移动到时间轴")
-          : (mobileExecution ? "Press and hold the task block, then move it onto the timeline" : "Hold the task block and move it onto the timeline"))
+          ? (mobileExecution ? "长按拖到时间轴，或点「安排」按钮选时间" : "按住拖到右侧时间轴，或点右侧日历按钮安排时间")
+          : (mobileExecution ? "Press and hold to drag onto the timeline, or tap Plan to schedule it" : "Drag this task onto the timeline, or click the calendar button to schedule it"))
           : <Button variant="text" className="df-workspace-guide-action" onClick={revealTasks}>{lang === "zh" ? "打开任务列表" : "Open Tasks"}</Button>}
       </OnboardingCue>}
-      {returningGuideBlock && <OnboardingCue anchor={returnDropAnchor} lang={lang}>
-        {returnToTasksButton
-          ? (lang === "zh" ? "放到任务按钮上，取消安排" : "Drop on the Tasks button to unschedule")
-          : (lang === "zh" ? "放回任务列表，取消安排" : "Drop in Tasks to unschedule")}
-      </OnboardingCue>}
-      {showGuide && tourStep && <OnboardingTour key={tourStep} step={tourStep} anchor={tourAnchor} waitingForTasks={tourWaitingForTasks}
-        phone={mobileExecution} lang={lang} onClose={() => void saveSettings(ONBOARDING_DONE)}
-        onNext={() => advanceOnboardingTour(tourStep)} onSettings={openOnboardingSettings} />}
       {dialog.host}
       {!productDemo && (notificationCenterOpen || !workspacePanel) && <Suspense fallback={null}><ProactiveNotificationCenter
         data={data}
@@ -10737,7 +10702,6 @@ if (cached?.data && cached?.settings) {
               {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setCandidatePanelCollapsed(true); setFullscreen(false); }}>{t(lang, "candidate.collapse")}</Button>}
             </AnchoredNarrowMenu>
             <AnchoredNarrowMenu open={shelfMenuOpen} anchorRef={shelfTitleRef} placement="below" focusOnOpen label={switchViewsLabel} onClose={() => setShelfMenuOpen(false)} className="df-shelf-view-menu" intentPreload={planningViewPromise ? undefined : preloadPlanningView}>
-              {tourStep === "views" && <p className="df-shelf-view-guide" role="status">{lang === "zh" ? "选一个视图试试看。" : "Pick a view to try."}</p>}
               <Button variant="ghost" aria-pressed={!shelfView} onClick={() => selectShelfView("")}><UiListChecksIcon size={16} />{shelfTitle}</Button>
               {shelfViews.map((view) => <Button key={view.id} variant="ghost" aria-pressed={shelfViewId === view.id}
                 data-intent-preload={view.nativeMode ? "" : undefined} onPointerEnter={view.nativeMode ? preloadPlanningView : undefined} onFocus={view.nativeMode ? preloadPlanningView : undefined}
@@ -11593,7 +11557,7 @@ if (cached?.data && cached?.settings) {
         <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />
         {showAiLauncher && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} />}
       </>}
-      {createPortal(<div className={`df-mobile-floating-actions theme-${effectiveTheme}`} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-guide-return-drag={returningGuideBlock || undefined} style={workspaceVars}>
+      {createPortal(<div className={`df-mobile-floating-actions theme-${effectiveTheme}`} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} style={workspaceVars}>
         {(mobileExecution || mobilePlacement?.guided) && <Suspense fallback={null}><MobileExecutionControls
           desktop={!mobileExecution}
           hidden={compactFloatingActionsHidden && !mobilePlacement}
@@ -11604,8 +11568,7 @@ if (cached?.data && cached?.settings) {
           noSlot={mobilePlacement?.noSuggestedSlotDate === timelineWindowAnchorDate ? (timelineWindowAnchorDate === today ? "today" : "selected") : undefined}
           conflict={Boolean(mobilePlacement && placementPreview && getScheduledEventsForRange([addDays(placementPreview.date, -1), placementPreview.date, addDays(placementPreview.date, 1)]).some((item) => (!mobilePlacement.recordId || resolveTimelineRecordId(item.id) !== mobilePlacement.recordId) && item.scheduledStart && item.scheduledEnd && scheduledDateTimesOverlap(placementPreview.date, placementPreview.startTime, placementPreview.endTime, item.scheduledDate || placementPreview.date, item.scheduledStart, item.scheduledEnd)))}
           onOpen={() => {
-            if (tourStep === "return") revealTasks();
-            else if (onboardingTask || tourWaitingForTasks) revealTasks();
+            if (onboardingTask) revealTasks();
             else { setCandidatePanelCollapsed(false); setCandidateDrawerOpen(true); }
           }} onCancel={() => cancelMobilePlacement(true)} onConfirm={() => void confirmMobilePlacement()} /></Suspense>}
         <MobileQuickAddButton buttonRef={quickAddButtonRef} compactLayout={compactLayout} productPresentation={productPresentation}
@@ -11620,6 +11583,26 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} onNavigate={openSettingsSection} /></Suspense>}
+      {!productDemo && !productPresentation && onboardingStep === "done" && settings.setupChecklistDismissed === false && !aiOpen && !drawerOpen && !workspacePanel && !desktopDockSide && (
+        <Suspense fallback={null}>
+          <SetupChecklist
+            lang={lang}
+            compactLayout={compactLayout}
+            doneIds={settings.setupChecklistDone ?? []}
+            hasAiConfigured={Boolean(settings.hasApiKey || localAiConfig.apiKey)}
+            cloudSignedIn={Boolean(authState?.mode === "cloud" && authState.user)}
+            cloudConfigured={Boolean(authState?.configured)}
+            isDesktopRuntime={Boolean(window.desktopApi)}
+            onMarkDone={(id) => {
+              const current = settingsRef.current?.setupChecklistDone ?? [];
+              if (current.includes(id)) return;
+              void saveSettings({ setupChecklistDone: [...current, id] });
+            }}
+            onNavigate={(target) => openSettingsSection(target)}
+            onDismiss={() => void saveSettings({ setupChecklistDismissed: true })}
+          />
+        </Suspense>
+      )}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer
           pointer={drag.pointer}
