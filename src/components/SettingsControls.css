@@ -352,7 +352,7 @@
 
 /* The main settings column and modal plugin market use the same edge inset. */
 :is(.df-settings-surface, .df-extension-market--plugins) { --settings-panel-gutter: 24px; }
-@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   :is(.df-settings-surface, .df-extension-market--plugins) { --settings-panel-gutter: 20px; }
 }
 #root .df-app .df-settings-surface .df-settings-detail-shell > .df-settings-content { padding-inline: var(--settings-panel-gutter); }

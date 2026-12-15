@@ -25,7 +25,7 @@
 .df-mobile-placement-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .df-mobile-placement-actions .ui-button { min-height: 44px; }
 
-@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   #root .df-app[data-phone-execution] .df-compact-execute-controls {
     grid-template-columns: minmax(0, 1fr) auto;
   }

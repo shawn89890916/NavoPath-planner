@@ -270,8 +270,7 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
   border-bottom-color: var(--accent-active);
 }
 .df-month-name[aria-expanded="true"] .df-month-name-chevron { transform: translateY(2px) rotate(225deg); }
-@media (orientation: portrait),
-       (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   .df-month-body {
     min-height: 0;
   }
@@ -292,7 +291,7 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
     padding: 4px 2px;
   }
 }
-@media (min-width: 981px) and (orientation: landscape) {
+@media (orientation: landscape) {
   #root .df-app.mode-execute.is-ai-docked :is(.df-timeline-content, .df-timeline-daily, .df-timeline-3day, .df-week-view, .df-month-view, .df-month-body) {
     min-width: 0;
     max-width: 100%;
