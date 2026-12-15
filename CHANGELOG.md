@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1
+
+#### 修复
+
+- 新云端账号支持只读 MCP（设备令牌、暂不支持 OAuth）、日历订阅、CalDAV 和 Super Productivity 1.1.3 配对。旧账号及原有连接不迁移。
+
 ### Desktop · 2.2.0
 
 #### 改进
@@ -3505,6 +3511,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1
+
+#### Fixed
+
+- New-cloud accounts support read-only MCP (device tokens only; no OAuth), calendar subscriptions, CalDAV and pairing with Super Productivity 1.1.3. Old accounts and existing connections are not migrated.
 
 ### Desktop · 2.2.0
 
