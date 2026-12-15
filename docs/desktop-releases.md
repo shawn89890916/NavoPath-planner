@@ -1,10 +1,9 @@
 # Desktop releases
 
-The owner explicitly approved stable release `1.6.3` on 2026-11-05. Stable
-releases use `x.x.x` semver and the `latest` channel. The build guard and
-workflow allow only the explicitly approved stable versions `1.6.0` and
-`1.6.3`. Every new stable version requires explicit owner approval and an update
-to the policy, build guard, workflow and tests. Beta
+The owner explicitly approved NavoPath stable `2.2.0` on 2026-12-15,
+promoting the already-published `v2.2.0-beta.25` without application code
+changes. Stable releases use `x.y.z` and the `latest` channel. Each stable
+release requires explicit owner approval and a version-specific build guard. Beta
 releases use `x.x.x-beta.N` (for example `1.6.0-beta.1`), display `x.x.x Beta`
 in the release title and use the opt-in `beta` channel. Never overwrite an
 existing tag, release or asset; increment the Beta ordinal for another build of
@@ -105,4 +104,4 @@ Installed-library integration tests exercise the GitHub Atom release selection,
 the real channel manifest URL and semver comparisons. These are offline fixtures;
 the post-publication verification checks real release metadata and assets.
 
-Stable release `1.6.3` is approved for publication as the next release.
+The `desktop-stable-2.2.0` dispatch verifies the exact Beta 25 parent and an in-place Windows upgrade from 2.1.0 before creating the immutable stable tag.

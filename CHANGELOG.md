@@ -2,6 +2,16 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0
+
+#### 改进
+
+- 桌面版接入新云端，恢复邮箱注册、登录和跨设备工作区同步。旧账号及仅存旧云端的数据不会自动迁移；可以先在原设备导出备份，再注册新账号并导入。
+- 时间轴显示当前时间，缩小调整条的触发范围，点击不会误改时长。
+- 任务开始提醒成为独立的本地基础功能，无需开启 Navo AI；番茄钟集中提供倒计时、心流计时和正计时。
+- 首次配置更精简，插件栏可添加插件、打开设置或启动桌面小组件。
+- 修复设置区悬停时的黑块和深色勾选框，Windows 安装包恢复 NavoPath 图标。
+
 ### Desktop · 2.2.0 Beta 25
 
 #### 修复
@@ -3849,6 +3859,16 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0
+
+#### Improved
+
+- The desktop app now uses the new cloud for email registration, sign-in and cross-device workspace sync. Old accounts and cloud-only data are not migrated automatically. Export a backup on the original device, then register again and import it.
+- The timeline shows the current time. Resize handles have smaller hit areas and clicking no longer changes task duration.
+- Task-start reminders work locally without Navo AI. The built-in Pomodoro includes countdown, flow and stopwatch modes.
+- Setup is simpler, and the toolbar can add plugins, open their settings and launch desktop widgets.
+- Fixed settings hover blocks and dark-mode checkboxes, and restored the NavoPath icon on Windows.
 
 ### Desktop · 2.2.0 Beta 25
 

@@ -12,7 +12,7 @@ const { normalizeUpdateHighlights } = require("../electron/update-highlights.cjs
 const root = fileURLToPath(new URL("../", import.meta.url));
 export const desktopReleaseAssets = ["latest.yml", "beta.yml", "NavoPath-Setup.exe", "NavoPath-Setup.exe.blockmap", "NavoPath-Portable.exe"];
 export const macDesktopReleaseAssets = ["latest-mac.yml", "beta-mac.yml", "NavoPath-macOS-universal.dmg", "NavoPath-macOS-arm64.dmg", "NavoPath-macOS-x64.dmg"];
-const approvedStableReleaseVersions = new Set(["1.6.0", "1.6.3", "2.0.0", "2.1.0"]);
+const approvedStableReleaseVersions = new Set(["1.6.0", "1.6.3", "2.0.0", "2.1.0", "2.2.0"]);
 
 export function resolveDesktopOutputDir(pkg, platform = process.platform, env = process.env) {
   if (env?.NAVOPATH_DESKTOP_OUTPUT) return path.resolve(env.NAVOPATH_DESKTOP_OUTPUT);
