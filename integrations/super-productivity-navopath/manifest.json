@@ -18,14 +18,14 @@
   ],
   "allowedHosts": [
     "navopath-mcp.shawn89890916.workers.dev",
-    "navopath-connect.shawn89890916.workers.dev"
+    "connect.navopath.com"
   ],
   "dataSharing": [
     {
       "recipient": "NavoPath Cloud",
       "hosts": [
         "navopath-mcp.shawn89890916.workers.dev",
-        "navopath-connect.shawn89890916.workers.dev"
+        "connect.navopath.com"
       ],
       "data": [
         "credentials",

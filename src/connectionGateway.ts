@@ -1,7 +1,7 @@
 // Explicit opt-in for preview builds. Retain manually configured legacy endpoints.
 export function connectionGateway(preview?: string, project?: string, override?: string) {
   const enabled = preview === "true" && project === "https://qbfqiruwgyaxbzdyshdf.supabase.co" && !override;
-  const origin = enabled ? "https://navopath-connect.shawn89890916.workers.dev" : "";
+  const origin = enabled ? "https://connect.navopath.com" : "";
   return {
     connectOrigin: origin,
     mcpEndpoint: origin ? origin + "/mcp" : override || "https://navopath-mcp.shawn89890916.workers.dev/mcp",

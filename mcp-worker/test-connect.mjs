@@ -4,7 +4,7 @@ import { Miniflare, Response } from 'miniflare';
 const cfg = JSON.parse(readFileSync('wrangler.connect.jsonc'));
 assert(!cfg.queues && !cfg.triggers && !cfg.routes);
 const id = '12345678-1234-4234-a234-123456789abc';
-const origin = 'https://navopath-connect.shawn89890916.workers.dev';
+const origin = 'https://connect.navopath.com';
 const fake = 'sb_secret_fixture';
 let bad = [], lookups = 0;
 const mf = new Miniflare({
