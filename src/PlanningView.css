@@ -1371,8 +1371,7 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   }
   #root .df-app .df-planning .df-tree-wrap { padding: 16px 12px 24px; }
 }
-@media (orientation: portrait),
-       (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   #root .df-app .df-planning .df-metrics-panel {
     min-width: 0;
     max-width: 100%;
@@ -1383,12 +1382,6 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
     max-width: 100%;
     overflow: visible;
     display: block;
-  }
-  #root .df-app .df-planning .df-metrics-donut-panel {
-    min-width: 0;
-    max-width: 100%;
-    overflow: visible;
-    min-height: 0;
   }
   .df-app .df-plan-project-node {
     width: 100%;
@@ -1423,18 +1416,6 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   .df-planning.compact-layout [draggable="true"] {
     cursor: default;
   }
-  #root .df-app .df-planning .df-tree-wrap {
-    grid-column: 1 / -1;
-    grid-row: 1 / 2;
-    min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-    padding: 8px 6px 64px;
-    transition: transform var(--motion-layout) var(--motion-ease);
-  }
   #root .df-app .df-planning .df-project-tasks{padding-left:8px;margin:5px 0 0;gap:5px}
   #root .df-app .df-planning .df-category-branch { margin-bottom: 12px; }
   #root .df-app .df-planning.compact-layout .df-category-branch {
@@ -1464,26 +1445,23 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
     height: 44px;
     min-height: 44px;
   }
-  #root .df-app .df-planning .df-metrics-view{
-    min-width: 0;
-    max-width: 100%;
-    overflow: visible;padding:54px 10px 28px}
   #root .df-app .df-planning .df-metrics-header{width:44px;height:44px;padding:0;border:0}
   #root .df-app .df-planning .df-metrics-toolbar{display:block}
   #root .df-app .df-planning .df-metrics-toolbar .df-filter-trigger{width:44px;height:44px;border:0;background:transparent}
-  #root .df-app .df-planning .df-metrics-donut-wrap{
-    min-width: 0;
-    max-width: 100%;overflow:visible;
-    width: 100%;min-height:340px}
-  #root .df-app .df-planning .df-metrics-donut{width:min(470px,112vw);
-    height: auto;transform:scale(1.08);max-width:none;transform-origin:center}
 }
 @media (orientation: portrait) {
   #root .df-app .df-planning .df-metrics-view {
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;padding:54px 10px 28px;
     flex: 0 0 auto;
     min-height: 0;
   }
   #root .df-app .df-planning .df-metrics-donut-panel {
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -1515,6 +1493,9 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
     font: 700 17px/1.2 var(--paper-sans);
   }
   #root .df-app .df-planning .df-metrics-donut-wrap {
+    min-width: 0;
+    max-width: 100%;overflow:visible;
+    width: 100%;min-height:340px;
     position: relative;
     flex: 0 0 auto;
     width: 100%;
@@ -1523,7 +1504,8 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
     aspect-ratio: 1;
     overflow: hidden;
   }
-  #root .df-app .df-planning .df-metrics-donut {
+  #root .df-app .df-planning .df-metrics-donut {width:min(470px,112vw);
+    height: auto;transform:scale(1.08);max-width:none;transform-origin:center;
     position: absolute;
     top: 50%;
     left: 50%;
@@ -1590,7 +1572,17 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   }
 }
 @media (orientation: portrait) {
-  #root .df-app .df-planning .df-tree-wrap { grid-column: 1; grid-row: 1; }
+  #root .df-app .df-planning .df-tree-wrap {
+    grid-column: 1 / -1;
+    grid-row: 1 / 2;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding: 8px 6px 64px;
+    transition: transform var(--motion-layout) var(--motion-ease); grid-column: 1; grid-row: 1; }
 }
 @media (orientation: portrait) {
   #root .df-app .df-planning .df-filter-trigger {

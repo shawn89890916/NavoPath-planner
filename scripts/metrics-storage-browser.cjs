@@ -73,6 +73,45 @@ async function runServer() {
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
   }
 }
+
+async function exerciseWorkspaceOrientation(win, url) {
+  // Use the real app with an isolated local preview, not a fixture that forces mobile markup.
+  await win.webContents.executeJavaScript(
+    'localStorage.setItem("planner-preview-settings", JSON.stringify({ workspaceGuideStep: "done" }))'
+  );
+  win.setContentSize(807, 796);
+  await win.loadURL(new URL("/app?preview=local", url).href);
+  async function verify(portrait) {
+    const result = await win.webContents.executeJavaScript(`(async () => {
+      const portrait = ${portrait};
+      const visible = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).visibility === "visible");
+      const rect = (el) => el?.getBoundingClientRect();
+      let state;
+      for (let i = 0; i < 150; i++) {
+        const root = document.querySelector(".df-app.mode-execute");
+        const tasks = root?.querySelector(".df-execute > .df-candidate-panel");
+        const timeline = root?.querySelector(".df-execute > .df-timeline-panel");
+        const header = visible(root?.querySelector(".df-header"));
+        const dock = visible(document.querySelector(".df-mobile-dock--viewport"));
+        const trigger = visible(document.querySelector(".df-mobile-candidates-trigger"));
+        const split = visible(tasks) && visible(timeline) && rect(tasks).left < rect(timeline).left;
+        state = { width: innerWidth, height: innerHeight, layout: root?.dataset.workspaceLayout, header, dock, trigger, split };
+        if (matchMedia("(orientation: portrait)").matches === portrait
+          && state.layout === (portrait ? "portrait" : "wide") && header === !portrait
+          && dock === portrait && trigger === portrait && split === !portrait) return state;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Unexpected live workspace layout: " + JSON.stringify(state));
+    })()`);
+    console.log("Workspace orientation Chromium: " + JSON.stringify(result));
+  }
+  await verify(false);
+  win.setContentSize(796, 807);
+  await verify(true);
+  win.setContentSize(807, 796);
+  await verify(false);
+}
+
 async function runRenderer() {
   const { app, BrowserWindow } = require("electron");
   const profile = process.env.NAVOPATH_METRICS_TEST_PROFILE;
@@ -105,9 +144,8 @@ async function runRenderer() {
           console.log("Chromium "+phase+": "+JSON.stringify(result.value));
         }
       }
-      for (const [width,height] of [[420,840],[300,640],[620,440]]) {
+      for (const [width,height,touch] of [[420,840,true],[300,640,true],[600,720,false]]) {
         win.setContentSize(width,height);
-        const touch = width < height;
         const debuggerSession = win.webContents.debugger;
         if (touch) {
           debuggerSession.attach("1.3");
@@ -115,10 +153,10 @@ async function runRenderer() {
           await debuggerSession.sendCommand("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
         }
         try {
-          await win.loadURL(url+"?phase=exerciseSideWorkspace");
+          await win.loadURL(url+"?phase=exerciseSideWorkspace"+(touch?"":"&fixture=dock"));
           const result=await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await Promise.race([window.metricsResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Side workspace fixture timed out')),55000))]);await new Promise(r=>setTimeout(r,20));}throw Error('Side workspace fixture missing');})()");
           if (!result || result.error) throw Error(result?.error || "Side workspace fixture failed");
-          if (touch && !result.value.coarsePointer) throw Error("Side workspace fixture needs a coarse pointer");
+          if (result.value.coarsePointer !== touch || result.value.docked !== !touch) throw Error("Unexpected side workspace fixture input mode");
           console.log("Side workspace Chromium: "+JSON.stringify(result.value));
         } finally {
           if (touch && debuggerSession.isAttached()) {
@@ -128,6 +166,7 @@ async function runRenderer() {
           }
         }
       }
+      await exerciseWorkspaceOrientation(win, url);
       win.setContentSize(420,840);
       await exerciseReadingConnector(BrowserWindow, profile, url, windowOptions);
     } else {

@@ -6782,11 +6782,6 @@ html[data-motion-preference="off"][data-motion-scope="timeline-view"]::view-tran
   html[data-motion-scope="timeline-view"]::view-transition-old(navo-motion-surface),
   html[data-motion-scope="timeline-view"]::view-transition-new(navo-motion-surface) { animation-duration: .001ms; }
 }
-html[data-motion-scope="timeline"]::view-transition-old(navo-motion-surface),
-html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface) {
-  animation-duration: 320ms;
-  animation-timing-function: var(--motion-spring-smooth);
-}
 
 /* Restore the browser's per-name geometry keyframes before tuning the spring. */
 ::view-transition-group(.navo-vt-ruler),
@@ -6796,6 +6791,15 @@ html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface) {
   animation: revert;
   animation-duration: var(--motion-view-duration);
   animation-timing-function: var(--motion-spring-view);
+}
+/* Date paging settles the shared geometry and background together. */
+html[data-motion-scope="timeline"]::view-transition-old(navo-motion-surface),
+html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface),
+html[data-motion-scope="timeline"]::view-transition-group(.navo-vt-ruler),
+html[data-motion-scope="timeline"]::view-transition-group(.navo-vt-text),
+html[data-motion-scope="timeline"]::view-transition-group(.navo-vt-task) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--motion-spring-smooth);
 }
 html::view-transition-group(.navo-vt-task) {
   overflow: clip;
@@ -9253,19 +9257,6 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 }
 /* Keep the daily timeline at a stable reading width until the layout stacks. */
 @media (orientation: portrait) {
-  body {
-    min-width: 0;
-  }
-  .df-app {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-  }
-  .df-app .df-execute {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-  }
   .df-app .df-candidate-panel {
     width: 100%;
     min-width: 0;
@@ -14743,8 +14734,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
 @media (max-width: 760px) {
   .df-ai-provider-grid { grid-template-columns: 1fr; }
 }
-@media (orientation: portrait),
-       (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   #root .df-app .df-task-card .df-candidate-main { grid-column: 2; grid-row: 1; }
   #root .df-app .df-task-card .df-task-block-duration { grid-column: 2; grid-row: 2; justify-self: start; }
   /* Matrix cards use the checkbox as a small corner control. The copy gets
@@ -14753,6 +14743,9 @@ body.df-unified-dragging .df-unified-drag-overlay {
   /* Keep the metrics report inside the narrow paper column. SVG labels may
      extend beyond the ring, so the whole report stays visible and scrollable. */
   .df-app {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     width: 100%;
     min-width: 0;
     height: 100dvh;
@@ -14800,6 +14793,9 @@ body.df-unified-dragging .df-unified-drag-overlay {
   }
   .df-app .df-execute {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
     height: calc(100dvh - 56px);
     min-height: 0;
     padding: 0 8px;
@@ -14825,29 +14821,11 @@ body.df-unified-dragging .df-unified-drag-overlay {
     border: 0;
     pointer-events: none;
   }
-  .df-compact-execute-tabs {
-    display: flex;
-    align-items: stretch;
-    height: 44px;
-    pointer-events: auto;
-  }
   .df-compact-calendar-tabs {
     display: flex;
     align-items: stretch;
     height: 44px;
     pointer-events: auto;
-  }
-  .df-compact-execute-tabs button {
-    min-width: 52px;
-    min-height: 44px;
-    padding: 0 7px;
-    border: 1px solid var(--paper-rule-strong);
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: var(--text-muted);
-    box-shadow: none;
-    font-size: 11px;
-    font-weight: 650;
   }
   .df-compact-calendar-tabs button {
     min-width: 52px;
@@ -14868,10 +14846,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     color: var(--text-main);
     font-size: 20px;
     font-weight: 800;
-  }
-  .df-compact-execute-tabs button.active {
-    color: var(--text-main);
-    border-color: var(--accent-active);
   }
   .df-compact-calendar-tabs button.active {
     color: var(--text-main);
@@ -15087,22 +15061,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-header-fade {
     display: none;
   }
-  #root .df-app {
-    position: fixed;
-    --workspace-shell-border-width: 0px;
-    inset: 0;
-    width: auto;
-    height: auto;
-    min-height: 0;
-    overflow: hidden;
-    padding-top: env(safe-area-inset-top);
-    border: 0;
-    border-radius: 0;
-    background: var(--surface-main);
-    box-shadow: none;
-    box-sizing: border-box;
-    transform: none;
-  }
   html.is-native-ios #root .df-app {
     inset: 0;
     padding-top: env(safe-area-inset-top);
@@ -15124,11 +15082,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     z-index: 1001;
     pointer-events: none;
     font: 500 13px/1.4 var(--df-font-ui);
-  }
-  :root {
-    --mobile-fab-bottom: calc(72px + env(safe-area-inset-bottom));
-    --mobile-fab-size: 48px;
-    --mobile-fab-edge: 16px;
   }
   .df-mobile-quick-add-fab,
   .df-mobile-execution-controls .df-mobile-candidates-trigger {
@@ -15312,9 +15265,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     justify-content: flex-end;
     gap: 0;
   }
-  #root .df-app.mode-execute > .df-execute {
-    border-radius: 0;
-  }
   #root .df-app.mode-execute .df-candidate-panel.compact-active {
     position: relative;
     padding: 64px 6px 0;
@@ -15350,48 +15300,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     background: var(--surface-main);
     corner-shape: var(--corner-shape, squircle);
   }
-  #root .df-app.mode-execute .df-compact-execute-tabs {
-    height: 44px;
-    gap: 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-card);
-    background: transparent;
-    corner-shape: var(--corner-shape, squircle);
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs button {
-    position: relative;
-    width: 124px;
-    min-width: 124px;
-    height: 44px;
-    padding: 0;
-    border: 1px solid var(--paper-rule-strong);
-    border-radius: var(--radius-card);
-    color: var(--text-muted);
-    background: transparent;
-    box-shadow: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: initial;
-    gap: 0;
-    overflow: hidden;
-    font: 700 12px/1 var(--paper-sans);
-    corner-shape: var(--corner-shape, squircle);
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs button.active {
-    color: var(--text-main);
-    border-color: var(--paper-rule-strong);
-    background: var(--surface-main);
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs button svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.45;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
   #root .df-app.mode-execute .df-compact-calendar-tabs svg {
     width: 14px;
     height: 14px;
@@ -15400,69 +15308,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     stroke-width: 1.45;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs .dayflow-icon.compact {
-    width: 29px;
-    height: 29px;
-    min-width: 29px;
-    margin: 0;
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs .dayflow-icon img {
-    width: 100%;
-    height: 100%;
-    filter: none;
-  }
-  #root .df-app.mode-execute .df-compact-mode-logo {
-    position: absolute;
-    z-index: 2;
-    top: 2px;
-    left: 2px;
-    width: 40px;
-    height: 40px;
-    display: grid;
-    place-items: center;
-    border: 1px solid color-mix(in srgb, #000 14%, transparent);
-    border-radius: 6px;
-    background: #fff;
-    box-shadow: none;
-    transition: transform var(--motion-base) var(--paper-ease, cubic-bezier(.2, .75, .25, 1));
-    will-change: transform;
-    corner-shape: var(--corner-shape, squircle);
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs button.schedule-state .df-compact-mode-logo { transform: none; }
-  #root .df-app.mode-execute .df-compact-mode-label {
-    position: absolute;
-    z-index: 1;
-    top: 50%;
-    color: var(--text-main);
-    transform: translateY(-50%);
-    transition: opacity 100ms linear, transform 180ms var(--paper-ease, cubic-bezier(.2, .75, .25, 1));
-    white-space: nowrap;
-  }
-  #root .df-app.mode-execute .df-compact-mode-label.tasks-label {
-    left: 48px;
-  }
-  #root .df-app.mode-execute .df-compact-mode-label.schedule-label {
-    left: 10px;
-    opacity: 0;
-    transform: translate(-4px, -50%);
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs button.schedule-state .tasks-label {
-    opacity: 0;
-    transform: translate(6px, -50%);
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs button.schedule-state .schedule-label {
-    opacity: 1;
-    transform: translate(0, -50%);
-    transition-delay: 85ms;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    #root .df-app.mode-execute .df-compact-mode-logo {
-      transition: none;
-    }
-    #root .df-app.mode-execute .df-compact-mode-label {
-      transition: none;
-    }
   }
   #root .df-app.mode-execute .df-compact-date-arrow {
     display: inline-flex;
@@ -15656,13 +15501,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     background: var(--surface-raised);
     border-radius: var(--radius-card);
   }
-  #root .df-app .df-compact-date-display.is-readonly {
-    position: absolute;
-    left: 50%;
-    top: 0;
-    transform: translateX(-50%);
-    pointer-events: none;
-  }
   #root .df-app .df-compact-date-display strong {
     font: 650 20px/1 var(--paper-sans);
   }
@@ -15681,22 +15519,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app[data-timeline-view="month"] .df-compact-date-display strong { font-size: 16px; }
   #root .df-app[data-timeline-view="month"] .df-compact-date-display .df-date-title-chevron { display: none; }
   @media (max-width: 374px) {
-    #root .df-app.mode-execute .df-compact-execute-tabs button {
-      width: 108px;
-      min-width: 108px;
-    }
-    #root .df-app.mode-execute .df-compact-mode-logo {
-      width: 34px;
-      height: 34px;
-      top: 4px;
-    }
-    #root .df-app.mode-execute .df-compact-execute-tabs button.schedule-state .df-compact-mode-logo { transform: none; }
-    #root .df-app.mode-execute .df-compact-mode-label.tasks-label {
-      left: 42px;
-    }
-    #root .df-app.mode-execute .df-compact-mode-label.schedule-label {
-      left: 6px;
-    }
     #root .df-app.mode-execute .df-compact-date-arrow {
       width: 34px;
       min-width: 34px;
@@ -15828,35 +15650,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     flex: 0 1 auto;
     white-space: normal;
     overflow: visible;
-  }
-  html {
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
-  body {
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-    overscroll-behavior: none;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
-  #root {
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-    background: var(--surface-main);
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
   }
   #root .df-app .df-quick-add-input-box input {
     font-size: 16px;
@@ -16713,7 +16506,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-ai-panel-reference .df-ai-panel-head:active { cursor: grabbing; }
   #root .df-app .df-ai-panel-reference .df-ai-panel-head :is(button, summary, input, select, textarea, label) { cursor: pointer; }
 }
-@media (min-width: 981px) and (orientation: landscape) {
+@media (orientation: landscape) {
   #root .df-app .df-ai-panel-reference .df-ai-reference-tool.dock { display: grid; }
   #root .df-app .df-ai-panel-reference.is-docked {
     top: 58px;
@@ -16792,7 +16585,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   white-space: var(--candidate-title-whitespace, nowrap);
   text-overflow: ellipsis;
 }
-@media (orientation: landscape) and (min-width: 981px) and (pointer: fine) {
+@media (orientation: landscape) and (pointer: fine) {
   #root .df-app.mode-execute:not(.product-demo-workspace) .df-candidate-list .df-candidate-task-row:not(.df-reading-candidate-group *) > .df-task-card:is([data-kind="task"], [data-kind="habit"]) {
     --task-padding-y: 3.5px;
     --task-min-height: 43px;
@@ -16833,12 +16626,51 @@ body.df-unified-dragging .df-unified-drag-overlay {
 ) {
   background-color: var(--bg-app);
 }
-@media (max-width: 980px) {
-  html { max-width: 100%; overflow-x: hidden; }
-  body { max-width: 100%; overflow-x: hidden; }
-  #root { max-width: 100%; overflow-x: hidden; }
-  #root .df-app { max-width: 100%; overflow-x: hidden; }
+@media (orientation: portrait) {
+  html {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%; max-width: 100%; overflow-x: hidden; }
+  body {
+    min-width: 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%; max-width: 100%; overflow-x: hidden; }
+  #root {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--surface-main);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%; max-width: 100%; overflow-x: hidden; }
+  #root .df-app {
+    position: fixed;
+    --workspace-shell-border-width: 0px;
+    inset: 0;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+    padding-top: env(safe-area-inset-top);
+    border: 0;
+    border-radius: 0;
+    background: var(--surface-main);
+    box-shadow: none;
+    box-sizing: border-box;
+    transform: none; max-width: 100%; overflow-x: hidden; }
   #root .df-app.mode-execute > .df-execute {
+    border-radius: 0;
     width: 100%;
     min-width: 0;
     padding: 8px 0 calc(56px + env(safe-area-inset-bottom));
@@ -17213,11 +17045,11 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   backdrop-filter: none;
   box-shadow: none;
 }
-@media (min-width: 981px) and (orientation: landscape) {
+@media (orientation: landscape) {
   #root .df-app.mode-execute > .df-execute:not(.df-template-shell):not(.fullscreen) {
     position: relative;
     isolation: isolate;
-    --candidate-resting-width: var(--df-candidate-width, clamp(400px, 32vw, 470px));
+    --candidate-resting-width: min(var(--df-candidate-width, clamp(400px, 32vw, 470px)), max(160px, 42vw));
     --candidate-overlay-width: 248px;
     grid-template-columns: var(--candidate-resting-width) minmax(0, 1fr);
     gap: 0;
@@ -17510,7 +17342,7 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   #root .df-app .df-brand-ai-button { width: 44px; height: 44px; }
   #root .df-app .df-header-right > .df-user-avatar { width: 44px; height: 44px; }
 }
-@media (min-width: 981px) and (orientation: landscape) {
+@media (orientation: landscape) {
   #root .df-app.mode-execute > .df-add-fab {
     position: fixed;
     right: 24px;
@@ -17774,8 +17606,7 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
 }
 /* Settings surface: one profile entry point on compact layouts, with clear
    paper groups and a single ChatGPT-style accent palette. */
-@media (orientation: portrait),
-       (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   .df-mobile-dock--viewport {
     display: grid;
     position: fixed;
@@ -17955,28 +17786,11 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   stroke-width: 2.8;
   color: var(--task-check-mark, #1f2430);
 }
-/* Keep narrow landscape in the same single-panel compact mode as portrait. */
 @media (min-width: 761px) and (max-width: 980px) and (orientation: landscape) {
   #root .df-app.mode-execute > .df-execute {
     grid-template-columns: minmax(0, 1fr);
   }
-  #root .df-app.mode-execute .df-compact-execute-tabs {
-    position: fixed;
-    z-index: 100051;
-    top: auto;
-    right: auto;
-    bottom: calc(68px + env(safe-area-inset-bottom));
-    left: 12px;
-  }
-  #root .df-app.mode-execute .df-compact-execute-tabs button {
-    width: 166px;
-    min-width: 166px;
-    background: var(--surface-main);
-  }
   #root .df-app.mode-execute .df-candidate-panel.compact-active .df-candidate-list { padding-bottom: 72px; }
-  #root .df-app.mode-execute .df-compact-mode-logo { display: none; }
-  #root .df-app.mode-execute .df-compact-mode-label.tasks-label,
-  #root .df-app.mode-execute .df-compact-mode-label.schedule-label { left: 12px; }
 }
 /* Apply to the workspace and its body-level portals. */
 :where(body:has(> #root > .df-app)) {
@@ -18423,9 +18237,6 @@ body[data-navopath-base-theme="light"],
   #root .df-app.mode-execute .df-compact-execute-controls:has(> .df-compact-brand) {
     grid-template-columns: 44px minmax(0, 1fr) auto;
   }
-  #root .df-app.mode-execute .df-compact-execute-controls:has(> .df-compact-brand):has(> .df-compact-execute-tabs) {
-    grid-template-columns: 44px auto minmax(0, 1fr) auto;
-  }
   #root .df-app .df-compact-brand {
     grid-column: 1;
     display: grid;
@@ -18582,90 +18393,15 @@ body[data-navopath-base-theme="light"],
 @media (orientation: portrait) {
   #root .df-app .df-panel-title .df-shelf-title-button { min-height: 44px; }
 }
-@media (orientation: landscape) and (max-width: 980px) {
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split {
-    display: grid;
-    grid-template-columns: minmax(230px, 34%) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    gap: 0;
-  }
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split .df-candidate-panel {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    padding: 5px 8px 0;
-    border-inline-end: 1px solid var(--paper-rule);
-  }
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split .df-timeline-panel {
-    grid-column: 2;
-    grid-row: 1;
-    min-height: 0;
-    height: 100%;
-  }
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split .df-compact-execute-controls {
-    left: max(230px, 34%);
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split .df-candidate-panel > .df-panel-title {
-    position: relative;
-    inset: auto;
-    width: auto;
-    padding: 0;
-    flex-shrink: 0;
-  }
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split .df-candidate-panel > .df-panel-title h2 { display: block; font-size: 14px; }
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split .df-candidate-panel > .df-panel-title > div { position: static; gap: 0; }
-  #root .df-app.mode-execute .shelf-timeline-split .df-panel-title :is(.df-candidate-header-icon, .df-ai-plan-title-icon, .ui-action-disclosure > summary) {
-    width: 36px;
-    min-width: 36px;
-  }
-  #root .df-app.mode-execute .shelf-timeline-split :is(.df-project-group, .df-habit-candidate-card) {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    padding: 0;
-  }
-  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header {
-    min-height: 30px;
-    padding: 0 3px 4px;
-    gap: 6px;
-    border-bottom: 1px solid var(--paper-rule);
-  }
-  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    flex: 1 1 auto;
-    min-height: 30px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    text-align: start;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle svg { flex: none; }
-}
 
 /* Workspace tools reserve a row for the compact dock. */
-@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
-  :root {
-    --workspace-panel-toolbar: 0px;
-    --workspace-dock-height: calc(57px + env(safe-area-inset-bottom));
-  }
-}
 @media (orientation: portrait) {
   :root {
+    --mobile-fab-bottom: calc(72px + env(safe-area-inset-bottom));
+    --mobile-fab-size: 48px;
+    --mobile-fab-edge: 16px;
+    --workspace-panel-toolbar: 0px;
+    --workspace-dock-height: calc(57px + env(safe-area-inset-bottom));
     --workspace-panel-top: 4dvh;
     --workspace-panel-gap: 0px;
     --workspace-panel-radius: var(--radius-card) var(--radius-card) 0 0;
@@ -18816,9 +18552,7 @@ body[data-navopath-base-theme="light"],
   #root .df-app.mode-execute .df-project-group-header,
   #root .df-app.mode-execute .df-project-group-toggle,
   #root .df-app.mode-execute .df-candidate-list .df-task-group-header,
-  #root .df-app.mode-execute .df-candidate-list .df-group-inline-action,
-  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-header,
-  #root .df-app.mode-execute .shelf-timeline-split .df-project-group-toggle {
+  #root .df-app.mode-execute .df-candidate-list .df-group-inline-action {
     min-height: 44px;
   }
   #root .df-app.mode-execute .df-quick-add input,
@@ -18909,7 +18643,7 @@ body[data-navopath-base-theme="light"],
 #root .df-app.mode-execute[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-candidate-resize-zone {
   pointer-events: none;
 }
-@media (min-width: 981px) and (orientation: landscape) {
+@media (orientation: landscape) {
   #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.fullscreen) {
     container-type: inline-size;
     transition: grid-template-columns var(--panel-motion);
@@ -19014,12 +18748,6 @@ body[data-navopath-base-theme="light"],
   #root .df-app.mode-execute > .df-execute:not(.df-template-shell):not(.fullscreen) {
     --candidate-overlay-width: 0px;
   }
-  #root .df-app.mode-execute > .df-execute.shelf-timeline-split:not(.fullscreen) {
-    transition: grid-template-columns var(--panel-motion);
-  }
-  #root .df-app.mode-execute[data-overlay-panel-open] > .df-execute.shelf-timeline-split:not(.fullscreen) {
-    grid-template-columns: 0px minmax(0, 1fr);
-  }
   #root .df-app.mode-execute:not([data-phone-execution]) > .df-execute > .df-candidate-panel {
     transition: opacity var(--motion-fade);
   }
@@ -19028,54 +18756,12 @@ body[data-navopath-base-theme="light"],
     opacity: 0;
     pointer-events: none;
   }
-  #root .df-app.mode-execute .shelf-timeline-split .df-compact-execute-controls {
-    transition: left var(--panel-motion);
-  }
-  #root .df-app.mode-execute[data-overlay-panel-open] > .shelf-timeline-split .df-compact-execute-controls {
-    left: 0;
-  }
-}
-/* The compact landscape toolbar has a separate date control. Keep its
-   alignment animated while the Tasks track folds. */
-@media (max-width: 980px) and (orientation: landscape) {
-  #root .df-app.mode-execute .df-compact-date-position {
-    min-width: 0;
-    container-type: inline-size;
-  }
-  #root .df-app .df-compact-date-position .df-compact-date-display {
-    position: relative;
-    left: auto;
-    width: max-content;
-    transform: translate3d(calc(50cqw - 50%), 0, 0);
-    transition: transform var(--panel-motion);
-  }
-}
-@media (760px <= width <= 980px) and (orientation: landscape) {
-  #root .df-app.mode-execute .shelf-timeline-split {
-    --compact-overlay-date-inset: 16px;
-  }
-  #root .df-app[data-overlay-panel-open] .df-compact-date-position .df-compact-date-display {
-    transform: translate3d(calc(var(--compact-overlay-date-inset) - 5px), 0, 0);
-  }
-  #root .df-app[data-overlay-panel-open] .df-compact-date-position .df-date-title-chevron {
-    visibility: hidden;
-  }
-  #root .df-app.mode-execute .shelf-timeline-split > .df-timeline-panel .df-timeline-daily {
-    container-type: inline-size;
-  }
-  #root .df-app.mode-execute .shelf-timeline-split > .df-timeline-panel .df-timeline-daily > .df-timeline-allday {
-    transform: translate3d(0, 0, 0);
-    transition: transform var(--panel-motion);
-  }
-  #root .df-app.mode-execute[data-overlay-panel-open] .shelf-timeline-split > .df-timeline-panel .df-timeline-daily > .df-timeline-allday {
-    transform: translate3d(calc(var(--compact-overlay-date-inset) - (100cqw - min(500px, calc(100cqw - 24px))) / 2), 0, 0);
-  }
 }
 @media (width < 760px) {
   .df-workspace-overlay { inset: 0 0 var(--workspace-dock-height); }
   .df-workspace-overlay-card { width: 100%; border-radius: 0; }
 }
-@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   #root .df-app[data-overlay-panel-open][data-phone-execution] {
     --side-workspace-offset: 0px;
   }
