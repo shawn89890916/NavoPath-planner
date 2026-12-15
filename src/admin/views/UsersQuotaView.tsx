@@ -9,6 +9,7 @@ type Edit = { user: AdminUserRow; reset: boolean };
 function localTime(value: string | null) {
   if (!value) return "";
   const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 function QuotaDialog({ edit, t, close, saved }: {

@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCorsHeaders, parseAllowedOrigins, resolveAdminActor } from "./auth.ts";
 import type { AdminActor } from "./auth.ts";
-import { handleAdminAction } from "./handlers.ts";
+import { handleAdminAction, readProbeBody } from "./handlers.ts";
 import type { AdminDeps } from "./handlers.ts";
 
 const userId = "55555555-5555-4555-8555-555555555555";
@@ -278,4 +278,16 @@ test("status-only transport stops at the first line and bounded mode rejects an 
     else await assert.rejects(result[Symbol.asyncIterator]().next(), /too large/);
     result.destroy();
   }
+});
+
+test("probe reads only the first SSE data line, including split UTF-8, and fails closed", async () => {
+  async function* parts(text: string) {
+    for (const byte of new TextEncoder().encode(text)) yield Uint8Array.of(byte);
+    throw new Error("stream still open");
+  }
+  const type = "text/event-stream; charset=utf-8";
+  assert.deepEqual(await readProbeBody(200, type, parts(': ping\r\nevent: message\r\ndata: {"result":"测试"}\r\n')),
+    { status: 200, json: { result: "测试" } });
+  assert.deepEqual(await readProbeBody(200, type, parts("data: invalid\ndata: {}\n")), { status: 200 });
+  assert.deepEqual(await readProbeBody(200, type, parts("data: " + " ".repeat(16384) + "{}\n")), { status: 200 });
 });

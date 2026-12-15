@@ -8,6 +8,7 @@ export default defineConfig({
   base: "/",
   publicDir: "public",
   plugins: [react()],
+  optimizeDeps: { include: ["fflate"] },
   // The browser resolves ../src from the site root to /src during development.
   resolve: { alias: { "/src/admin/main.tsx": fileURLToPath(new URL("./src/admin/main.tsx", import.meta.url)) } },
   build: {

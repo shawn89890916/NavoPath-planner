@@ -70,6 +70,35 @@ const diagnostics = [
   ["spSync", "navopath_sp_sync_state", "user_id,status:state->>status,revision,updated_at", "updated_at"],
 ];
 
+export const probeByteLimit = 16 * 1024;
+
+// Stop at the first SSE data line. A stream may stay open after the reply.
+export async function readProbeBody(status: number, contentType: string, body: AsyncIterable<Uint8Array>) {
+  const media = contentType.split(";")[0].trim().toLowerCase();
+  const stream = media === "text/event-stream";
+  if (!stream && !/^application\/(?:[\w.+-]+\+)?json$/.test(media)) return { status };
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0;
+  let text = "";
+  try {
+    for await (const chunk of body) {
+      size += chunk.length;
+      if (size > probeByteLimit) return { status };
+      text += decoder.decode(chunk, { stream: true });
+      if (!stream) continue;
+      const lines = text.split(/\r\n?|\n/);
+      text = lines.pop() ?? "";
+      const first = lines.find(line => line.startsWith("data:"));
+      if (first) return { status, json: JSON.parse(first.slice(5)) };
+    }
+    text += decoder.decode();
+    if (stream && !text.startsWith("data:")) return { status };
+    return { status, json: JSON.parse(stream ? text.slice(5) : text) };
+  } catch {
+    return { status };
+  }
+}
+
 function probeSummary(mode: string, json: unknown, token: string): Row {
   const safe = (s: unknown): s is string => typeof s === "string" && !!s && s.length <= 2048
     && (!token || !s.includes(token)) && !/bearer\s/i.test(s);

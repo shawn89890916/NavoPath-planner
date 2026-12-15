@@ -1,7 +1,7 @@
 import { pinnedHttpRequest } from "../extension-download/pinned-http.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.107.0";
 import { buildCorsHeaders, parseAllowedOrigins, resolveAdminActor } from "./auth.ts";
-import { AdminError, handleAdminAction } from "./handlers.ts";
+import { AdminError, handleAdminAction, readProbeBody, probeByteLimit } from "./handlers.ts";
 import type { AdminDeps } from "./handlers.ts";
 
 const maxBytes = 256 * 1024;
@@ -16,30 +16,20 @@ const request: AdminDeps["request"] = async (url, address, token, body, signal, 
   const encoder = new TextEncoder();
   const headers = [
     `${body ? "POST" : "GET"} ${url.pathname}${url.search} HTTP/1.1`,
-    `Host: ${url.host}`, "Accept: application/json, text/event-stream", "Connection: close",
+    `Host: ${url.host}`, "Accept: application/json, text/event-stream", "Accept-Encoding: identity", "Connection: close",
   ];
   if (token) headers.push(`Authorization: Bearer ${token}`);
   if (body) headers.push("Content-Type: application/json", `Content-Length: ${encoder.encode(body).length}`);
   const bytes = encoder.encode([...headers, "", body].join("\r\n"));
-  const maxBodyBytes = 16 * 1024;
+  const maxBodyBytes = probeByteLimit;
   const response = await pinnedHttpRequest(url, address, signal, {
     connect: hostname => Deno.connect({ hostname, port: 443 }),
     startTls: (conn, hostname) => Deno.startTls(conn as Deno.TcpConn, { hostname }),
   }, { request: bytes, maxBodyBytes, statusOnly: !readJson });
   const status = response.statusCode;
   try {
-    if (!readJson || status >= 300 || Number(response.headers["content-length"]) > maxBodyBytes ||
-        !/^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(response.headers["content-type"] ?? "")) return { status };
-    const buffer = new Uint8Array(maxBodyBytes);
-    let size = 0;
-    for await (const chunk of response) {
-      if (size + chunk.length > maxBodyBytes) return { status };
-      buffer.set(chunk, size);
-      size += chunk.length;
-    }
-    return { status, json: JSON.parse(new TextDecoder().decode(buffer.subarray(0, size))) };
-  } catch {
-    return { status };
+    if (!readJson || status >= 300 || Number(response.headers["content-length"]) > maxBodyBytes) return { status };
+    return await readProbeBody(status, response.headers["content-type"] ?? "", response);
   } finally {
     response.destroy();
   }

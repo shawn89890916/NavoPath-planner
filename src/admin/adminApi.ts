@@ -11,10 +11,12 @@ const client = isConfigured ? createClient(supabaseUrl, anonKey, {
 
 export class AdminApiError extends Error {
   status: number;
-  constructor(status: number) { super("Admin request failed"); this.status = status; }
+  action?: string;
+  constructor(status: number, action?: string) { super("Admin request failed"); this.status = status; this.action = action; }
 }
 export function errorText(error: unknown, t: Messages) {
   const status = error instanceof AdminApiError ? error.status : 0;
+  if (error instanceof AdminApiError && error.status === 403 && error.action && error.action !== "session.me") return t.forbidden;
   return status === 401 ? t.expired : status === 403 ? t.denied : status === 409 ? t.conflict :
     status === 400 ? t.bad : status === 0 ? t.network : status === 422 ? t.invalid : t.failed;
 }
@@ -49,8 +51,8 @@ export async function callAdminAction<T>(action: string, payload: Record<string,
     body: JSON.stringify({ ...payload, action }),
   });
   if (!response.ok) {
-    const error = new AdminApiError(response.status);
-    if (response.status === 401 || response.status === 403) {
+    const error = new AdminApiError(response.status, action);
+    if (response.status === 401 || (response.status === 403 && action === "session.me")) {
       denials.forEach(listener => listener(token, error));
     }
     throw error;
