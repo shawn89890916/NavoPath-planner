@@ -89,11 +89,13 @@ jobs:
           if ($LASTEXITCODE -eq 1) { "changed=true" >> $env:GITHUB_OUTPUT }
           exit 0
       - name: Verify the Windows package identity without publishing
+        id: package-brand
         if: steps.desktop-brand-diff.outputs.changed == 'true'
         run: npm run dist
       - name: Detect post-update installer changes
         id: post-update-installer-diff
-        if: github.event_name == 'pull_request'
+        # Report installer behavior even if the unrelated renderer budget fails.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         shell: pwsh
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -103,10 +105,11 @@ jobs:
           if ($LASTEXITCODE -eq 1) { "changed=true" >> $env:GITHUB_OUTPUT }
           exit 0
       - name: Package the upgrade candidate without publishing
-        if: steps.post-update-installer-diff.outputs.changed == 'true' && steps.desktop-brand-diff.outputs.changed != 'true'
+        if: ${{ !cancelled() && steps.post-update-installer-diff.outputs.changed == 'true' && steps.package-brand.outcome != 'success' }}
+        id: package-upgrade-candidate
         run: npm run dist
       - name: Verify the installed update marker against Beta 42
-        if: steps.post-update-installer-diff.outputs.changed == 'true'
+        if: ${{ !cancelled() && steps.post-update-installer-diff.outputs.changed == 'true' && (steps.package-upgrade-candidate.outcome == 'success' || steps.package-brand.outcome == 'success') }}
         shell: pwsh
         run: ./scripts/post-update-installer-smoke.ps1
       - name: Keep the Windows test installer
