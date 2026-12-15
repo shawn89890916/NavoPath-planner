@@ -29,3 +29,10 @@ it("uses the clicked cell as origin and bounds both axes", () => {
     "--tv-out-x": "180px", "--tv-out-y": "-88px", "--tv-in-scale": "1.065", "--tv-out-scale": "0.93",
   });
 });
+
+it.each(["daily", "3day", "weekly", "month"] as const)("keeps %s stationary on reselection even if the anchor moved", view => {
+  expect(motion(day, cell, size, view, view)).toMatchObject({
+    "--tv-in-x": "0px", "--tv-in-y": "0px", "--tv-in-scale": "1",
+    "--tv-out-x": "0px", "--tv-out-y": "0px", "--tv-out-scale": "1",
+  });
+});

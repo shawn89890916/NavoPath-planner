@@ -2,6 +2,17 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 3
+
+#### 改进
+
+- 天视图也能全屏使用。收起左侧任务栏后点击全屏按钮，按 Esc 或点击右上角按钮即可退出。
+
+#### 修复
+
+- 切换动画尚未结束时，重复点击当前视图不再触发原地缩放。月历加载期间点回当前视图可取消切换。
+- 在不支持原生视图转场的浏览器中，连续切换视图也能重新播放动画。
+
 ### Desktop · 2.2.1 Beta 2
 
 #### 改进
@@ -3864,6 +3875,17 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 3
+
+#### Improved
+
+- Day view now supports full screen. Collapse the task sidebar and click the full-screen button. Press Esc or click the upper-right button to exit.
+
+#### Fixed
+
+- Clicking the active view again while a transition settles no longer triggers a zoom in place. Selecting the current view while the month loads cancels the switch.
+- Rapid view changes now replay the animation in browsers without native view transitions.
 
 ### Desktop · 2.2.1 Beta 2
 

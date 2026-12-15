@@ -87,7 +87,7 @@ import { ExecutionSplitLayout, CandidatePanelShell, CandidatePanelHeader, Timeli
 import { EmptyState } from "./components/EmptyState";
 import { FullscreenErrorBoundary } from "./components/FullscreenErrorBoundary";
 import { ModuleErrorBoundary } from "./components/ModuleErrorBoundary";
-import { OnboardingCue, useTaskExample } from "./components/OnboardingGuide";
+import { useTaskExample } from "./components/useTaskExample";
 import { isOnboardingTask, onboardingBlock, onboardingStage, onboardingTarget, pendingCloudSetup, ONBOARDING_ADD, ONBOARDING_DONE, ONBOARDING_SCHEDULE, ONBOARDING_START } from "./onboarding";
 import { ActionDisclosure, Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
 
@@ -151,6 +151,7 @@ const localStorage = getWorkspaceStorage();
 const sessionStorage = productDemo?.storage ?? window.sessionStorage;
 installBrowserFallback();
 
+const OnboardingCue = lazy(() => import("./components/OnboardingGuide").then(({ OnboardingCue }) => ({ default: OnboardingCue })));
 const AuthGate = lazy(() => import("./AuthGate"));
 const loadDesktopControls = () => import("./components/DesktopDockControls");
 const DesktopDockControls = lazy(loadDesktopControls);
@@ -1079,29 +1080,36 @@ function App() {
     if (!prefersReducedMotion()) void loadViewMotion();
   }, []);
   const viewRequest = useRef(0);
-  const viewPending = useRef(0);
+  const pendingTargetViewRef = useRef<TimelineView | null>(null);
   async function changeTimelineView(nextView: TimelineView, clicked?: TimelineFocusTarget) {
-    const request = ++viewRequest.current;
-    if (!viewMotion && !prefersReducedMotion()) {
-      await loadViewMotion();
-      if (request !== viewRequest.current) return;
-    }
-    if (nextView === "month" && !resolvedMonthView) {
-      try { await loadMonthView(); }
-      catch {
-        if (request === viewRequest.current) showNotice({ message: lang === "zh" ? "月历加载失败，请重试" : "Could not load the month. Please retry." });
-        return;
+    if (!clicked && nextView === timelineView) {
+      if (pendingTargetViewRef.current && pendingTargetViewRef.current !== nextView) {
+        ++viewRequest.current;
+        pendingTargetViewRef.current = null;
       }
-      if (request !== viewRequest.current) return;
+      return;
     }
-    if (!clicked && nextView === timelineView && !viewPending.current) return;
-    const monthFocus = timelineView === "month" ? timelineViewFocusRef.current : null;
-    const viewportFocus = clicked ?? (monthFocus
-      ? { ...monthFocus, date: selectedDate }
-      : { ...currentTimelineViewportFocus(), source: "schedule" as const });
-    viewPending.current = request;
+    const request = ++viewRequest.current;
+    pendingTargetViewRef.current = nextView;
     try {
+      if (!viewMotion && !prefersReducedMotion()) {
+        await loadViewMotion();
+        if (request !== viewRequest.current) return;
+      }
+      if (nextView === "month" && !resolvedMonthView) {
+        try { await loadMonthView(); }
+        catch {
+          if (request === viewRequest.current) showNotice({ message: lang === "zh" ? "月历加载失败，请重试" : "Could not load the month. Please retry." });
+          return;
+        }
+        if (request !== viewRequest.current) return;
+      }
+      const monthFocus = timelineView === "month" ? timelineViewFocusRef.current : null;
+      const viewportFocus = clicked ?? (monthFocus
+        ? { ...monthFocus, date: selectedDate }
+        : { ...currentTimelineViewportFocus(), source: "schedule" as const });
       await runMotionTransition(() => {
+        if (request !== viewRequest.current) return;
         const apply = document.documentElement.dataset.motionScope === "timeline-view"
           ? viewMotion?.captureTimelineView(timelineView, nextView, viewportFocus.date) : undefined;
         flushSync(() => {
@@ -1119,7 +1127,7 @@ function App() {
         apply?.();
       }, { scope: "timeline-view", key: viewRequest });
     } finally {
-      if (request === viewPending.current) viewPending.current = 0;
+      if (request === viewRequest.current) pendingTargetViewRef.current = null;
     }
   }
   const monthScrollRef = useRef<HTMLDivElement>(null);
@@ -10625,27 +10633,29 @@ if (cached?.data && cached?.settings) {
         /></Suspense>
       )}
       <div id="df-portal-target" />
-      {showGuide && onboardingStep === "add" && <OnboardingCue key="add" anchor={taskPaneVisible ? quickComposerRef : quickAddButtonRef}
-        lang={lang} onClose={() => void saveSettings(ONBOARDING_DONE)}>
-        {taskPaneVisible ? (lang === "zh" ? "输入第一条任务并添加" : "Type your first task and add it")
-          : (lang === "zh" ? "添加第一条任务" : "Add your first task")}
-      </OnboardingCue>}
-      {showGuide && onboardingStep === "schedule" && onboardingTask && (guideRowVisible || !taskPaneVisible) && <OnboardingCue key={onboardingTask.id}
-        anchor={guideRowVisible ? onboardingTaskRowRef : tasksGuideAnchor}
-        followRow={guideRowVisible} lang={lang} onClose={() => void saveSettings(ONBOARDING_DONE)}>
-        {guideRowVisible ? (lang === "zh"
-          ? (mobileExecution
-            ? "长按拖到时间轴，或点「安排」按钮选时间"
-            : timelineView === "month"
-              ? "拖到右侧日历格，或点右侧日历按钮安排时间"
-              : "按住拖到右侧时间轴，或点右侧日历按钮安排时间")
-          : (mobileExecution
-            ? "Press and hold to drag onto the timeline, or tap Plan to schedule it"
-            : timelineView === "month"
-              ? "Drag this task onto a day, or click the calendar button to schedule it"
-              : "Drag this task onto the timeline, or click the calendar button to schedule it"))
-          : <Button variant="text" className="df-workspace-guide-action" onClick={revealTasks}>{lang === "zh" ? "打开任务列表" : "Open Tasks"}</Button>}
-      </OnboardingCue>}
+      <Suspense fallback={null}>
+        {showGuide && onboardingStep === "add" && <OnboardingCue key="add" anchor={taskPaneVisible ? quickComposerRef : quickAddButtonRef}
+          lang={lang} onClose={() => void saveSettings(ONBOARDING_DONE)}>
+          {taskPaneVisible ? (lang === "zh" ? "输入第一条任务并添加" : "Type your first task and add it")
+            : (lang === "zh" ? "添加第一条任务" : "Add your first task")}
+        </OnboardingCue>}
+        {showGuide && onboardingStep === "schedule" && onboardingTask && (guideRowVisible || !taskPaneVisible) && <OnboardingCue key={onboardingTask.id}
+          anchor={guideRowVisible ? onboardingTaskRowRef : tasksGuideAnchor}
+          followRow={guideRowVisible} lang={lang} onClose={() => void saveSettings(ONBOARDING_DONE)}>
+          {guideRowVisible ? (lang === "zh"
+            ? (mobileExecution
+              ? "长按拖到时间轴，或点「安排」按钮选时间"
+              : timelineView === "month"
+                ? "拖到右侧日历格，或点右侧日历按钮安排时间"
+                : "按住拖到右侧时间轴，或点右侧日历按钮安排时间")
+            : (mobileExecution
+              ? "Press and hold to drag onto the timeline, or tap Plan to schedule it"
+              : timelineView === "month"
+                ? "Drag this task onto a day, or click the calendar button to schedule it"
+                : "Drag this task onto the timeline, or click the calendar button to schedule it"))
+            : <Button variant="text" className="df-workspace-guide-action" onClick={revealTasks}>{lang === "zh" ? "打开任务列表" : "Open Tasks"}</Button>}
+        </OnboardingCue>}
+      </Suspense>
       {dialog.host}
       {!productDemo && (notificationCenterOpen || !workspacePanel) && <Suspense fallback={null}><ProactiveNotificationCenter
         data={data}
@@ -10761,9 +10771,9 @@ if (cached?.data && cached?.settings) {
                   setCandidatePanelCollapsed(false);
                 }}>&#9654;</button>
                 <span className="df-candidate-collapsed-label">{term(lang, "todayCandidates")}</span>
-                {timelineView !== "daily" && <div className="df-candidate-collapsed-actions">
+                <div className="df-candidate-collapsed-actions">
                   <button className={`df-candidate-strip-btn${fullscreen ? " active" : ""}`} title={t(lang, "candidate.fullscreen")} aria-label={t(lang, "candidate.fullscreen")} onClick={() => setFullscreen((value) => !value)}>⛶</button>
-                </div>}
+                </div>
               </div>
             ) : (
               <>
