@@ -113,8 +113,10 @@ export async function exerciseSideWorkspace(){
           list.scrollTop=120;
           flushSync(()=>setDockFeedback(message));
           const feedback=pick("[data-dock-task-feedback]");
+          // Use settled geometry for hit testing and layout height for reserved space.
+          await frames();
           const rect=feedback.getBoundingClientRect();
-          close(idleHeight-list.clientHeight,rect.height+parseFloat(getComputedStyle(feedback).marginTop),"Dock did not reserve just the notice space");
+          close(idleHeight-list.clientHeight,feedback.offsetHeight+parseFloat(getComputedStyle(feedback).marginTop),"Dock did not reserve just the notice space");
           assert(rect.top>=list.getBoundingClientRect().bottom,"Dock feedback covers the task list");
           assert(rect.right<=shelf.right&&rect.bottom<=innerHeight,"Dock feedback leaves the Tasks surface");
           close(list.scrollTop,120,"Dock feedback moved the reading position");
