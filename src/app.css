@@ -17128,12 +17128,24 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
     grid-template-columns: var(--candidate-resting-width) minmax(0, 1fr);
     gap: 0;
     margin: 0;
-    padding: 6px 12px 12px;
+    --execute-paper-inset: 6px 12px 12px;
+    padding: var(--execute-paper-inset);
     border: 0;
     border-radius: 0;
-    /* The timeline and the space around the task panel share this canvas. */
     background: var(--bg-app);
     overflow: hidden;
+  }
+  /* The paper belongs to the workspace, not the column that slides. Cover
+     both grid tracks, below the candidate list and the timeline content. */
+  #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.df-template-shell, .fullscreen)::before {
+    content: "";
+    position: absolute;
+    inset: var(--execute-paper-inset);
+    z-index: 0;
+    pointer-events: none;
+    border-radius: var(--radius-card);
+    corner-shape: var(--corner-shape, squircle);
+    background: var(--timeline-paper, var(--surface-main));
   }
   #root .df-app.mode-execute .df-header .df-brand-dock-menu {
     top: calc(100% + (var(--workspace-header-height) - 36px) / 2 + 6px);
@@ -18804,6 +18816,17 @@ body[data-navopath-base-theme="light"],
   #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.fullscreen) > .df-timeline-panel {
     width: calc(100cqw - var(--candidate-resting-width));
     box-sizing: border-box;
+    border-radius: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.df-template-shell, .fullscreen) > .df-timeline-panel :is(
+    .df-timeline-body, .df-timeline-content, .df-timeline-daily,
+    .df-timeline-scroll, .df-timeline-canvas, .df-time-grid,
+    .df-timeline-3day-top, .df-timeline-3day-allday, .df-timeline-3day-scroll
+  ) {
+    background-color: transparent;
   }
   #root .df-app.mode-execute > .df-execute.candidate-collapsed:not(.fullscreen) {
     --candidate-overlay-width: 44px;

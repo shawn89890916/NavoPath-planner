@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 18
+
+#### 修复
+
+- 桌面时间轴和左侧任务区共用一张连续底板；打开设置或插件面板时，时间轴内容让位，底板不移动、不截短。
+
 ### Desktop · 2.2.0 Beta 17
 
 #### 改进
@@ -3773,6 +3779,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 18
+
+#### Fixed
+
+- The desktop timeline and task area now share one continuous background. Opening Settings or a plugin moves the timeline content without moving or shortening the background.
 
 ### Desktop · 2.2.0 Beta 17
 
