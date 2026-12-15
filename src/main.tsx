@@ -89,7 +89,7 @@ import { EmptyState } from "./components/EmptyState";
 import { FullscreenErrorBoundary } from "./components/FullscreenErrorBoundary";
 import { ModuleErrorBoundary } from "./components/ModuleErrorBoundary";
 import { OnboardingCue, useTaskExample } from "./components/OnboardingGuide";
-import { isOnboardingTask, onboardingBlock, onboardingStage, onboardingTarget, ONBOARDING_ADD, ONBOARDING_DONE, ONBOARDING_SCHEDULE, ONBOARDING_START } from "./onboarding";
+import { isOnboardingTask, onboardingBlock, onboardingStage, onboardingTarget, pendingCloudSetup, ONBOARDING_ADD, ONBOARDING_DONE, ONBOARDING_SCHEDULE, ONBOARDING_START } from "./onboarding";
 import { ActionDisclosure, Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
 
 import { DateQuickPicker } from "./components/DateQuickPicker";
@@ -2282,7 +2282,7 @@ if (cached?.data && cached?.settings) {
       remoteRevision: bootstrap.revision,
     });
     if (pendingSetup.current && auth.mode === "cloud" && auth.user) {
-      nextSettings = { ...nextSettings, ...ONBOARDING_START };
+      pendingSetup.current = pendingCloudSetup(nextSettings, pendingSetup.current);
     }
     dataRef.current = nextData;
     settingsRef.current = nextSettings;

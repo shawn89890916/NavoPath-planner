@@ -1,5 +1,5 @@
 import { readLocalAiProviderConfig } from "../aiProviderConfig";
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSelect, SettingToggle } from "../components/SettingsControls";
 import { Button, Input } from "../components/UiPrimitives";
@@ -29,6 +29,7 @@ export default function AiSettings({
   navigateSettings: (target: SettingsTarget) => void;
   setError: (message: string) => void;
 }) {
+  const [hasLocalApiKey, setHasLocalApiKey] = useState(() => Boolean(readLocalAiProviderConfig().apiKey));
   const visibleMemories = (data.aiMemories || [])
     .filter((memory) => !memory.archived)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
@@ -128,13 +129,16 @@ export default function AiSettings({
             anchor="ai-provider"
             title={lang === "zh" ? "AI 提供商与密钥" : "AI provider and key"}
             description={
-              readLocalAiProviderConfig().apiKey
+              hasLocalApiKey
                 ? lang === "zh" ? "当前使用自定义 API Key（不消耗托管次数）" : "Using your API key. Managed quota is unaffected."
                 : lang === "zh" ? "当前使用 NavoPath 托管模型（DeepSeek V4.1 Flash，每周 35 次对话，其他辅助功能无限）" : "NavoPath hosts DeepSeek V4.1 Flash with 35 weekly chats and unlimited assistance."
             }
             control={
               <Suspense fallback={null}>
-                <AiProviderSettings lang={lang} onSave={onSave} />
+                <AiProviderSettings lang={lang} onSave={(patch) => {
+                  setHasLocalApiKey(Boolean(readLocalAiProviderConfig().apiKey));
+                  onSave(patch);
+                }} />
               </Suspense>
             }
           />

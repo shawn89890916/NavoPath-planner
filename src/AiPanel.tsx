@@ -200,7 +200,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     if (!body || !followLatestRef.current) return;
     const streaming = messages.some((message) => message.streaming);
     body.scrollTo({ top: (embedded || demoControls) && messages.length === 1 ? 0 : body.scrollHeight, behavior: streaming || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [messages, attachmentStatus]);
+  }, [messages, attachmentStatus, exhausted]);
   const sortedConversations = sortAiConversations(removeEmptyAiConversations(conversations));
   const activeConversationTitle = conversations.find((conversation) => conversation.id === activeConversationId)?.title;
   const conversationPreview = (conversation: AiConversation) => {
@@ -276,6 +276,16 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   const dockLabel = docked
     ? (lang === "zh" ? "恢复浮动窗口" : "Undock to floating window")
     : (lang === "zh" ? "停靠到侧栏" : "Dock to sidebar");
+  const showQuotaInFooter = !demoControls && exhausted && messages.length > 0;
+  const accessNotice = !demoControls && !canChat && <EmptyState compact={showQuotaInFooter} announce={showQuotaInFooter} title={exhausted
+    ? zh ? "本周免费对话已用完，下周一 00:00（北京时间）重置" : "Free chats reset Monday at 00:00 (UTC+8)"
+    : zh ? "登录后即可免费使用 Navo AI（每周 35 次对话，其他辅助功能不限次）" : "Sign in for 35 free Navo AI chats per week and unlimited assistance"}>
+    {!globalAgentAvailable && <Button variant="primary" onClick={onOpenSignIn}>{zh ? "登录账号" : "Sign in"}</Button>}
+    <Button onClick={() => openSettings?.({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" })}>{zh ? "配置自己的 API Key" : "Use your API key"}</Button>
+    <Button onClick={() => openSettings?.({ category: "integrations", anchor: "mcp" })}>{zh ? exhausted ? "连接 MCP 到 ChatGPT 等 AI" : "连接外部 AI（MCP）" : "Connect external AI (MCP)"}</Button>
+    <a href="/plugin-guide#mcp" target="_blank" rel="noreferrer">{zh ? "配置教程 ↗" : "Setup guide ↗"}</a>
+    {!globalAgentAvailable && onHideAi && <Button variant="text" onClick={onHideAi}>{zh ? "暂时隐藏 AI" : "Hide AI for now"}</Button>}
+  </EmptyState>;
   return <aside ref={panelRef} data-workspace-panel={workspace || undefined} role={workspace ? "dialog" : undefined} aria-label={workspace ? "NavoPath AI" : undefined} data-motion-closing={closing || undefined} inert={closing} className={`df-ai-panel df-ai-panel-reference${embedded ? " is-embedded" : ""}${mobileCollapsed ? " is-mobile-collapsed" : ""}${conversationListOpen ? " is-history-open" : ""}${desktopBounds && !workspace ? " is-desktop-positioned" : ""}${docked && !workspace ? " is-docked" : ""}`} style={desktopBounds ? { "--ai-panel-left": `${desktopBounds.left}px`, "--ai-panel-top": `${desktopBounds.top}px`, "--ai-panel-width": `${desktopBounds.width}px`, "--ai-panel-height": `${desktopBounds.height}px` } as CSSProperties : undefined} onPointerDown={embedded || workspace ? undefined : beginDesktopResizeFromPanel} onPointerMove={(event) => { updateDesktopPanelInteraction(event); updateDesktopResizeCursor(event); }} onPointerUp={endDesktopPanelInteraction} onPointerCancel={endDesktopPanelInteraction} onPointerLeave={() => { panelRef.current?.style.removeProperty("cursor"); panelRef.current?.querySelector<HTMLElement>(".df-ai-panel-head")?.style.removeProperty("cursor"); }}>
     {!embedded && <MobileSheetDismissHandle onDismiss={onClose} onCollapse={workspace ? undefined : () => setMobileCollapsed(true)} onExpand={workspace ? undefined : () => setMobileCollapsed(false)} collapsed={mobileCollapsed} lang={lang} />}
     <div className="df-ai-panel-head" onPointerDown={embedded ? undefined : (event) => beginDesktopPanelInteraction(event, "move")} onPointerMove={updateDesktopPanelInteraction} onPointerUp={endDesktopPanelInteraction} onPointerCancel={endDesktopPanelInteraction}>
@@ -374,15 +384,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
       const element = event.currentTarget;
       followLatestRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 72;
     }}>
-      {!demoControls && !canChat && <EmptyState title={exhausted
-        ? zh ? "本周免费对话已用完，下周一 00:00（北京时间）重置" : "Free chats reset Monday at 00:00 (UTC+8)"
-        : zh ? "登录后即可免费使用 Navo AI（每周 35 次对话，其他辅助功能不限次）" : "Sign in for 35 free Navo AI chats per week and unlimited assistance"}>
-        {!globalAgentAvailable && <Button variant="primary" onClick={onOpenSignIn}>{zh ? "登录账号" : "Sign in"}</Button>}
-        <Button onClick={() => openSettings?.({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" })}>{zh ? "配置自己的 API Key" : "Use your API key"}</Button>
-        <Button onClick={() => openSettings?.({ category: "integrations", anchor: "mcp" })}>{zh ? exhausted ? "连接 MCP 到 ChatGPT 等 AI" : "连接外部 AI（MCP）" : "Connect external AI (MCP)"}</Button>
-        <a href="/plugin-guide#mcp" target="_blank" rel="noreferrer">{zh ? "配置教程 ↗" : "Setup guide ↗"}</a>
-        {!globalAgentAvailable && onHideAi && <Button variant="text" onClick={onHideAi}>{zh ? "暂时隐藏 AI" : "Hide AI for now"}</Button>}
-      </EmptyState>}
+      {!showQuotaInFooter && accessNotice && <div className="df-ai-reference-empty">{accessNotice}</div>}
       {messages.length === 0 && (canChat || demoControls) && <div className="df-ai-reference-empty">
         {demoControls && <div className="df-ai-reference-prompt">{lang === "zh" ? "今天想推进的几件事" : "A few things for today"}</div>}
         {demoControls}
@@ -525,6 +527,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
         </>}
       </section>)}
     </div>
+    {showQuotaInFooter && <div className="df-ai-panel-foot">{accessNotice}</div>}
     {!(demoControls && messages.length === 0) && (demoControls || canChat) && <div className="df-ai-panel-foot">
       {!byok && quota?.source === "managed" && <small>{zh ? "本周剩余" : "Chats left this week"} {quota.remaining}/{quota.limit}</small>}
       {memoryNotice && <button className="df-ai-memory-notice" onClick={onOpenMemorySettings}>{memoryNotice} · {text.viewMemory}</button>}

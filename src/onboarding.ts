@@ -13,6 +13,11 @@ export function onboardingStage(settings?: Settings | null) {
   return settings?.workspaceGuideStep ?? "done";
 }
 
+// A device's draft belongs only to a cloud workspace still awaiting setup.
+export function pendingCloudSetup<T>(settings: Settings, draft: T): T | null {
+  return onboardingStage(settings) === "setup" ? draft : null;
+}
+
 export function onboardingBlock(task?: Task, includeCompleted = true): Pick<TimelineRecord, "id" | "scheduledDate" | "scheduledStart"> | undefined {
   if (!task) return;
   const records = task.timelineRecords ?? [];

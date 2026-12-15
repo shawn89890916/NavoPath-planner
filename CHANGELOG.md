@@ -2,6 +2,14 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 22
+
+#### 修复
+
+- 在新设备首次配置时登录已有账号，原有语言、外观和已启用的社区插件会保留。
+- 免费对话次数用完后，API Key、MCP 和配置教程入口会留在对话底部。
+- 保存或清除 API Key 后，Navo AI 设置会立即显示当前使用的服务。
+
 ### Desktop · 2.2.0 Beta 21
 
 #### 改进
@@ -3823,6 +3831,14 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 22
+
+#### Fixed
+
+- Signing in during setup on a new device now preserves your existing language, appearance and enabled community plugins.
+- When you run out of free chats, links to API key settings, MCP and the setup guide stay visible below the conversation.
+- Navo AI settings now show the active provider as soon as you save or clear your API key.
 
 ### Desktop · 2.2.0 Beta 21
 

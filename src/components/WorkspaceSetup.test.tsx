@@ -1,7 +1,9 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getDefaultSettings } from "../defaultSettings";
+import { defaultExtensionPreferences } from "../extensions/packages";
 import type { CatalogEntry, ExtensionSnapshot } from "../extensions/types";
+import { ONBOARDING_START, pendingCloudSetup } from "../onboarding";
 import { WorkspaceSetup } from "./WorkspaceSetup";
 import {
   applyWorkspaceSetupExtensions,
@@ -53,6 +55,34 @@ function makeCatalogEntry(id: string, kind: "plugin" | "theme" = "plugin"): Cata
 
 describe("WorkspaceSetup", () => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  it("applies the pending device choices once for a new cloud account", async () => {
+    const settings = { ...getDefaultSettings(), ...ONBOARDING_START };
+    const draft = { settingsPatch: { language: "zh", theme: "dark" } as const, starterTasks: [], applyExtensions: vi.fn() };
+    const pending = { current: pendingCloudSetup(settings, draft) };
+    const onComplete = vi.fn();
+    await act(async () => {
+      renderer = create(<WorkspaceSetup settings={settings} lang="en" today="2026-12-15"
+        hasExistingTasks={false} isDesktopRuntime={false} cloudSignedIn cloudConfigured
+        pending={pending} onComplete={onComplete} onSkip={vi.fn()} />);
+    });
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(draft);
+    expect(pending.current).toBeNull();
+  });
+
+  it.each(["done", "schedule", "add"] as const)("discards device choices for an existing cloud account at %s", step => {
+    const settings = getDefaultSettings();
+    settings.workspaceGuideStep = step;
+    settings.language = "en";
+    settings.theme = "light";
+    const kanban = { ...makeCatalogEntry("kanban"), key: "official:kanban", enabled: true, installedAt: "2026-12-01" };
+    settings.extensions = { ...defaultExtensionPreferences(), installed: { "official:kanban": kanban } };
+    const draft = { settingsPatch: { language: "zh", theme: "dark" }, starterTasks: [], applyExtensions: vi.fn() };
+    expect(pendingCloudSetup(settings, draft)).toBeNull();
+    expect(settings).toMatchObject({ workspaceGuideStep: step, language: "en", theme: "light",
+      extensions: { installed: { "official:kanban": { enabled: true } } } });
+    expect(draft.applyExtensions).not.toHaveBeenCalled();
+  });
+
   it("navigates across three steps and starts locally", async () => {
     const onSkip = vi.fn();
     const onComplete = vi.fn();
