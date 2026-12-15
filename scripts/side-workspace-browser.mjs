@@ -49,6 +49,8 @@ function checkCandidateTargets(list) {
 }
 
 export async function exerciseSideWorkspace(){
+  assert(matchMedia("(orientation: portrait)").matches, "Side workspace fixture must run in portrait");
+  const docked = new URL(location.href).searchParams.get("fixture") === "dock";
   document.body.innerHTML='<div id="root"></div>';
   const root=createRoot(document.getElementById("root"));
   const style=document.createElement("style");
@@ -61,7 +63,6 @@ export async function exerciseSideWorkspace(){
     const [feedback,setFeedback]=useState("");
     setDockFeedback=setFeedback;
     const panel=useRef(null),trigger=useRef(null), scroll=useRef(0);
-    const docked=innerWidth>innerHeight;
     return h("div",{id:"side-fixture",className:"df-app mode-execute "+(dark?"theme-dark":"theme-light")+(docked?" is-desktop-docked":""),"data-phone-execution":"true","data-side-workspace-open":open||undefined,"data-workspace-layout":docked?"dock-right":"portrait"},
       h(ExecutionSplitLayout,null,
         h("div",{className:"df-compact-execute-controls"},h("button",null,"Today")),
@@ -102,7 +103,7 @@ export async function exerciseSideWorkspace(){
       assert(button.left>triggerX&&button.right<=innerWidth+1,"Moving button clipped");
       assert(canvas.scrollTop>=199,"Opening reset timeline scroll");
       checkCandidateTargets(list);
-      if(innerWidth>innerHeight) {
+      if(docked) {
         const idleHeight=list.clientHeight;
         const reading=pick(".reading-composer-submit");
         const lastTask=reading.previousElementSibling;
@@ -162,6 +163,6 @@ export async function exerciseSideWorkspace(){
       assert(trigger.getAttribute("aria-expanded")==="false","Button did not collapse");
       assert(canvas.scrollTop>=319,"Closing reset timeline scroll");
     }
-    return {width:innerWidth,height:innerHeight,themes:2,coarsePointer:matchMedia("(pointer: coarse)").matches,stableTaskWidth:true,liveTimeline:true,viewSwitch:true};
+    return {width:innerWidth,height:innerHeight,themes:2,docked,coarsePointer:matchMedia("(pointer: coarse)").matches,stableTaskWidth:true,liveTimeline:true,viewSwitch:true};
   }finally{document.documentElement.removeAttribute("data-side-workspace-drag-expanded");document.documentElement.removeAttribute("data-side-workspace-drag-active");root.unmount();style.remove();}
 }
