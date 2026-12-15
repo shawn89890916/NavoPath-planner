@@ -16159,6 +16159,27 @@ body.df-unified-dragging .df-unified-drag-overlay {
   stroke-linejoin: round;
 }
 #root .df-app .df-ai-panel-reference .df-ai-reference-tool.dock { display: none; }
+/* The provider/usage row belongs to the panel, not the scrolling transcript. */
+.df-ai-provider-status,
+.df-ai-provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.df-ai-provider-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  flex: none;
+  justify-content: space-between;
+  padding: 3px clamp(16px, 4vw, 28px) 7px;
+  font: 500 12px/1.4 var(--paper-sans);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.df-ai-provider-status strong { color: var(--text-main); font-weight: 650; }
 .df-ai-head-more { position: relative; }
 .df-ai-head-more > summary { font: 700 13px/1 var(--paper-sans); letter-spacing: .08em; }
 .df-ai-head-menu {

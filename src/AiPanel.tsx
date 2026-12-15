@@ -35,24 +35,37 @@ import {
 import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { SLOT_MINUTES, ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuestionsLazy, AiMarkdownLazy, addMinutes, sortAiConversations, formatMinutes, MobileSheetDismissHandle, aiStepLabel, AttachmentCard } from "./WorkspacePresentation";
 
-export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
-  const [quota, setQuota] = useState<AiQuota>();
+export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, quotaAccountId, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; quotaAccountId?: string; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
+  const [usage, setUsage] = useState<{ account?: string; quota?: AiQuota; unavailable?: boolean }>();
+  const [quotaAttempt, setQuotaAttempt] = useState(0);
+  const currentUsage = usage?.account === quotaAccountId ? usage : undefined;
+  const quota = currentUsage?.quota;
   useEffect(() => {
-    setQuota(undefined);
-    if (demoControls || !globalAgentAvailable || byok) return;
+    if (demoControls || !globalAgentAvailable || byok) {
+      setUsage(undefined);
+      return;
+    }
     let stale = false;
-    const off = watchAiQuota(value => { stale = true; setQuota(value); });
-    void fetchAiQuota(true).then(value => { if (!stale) setQuota(value); });
+    let updatedByChat = false;
+    setUsage(undefined);
+    const off = watchAiQuota(quota => {
+      if (quota.source !== "managed") return;
+      updatedByChat = true;
+      setUsage({ account: quotaAccountId, quota });
+    });
+    void fetchAiQuota(true).then(quota => {
+      if (!stale && !updatedByChat) setUsage({ account: quotaAccountId, quota, unavailable: quota?.source !== "managed" || quota.remaining == null });
+    }).catch(() => {
+      if (!stale && !updatedByChat) setUsage({ account: quotaAccountId, unavailable: true });
+    });
     return () => { stale = true; off(); };
-  }, [globalAgentAvailable, byok, demoControls]);
+  }, [globalAgentAvailable, byok, demoControls, quotaAccountId, quotaAttempt]);
   useEffect(() => {
-    if (!quota?.resetAt) return;
-    const timer = window.setTimeout(() => {
-      setQuota(undefined);
-      void fetchAiQuota(globalAgentAvailable).then(setQuota);
-    }, Math.max(1000, Date.parse(quota.resetAt) - Date.now() + 1000));
+    const resetAt = Date.parse(quota?.resetAt ?? "");
+    if (!globalAgentAvailable || byok || !Number.isFinite(resetAt) || resetAt <= Date.now()) return;
+    const timer = window.setTimeout(() => setQuotaAttempt(attempt => attempt + 1), resetAt - Date.now() + 1000);
     return () => window.clearTimeout(timer);
-  }, [quota, globalAgentAvailable]);
+  }, [quota?.resetAt, globalAgentAvailable, byok]);
   const exhausted = !byok && quota?.remaining === 0;
   const canChat = (globalAgentAvailable || byok) && !exhausted;
   const zh = lang === "zh";
@@ -276,12 +289,18 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   const dockLabel = docked
     ? (lang === "zh" ? "恢复浮动窗口" : "Undock to floating window")
     : (lang === "zh" ? "停靠到侧栏" : "Dock to sidebar");
+  const openProviderSettings = () => openSettings?.({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" });
+  const managedUsageLabel = quota?.source === "managed" && quota.remaining != null
+    ? (zh ? `本周剩余 ${quota.remaining}${quota.limit != null ? "/" + quota.limit : ""} 次` : `${quota.remaining}${quota.limit != null ? "/" + quota.limit : ""} chats left this week`)
+    : currentUsage?.unavailable
+      ? (zh ? "暂时无法读取额度" : "Usage unavailable")
+      : (zh ? "正在读取额度" : "Checking usage");
   const showQuotaInFooter = !demoControls && exhausted && messages.length > 0;
   const accessNotice = !demoControls && !canChat && <EmptyState compact={showQuotaInFooter} announce={showQuotaInFooter} title={exhausted
     ? zh ? "本周免费对话已用完，下周一 00:00（北京时间）重置" : "Free chats reset Monday at 00:00 (UTC+8)"
     : zh ? "登录后即可免费使用 Navo AI（每周 35 次对话，其他辅助功能不限次）" : "Sign in for 35 free Navo AI chats per week and unlimited assistance"}>
     {!globalAgentAvailable && <Button variant="primary" onClick={onOpenSignIn}>{zh ? "登录／注册" : "Sign in / Register"}</Button>}
-    <Button onClick={() => openSettings?.({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" })}>{zh ? "配置自己的 API Key" : "Use your API key"}</Button>
+    <Button onClick={openProviderSettings}>{zh ? "配置自己的 API Key" : "Use your API key"}</Button>
     <Button onClick={() => openSettings?.({ category: "integrations", anchor: "mcp" })}>{zh ? exhausted ? "连接 MCP 到 ChatGPT 等 AI" : "连接外部 AI（MCP）" : "Connect external AI (MCP)"}</Button>
     <a href="/plugin-guide#mcp" target="_blank" rel="noreferrer">{zh ? "配置教程 ↗" : "Setup guide ↗"}</a>
     {!globalAgentAvailable && onHideAi && <Button variant="text" onClick={onHideAi}>{zh ? "暂时隐藏 AI" : "Hide AI for now"}</Button>}
@@ -311,6 +330,18 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
         {!(embedded && demoControls) && <CloseButton className="df-ai-reference-tool close" onClick={onClose} label={t(lang, "aiPanel.close")} />}
       </div>
     </div>
+    {!demoControls && !loginForm && (byok || globalAgentAvailable) && (
+      <div className="df-ai-provider-row">
+        <div className="df-ai-provider-status" role="status">
+          <strong>{byok ? (zh ? "自有 API Key" : "Your API key") : (zh ? "Navo AI 托管" : "Navo AI hosted")}</strong>
+          <span>{byok ? (zh ? "不消耗免费额度" : "Does not use free quota") : managedUsageLabel}</span>
+        </div>
+        <div className="df-ai-provider-actions">
+          {!byok && currentUsage?.unavailable && <Button variant="text" onClick={() => setQuotaAttempt(attempt => attempt + 1)}>{zh ? "重试" : "Retry"}</Button>}
+          {openSettings && <Button variant="text" onClick={openProviderSettings}>{zh ? "提供商设置" : "Provider settings"}</Button>}
+        </div>
+      </div>
+    )}
     {loginForm ? <div className="df-ai-panel-body">
       <Button variant="text" onClick={onCloseSignIn}>{zh ? "返回 Navo AI" : "Back to Navo AI"}</Button>
       {loginForm}
@@ -533,7 +564,6 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     </div>
     {showQuotaInFooter && <div className="df-ai-panel-foot">{accessNotice}</div>}
     {!(demoControls && messages.length === 0) && (demoControls || canChat) && <div className="df-ai-panel-foot">
-      {!byok && quota?.source === "managed" && <small>{zh ? "本周剩余" : "Chats left this week"} {quota.remaining}/{quota.limit}</small>}
       {memoryNotice && <button className="df-ai-memory-notice" onClick={onOpenMemorySettings}>{memoryNotice} · {text.viewMemory}</button>}
       {(attachment || attachmentStatus) && <AttachmentCard attachment={attachment ? { name: attachment.name, size: attachment.size, pageCount: attachment.pageCount, truncated: attachment.truncated, status: "ready", statusText: attachmentStatus || "文本已提取", summary: attachment.text.slice(0, 120).replace(/\s+/g, " ") } : { name: "正在解析附件", size: 0, status: "error", statusText: attachmentStatus || "正在解析", summary: "" }} onRemove={onClearAttachment} />}
       {demoControls || <div className="df-ai-composer-row">
