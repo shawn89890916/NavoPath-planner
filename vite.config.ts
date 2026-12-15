@@ -12,7 +12,7 @@ export default defineConfig({
       if (!id.endsWith("/CHANGELOG.md?raw")) return;
       // The changelog page skips blank lines. Keep the canonical Markdown intact.
       const source = await readFile(id.slice(0, -4), "utf8");
-      return "export default " + JSON.stringify(source.replace(/\r?\n(?:\r?\n)+/g, "\n"));
+      return "export default " + JSON.stringify(source.replace(/\r?\n(?:\r?\n)+/g, "\n").trim());
     },
   }],
   server: {
