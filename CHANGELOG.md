@@ -2,6 +2,13 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 5
+
+#### 改进
+
+- 优化 Navo AI 登录前引导与内联登录流程：精简未登录顶栏入口、分层展示登录及自带接口与 MCP 选项，并保持深浅色模式与移动端的输入框和切换按钮对齐。
+- 改进对话阅读与输入体验：新对话建议列表、思考与流式输出状态、消息悬停操作与复制确认、长对话一键回到底部按钮、粘贴或拖拽添加附件，以及无描边按钮与轻柔过渡动效。
+
 ### Desktop · 2.2.1 Beta 4
 
 #### 改进
@@ -3881,6 +3888,13 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 5
+
+#### Improved
+
+- Refined the pre-login and inline sign-in flow in Navo AI by hiding unused header controls before sign-in, organizing sign-in alongside API key and MCP options, and fixing input contrast and password toggle alignment across light, dark, and mobile layouts.
+- Improved AI conversation readability and input ergonomics with clean starter suggestions, calm thinking and streaming indicators, hover message actions with copy confirmation, a scroll-to-bottom button, paste and drag-and-drop attachments, and borderless controls with subtle transitions.
 
 ### Desktop · 2.2.1 Beta 4
 

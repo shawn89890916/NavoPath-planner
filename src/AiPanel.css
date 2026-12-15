@@ -1,0 +1,764 @@
+/* Mature editorial AI dialog & pre-login flow styles.
+   Inherits Appearance 2.0 paper/charcoal tokens and motion physics without !important. */
+
+@keyframes navo-ai-view-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes navo-ai-menu-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes navo-ai-dot-breathe {
+  0%, 80%, 100% { opacity: .28; }
+  40% { opacity: 1; }
+}
+
+@keyframes navo-ai-caret {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* Center empty/access/sign-in stage cleanly inside the feed */
+#root .df-app .df-ai-panel-reference .df-ai-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-reference-empty {
+  width: 100%;
+  max-width: 460px;
+  margin-inline: auto;
+  padding: 20px 0 44px;
+}
+
+/* --- Pre-login & Quota Access Gate --- */
+.df-ai-access-gate {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  animation: navo-ai-view-in var(--motion-base, 180ms) var(--motion-spring-smooth, cubic-bezier(.2, .75, .25, 1)) both;
+}
+
+.df-ai-access-hero {
+  display: grid;
+  gap: 8px;
+}
+
+.df-ai-access-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: var(--radius-detail);
+  color: var(--text-main);
+  background: var(--surface-tint);
+  font: 680 15px/1 var(--paper-serif);
+  corner-shape: var(--corner-shape, squircle);
+}
+
+.df-ai-access-hero h2 {
+  margin: 0;
+  color: var(--text-main);
+  font: 650 clamp(21px, 2vw, 25px)/1.28 var(--paper-serif);
+  letter-spacing: -.018em;
+}
+
+.df-ai-access-hero p {
+  margin: 0;
+  color: var(--text-muted);
+  font: 450 13px/1.6 var(--paper-sans);
+}
+
+#root .df-app .df-ai-access-primary {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+  font: 600 14px/1 var(--paper-sans);
+}
+
+.df-ai-access-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  color: var(--text-faint);
+  font: 500 11px/1 var(--paper-sans);
+}
+
+.df-ai-access-divider::before,
+.df-ai-access-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.df-ai-access-list {
+  display: grid;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+#root .df-app .df-ai-access-row {
+  width: 100%;
+  min-height: 54px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-main);
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 140ms) ease, color var(--motion-fast, 140ms) ease;
+}
+
+#root .df-app .df-ai-access-row + .df-ai-access-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+#root .df-app .df-ai-access-row:hover,
+#root .df-app .df-ai-access-row:focus-visible {
+  background: color-mix(in srgb, var(--surface-tint) 65%, transparent);
+}
+
+.df-ai-access-row > svg:first-child {
+  color: var(--text-muted);
+  transition: color var(--motion-fast, 140ms) ease;
+}
+
+.df-ai-access-row:hover > svg:first-child {
+  color: var(--text-main);
+}
+
+.df-ai-access-row > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.df-ai-access-row > span strong {
+  color: var(--text-main);
+  font: 580 13px/1.35 var(--paper-sans);
+}
+
+.df-ai-access-row > span small {
+  color: var(--text-muted);
+  font: 450 11.5px/1.4 var(--paper-sans);
+}
+
+.df-ai-access-chevron {
+  color: var(--text-faint);
+  transition: transform var(--motion-fast, 140ms) ease, color var(--motion-fast, 140ms) ease;
+}
+
+.df-ai-access-row:hover .df-ai-access-chevron {
+  color: var(--text-muted);
+  transform: translateX(2px);
+}
+
+.df-ai-access-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 2px;
+}
+
+.df-ai-access-guide {
+  color: var(--text-muted);
+  font: 500 12px/1.4 var(--paper-sans);
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.df-ai-access-guide:hover,
+.df-ai-access-guide:focus-visible {
+  color: var(--text-main);
+  text-decoration: underline;
+}
+
+#root .df-app .df-ai-access-hide {
+  min-height: 32px;
+  padding: 4px 2px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+#root .df-app .df-ai-access-hide:hover {
+  color: var(--text-muted);
+}
+
+/* --- Compact Quota Footer Banner (exhausted with active thread) --- */
+.df-ai-quota-banner {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  corner-shape: var(--corner-shape, squircle);
+}
+
+.df-ai-quota-banner p {
+  margin: 0;
+  color: var(--text-main);
+  font: 550 12.5px/1.45 var(--paper-sans);
+}
+
+.df-ai-quota-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.df-ai-quota-actions a {
+  color: var(--text-muted);
+  font: 500 12px/1.4 var(--paper-sans);
+  text-decoration: none;
+}
+
+.df-ai-quota-actions a:hover {
+  color: var(--text-main);
+  text-decoration: underline;
+}
+
+/* --- Inline Sign-In Flow --- */
+#root .df-app .df-ai-panel-reference .df-ai-signin-body {
+  gap: 16px;
+  padding-top: 16px;
+}
+
+.df-ai-signin-nav {
+  display: flex;
+  align-items: center;
+}
+
+#root .df-app .df-ai-signin-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 8px 4px 2px;
+  color: var(--text-muted);
+  font: 560 13px/1 var(--paper-sans);
+}
+
+#root .df-app .df-ai-signin-back::before {
+  content: "‹";
+  font-size: 17px;
+  line-height: 1;
+}
+
+#root .df-app .df-ai-signin-back:hover {
+  color: var(--text-main);
+}
+
+.df-ai-signin-stage {
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  padding-bottom: 24px;
+  display: grid;
+  gap: 16px;
+  animation: navo-ai-view-in var(--motion-base, 180ms) var(--motion-spring-smooth, cubic-bezier(.2, .75, .25, 1)) both;
+}
+
+.df-ai-signin-intro {
+  display: grid;
+  gap: 6px;
+}
+
+.df-ai-signin-intro h2 {
+  margin: 0;
+  color: var(--text-main);
+  font: 650 22px/1.28 var(--paper-serif);
+  letter-spacing: -.015em;
+}
+
+.df-ai-signin-intro p {
+  margin: 0;
+  color: var(--text-muted);
+  font: 450 13px/1.55 var(--paper-sans);
+}
+
+.df-ai-signin-stage .df-auth-card--embedded {
+  max-width: none;
+  padding-top: 0;
+}
+
+#root .df-app .df-ai-panel-reference .df-auth-card--embedded input {
+  background: var(--input-bg);
+  color: var(--text-main);
+  border-color: var(--input-border);
+}
+
+#root .df-app .df-ai-panel-reference .df-auth-card--embedded input:focus {
+  border-color: var(--accent-active);
+}
+
+#root .df-app .df-ai-panel-reference .df-auth-compact .df-auth-reveal {
+  inset-block: 0;
+  inset-inline-end: 3px;
+  margin-block: auto;
+  transform: none;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+#root .df-app .df-ai-panel-reference .df-auth-compact .df-auth-reveal:hover:not(:disabled) {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--surface-tint) 68%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-auth-compact .df-auth-forgot {
+  color: var(--text-muted);
+  background: transparent;
+}
+
+#root .df-app .df-ai-panel-reference .df-auth-compact .df-auth-forgot:hover:not(:disabled) {
+  color: var(--text-main);
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* --- Signed-in Welcome & Prompt Suggestions --- */
+.df-ai-welcome {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  animation: navo-ai-view-in var(--motion-base, 180ms) var(--motion-spring-smooth, cubic-bezier(.2, .75, .25, 1)) both;
+}
+
+.df-ai-welcome .df-ai-reference-prompt {
+  margin: 0;
+}
+
+.df-ai-suggestions {
+  display: grid;
+  border-top: 1px solid var(--border-subtle);
+}
+
+#root .df-app .df-ai-suggestion-btn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  color: var(--text-main);
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  font: 480 13.5px/1.45 var(--paper-sans);
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 140ms) ease;
+}
+
+#root .df-app .df-ai-suggestion-btn:hover,
+#root .df-app .df-ai-suggestion-btn:focus-visible {
+  background: color-mix(in srgb, var(--surface-tint) 60%, transparent);
+}
+
+.df-ai-suggestion-btn svg {
+  flex: none;
+  color: var(--text-faint);
+  opacity: .55;
+  transition: opacity var(--motion-fast, 140ms) ease, transform var(--motion-fast, 140ms) ease, color var(--motion-fast, 140ms) ease;
+}
+
+.df-ai-suggestion-btn:hover svg,
+.df-ai-suggestion-btn:focus-visible svg {
+  color: var(--accent-active);
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+/* --- Message Feed, Thinking & Streaming --- */
+.df-ai-feed-inner {
+  width: 100%;
+  max-width: 680px;
+  margin-inline: auto;
+  display: grid;
+  gap: 0;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-turn {
+  animation: navo-ai-view-in var(--motion-base, 180ms) var(--motion-spring-smooth, cubic-bezier(.2, .75, .25, 1)) both;
+}
+
+.df-ai-thinking-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  color: var(--text-muted);
+  font: 500 12.5px/1.4 var(--paper-sans);
+}
+
+.df-ai-thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.df-ai-thinking-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-active);
+  animation: navo-ai-dot-breathe 1.2s ease-in-out infinite;
+}
+
+.df-ai-thinking-dots i:nth-child(2) { animation-delay: .18s; }
+.df-ai-thinking-dots i:nth-child(3) { animation-delay: .36s; }
+
+.df-ai-progress-chevron {
+  flex: none;
+  color: var(--text-faint);
+  transition: transform var(--motion-fast, 140ms) ease;
+}
+
+.df-ai-progress[open] .df-ai-progress-chevron {
+  transform: rotate(180deg);
+}
+
+.df-ai-streaming-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 450 15px/1.72 var(--paper-sans);
+}
+
+.df-ai-streaming-text[data-streaming]::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -0.14em;
+  background: var(--accent-active);
+  animation: navo-ai-caret .95s steps(1, end) infinite;
+}
+
+/* Hover-revealed message actions on desktop; always visible on latest turn & touch */
+#root .df-app .df-ai-panel-reference .df-ai-message-actions {
+  gap: 6px;
+  transition: opacity var(--motion-fast, 140ms) ease;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-message-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 6px;
+  border-radius: var(--radius-detail);
+  color: var(--text-muted);
+  transition: color var(--motion-fast, 140ms) ease, background-color var(--motion-fast, 140ms) ease;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-message-actions button:hover {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--surface-tint) 70%, transparent);
+}
+
+@media (hover: hover) {
+  #root .df-app .df-ai-panel-reference .df-ai-turn:not(.is-latest) .df-ai-message-actions {
+    opacity: 0;
+  }
+  #root .df-app .df-ai-panel-reference .df-ai-turn:is(:hover, :focus-within) .df-ai-message-actions {
+    opacity: .92;
+  }
+}
+
+/* --- Borderless AI Dialog Button Language (NavoPathStyle) --- */
+#root .df-app .df-ai-panel-reference :is(
+  .ui-button,
+  .df-ai-history-head > button,
+  .df-ai-action-header button,
+  .df-ai-chip-button,
+  .df-ai-action-menu button,
+  .df-ai-task-accept,
+  .df-ai-task-cancel,
+  .df-ai-import-bulk button,
+  .df-ai-memory-notice,
+  .df-ai-clarification-options button,
+  .df-ai-clarification-submit,
+  .df-agent-confirm-card button,
+  .df-auth-submit
+) {
+  border: 0;
+  box-shadow: none;
+}
+
+#root .df-app .df-ai-panel-reference .ui-button--secondary,
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-reference-empty .ui-button--secondary {
+  border: 0;
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--surface-tint) 68%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .ui-button--secondary:hover:not(:disabled),
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-reference-empty .ui-button--secondary:hover:not(:disabled) {
+  border: 0;
+  color: var(--text-main);
+  background: var(--surface-tint);
+}
+
+#root .df-app .df-ai-panel-reference .ui-button--primary,
+#root .df-app .df-ai-panel-reference .df-ai-task-accept,
+#root .df-app .df-ai-panel-reference .df-ai-import-bulk .primary,
+#root .df-app .df-ai-panel-reference .df-agent-confirm-card .primary {
+  color: var(--accent-on);
+  background: var(--accent-active);
+}
+
+#root .df-app .df-ai-panel-reference :is(.ui-button--primary, .df-ai-task-accept, .df-ai-import-bulk .primary, .df-agent-confirm-card .primary):hover:not(:disabled) {
+  opacity: .9;
+}
+
+#root .df-app .df-ai-panel-reference .ui-button--text,
+#root .df-app .df-ai-panel-reference .ui-button--ghost {
+  background: transparent;
+}
+
+#root .df-app .df-ai-panel-reference .ui-button--text:hover:not(:disabled),
+#root .df-app .df-ai-panel-reference .ui-button--ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--surface-tint) 68%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference :is(
+  .df-ai-history-head > button,
+  .df-ai-action-header button,
+  .df-ai-chip-button,
+  .df-ai-action-menu button,
+  .df-ai-import-bulk button:not(.primary),
+  .df-ai-clarification-options button,
+  .df-agent-confirm-card button:not(.primary)
+) {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--surface-tint) 64%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference :is(
+  .df-ai-history-head > button,
+  .df-ai-action-header button,
+  .df-ai-chip-button,
+  .df-ai-action-menu button,
+  .df-ai-import-bulk button:not(.primary),
+  .df-ai-clarification-options button,
+  .df-agent-confirm-card button:not(.primary)
+):hover:not(:disabled) {
+  color: var(--text-main);
+  background: var(--surface-tint);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-clarification-options button.selected {
+  color: var(--accent-on);
+  background: var(--accent-active);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-clarification-submit {
+  color: var(--accent-on);
+  background: var(--accent-active);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-memory-notice {
+  background: color-mix(in srgb, var(--surface-tint) 68%, transparent);
+  color: var(--text-main);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-memory-notice:hover {
+  background: var(--surface-tint);
+}
+
+#root .df-app .df-ai-panel-reference :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--accent-active);
+  outline-offset: 2px;
+}
+
+/* --- Smart Scroll-to-Bottom Pill --- */
+#root .df-app .df-ai-panel-reference .df-ai-scroll-bottom {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  z-index: 6;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text-main);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-soft);
+  transform: translateX(-50%);
+  cursor: pointer;
+  animation: navo-ai-menu-in var(--motion-fast, 140ms) var(--motion-spring-smooth, cubic-bezier(.2, .75, .25, 1)) both;
+  transition: background-color var(--motion-fast, 140ms) ease;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-scroll-bottom:hover {
+  background: var(--surface-card);
+}
+
+/* --- Composer & Popover Polish --- */
+.df-ai-foot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 0 4px;
+  color: var(--text-muted);
+  font: 500 11px/1.3 var(--paper-sans);
+}
+
+.df-ai-foot-meta small {
+  color: var(--text-muted);
+  font: 500 11px/1.3 var(--paper-mono);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-composer-row.is-drag-over {
+  border-style: dashed;
+  border-color: var(--accent-active);
+  background: color-mix(in srgb, var(--surface-tint) 45%, var(--surface-main));
+}
+
+.df-ai-attach-btn svg {
+  transition: transform var(--motion-fast, 140ms) ease;
+}
+
+.df-ai-attach-btn.active svg {
+  transform: rotate(45deg);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-send-btn {
+  border: 0;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--surface-tint) 65%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-send-btn:disabled {
+  border: 0;
+  color: var(--text-faint);
+  background: color-mix(in srgb, var(--surface-tint) 50%, transparent);
+  opacity: .72;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-send-btn[data-ready] {
+  border: 0;
+  color: var(--accent-on);
+  background: var(--accent-active);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-send-btn[data-ready]:hover:not(:disabled) {
+  border: 0;
+  background: var(--accent-active);
+  opacity: .9;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-send-btn[data-busy] {
+  border: 0;
+  color: var(--surface-main);
+  background: var(--text-main);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-send-btn[data-busy]:hover:not(:disabled) {
+  border: 0;
+  background: var(--text-main);
+  opacity: .88;
+}
+
+.df-ai-head-menu,
+#root .df-app .df-ai-panel-reference .df-ai-attach-menu.df-ai-composer-menu {
+  animation: navo-ai-menu-in var(--motion-fast, 140ms) var(--motion-spring-smooth, cubic-bezier(.2, .75, .25, 1)) both;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  #root .df-app .df-ai-panel-reference .df-ai-panel-body {
+    scrollbar-gutter: auto;
+  }
+  #root .df-app .df-ai-panel-reference .df-auth-compact input {
+    height: 44px;
+  }
+  #root .df-app .df-ai-panel-reference .df-auth-compact .df-auth-reveal {
+    inset-block: 0;
+    inset-inline-end: 4px;
+    margin-block: auto;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  #root .df-app .df-ai-access-row,
+  #root .df-app .df-ai-suggestion-btn {
+    min-height: 48px;
+  }
+  #root .df-app .df-ai-panel-reference .df-ai-scroll-bottom {
+    width: 40px;
+    height: 40px;
+  }
+  #root .df-app .df-ai-panel-reference .df-ai-message-actions button {
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-ai-access-gate,
+  .df-ai-signin-stage,
+  .df-ai-welcome,
+  #root .df-app .df-ai-panel-reference .df-ai-turn,
+  #root .df-app .df-ai-panel-reference .df-ai-scroll-bottom,
+  .df-ai-head-menu,
+  #root .df-app .df-ai-panel-reference .df-ai-attach-menu.df-ai-composer-menu,
+  .df-ai-thinking-dots i,
+  .df-ai-streaming-text[data-streaming]::after {
+    animation: none;
+  }
+  #root .df-app .df-ai-access-row,
+  .df-ai-access-chevron,
+  #root .df-app .df-ai-suggestion-btn,
+  .df-ai-suggestion-btn svg,
+  .df-ai-progress-chevron,
+  .df-ai-attach-btn svg {
+    transition: none;
+  }
+}
+
+:root[data-motion-preference="off"] .df-ai-access-gate,
+:root[data-motion-preference="off"] .df-ai-signin-stage,
+:root[data-motion-preference="off"] .df-ai-welcome,
+:root[data-motion-preference="off"] #root .df-app .df-ai-panel-reference .df-ai-turn,
+:root[data-motion-preference="off"] #root .df-app .df-ai-panel-reference .df-ai-scroll-bottom,
+:root[data-motion-preference="off"] .df-ai-head-menu,
+:root[data-motion-preference="off"] #root .df-app .df-ai-panel-reference .df-ai-attach-menu.df-ai-composer-menu,
+:root[data-motion-preference="off"] .df-ai-thinking-dots i,
+:root[data-motion-preference="off"] .df-ai-streaming-text[data-streaming]::after {
+  animation: none;
+}
