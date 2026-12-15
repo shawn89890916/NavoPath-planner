@@ -36,3 +36,11 @@ export interface ConnectionResponse {
     url?: string;
   }[];
 }
+
+// Account management is available to the NavoPath host only. Keep these
+// methods out of the generated plugin and theme SDK model declarations.
+declare module "./types" {
+  interface PlannerApi {
+    requestConnection?: (payload: ConnectionRequest) => Promise<ConnectionResponse>;
+  }
+}

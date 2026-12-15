@@ -31,8 +31,12 @@ export async function exerciseConnections(){
     assert(groups.length>0,"Expected a connection settings section");
     for(const g of groups){const cs=getComputedStyle(g.querySelector(":scope > .df-settings-group-body"));assert(parseFloat(cs.borderTopWidth)===1,"Connection section must be framed");}
   };
-  await wait(()=>contains("Paired"),"Pair state not loaded");assert(!contains("Notion Calendar"),"Unconfigured provider exposed in overview");bounds();
-  await click("Add");await wait(()=>contains("Notion Calendar"),"Provider picker missing");assert(!contains("Super Productivity"),"Paired provider duplicated");bounds();
+  await wait(()=>contains("Paired"),"Pair state not loaded");const [mine,discover]=document.querySelectorAll("#fixture .df-settings-group");
+  assert(mine.textContent.includes("Paired")&&!mine.textContent.includes("Notion Calendar"),"Unconfigured provider listed as connected");
+  assert(discover.textContent.includes("Notion Calendar")&&discover.textContent.includes("Todoist")&&!discover.textContent.includes("Super Productivity"),"Discovery or paired filtering failed");
+  assert(!discover.querySelector('[aria-label="Connect Todoist"]'),"Unverified authorization offered");bounds();
+  await click("Automation");await wait(()=>contains("Make")&&!contains("Notion Calendar"),"Automation filter failed");bounds();
+  await click("Add");await wait(()=>contains("Add connection")&&contains("Notion Calendar"),"Provider picker missing");assert(!contains("Super Productivity"),"Paired provider duplicated");bounds();
   window.connectionFixture.setAnchor("connection-super-productivity");
   await wait(()=>contains("remote availability unknown"),"Compact SP detail missing");assert(!contains("PLUGIN MANAGEMENT")&&!contains("Copy history subscription link"),"Setup controls exposed prematurely");bounds();
   await click("Set up");await wait(()=>contains("Copy history subscription link"),"History control missing");bounds();

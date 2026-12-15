@@ -905,7 +905,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
     getCalendarHistoryToken: async () => {
       const user = await requireUser();
-      return (await import("./connectionsApi")).getCalendarHistoryToken(user.id,supabase,gateway.calendarEndpoint);
+      return (await import("./connectionsApi")).getCalendarHistoryToken(user.id, supabase, gateway.calendarEndpoint);
     },
     createCalendarFeedToken: async () => {
       await requireUser();
