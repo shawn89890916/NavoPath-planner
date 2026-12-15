@@ -70,6 +70,7 @@ export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } 
   panelWidths: { left: 360, right: 390 },
   chatMessageMaxHeight: 220,
   aiMemoryEnabled: true,
+  aiAdaptivePersonalization: true,
   hideAi: false,
   aiBriefsEnabled: true,
   aiStartBriefTime: "08:00",

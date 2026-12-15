@@ -1,5 +1,6 @@
 import { compactText } from "./utils/compactText";
 import type { AiChatMessage, AiMemoryPatch } from "./aiAssistantApi";
+import type { AiMention } from "./aiAdaptiveSuggestions";
 import type { AiMemory, Category, NullablePriority, PlannerData, Task } from "./types";
 import { addDays } from "./utils/recurrence";
 import { addMinutes, durationMinutes, SLOT_MINUTES } from "./timelineGeometry";
@@ -9,6 +10,11 @@ export type AiContextSummary = {
   page: "execute" | "planning";
   projects: Array<{ id: string; title: string; category: Category; color?: string; importance?: NullablePriority; urgency?: NullablePriority; notes?: string }>;
   activeTasks: Array<{ id: string; title: string; projectId?: string; dueDate: string; priority: NullablePriority; scheduled?: string[]; subtasks?: string[]; notes?: string }>;
+  habits?: Array<{ id: string; title: string; frequency?: string; notes?: string }>;
+  templates?: Array<{ id: string; title: string }>;
+  plugins?: Array<{ id: string; enabled: boolean }>;
+  mentions?: AiMention[];
+  userSummary?: string;
   upcomingEvents: Array<{ id: string; title: string; date: string; startTime?: string; endTime?: string; details?: string }>;
   scheduledToday: Array<{ id: string; title: string; start: string; end: string; projectId?: string }>;
   recentNotes: Array<{ content: string; tags: string[]; createdAt: string }>;
@@ -48,6 +54,9 @@ export function buildAiContext(data: PlannerData, params: {
   date: string;
   mode: "execute" | "planning";
   focusTask?: Task | null;
+  plugins?: Array<{ id: string; enabled: boolean }>;
+  mentions?: AiMention[];
+  userSummary?: string;
 }): AiContextSummary {
   const rangeEnd = addDays(params.date, 14);
   const scheduledToday = data.tasks
@@ -101,6 +110,19 @@ export function buildAiContext(data: PlannerData, params: {
         details: compactText(event.details, 140),
       })),
     scheduledToday,
+    habits: (data.habits || []).filter((habit) => !habit.archived).slice(0, 24).map((habit) => ({
+      id: habit.id,
+      title: habit.title,
+      frequency: habit.frequencyRule,
+      notes: compactText(habit.notes, 120),
+    })),
+    templates: (data.scheduleTemplates || []).slice(0, 16).map((template) => ({
+      id: template.id,
+      title: template.title,
+    })),
+    ...(params.plugins ? { plugins: params.plugins } : {}),
+    ...(params.mentions?.length ? { mentions: params.mentions } : {}),
+    ...(params.userSummary ? { userSummary: params.userSummary } : {}),
     recentNotes: (data.notes || []).slice(-8).map((note) => ({
       content: compactText(note.content, 160),
       tags: note.tags || [],

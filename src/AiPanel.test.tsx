@@ -93,15 +93,121 @@ it("shows thinking status, updates copy confirmation, and dismisses composer men
   expect(copyBtn.findByType("span").props.children).toBe("已复制");
 
   const attachBtn = tree.root.findByProps({ "aria-label": "打开更多选项" });
-  act(() => attachBtn.props.onClick());
-  expect(tree.root.findAllByProps({ className: "df-ai-attach-menu df-ai-composer-menu" })).toHaveLength(1);
+  await act(async () => {
+    attachBtn.props.onClick();
+    await import("./components/AiComposerPopover");
+  });
+  expect(tree.root.findAllByProps({ className: "df-ai-codex-popover" })).toHaveLength(1);
 
   const stopPropagation = vi.fn();
   act(() => tree.root.findByType("aside").props.onKeyDown({ key: "Escape", stopPropagation }));
   expect(stopPropagation).toHaveBeenCalledOnce();
   expect(onClose).not.toHaveBeenCalled();
-  expect(tree.root.findAllByProps({ className: "df-ai-attach-menu df-ai-composer-menu" })).toHaveLength(0);
+  expect(tree.root.findAllByProps({ className: "df-ai-codex-popover" })).toHaveLength(0);
 
   vi.useRealTimers();
+  act(() => tree.unmount());
+});
+
+it("supports cycling permission pill, @ mentions in shelf, and adaptive timetable guide", async () => {
+  const onSafetyLevelChange = vi.fn();
+  const onSend = vi.fn();
+  const onEnablePlugin = vi.fn();
+  const setInput = vi.fn();
+  const workspaceData = {
+    version: 1, importedSeedVersion: "t", generatedAt: "1", goals: [], projects: [], longTasks: [], events: [], notes: [], drafts: [], chat: [], aiMemories: [],
+    tasks: [{ id: "t1", title: "高数期末复习", dueDate: "2026-12-16", category: "exam", priority: "high", notes: "课程作业", goalId: "", completed: false, estimatedHours: 1, createdAt: "1", updatedAt: "1" }],
+  };
+  const props = {
+    lang: "zh", globalAgentAvailable: true, byok: true, conversations: [], models: ["deepseek-chat"], model: "deepseek-chat",
+    safetyLevel: "approve", onSafetyLevelChange, input: "", setInput, onSend, onEnablePlugin,
+    taskList: [{ id: "t1", title: "高数期末复习" }],
+    projectList: [{ id: "p1", title: "大二上" }],
+    habitList: [{ id: "h1", title: "每日英语" }],
+    pluginList: [{ id: "class-timetable", title: "Class Timetable", enabled: false }],
+    workspaceData,
+    messages: [],
+  } as unknown as ComponentProps<typeof AiPanel>;
+  let tree!: ReactTestRenderer;
+  await act(async () => { tree = create(<AiPanel {...props} />); });
+
+  const guideBtn = tree.root.findAllByProps({ className: "df-ai-suggestion-btn" })[0];
+  act(() => guideBtn.props.onClick());
+  expect(onEnablePlugin).toHaveBeenCalledWith("class-timetable");
+
+  act(() => tree.root.findByProps({ className: "df-ai-safety-pill" }).props.onClick());
+  expect(onSafetyLevelChange).toHaveBeenCalledWith("full");
+
+  await act(async () => {
+    tree.root.findByType("textarea").props.onChange({ target: { value: "@高数", selectionStart: 3 } });
+    await import("./components/AiComposerPopover");
+  });
+  const option = tree.root.findByProps({ role: "option" });
+  act(() => option.props.onClick());
+  expect(tree.root.findByProps({ className: "df-ai-mention-chip" })).toBeTruthy();
+
+  act(() => tree.root.findByProps({ className: "df-ai-send-btn" }).props.onClick());
+  expect(onSend).toHaveBeenCalledWith(undefined, [{ kind: "task", id: "t1", title: "高数期末复习" }]);
+  act(() => tree.unmount());
+});
+
+it("renders human-readable confirmation card without raw projectId and preserves unlisted model options", async () => {
+  const onApproveAgent = vi.fn();
+  const onRejectAgent = vi.fn();
+  const props = {
+    lang: "zh", globalAgentAvailable: true, byok: true, conversations: [],
+    models: ["deepseek-v4.1-flash"], model: "custom-model-x",
+    input: "", setInput: vi.fn(), onApproveAgent, onRejectAgent, onUndoAgent: vi.fn(),
+    projectList: [{ id: "project_mq8u8xy8_9df612", title: "笔面试" }],
+    messages: [
+      {
+        id: "m1",
+        role: "assistant",
+        streaming: true,
+        content: "已准备好安排任务，请确认：",
+        agent: {
+          runId: "run_1",
+          applied: [],
+          decisionState: "pending",
+          pending: [{
+            id: "cmd_1",
+            entity: "task",
+            operation: "create",
+            reason: "按用户指定时间在笔面试项目下创建 90 分钟专注学习任务",
+            values: {
+              title: "90 分钟专注学习",
+              projectId: "project_mq8u8xy8_9df612",
+              scheduledDate: "2026-12-15",
+              scheduledStart: "19:00",
+              scheduledEnd: "20:30",
+              durationMinutes: 90,
+            },
+          }],
+        },
+      },
+    ],
+  } as unknown as ComponentProps<typeof AiPanel>;
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(<AiPanel {...props} />);
+    await import("./components/AiAgentCard");
+  });
+
+  const select = tree.root.findByProps({ className: "df-ai-inline-model" }).findByType("select");
+  expect(select.props.value).toBe("custom-model-x");
+  expect(select.findAllByType("option").map((option) => option.props.value)).toContain("custom-model-x");
+
+  const card = tree.root.findByProps({ className: "df-agent-confirm-card" });
+  const textContent = JSON.stringify(card.findAll((node) => typeof node.children?.[0] === "string").map((node) => node.children));
+  expect(textContent).toContain("创建任务");
+  expect(textContent).toContain("笔面试");
+  expect(textContent).toContain("2026-12-15 · 19:00–20:30");
+  expect(textContent).not.toContain("project_mq8u8xy8_9df612");
+  expect(textContent).not.toContain("projectId");
+
+  act(() => card.findByProps({ className: "primary" }).props.onClick());
+  expect(onApproveAgent).toHaveBeenCalledWith("m1");
+  act(() => card.findByProps({ className: "df-agent-cancel-btn" }).props.onClick());
+  expect(onRejectAgent).toHaveBeenCalledWith("m1");
   act(() => tree.unmount());
 });

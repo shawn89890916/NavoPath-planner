@@ -29,5 +29,10 @@ it("updates the provider description on save and clear without reopening setting
   expect(description()).toContain("NavoPath hosts");
   expect(onSave).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(onSave.mock.calls)).not.toContain("local-test");
+
+  const adaptiveRow = tree.root.findByProps({ anchor: "ai-adaptive-personalization" });
+  expect(adaptiveRow.props.control.props.checked).toBe(true);
+  act(() => adaptiveRow.props.control.props.onChange(false));
+  expect(onSave).toHaveBeenCalledWith({ aiAdaptivePersonalization: false });
   act(() => tree.unmount());
 });

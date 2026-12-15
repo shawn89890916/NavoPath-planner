@@ -126,6 +126,22 @@ export default function AiSettings({
             />
           }
         />
+        <SettingRow
+          anchor="ai-adaptive-personalization"
+          title={lang === "zh" ? "个性化推荐与后台总结" : "Adaptive suggestions & background summary"}
+          description={
+            lang === "zh"
+              ? "在后台自动总结你的任务、习惯与使用偏好，自适应调整 AI 欢迎语、候选问题与插件推荐。"
+              : "Automatically summarizes your tasks, habits, and preferences in the background to tailor AI welcome copy, suggestions, and plugin tips."
+          }
+          control={
+            <SettingToggle
+              checked={settings.aiAdaptivePersonalization !== false}
+              ariaLabel={lang === "zh" ? "个性化推荐与后台总结" : "Adaptive suggestions & background summary"}
+              onChange={(next) => onSave({ aiAdaptivePersonalization: next })}
+            />
+          }
+        />
       </SettingSection>
       <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
           <SettingRow

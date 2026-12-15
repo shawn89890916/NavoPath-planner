@@ -1,54 +1,38 @@
-import "./ai-history-actions.css";
 import "./AiPanel.css";
-import React, { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Suspense, lazy } from "react";
-import type { AgentAuditEntry, AgentRunState, AiConversation, Category, Language, NullablePriority, Project, RecurrenceFrequency, Settings, Subtask, Task, TaskRecurrence } from "./types";
-import { fetchAiQuota, watchAiQuota, type AiQuota, type AiAction, type AiClarification, type AiStep } from "./aiAssistantApi";
+import React, { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { AgentAuditEntry, AiConversation, Language, PlannerData, Settings } from "./types";
+import { fetchAiQuota, watchAiQuota, type AiQuota, type AiAction } from "./aiAssistantApi";
 import type { ParsedAttachment } from "./fileParser";
-import { removeEmptyAiConversations } from "./aiConversationHistory";
-import { timeBlockTop, timeBlockHeight, HOUR_HEIGHT, resizedBlockTop } from "./timelineGeometry";
-import { t, weekdayName } from "./i18n";
-import { term } from "./terminology";
-import { candidateReturnedScheduleSummary, candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
-import { normalizeTaskCheckTone } from "./utils/productivityModel";
-import { addDays, addMonths, hasRecurringRule } from "./utils/recurrence";
-import { countSubtasks, countDoneSubtasks } from "./utils/treeOrder";
-import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockPriority, TaskBlockRow, TaskCheckbox, TaskSubtaskShelf, type TaskBlockDragState } from "./components/TaskBlock";
-import { EmptyState } from "./components/EmptyState";
+import { buildAdaptiveAiWelcome, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
+import { clockTimeSpanMinutes } from "./utils/timelineRecords";
+import { t } from "./i18n";
 import { Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
-import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
 import {
   UiArrowRightIcon,
   UiArrowUpIcon,
   UiCableIcon,
-  UiCalendarCheckIcon,
-  UiCalendarClockIcon,
-  UiCameraIcon,
   UiCheckIcon,
   UiChevronDownIcon,
   UiChevronRightIcon,
+  UiCloseIcon,
   UiCopyIcon,
   UiDockSidebarIcon,
-  UiFlagIcon,
-  UiFolderInputIcon,
+  UiFolderIcon,
   UiHistoryIcon,
-  UiImageIcon,
   UiKeyIcon,
+  UiMonitorIcon,
   UiMoreIcon,
-  UiPaperclipIcon,
   UiPencilIcon,
-  UiPinIcon,
-  UiPinOffIcon,
   UiPlusIcon,
-  UiReturnIcon,
   UiSquarePenIcon,
-  UiTrashIcon,
 } from "./components/UiIcons";
-import { clockTimeSpanMinutes } from "./utils/timelineRecords";
-import { SLOT_MINUTES, ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuestionsLazy, AiMarkdownLazy, addMinutes, sortAiConversations, formatMinutes, MobileSheetDismissHandle, aiStepLabel, AttachmentCard } from "./WorkspacePresentation";
+import { SLOT_MINUTES, ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuestionsLazy, AiMarkdownLazy, addMinutes, formatMinutes, MobileSheetDismissHandle, aiStepLabel, AttachmentCard } from "./WorkspacePresentation";
 
-export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
+const AiComposerPopoverLazy = lazy(() => import("./components/AiComposerPopover"));
+const AiHistoryDrawerLazy = lazy(() => import("./components/AiHistoryDrawer"));
+const AiAgentCardLazy = lazy(() => import("./components/AiAgentCard"));
+
+export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, habitList, noteList, pluginList, adaptivePersonalizationEnabled = true, workspaceData, onEnablePlugin, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string, mentions?: AiMention[]) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; habitList?: { id: string; title: string }[]; noteList?: { id: string; content: string }[]; pluginList?: { id: string; title: string; enabled: boolean }[]; adaptivePersonalizationEnabled?: boolean; workspaceData?: PlannerData | null; onEnablePlugin?: (pluginId: string) => void | Promise<unknown>; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
   const [quota, setQuota] = useState<AiQuota>();
   useEffect(() => {
     setQuota(undefined);
@@ -72,20 +56,26 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
 
   const projects = projectList || [];
   const tasks = taskList || [];
+  const habits = habitList || [];
+  const notes = noteList || [];
+  const plugins = pluginList || [];
+  const safeModels = useMemo(() => Array.from(new Set([model, ...models].filter(Boolean))), [model, models]);
+  const effectiveModel = safeModels.includes(model) ? model : (safeModels[0] || "");
   const panelRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const followLatestRef = useRef(true);
   const composerMenuRef = useRef<HTMLDivElement>(null);
   const composerMenuButtonRef = useRef<HTMLButtonElement>(null);
   const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const headMoreRef = useRef<HTMLDetailsElement>(null);
   const copyTimerRef = useRef<number | null>(null);
   const [editMenu, setEditMenu] = useState<{ messageId: string; index: number; kind: "time" | "duration" | "project" } | null>(null);
   const [mobileCollapsed, setMobileCollapsed] = useState(false);
-  const [composerMenuOpen, setComposerMenuOpen] = useState(false);
-  const [conversationMenuId, setConversationMenuId] = useState<string | null>(null);
-  const [renamingConversationId, setRenamingConversationId] = useState<string | null>(null);
-  const [conversationDraftTitle, setConversationDraftTitle] = useState("");
+  const [composerPopover, setComposerPopover] = useState<{ mode: "add" | "mention"; query: string; tokenStart?: number } | null>(null);
+  const [popoverIndex, setPopoverIndex] = useState(0);
+  const [activeMentions, setActiveMentions] = useState<AiMention[]>([]);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -180,33 +170,18 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   useEffect(() => {
     if (!conversationListOpen) return;
     setMobileCollapsed(false);
-    setComposerMenuOpen(false);
+    setComposerPopover(null);
   }, [conversationListOpen]);
   useEffect(() => {
-    if (!composerMenuOpen || typeof document === "undefined") return;
+    if (!composerPopover || typeof document === "undefined") return;
     const closeComposerMenu = (event: PointerEvent) => {
       const target = event.target instanceof Node ? event.target : null;
       if (target && (composerMenuRef.current?.contains(target) || composerMenuButtonRef.current?.contains(target))) return;
-      setComposerMenuOpen(false);
+      setComposerPopover(null);
     };
     document.addEventListener("pointerdown", closeComposerMenu);
     return () => document.removeEventListener("pointerdown", closeComposerMenu);
-  }, [composerMenuOpen]);
-  useEffect(() => {
-    if (!conversationMenuId || typeof document === "undefined") return;
-    const closeConversationMenu = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest(".df-ai-conversation-actions")) return;
-      setConversationMenuId(null);
-    };
-    document.addEventListener("pointerdown", closeConversationMenu);
-    return () => document.removeEventListener("pointerdown", closeConversationMenu);
-  }, [conversationMenuId]);
-  useEffect(() => {
-    if (conversationListOpen) return;
-    setConversationMenuId(null);
-    setRenamingConversationId(null);
-  }, [conversationListOpen]);
+  }, [composerPopover]);
   useEffect(() => {
     if (typeof document === "undefined") return;
     const closeHeadMore = (event: PointerEvent) => {
@@ -239,22 +214,26 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     const streaming = messages.some((message) => message.streaming);
     body.scrollTo({ top: (embedded || demoControls) && messages.length === 1 ? 0 : body.scrollHeight, behavior: streaming || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [messages, attachmentStatus, exhausted]);
-  const sortedConversations = sortAiConversations(removeEmptyAiConversations(conversations));
   const activeConversationTitle = conversations.find((conversation) => conversation.id === activeConversationId)?.title;
-  const conversationPreview = (conversation: AiConversation) => {
-    const preview = conversation.messages.find((message) => message.role === "user")?.content
-      || conversation.messages[0]?.content
-      || (lang === "zh" ? "尚无消息" : "No messages yet");
-    return preview.replace(/\s+/g, " ").trim();
-  };
-  const conversationDate = (conversation: AiConversation) => new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", {
-    month: "short",
-    day: "numeric",
-    year: new Date(conversation.updatedAt || conversation.createdAt).getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  }).format(new Date(conversation.updatedAt || conversation.createdAt));
-  const promptSuggestions = lang === "zh"
-    ? ["把今天最重要的三件事排好", "安排 90 分钟专注学习", "把今天没完成的任务移到明天"]
-    : ["Plan my three priorities for today", "Schedule 90 minutes of focused study", "Move unfinished tasks to tomorrow"];
+  const installedPluginMap = useMemo(
+    () => Object.fromEntries(plugins.map((item) => [`official:${item.id}`, { enabled: item.enabled }])),
+    [plugins],
+  );
+  const welcome = useMemo(
+    () => buildAdaptiveAiWelcome({ data: workspaceData, installedPlugins: installedPluginMap, enabled: adaptivePersonalizationEnabled, lang }),
+    [workspaceData, installedPluginMap, adaptivePersonalizationEnabled, lang],
+  );
+  const allMentions = useMemo<AiMention[]>(() => [
+    ...tasks.slice(0, 40).map((item) => ({ kind: "task" as const, id: item.id, title: item.title })),
+    ...projects.slice(0, 24).map((item) => ({ kind: "project" as const, id: item.id, title: item.title })),
+    ...habits.slice(0, 20).map((item) => ({ kind: "habit" as const, id: item.id, title: item.title })),
+    ...notes.slice(-12).reverse().map((item) => ({ kind: "note" as const, id: item.id, title: item.content.replace(/\s+/g, " ").trim().slice(0, 36) || (zh ? "笔记" : "Note") })),
+    ...plugins.map((item) => ({ kind: "plugin" as const, id: item.id, title: item.title, detail: item.enabled ? (zh ? "已启用" : "Enabled") : (zh ? "未启用" : "Available") })),
+  ], [tasks, projects, habits, notes, plugins, zh]);
+  const filteredMentions = useMemo(
+    () => filterAiMentions(allMentions, composerPopover?.mode === "mention" ? composerPopover.query : ""),
+    [allMentions, composerPopover],
+  );
   const text = {
     thinking: lang === "zh" ? "正在思考" : "Thinking",
     chats: lang === "zh" ? "对话" : "Chats",
@@ -309,8 +288,38 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     const file = event.target.files?.[0];
     if (file) onAttachment(file);
     event.currentTarget.value = "";
-    setComposerMenuOpen(false);
+    setComposerPopover(null);
   };
+  const selectMention = (mention: AiMention) => {
+    setActiveMentions((current) => current.some((item) => item.kind === mention.kind && item.id === mention.id) ? current : [...current, mention]);
+    if (composerPopover?.tokenStart !== undefined) {
+      const caret = composerTextareaRef.current?.selectionStart ?? input.length;
+      const before = input.slice(0, composerPopover.tokenStart);
+      const after = input.slice(caret);
+      setInput(`${before}${after}`.replace(/^\s+/, ""));
+    }
+    setComposerPopover(null);
+    setPopoverIndex(0);
+    composerTextareaRef.current?.focus();
+  };
+  const submitComposer = () => {
+    if (busy) { onCancel(); return; }
+    if (!input.trim() && !attachment && activeMentions.length === 0) return;
+    const mentions = activeMentions;
+    setActiveMentions([]);
+    setComposerPopover(null);
+    void onSend(undefined, mentions);
+  };
+  const cycleSafetyLevel = () => {
+    const order: Settings["aiSafetyLevel"][] = ["approve", "full", "ask"];
+    const next = order[(order.indexOf(safetyLevel || "approve") + 1) % order.length];
+    onSafetyLevelChange(next);
+  };
+  const safetyLabel = safetyLevel === "full"
+    ? (zh ? "完全访问" : "Full access")
+    : safetyLevel === "ask"
+      ? (zh ? "每次询问" : "Ask first")
+      : (zh ? "智能批准" : "Approve");
   const copyMessage = (messageId: string, content: string) => {
     const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
     if (!clipboard) return;
@@ -331,12 +340,9 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   };
   const handlePanelKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape") return;
-    if (composerMenuOpen) {
-      setComposerMenuOpen(false);
-      composerMenuButtonRef.current?.focus();
-      event.stopPropagation();
-    } else if (conversationMenuId) {
-      setConversationMenuId(null);
+    if (composerPopover) {
+      setComposerPopover(null);
+      composerTextareaRef.current?.focus();
       event.stopPropagation();
     } else if (editMenu) {
       setEditMenu(null);
@@ -443,75 +449,25 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
         {loginForm}
       </div>
     </div> : <>
-    {conversationListOpen && <section className="df-ai-conversation-list" aria-label={text.historyTitle}>
-      <header className="df-ai-history-head">
-        <h2>{text.recentChats}</h2>
-        <button type="button" onClick={onNewConversation}>{text.newChat}<UiPlusIcon size={14} /></button>
-      </header>
-      <div className="df-ai-conversation-items">
-        {sortedConversations.length === 0 && <EmptyState compact title={text.noChats} />}
-        {sortedConversations.map((conversation, conversationIndex) => {
-          const active = conversation.id === activeConversationId;
-          const renaming = renamingConversationId === conversation.id;
-          const menuOpen = conversationMenuId === conversation.id;
-          return <article key={conversation.id} className={`df-ai-conversation-row${active ? " active" : ""}${conversation.pinned ? " pinned" : ""}`}>
-            {renaming ? <form className="df-ai-conversation-rename" onSubmit={(event) => {
-              event.preventDefault();
-              const title = conversationDraftTitle.trim();
-              if (!title) return;
-              onRenameConversation(conversation.id, title);
-              setRenamingConversationId(null);
-            }}>
-              <input autoFocus maxLength={80} value={conversationDraftTitle} onChange={(event) => setConversationDraftTitle(event.target.value)} onKeyDown={(event) => {
-                if (event.key === "Escape") setRenamingConversationId(null);
-              }} aria-label={text.rename} />
-              <button type="submit" disabled={!conversationDraftTitle.trim()}>{text.save}</button>
-              <button type="button" onClick={() => setRenamingConversationId(null)}>{text.cancel}</button>
-            </form> : <>
-              <button type="button" className="df-ai-conversation-main" aria-current={active || undefined} onClick={() => onSelectConversation(conversation.id)}>
-                <span className="df-ai-conversation-copy">
-                  <span className="df-ai-conversation-title-line">
-                    {conversation.pinned && <UiPinIcon className="df-ai-conversation-pin" size={14} aria-label={text.pinned} />}
-                    <strong>{conversation.title || text.untitled}</strong>
-                  </span>
-                  <span className="df-ai-conversation-preview">{conversationPreview(conversation)}</span>
-                  <small>{conversationDate(conversation)} · {conversation.messages.length} {lang === "zh" ? "条消息" : "messages"}</small>
-                </span>
-              </button>
-              <div className={`df-ai-conversation-actions${menuOpen ? " open" : ""}${sortedConversations.length > 2 && conversationIndex >= sortedConversations.length - 2 ? " opens-up" : ""}`}>
-                <button type="button" className="df-ai-conversation-more" aria-label={text.more} title={text.more} aria-expanded={menuOpen} onClick={() => setConversationMenuId((current) => current === conversation.id ? null : conversation.id)}>•••</button>
-                {menuOpen && <div className="df-ai-conversation-menu" role="menu">
-                  <button type="button" role="menuitem" onClick={() => {
-                    setConversationDraftTitle(conversation.title || "");
-                    setRenamingConversationId(conversation.id);
-                    setConversationMenuId(null);
-                  }}><UiPencilIcon size={15} /><span>{text.rename}</span></button>
-                  <button type="button" role="menuitem" onClick={() => {
-                    onToggleConversationPinned(conversation.id);
-                    setConversationMenuId(null);
-                  }}>{conversation.pinned ? <UiPinOffIcon size={15} /> : <UiPinIcon size={15} />}<span>{conversation.pinned ? text.unpin : text.pin}</span></button>
-                  <button type="button" role="menuitem" className="danger" onClick={() => {
-                    onDeleteConversation(conversation.id);
-                    setConversationMenuId(null);
-                  }}><UiTrashIcon size={15} /><span>{text.delete}</span></button>
-                </div>}
-              </div>
-            </>}
-          </article>;
-        })}
-      </div>
-    </section>}
-    {auditOpen && <div className="df-agent-audit-list ui-divided-list">
-      <header><strong>{lang === "zh" ? "Agent 审计记录" : "Agent audit history"}</strong><small>{lang === "zh" ? "保留最近 30 天，最多显示 50 条" : "Last 30 days, up to 50 runs"}</small></header>
-      {auditLoading && <p>{lang === "zh" ? "正在读取…" : "Loading…"}</p>}
-      {auditError && <p className="error" role="alert">{auditError}</p>}
-      {!auditLoading && !auditError && auditRuns.length === 0 && <EmptyState compact title={lang === "zh" ? "暂无审计记录" : "No audit runs yet"} />}
-      {auditRuns.map((run) => <article key={run.id}>
-        <div><strong>{run.status}</strong><time>{new Date(run.createdAt).toLocaleString()}</time></div>
-        <small>{run.trigger} · {run.tools.length} {lang === "zh" ? "次查询" : "queries"} · {run.commands.length} {lang === "zh" ? "个命令" : "commands"}</small>
-        <code>{run.id}</code>
-      </article>)}
-    </div>}
+    {(conversationListOpen || auditOpen) && (
+      <Suspense fallback={null}>
+        <AiHistoryDrawerLazy
+          lang={lang}
+          conversationListOpen={conversationListOpen}
+          conversations={conversations}
+          activeConversationId={activeConversationId}
+          onNewConversation={onNewConversation}
+          onSelectConversation={onSelectConversation}
+          onRenameConversation={onRenameConversation}
+          onToggleConversationPinned={onToggleConversationPinned}
+          onDeleteConversation={onDeleteConversation}
+          auditOpen={auditOpen}
+          auditRuns={auditRuns}
+          auditLoading={auditLoading}
+          auditError={auditError}
+        />
+      </Suspense>
+    )}
     <div className="df-ai-panel-body" ref={bodyRef} onScroll={(event) => {
       const element = event.currentTarget;
       const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
@@ -522,20 +478,28 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
       {messages.length === 0 && (canChat || demoControls) && <div className="df-ai-reference-empty">
         {demoControls && <div className="df-ai-reference-prompt">{lang === "zh" ? "今天想推进的几件事" : "A few things for today"}</div>}
         {demoControls}
-        {!demoControls && canChat && <div className="df-ai-welcome">
-          <h2 className="df-ai-reference-prompt">{lang === "zh" ? "今天想先推进哪件事？" : "What would you like to move forward?"}</h2>
+        {!demoControls && canChat && <div className="df-ai-welcome df-ai-codex-empty">
+          <span className="df-ai-codex-mark" aria-hidden="true">N</span>
+          <h2 className="df-ai-reference-prompt">{welcome.heading}</h2>
           <div className="df-ai-suggestions">
-            {promptSuggestions.map((suggestion) => (
-              <button key={suggestion} type="button" className="df-ai-suggestion-btn" onClick={() => { setInput(suggestion); composerTextareaRef.current?.focus(); }}>
-                <span>{suggestion}</span>
+            {welcome.suggestions.map((suggestion) => (
+              <button key={suggestion.id} type="button" className="df-ai-suggestion-btn" onClick={() => {
+                if (suggestion.kind === "plugin-guide" && suggestion.pluginId) void onEnablePlugin?.(suggestion.pluginId);
+                setInput(suggestion.prompt);
+                composerTextareaRef.current?.focus();
+              }}>
+                <span className="df-ai-suggestion-label">
+                  <span>{suggestion.label}</span>
+                  {suggestion.badge && <small className="df-ai-suggestion-badge">{suggestion.badge}</small>}
+                </span>
                 <UiArrowRightIcon size={14} />
               </button>
             ))}
           </div>
-        </div>}
-        {!demoControls && globalAgentAvailable && <div className="df-ai-capability-state ready">
-          <span aria-hidden="true">●</span>
-          <small>{lang === "zh" ? "已连接工作区 · 写入前按安全等级确认" : "Workspace connected · writes follow your safety level"}</small>
+          {globalAgentAvailable && <div className="df-ai-capability-state ready">
+            <span aria-hidden="true">●</span>
+            <small>{lang === "zh" ? "已连接完整工作区 · 支持 @任务/项目/习惯 与插件引导" : "Full workspace connected · @mention tasks, projects, habits & plugins"}</small>
+          </div>}
         </div>}
       </div>}
       {messages.length > 0 && <div className="df-ai-feed-inner">
@@ -568,25 +532,20 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           </details>}
           {message.content && <div className={`df-ai-reply ${message.status === "error" ? "error" : ""}`}>{message.streaming || (embedded && demoControls && message.status === "thinking") ? <p className="df-ai-streaming-text" data-streaming={message.streaming || undefined}>{message.content}</p> : <Suspense fallback={<p>{lang === "zh" ? "正在排版答案…" : "Formatting answer…"}</p>}><AiMarkdownLazy>{message.content}</AiMarkdownLazy></Suspense>}</div>}
           {message.clarifications && message.clarifications.length > 0 && <Suspense fallback={<p role="status">{lang === "zh" ? "加载中…" : "Loading…"}</p>}><AiClarificationQuestionsLazy clarifications={message.clarifications} lang={lang} disabled={clarificationDisabled(message, messageIndex)} onSubmit={onSend} /></Suspense>}
-          {message.agent && <div className="df-agent-run-card">
-            {message.agent.applied.length > 0 && message.agent.decisionState !== "undone" && <div className="df-agent-applied executed">
-              <strong>{lang === "zh" ? `已自动执行 ${message.agent.applied.length} 项` : `${message.agent.applied.length} action(s) applied`}</strong>
-              {message.agent.applied.map((action) => <span key={action.commandId}>{action.title} · {action.operation}</span>)}
-              <UndoButton disabled={busy} onClick={() => onUndoAgent(message.id)} aria-label={lang === "zh" ? "撤销本轮 AI 操作" : "Undo this AI run"}>{t(lang, "toast.undo")}</UndoButton>
-            </div>}
-            {message.agent.pending.length > 0 && message.agent.decisionState === "pending" && <div className="df-agent-confirm-card">
-              <header><strong>{lang === "zh" ? "需要确认" : "Confirmation required"}</strong><small>{lang === "zh" ? `将影响 ${message.agent.pending.length} 个操作` : `${message.agent.pending.length} operation(s)`}</small></header>
-              {message.agent.pending.map((command) => <article key={command.id}>
-                <div><strong>{command.operation} · {command.entity}</strong>{command.targetId && <code>{command.targetId}</code>}</div>
-                {command.reason && <p>{command.reason}</p>}
-                {command.values && Object.keys(command.values).length > 0 && <dl>{Object.entries(command.values).filter(([key]) => !/(token|secret|password|url)/i.test(key)).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{typeof value === "string" ? value : JSON.stringify(value)}</dd></div>)}</dl>}
-              </article>)}
-              <footer><button type="button" disabled={busy} onClick={() => onRejectAgent(message.id)}>{lang === "zh" ? "取消" : "Cancel"}</button><button type="button" className="primary" disabled={busy} onClick={() => onApproveAgent(message.id)}>{lang === "zh" ? "确认并执行" : "Confirm and apply"}</button></footer>
-            </div>}
-            {message.agent.forbidden && message.agent.forbidden.length > 0 && <div className="df-agent-forbidden">{lang === "zh" ? `已阻止 ${message.agent.forbidden.length} 项越权操作` : `${message.agent.forbidden.length} unauthorized action(s) blocked`}</div>}
-            {message.agent.decisionState === "rejected" && <div className="df-agent-decision-outcome">{lang === "zh" ? "待确认操作已取消" : "Pending actions cancelled"}</div>}
-            {message.agent.decisionState === "undone" && <div className="df-agent-decision-outcome">{lang === "zh" ? "本轮 AI 操作已撤销" : "This AI run was undone"}</div>}
-          </div>}
+          {message.agent && (
+            <Suspense fallback={null}>
+              <AiAgentCardLazy
+                agent={message.agent}
+                messageId={message.id}
+                busy={busy}
+                lang={lang}
+                projects={projects}
+                onApprove={onApproveAgent}
+                onReject={onRejectAgent}
+                onUndo={onUndoAgent}
+              />
+            </Suspense>
+          )}
           {message.plan && message.plan.length > 0 && <div className="df-ai-plan">
             <div className="df-ai-plan-header"><span>{lang === "zh" ? "今日时间块" : "Today's time blocks"}</span><small>{message.plan.length} {text.itemUnit}</small></div>
             {message.plan.map((block, pi) => <div key={pi} className="df-ai-plan-row">
@@ -692,29 +651,103 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
         </div>
       )}
       {(attachment || attachmentStatus) && <AttachmentCard attachment={attachment ? { name: attachment.name, size: attachment.size, pageCount: attachment.pageCount, truncated: attachment.truncated, status: "ready", statusText: attachmentStatus || "文本已提取", summary: attachment.text.slice(0, 120).replace(/\s+/g, " ") } : { name: "正在解析附件", size: 0, status: "error", statusText: attachmentStatus || "正在解析", summary: "" }} onRemove={onClearAttachment} />}
-      {demoControls || <div className={`df-ai-composer-row${dragOver ? " is-drag-over" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragOver(true); } }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false); }} onDrop={(event) => { setDragOver(false); const file = event.dataTransfer.files?.[0]; if (file) { event.preventDefault(); onAttachment(file); } }}>
-        <textarea ref={composerTextareaRef} value={input} onChange={(event) => setInput(event.target.value)} aria-label={t(lang, "aiPanel.message")} placeholder={t(lang, "aiPanel.message")} onPaste={(event) => { const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith("image/")); if (file) onAttachment(file); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend(); } }} />
-        <button ref={composerMenuButtonRef} type="button" className={`df-ai-attach-btn${composerMenuOpen ? " active" : ""}`} title={lang === "zh" ? "模型、安全与附件" : "Model, safety, and attachments"} aria-label={lang === "zh" ? "打开更多选项" : "Open more options"} aria-expanded={composerMenuOpen} onClick={() => setComposerMenuOpen((open) => !open)}><UiPlusIcon size={16} /></button>
-        <label className="df-ai-inline-model">
-          <span className="df-visually-hidden">{lang === "zh" ? "选择模型" : "Choose model"}</span>
-          <select aria-label={lang === "zh" ? "选择模型" : "Choose model"} value={model} onChange={(event) => onModelChange(event.target.value)}>{models.map((option) => <option key={option} value={option}>{option.split("/").pop() || option}</option>)}</select>
-        </label>
-        {composerMenuOpen && <div ref={composerMenuRef} className="df-ai-attach-menu df-ai-composer-menu">
-          <label className="df-ai-composer-setting df-ai-composer-menu-model"><span>{lang === "zh" ? "模型" : "Model"}</span><select aria-label={lang === "zh" ? "选择模型" : "Choose model"} value={model} onChange={(event) => onModelChange(event.target.value)}>{models.map((option) => <option key={option} value={option}>{option.split("/").pop() || option}</option>)}</select></label>
-          <label className="df-ai-composer-setting"><span>{lang === "zh" ? "权限等级" : "Permission level"}</span><select aria-label={lang === "zh" ? "选择权限等级" : "Choose permission level"} value={safetyLevel} onChange={(event) => onSafetyLevelChange(event.target.value as Settings["aiSafetyLevel"])}><option value="ask">{lang === "zh" ? "请求批准 · 编辑外部文件和使用互联网时始终询问" : "Ask for approval · Always ask for external files and internet"}</option><option value="approve">{lang === "zh" ? "帮我批准 · 仅检测到风险的操作询问" : "Help me approve · Ask only for risky operations"}</option><option value="full">{lang === "zh" ? "完全访问权限 · 自动执行普通工作区操作" : "Full access · Auto-run ordinary workspace actions"}</option></select></label>
-          <div className="df-ai-composer-menu-rule" />
-          {([
-            [lang === "zh" ? "相机" : "Camera", "image/*", "environment", UiCameraIcon],
-            [lang === "zh" ? "照片" : "Photos", "image/*", "", UiImageIcon],
-            [lang === "zh" ? "文件" : "Files", ATTACHMENT_ACCEPT, "", UiPaperclipIcon],
-          ] as const).map(([label, accept, capture, UploadIcon]) => (
-            <label className="df-ai-composer-upload" key={label}>
-              <UploadIcon size={15} />
-              <span>{label}</span>
-              <input type="file" accept={accept} capture={capture === "environment" ? "environment" : undefined} onChange={acceptAttachment} />
-            </label>
-          ))}</div>}
-        <button className="df-ai-send-btn" data-ready={Boolean(!busy && (input.trim() || attachment)) || undefined} data-busy={busy || undefined} onClick={busy ? onCancel : () => void onSend()} disabled={!busy && !input.trim() && !attachment} title={busy ? (lang === "zh" ? "取消请求" : "Cancel request") : t(lang, "aiPanel.send")} aria-label={busy ? (lang === "zh" ? "停止生成" : "Stop generating") : t(lang, "aiPanel.send")}>{busy ? <span className="df-ai-stop-icon" aria-hidden="true" /> : <UiArrowUpIcon size={16} />}</button>
+      {demoControls || <div className="df-ai-composer-dock">
+        {composerPopover && (
+          <div ref={composerMenuRef} className="df-ai-composer-popover-wrap">
+            <Suspense fallback={null}>
+              <AiComposerPopoverLazy
+                mode={composerPopover.mode}
+                query={composerPopover.query}
+                activeIndex={popoverIndex}
+                lang={lang}
+                model={effectiveModel}
+                models={safeModels}
+                safetyLevel={safetyLevel}
+                filteredMentions={filteredMentions}
+                plugins={plugins}
+                onModeChange={(nextMode) => { setComposerPopover({ mode: nextMode, query: "" }); setPopoverIndex(0); }}
+                onModelChange={onModelChange}
+                onSafetyLevelChange={onSafetyLevelChange}
+                onPickFile={() => fileInputRef.current?.click()}
+                onPickImage={() => imageInputRef.current?.click()}
+                onSelectMention={selectMention}
+                onOpenMemorySettings={onOpenMemorySettings}
+                onEnablePlugin={onEnablePlugin}
+                onClose={() => setComposerPopover(null)}
+              />
+            </Suspense>
+          </div>
+        )}
+        <div className="df-ai-composer-shelf">
+          <span className="df-ai-shelf-scope"><UiMonitorIcon size={13} /><span>{zh ? "此工作区" : "Workspace"}</span></span>
+          <button type="button" className={`df-ai-shelf-trigger${composerPopover?.mode === "mention" ? " active" : ""}`} onClick={() => {
+            setComposerPopover((current) => current?.mode === "mention" ? null : { mode: "mention", query: "" });
+            setPopoverIndex(0);
+          }}>
+            <UiFolderIcon size={13} />
+            <span>{zh ? "引用任务/项目/习惯" : "Select context"}</span>
+          </button>
+          {activeMentions.map((mention) => (
+            <span key={`${mention.kind}-${mention.id}`} className="df-ai-mention-chip">
+              <span>@{mention.title}</span>
+              <button type="button" aria-label={zh ? `移除 ${mention.title}` : `Remove ${mention.title}`} onClick={() => setActiveMentions((current) => current.filter((item) => !(item.kind === mention.kind && item.id === mention.id)))}>
+                <UiCloseIcon size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+        <div className={`df-ai-composer-row${dragOver ? " is-drag-over" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragOver(true); } }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false); }} onDrop={(event) => { setDragOver(false); const file = event.dataTransfer.files?.[0]; if (file) { event.preventDefault(); onAttachment(file); } }}>
+          <input ref={fileInputRef} type="file" accept={ATTACHMENT_ACCEPT} className="df-visually-hidden" onChange={acceptAttachment} />
+          <input ref={imageInputRef} type="file" accept="image/*" className="df-visually-hidden" onChange={acceptAttachment} />
+          <textarea
+            ref={composerTextareaRef}
+            value={input}
+            onChange={(event) => {
+              const nextValue = event.target.value;
+              setInput(nextValue);
+              const caret = event.target.selectionStart ?? nextValue.length;
+              const match = /(?:^|\s)@([^\s@]{0,24})$/.exec(nextValue.slice(0, caret));
+              if (match) {
+                const tokenStart = caret - match[1].length - 1;
+                setComposerPopover({ mode: "mention", query: match[1], tokenStart });
+                setPopoverIndex(0);
+              } else if (composerPopover?.mode === "mention" && composerPopover.tokenStart !== undefined) {
+                setComposerPopover(null);
+              }
+            }}
+            aria-label={t(lang, "aiPanel.message")}
+            placeholder={zh ? "随心输入，或输入 @ 引用…" : "Ask anything, or @mention…"}
+            onPaste={(event) => { const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith("image/")); if (file) onAttachment(file); }}
+            onKeyDown={(event) => {
+              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "u") {
+                event.preventDefault();
+                fileInputRef.current?.click();
+                return;
+              }
+              if (composerPopover?.mode === "mention" && filteredMentions.length > 0) {
+                if (event.key === "ArrowDown") { event.preventDefault(); setPopoverIndex((index) => (index + 1) % filteredMentions.length); return; }
+                if (event.key === "ArrowUp") { event.preventDefault(); setPopoverIndex((index) => (index - 1 + filteredMentions.length) % filteredMentions.length); return; }
+                if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  selectMention(filteredMentions[Math.min(popoverIndex, filteredMentions.length - 1)]!);
+                  return;
+                }
+              }
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                submitComposer();
+              }
+            }}
+          />
+          <button ref={composerMenuButtonRef} type="button" className={`df-ai-attach-btn${composerPopover?.mode === "add" ? " active" : ""}`} title={zh ? "添加文件、权限与插件" : "Add files, access, and plugins"} aria-label={zh ? "打开更多选项" : "Open more options"} aria-expanded={composerPopover?.mode === "add"} onClick={() => { setComposerPopover((current) => current?.mode === "add" ? null : { mode: "add", query: "" }); setPopoverIndex(0); }}><UiPlusIcon size={16} /></button>
+          <button type="button" className="df-ai-safety-pill" data-level={safetyLevel || "approve"} onClick={cycleSafetyLevel} title={zh ? "切换 AI 权限级别" : "Switch AI permission level"}>{safetyLabel}</button>
+          <label className="df-ai-inline-model">
+            <span className="df-visually-hidden">{zh ? "选择模型" : "Choose model"}</span>
+            <select aria-label={zh ? "选择模型" : "Choose model"} value={effectiveModel} onChange={(event) => onModelChange(event.target.value)}>{safeModels.map((option) => <option key={option} value={option}>{option.split("/").pop() || option}</option>)}</select>
+            <UiChevronDownIcon size={12} className="df-ai-model-chevron" aria-hidden="true" />
+          </label>
+          <button className="df-ai-send-btn" data-ready={Boolean(!busy && (input.trim() || attachment || activeMentions.length > 0)) || undefined} data-busy={busy || undefined} onClick={submitComposer} disabled={!busy && !input.trim() && !attachment && activeMentions.length === 0} title={busy ? (zh ? "取消请求" : "Cancel request") : t(lang, "aiPanel.send")} aria-label={busy ? (zh ? "停止生成" : "Stop generating") : t(lang, "aiPanel.send")}>{busy ? <span className="df-ai-stop-icon" aria-hidden="true" /> : <UiArrowUpIcon size={16} />}</button>
+        </div>
       </div>}
     </div>}
     </>}

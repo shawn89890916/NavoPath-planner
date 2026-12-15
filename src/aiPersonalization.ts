@@ -131,6 +131,7 @@ export function buildAiProfile(data: PlannerData): AiPersonalizationProfile {
       scheduleAccepts: 0,
       scheduleRejects: 0,
     },
+    ...(data.aiProfile?.userSummary ? { userSummary: data.aiProfile.userSummary } : {}),
   };
 }
 

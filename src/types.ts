@@ -150,6 +150,14 @@ export interface AiDurationStat {
   sampleCount: number;
 }
 
+export interface AiUserSummary {
+  persona: "student" | "developer" | "researcher" | "creator" | "general";
+  signals: string[];
+  summaryText: string;
+  recommendedPluginId?: string;
+  updatedAt: string;
+}
+
 export interface AiPersonalizationProfile {
   version: 1;
   updatedAt: string;
@@ -164,6 +172,7 @@ export interface AiPersonalizationProfile {
     scheduleAccepts: number;
     scheduleRejects: number;
   };
+  userSummary?: AiUserSummary;
 }
 
 export interface TaskRecurrence {
@@ -577,6 +586,7 @@ export interface Settings {
   };
   chatMessageMaxHeight: number;
   aiMemoryEnabled: boolean;
+  aiAdaptivePersonalization?: boolean;
   hideAi: boolean;
   aiBriefsEnabled?: boolean;
   aiStartBriefTime?: string;

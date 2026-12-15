@@ -325,6 +325,23 @@ function detectLanguage(message: string, fallback: "en" | "zh" = "en"): "en" | "
   return fallback;
 }
 
+function buildWorkspaceSignalsInfo(bodyContext: Record<string, unknown> | undefined) {
+  const parts: string[] = [];
+  if (Array.isArray(bodyContext?.mentions) && bodyContext.mentions.length > 0) {
+    parts.push(`Referenced workspace items: ${JSON.stringify(bodyContext.mentions.slice(0, 12)).slice(0, 2_500)}`);
+  }
+  if (Array.isArray(bodyContext?.habits) && bodyContext.habits.length > 0) {
+    parts.push(`Active habits: ${JSON.stringify(bodyContext.habits.slice(0, 24)).slice(0, 2_000)}`);
+  }
+  if (Array.isArray(bodyContext?.plugins) && bodyContext.plugins.length > 0) {
+    parts.push(`Workspace plugins: ${JSON.stringify(bodyContext.plugins.slice(0, 30)).slice(0, 1_500)}`);
+  }
+  if (typeof bodyContext?.userSummary === "string" && bodyContext.userSummary.trim()) {
+    parts.push(`User habit summary: ${bodyContext.userSummary.trim().slice(0, 400)}`);
+  }
+  return parts.join("\n");
+}
+
 function agentPromptContext(profile: { data: Record<string, any>; settings: Record<string, any> }, bodyContext: Record<string, unknown> | undefined, message = ""): PromptContext {
   const timezone = typeof bodyContext?.timezone === "string" ? bodyContext.timezone : "Asia/Shanghai";
   const currentDate = validIsoDate(bodyContext?.currentDate) ? bodyContext.currentDate : localDateForTimeZone(timezone);
@@ -346,6 +363,7 @@ function agentPromptContext(profile: { data: Record<string, any>; settings: Reco
     notesInfo: "",
     focusTaskInfo: "",
     memoryInfo: memories.length ? `Long-term user memory: ${JSON.stringify(memories).slice(0, 5_000)}` : "Long-term user memory: none supplied.",
+    workspaceSignalsInfo: buildWorkspaceSignalsInfo(bodyContext),
   };
 }
 
@@ -932,6 +950,7 @@ serve(async (req: Request) => {
       notesInfo,
       focusTaskInfo,
       memoryInfo,
+      workspaceSignalsInfo: buildWorkspaceSignalsInfo(context as Record<string, unknown> | undefined),
     };
 
     let userContent = message;

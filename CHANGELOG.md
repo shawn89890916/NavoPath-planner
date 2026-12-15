@@ -2,6 +2,25 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 6
+
+#### 新增
+
+- Navo AI 采用极简对话工作区布局，新增居中的自适应欢迎页、贴合输入栏顶部的「此工作区」上下文托盘、左下角快捷权限切换（智能批准、完全访问、每次询问），以及集成文件添加、权限与插件引导的「＋」浮动菜单。
+- 支持输入 `@` 或点击上下文托盘引用工作区中的任务、项目、习惯、笔记与插件，并向 AI 开放完整工作区上下文。
+- 新增后台自动总结与个性化推荐（默认开启，可在 Navo AI 设置中关闭）：结合使用习惯自适应欢迎语与候选问题，并在检测到课程或考试场景时引导启用课表插件与导入课程表。
+
+#### 改进
+
+- 重构 AI 操作确认卡片为单层简洁卡片，将内部字段与项目标识自动转换为可读的任务名称、所属项目、时间范围与时长。
+- 统一浅色与深色模式下的三层炭黑表面层级、无描边按钮状态、发送按钮与权限标签对比度，并优化移动端单行输入提示与菜单样式。
+
+#### 修复
+
+- 修复 AI 待确认操作后立即触发云端对话同步或后台摘要保存、导致点击「确认并执行」提示工作区已变化而失败的问题，并在计划过期时提供一键重新生成操作。
+- 修复部分账号保存的模型未在下拉列表中显示、导致左下角模型名称空白的问题。
+- 修复桌面端对话打开时底部提示条遮挡输入框，以及窄屏桌面与平板宽度下 AI 面板底部被导航栏遮挡的问题。
+
 ### Desktop · 2.2.1 Beta 5
 
 #### 改进
@@ -3888,6 +3907,25 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 6
+
+#### Added
+
+- Redesigned Navo AI with a minimalist workspace layout featuring a centered adaptive welcome canvas, a tucked context shelf above the composer, an inline access switcher (Approve, Full access, Ask first), and a floating add-and-plugins menu.
+- Added `@` mentions and context selection for tasks, projects, habits, notes, and plugins with full workspace awareness.
+- Added adaptive personalization and idle background habit summarization (on by default, configurable in Navo AI settings) to tailor starter prompts and suggest relevant plugins such as Class Timetable for coursework and exams.
+
+#### Improved
+
+- Simplified AI confirmation cards into a single clean surface that translates operation titles, project names, time ranges, and durations into human-readable rows.
+- Refined light and dark charcoal surface elevation, borderless button states, send button and access badge contrast, single-line mobile placeholder fit, and dropdown styling.
+
+#### Fixed
+
+- Fixed premature conversation syncing and background summary writes invalidating pending AI confirmation runs with a workspace-changed error, and added a one-click regenerate action if a plan expires.
+- Fixed the inline model selector rendering blank when the saved model was absent from the current preset list.
+- Fixed desktop toast banners overlapping the AI composer and narrow-screen or tablet overlay sheets being occluded by the bottom navigation dock.
 
 ### Desktop · 2.2.1 Beta 5
 
