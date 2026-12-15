@@ -722,7 +722,7 @@
 #root .df-app .ui-choice-list.ui-choice-list > .ui-choice-item:hover:not(:disabled) {
   border-color: transparent;
   background: var(--ui-choice-hover);
-  color: var(--text-main);
+  color: var(--ui-choice-hover-ink, var(--text-main));
 }
 
 #root .df-app .ui-choice-list.ui-choice-list > .ui-choice-item:is(.active, [aria-current="page"], [aria-selected="true"], [aria-pressed="true"]) {
@@ -896,20 +896,32 @@
     background: var(--navo-action-primary, var(--accent-active));
     color: var(--navo-action-primary-text, var(--accent-on));
   }
-  & :is(.ui-button, .ui-icon-button):not([class~="ui-button--primary"], [class~="ui-button--danger"]):hover:not(:disabled) {
-    border-color: transparent;
-    background: var(--np-action-hover);
-    color: var(--text-main);
-  }
-  & [class~="ui-button--primary"]:hover:not(:disabled) {
-    border-color: transparent;
-    background: var(--navo-action-primary-hover, color-mix(in srgb, var(--accent-active) 88%, var(--surface-main)));
-    color: var(--navo-action-primary-text, var(--accent-on));
-  }
   & [class~="ui-button--danger"]:not(:disabled) { color: var(--danger-ink, #a62b35); }
-  & [class~="ui-button--danger"]:hover:not(:disabled) {
-    color: var(--danger-ink, #a62b35);
-    background: color-mix(in srgb, var(--danger-ink, #a62b35) 10%, transparent);
+  @media (hover: hover) and (pointer: fine) {
+    & :is(.ui-button, .ui-icon-button):not([class~="ui-button--primary"], [class~="ui-button--danger"]):hover:not(:disabled) {
+      border-color: transparent;
+      background: var(--np-action-hover);
+      color: var(--text-main);
+    }
+    & [class~="ui-button--primary"]:hover:not(:disabled) {
+      border-color: transparent;
+      background: var(--navo-action-primary-hover, color-mix(in srgb, var(--accent-active) 88%, var(--surface-main)));
+      color: var(--navo-action-primary-text, var(--accent-on));
+    }
+    & [class~="ui-button--danger"]:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--danger-ink, #a62b35) 10%, transparent);
+    }
+  }
+  @media (hover: none), (pointer: coarse) {
+    & :is(.ui-button, .ui-icon-button):not([class~="ui-button--primary"]):hover:not(:disabled) {
+      border-color: transparent;
+      background: transparent;
+    }
+    & [class~="ui-button--primary"]:hover:not(:disabled) {
+      border-color: transparent;
+      background: var(--navo-action-primary, var(--accent-active));
+      color: var(--navo-action-primary-text, var(--accent-on));
+    }
   }
   & :is(.ui-button, .ui-icon-button):focus-visible {
     border-color: transparent;
@@ -965,7 +977,7 @@
   background: var(--navo-row-selected, var(--paper-note));
 }
 
-#root .df-app :is(.df-settings-home-entry, .df-settings-nav > .ui-choice-item, .df-settings-home-plugin-nav > .ui-choice-item, .df-collapse-btn):hover:not(:disabled) {
+#root .df-app .df-collapse-btn:hover:not(:disabled) {
   border-color: transparent;
   background: var(--navo-row-hover, var(--paper-note));
 }

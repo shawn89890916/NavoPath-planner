@@ -64,11 +64,14 @@
   &[data-axis="horizontal"] > .np-segmented-option.active,
   &.df-segment > .np-segmented-option { touch-action: pan-y pinch-zoom; }
   & > .np-segmented-option > .np-segmented-icon { display: inline-flex; align-items: center; flex: none; color: var(--text-muted); }
-  & > .np-segmented-option:is(.active, :hover) > .np-segmented-icon { color: currentColor; }
+  & > .np-segmented-option.active > .np-segmented-icon { color: currentColor; }
   & > .np-segmented-option.active { color: var(--navo-segment-selected-text, var(--np-segment-ink)); }
-  &:not([data-segment-dragging]) > .np-segmented-option:not(.active):hover {
-    color: var(--np-segment-ink);
-    background: var(--navo-segment-hover, color-mix(in srgb, var(--np-segment-ink) 6%, transparent));
+  @media (hover: hover) and (pointer: fine) {
+    &:not([data-segment-dragging]) > .np-segmented-option:not(.active, :disabled):hover {
+      color: var(--np-segment-ink);
+      background: var(--navo-segment-hover, color-mix(in srgb, var(--np-segment-ink) 6%, transparent));
+      & > .np-segmented-icon { color: currentColor; }
+    }
   }
   & > .np-segmented-option:disabled { opacity: .45; cursor: default; }
   & > .np-segmented-option:focus-visible { outline: 2px solid var(--navo-segment-focus, var(--border-focus, currentColor)); outline-offset: -2px; }

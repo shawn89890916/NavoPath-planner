@@ -156,10 +156,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   background: transparent;
   cursor: pointer;
 }
-.df-settings-profile-name:hover,
-.df-settings-profile-name:focus-visible {
-  color: var(--accent-active);
-}
+
 .df-settings-profile-name svg {
   flex: 0 0 auto;
   color: var(--text-muted);
@@ -282,8 +279,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   border-bottom: 0;
 }
 
-/* Let the category button paint and receive input across the whole card.
-   Keep the original content and divider insets independent of the hit area. */
+/* The row remains the full-width target; the divider keeps its inset. */
 .df-settings-surface .df-settings-home-detail-card > button.df-settings-home-entry {
   position: relative;
   padding-inline: var(--settings-row-inset);
@@ -298,11 +294,25 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   pointer-events: none;
 }
 
-.df-settings-home-entry:hover,
-.df-settings-home-entry:focus-visible {
-  color: var(--accent-active);
-  border-color: var(--accent-active);
-  background: var(--paper-note);
+/* Navigation responds in ink without painting over a selected row or divider. */
+.df-settings-surface :is(.df-settings-nav, .df-settings-home-plugin-nav) {
+  --ui-choice-hover: transparent;
+  --ui-choice-hover-ink: var(--text-muted);
+}
+/* The moving indicator is the only fill in the settings rail. */
+#root .df-app .df-settings-surface .df-settings-nav.ui-choice-list--motion-selection > .ui-choice-item:is(:hover:not(:disabled), :focus-visible, :active, .active, [aria-current="page"]) {
+  background: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .df-settings-surface :is(.df-settings-nav, .df-settings-home-plugin-nav) {
+    --ui-choice-hover-ink: var(--accent-active);
+  }
+  #root .df-app .df-settings-surface :is(.df-settings-home-entry, .df-settings-back-button, .df-settings-profile-name):hover:not(:disabled) {
+    color: var(--accent-active);
+  }
+  #root .df-app .df-settings-surface :is(.df-settings-home-entry, .df-settings-back-button, .df-settings-profile-name):hover:not(:disabled) svg {
+    color: currentColor;
+  }
 }
 .df-settings-home-entry-icon {
   display: grid;
@@ -351,10 +361,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 .df-settings-back-button span:first-child {
   font: 400 29px/1 var(--paper-sans);
 }
-.df-settings-back-button:hover,
-.df-settings-back-button:focus-visible {
-  color: var(--accent-active);
-}
+
 .df-settings-profile-name-input {
   width: min(240px, 100%);
   min-height: 32px;
@@ -402,7 +409,6 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   border-block-start: 1px solid var(--paper-rule);
   pointer-events: none;
 }
-.ui-choice-list.df-settings-nav > .ui-choice-item.df-settings-plugin-heading:hover:not(:disabled) { background: var(--ui-choice-hover); }
 .df-settings-plugin-add { display: flex; align-items: center; justify-content: start; gap: 8px; color: var(--accent-active); }
 :is(.df-settings-nav, .df-settings-home-plugin-nav) { --ui-choice-radius: var(--radius-control); }
 .df-settings-home-plugin-nav { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }

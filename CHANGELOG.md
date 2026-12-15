@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 24
+
+#### 修复
+
+- 统一设置页的悬停反馈：导航只变文字和图标，不盖住选中项；表单控件保留键盘焦点，触屏点按后不残留悬停底色。
+
 ### Desktop · 2.2.0 Beta 23
 
 #### 修复
@@ -3837,6 +3843,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 24
+
+#### Fixed
+
+- Settings navigation changes text and icon color on hover without covering the selected item. Controls retain keyboard focus and no longer leave hover tints behind after touch.
 
 ### Desktop · 2.2.0 Beta 23
 
