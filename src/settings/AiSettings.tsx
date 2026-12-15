@@ -85,6 +85,10 @@ export default function AiSettings({
   return (
     <>
       <SettingSection variant="grouped" title={lang === "zh" ? "智能辅助" : "Smart assistance"}>
+        <SettingRow anchor="show-navo-ai" title={lang === "zh" ? "显示 Navo AI 入口" : "Show Navo AI shortcut"}
+          control={<SettingToggle checked={!settings.hideAi} ariaLabel={lang === "zh" ? "显示 Navo AI 入口" : "Show Navo AI shortcut"}
+            onChange={(show) => onSave({ hideAi: !show })} />}
+        />
         <SettingRow
           anchor="ai-estimate"
           title={lang === "zh" ? "自动估算任务用时" : "Estimate task duration"}

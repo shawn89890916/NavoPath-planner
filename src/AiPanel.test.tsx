@@ -30,3 +30,21 @@ it.each([0, 40])("keeps quota actions visible with %i messages", async count => 
   ]);
   act(() => tree.unmount());
 });
+
+it("opens sign-in in the same AI panel and leaves chat hidden until sign-in is dismissed", async () => {
+  const openSignIn = vi.fn();
+  const closeSignIn = vi.fn();
+  const props = { lang: "zh", globalAgentAvailable: false, conversations: [], models: [], input: "",
+    messages: [], embedded: true, workspace: true, onOpenSignIn: openSignIn, onCloseSignIn: closeSignIn,
+  } as unknown as ComponentProps<typeof AiPanel>;
+  let tree!: ReactTestRenderer;
+  await act(async () => { tree = create(<AiPanel {...props} />); });
+  act(() => tree.root.findAllByType("button").find(button => button.props.children === "登录／注册")?.props.onClick());
+  expect(openSignIn).toHaveBeenCalledOnce();
+  act(() => tree.update(<AiPanel {...props} loginForm={<form aria-label="AI 账号"><input name="email" /></form>} />));
+  expect(tree.root.findByType("aside").findByType("form").props["aria-label"]).toBe("AI 账号");
+  expect(tree.root.findAllByProps({ href: "/plugin-guide#mcp" })).toHaveLength(0);
+  act(() => tree.root.findAllByType("button").find(button => button.props.children === "返回 Navo AI")?.props.onClick());
+  expect(closeSignIn).toHaveBeenCalledOnce();
+  act(() => tree.unmount());
+});

@@ -17424,7 +17424,9 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
     right: 24px;
     bottom: 72px;
     z-index: 100;
+    transition: bottom var(--motion-layout) var(--motion-ease);
   }
+  #root .df-app.mode-execute > .df-add-fab[data-ai-hidden] { bottom: 22px; }
   #root .df-app.mode-execute > .df-ai-fab {
     position: fixed;
     right: 24px;

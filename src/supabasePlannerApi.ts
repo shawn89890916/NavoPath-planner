@@ -1,4 +1,4 @@
-import { cloudEmailCallback } from "./desktopCloudConfig";
+import { cloudEmailCallback, publishedDesktopCloud } from "./desktopCloudConfig";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
 import { createAuthSessionStorage } from "./authSessionStorage";
@@ -182,6 +182,18 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
     global: { fetch: cloudFetch },
   });
+  const nativeEmail = desktop && desktopStorage && upstreamOrigin === publishedDesktopCloud.origin
+    && Boolean(window.desktopApi?.takeDesktopAuthCode);
+  let nativeSignup: Promise<ReturnType<typeof import("./desktopCloudSignup").createDesktopSignupController>> | undefined;
+  const getNativeSignup = () => nativeSignup ??= import("./desktopCloudSignup").then(({ createDesktopSignupController }) =>
+    createDesktopSignupController({
+      accountStorage: desktopStorage!, authKey: authStorageKey, primary: supabase,
+      onSession: (user) => setCachedUser(user), seed: importPristineDeviceWorkspace,
+      createTemporaryClient: (storageKey, storage) => createClient(supabaseUrl, supabaseAnonKey, {
+        auth: { flowType: "pkce", persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, storageKey, storage },
+        global: { fetch: cloudFetch },
+      }),
+    }));
   configureExtensionTransport(supabase);
   configureProactiveAssistantClient(supabase);
   let ackSaveRpcSupported = true;
@@ -445,6 +457,30 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     throw new Error("Sync failed");
   }
 
+  async function startSignup(email: string, password: string) {
+    return nativeEmail ? (await getNativeSignup()).signup(email, password) : supabase.auth.signUp({
+      email, password, options: { emailRedirectTo: emailConfirmationRedirectUrl() },
+    });
+  }
+
+  async function importPristineDeviceWorkspace(user: User, device?: PlannerData | null) {
+    if (!device) return false;
+    const requestAuthVersion = authVersion;
+    const profile = await ensureProfile(user, true);
+    const nextData = (await import("./desktopCloudSignup")).prepareInitialDeviceUpload(profile.data, profile.revision, device);
+    if (!nextData || !isCurrentAuth(user.id, requestAuthVersion)) return false;
+    // No merge/retry through the ordinary writer here. Another device may have
+    // saved since our read, in which case the CAS must refuse the upload.
+    const { data, error } = await supabase.rpc("save_dayflow_profile_ack", {
+      expected_revision: 0,
+      next_data: nextData,
+      next_settings: profile.settings,
+    });
+    if (error || !data?.[0] || !isCurrentAuth(user.id, requestAuthVersion)) return false;
+    profileCache = { ...profile, data: nextData, revision: Number(data[0].revision) };
+    return true;
+  }
+
   const api: CloudAuthenticationApi = {
     checkCloudAvailability: async () => {
       try {
@@ -500,13 +536,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     signUp: async (email, password) => {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: emailConfirmationRedirectUrl()
-        }
-      });
+      const { data, error } = await startSignup(email, password);
       if (error) throw new Error(authErrorMessage(error.message));
       setCachedUser(data.session?.user ?? null);
       if (data.user && data.session) await ensureProfile(data.user, true);
@@ -529,16 +559,17 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       const { submitPasswordAuth } = await import("./unifiedPasswordAuth");
       const outcome = await submitPasswordAuth(
         () => supabase.auth.signInWithPassword({ email, password }),
-        () => supabase.auth.signUp({ email, password, options: { emailRedirectTo: emailConfirmationRedirectUrl() } }),
+        () => startSignup(email, password),
       );
       if (outcome.kind === "confirmation") return { needsEmailCheck: true };
       const { data, error } = outcome.result;
       if (error) throw Object.assign(new Error(error.code === "signup_disabled" ? error.code : authErrorMessage(error.message)), { status: error.status });
       if (outcome.kind === "signup" && !data.session) return { needsEmailCheck: true };
       if (!data.user || !data.session) throw new Error("Missing session after authentication");
+      if (nativeEmail) await (await getNativeSignup()).clear();
       offlineRecoveryAllowed = true;
       setCachedUser(data.user);
-      return { needsEmailCheck: false };
+      return { needsEmailCheck: false, accountId: data.user.id };
     },
 
     getOAuthAuthorizationDetails: async (authorizationId) => {
@@ -561,16 +592,17 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     resendConfirmation: async (email) => {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email,
-        options: {
-          emailRedirectTo: emailConfirmationRedirectUrl()
-        }
-      });
+      const fallback = emailConfirmationRedirectUrl();
+      const { error } = nativeEmail
+        ? await (await getNativeSignup()).resend(email, fallback)
+        : await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: fallback } });
       if (error) throw new Error(authErrorMessage(error.message));
       return { message: "确认邮件已重新发送。" };
     },
+
+    completeDesktopEmailConfirmation: nativeEmail ? async (code, device) => (
+      (await getNativeSignup()).confirm(code, device)
+    ) : undefined,
 
     completeEmailConfirmation: async () => {
       try {
@@ -617,6 +649,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     signOut: async () => {
+      if (nativeEmail) await (await getNativeSignup()).clear();
       offlineRecoveryAllowed = false;
       try {
         await supabase.auth.stopAutoRefresh();

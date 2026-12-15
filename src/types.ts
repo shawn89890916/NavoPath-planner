@@ -715,7 +715,11 @@ export interface PlannerApi {
     email?: string;
   }>;
   signIn?: (email: string, password: string) => Promise<{ user: { id: string; email?: string } | null }>;
-  submitPassword?: (email: string, password: string) => Promise<{ needsEmailCheck: boolean }>;
+  completeDesktopEmailConfirmation?: (code: string, workspace?: PlannerData | null) => Promise<{
+    accountId: string;
+    importedLocal: boolean;
+  }>;
+  submitPassword?: (email: string, password: string) => Promise<{ needsEmailCheck: boolean; accountId?: string }>;
   getOAuthAuthorizationDetails?: (authorizationId: string) => Promise<{
     data: { authorization_id: string; client: { name: string }; scope: string; redirect_uri: string } | { redirect_url: string } | null;
     error: { message: string } | null;
@@ -854,6 +858,8 @@ declare global {
   interface Window {
     plannerApi: PlannerApi;
     desktopApi?: {
+      takeDesktopAuthCode?: () => Promise<string | null>;
+      onDesktopAuthReady?: (listener: () => void) => () => void;
       authStorage: {
         getItem: (key: string) => Promise<string | null>;
         setItem: (key: string, value: string) => Promise<void>;

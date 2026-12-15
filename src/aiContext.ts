@@ -1,3 +1,4 @@
+import { compactText } from "./utils/compactText";
 import type { AiChatMessage, AiMemoryPatch } from "./aiAssistantApi";
 import type { AiMemory, Category, NullablePriority, PlannerData, Task } from "./types";
 import { addDays } from "./utils/recurrence";
@@ -24,10 +25,7 @@ function uid(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 8)}`;
 }
 
-export function compactText(value: string | undefined, limit = 180) {
-  const text = (value || "").replace(/\s+/g, " ").trim();
-  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
-}
+export { compactText } from "./utils/compactText";
 
 function taskDuration(task: Task) {
   if (task.scheduledStart && task.scheduledEnd) {

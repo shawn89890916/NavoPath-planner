@@ -2,6 +2,14 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 1
+
+#### 修复
+
+- 从桌面版发起的注册，确认邮件后回到桌面端完成登录。网页注册确认仍留在网页。
+- 仅在新账号的云端工作区为空且未被修改时，才自动上传本机规划。登录已有账号先读取云端，有本机规划时可选择合并，本机副本保留。
+- AI 与设置、插件共用同一面板位置，可在 AI 页直接登录或注册。隐藏 AI 后添加任务按钮补到右下角，可在插件设置中恢复 AI 入口。
+
 ### Desktop · 2.2.0 Beta 25
 
 #### 修复
@@ -3849,6 +3857,14 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 1
+
+#### Fixed
+
+- Email confirmation for a registration started in the desktop app now returns to the app and signs in there. Confirmation for web registration stays on the web.
+- Device plans are uploaded automatically only to an unchanged, empty workspace belonging to a newly confirmed account. Signing in to an existing account loads the cloud first and offers an optional merge, keeping the device copy.
+- AI shares the location of the Settings and Plugins panels and supports sign-in and registration without leaving AI. Hiding AI moves Add Task to the bottom-right slot; the AI shortcut can be restored in plugin settings.
 
 ### Desktop · 2.2.0 Beta 25
 

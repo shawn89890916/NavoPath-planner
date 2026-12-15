@@ -398,19 +398,25 @@ function createWindow({ showWhenReady = true } = {}) {
 }
 
 // Single-instance lock: focus existing window instead of launching a duplicate
+const desktopAuthInbox = require("./desktop-auth-link.cjs").createDesktopAuthInbox();
+desktopAuthInbox.receive(process.argv);
+function receiveDesktopAuth(args) {
+  const received = desktopAuthInbox.receive(args);
+  if (!app.isReady()) return;
+  const win = showMainWindow();
+  if (received && win && !win.isDestroyed()) win.webContents.send("desktop-auth:ready");
+}
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (app.isReady()) showMainWindow();
-  });
+  app.on("second-instance", (_event, args) => receiveDesktopAuth(args));
 }
 
 if (isMac) {
-  app.on("open-url", (event) => {
+  app.on("open-url", (event, url) => {
     event.preventDefault();
-    if (app.isReady()) showMainWindow();
+    receiveDesktopAuth([url]);
   });
 }
 
@@ -428,7 +434,7 @@ app.whenReady().then(() => {
   repairInstalledToastShortcut(shortcutOptions);
   repairInstalledTaskbarAndDesktopShortcuts(shortcutOptions);
   // Open the workspace before deferred, non-critical initialization
-  const restoreCompactDock = dockWindowService.hasSavedMode("compact");
+  const restoreCompactDock = !desktopAuthInbox.hasPending() && dockWindowService.hasSavedMode("compact");
   createWindow({ showWhenReady: !restoreCompactDock });
   if (restoreCompactDock) compactWindowService.open();
   dockWindowService.watchDisplays();
@@ -512,6 +518,7 @@ const { createWeReadConnection } = require("./weread-connection.cjs");
 const weReadConnection = createWeReadConnection({ directory: path.join(app.getPath("userData"), "connection-secrets"), safeStorage });
 handleTrusted("reading:weread-v2", (_event, scope, command) => weReadConnection.runPlugin(scope, command));
 handleTrusted("reading:weread", (_event, scope, action, candidate) => weReadConnection.run(scope, action, candidate));
+handleTrusted("desktop-auth:take", (event) => isPrimaryWindowEvent(event) ? desktopAuthInbox.take() : null);
 handleTrusted("auth-storage:get", (_event, key) => readAuthStorage(key));
 handleTrusted("auth-storage:set", (_event, key, value) => writeAuthStorage(key, value));
 handleTrusted("auth-storage:remove", (_event, key) => removeAuthStorage(key));
