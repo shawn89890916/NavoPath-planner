@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 4
+
+#### 修复
+
+- Windows 安装前先检查临时目录所在磁盘的空间。空间不足时明确提示并停止安装，不会先移除现有版本。
+
 ### Desktop · 2.2.1 Beta 2
 
 #### 改进
@@ -3864,6 +3870,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 4
+
+#### Fixed
+
+- The Windows installer checks the drive that holds temporary files before proceeding. If space is low, it tells you why and stops without removing the existing version.
 
 ### Desktop · 2.2.1 Beta 2
 
