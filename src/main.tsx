@@ -1095,24 +1095,25 @@ function App() {
       if (request !== viewRequest.current) return;
     }
     if (!clicked && nextView === timelineView && !viewPending.current) return;
-    const focus = clicked ?? (timelineView === "month" && timelineViewFocusRef.current
-      ? { ...timelineViewFocusRef.current, date: selectedDate }
+    const monthFocus = timelineView === "month" ? timelineViewFocusRef.current : null;
+    const viewportFocus = clicked ?? (monthFocus
+      ? { ...monthFocus, date: selectedDate }
       : { ...currentTimelineViewportFocus(), source: "schedule" as const });
     viewPending.current = request;
     try {
       await runMotionTransition(() => {
         const apply = document.documentElement.dataset.motionScope === "timeline-view"
-          ? viewMotion?.captureTimelineView(timelineView, nextView, focus.date) : undefined;
+          ? viewMotion?.captureTimelineView(timelineView, nextView, viewportFocus.date) : undefined;
         flushSync(() => {
-          timelineViewFocusRef.current = focus;
-          setSelectedDate(focus.date);
-          setVisibleTimelineDate(focus.date);
+          timelineViewFocusRef.current = viewportFocus;
+          setSelectedDate(viewportFocus.date);
+          setVisibleTimelineDate(viewportFocus.date);
           setTimelineView(nextView);
           if (clicked) {
             setMonthQuickAdd(null);
             setCompactExecuteView("schedule");
-            requestTimelineFocus(focus);
-          } else if (nextView !== "month") setPendingTimelineFocus(focus);
+            requestTimelineFocus(viewportFocus);
+          } else if (nextView !== "month") setPendingTimelineFocus(viewportFocus);
           setDragCreate(null);
         });
         apply?.();
@@ -2762,7 +2763,11 @@ if (cached?.data && cached?.settings) {
       const viewportOffset = pendingTimelineFocus.viewportY === undefined
         ? timelineFocusViewportOffset(container)
         : pendingTimelineFocus.viewportY - container.getBoundingClientRect().top;
-      const nextScrollTop = Math.max(0, targetTop - viewportOffset);
+      // The header follows the topmost day. Centering an early appointment
+      // must not put yesterday back at the top after opening a date.
+      const minTop = effectEnabled && timelineView === "daily" && pendingTimelineFocus === timelineViewFocusRef.current
+        ? effectTop(targetDate, minutesToTime(dayStartHour * 60)) : 0;
+      const nextScrollTop = Math.max(minTop, targetTop - viewportOffset);
       if (pendingTimelineFocus.behavior === "smooth") container.scrollTo({ top: nextScrollTop, behavior: "smooth" });
       else container.scrollTop = nextScrollTop;
       setVisibleTimelineDate(targetDate);

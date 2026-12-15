@@ -6,7 +6,7 @@
 
 #### 改进
 
-- 在天、三天、周和月视图间切换时，日程围绕焦点日期平滑展开或收拢。点击列头或月历日期可直接展开当天，切换时保留时间位置，首次打开月历不再闪白。
+- 在天、三天、周和月视图间切换时，日程围绕焦点日期平滑展开或收拢。点击列头或月历日期可直接展开当天，切换时保留时间位置，首次打开月历不再闪白。即使当天没有任务，打开日期后标题也会停留在所选日期。
 - 按 1、2、3、4 分别切换到天、三天、周、月。三天视图的快捷键由 3 调整为 2，D、W、M 仍可用。
 
 ### Desktop · 2.2.1 Beta 1
@@ -3869,7 +3869,7 @@
 
 #### Improved
 
-- Day, three-day, week and month views now expand or contract around the focused date. Click a column heading or calendar date to open that day. Switching views preserves your time position and avoids a blank flash when first opening the month.
+- Day, three-day, week and month views now expand or contract around the focused date. Click a column heading or calendar date to open that day. Switching views preserves your time position and avoids a blank flash when first opening the month. The heading stays on the chosen date even when the day is empty.
 - Press 1, 2, 3 or 4 for day, three-day, week or month. The three-day shortcut moves from 3 to 2. D, W and M still work.
 
 ### Desktop · 2.2.1 Beta 1
