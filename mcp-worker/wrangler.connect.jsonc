@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "navopath-connect",
+  "main": "src/connect.ts",
+  "compatibility_date": "2026-06-18",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "secrets": {
+    "required": [
+      "SUPABASE_SERVICE_ROLE_KEY"
+    ]
+  },
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MCP_OBJECT",
+        "class_name": "NavoPathMCP"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "NavoPathMCP"
+      ]
+    }
+  ],
+  "vars": {
+    "MCP_SERVER_NAME": "NavoPath",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_DnuiXiQgN4wL1UnkZHo22Q_leznkhKr",
+    "SUPABASE_URL": "https://qbfqiruwgyaxbzdyshdf.supabase.co",
+    "CONNECTIONS_ONLY": "true"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}
