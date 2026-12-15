@@ -61,8 +61,8 @@ jobs:
           # Explicit, one-time web exception. A new stable release retires it
           # automatically; later beta releases never extend or replace it.
           if [[ "$tag" == v2.1.0 && "$sha" == d8248ec016d42fdf6fde3d6d56429e33b2387728 ]]; then
-            beta=v2.2.0-beta.15
-            beta_sha=2f1980fa297ad6c5ee7651803490586770b8087a
+            beta=v2.2.0-beta.24
+            beta_sha=a08c51fd198621d863cc2d8e6c610ef7907bbf25
             if beta_release="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$beta")" &&
                 jq -e --arg beta "$beta" 'select(.tag_name == $beta and .draft == false and .prerelease == true and (.published_at | type == "string"))' <<< "$beta_release" > /dev/null &&
                 [[ "$(resolve_tag "$beta")" == "$beta_sha" ]]; then
@@ -114,7 +114,7 @@ jobs:
             while IFS= read -r -d '' file; do
               changed=true
               case "$file" in
-                index.html|functions/index.ts|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
+                index.html|functions/index.ts|functions/api/supabase/*|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
                 *) pages_only=false ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
