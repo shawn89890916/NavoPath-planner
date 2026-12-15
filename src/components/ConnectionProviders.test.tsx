@@ -46,12 +46,12 @@ function installed() {
   mocks.snapshot.settingsPages = [{ id: "page", owner: "official:super-productivity-sync", name: "Super Productivity Sync" }];
 }
 describe("compact connection navigation", () => {
-  it("shows paired apps, hides available providers and keeps credentials separate", async () => {
+  it("shows paired apps, shows available providers and keeps credentials separate", async () => {
     installed();
     await view();
     expect(output()).toContain("Super Productivity");
     expect(output()).toContain("Paired");
-    expect(output()).not.toContain("Notion Calendar");
+    expect(output()).toContain("Notion Calendar");
     expect(output()).not.toContain("SHARED LINK");
     await click("Add");
     expect(navigate).toHaveBeenLastCalledWith("connection-add");
@@ -64,6 +64,26 @@ describe("compact connection navigation", () => {
     await view("calendar-feed");
     expect(output()).toContain("SHARED LINK");
     expect(mocks.revoke).not.toHaveBeenCalled();
+  });
+  it("never offers unverified authorizations and clears the one-time secret on navigation", async () => {
+    let connected = false;
+    window.plannerApi.requestConnection = vi.fn(async ({ action }: import("../connectionsApi").ConnectionRequest) => {
+      if (action === "rotate") { connected = true; return { secret: "only-once" }; }
+      return { enabled: [], links: connected ? [{ provider: "webhook", account: "Webhook" }] : [] };
+    });
+    await view();
+    expect(output()).toContain("Unavailable");
+    expect(output()).not.toContain("Connect Todoist");
+    await view("connection-webhook");
+    await click("Generate");
+    expect(output()).toContain("only-once");
+    await view();
+    expect(output()).not.toContain("only-once");
+    await view("connection-webhook");
+    expect(output()).not.toContain("only-once");
+    await click("Rotate");
+    expect(output()).toContain("Confirm");
+    expect(vi.mocked(window.plannerApi.requestConnection!).mock.calls.filter(([r]) => r.action === "rotate")).toHaveLength(1);
   });
   it("hides pairing and history controls for a paired app until requested", async () => {
     installed();

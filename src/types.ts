@@ -766,6 +766,7 @@ export interface PlannerApi {
   getCalendarHistoryToken?: () => Promise<string>;
   revokeCalendarFeedToken?: (id: string) => Promise<void>;
   createSuperProductivityPairingCode?: () => Promise<{ code: string; expiresAt: string }>;
+  requestConnection?: (payload: import("./connectionTypes").ConnectionRequest) => Promise<import("./connectionTypes").ConnectionResponse>;
   requestSuperProductivitySync?: (path: string, method?: "GET" | "POST" | "DELETE", body?: unknown) => Promise<any>;
   invokeEdgeFunction?: (name: string, body: unknown, signal?: AbortSignal) => Promise<unknown>;
   listExternalCalendars?: (range?: { from?: string; to?: string }) => Promise<{ sources: ExternalCalendarSource[]; occurrences: ExternalCalendarOccurrence[] }>;

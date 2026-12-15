@@ -1,3 +1,4 @@
+import { CONNECTION_PROVIDERS } from "./connectionProviders";
 import type { Language } from "./types";
 import { settingsCategoryLabel, settingsDetailLabel, type SettingsTarget } from "./settingsNavigationCore";
 export * from "./settingsNavigationCore";
@@ -24,10 +25,7 @@ const entry = (
 
 export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("connections", { category: "integrations" }, "连接应用", "Connect apps", "provider 供应商 连接 integration"),
-  entry("connection-super-productivity", { category: "integrations" }, "Super Productivity", "Super Productivity", "SP sync 配对 同步 历史 时间轴"),
-  entry("connection-apple-calendar", { category: "integrations" }, "Apple 日历", "Apple Calendar", "CalDAV iPhone 苹果 双向"),
-  entry("connection-notion-calendar", { category: "integrations" }, "Notion Calendar", "Notion Calendar", "Notion 日历 订阅"),
-  entry("connection-other-calendar", { category: "integrations" }, "其他日历", "Other calendars", "calendar ics"),
+  ...CONNECTION_PROVIDERS.map(p => entry(p.anchor, { category: "integrations" }, p.nameZh, p.nameEn, p.aliases+" "+p.descriptionZh+" "+p.descriptionEn)),
   entry("connection-add", { category: "integrations" }, "添加连接", "Add connection"),
   entry("connection-advanced", { category: "integrations" }, "高级连接", "Advanced connections"),
   entry("calendar-feed", { category: "integrations" }, "共享日历订阅", "Shared calendar subscription", "webcal ics CalDAV iPhone Notion Calendar 日历 同步 订阅 双向 苹果"),

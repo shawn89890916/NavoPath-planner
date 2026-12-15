@@ -1,0 +1,59 @@
+.df-connection-mark,
+.df-connection-search,
+.df-connection-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.df-connection-mark svg {
+  flex: none;
+}
+.df-connection-search,
+.df-connection-filters {
+  padding: 10px 0;
+}
+.df-connection-search {
+  justify-content: space-between;
+}
+.df-connection-hint {
+  margin: 0;
+  padding: 0 0 12px;
+  font: 400 13px/1.5 var(--paper-sans);
+  color: var(--text-muted);
+}
+.df-connection-search .df-settings-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.df-connection-filters {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#root .df-app .df-connection-filters button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+}
+#root .df-app .df-connection-filters button[aria-pressed="true"],
+#root .df-app .df-connection-filters button:hover {
+  background: color-mix(in srgb, var(--accent-active) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent-active) 32%, transparent);
+  color: var(--accent-active);
+}
+#root .df-app .df-connection-filters button:focus-visible {
+  outline: 2px solid var(--border-focus);
+}
+.df-connection-template {
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+[data-settings-anchor="connections"] :is(code, li) {
+  overflow-wrap: anywhere;
+}

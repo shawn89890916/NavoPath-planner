@@ -1,5 +1,20 @@
 # NavoPath 更新日志
 
+## 2026-12-16
+
+### Desktop · 2.3.0 Beta 1
+
+#### 新增
+
+- 在设置的「连接」中搜索和筛选应用，查看授权方式、连接状态和插件入口。
+- 云端用户可通过 Webhook 将邮件或消息转为待安排任务，并在 n8n 和 Make 中配置工作流。
+
+### Cloud
+
+#### 新增
+
+- 按来源和外部记录编号识别重复请求，支持轮换接收令牌并保留已导入任务。
+
 ## 2026-12-15
 
 ### Desktop · 2.2.1 Beta 7
@@ -3915,6 +3930,21 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-16
+
+### Desktop · 2.3.0 Beta 1
+
+#### Added
+
+- Search and filter apps in Settings → Connections, inspect connection status and access methods, and open plugin settings.
+- Cloud users can turn messages or emails into unscheduled tasks via Webhook and configure workflows in n8n and Make.
+
+### Cloud
+
+#### Added
+
+- Detect repeated submissions by source and external record ID. Rotate the receiving token without removing imported tasks.
 
 ## 2026-12-15
 

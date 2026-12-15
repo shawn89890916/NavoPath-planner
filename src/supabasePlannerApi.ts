@@ -1,3 +1,4 @@
+import { connectionGateway } from "./connectionGateway";
 import { cloudEmailCallback, publishedDesktopCloud } from "./desktopCloudConfig";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
@@ -14,7 +15,6 @@ import { mergePlannerData } from "./syncMerge";
 import { mergeExtensionSettings } from "./extensions/packages";
 
 const PROFILE_TABLE = "dayflow_profiles";
-const SUPER_PRODUCTIVITY_SYNC_ENDPOINT = (import.meta.env.VITE_MCP_ENDPOINT || "https://navopath-mcp.shawn89890916.workers.dev/mcp").replace(/\/mcp\/?$/, "");
 
 type ScopedProfile = {
   userId: string;
@@ -124,6 +124,7 @@ function clearAuthCallbackUrl() {
 }
 
 export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: string): CloudAuthenticationApi {
+  const gateway = connectionGateway(supabaseUrl, import.meta.env.VITE_MCP_ENDPOINT);
   const desktopStorage = window.desktopApi?.authStorage;
   const authStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
   const authSessionStorage = createAuthSessionStorage(desktopStorage ?? window.localStorage, window.sessionStorage);
@@ -853,7 +854,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     createSuperProductivityPairingCode: async () => {
       const user = await requireUser();
       const bytes = crypto.getRandomValues(new Uint8Array(32));
-      const code = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+      const code = gateway.connectOrigin ? "nvp_sp_v2_" + Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("") : btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
       const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
       const codeHash = await sha256(code);
       const { error } = await retryTransientRequest(() => supabase.from("navopath_sp_pairing_codes").insert({
@@ -862,19 +863,13 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (error) throw new Error(error.message);
       return { code, expiresAt };
     },
+    requestConnection: async (payload) => {
+      const user = await requireUser();
+      return (await import("./connectionsApi")).requestConnection(payload, user.id, supabase, upstreamOrigin);
+    },
     requestSuperProductivitySync: async (path, method = "GET", body) => {
       await requireUser();
-      if (!(/^\/state(?:\?(?:pairId=[0-9a-f-]{36}(?:&knownStateRevision=[0-9]{1,18})?|knownStateRevision=[0-9]{1,18}))?$/i.test(path) && method === "GET") &&
-          !(/^\/(snapshot|confirm|resolve|restore|revoke|pause)$/.test(path) && method === "POST")) throw new Error("Invalid synchronization endpoint");
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !sessionData.session?.access_token) throw new Error("Sign in to NavoPath Cloud to manage this connection");
-      const response = await fetch(`${SUPER_PRODUCTIVITY_SYNC_ENDPOINT}/api/super-productivity${path}`, {
-        method, headers: { authorization: `Bearer ${sessionData.session.access_token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000), redirect: "error",
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || `Connection request failed (${response.status})`);
-      return result;
+      return (await import("./connectionsApi")).requestSuperProductivitySync(path, method, body, supabase, gateway.mcpEndpoint);
     },
     listSyncBridgeStatuses: async () => (await import("./syncBridgeStatusApi")).listSyncBridgeStatuses(supabase, await requireUser()),
     getCalDavCredential: async () => {
@@ -910,19 +905,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
     getCalendarHistoryToken: async () => {
       const user = await requireUser();
-      const { data, error } = await supabase.auth.getSession();
-      if (error || !data.session || data.session.user.id !== user.id) throw new Error("Sign in to NavoPath");
-      const endpoint = new URL(import.meta.env.VITE_MCP_ENDPOINT || "https://navopath.com");
-      endpoint.pathname = endpoint.pathname.replace(/\/mcp\/?$/, "").replace(/\/$/, "") + "/calendar/history-link";
-      endpoint.search = ""; endpoint.hash = "";
-      const response = await fetch(endpoint, {
-        method: "POST", headers: { Authorization: "Bearer " + data.session.access_token },
-        signal: AbortSignal.timeout(20_000), cache: "no-store",
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || ("Calendar request failed (" + response.status + ")"));
-      if (typeof result?.token !== "string" || !/^nvh_[0-9a-f-]{36}_[0-9a-f]{64}$/.test(result.token)) throw new Error("Invalid calendar history response");
-      return result.token;
+      return (await import("./connectionsApi")).getCalendarHistoryToken(user.id,supabase,gateway.calendarEndpoint);
     },
     createCalendarFeedToken: async () => {
       await requireUser();

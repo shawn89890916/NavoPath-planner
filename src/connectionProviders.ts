@@ -1,52 +1,232 @@
 import type { ExtensionSnapshot } from "./extensions/types";
 
 export const CONNECTION_PROVIDERS = [
-  { id: "super-productivity", anchor: "connection-super-productivity", nameZh: "Super Productivity", nameEn: "Super Productivity", descriptionZh: "任务、项目与当前排程双向同步；历史时间块只读显示。", descriptionEn: "Two-way tasks, projects and active schedules; read-only history blocks." },
-  { id: "apple-calendar", anchor: "connection-apple-calendar", nameZh: "Apple 日历", nameEn: "Apple Calendar", descriptionZh: "日历事件双向同步；排程可只读订阅。", descriptionEn: "Two-way calendar events; read-only schedule subscription." },
-  { id: "notion-calendar", anchor: "connection-notion-calendar", nameZh: "Notion Calendar", nameEn: "Notion Calendar", descriptionZh: "通过支持订阅的日历账户显示 NavoPath 日程。", descriptionEn: "View NavoPath schedules through a calendar account that supports subscriptions." },
-  { id: "other-calendar", anchor: "connection-other-calendar", nameZh: "其他日历", nameEn: "Other calendars", descriptionZh: "通用只读日历订阅。", descriptionEn: "Standard read-only calendar subscription." },
+  {
+    id: "super-productivity",
+    groups: "tasks",
+    aliases: "sp 同步",
+    anchor: "connection-super-productivity",
+    nameZh: "Super Productivity",
+    nameEn: "Super Productivity",
+    descriptionZh: "任务、项目与当前排程双向同步；历史时间块只读显示。",
+    descriptionEn:
+      "Two-way tasks, projects and active schedules; read-only history blocks.",
+  },
+  {
+    id: "apple-calendar",
+    groups: "calendar",
+    aliases: "苹果 caldav iphone",
+    anchor: "connection-apple-calendar",
+    nameZh: "Apple 日历",
+    nameEn: "Apple Calendar",
+    descriptionZh: "日历事件双向同步；排程可只读订阅。",
+    descriptionEn: "Two-way calendar events; read-only schedule subscription.",
+  },
+  {
+    id: "notion-calendar",
+    groups: "calendar",
+    aliases: "订阅",
+    anchor: "connection-notion-calendar",
+    nameZh: "Notion Calendar",
+    nameEn: "Notion Calendar",
+    descriptionZh: "通过支持订阅的日历账户显示 NavoPath 日程。",
+    descriptionEn:
+      "View NavoPath schedules through a calendar account that supports subscriptions.",
+  },
+  {
+    id: "other-calendar",
+    groups: "calendar",
+    aliases: "ics webcal",
+    anchor: "connection-other-calendar",
+    nameZh: "其他日历",
+    nameEn: "Other calendars",
+    descriptionZh: "通用只读日历订阅。",
+    descriptionEn: "Standard read-only calendar subscription.",
+  },
+  {
+    id: "todoist",
+    anchor: "connection-todoist",
+    nameZh: "Todoist",
+    nameEn: "Todoist",
+    descriptionZh: "原生授权 · 只读导入未完成任务",
+    descriptionEn: "OAuth · Import open tasks, read only",
+    groups: "tasks",
+    aliases: "待办",
+  },
+  {
+    id: "feishu",
+    anchor: "connection-feishu",
+    nameZh: "飞书任务",
+    nameEn: "Feishu Tasks",
+    descriptionZh: "原生授权 · 只读导入我负责的任务",
+    descriptionEn: "OAuth · Import my tasks, read only",
+    groups: "collaboration tasks",
+    aliases: "lark 飞书",
+  },
+  {
+    id: "weread",
+    anchor: "connection-weread",
+    nameZh: "微信读书",
+    nameEn: "WeRead",
+    descriptionZh: "在阅读插件中管理授权与阅读记录",
+    descriptionEn: "Manage access and activity in Reading",
+    groups: "notes",
+    aliases: "微信 读书 reading",
+  },
+  {
+    id: "obsidian",
+    anchor: "connection-obsidian",
+    nameZh: "Obsidian",
+    nameEn: "Obsidian",
+    descriptionZh: "桥接插件 · 查看库文件变更接入说明",
+    descriptionEn: "Bridge plugin · Vault event setup guide",
+    groups: "notes",
+    aliases: "笔记 黑曜石 vault",
+  },
+  {
+    id: "webhook",
+    anchor: "connection-webhook",
+    nameZh: "Webhook",
+    nameEn: "Webhook",
+    descriptionZh: "仅创建待安排任务 · 可轮换令牌",
+    descriptionEn: "Create unscheduled tasks only · Rotatable token",
+    groups: "automation tasks",
+    aliases: "自动化 任务 接收 http",
+  },
+  {
+    id: "n8n",
+    anchor: "connection-n8n",
+    nameZh: "n8n",
+    nameEn: "n8n",
+    descriptionZh: "自动化 · 通过 HTTP Request 接收任务",
+    descriptionEn: "Automation · Receive tasks via HTTP Request",
+    groups: "automation collaboration",
+    aliases: "gmail 邮件 slack telegram 消息 github linear",
+  },
+  {
+    id: "make",
+    anchor: "connection-make",
+    nameZh: "Make",
+    nameEn: "Make",
+    descriptionZh: "自动化 · 通过 HTTP 模块接收任务",
+    descriptionEn: "Automation · Receive tasks via the HTTP module",
+    groups: "automation collaboration",
+    aliases: "integromat outlook teams 消息 邮件",
+  },
+  {
+    id: "pipedream",
+    anchor: "connection-pipedream",
+    nameZh: "Pipedream Connect",
+    nameEn: "Pipedream Connect",
+    descriptionZh: "自带密钥 · 尚未开放",
+    descriptionEn: "Bring your own keys · Not available yet",
+    groups: "automation",
+    aliases: "byok 聚合",
+  },
 ] as const;
 
-export type ConnectionProvider = typeof CONNECTION_PROVIDERS[number];
-export function connectionProvider(anchor?: string): ConnectionProvider | undefined {
-  return CONNECTION_PROVIDERS.find(provider => provider.anchor === anchor);
+export type ConnectionProvider = (typeof CONNECTION_PROVIDERS)[number];
+export function connectionProvider(
+  anchor?: string,
+): ConnectionProvider | undefined {
+  return CONNECTION_PROVIDERS.find((provider) => provider.anchor === anchor);
 }
 export function isConnectionAnchor(anchor?: string) {
-  return ["connections", "connection-add", "connection-advanced", "calendar-feed", "external-calendar", "mcp", "sync-bridge"].includes(anchor || "") || !!connectionProvider(anchor);
+  return (
+    [
+      "connections",
+      "connection-add",
+      "connection-advanced",
+      "calendar-feed",
+      "external-calendar",
+      "mcp",
+      "sync-bridge",
+    ].includes(anchor || "") || !!connectionProvider(anchor)
+  );
 }
 export const SP_PLUGIN_KEY = "official:super-productivity-sync";
 export function spPluginConnection(snapshot: ExtensionSnapshot) {
   const installed = snapshot.preferences.installed[SP_PLUGIN_KEY];
   // Do not silently install or run a same-named package from an untrusted catalog.
-  const catalog = snapshot.catalog.find(item => item.sourceId === "official" && item.manifest.id === "super-productivity-sync" && item.manifest.kind === "plugin");
-  const page = installed?.enabled && !snapshot.safeMode
-    ? snapshot.settingsPages.find(item => item.owner === SP_PLUGIN_KEY && item.name === "Super Productivity Sync")
-      ?? (Object.values(snapshot.preferences.installed).filter(item => item.manifest.id === "super-productivity-sync").length === 1
-        ? snapshot.settingsPages.find(item => item.owner === "super-productivity-sync" && item.name === "Super Productivity Sync") : undefined)
-    : undefined;
+  const catalog = snapshot.catalog.find(
+    (item) =>
+      item.sourceId === "official" &&
+      item.manifest.id === "super-productivity-sync" &&
+      item.manifest.kind === "plugin",
+  );
+  const page =
+    installed?.enabled && !snapshot.safeMode
+      ? (snapshot.settingsPages.find(
+          (item) =>
+            item.owner === SP_PLUGIN_KEY &&
+            item.name === "Super Productivity Sync",
+        ) ??
+        (Object.values(snapshot.preferences.installed).filter(
+          (item) => item.manifest.id === "super-productivity-sync",
+        ).length === 1
+          ? snapshot.settingsPages.find(
+              (item) =>
+                item.owner === "super-productivity-sync" &&
+                item.name === "Super Productivity Sync",
+            )
+          : undefined))
+      : undefined;
   return { installed, catalog, page };
 }
-export const SP_COMPANION_URL = "https://github.com/shawn89890916/NavoPath-planner/raw/main/integrations/super-productivity-navopath/navopath-sync-1.1.2.zip";
+export { spCompanionUrl as SP_COMPANION_URL } from "./connectionGateway";
 
-export type SpPairState = { kind: "loading" | "unavailable" | "unpaired" | "unknown" | "waiting" | "preview" | "active" | "paused"; conflicts: number };
+export type SpPairState = {
+  kind:
+    | "loading"
+    | "unavailable"
+    | "unpaired"
+    | "unknown"
+    | "waiting"
+    | "preview"
+    | "active"
+    | "paused";
+  conflicts: number;
+};
 export function readSpPairState(value: unknown): SpPairState {
-  if (!value || typeof value !== "object") return { kind: "unknown", conflicts: 0 };
-  const data = value as { pairId?: unknown; status?: unknown; conflicts?: unknown };
-  if (typeof data.pairId !== "string" || !data.pairId || !["waiting", "preview", "active", "paused"].includes(String(data.status))) return { kind: "unknown", conflicts: 0 };
-  return { kind: data.status as "waiting" | "preview" | "active" | "paused", conflicts: Array.isArray(data.conflicts) ? data.conflicts.length : 0 };
+  if (!value || typeof value !== "object")
+    return { kind: "unknown", conflicts: 0 };
+  const data = value as {
+    pairId?: unknown;
+    status?: unknown;
+    conflicts?: unknown;
+  };
+  if (
+    typeof data.pairId !== "string" ||
+    !data.pairId ||
+    !["waiting", "preview", "active", "paused"].includes(String(data.status))
+  )
+    return { kind: "unknown", conflicts: 0 };
+  return {
+    kind: data.status as "waiting" | "preview" | "active" | "paused",
+    conflicts: Array.isArray(data.conflicts) ? data.conflicts.length : 0,
+  };
 }
 export function spConnectionListed(state: SpPairState, installed: boolean) {
-  return installed || ["waiting", "preview", "active", "paused"].includes(state.kind);
+  return (
+    installed || ["waiting", "preview", "active", "paused"].includes(state.kind)
+  );
 }
-export function spConnectionLabel(state: SpPairState, enabled: boolean, zh: boolean) {
-  const t = (cn: string, en: string) => zh ? cn : en;
+export function spConnectionLabel(
+  state: SpPairState,
+  enabled: boolean,
+  zh: boolean,
+) {
+  const t = (cn: string, en: string) => (zh ? cn : en);
   if (state.kind === "loading") return t("检查中…", "Checking…");
-  if (state.kind === "unavailable") return t("需要登录云端", "Cloud sign-in required");
-  if (state.kind === "unknown") return t("连接状态未知", "Connection status unknown");
+  if (state.kind === "unavailable")
+    return t("需要登录云端", "Cloud sign-in required");
+  if (state.kind === "unknown")
+    return t("连接状态未知", "Connection status unknown");
   if (state.kind === "unpaired") return t("未配对", "Not paired");
   if (!enabled) return t("已配对 · 插件未运行", "Paired · plugin not running");
   if (state.kind === "paused") return t("同步已暂停", "Sync paused");
-  if (state.kind === "preview") return t("等待首次确认", "Review initial import");
+  if (state.kind === "preview")
+    return t("等待首次确认", "Review initial import");
   if (state.kind === "waiting") return t("等待另一端", "Waiting for other app");
   if (state.conflicts) return t("存在同步冲突", "Sync conflicts");
   return t("已配对", "Paired");

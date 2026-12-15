@@ -1,6 +1,7 @@
+import {ConnectionCatalog, ConnectionDetail, useConnections, Mark} from "./ConnectionCatalog";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Language } from "../types";
-import { CONNECTION_PROVIDERS, connectionProvider, readSpPairState, spConnectionListed, spConnectionLabel, spPluginConnection, SP_PLUGIN_KEY, SP_COMPANION_URL, type SpPairState } from "../connectionProviders";
+import { connectionProvider, readSpPairState, spConnectionListed, spConnectionLabel, spPluginConnection, SP_PLUGIN_KEY, SP_COMPANION_URL, type SpPairState } from "../connectionProviders";
 import { extensionService } from "../extensions/service";
 import { ExtensionMount } from "../extensions/ExtensionMount";
 import CalendarFeedManager from "./CalendarFeedManager";
@@ -111,9 +112,9 @@ function SpDetail({ lang, pair, refresh, history }: { lang: Language; pair: SpPa
   </SettingSection>;
 }
 
-export default function ConnectionProviders({ lang, anchor, onSelect, errorMessage, caldav, externalCalendar, mcp, bridge }: {
+export default function ConnectionProviders({ lang, anchor, onSelect, onReading, errorMessage, caldav, externalCalendar, mcp, bridge }: {
   lang: Language; anchor?: string; onSelect: (anchor: string) => void; errorMessage: (error: unknown, lang: Language) => string;
-  caldav: ReactNode; externalCalendar: ReactNode; mcp: ReactNode; bridge: ReactNode;
+  onReading?:()=>void; caldav: ReactNode; externalCalendar: ReactNode; mcp: ReactNode; bridge: ReactNode;
 }) {
   const zh = lang === "zh";
   const t = (cn: string, en: string) => zh ? cn : en;
@@ -124,29 +125,24 @@ export default function ConnectionProviders({ lang, anchor, onSelect, errorMessa
   const selected = connectionProvider(anchor);
   const action = (target: string, title = t("打开", "Open")) => <SettingActionButton onClick={() => onSelect(target)}>{title}</SettingActionButton>;
   const sharedCalendar = <CalendarFeedManager lang={lang} errorMessage={errorMessage} />;
+  const cloud=useConnections();
+  const catalog={zh,cloud,onSelect,onReading};
   const isHome = !anchor || anchor === "connections";
   return <div data-settings-anchor="connections" tabIndex={-1}>
     {isHome ? <>
-      <SettingSection variant="grouped" title={t("应用", "Apps")}>
-        {spListed && <SettingRow title="Super Productivity" description={spConnectionLabel(status.pair, Boolean(installed?.enabled && page && !snapshot.safeMode), zh)} control={action("connection-super-productivity")} />}
-        {status.apple === true && <SettingRow title={t("Apple 日历", "Apple Calendar")} description={t("已生成凭据 · 远端状态未知", "Credential issued · remote status unknown")} control={action("connection-apple-calendar")} />}
-        {!spListed && status.apple !== true && <p className="df-mcp-status muted">{status.pair.kind === "loading" ? t("正在检查连接…", "Checking connections…") : status.pair.kind === "unknown" ? t("暂时无法验证应用连接", "Unable to verify app connections") : t("尚无可确认的应用连接", "No verified app connections")}</p>}
-        <SettingRow title={t("添加连接", "Add connection")} control={action("connection-add", t("添加", "Add"))} />
-      </SettingSection>
+      <ConnectionCatalog {...catalog} home paired={spListed?spConnectionLabel(status.pair,Boolean(installed?.enabled && page && !snapshot.safeMode),zh):""} apple={status.apple===true} reading={Boolean(snapshot.preferences.installed["official:reading"]?.enabled)} />
       <SettingSection variant="grouped" title={t("其他连接", "Other connections")}>
         <SettingRow title={t("外部日历", "External calendars")} description={status.external === null ? t("只读忙碌时间", "Read-only busy time") : t(`${status.external} 个来源`, `${status.external} sources`)} control={action("external-calendar")} />
         <SettingRow title={t("高级连接", "Advanced connections")} control={action("connection-advanced")} />
       </SettingSection>
     </> : <>
       <div data-settings-anchor={anchor} tabIndex={-1}>
-        {anchor === "connection-add" ? <SettingSection variant="grouped" title={t("添加连接", "Add connection")}>
-          {CONNECTION_PROVIDERS.filter(item => item.id !== "super-productivity" || !spListed).filter(item => item.id !== "apple-calendar" || status.apple !== true).map(item =>
-            <SettingRow key={item.id} title={zh ? item.nameZh : item.nameEn} description={zh ? item.descriptionZh : item.descriptionEn} control={action(item.anchor, t("选择", "Choose"))} />)}
-        </SettingSection> : anchor === "connection-advanced" ? <SettingSection variant="grouped" title={t("高级连接", "Advanced connections")}>
+        {anchor === "connection-add" ? <ConnectionCatalog {...catalog} home={false} paired={spListed?"paired":""} apple={status.apple===true} reading={Boolean(snapshot.preferences.installed["official:reading"]?.enabled)} /> : anchor === "connection-advanced" ? <SettingSection variant="grouped" title={t("高级连接", "Advanced connections")}>
           <SettingRow title={t("共享日历订阅链接", "Shared calendar subscription")} description={status.shared === true ? t("已有有效链接", "Active link exists") : undefined} control={action("calendar-feed")} />
-          <SettingRow title="MCP" control={action("mcp")} />
+          <SettingRow title={<Mark id="webhook">Webhook</Mark>} control={action("connection-webhook")} />
+          <SettingRow title={<Mark id="mcp">MCP</Mark>} control={action("mcp")} />
           {snapshot.preferences.installed["official:cloud-drive-sync"]?.enabled && !snapshot.safeMode && <SettingRow title={t("云盘桥接", "Cloud folder bridge")} control={action("sync-bridge")} />}
-        </SettingSection> : anchor === "external-calendar" ? <SettingSection title={t("外部日历", "External calendars")}>{externalCalendar}</SettingSection> : anchor === "mcp" ? <SettingSection title="MCP">{mcp}</SettingSection> : anchor === "sync-bridge" ? <SettingSection title={t("云盘桥接", "Cloud folder bridge")}>{bridge}</SettingSection> : anchor === "calendar-feed" ? <SettingSection title={t("共享日历订阅", "Shared calendar subscription")} description={t("普通与历史订阅共享撤销生命周期；请勿公开链接。", "Regular and history links share revocation. Keep links private.")}>{sharedCalendar}</SettingSection> : selected?.id === "super-productivity" ? <SpDetail lang={lang} pair={status.pair} refresh={status.refresh} history={<CalendarFeedManager lang={lang} historyOnly errorMessage={errorMessage} />} /> : selected ? <SettingSection title={zh ? selected.nameZh : selected.nameEn} description={selected.id === "apple-calendar" && status.apple === true ? t("已生成凭据 · 远端状态未知", "Credential issued · remote status unknown") : zh ? selected.descriptionZh : selected.descriptionEn}>
+        </SettingSection> : anchor === "external-calendar" ? <SettingSection title={t("外部日历", "External calendars")}>{externalCalendar}</SettingSection> : anchor === "mcp" ? <SettingSection title="MCP">{mcp}</SettingSection> : anchor === "sync-bridge" ? <SettingSection title={t("云盘桥接", "Cloud folder bridge")}>{bridge}</SettingSection> : anchor === "calendar-feed" ? <SettingSection title={t("共享日历订阅", "Shared calendar subscription")} description={t("普通与历史订阅共享撤销生命周期；请勿公开链接。", "Regular and history links share revocation. Keep links private.")}>{sharedCalendar}</SettingSection> : selected?.id === "super-productivity" ? <SpDetail lang={lang} pair={status.pair} refresh={status.refresh} history={<CalendarFeedManager lang={lang} historyOnly errorMessage={errorMessage} />} /> : selected && !selected.groups.includes("calendar") ? <ConnectionDetail {...catalog} key={selected.id} provider={selected}/> : selected ? <SettingSection title={zh ? selected.nameZh : selected.nameEn} description={selected.id === "apple-calendar" && status.apple === true ? t("已生成凭据 · 远端状态未知", "Credential issued · remote status unknown") : zh ? selected.descriptionZh : selected.descriptionEn}>
           {selected.id === "apple-calendar" ? caldav : selected.id === "notion-calendar" ? <p>{t("先在支持 URL 订阅的日历账户中添加链接，再将该账户连接到 Notion Calendar。", "Add the URL to a supported calendar account, then connect it to Notion Calendar.")}</p> : null}
           <SettingRow title={t("只读日历订阅", "Read-only calendar subscription")} control={action("calendar-feed", t("管理链接", "Manage link"))} />
         </SettingSection> : null}

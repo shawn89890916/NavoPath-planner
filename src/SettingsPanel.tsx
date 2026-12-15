@@ -687,6 +687,9 @@ function SettingsShell({
                             key={authEmail}
                             lang={lang}
                             anchor={settingsTarget.anchor}
+                            onReading={() => navigateSettings(pluginDestinations.some(item => item.owner === "official:reading")
+                              ? { category: "plugins", pluginOwner: "official:reading" }
+                              : { category: "plugins", anchor: "plugin-market" })}
                             onSelect={(anchor) => navigateSettings({ category: "integrations", anchor })}
                             errorMessage={calendarFeedErrorMessage}
                             caldav={<CalDavManager lang={lang} errorMessage={calendarFeedErrorMessage} />}

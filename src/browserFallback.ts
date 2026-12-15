@@ -1,3 +1,4 @@
+import { configureConnectionGateway } from "./connectionGateway";
 import { nativeCloudCredentials } from "./desktopCloudConfig";
 import { detectSystemLanguage } from "./i18n";
 import { ONBOARDING_START } from "./onboarding";
@@ -1453,6 +1454,7 @@ export function installBrowserFallback() {
   const activeCloudKey = desktopCloud?.publishableKey ?? supabaseAnonKey;
 
 
+  configureConnectionGateway(!preview && activeCloudKey ? activeCloudUrl : undefined);
   if (!preview && activeCloudUrl && activeCloudKey) {
     cloudApiPromise = import("./supabasePlannerApi")
       .then(({ createSupabasePlannerApi }) => createSupabasePlannerApi(activeCloudUrl, activeCloudKey))
