@@ -155,6 +155,20 @@ to show it to the user, and should use the allowlisted sync paths (`state`,
 `snapshot`, `confirm`, `resolve`, `restore`, and `revoke`) for its connection.
 Do not request or store a user's full NavoPath MCP token.
 
+### Plugin launcher context menu
+
+Right-click a launcher (or press Shift+F10) to open the host's standard menu. It
+always includes Settings. Use a plugin command to add a shortcut for that
+plugin only; for example, a timer action, a refresh, or an existing view.
+Do not offer destructive actions without confirmation.
+
+- Protocol 1: `ctx.commands.register("refresh", label, refresh, undefined, { launcherMenu: true })`.
+- Protocol 2: `ctx.ui.registerCommand({ id: "refresh", name: label, run: refresh, launcherMenu: true })` with the existing `ui.command` capability.
+
+Only enabled plugins with a launcher display these entries. The host renders
+labels as plain text and shows up to eight plugin commands. Use the existing
+command disposal to remove or replace actions when available actions change.
+
 ## Timer mode providers
 
 The public interface is `TimerModeProvider` in `src/extensions/timers.ts`.

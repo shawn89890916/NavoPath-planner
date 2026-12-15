@@ -9287,6 +9287,10 @@ if (cached?.data && cached?.settings) {
     showWorkspacePanel({ kind: "settings", owner }, toggle);
   }
 
+  function openPluginSettings(owner: string) {
+    openSettingsSection({ category: "plugins", pluginOwner: owner });
+  }
+
   function closeUtilityPanel(afterClose?: () => void) {
     const trigger = layerTriggerRef.current.get("utility");
     layerTriggerRef.current.delete("utility");
@@ -10425,7 +10429,7 @@ if (cached?.data && cached?.settings) {
         {productDemo?.navigation?.(<ProductIcon compact />) ?? <div className="df-header-inner">
           <div className="df-brand">
             {brandControl}
-            {!productDemo && <Suspense fallback={null}><ExtensionHeader lang={lang} activeOwner={workspacePanel?.owner} historyActive={activeExtensionPanelId === coreHistoryView.id} onHistory={openTaskHistory} onOpenPage={openExtensionPage} /></Suspense>}
+            {!productDemo && <Suspense fallback={null}><ExtensionHeader lang={lang} activeOwner={workspacePanel?.owner} historyActive={activeExtensionPanelId === coreHistoryView.id} onHistory={openTaskHistory} onOpenPage={openExtensionPage} onAddPlugins={() => openSettingsSection({ category: "plugins", anchor: "plugin-market" })} onPluginSettings={openPluginSettings} widget={widgetEnabled ? window.desktopApi?.widget : undefined} /></Suspense>}
           </div>
           {!productDemo && <div className="df-header-right">
           <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>
@@ -11566,7 +11570,7 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && compactLayout && !compactOverlayOpen && (
         createPortal(<nav className={`df-mobile-dock df-mobile-dock--viewport theme-${effectiveTheme}`} style={workspaceVars} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} aria-label={lang === "zh" ? "工作区导航" : "Workspace navigation"}>
           {productDemo ? <div className="df-mobile-dock-slots">{compactChat}</div> : <Suspense fallback={<div className="df-mobile-dock-slots">{compactChat}<IconButton className="df-mobile-dock-action df-mobile-more-wrap" label={lang === "zh" ? "更多" : "More"} icon={<UiMoreIcon />} /></div>}>
-            <CompactPluginDock lang={lang} chat={compactChat} activePanel={workspacePanel?.kind} activeOwner={workspacePanel?.owner} notificationCount={showNotificationBadge ? proactiveNotifications.length : 0} onNotifications={() => setNotificationCenterOpen(true)} onSearch={() => { setCommandQuery(""); setCommandOpen(true); }} onSettings={() => openSettingsHome()} onHistory={openTaskHistory} onOpenPage={openExtensionPage} />
+            <CompactPluginDock lang={lang} chat={compactChat} activePanel={workspacePanel?.kind} activeOwner={workspacePanel?.owner} notificationCount={showNotificationBadge ? proactiveNotifications.length : 0} onNotifications={() => setNotificationCenterOpen(true)} onSearch={() => { setCommandQuery(""); setCommandOpen(true); }} onSettings={() => openSettingsHome()} onHistory={openTaskHistory} onOpenPage={openExtensionPage} onPluginSettings={openPluginSettings} />
           </Suspense>}
         </nav>, document.body)
       )}

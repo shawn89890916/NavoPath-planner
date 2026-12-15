@@ -17102,8 +17102,9 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
 #root .df-app:not(.theme-dark) .df-ai-fab:focus-visible { background: var(--surface-card); }
 /* Desktop Execute is one continuous shell: header, candidates, and timeline share its rule. */
 #root .df-app:not(.theme-dark).mode-execute {
+  --execute-shell-border: var(--workspace-shell-border-width, 1px);
   min-height: 100vh;
-  border: var(--workspace-shell-border-width, 1px) solid var(--paper-rule-strong);
+  border: var(--execute-shell-border) solid var(--paper-rule-strong);
   border-radius: 0;
   background: var(--bg-app);
   overflow: hidden;
@@ -17128,19 +17129,24 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
     grid-template-columns: var(--candidate-resting-width) minmax(0, 1fr);
     gap: 0;
     margin: 0;
-    --execute-paper-inset: 6px 12px 12px;
-    padding: var(--execute-paper-inset);
+    padding: 6px 12px 12px;
     border: 0;
     border-radius: 0;
     background: var(--bg-app);
     overflow: hidden;
+  }
+  #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.df-template-shell, .fullscreen) {
+    --execute-paper-gap: 6px;
+    --workspace-overlay-shadow: none;
+    height: calc(100dvh - var(--workspace-header-height) - 2 * var(--execute-shell-border, 0px));
+    padding: calc(2 * var(--execute-paper-gap));
   }
   /* The paper belongs to the workspace, not the column that slides. Cover
      both grid tracks, below the candidate list and the timeline content. */
   #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.df-template-shell, .fullscreen)::before {
     content: "";
     position: absolute;
-    inset: var(--execute-paper-inset);
+    inset: var(--execute-paper-gap);
     z-index: 0;
     pointer-events: none;
     border-radius: var(--radius-card);
@@ -18757,7 +18763,7 @@ body[data-navopath-base-theme="light"],
   background: rgba(250, 248, 244, .76);
   -webkit-backdrop-filter: blur(22px) saturate(145%);
   backdrop-filter: blur(22px) saturate(145%);
-  box-shadow: -14px 0 36px rgba(24, 20, 16, .08), 0 4px 16px rgba(24, 20, 16, .04);
+  box-shadow: var(--workspace-overlay-shadow, -14px 0 36px rgba(24, 20, 16, .08), 0 4px 16px rgba(24, 20, 16, .04));
   opacity: 0;
   transform: translate3d(28px, 0, 0) scale(.988);
   transform-origin: right center;
@@ -18766,7 +18772,7 @@ body[data-navopath-base-theme="light"],
 .theme-dark .df-workspace-overlay-card {
   background: var(--surface-raised);
   border-color: var(--border-soft);
-  box-shadow: -14px 0 36px rgba(0, 0, 0, .24), 0 4px 16px rgba(0, 0, 0, .14);
+  box-shadow: var(--workspace-overlay-shadow, -14px 0 36px rgba(0, 0, 0, .24), 0 4px 16px rgba(0, 0, 0, .14));
 }
 .df-workspace-overlay[data-state="open"] > .df-workspace-overlay-card {
   --overlay-motion: var(--motion-panel-open);

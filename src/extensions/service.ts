@@ -21,6 +21,7 @@ export const extensionService = {
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   getSnapshot: () => snapshot,
   getPluginIcon: (key: string) => implementation?.getPluginIcon(key),
+  getLauncherCommands: (owner: string) => implementation?.getLauncherCommands(owner) ?? [],
   isReady: () => implementation?.isReady() ?? false,
   configure: async (host: ExtensionHost | null) => {
     const revision = ++configureRevision;

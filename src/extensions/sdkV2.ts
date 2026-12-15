@@ -126,7 +126,11 @@ export interface V2MetricsProvider extends V2ContributionBase {
   /** Invalidate when plugin-private data changes. The host owns subscription lifetime. */
   subscribe?(invalidate: () => void): V2Dispose;
 }
-export interface V2Command extends V2ContributionBase { run(): void | Promise<void> }
+export interface V2Command extends V2ContributionBase {
+  /** Also display this command in the owner's launcher context menu. */
+  readonly launcherMenu?: boolean;
+  run(): void | Promise<void>;
+}
 export interface V2TaskListItem {
   readonly id: string;
   readonly order?: number;

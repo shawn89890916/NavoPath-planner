@@ -75,6 +75,20 @@ describe("protocol 2 contract (mock host; not production negotiation)", () => {
     expect(f.registry.size).toBe(0);
     await expect(registered.resolve(["task"])).rejects.toMatchObject({ code: "INACTIVE" });
   });
+  it("preserves the launcher opt-in and revokes its command on unload", async () => {
+    const f = mockHost("ui.command");
+    const run = vi.fn();
+    const loaded = await activateV2({ onload(ctx) {
+      ctx.ui.registerCommand({ id: "refresh", name: "Refresh", launcherMenu: true, run });
+    } }, f.manifest, f.host);
+    const command = f.registry.get("official:sample:ui.command:refresh");
+    expect(command).toMatchObject({ launcherMenu: true, name: "Refresh" });
+    if (!command || !("run" in command)) throw new Error("Command missing");
+    await command.run();
+    await loaded.dispose();
+    await expect(command.run()).rejects.toMatchObject({ code: "INACTIVE" });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
   it("validates task order contributions and revokes them on unload", async () => {
     const f = mockHost("ui.taskList");
     const session = createV2Session(f.manifest, f.host);

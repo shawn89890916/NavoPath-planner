@@ -2,6 +2,18 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 19
+
+#### 新增
+
+- 插件栏最右侧新增「＋」按钮，可直接打开添加插件页面。
+- 右键点插件图标可直达该插件的设置，插件还可提供自己的快捷操作。
+- 已启用的桌面小组件可从桌面端顶栏直接打开，右键可关闭或前往设置。
+
+#### 修复
+
+- 桌面工作区底板完整包住任务区，左、右、下三边留白一致；打开设置或插件时不再有阴影落在底板上。
+
 ### Desktop · 2.2.0 Beta 18
 
 #### 修复
@@ -3779,6 +3791,18 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 19
+
+#### Added
+
+- A plus button at the far right of the plugin toolbar opens the Add Plugins page directly.
+- Right-click a plugin launcher to open its settings. Plugins can also supply their own shortcuts.
+- Open the enabled desktop widget directly from the desktop toolbar, or right-click to close it or open its settings.
+
+#### Fixed
+
+- The desktop workspace paper extends evenly around the task area and keeps equal gaps to the window on the left, right, and bottom. Settings and Plugins no longer cast a shadow onto that paper.
 
 ### Desktop · 2.2.0 Beta 18
 

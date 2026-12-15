@@ -4,7 +4,7 @@ import { nativeFeatureIds } from "./nativeFeatures";
 import type { CatalogEntry, Dispose, ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionKind, ExtensionUpdateBatch, ExtensionCatalogStatus, ExtensionPackage, ExtensionPlatform, ExtensionPreferences, ExtensionSnapshot, InstalledExtension, Mount, NativeShelfViewMode, PluginLauncherStatus } from "./types";
 import { compatibility, compareVersions, defaultExtensionPreferences, isRecord, MAX_PACKAGE_BYTES, normalizeExtensionPreferences, readExtensionResponse, readPackage, publicHttps, sha256 } from "./packages";
 import { cacheDelete, cacheEntries, cacheGet, cachePut } from "./cache";
-import { emitPluginEvent, subscribePluginEvent, loadPlugin, type LoadedPlugin } from "./runtime";
+import { emitPluginEvent, subscribePluginEvent, loadPlugin, type LoadedPlugin, type RuntimeBridge } from "./runtime";
 import { fetchExtensionBytes, getExtensionValue, getPrivatePackage, putPrivatePackage, removeExtensionValue, setExtensionValue, subscribeExtensionValues, versionedBackend } from "./transport";
 import { applyExtensionTheme, type ThemeCleanup } from "./theme";
 import { getAppHeaderPlugins, moveCompactPlugin } from "./compactDock";
@@ -43,7 +43,7 @@ export class ExtensionService {
   private failed = new Set<string>();
   private backupPackageRetries = new Map<string, string>();
   private backupPackageRetryInFlight = false;
-  private commands = new Map<string, { name: string; run: () => void | Promise<void>; shortcut?: string }>();
+  private commands = new Map<string, { name: string; run: () => void | Promise<void>; shortcut?: string; launcherOwner?: string }>();
   private themeCleanup: ThemeCleanup = () => {};
   private themeSignature = "";
   private themePackageSignature = "";
@@ -610,7 +610,7 @@ export class ExtensionService {
       subscribeWorkspace: listener => subscribePluginEvent("data:changed", () => { if (isCurrent()) listener(); }),
       registerCommand: command => {
         if (!isCurrent()) throw new Error("Extension account changed");
-        return this.registerCommand(key + ":" + command.id, command.name, command.run);
+        return this.registerCommand(key + ":" + command.id, command.name, command.run, undefined, command.launcherMenu === true ? key : undefined);
       },
       subscribeProjects: (listener) => {
         let projects = host.getData().projects;
@@ -655,7 +655,7 @@ export class ExtensionService {
       },
     });
   }
-  private bridge(key: string) {
+  private bridge(key: string): RuntimeBridge {
     const host = this.ensureHost(), generation = this.generation, account = this.account;
     const guard = () => { if (generation !== this.generation || account !== this.account) throw new Error("Extension account changed"); };
     const scopedHost: ExtensionHost = {
@@ -701,9 +701,9 @@ export class ExtensionService {
         if (!key.startsWith("official:") || nativeModes[key.slice("official:".length)] !== mode) throw new Error("Native planning views are reserved for matching official packages");
         return this.bridge(key).contribute("views", name, () => {}, { iconUrl, planningView: true, nativeMode: mode });
       },
-      addCommand: (id: string, name: string, run: () => void | Promise<void>, shortcut?: string): Dispose => {
+      addCommand: (id, name, run, shortcut, options): Dispose => {
         guard();
-        return this.registerCommand(id, name, run, shortcut);
+        return this.registerCommand(id, name, run, shortcut, options?.launcherMenu === true ? key : undefined);
       },
     };
   }
@@ -715,9 +715,9 @@ export class ExtensionService {
     else delete launcherStatus[key];
     this.setSnapshot({ launcherStatus });
   }
-  private registerCommand(id: string, name: string, run: () => void | Promise<void>, shortcut?: string): Dispose {
+  private registerCommand(id: string, name: string, run: () => void | Promise<void>, shortcut?: string, launcherOwner?: string): Dispose {
     if (this.commands.has(id)) throw new Error("Duplicate plugin command");
-    const command = { name, run, shortcut };
+    const command = { name, run, shortcut, launcherOwner };
     this.commands.set(id, command);
     this.setSnapshot({});
     emitPluginEvent("commands:changed");
@@ -727,6 +727,20 @@ export class ExtensionService {
       this.setSnapshot({});
       emitPluginEvent("commands:changed");
     };
+  }
+  getLauncherCommands(owner: string) {
+    const isEnabled = () => !this.snapshot.safeMode && this.snapshot.preferences.installed[owner]?.enabled === true;
+    if (!isEnabled()) return [];
+    return [...this.commands.entries()]
+      .filter(([, command]) => command.launcherOwner === owner && typeof command.name === "string" && command.name.trim())
+      .slice(0, 8)
+      .map(([id, command]) => ({
+        name: command.name.trim().slice(0, 120),
+        run: async () => {
+          if (!isEnabled() || this.commands.get(id) !== command) return;
+          await command.run();
+        },
+      }));
   }
   executeCommand = async (id: string) => { const command = this.commands.get(id); if (!command) throw new Error("Unknown plugin command"); await command.run(); };
   getActiveThemeDescriptor = () => {

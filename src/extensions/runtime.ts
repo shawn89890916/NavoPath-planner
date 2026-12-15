@@ -12,7 +12,7 @@ export interface RuntimeBridge {
   registerNativeFeature?(id: string): Dispose;
   canSettleTimer?(): boolean;
   registerNativePlanningView(mode: NativeShelfViewMode, name: string, iconUrl?: string): Dispose;
-  executeCommand(id: string): Promise<void>; addCommand(id: string, name: string, run: () => void | Promise<void>, shortcut?: string): Dispose;
+  executeCommand(id: string): Promise<void>; addCommand(id: string, name: string, run: () => void | Promise<void>, shortcut?: string, options?: { launcherMenu?: boolean }): Dispose;
 }
 export type LoadedPlugin = { iconUrl?: string; module: PluginModule; context: PluginContext; dispose: Dispose; configChanged(config: Record<string, unknown>): Promise<void> };
 const eventBus = new EventTarget();
@@ -133,7 +133,7 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
       registerPlanningView: (name, mount) => register(bridge.contribute("views", name, mount, { iconUrl: pkg.manifest.icon ? resources.get(pkg.manifest.icon) : undefined, planningView: true })),
       toast: bridge.host.toast,
     },
-    commands: { register: (id, name, run, shortcut) => register(bridge.addCommand(`${bridge.key}:${id}`, name, run, shortcut)), execute: id => bridge.executeCommand(id.includes(":") ? id : `${bridge.key}:${id}`) },
+    commands: { register: (id, name, run, shortcut, options) => register(bridge.addCommand(`${bridge.key}:${id}`, name, run, shortcut, options)), execute: id => bridge.executeCommand(id.includes(":") ? id : `${bridge.key}:${id}`) },
     timers: { registerMode: provider => register(registerTimerMode(provider, bridge.canSettleTimer)) },
     patch: (target, key, wrapper) => register(patchMethod(target, key, wrapper)),
     resourceUrl: resources.get,

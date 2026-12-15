@@ -332,7 +332,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
         return [...rows];
       },
     } : kind === "ui.command" ? {
-      id: value.id, name: value.name,
+      id: value.id, name: value.name, launcherMenu: (value as V2Command).launcherMenu === true || undefined,
       async run() { ensure(); await (value as V2Command).run(); ensure(); },
     } : kind === "ui.tasksGroup" ? wrapGroup(value as V2TaskGroup, ensure, active, pageCleanups)
       : kind === "metrics.provider" ? wrapMetrics(value as V2MetricsProvider, ensure, active, pageCleanups)

@@ -40,6 +40,32 @@ beforeEach(() => {
 });
 afterEach(async () => { await current.configure(null); vi.unstubAllGlobals(); });
 
+it("scopes launcher commands to their owning active plugin and invalidates old menu actions", async () => {
+  const key = "imported:weather";
+  const run = vi.fn();
+  const hidden = vi.fn();
+  mocks.load.mockImplementation(async (pkg, bridge) => {
+    if (pkg.manifest.id !== "weather" || bridge.key !== key) return { dispose: vi.fn() };
+    const off = bridge.addCommand(key + ":refresh", "Refresh forecast", run, undefined, { launcherMenu: true });
+    const offHidden = bridge.addCommand(key + ":hidden", "Hidden", hidden);
+    return { dispose: () => { off(); offHidden(); }, configChanged: vi.fn() };
+  });
+  await current.configure(fixture().host);
+  await current.importFile(new File([weatherPackageText], "weather.navopackage.json"));
+  await current.toggle(key, true);
+  const options = current.getLauncherCommands(key);
+  expect(options.map(option => option.name)).toEqual(["Refresh forecast"]);
+  expect(current.getLauncherCommands("official:weather")).toEqual([]);
+  await options[0].run();
+  expect(run).toHaveBeenCalledTimes(1);
+  await current.toggle(key, false);
+  expect(current.getLauncherCommands(key)).toEqual([]);
+  await current.toggle(key, true);
+  await options[0].run();
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(hidden).not.toHaveBeenCalled();
+});
+
 describe("official plugin update recovery", () => {
   // These tests create packages under the shared preview account. Clear the
   // test-only in-memory cache so the subsequent clean-install test starts cold.
