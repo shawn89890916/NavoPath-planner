@@ -1,0 +1,35 @@
+name: Deploy Navo AI to new production project
+on:
+  push:
+    branches: [ops/deploy-ai-assistant-new-prod]
+    paths: [.github/workflows/ops-deploy-ai-new-prod.yml]
+permissions:
+  contents: read
+concurrency: navopath-ai-new-prod
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      PROJECT_REF: qbfqiruwgyaxbzdyshdf
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 1fb3b81834c2609abe62e6cc6c07d9dce060907b
+          persist-credentials: false
+      - name: Verify existing authorization is for the requested project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "::error::Deployment credential is not set."; exit 1; fi
+          status=$(curl -sS -o /tmp/navo-target.json -w '%{http_code}' --max-time 20 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJECT_REF")
+          if [ "$status" != 200 ]; then echo "::error::Existing credential cannot access the new project (HTTP $status). No deploy performed."; exit 1; fi
+          jq -e --arg target "$PROJECT_REF" '(.id == $target or .ref == $target) and .status == "ACTIVE_HEALTHY"' /tmp/navo-target.json >/dev/null
+      - name: Deploy only ai-assistant
+        run: npx --yes supabase@2.115.0 functions deploy ai-assistant --project-ref "$PROJECT_REF" --use-api
+      - name: Verify deployed function
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJECT_REF/functions/ai-assistant" | jq -e 'select(.slug=="ai-assistant" and .status=="ACTIVE" and .verify_jwt==true) | {slug,version,status,verify_jwt}'
