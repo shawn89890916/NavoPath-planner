@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 6
+
+#### 修复
+
+- 接近正方形的横屏也保留顶部栏与左右双栏；只有切到竖屏时才使用侧滑任务区和底栏。
+
 ### Desktop · 2.2.1 Beta 5
 
 #### 改进
@@ -3888,6 +3894,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 6
+
+#### Fixed
+
+- Near-square landscape windows keep the top bar and side-by-side panes. Only portrait uses the slide-out task pane and bottom bar.
 
 ### Desktop · 2.2.1 Beta 5
 

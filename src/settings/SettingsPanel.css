@@ -35,7 +35,7 @@
 .df-settings-header-actions > .df-settings-save-status { max-width: 115px; text-align: end; white-space: normal; }
 .df-settings-result-link[data-highlight="true"] { color: var(--text-main); background: var(--paper-note); outline: 1px solid var(--accent-active); }
 .df-settings-surface .df-settings-result-link { min-height: 34px; }
-@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   .df-settings-surface .df-settings-shell { grid-template-columns: minmax(0, 1fr); padding: 0; }
   .df-settings-shell.df-settings-detail-shell > .df-settings-rail { display: none; }
   .df-settings-detail-shell > .df-settings-content { grid-column: 1; padding: 0 16px 28px; }
@@ -161,8 +161,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
   flex: 0 0 auto;
   color: var(--text-muted);
 }
-@media (orientation: portrait),
-       (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   .df-settings-profile-hero {
     gap: 12px;
     padding: 0 16px;
@@ -416,7 +415,7 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
 @media (orientation: landscape) and (min-width: 981px) {
   .df-settings-surface .df-settings-header h2 { font-size: 13px; font-weight: 500; color: var(--text-muted); }
 }
-@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+@media (orientation: portrait) {
   .df-workspace-overlay .df-settings-content,
 .df-workspace-overlay .df-settings-home {
     padding-block-end: calc(28px + env(safe-area-inset-bottom, 0px));

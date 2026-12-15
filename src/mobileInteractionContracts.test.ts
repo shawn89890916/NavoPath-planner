@@ -84,10 +84,10 @@ describe("portrait interaction contracts", () => {
     expect(appCss).toMatch(/\.df-compact-view-trigger select\s*\{[^}]*inset:\s*0;[^}]*width:\s*100%;[^}]*height:\s*100%;/);
   });
 
-  it("keeps touch candidate drag hold, automatic schedule switching, and both cross-day modes", () => {
+  it("keeps touch candidate drag hold, timeline targeting, and both cross-day modes", () => {
     expect(main).toContain('let holdReady = !(source === "candidate" && event.pointerType === "touch");');
     expect(main).toContain("const holdTimer = holdReady ? undefined : window.setTimeout(() => {");
-    expect(main).toContain('setCompactExecuteView("schedule");\n          window.requestAnimationFrame(() => updateTarget(pointerEvent));');
+    expect(main).toContain('if (compactLayout && source === "candidate") {\n          window.requestAnimationFrame(() => updateTarget(pointerEvent));');
     expect(main).toContain('if (monthDate) void moveTaskToMonthDate(task, date);');
     expect(defaults).toContain("continuousCrossDayScroll: true");
     expect(main).toContain("settings?.continuousCrossDayScroll !== false");
@@ -150,10 +150,13 @@ describe("portrait interaction contracts", () => {
     expect(appCss).toContain("/* Multi-day views share the Day view's paper and hour-band rhythm. */");
   });
 
-  it("keeps the shelf and timeline side by side on narrow landscape screens", () => {
-    expect(main).toContain("const narrowSplitLayout = compactLayout && !portraitLayout && !productPresentation;");
-    expect(appCss).toMatch(/\.df-execute\.shelf-timeline-split\s*\{[^}]*grid-template-columns:\s*minmax\(230px, 34%\) minmax\(0, 1fr\)/);
-    expect(appCss).toContain("@media (min-width: 981px) and (orientation: landscape)");
+  it("uses the same landscape workspace at every width and only mounts mobile controls in portrait", () => {
+    expect(main).toContain('COMPACT_LAYOUT_MEDIA_QUERY = "(orientation: portrait)"');
+    expect(main).toContain('const compactLayout = portraitLayout && !productPresentation;');
+    expect(main).toContain('{compactLayout && <div className="df-compact-execute-controls">');
+    expect(main).toContain('portrait.addEventListener?.("change", sync)');
+    expect(main).not.toContain("narrowSplitLayout");
+    expect(appCss).not.toContain("shelf-timeline-split");
   });
 
   it("keeps the dark landscape candidate column at the shared readable width", () => {
@@ -178,7 +181,7 @@ describe("portrait interaction contracts", () => {
     const previewEnd = main.indexOf("function confirmPlacementPreview", previewStart);
 
     expect(main).toContain("timelineInitialFocusCompleteRef");
-    expect(main).toContain('window.matchMedia("(orientation: portrait)")');
+    expect(main).toContain('window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY)');
     expect(main).toContain("window.innerHeight / 3 - containerTop");
     expect(main).toContain("targetTop - timelineFocusViewportOffset(container)");
     expect(main).toContain("alignAfterLayoutSettles");
@@ -220,7 +223,6 @@ describe("portrait interaction contracts", () => {
     expect(main).toContain("onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }}");
     expect(main).toContain('const compactToolbarBlocked = compactOverlayOpen || Boolean(workspacePanel);');
     expect(main).toContain('compactLayout && !compactOverlayOpen && (');
-    expect(main).toContain('className="df-compact-execute-tabs" inert={compactLayout && compactToolbarBlocked}');
     expect(main).toContain('className="df-compact-calendar-tabs" inert={compactLayout && compactToolbarBlocked}');
     expect(appCss).toContain(".df-settings-shell:not(.df-settings-detail-shell)");
   });
@@ -310,11 +312,10 @@ describe("compact side workspace", () => {
   it("keeps the timeline live and does not close Tasks when candidate dragging begins", () => {
     const controls = readFileSync(resolve(__dirname, "components/MobileExecutionControls.tsx"), "utf8");
     const styles = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
-    expect(main).toContain('const mobileExecution = (portraitLayout || dockMouseLayout) && !productPresentation;');
+    expect(main).toContain('const mobileExecution = compactLayout;');
     expect(main).not.toContain('if (mobileExecution && candidateDrawerOpen) event.stopPropagation()');
     expect(main).not.toContain('df-mobile-candidate-backdrop');
     expect(main).toContain('const compactOverlayOpen = Boolean(quickAddOpen || drawerOpen || mobilePlacement);');
-    expect(main).not.toContain('if (mobileExecution) closeCandidateDrawer();\n          setCompactExecuteView("schedule");');
     expect(controls).toContain('aria-expanded={drawerOpen}');
     expect(controls).toContain('onClick={drawerOpen ? onClose : onOpen}');
     expect(styles).toContain('translate: var(--side-workspace-offset) 0;');

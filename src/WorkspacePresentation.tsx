@@ -26,7 +26,7 @@ import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { projectColorInk } from "./utils/presentationColor";
 
 // Canonical product presentation: the workspace and isolated demos share these components.
-export const COMPACT_LAYOUT_MEDIA_QUERY = "(orientation: portrait), (max-width: 980px) and (orientation: landscape)";
+export const COMPACT_LAYOUT_MEDIA_QUERY = "(orientation: portrait)";
 
 export const SLOT_MINUTES = 15;
 
