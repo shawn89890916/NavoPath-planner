@@ -7,6 +7,7 @@
 #### 修复
 
 - 接近正方形的横屏也保留顶部栏与左右双栏；只有切到竖屏时才使用侧滑任务区和底栏。
+- 三天与周视图翻到重叠日期时，刻度、日期和任务与时间轴背景同步停稳。
 
 ### Desktop · 2.2.1 Beta 5
 
@@ -3900,6 +3901,7 @@
 #### Fixed
 
 - Near-square landscape windows keep the top bar and side-by-side panes. Only portrait uses the slide-out task pane and bottom bar.
+- When paging to overlapping dates in three-day or week view, ticks, dates, and tasks settle together with the timeline background.
 
 ### Desktop · 2.2.1 Beta 5
 

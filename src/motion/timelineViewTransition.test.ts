@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { computeTimelineViewMotion as motion, measureTimelineViewAnchor, fullyVisible, selectCandidates, taskName, markShared } from "./timelineViewTransition";
 
@@ -65,4 +66,18 @@ it("removes both temporary properties even from detached elements", () => {
   expect(properties.size).toBe(2);
   release();
   expect(properties.size).toBe(0);
+});
+
+it("settles all shared date-paging elements with the timeline surface", () => {
+  const css = readFileSync(new URL("../app.css", import.meta.url), "utf8");
+  const scope = 'html[data-motion-scope="timeline"]';
+  const selectors = [
+    "::view-transition-old(navo-motion-surface)",
+    "::view-transition-new(navo-motion-surface)",
+    ...["ruler", "text", "task"].map(kind => `::view-transition-group(.navo-vt-${kind})`),
+  ].map(selector => scope + selector);
+  const dateMotion = css.split(selectors.join(",\n") + " {")[1]?.split("}")[0];
+  expect(dateMotion).toContain("animation-duration: 320ms;");
+  expect(dateMotion).toContain("animation-timing-function: var(--motion-spring-smooth);");
+  expect(css).toContain("animation-duration: var(--motion-view-duration);\n  animation-timing-function: var(--motion-spring-view);");
 });

@@ -6782,11 +6782,6 @@ html[data-motion-preference="off"][data-motion-scope="timeline-view"]::view-tran
   html[data-motion-scope="timeline-view"]::view-transition-old(navo-motion-surface),
   html[data-motion-scope="timeline-view"]::view-transition-new(navo-motion-surface) { animation-duration: .001ms; }
 }
-html[data-motion-scope="timeline"]::view-transition-old(navo-motion-surface),
-html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface) {
-  animation-duration: 320ms;
-  animation-timing-function: var(--motion-spring-smooth);
-}
 
 /* Restore the browser's per-name geometry keyframes before tuning the spring. */
 ::view-transition-group(.navo-vt-ruler),
@@ -6796,6 +6791,15 @@ html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface) {
   animation: revert;
   animation-duration: var(--motion-view-duration);
   animation-timing-function: var(--motion-spring-view);
+}
+/* Date paging settles the shared geometry and background together. */
+html[data-motion-scope="timeline"]::view-transition-old(navo-motion-surface),
+html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface),
+html[data-motion-scope="timeline"]::view-transition-group(.navo-vt-ruler),
+html[data-motion-scope="timeline"]::view-transition-group(.navo-vt-text),
+html[data-motion-scope="timeline"]::view-transition-group(.navo-vt-task) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--motion-spring-smooth);
 }
 html::view-transition-group(.navo-vt-task) {
   overflow: clip;
