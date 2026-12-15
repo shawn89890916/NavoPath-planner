@@ -1,3 +1,4 @@
+import { cloudEmailCallback } from "./desktopCloudConfig";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
 import { createAuthSessionStorage } from "./authSessionStorage";
@@ -114,10 +115,6 @@ function wait(ms: number) {
 // a real profile payload to finish on a slow mobile route.
 const CLOUD_REQUEST_TIMEOUT_MS = 15_000;
 
-function emailConfirmationRedirectUrl() {
-  return new URL("/app?auth_callback=1", window.location.origin).toString();
-}
-
 function clearAuthCallbackUrl() {
   const url = new URL(window.location.href);
   const authKeys = ["auth_callback", "code", "token_hash", "type", "error", "error_code", "error_description"];
@@ -132,6 +129,8 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   const authSessionStorage = createAuthSessionStorage(desktopStorage ?? window.localStorage, window.sessionStorage);
   const upstreamOrigin = new URL(supabaseUrl).origin;
   const pageUrl = new URL(window.location.href);
+  const desktop = window.desktopApi?.isDesktop?.() === true;
+  const emailConfirmationRedirectUrl = () => cloudEmailCallback(pageUrl, upstreamOrigin, desktop, "1");
   const recoveryCallback = isPasswordRecoveryCallback(pageUrl);
   const useSameOriginProxy = pageUrl.protocol === "https:"
     && (pageUrl.hostname === "navopath.com"
@@ -642,11 +641,8 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     sendPasswordResetEmail: async (email) => {
-      const origin = window.desktopApi || !["https:", "http:"].includes(pageUrl.protocol)
-        ? "https://navopath.com"
-        : pageUrl.origin;
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: new URL("/app?auth_callback=recovery", origin).toString(),
+        redirectTo: cloudEmailCallback(pageUrl, upstreamOrigin, desktop, "recovery"),
       });
       if (error && error.code !== "user_not_found") throw error;
     },

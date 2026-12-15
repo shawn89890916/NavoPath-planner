@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 25
+
+#### 修复
+
+- 桌面版连接新云端，恢复邮箱注册、登录及工作区同步。旧账号不自动迁移；请先在原设备导出备份，再在新账号中导入。
+
 ### Desktop · 2.2.0 Beta 24
 
 #### 修复
@@ -3843,6 +3849,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 25
+
+#### Fixed
+
+- The desktop app connects to the new cloud for email sign-up, login, and workspace sync. Old accounts are not migrated automatically; export a backup from the original device before importing it into a new account.
 
 ### Desktop · 2.2.0 Beta 24
 

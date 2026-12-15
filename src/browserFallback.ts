@@ -1,3 +1,4 @@
+import { nativeCloudCredentials } from "./desktopCloudConfig";
 import { detectSystemLanguage } from "./i18n";
 import { ONBOARDING_START } from "./onboarding";
 import { isUneditedMigratedCourse } from "./utils/courseBackground";
@@ -1447,10 +1448,14 @@ export function installBrowserFallback() {
   const preview = localPreview = configurePreviewMode();
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const desktopCloud = nativeCloudCredentials(import.meta.env.PROD, window.desktopApi?.isDesktop?.() === true);
+  const activeCloudUrl = desktopCloud?.origin ?? supabaseUrl;
+  const activeCloudKey = desktopCloud?.publishableKey ?? supabaseAnonKey;
 
-  if (!preview && supabaseUrl && supabaseAnonKey) {
+
+  if (!preview && activeCloudUrl && activeCloudKey) {
     cloudApiPromise = import("./supabasePlannerApi")
-      .then(({ createSupabasePlannerApi }) => createSupabasePlannerApi(supabaseUrl, supabaseAnonKey))
+      .then(({ createSupabasePlannerApi }) => createSupabasePlannerApi(activeCloudUrl, activeCloudKey))
       .catch(() => null);
     void cloudApiPromise.then((cloud) => {
       window.plannerApi ??= cloud ?? createLocalWorkspaceApi(true);
