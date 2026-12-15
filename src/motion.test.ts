@@ -212,3 +212,22 @@ it("commits only the last of five rapid view requests and clears geometry", asyn
   expect(doc.documentElement.dataset.motionScope).toBeUndefined();
   expect(doc.documentElement.style.removeProperty).toHaveBeenCalledWith("--tv-origin-x");
 });
+
+it("flushes the inactive fallback style before replaying the same animation", async () => {
+  const doc = motionDocument(motionWindow());
+  const root = doc.documentElement;
+  const reads: (string | undefined)[] = [];
+  Object.defineProperty(root, "offsetWidth", { get() {
+    reads.push(root.dataset.motionFallback);
+    return 900;
+  } });
+  const options = { document: doc, scope: "timeline-view" as const, duration: 0 };
+  const first = runMotionTransition(vi.fn(), options);
+  expect(root.dataset.motionFallback).toBe("true");
+  expect(reads).toEqual([]);
+  const second = runMotionTransition(vi.fn(), options);
+  expect(reads).toEqual([undefined]);
+  expect(root.dataset.motionFallback).toBe("true");
+  await Promise.all([first, second]);
+  expect(root.dataset.motionFallback).toBeUndefined();
+});

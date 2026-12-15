@@ -135,8 +135,11 @@ export async function runMotionTransition(
   }
 
   const direction = options.direction ?? "neutral";
+  const replayFallback = root.dataset.motionFallback === "true";
   if (root.dataset.motionScope === "timeline-view") clearTransitionState(root);
   delete root.dataset.motionFallback;
+  // Commit the animation-free style before reusing the same CSS keyframes.
+  if (replayFallback) void root.offsetWidth;
   root.dataset.motionDirection = direction;
   root.dataset.motionScope = scope;
   const distance = scope === "timeline" || scope === "workspace" && targetWindow?.matchMedia?.("(orientation: portrait)").matches

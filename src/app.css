@@ -7116,7 +7116,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   height: 34px;
   border: 1px solid transparent; border-radius: var(--paper-radius); background: transparent;
   color: var(--text-muted);
-  padding: 8px; box-shadow: none;
+  box-shadow: none;
   cursor: pointer;
   backdrop-filter: blur(10px);
   opacity: .76;
@@ -8295,7 +8295,8 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-app .df-icon-button {
   box-shadow: none; filter: none;
 }
-.df-app .df-exit-fullscreen-btn {
+#root .df-app.is-timeline-fullscreen .df-exit-fullscreen-btn {
+  padding: 6px;
   box-shadow: none; filter: none;
 }
 .df-app .df-preview-action {

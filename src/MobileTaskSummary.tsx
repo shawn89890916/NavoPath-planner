@@ -5,7 +5,7 @@ import type { Category, Language, NullablePriority, Project, Subtask, Task, Task
 import { clockTimeSpanMinutes, rescheduleTimelineRecord, timelineRecordDurationMinutes } from "./utils/timelineRecords";
 import { toggleSubtaskInTree } from "./utils/treeOrder";
 import { Button, CloseButton, IconButton } from "./components/UiPrimitives";
-import { useTaskExample } from "./components/OnboardingGuide";
+import { useTaskExample } from "./components/useTaskExample";
 import { UiDockSidebarIcon } from "./components/UiIcons";
 import "./mobile-task-summary.css";
 import { useMobileSheetGesture } from "./useMobileSheetGesture";

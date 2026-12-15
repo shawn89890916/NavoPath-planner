@@ -19,6 +19,11 @@ export function measureTimelineViewAnchor(content: Element, view: TimelineView, 
 
 const clamp = (n: number, limit: number) => Math.max(-limit, Math.min(limit, n));
 export function computeTimelineViewMotion(before: Anchor, after: Anchor, size: Size, from: TimelineView, to: TimelineView) {
+  if (from === to) return {
+    "--tv-origin-x": "50%", "--tv-origin-y": "50%",
+    "--tv-in-x": "0px", "--tv-in-y": "0px", "--tv-in-scale": "1",
+    "--tv-out-x": "0px", "--tv-out-y": "0px", "--tv-out-scale": "1",
+  };
   const month = from === "month" || to === "month";
   const outward = rank[to] > rank[from];
   const center = (a: Anchor) => ({ x: a.left + a.width / 2, y: a.top + a.height / 2 });
