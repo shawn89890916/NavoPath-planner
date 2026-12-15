@@ -1,3 +1,4 @@
+import { mcpEndpoint, calendarEndpoint, connectOrigin } from "./connectionGateway";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
 import { submitPasswordAuth } from "./unifiedPasswordAuth";
@@ -131,6 +132,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   const authStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
   const authSessionStorage = createAuthSessionStorage(desktopStorage ?? window.localStorage, window.sessionStorage);
   const upstreamOrigin = new URL(supabaseUrl).origin;
+  if (connectOrigin && upstreamOrigin !== "https://qbfqiruwgyaxbzdyshdf.supabase.co") throw new Error("Connection gateway project mismatch");
   const pageUrl = new URL(window.location.href);
   const recoveryCallback = isPasswordRecoveryCallback(pageUrl);
   const useSameOriginProxy = pageUrl.protocol === "https:"
@@ -795,7 +797,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     createSuperProductivityPairingCode: async (accountId) => {
       const user = await requireUser();
       if (user.id !== accountId) throw new Error("Extension account changed");
-      const code = "nvp_sp_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+      const code = (connectOrigin ? "nvp_sp_v2_" : "nvp_sp_") + Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
       const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
       const codeHash = await sha256(code);
       const { error } = await retryTransientRequest(() => supabase.from("navopath_sp_pairing_codes").insert({ code_hash: codeHash, user_id: user.id, expires_at: expiresAt }));
@@ -810,7 +812,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (user.id !== accountId) throw new Error("Extension account changed");
       const { data, error } = await supabase.auth.getSession();
       if (error || !data.session || data.session.user.id !== accountId) throw new Error("Sign in to NavoPath to sync");
-      const base = new URL(import.meta.env.VITE_MCP_ENDPOINT || "https://navopath-mcp.shawn89890916.workers.dev/mcp");
+      const base = new URL(mcpEndpoint);
       const response = await fetch(new URL("/api/super-productivity" + path, base.origin), {
         method, headers: { Authorization: "Bearer " + data.session.access_token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -883,7 +885,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       const user = await requireUser();
       const { data, error } = await supabase.auth.getSession();
       if (error || !data.session || data.session.user.id !== user.id) throw new Error("Sign in to NavoPath");
-      const endpoint = new URL(import.meta.env.VITE_MCP_ENDPOINT || "https://navopath.com");
+      const endpoint = new URL(calendarEndpoint);
       endpoint.pathname = endpoint.pathname.replace(/\/mcp\/?$/, "").replace(/\/$/, "") + "/calendar/history-link";
       endpoint.search = ""; endpoint.hash = "";
       const response = await fetch(endpoint, {

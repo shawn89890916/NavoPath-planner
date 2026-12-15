@@ -1,3 +1,4 @@
+import { calDavHost } from "../connectionGateway";
 import { useEffect, useState } from "react";
 import type { Language } from "../types";
 import { SettingActionButton } from "./SettingsControls";
@@ -64,7 +65,7 @@ export default function CalDavManager({ lang, errorMessage }: { lang: Language; 
     </SettingActionButton>}
     {!api.createCalDavCredential && <p>{zh ? "登录云端账户后可设置。" : "Sign in to set up your calendar account."}</p>}
     {account && <div className="df-mcp-token">
-      <small>{zh ? "服务器" : "Server"}</small><code>navopath.com</code>
+      <small>{zh ? "服务器" : "Server"}</small><code>{calDavHost}</code>
       <small>{zh ? "用户名" : "Username"}</small><code>{account.username}</code>
       <small>{zh ? "时区" : "Time zone"}</small><code>{account.timezone}</code>
       {password && <><small>{zh ? "密码仅显示这一次" : "Password is shown once"}</small><code>{password}</code></>}

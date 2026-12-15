@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import type { Language, McpTokenMetadata } from "../types";
 import { Button, Input } from "./UiPrimitives";
 
-const MCP_ENDPOINT = import.meta.env.VITE_MCP_ENDPOINT || "https://navopath-mcp.shawn89890916.workers.dev/mcp";
+import { mcpEndpoint as MCP_ENDPOINT } from "../connectionGateway";
 
 export default function McpTokenManager({ lang }: { lang: Language }) {
   const [tokens, setTokens] = useState<McpTokenMetadata[]>([]);

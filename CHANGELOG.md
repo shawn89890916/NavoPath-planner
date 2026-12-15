@@ -19,6 +19,12 @@
 - app.navopath.com 和主站 /app 使用新云端账户注册与同步。旧账号不自动迁移，原设备可先导出备份再导入新工作区。新账号可跨端同步私有插件包和插件数据。
 - 网页版本次同步至 2.2.0 Beta 24，包含设置悬停修复；下一正式版发布后恢复只跟随正式版。
 
+### Cloud
+
+#### 改进
+
+- 连接预览版可为新云端生成独立的只读 MCP、日历订阅、CalDAV 和 Super Productivity 配对入口；已有连接仍使用原地址。
+
 ## 2026-12-14
 
 ### Web
@@ -3522,6 +3528,12 @@
 
 - app.navopath.com and the main site’s /app route now use the new cloud service for registration and sync. Existing cloud accounts are not moved automatically; you can export a backup from the original device and import it into the new workspace. New accounts can sync private extension packages and settings across devices.
 - The web workspace temporarily uses 2.2.0 Beta 24, including the settings hover fix. The next stable release restores automatic stable-only updates.
+
+### Cloud
+
+#### Improved
+
+- The connection preview offers separate read-only MCP, calendar subscription, CalDAV and Super Productivity pairing endpoints for the new cloud. Existing connections retain their original addresses.
 
 ## 2026-12-14
 

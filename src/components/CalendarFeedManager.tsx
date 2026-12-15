@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CalendarFeedTokenMetadata, Language } from "../types";
 
-const CALENDAR_FEED_ENDPOINT = import.meta.env.VITE_MCP_ENDPOINT || "https://navopath.com";
+import { calendarEndpoint as CALENDAR_FEED_ENDPOINT } from "../connectionGateway";
 
 function calendarFeedUrl(token: string) {
   const endpoint = new URL(CALENDAR_FEED_ENDPOINT);

@@ -33,6 +33,7 @@ import {
 } from "./cloudAssistant";
 
 interface Env extends CloudAssistantEnv {
+  CONNECTIONS_ONLY?: string;
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
@@ -61,7 +62,7 @@ const tokenLookupUnavailableResponse = () => new Response(JSON.stringify({ error
 async function db(env: Env, path: string, init?: RequestInit) {
   return fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
-    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "content-type": "application/json", ...(init?.headers || {}) },
+    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, ...(env.SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_secret_") ? {} : { authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` }), "content-type": "application/json", ...(init?.headers || {}) },
   });
 }
 
@@ -129,7 +130,7 @@ async function calendarHistoryLinkApi(request: Request, env: Env) {
 }
 
 async function authenticateSuperProductivityToken(token: string, env: Env, ctx: ExecutionContext) {
-  if (!/^nvs_[a-f0-9]{64}$/.test(token)) return null;
+  if (!(env.CONNECTIONS_ONLY === "true" ? /^nvs_v2_[a-f0-9]{64}$/ : /^nvs_[a-f0-9]{64}$/).test(token)) return null;
   const response = await db(env, `navopath_sp_sync_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   if (!response.ok) return null;
   const match = (await response.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
@@ -161,7 +162,7 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
   try { if (rawBody) body = JSON.parse(rawBody); } catch { return syncResponse({ error: "Invalid JSON" }, 400); }
   if (url.pathname.endsWith("/exchange")) {
     if (request.method !== "POST" || typeof body.code !== "string" || body.code.length < 30 || body.code.length > 100) return syncResponse({ error: "Invalid pairing code" }, 400);
-    const token = `nvs_${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
+    const token = `nvs_${env.CONNECTIONS_ONLY === "true" ? "v2_" : ""}${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
     let response: Response;
     try {
       response = await db(env, "rpc/exchange_navopath_sp_pairing_code", { method: "POST", body: JSON.stringify({ pairing_code_hash: await sha256(body.code), new_token_hash: await sha256(token), new_token_prefix: token.slice(0, 12) }) });
@@ -355,17 +356,17 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ projects: (data.projects || []).length, openTasks: tasks.filter((task: Json) => !task.completed).length, completedTasks: tasks.filter((task: Json) => task.completed).length });
     });
 
-    this.server.registerTool("sync_get_snapshot", { description: "Read the complete workspace for a user-owned folder sync bridge. The result contains private planner data; keep it in the user's chosen sync folder only.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_get_snapshot", { description: "Read the complete workspace for a user-owned folder sync bridge. The result contains private planner data; keep it in the user's chosen sync folder only.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
       return result(snapshot(await getProfile(this.env, this.userId()), this.userId()));
     });
 
-    this.server.registerTool("sync_merge_snapshot", { description: "Merge a versioned folder snapshot into this workspace by record modification time and deletion tombstones.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_merge_snapshot", { description: "Merge a versioned folder snapshot into this workspace by record modification time and deletion tombstones.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: {
       version: z.literal(1), accountId: z.string(), updatedAt: z.string(), data: z.record(z.string(), z.unknown()), settings: z.record(z.string(), z.unknown()),
     } }, async (input) => {
       return result(await mergeSyncSnapshot(this.env, this.userId(), input));
     });
 
-    this.server.registerTool("sync_report_status", { description: "Report the health of a local folder sync bridge.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_report_status", { description: "Report the health of a local folder sync bridge.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: {
       deviceId: z.string(), deviceName: z.string(), folderPath: z.string(), status: z.enum(["running", "error", "stopped"]), lastSuccessAt: z.string().optional(), error: z.string().optional(),
     } }, async (input) => {
       return result(await reportSyncBridgeStatus(this.env, this.userId(), input));
@@ -398,14 +399,14 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ task, timeEntries: (data.timeEntries || []).filter((entry: Json) => entry.taskId === taskId) });
     });
 
-    this.server.registerTool("list_engagement", { description: "Read engagement ratings (10–100%, default 80%) and duration-weighted totals for all non-cancelled executions, including scheduled and unfinished executions. Date filters select executions by their START date, including a full cross-midnight execution. Undated tasks are excluded when a date filter is supplied. Summary covers all matches, entries are paginated. These are scheduled/estimated durations, not measured focus. statisticsMinutes weights completed executions when enabled; unfinished executions keep raw duration. Disabling uses raw duration for all executions and retains saved ratings.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("list_engagement", { description: "Read engagement ratings (10–100%, default 80%) and duration-weighted totals for all non-cancelled executions, including scheduled and unfinished executions. Date filters select executions by their START date, including a full cross-midnight execution. Undated tasks are excluded when a date filter is supplied. Summary covers all matches, entries are paginated. These are scheduled/estimated durations, not measured focus. statisticsMinutes weights completed executions when enabled; unfinished executions keep raw duration. Disabling uses raw duration for all executions and retains saved ratings.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {
       taskId: z.string().optional(), projectId: z.string().optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), offset: z.number().int().nonnegative().default(0), limit: z.number().int().min(1).max(200).default(100),
     } }, async (filters) => {
       const { data, settings } = await getProfile(this.env, this.userId());
       return result(listEngagement(data.tasks || [], settings.featureEngagementEnabled === true, filters));
     });
 
-    this.server.registerTool("set_engagement", { description: "Save a USER-SUPPLIED self-rating for one non-cancelled execution, including scheduled and unfinished executions: 10–100 in steps of 10. Never infer a rating from task content. recordId is required when the task has execution records; only that record changes. Tasks without execution records can also be rated before completion. Does not enable Engagement automatically. Supports audit, idempotency and undo_change.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("set_engagement", { description: "Save a USER-SUPPLIED self-rating for one non-cancelled execution, including scheduled and unfinished executions: 10–100 in steps of 10. Never infer a rating from task content. recordId is required when the task has execution records; only that record changes. Tasks without execution records can also be rated before completion. Does not enable Engagement automatically. Supports audit, idempotency and undo_change.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true }, inputSchema: {
       taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), recordId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).optional(), engagement: z.number().int().min(10).max(100).multipleOf(10), idempotency_key: z.string().min(8).max(240),
     } }, async ({ taskId, recordId, engagement, idempotency_key }) => {
       return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "set_engagement", taskId, recordId, engagement }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Updated execution engagement" }));
@@ -437,7 +438,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ owner, settings: readPluginSettings(settings, owner) });
     });
 
-    this.server.registerTool("update_plugin_mcp_settings", {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("update_plugin_mcp_settings", {
       description: "Set the declared and approved cloud-settings fields of an installed plugin. Use the owner and write fields from list_plugin_mcp_capabilities.",
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { owner: z.string().regex(PLUGIN_OWNER_PATTERN), patch: z.record(z.string(), z.json()) },
     }, async ({ owner, patch }) => {
@@ -455,7 +456,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result(listScheduleTemplates(await getProfile(this.env, this.userId()), templateId, offset, limit));
     });
 
-    this.server.registerTool("create_schedule_template", {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("create_schedule_template", {
       description: "Save a reusable schedule template. Provide its named blocks with exact local HH:mm clock times. End at or before start means the next day. This does not add dates or tasks to the calendar.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: { title: templateTitle, slots: templateSlots, idempotency_key: z.string().min(8).max(240) },
@@ -468,7 +469,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ template: change.template, created: Boolean(change.data) });
     });
 
-    this.server.registerTool("update_schedule_template", {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("update_schedule_template", {
       description: "Edit an existing template in place, including an account's built-in template. Supplied slots replace the whole block list. Omitted title or slots remain as saved. Pass expectedUpdatedAt from list_schedule_templates to guard concurrent edits (empty string for an unedited built-in).",
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       inputSchema: { templateId, title: templateTitle.optional(), slots: templateSlots.optional(), expectedUpdatedAt: z.string().max(64).optional() },
@@ -485,7 +486,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ ...Object.fromEntries(allowedSettings.map((key) => [key, settings[key]])), featureEngagementEnabled: settings.featureEngagementEnabled === true, extensions: validatePluginPreferences(settings.extensions || { version: 1, sources: [], installed: {}, removed: {}, activeTheme: null, autoCheckUpdates: true, autoUpdate: false }) });
     });
 
-    this.server.registerTool("update_settings", { description: "Update allowlisted settings. Set extensions to a complete plugin-preferences object to add and enable a package from a public HTTPS source with its manifest and SHA-256. NavoPath clients verify the package before running it. Installed plugin code runs with the user's NavoPath access, so only install code you trust.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { patch: z.record(z.string(), z.unknown()) } }, async ({ patch }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("update_settings", { description: "Update allowlisted settings. Set extensions to a complete plugin-preferences object to add and enable a package from a public HTTPS source with its manifest and SHA-256. NavoPath clients verify the package before running it. Installed plugin code runs with the user's NavoPath access, so only install code you trust.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { patch: z.record(z.string(), z.unknown()) } }, async ({ patch }) => {
       if ("featureEngagementEnabled" in patch && typeof patch.featureEngagementEnabled !== "boolean") throw new Error("featureEngagementEnabled must be a boolean");
       if ("extensions" in patch) patch.extensions = validatePluginPreferences(patch.extensions);
       const profile = await getProfile(this.env, this.userId());
@@ -494,7 +495,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result(Object.fromEntries(allowedSettings.map((key) => [key, saved.settings[key]])));
     });
 
-    this.server.registerTool("create_project", { description: "Create a project.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(200), notes: z.string().max(5000).optional() } }, async ({ title, notes }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("create_project", { description: "Create a project.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(200), notes: z.string().max(5000).optional() } }, async ({ title, notes }) => {
       const profile = await getProfile(this.env, this.userId());
       const projects = profile.data.projects || [];
       const item = { id: uid("project"), title, category: "project", notes: notes || "", completed: false, order: projects.length, createdAt: now(), updatedAt: now() };
@@ -502,7 +503,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result(item);
     });
 
-    this.server.registerTool("create_task", { description: "Create a task and optionally schedule it. dueDate is a deadline; date is the schedule date. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(300), projectId: z.string().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), durationMinutes: z.number().int().min(15).max(1440).default(30), notes: z.string().max(10000).optional(), idempotency_key: z.string().min(8).max(240) } }, async ({ title, projectId, dueDate, date, startTime, durationMinutes, notes, idempotency_key }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("create_task", { description: "Create a task and optionally schedule it. dueDate is a deadline; date is the schedule date. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(300), projectId: z.string().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), durationMinutes: z.number().int().min(15).max(1440).default(30), notes: z.string().max(10000).optional(), idempotency_key: z.string().min(8).max(240) } }, async ({ title, projectId, dueDate, date, startTime, durationMinutes, notes, idempotency_key }) => {
       if (startTime && !isQuarterHourTime(startTime)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
       if (durationMinutes % 15 !== 0) throw new Error("SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID");
       const outcome = await batchUpdateTasks(this.env, this.userId(), {
@@ -516,7 +517,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result(outcome.changes?.find((change: Json) => change.entity === "task")?.after || outcome);
     });
 
-    this.server.registerTool("update_task", { description: "Update safe task fields, including user-controlled cloud schedule and hard-deadline locks.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string(), patch: z.object({ title: z.string().trim().min(1).max(300).optional(), projectId: z.string().nullable().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), notes: z.string().max(10000).optional(), completed: z.boolean().optional(), scheduleLocked: z.boolean().optional(), hardDeadline: z.boolean().optional() }) } }, async ({ taskId, patch }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("update_task", { description: "Update safe task fields, including user-controlled cloud schedule and hard-deadline locks.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string(), patch: z.object({ title: z.string().trim().min(1).max(300).optional(), projectId: z.string().nullable().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), notes: z.string().max(10000).optional(), completed: z.boolean().optional(), scheduleLocked: z.boolean().optional(), hardDeadline: z.boolean().optional() }) } }, async ({ taskId, patch }) => {
       const profile = await getProfile(this.env, this.userId());
       const tasks = profile.data.tasks || [];
       const index = tasks.findIndex((task: Json) => task.id === taskId);
@@ -526,16 +527,16 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result(next);
     });
 
-    this.server.registerTool("get_changes_since", { description: "Return audited NavoPath changes after a monotonic cursor.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().default(0) } }, async ({ cursor }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("get_changes_since", { description: "Return audited NavoPath changes after a monotonic cursor.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().default(0) } }, async ({ cursor }) => {
       return result(await getChangesSince(this.env, this.userId(), cursor));
     });
 
-    this.server.registerTool("reschedule_task", { description: "Move or create the active schedule block for a task with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional() } }, async ({ taskId, startTime, durationMinutes, date, idempotency_key, reason }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("reschedule_task", { description: "Move or create the active schedule block for a task with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional() } }, async ({ taskId, startTime, durationMinutes, date, idempotency_key, reason }) => {
       if (!isQuarterHourTime(startTime) || durationMinutes % 15 !== 0) throw new Error("SCHEDULE_MUST_USE_15_MINUTE_GRID");
       return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "reschedule_task", taskId, startTime, durationMinutes, date, reason }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Rescheduled task", reason }));
     });
 
-    this.server.registerTool("upsert_schedule_block", { description: "Create or update one schedule block with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), blockId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional() } }, async ({ taskId, blockId, startTime, durationMinutes, date, idempotency_key, reason }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("upsert_schedule_block", { description: "Create or update one schedule block with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), blockId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional() } }, async ({ taskId, blockId, startTime, durationMinutes, date, idempotency_key, reason }) => {
       if (!isQuarterHourTime(startTime) || durationMinutes % 15 !== 0) throw new Error("SCHEDULE_MUST_USE_15_MINUTE_GRID");
       return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "upsert_schedule_block", taskId, blockId, startTime, durationMinutes, date, reason }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Upserted schedule block", reason }));
     });
@@ -545,39 +546,39 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       recordId: z.string().optional(), engagement: z.number().int().min(10).max(100).multipleOf(10).optional(),
       taskId: z.string().optional(), blockId: z.string().optional(), title: z.string().optional(), projectId: z.string().nullable().optional(), dueDate: z.string().optional(), date: z.string().optional(), startTime: z.string().optional(), durationMinutes: z.number().optional(), notes: z.string().optional(), patch: z.record(z.string(), z.unknown()).optional(), subtasks: z.array(z.object({ title: z.string(), estimateMinutes: z.number().optional() })).optional(), reason: z.string().optional(),
     });
-    this.server.registerTool("batch_update_tasks", { description: "Preview or atomically commit a validated batch of task changes. Every committed batch is idempotent, audited, and undoable.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { operations: z.array(batchOperation).min(1).max(30), dry_run: z.boolean(), commit: z.boolean(), idempotency_key: z.string().min(8).max(240), summary: z.string().max(1200).optional(), reason: z.string().max(1200).optional() } }, async ({ operations, dry_run, commit, idempotency_key, summary, reason }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("batch_update_tasks", { description: "Preview or atomically commit a validated batch of task changes. Every committed batch is idempotent, audited, and undoable.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { operations: z.array(batchOperation).min(1).max(30), dry_run: z.boolean(), commit: z.boolean(), idempotency_key: z.string().min(8).max(240), summary: z.string().max(1200).optional(), reason: z.string().max(1200).optional() } }, async ({ operations, dry_run, commit, idempotency_key, summary, reason }) => {
       return result(await batchUpdateTasks(this.env, this.userId(), { operations, dryRun: dry_run, commit, idempotencyKey: idempotency_key, source: "mcp", summary, reason }));
     });
 
-    this.server.registerTool("get_activity_history", { description: "Return recent audited cloud and MCP change sets.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { limit: z.number().int().min(1).max(100).default(30) } }, async ({ limit }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("get_activity_history", { description: "Return recent audited cloud and MCP change sets.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { limit: z.number().int().min(1).max(100).default(30) } }, async ({ limit }) => {
       return result(await getActivityHistory(this.env, this.userId(), limit));
     });
 
-    this.server.registerTool("undo_change", { description: "Undo an eligible change set if no later workspace revision has superseded it.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid() } }, async ({ changeSetId }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("undo_change", { description: "Undo an eligible change set if no later workspace revision has superseded it.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid() } }, async ({ changeSetId }) => {
       return result(await undoChange(this.env, this.userId(), changeSetId));
     });
 
-    this.server.registerTool("confirm_change", { description: "Explicitly approve one pending protected schedule or hard-deadline change. Confirmation fails if the workspace changed after the proposal.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid() } }, async ({ changeSetId }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("confirm_change", { description: "Explicitly approve one pending protected schedule or hard-deadline change. Confirmation fails if the workspace changed after the proposal.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid() } }, async ({ changeSetId }) => {
       return result(await confirmChange(this.env, this.userId(), changeSetId));
     });
 
-    this.server.registerTool("get_workspace_events", { description: "Read this account's uploaded Obsidian/workspace file changes and bounded excerpts. Omit cursor for a recent baseline, then use next_cursor to read only newer events. This does not access live iCloud files or unuploaded note contents.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(), limit: z.number().int().min(1).max(10).default(5) } }, async ({ cursor, limit }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("get_workspace_events", { description: "Read this account's uploaded Obsidian/workspace file changes and bounded excerpts. Omit cursor for a recent baseline, then use next_cursor to read only newer events. This does not access live iCloud files or unuploaded note contents.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(), limit: z.number().int().min(1).max(10).default(5) } }, async ({ cursor, limit }) => {
       return result(await getWorkspaceEvents(this.env, this.userId(), cursor, limit));
     });
 
-    this.server.registerTool("ingest_workspace_event", { description: "Ingest an incremental workspace change event. Duplicate dedupe_key values are ignored and only bounded excerpts are accepted.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { changed_files: z.array(z.union([z.string().max(500), z.object({ path: z.string().max(500), change_type: z.string().max(32).optional(), content_hash: z.string().max(128).optional() })])).max(100), fragments: z.array(z.object({ path: z.string().max(500), excerpt: z.string().max(4000), content_hash: z.string().max(128).optional() })).max(20).optional(), summary: z.string().max(4000), schedule_impact: z.string().max(2000), timestamp: z.string().max(64), dedupe_key: z.string().min(8).max(200) } }, async (payload) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("ingest_workspace_event", { description: "Ingest an incremental workspace change event. Duplicate dedupe_key values are ignored and only bounded excerpts are accepted.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { changed_files: z.array(z.union([z.string().max(500), z.object({ path: z.string().max(500), change_type: z.string().max(32).optional(), content_hash: z.string().max(128).optional() })])).max(100), fragments: z.array(z.object({ path: z.string().max(500), excerpt: z.string().max(4000), content_hash: z.string().max(128).optional() })).max(20).optional(), summary: z.string().max(4000), schedule_impact: z.string().max(2000), timestamp: z.string().max(64), dedupe_key: z.string().min(8).max(200) } }, async (payload) => {
       return result(await ingestWorkspaceEvent(this.env, this.userId(), payload));
     });
 
-    this.server.registerTool("send_notification", { description: "Queue an in-app notification, respecting quiet hours except urgent deadline risk.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { kind: z.enum(["summary", "material_change", "deadline_risk", "weather", "needs_input"]), title: z.string().min(1).max(160), body: z.string().min(1).max(2000), urgency: z.enum(["normal", "urgent"]).default("normal"), idempotency_key: z.string().min(8).max(240) } }, async (payload) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("send_notification", { description: "Queue an in-app notification, respecting quiet hours except urgent deadline risk.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { kind: z.enum(["summary", "material_change", "deadline_risk", "weather", "needs_input"]), title: z.string().min(1).max(160), body: z.string().min(1).max(2000), urgency: z.enum(["normal", "urgent"]).default("normal"), idempotency_key: z.string().min(8).max(240) } }, async (payload) => {
       return result(await sendNotification(this.env, this.userId(), payload));
     });
 
-    this.server.registerTool("configure_cloud_assistant", { description: "Opt the current account into or out of the 08:30/20:30 Asia/Shanghai cloud assistant and optional email delivery.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { enabled: z.boolean(), email_enabled: z.boolean().default(false) } }, async ({ enabled, email_enabled }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("configure_cloud_assistant", { description: "Opt the current account into or out of the 08:30/20:30 Asia/Shanghai cloud assistant and optional email delivery.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { enabled: z.boolean(), email_enabled: z.boolean().default(false) } }, async ({ enabled, email_enabled }) => {
       return result(await configureCloudAssistant(this.env, this.userId(), enabled, email_enabled));
     });
 
-    this.server.registerTool("delete_task", { description: "Delete a task.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string() } }, async ({ taskId }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("delete_task", { description: "Delete a task.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string() } }, async ({ taskId }) => {
       const profile = await getProfile(this.env, this.userId());
       const tasks = profile.data.tasks || [];
       if (!tasks.some((task: Json) => task.id === taskId)) throw new Error("Task not found");

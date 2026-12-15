@@ -3,7 +3,7 @@ import { detectSystemLanguage } from "./i18n";
 import type { Language } from "./types";
 import "./plugin-guide.css";
 
-const MCP_ENDPOINT = import.meta.env.VITE_MCP_ENDPOINT || "https://navopath-mcp.shawn89890916.workers.dev/mcp";
+import { mcpEndpoint as MCP_ENDPOINT } from "./connectionGateway";
 
 function DocCodeBlock({ value, label, language }: { value: string; label: string; language: Language }) {
   const [copied, setCopied] = useState(false);
