@@ -1110,8 +1110,6 @@ function App() {
         : { ...currentTimelineViewportFocus(), source: "schedule" as const });
       await runMotionTransition(() => {
         if (request !== viewRequest.current) return;
-        const apply = document.documentElement.dataset.motionScope === "timeline-view"
-          ? viewMotion?.captureTimelineView(timelineView, nextView, viewportFocus.date) : undefined;
         flushSync(() => {
           timelineViewFocusRef.current = viewportFocus;
           setSelectedDate(viewportFocus.date);
@@ -1124,8 +1122,10 @@ function App() {
           } else if (nextView !== "month") setPendingTimelineFocus(viewportFocus);
           setDragCreate(null);
         });
-        apply?.();
-      }, { scope: "timeline-view", key: viewRequest });
+      }, {
+        scope: "timeline-view", key: viewRequest,
+        beforeCapture: () => viewMotion?.captureTimelineView(timelineView, nextView, viewportFocus.date),
+      });
     } finally {
       if (request === viewRequest.current) pendingTargetViewRef.current = null;
     }
@@ -3841,7 +3841,8 @@ if (cached?.data && cached?.settings) {
     setSelectedDate(date);
     setVisibleTimelineDate(date);
     setDragCreate(null);
-  }, "timeline", (previous, next) => next < previous ? "backward" : "forward");
+  }, "timeline", (previous, next) => next < previous ? "backward" : "forward",
+    date => viewMotion?.captureTimelineView(timelineView, timelineView, date));
   const isViewingToday = timelineWindowAnchorDate === today;
   const projects = data?.projects || [];
   const tasks = data?.tasks || [];
@@ -9308,14 +9309,12 @@ if (cached?.data && cached?.settings) {
   }
 
   function shiftTimeline(direction: -1 | 1) {
-    void runMotionTransition(() => {
-      flushSync(() => setSelectedDate((date) => {
-        if (timelineView === "3day") return addDays(date, direction * 3);
-        if (timelineView === "weekly") return addDays(date, direction * 7);
-        if (timelineView === "month") return addMonths(date, direction);
-        return addDays(date, direction);
-      }));
-    }, { direction: direction < 0 ? "backward" : "forward", scope: "timeline", updates: "all" });
+    const shift = (date: string) => timelineView === "month" ? addMonths(date, direction)
+      : addDays(date, direction * timelineColumnCount);
+    void runMotionTransition(() => flushSync(() => setSelectedDate(shift)), {
+      direction: direction < 0 ? "backward" : "forward", scope: "timeline", updates: "all",
+      beforeCapture: () => viewMotion?.captureTimelineView(timelineView, timelineView, shift(selectedDate)),
+    });
   }
 
   function selectShelfView(id: string) {
@@ -11101,7 +11100,7 @@ if (cached?.data && cached?.settings) {
                                 const isMajor = minutes % (6 * 60) === 0;
                                 return (
                                   <div className={`df-slot-ruler hour ${isMajor ? "major" : ""}`} style={{ top: `${index * timelineSlotHeight}px` }} key={index}>
-                                    <span className="df-timeline-ruler-label"><b>{hourLabel(minutes)}</b></span>
+                                    <span className="df-timeline-ruler-label" data-vt-hour={minutes}><b>{hourLabel(minutes)}</b></span>
                                   </div>
                                 );
                               })}
@@ -11423,11 +11422,15 @@ if (cached?.data && cached?.settings) {
                     >
                       {(() => {
                         const date = new Date(timelineWindowAnchorDate + "T00:00:00");
+                        const day = <span className="df-date-day" data-vt-date-num={timelineWindowAnchorDate}>{date.getDate()}</span>;
+                        const month = <span className="df-date-month">{lang === "zh"
+                          ? <>{date.getMonth() + 1}<small>月</small></>
+                          : date.toLocaleDateString("en-GB", { month: "short" })}</span>;
                         return <>
                           <span className="df-date-num">{lang === "zh"
-                            ? <>{date.getMonth() + 1}<small>月</small>{date.getDate()}<small>日</small></>
-                            : date.toLocaleDateString("en-GB", { month: "short", day: "numeric" })}</span>
-                          <span className="df-date-wd">{weekdayName(lang, date.getDay())}</span>
+                            ? <>{month}{day}<small>日</small></>
+                            : <>{day} {month}</>}</span>
+                          <span className="df-date-wd" data-vt-date-wd={timelineWindowAnchorDate}>{weekdayName(lang, date.getDay())}</span>
                         </>;
                       })()}
                       {!productPresentation && <UiChevronDownIcon className={`df-date-title-chevron${mobileDatePickerOpen ? " open" : ""}`} size={14} />}
@@ -12372,7 +12375,7 @@ function AllDayBlock({ compactMenu, task, resolvedUnfinished, engagementEnabled,
     }
   }, [compactMenu, hovered]);
   return (
-    <TaskBlock menuTask={task} menuScope="timeline" lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="article" variant="allDay" appearance="calm" priority={taskBlockPriorityFor(task.priority)} checked={!isEvent && task.completed} selected={projectOpen} dragging={dragging} projectColor={stripeColor} className={`df-all-day-block ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${projectOpen ? "project-open" : ""} ${isShortName ? "short-name" : ""}${dragging ? " is-dragging" : ""}`} dataAttrs={{ kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, readonly: isEvent ? "true" : undefined }} style={{ "--badge-width": badgeWidth ? `${badgeWidth}px` : "0px" } as CSSProperties} onPointerDown={isEvent || isSkipped ? undefined : onPointerDragStart} onClick={task.fixedCourse ? undefined : onEdit} onMouseEnter={() => setHovered(true)} onMouseLeave={() => { setProjectOpen(false); setHovered(false); }} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? "已回到规划，可重新安排" : undefined}>
+    <TaskBlock menuTask={task} menuScope="timeline" lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="article" variant="allDay" appearance="calm" priority={taskBlockPriorityFor(task.priority)} checked={!isEvent && task.completed} selected={projectOpen} dragging={dragging} projectColor={stripeColor} className={`df-all-day-block ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${projectOpen ? "project-open" : ""} ${isShortName ? "short-name" : ""}${dragging ? " is-dragging" : ""}`} dataAttrs={{ "task-id": task.id, "vt-date": task.scheduledDate || task.plannedForDate, kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, readonly: isEvent ? "true" : undefined }} style={{ "--badge-width": badgeWidth ? `${badgeWidth}px` : "0px" } as CSSProperties} onPointerDown={isEvent || isSkipped ? undefined : onPointerDragStart} onClick={task.fixedCourse ? undefined : onEdit} onMouseEnter={() => setHovered(true)} onMouseLeave={() => { setProjectOpen(false); setHovered(false); }} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? "已回到规划，可重新安排" : undefined}>
       <TaskRecurrenceIndicator recurrence={task.recurrence} lang={lang} />
       <TaskBlockRow className="df-all-day-row">
         {!isEvent && <TaskCheckbox lang={lang} checked={task.completed} tone={normalizeTaskCheckTone(task)} priority={task.priority} returned={isReturnedUnfinished || isSkipped} onClick={(event) => {

@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 4
+
+#### 改进
+
+- 切换天、三天、周和月视图或翻页时，共有的日期和可见任务会平滑移到新位置。时间刻度、全天标签和当前时间标记也会随布局移动，同月翻天时月份保持稳定。
+
 ### Desktop · 2.2.1 Beta 3
 
 #### 改进
@@ -3875,6 +3881,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 4
+
+#### Improved
+
+- Shared dates and visible tasks move smoothly into place when switching between day, three-day, week and month views or paging through dates. Hour marks, the all-day label and the current time follow the layout. The month stays steady when paging within it in day view.
 
 ### Desktop · 2.2.1 Beta 3
 

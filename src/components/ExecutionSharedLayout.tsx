@@ -271,7 +271,7 @@ export function TimelineEventBlock({
 export const DailyTimelineGrid = memo(function DailyTimelineGrid({ slotCount, dayStartHour, slotHeight }: { slotCount: number; dayStartHour: number; slotHeight: number }) {
   return <>{timelineHourSlots(slotCount, dayStartHour).map(({ index, minutes }) => {
     const isMajor = minutes % (6 * 60) === 0;
-    return <div className={`df-slot hour ${isMajor ? "major" : ""}`} style={{ top: `${index * slotHeight}px` }} key={index}><span>{`${minutes / 60}:00`}</span></div>;
+    return <div className={`df-slot hour ${isMajor ? "major" : ""}`} style={{ top: `${index * slotHeight}px` }} key={index}><span data-vt-hour={minutes}>{`${minutes / 60}:00`}</span></div>;
   })}</>;
 });
 

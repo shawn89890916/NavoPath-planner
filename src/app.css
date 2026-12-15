@@ -2439,7 +2439,8 @@ body:has(:active)::-webkit-scrollbar-thumb {
   margin-inline: 3px 5px;
   letter-spacing: 0;
 }
-.df-date-num small:last-child { margin-inline-end: 0; }
+.df-date-num > small:last-child { margin-inline-end: 0; }
+.df-date-month, .df-date-day { display: inline-block; }
 .df-date-wd {
   font: 500 15px/1.2 var(--df-font-ui);
   color: var(--text-muted);
@@ -6689,7 +6690,7 @@ html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-m
 html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-compact-execute-controls {
   view-transition-name: navo-static-date-controls;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-execute-timeline .df-date-title-compact {
+html[data-motion-scope="workspace"] #df-execute-timeline .df-date-title-compact {
   view-transition-name: navo-static-date-tag;
 }
 html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-mobile-dock--viewport {
@@ -6738,9 +6739,10 @@ html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-m
 ::view-transition-group(navo-static-timeline-views),
 ::view-transition-group(navo-static-fullscreen-exit),
 ::view-transition-group(navo-static-month-heading) {
-  z-index: 1;
+  z-index: 4;
 }
 ::view-transition-group(navo-motion-surface) {
+  z-index: 0;
   overflow: clip;
 }
 ::view-transition-old(navo-motion-surface) {
@@ -6780,6 +6782,65 @@ html[data-motion-preference="off"][data-motion-scope="timeline-view"]::view-tran
   html[data-motion-scope="timeline-view"]::view-transition-old(navo-motion-surface),
   html[data-motion-scope="timeline-view"]::view-transition-new(navo-motion-surface) { animation-duration: .001ms; }
 }
+html[data-motion-scope="timeline"]::view-transition-old(navo-motion-surface),
+html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--motion-spring-smooth);
+}
+
+/* Restore the browser's per-name geometry keyframes before tuning the spring. */
+::view-transition-group(.navo-vt-ruler),
+::view-transition-group(.navo-vt-text),
+::view-transition-group(.navo-vt-task) {
+  z-index: 2;
+  animation: revert;
+  animation-duration: var(--motion-view-duration);
+  animation-timing-function: var(--motion-spring-view);
+}
+html::view-transition-group(.navo-vt-task) {
+  overflow: clip;
+  border-radius: var(--radius-card);
+}
+::view-transition-old(.navo-vt-ruler),
+::view-transition-old(.navo-vt-text),
+::view-transition-old(.navo-vt-task) {
+  display: block;
+  animation: navo-shared-out 180ms var(--motion-spring-smooth) both;
+  mix-blend-mode: plus-lighter;
+}
+::view-transition-new(.navo-vt-ruler),
+::view-transition-new(.navo-vt-text),
+::view-transition-new(.navo-vt-task) {
+  animation: navo-shared-in 180ms var(--motion-spring-smooth) both;
+  mix-blend-mode: plus-lighter;
+}
+::view-transition-old(.navo-vt-ruler):only-child,
+::view-transition-old(.navo-vt-text):only-child,
+::view-transition-old(.navo-vt-task):only-child {
+  mix-blend-mode: normal;
+  animation-duration: 160ms;
+}
+html::view-transition-old(.navo-vt-ruler),
+html::view-transition-new(.navo-vt-ruler) {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+html::view-transition-old(.navo-vt-text),
+html::view-transition-new(.navo-vt-text) {
+  object-fit: contain;
+  height: 100%;
+  width: auto;
+}
+html::view-transition-old(.navo-vt-task),
+html::view-transition-new(.navo-vt-task) {
+  object-fit: none;
+  object-position: left top;
+  width: 100%;
+  height: 100%;
+}
+@keyframes navo-shared-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes navo-shared-in { from { opacity: 0; } to { opacity: 1; } }
 /* Settings keep the shell and moving selection pill in place. Let only the
    selected page content softly crossfade, like the nearby island controls. */
 html[data-motion-scope="settings"]::view-transition-old(navo-motion-surface) {

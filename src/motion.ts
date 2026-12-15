@@ -94,6 +94,8 @@ function clearTransitionState(root: HTMLElement) {
   root.style.removeProperty("--motion-shift-x");
 }
 
+export type BeforeCapture = () => { afterCommit?: () => void; cleanup?: () => void } | void;
+
 export async function runMotionTransition(
   update: () => void,
   options: {
@@ -101,6 +103,7 @@ export async function runMotionTransition(
     document?: Document | null;
     duration?: number;
     scope?: MotionScope;
+    beforeCapture?: BeforeCapture;
     /** Selections with different keys must each commit, even in the same scope. */
     key?: object;
     updates?: "latest" | "all";
@@ -122,7 +125,14 @@ export async function runMotionTransition(
   const active: { skip?: (nextKey: object | MotionScope) => void } = {};
   activeTransitions.set(targetDocument, active);
   const root = targetDocument.documentElement;
+  let capture: ReturnType<BeforeCapture> = undefined;
+  const release = () => {
+    const previous = capture;
+    capture = undefined;
+    previous?.cleanup?.();
+  };
   const finish = () => {
+    release();
     // A cancelled navigation must not clear a newer navigation's direction.
     if (activeTransitions.get(targetDocument) !== active) return;
     activeTransitions.delete(targetDocument);
@@ -153,8 +163,10 @@ export async function runMotionTransition(
       if (committed || (options.updates !== "all" && activeTransitions.get(targetDocument) !== active)) return;
       committed = true;
       update();
+      capture?.afterCommit?.();
     };
     try {
+      capture = options.beforeCapture?.();
       const transition = startViewTransition.call(targetDocument, commit);
       // Skipping an overlapping transition rejects ready even if finished resolves.
       void transition.ready?.catch(() => undefined);
@@ -162,6 +174,7 @@ export async function runMotionTransition(
         // Apply independent and relative commands before capturing their successor.
         if (options.updates === "all" || nextKey !== key) commit();
         transition.skipTransition?.();
+        release();
       };
       await transition.finished;
     } catch (error) {
@@ -174,10 +187,13 @@ export async function runMotionTransition(
     return;
   }
 
+  active.skip = release;
   try {
+    capture = options.beforeCapture?.();
     update();
+    capture?.afterCommit?.();
     root.dataset.motionFallback = "true";
-    const duration = scope === "timeline-view" ? (root.dataset.motionPreference === "rich" ? 500 : 460) : MOTION.layout;
+    const duration = scope === "timeline-view" ? (root.dataset.motionPreference === "rich" ? 500 : 460) : scope === "timeline" ? 320 : MOTION.layout;
     if (targetWindow) await new Promise<void>(resolve => targetWindow.setTimeout(resolve, options.duration ?? duration));
   } finally {
     finish();

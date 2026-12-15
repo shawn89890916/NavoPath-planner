@@ -163,7 +163,7 @@ html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-exe
   view-transition-name: navo-static-month-heading;
 }
 html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :is(.df-timeline-scroll, .df-timeline-3day-scroll, .df-month-scroll) {
-  animation: navo-motion-new var(--motion-layout) var(--motion-ease) both;
+  animation: navo-motion-new 320ms var(--motion-spring-smooth) both;
 }
 .df-month-scroll {
   flex: 1;
