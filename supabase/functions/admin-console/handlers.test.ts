@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { pinnedHttpRequest } from "../extension-download/pinned-http.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCorsHeaders, parseAllowedOrigins, resolveAdminActor } from "./auth.ts";
@@ -21,6 +23,10 @@ function fixture() {
     list: async ({ fields }) => {
       for (const field of fields.split(",")) assert.ok(!(field in privateFields));
       return { rows: [{ id: userId, status: "failed", ...privateFields }], total: 1 };
+    },
+    overview: async week => {
+      assert.equal(week, "2027-01-04");
+      return { failedEvents: 1, activeMcpTokens: 2, errorCalendars: 3, errorBridges: 4, activeOverrides: 5, weeklyAiChats: 6 };
     },
     users: async () => [{ user_id: userId, total: 1, ...privateFields }],
     write: async params => { writes.push(params); },
@@ -92,11 +98,11 @@ test("reviewer submits and reviews a validated extension", async () => {
     await assert.rejects(run("extensions.create_submission", { ...submission, ...bad }, reviewer), { status: 400 });
   }
   const { id } = await run("extensions.create_submission", submission, reviewer);
-  await assert.rejects(run("extensions.review_submission", { submissionId: id, status: "published" }, reviewer), { status: 400 });
+  await assert.rejects(run("extensions.review_submission", { submissionId: id, status: "published" }, reviewer), { status: 403 });
   await run("extensions.review_submission", { submissionId: id, status: "approved", reviewNote: "OK" }, reviewer);
   assert.equal(writes.length, 2);
   assert.equal(writes[0].p_id, writes[1].p_id);
-  assert.deepEqual(writes[1].p_values, { status: "approved", review_note: "OK" });
+  assert.deepEqual(writes[1].p_values, { status: "approved", actor_role: "reviewer", review_note: "OK" });
   assert.deepEqual(writes[1].p_audit, { status: "approved" });
   assert.equal(writes[1].p_actor, userId);
 });
@@ -137,7 +143,8 @@ test("config checks category, key, UTF-8 size and integer limits before auditing
 
 test("session, overview and read-only lists", async () => {
   const { run, writes } = fixture();
-  assert.deepEqual(await run("session.me"), { actor: admin });
+  assert.deepEqual(await run("session.me"), { actor: admin, env: { mcpEndpoint: "https://mcp.example.org/mcp", defaultLimit: 35,
+    weekStart: "2027-01-04", resetAt: "2027-01-11T00:00:00+08:00" } });
   assert.equal((await run("overview.summary")).failedEvents, 1);
   for (const action of ["ops.get_config", "ops.list_audit_logs", "extensions.list_submissions"]) {
     assert.equal((await run(action)).total, 1);
@@ -169,11 +176,106 @@ test("probe pins the address and never returns or persists credentials, includin
       assert.equal(token, mode === "metadata" ? "" : bearerToken);
       if (mode === "metadata") assert.equal(url.pathname, "/.well-known/oauth-protected-resource");
       else assert.equal(JSON.parse(body).method, mode === "initialize" ? "initialize" : "tools/list");
-      return 200;
+      return { status: 200 };
     };
-    assert.deepEqual(await run("devtools.probe_mcp", { mode, bearerToken }), { status: 200, ok: true });
+    const result = await run("devtools.probe_mcp", { mode, bearerToken });
+    assert.equal(result.ok, true);
+    assert.equal(result.status, 200);
+    assert.ok(Number.isFinite(result.latencyMs));
   }
   deps.request = async () => { throw new Error(bearerToken); };
   await assert.rejects(run("devtools.probe_mcp", { mode: "initialize", bearerToken }), { status: 502, message: "Probe failed" });
   assert.deepEqual(writes, []);
+});
+
+test("optional package URL, role-bound transitions and conflict propagation", async () => {
+  const { run, deps, writes } = fixture();
+  const input = { extensionId: "abc", kind: "theme", name: "A", version: "1.0.0", apiVersion: 1,
+    author: "A", sha256: "a".repeat(64), manifest: {} };
+  for (const packageUrl of [undefined, ""]) {
+    await run("extensions.create_submission", { ...input, packageUrl });
+    assert.equal((writes.at(-1)?.p_values as Row).package_url, "");
+  }
+  for (const packageUrl of ["https://127.0.0.1", "https://a.local", "https://a.test", "https://user@example.org"]) {
+    await assert.rejects(run("extensions.create_submission", { ...input, packageUrl }), { status: 400 });
+  }
+  for (const status of ["pending", "approved", "rejected", "published", "archived"]) {
+    const params = { submissionId: userId, status, actor_role: "owner" };
+    await run("extensions.review_submission", params);
+    assert.equal((writes.at(-1)?.p_values as Row).actor_role, "admin");
+    if (!["approved", "rejected"].includes(status)) {
+      await assert.rejects(run("extensions.review_submission", params, reviewer), { status: 403 });
+    }
+  }
+  deps.write = async () => { throw Object.assign(new Error(), { status: 409 }); };
+  await assert.rejects(run("extensions.review_submission", { submissionId: userId, status: "rejected" }, reviewer), { status: 409 });
+});
+
+test("overview aggregates, diagnostic display columns and override reason", async () => {
+  const { run, deps } = fixture();
+  assert.deepEqual(await run("overview.summary"), { weekStart: "2027-01-04", resetAt: "2027-01-11T00:00:00+08:00",
+    failedEvents: 1, activeMcpTokens: 2, errorCalendars: 3, errorBridges: 4, activeOverrides: 5, weeklyAiChats: 6 });
+  deps.users = async () => [{ reason: "temporary" }];
+  assert.equal(((await run("users.list")).users as Row[])[0].reason, "temporary");
+  const snap = await run("diagnostics.mcp_and_cloud");
+  for (const [name, fields] of Object.entries({ tokens: ["name", "token_prefix"], calendars: ["name", "display_url"],
+    bridges: ["device_id", "device_name"] })) {
+    for (const field of fields) assert.ok(field in (snap[name] as { rows: Row[] }).rows[0]);
+  }
+});
+
+test("only trusted paths expose bounded probe summaries without secrets", async () => {
+  const { run, deps } = fixture();
+  const bearerToken = "never-share";
+  for (const mode of ["metadata", "initialize", "tools_list"]) {
+    for (const endpoint of [deps.mcpEndpoint, "https://other.example.org/mcp", "https://mcp.example.org/mcp/other"]) {
+      const trusted = endpoint === deps.mcpEndpoint || (mode === "metadata" && endpoint.startsWith(deps.mcpEndpoint));
+      deps.request = async (_url, _ip, _token, _body, _signal, readJson) => {
+        assert.equal(readJson, trusted);
+        return { status: 200, json: { resource: "r", authorization_servers: ["a", bearerToken],
+          result: { protocolVersion: "1", serverInfo: { name: "N", version: "1", secret: bearerToken },
+            tools: [{ name: "list" }, { name: bearerToken }] } } };
+      };
+      const result = await run("devtools.probe_mcp", { mode, endpoint, bearerToken });
+      const { latencyMs, status, ok, ...extra } = result;
+      assert.ok(Number.isFinite(latencyMs) && status === 200 && ok);
+      assert.deepEqual(extra, !trusted ? {} : mode === "metadata" ? { resource: "r", authorizationServers: ["a"] }
+        : mode === "initialize" ? { protocolVersion: "1", serverInfo: { name: "N", version: "1" } }
+        : { toolCount: 1, toolNames: ["list"] });
+      assert.ok(!JSON.stringify(result).includes(bearerToken));
+    }
+  }
+});
+
+test("Edge entry verifies JWT and admin membership before consuming the request", () => {
+  const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+  const jwt = source.indexOf("service.auth.getUser(jwt)");
+  const actor = source.indexOf("resolveAdminActor(user");
+  const reject = source.indexOf("if (!actor)");
+  const parse = source.indexOf("await readBody(req)");
+  assert.ok(jwt >= 0 && jwt < actor && actor < reject && reject < parse);
+});
+
+test("status-only transport stops at the first line and bounded mode rejects an oversized chunk", async () => {
+  const line = "HTTP/1.1 200 OK\r\n";
+  const bytes = new TextEncoder().encode(line + "Transfer-Encoding: chunked\r\n\r\n4001\r\n");
+  for (const statusOnly of [true, false]) {
+    let offset = 0;
+    const conn = {
+      async read(buf: Uint8Array) {
+        const part = bytes.subarray(offset, offset + buf.length);
+        buf.set(part);
+        offset += part.length;
+        return part.length || null;
+      },
+      async write(buf: Uint8Array) { return buf.length; },
+      close() {},
+    };
+    const result = await pinnedHttpRequest(new URL("https://example.org"), "1.1.1.1", new AbortController().signal,
+      { connect: async () => conn, startTls: async () => conn },
+      { statusOnly, maxBodyBytes: 16384, request: new Uint8Array([1]) });
+    if (statusOnly) assert.equal(offset, line.length);
+    else await assert.rejects(result[Symbol.asyncIterator]().next(), /too large/);
+    result.destroy();
+  }
 });

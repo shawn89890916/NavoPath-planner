@@ -1,3 +1,4 @@
+import { pinnedHttpRequest } from "../extension-download/pinned-http.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.107.0";
 import { buildCorsHeaders, parseAllowedOrigins, resolveAdminActor } from "./auth.ts";
 import { AdminError, handleAdminAction } from "./handlers.ts";
@@ -11,47 +12,36 @@ const service = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABA
 });
 
 // Use the verified IP directly. TLS still authenticates the original host.
-// Read only the status line and never follow redirects or buffer a response body.
-const request: AdminDeps["request"] = async (url, address, token, body, signal) => {
-  const tcp = await Deno.connect({ hostname: address, port: 443 });
-  let conn: Deno.Conn = tcp;
-  const close = () => {
-    try { conn.close(); } catch { /* already closed */ }
-  };
-  signal.addEventListener("abort", close, { once: true });
+const request: AdminDeps["request"] = async (url, address, token, body, signal, readJson) => {
+  const encoder = new TextEncoder();
+  const headers = [
+    `${body ? "POST" : "GET"} ${url.pathname}${url.search} HTTP/1.1`,
+    `Host: ${url.host}`, "Accept: application/json, text/event-stream", "Connection: close",
+  ];
+  if (token) headers.push(`Authorization: Bearer ${token}`);
+  if (body) headers.push("Content-Type: application/json", `Content-Length: ${encoder.encode(body).length}`);
+  const bytes = encoder.encode([...headers, "", body].join("\r\n"));
+  const maxBodyBytes = 16 * 1024;
+  const response = await pinnedHttpRequest(url, address, signal, {
+    connect: hostname => Deno.connect({ hostname, port: 443 }),
+    startTls: (conn, hostname) => Deno.startTls(conn as Deno.TcpConn, { hostname }),
+  }, { request: bytes, maxBodyBytes, statusOnly: !readJson });
+  const status = response.statusCode;
   try {
-    signal.throwIfAborted();
-    conn = await Deno.startTls(tcp, { hostname: url.hostname });
-    signal.throwIfAborted();
-    const encoder = new TextEncoder();
-    const headers = [
-      `${body ? "POST" : "GET"} ${url.pathname}${url.search} HTTP/1.1`,
-      `Host: ${url.host}`, "Accept: application/json, text/event-stream", "Connection: close",
-    ];
-    if (token) headers.push(`Authorization: Bearer ${token}`);
-    if (body) headers.push("Content-Type: application/json", `Content-Length: ${encoder.encode(body).length}`);
-    const bytes = encoder.encode([...headers, "", body].join("\r\n"));
-    for (let offset = 0; offset < bytes.length;) {
-      const count = await conn.write(bytes.subarray(offset));
-      if (!count) throw new Error();
-      offset += count;
-    }
-    const buf = new Uint8Array(4096);
+    if (!readJson || status >= 300 || Number(response.headers["content-length"]) > maxBodyBytes ||
+        !/^application\/(?:[\w.+-]+\+)?json(?:;|$)/i.test(response.headers["content-type"] ?? "")) return { status };
+    const buffer = new Uint8Array(maxBodyBytes);
     let size = 0;
-    while (size < buf.length) {
-      const n = await conn.read(buf.subarray(size));
-      if (!n) break;
-      size += n;
-      if (buf.subarray(0, size).includes(10)) {
-        const match = /^HTTP\/1\.[01] ([1-5]\d\d)[ \r]/.exec(new TextDecoder().decode(buf.subarray(0, size)));
-        if (match) return Number(match[1]);
-        break;
-      }
+    for await (const chunk of response) {
+      if (size + chunk.length > maxBodyBytes) return { status };
+      buffer.set(chunk, size);
+      size += chunk.length;
     }
-    throw new Error();
+    return { status, json: JSON.parse(new TextDecoder().decode(buffer.subarray(0, size))) };
+  } catch {
+    return { status };
   } finally {
-    signal.removeEventListener("abort", close);
-    close();
+    response.destroy();
   }
 };
 
@@ -63,6 +53,11 @@ const deps: AdminDeps = {
   async resolve(host) {
     const answers = await Promise.allSettled([Deno.resolveDns(host, "A"), Deno.resolveDns(host, "AAAA")]);
     return answers.flatMap(answer => answer.status === "fulfilled" ? answer.value : []);
+  },
+  async overview(p_week, p_default_limit) {
+    const { data, error } = await service.rpc("navopath_admin_overview", { p_week, p_default_limit });
+    if (error) throw error;
+    return data;
   },
   async users(params) {
     const { data, error } = await service.rpc("navopath_admin_list_users", params);
@@ -111,17 +106,17 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return fail("Method not allowed", 405);
   if (origin && !headers["Access-Control-Allow-Origin"]) return fail("Forbidden", 403);
-  if (Number(req.headers.get("content-length")) > maxBytes) return fail("Request too large", 413);
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   if (!jwt) return fail("Authentication required", 401);
   try {
-    const body = await readBody(req);
     const { data: { user }, error } = await service.auth.getUser(jwt);
     if (error || !user) return fail("Authentication required", 401);
     const result = await service.from("navopath_admin_users").select("user_id,role").eq("user_id", user.id).maybeSingle();
     if (result.error) throw result.error;
     const actor = resolveAdminActor(user, result.data, Deno.env.get("NAVOPATH_ADMIN_EMAILS"));
     if (!actor) return fail("Forbidden", 403);
+    if (Number(req.headers.get("content-length")) > maxBytes) return fail("Request too large", 413);
+    const body = await readBody(req);
     return Response.json(await handleAdminAction(actor, body, deps), { headers });
   } catch (error) {
     if (error instanceof AdminError) return fail(error.message, error.status);

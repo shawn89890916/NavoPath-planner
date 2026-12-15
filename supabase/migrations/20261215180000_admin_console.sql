@@ -140,15 +140,35 @@ grant execute on function public.resolve_ai_managed_chat_limit(uuid,integer) to 
 grant execute on function public.consume_ai_managed_chat_quota(uuid,date,integer) to service_role;
 grant execute on function public.get_ai_managed_chat_quota(uuid,date,integer) to authenticated, service_role;
 
+-- Aggregate in Postgres so counts are independent of the REST row cap.
+create or replace function public.navopath_admin_overview(p_week date, p_default_limit integer)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'users', (select count(*) from auth.users),
+    'pendingSubmissions', (select count(*) from public.navopath_extension_submissions where status = 'pending'),
+    'failedEvents', (select count(*) from public.navopath_workspace_events where status = 'failed'),
+    'activeMcpTokens', (select count(*) from public.navopath_mcp_tokens where revoked_at is null),
+    'errorCalendars', (select count(*) from public.navopath_calendar_sources where sync_status = 'error'),
+    'errorBridges', (select count(*) from public.navopath_sync_bridge_status where status = 'error'),
+    'activeOverrides', (select count(*) from public.ai_managed_quota_overrides where expires_at is null or expires_at > now()),
+    'weeklyAiChats', (select coalesce(sum(chat_count),0) from public.ai_managed_usage where week_start = p_week),
+    'weeklyLimit', public.resolve_ai_managed_chat_limit(null, p_default_limit)
+  );
+$$;
+revoke all on function public.navopath_admin_overview(date,integer) from public, anon, authenticated;
+grant execute on function public.navopath_admin_overview(date,integer) to service_role;
+
+-- The previous development signature lacked the reason OUT column.
+drop function if exists public.navopath_admin_list_users(text,integer,integer,date,integer);
 -- Search before pagination. Never serialize a whole Auth or profile row.
 create or replace function public.navopath_admin_list_users(
   p_search text, p_page integer, p_per_page integer, p_week date, p_default_limit integer
 )
 returns table(user_id uuid, email text, created_at timestamptz, last_sign_in_at timestamptz,
-  used integer, effective_limit integer, weekly_limit integer, expires_at timestamptz, total bigint)
+  used integer, effective_limit integer, weekly_limit integer, expires_at timestamptz, reason text, total bigint)
 language sql stable security definer set search_path = '' as $$
   select u.id, u.email::text, u.created_at, u.last_sign_in_at, coalesce(a.chat_count,0),
-    public.resolve_ai_managed_chat_limit(u.id,p_default_limit), o.weekly_limit, o.expires_at, count(*) over()
+    public.resolve_ai_managed_chat_limit(u.id,p_default_limit), o.weekly_limit, o.expires_at, o.reason, count(*) over()
   from auth.users u
   left join public.ai_managed_usage a on a.user_id = u.id and a.week_start = p_week
   left join public.ai_managed_quota_overrides o on o.user_id = u.id
@@ -188,7 +208,14 @@ begin
     when 'extensions.review_submission' then
       update public.navopath_extension_submissions set status = p_values->>'status', review_note = p_values->>'review_note',
         reviewed_by = p_actor, reviewed_at = now(), updated_at = now()
-        where id = p_id::uuid and status = 'pending';
+        where id = p_id::uuid and (
+          (status = 'pending' and p_values->>'status' in ('approved','rejected'))
+          or (p_values->>'actor_role' in ('admin','owner') and (
+            (status in ('pending','approved','rejected','published') and p_values->>'status' = 'archived')
+            or (status = 'approved' and p_values->>'status' in ('published','rejected'))
+            or (status = 'rejected' and p_values->>'status' = 'pending')
+          ))
+        );
       if not found then raise exception 'Submission unavailable' using errcode = 'PT409'; end if;
     when 'diagnostics.revoke_mcp_token' then
       update public.navopath_mcp_tokens set revoked_at = now() where id = p_id::uuid and revoked_at is null;

@@ -9,10 +9,11 @@ export type AdminDeps = {
   defaultLimit: number;
   mcpEndpoint: string;
   list: (query: Query) => Promise<{ rows: Row[]; total: number }>;
+  overview: (week: string, limit: number) => Promise<Row>;
   users: (params: Row) => Promise<Row[]>;
   write: (params: Row) => Promise<void>;
   resolve: (host: string) => Promise<string[]>;
-  request: (url: URL, address: string, token: string, body: string, signal: AbortSignal) => Promise<number>;
+  request: (url: URL, address: string, token: string, body: string, signal: AbortSignal, readJson: boolean) => Promise<{ status: number; json?: unknown }>;
 };
 
 export class AdminError extends Error {
@@ -60,14 +61,36 @@ function project(row: Row, fields: string) {
 
 const keyPattern = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 const diagnostics = [
-  ["tokens", "navopath_mcp_tokens", "id,user_id,created_at,last_used_at,revoked_at", "created_at"],
+  ["tokens", "navopath_mcp_tokens", "id,user_id,name,token_prefix,created_at,last_used_at,revoked_at", "created_at"],
   ["jobs", "navopath_assistant_jobs", "id,user_id,trigger,status,model_called,started_at,finished_at", "started_at"],
   ["events", "navopath_workspace_events", "id,user_id,status,created_at,processing_started_at,processed_at", "created_at"],
   ["runs", "navopath_agent_runs", "id,user_id,trigger,status,created_at,updated_at", "created_at"],
-  ["calendars", "navopath_calendar_sources", "id,user_id,enabled,sync_status,last_synced_at,next_sync_at,updated_at", "updated_at"],
-  ["bridges", "navopath_sync_bridge_status", "user_id,status,last_success_at,last_seen_at", "last_seen_at"],
+  ["calendars", "navopath_calendar_sources", "id,user_id,name,display_url,enabled,sync_status,last_synced_at,next_sync_at,updated_at", "updated_at"],
+  ["bridges", "navopath_sync_bridge_status", "user_id,device_id,device_name,status,last_success_at,last_seen_at", "last_seen_at"],
   ["spSync", "navopath_sp_sync_state", "user_id,status:state->>status,revision,updated_at", "updated_at"],
 ];
+
+function probeSummary(mode: string, json: unknown, token: string): Row {
+  const safe = (s: unknown): s is string => typeof s === "string" && !!s && s.length <= 2048
+    && (!token || !s.includes(token)) && !/bearer\s/i.test(s);
+  const record = (v: unknown): Row => v && typeof v === "object" && !Array.isArray(v) ? v as Row : {};
+  const root = record(json);
+  const result = record(root.result);
+  if (mode === "metadata" && safe(root.resource)) {
+    return { resource: root.resource, authorizationServers: Array.isArray(root.authorization_servers)
+      ? root.authorization_servers.filter(safe) : [] };
+  }
+  if (mode === "initialize" && safe(result.protocolVersion)) {
+    const info = record(result.serverInfo);
+    return { protocolVersion: result.protocolVersion,
+      serverInfo: { name: safe(info.name) ? info.name : "", version: safe(info.version) ? info.version : "" } };
+  }
+  if (mode === "tools_list" && Array.isArray(result.tools)) {
+    const toolNames = result.tools.map(tool => record(tool).name).filter(safe);
+    return { toolCount: toolNames.length, toolNames };
+  }
+  return {};
+}
 
 async function probe(body: Row, deps: AdminDeps) {
   const mode = body.mode ?? "metadata";
@@ -88,6 +111,7 @@ async function probe(body: Row, deps: AdminDeps) {
       protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "navopath-admin", version: "1" },
     } : {},
   });
+  const start = performance.now();
   const signal = AbortSignal.timeout(8000);
   const timeout = new Promise<never>((_, reject) => {
     signal.addEventListener("abort", () => reject(new Error()), { once: true });
@@ -97,8 +121,15 @@ async function probe(body: Row, deps: AdminDeps) {
     check(addresses.length && !addresses.some(ip => isForbiddenExtensionAddress(ip)
       || /^(?:198\.51\.100\.|203\.0\.113\.|2001:(?:0{0,4}|0?db8):|3fff:)/i.test(ip)));
     // Never forward a token on discovery or relay upstream headers, body or errors.
-    const status = await Promise.race([deps.request(url, addresses[0], payload ? token : "", payload, signal), timeout]);
-    return { status, ok: status >= 200 && status < 300 };
+    const configured = new URL(deps.mcpEndpoint);
+    const trusted = url.origin === configured.origin &&
+      (url.pathname === configured.pathname || url.pathname === "/.well-known/oauth-protected-resource");
+    const { status, json } = await Promise.race([
+      deps.request(url, addresses[0], payload ? token : "", payload, signal, trusted), timeout,
+    ]);
+    const ok = status >= 200 && status < 300;
+    const summary = trusted && ok ? probeSummary(mode, json, token) : {};
+    return { status, ok, latencyMs: Math.round(performance.now() - start), ...summary };
   } catch (error) {
     if (error instanceof AdminError && error.status === 400) throw new AdminError(400, "Blocked destination");
     throw new AdminError(signal.aborted ? 504 : 502, "Probe failed");
@@ -127,22 +158,14 @@ export async function handleAdminAction(actor: AdminActor, body: Row, deps: Admi
 
   switch (action) {
     case "session.me":
-      return { actor };
-    case "overview.summary": {
-      const [users, submissions, events, config] = await Promise.all([
-        deps.users({ p_search: "", p_page: 1, p_per_page: 1, p_week: week.weekStart, p_default_limit: deps.defaultLimit }),
-        list("navopath_extension_submissions", "id", "created_at", { status: "pending" }),
-        list("navopath_workspace_events", "id", "created_at", { status: "failed" }),
-        list("navopath_platform_config", "value", "key", { key: "ai_managed_weekly_limit" }),
-      ]);
-      return { ...week, users: users[0]?.total ?? 0, pendingSubmissions: submissions.total,
-        failedEvents: events.total, weeklyLimit: (config.rows[0]?.value as Row)?.limit ?? deps.defaultLimit };
-    }
+      return { actor, env: { mcpEndpoint: deps.mcpEndpoint, defaultLimit: deps.defaultLimit, ...week } };
+    case "overview.summary":
+      return { ...week, ...await deps.overview(week.weekStart, deps.defaultLimit) };
     case "users.list": {
       const rows = await deps.users({ p_search: str(body.search, 320, true).trim(), p_page: page,
         p_per_page: limit, p_week: week.weekStart, p_default_limit: deps.defaultLimit });
       return { ...week, page, perPage: limit, total: rows[0]?.total ?? 0,
-        users: rows.map(row => project(row, "user_id,email,created_at,last_sign_in_at,used,effective_limit,weekly_limit,expires_at")) };
+        users: rows.map(row => project(row, "user_id,email,created_at,last_sign_in_at,used,effective_limit,weekly_limit,expires_at,reason")) };
     }
     case "users.set_ai_quota_override": {
       requireAdmin();
@@ -165,21 +188,23 @@ export async function handleAdminAction(actor: AdminActor, body: Row, deps: Admi
       const extension_id = str(body.extensionId, 80);
       const version = str(body.version, 200);
       const sha256 = str(body.sha256, 64);
-      const package_url = str(body.packageUrl, 2000);
+      const package_url = str(body.packageUrl, 2000, true);
       check(keyPattern.test(extension_id) && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version));
       check(/^[a-f0-9]{64}$/.test(sha256) && (body.kind === "plugin" || body.kind === "theme"));
-      check(URL.canParse(package_url));
-      const url = new URL(package_url);
-      check(url.protocol === "https:" && !url.username && !url.password);
+      if (package_url) {
+        try { validateExtensionUrl(package_url); }
+        catch { throw new AdminError(400, "Public HTTPS package URL required"); }
+      }
       return write("submission", crypto.randomUUID(), { extension_id, version, sha256, package_url,
         kind: body.kind, name: str(body.name, 200), author: str(body.author, 200),
         api_version: integer(body.apiVersion, 1, 2), manifest: object(body.manifest),
         validation_report: object(body.validationReport ?? {}) }, { extension_id, version, sha256 });
     }
     case "extensions.review_submission": {
-      const status = body.status;
-      check(status === "approved" || status === "rejected");
-      return write("submission", uuid(body.submissionId), { status, review_note: str(body.reviewNote, 2000, true) }, { status });
+      const status = str(body.status, 16);
+      check(["pending", "approved", "rejected", "published", "archived"].includes(status));
+      if (status !== "approved" && status !== "rejected") requireAdmin();
+      return write("submission", uuid(body.submissionId), { status, actor_role: actor.role, review_note: str(body.reviewNote, 2000, true) }, { status });
     }
     case "diagnostics.mcp_and_cloud": {
       const filters = body.userId === undefined ? undefined : { user_id: uuid(body.userId) };

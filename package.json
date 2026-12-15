@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && set VITE_DEV_SERVER_URL=http://127.0.0.1:5173&& electron .\"",
     "build": "npm run build:navopath",
+    "dev:admin": "vite --config vite.admin.config.ts --host 127.0.0.1 --port 5174",
+    "build:admin": "tsc && vite build --config vite.admin.config.ts",
+    "preview:admin": "vite preview --config vite.admin.config.ts --host 127.0.0.1 --port 4174",
     "build:navopath": "tsc && vite build",
     "test": "node --test \"scripts/*.test.mjs\" \"supabase/functions/ai-assistant/*.test.ts\" \"supabase/functions/external-calendar/*.test.ts\" \"supabase/functions/extension-download/*.test.ts\" \"electron/*.test.cjs\" \"supabase/functions/admin-console/*.test.ts\" && vitest run --dir src",
     "extensions:build": "node scripts/build-extensions.mjs",

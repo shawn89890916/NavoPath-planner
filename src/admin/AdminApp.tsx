@@ -1,0 +1,84 @@
+import { useEffect, useState } from "react";
+import { Button, IconButton } from "../components/UiPrimitives";
+import { UiMetricsIcon, UiCircleUserRoundIcon, UiPuzzleIcon, UiWorkflowIcon, UiSettingsIcon,
+  UiCableIcon, UiRefreshIcon, UiMoonIcon, UiSunIcon } from "../components/UiIcons";
+import { AdminAuthGate, Brand } from "./AdminAuthGate";
+import { initialLanguage, messages } from "./i18n";
+import type { AdminTab } from "./types";
+import { OverviewView } from "./views/OverviewView";
+import { UsersQuotaView } from "./views/UsersQuotaView";
+
+const icons = {
+  overview: UiMetricsIcon, users: UiCircleUserRoundIcon, extensions: UiPuzzleIcon,
+  diagnostics: UiWorkflowIcon, operations: UiSettingsIcon, devtools: UiCableIcon,
+};
+const tabs = Object.keys(icons) as AdminTab[];
+function currentTab() {
+  return tabs.find(tab => location.pathname.replace(/\/$/, "") === "/" + tab) ?? "overview";
+}
+export function AdminApp() {
+  const [lang, setLang] = useState(initialLanguage);
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
+  const [tab, setTab] = useState(currentTab);
+  const [revision, setRevision] = useState(0);
+  const t = messages[lang];
+  useEffect(() => {
+    const change = () => setTab(currentTab());
+    window.addEventListener("popstate", change);
+    return () => window.removeEventListener("popstate", change);
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.title = "NavoPath Admin · " + (lang === "zh" ? "开发者后台" : "Developer console");
+  }, [lang]);
+  function navigate(next: AdminTab) {
+    if (next === tab) return;
+    history.pushState(null, "", "/" + next);
+    setTab(next);
+    window.scrollTo(0, 0);
+  }
+  const tools = <>
+    <Button variant="ghost" onClick={() => {
+      const next = lang === "zh" ? "en" : "zh";
+      localStorage.setItem("navopath-admin-lang", next);
+      setLang(next);
+    }}>{lang === "zh" ? "EN" : "中文"}</Button>
+    <IconButton label={dark ? t.light : t.dark} icon={dark ? <UiSunIcon /> : <UiMoonIcon />} onClick={() => {
+      const theme = dark ? "light" : "dark";
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+      localStorage.setItem("navopath-admin-theme", theme);
+      setDark(!dark);
+    }} />
+  </>;
+  return <AdminAuthGate t={t} tools={tools}>{({ actor }, logout) =>
+    <div className="workspace" key={actor.userId}>
+      <aside>
+        <Brand />
+        <nav>{tabs.map(id => {
+          const Icon = icons[id];
+          return <Button variant="ghost" key={id} aria-current={id === tab ? "page" : undefined}
+            onClick={() => navigate(id)}><Icon size={18} />{t[id]}</Button>;
+        })}</nav>
+        <select aria-label={t.sections} value={tab} onChange={event => navigate(event.target.value as AdminTab)}>
+          {tabs.map(id => <option key={id} value={id}>{t[id]}</option>)}
+        </select>
+      </aside>
+      <main>
+        <header className="topbar">
+          <h1>{t[tab]}</h1>
+          <div className="tools">
+            <IconButton label={t.refresh} icon={<UiRefreshIcon />} onClick={() => setRevision(n => n + 1)} />
+            {tools}
+          </div>
+          <div className="identity"><span>{actor.email || actor.userId}</span><small>{actor.role}</small>
+            <Button variant="text" onClick={logout}>{t.logout}</Button>
+          </div>
+        </header>
+        {tab === "overview" ? <OverviewView t={t} revision={revision} navigate={navigate} /> :
+          tab === "users" ? <UsersQuotaView t={t} revision={revision} actor={actor} /> :
+          <section className="placeholder"><h2>{t[tab]}</h2><p>{t.phase}</p></section>}
+      </main>
+    </div>}
+  </AdminAuthGate>;
+}

@@ -4,6 +4,7 @@ node_modules/
 dist/
 dist-landing/
 dist-portfolio/
+dist-admin/
 release/
 release-*/
 .playwright-cli/
