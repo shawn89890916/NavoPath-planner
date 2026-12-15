@@ -5,7 +5,7 @@ import type { Language, McpTokenMetadata } from "../types";
 import { EmptyState } from "./EmptyState";
 import { Button, Input } from "./UiPrimitives";
 
-const MCP_ENDPOINT = import.meta.env.VITE_MCP_ENDPOINT || "https://navopath-mcp.shawn89890916.workers.dev/mcp";
+import { mcpEndpoint as MCP_ENDPOINT } from "../connectionGateway";
 
 export default function McpTokenManager({ lang }: { lang: Language }) {
   const [tokens, setTokens] = useState<McpTokenMetadata[]>([]);
@@ -128,6 +128,7 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
         <div className="df-mcp-docs">
           <div className="df-mcp-doc-head"><span>{lang === "zh" ? "服务地址" : "Server endpoint"}</span><Button variant="ghost" onClick={() => void copyText(MCP_ENDPOINT)}>{lang === "zh" ? "复制" : "Copy"}</Button></div>
           <code>{MCP_ENDPOINT}</code>
+          {MCP_ENDPOINT.startsWith("https://connect.navopath.com/") && <p>{lang === "zh" ? "使用设备令牌连接，仅可读取。暂不支持 OAuth 或修改数据。" : "Connect with a device token for read-only access. OAuth and edits are not available yet."}</p>}
           <div className="df-mcp-doc-head"><span>{lang === "zh" ? "客户端配置" : "Client configuration"}</span><Button variant="ghost" onClick={() => void copyText(codexConfig)}>{lang === "zh" ? "复制配置" : "Copy config"}</Button></div>
           <pre>{codexConfig}</pre>
           <small>{lang === "zh" ? "连接方式：Streamable HTTP。令牌通过 Authorization: Bearer 请求头发送。" : "Transport: Streamable HTTP. Send the token in the Authorization: Bearer header."}</small>

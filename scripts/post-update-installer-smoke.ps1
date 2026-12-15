@@ -1,4 +1,4 @@
-param([ValidateSet('2.0.0-beta.42', '2.1.0')][string]$PreviousVersion = '2.0.0-beta.42')
+param([ValidateSet('2.0.0-beta.42', '2.1.0', '2.2.0')][string]$PreviousVersion = '2.0.0-beta.42')
 
 # Only run on a disposable GitHub runner: NSIS replaces the registered copy.
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -13,6 +13,7 @@ $previous = Join-Path $dir "previous-$PreviousVersion.exe"
 $sha512 = @{
   '2.0.0-beta.42' = 'aa4GPEtobiOHLGP3Bliw1BHeWlbkJ3bACk5tWlbV07LDpYF2O6lZCQD9UGMabr/F7g5vx4dvmgPR4N8K4Gw/uQ=='
   '2.1.0' = 'P8fOKEf9RjtdpC55H7MLbrqdCEGB3OZSgicYUlMBAlrIksn+SyxdEWisx81Gi/n5VgoO6SedDKtev53wdCHHfQ=='
+  '2.2.0' = 'qVzywY2WIzZSY/bmsXJSyep2hRWpS3zmmJHRZwT1UjoM4c+YMLhj5Uv6QoIkKcb0oBwj08lMGDS8EZNTfX/fJQ=='
 }
 Invoke-WebRequest -Uri "https://github.com/shawn89890916/NavoPath-planner/releases/download/v$PreviousVersion/NavoPath-Setup.exe" -OutFile $previous
 $actual = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $previous -Algorithm SHA512).Hash))
