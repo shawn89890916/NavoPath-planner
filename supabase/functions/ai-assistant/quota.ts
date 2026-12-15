@@ -6,7 +6,7 @@ export function quotaWeek(now = new Date()) {
   return { weekStart, resetAt: local.toISOString().slice(0, 10) + "T00:00:00+08:00" };
 }
 
-type Usage = { used: number; remaining: number; allowed: boolean };
+type Usage = { used: number; remaining: number; allowed: boolean; limit?: number };
 export async function authorizeAi(mode: string, localKey: string, limit: number,
   authenticate: () => Promise<string | undefined>,
   read: (rpc: string, args: { p_user_id: string; p_week_start: string; p_limit: number }) => Promise<Usage>) {
@@ -18,8 +18,9 @@ export async function authorizeAi(mode: string, localKey: string, limit: number,
   const charge = mode === "chat" || mode === "agent";
   const usage = await read(charge ? "consume_ai_managed_chat_quota" : "get_ai_managed_chat_quota",
     { p_user_id: user, p_week_start: weekStart, p_limit: limit });
-  const quota = { source: "managed", used: usage.used, limit, remaining: usage.remaining, resetAt };
+  const effectiveLimit = typeof usage.limit === "number" && Number.isFinite(usage.limit) ? usage.limit : limit;
+  const quota = { source: "managed", used: usage.used, limit: effectiveLimit, remaining: usage.remaining, resetAt };
   if (charge && !usage.allowed) return { status: 429, quota, error: { code: "AI_QUOTA_EXCEEDED", retryable: false,
-    message: `本周免费对话次数已用完（${usage.used}/${limit}），将在下周一 00:00 重置。你可以配置自己的 API Key，或通过 MCP 连接 ChatGPT、Claude 等外部 AI 继续使用。` } };
+    message: `本周免费对话次数已用完（${usage.used}/${effectiveLimit}），将在下周一 00:00 重置。你可以配置自己的 API Key，或通过 MCP 连接 ChatGPT、Claude 等外部 AI 继续使用。` } };
   return { quota };
 }

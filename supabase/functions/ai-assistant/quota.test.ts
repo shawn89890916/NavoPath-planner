@@ -43,3 +43,14 @@ test("Monday reset in Shanghai", () => {
   assert.equal(quotaWeek(new Date("2027-01-03T15:59:59Z")).weekStart, "2026-12-28");
   assert.deepEqual(quotaWeek(new Date("2027-01-03T16:00:00Z")), { weekStart: "2027-01-04", resetAt: "2027-01-11T00:00:00+08:00" });
 });
+
+for (const limit of [100, 0]) {
+  test(`RPC limit ${limit} controls quota and exhaustion message`, async () => {
+    const read = async () => ({ used: limit, remaining: 0, allowed: false, limit });
+    const result = await authorizeAi("chat", "", 35, auth, read);
+    assert.equal(result.status, 429);
+    assert.equal(result.quota?.limit, limit);
+    assert.ok(result.error?.message.includes(`${limit}/${limit}`));
+    assert.equal((await authorizeAi("quota", "", 35, auth, read)).quota?.limit, limit);
+  });
+}
