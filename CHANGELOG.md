@@ -2,18 +2,30 @@
 
 ## 2026-12-16
 
-### Desktop · 2.3.0 Beta 1
+### Desktop · 2.2.2 Beta 2
 
 #### 新增
 
 - 在设置的「连接」中搜索和筛选应用，查看授权方式、连接状态和插件入口。
-- 云端用户可通过 Webhook 将邮件或消息转为待安排任务，并在 n8n 和 Make 中配置工作流。
+- 新云端用户可通过 Webhook 将邮件或消息转为待安排任务，并在 n8n 和 Make 中配置工作流。
+
+#### 安全与兼容性
+
+- 根据账号所在的云端显示任务导入的可用性，保留原有日历、MCP 和 Super Productivity 的连接地址。
 
 ### Cloud
 
 #### 新增
 
 - 按来源和外部记录编号识别重复请求，支持轮换接收令牌并保留已导入任务。
+
+### Desktop · 2.2.2 Beta 1
+
+#### 改进
+
+- 优化 Navo AI 输入框、上下文菜单和 @ 引用，建议可参考当前工作区和课表。
+- 优化时间轴视图切换、日期定位与日视图全屏显示。
+- 优化桌面注册验邮后的返回流程，首次同步仅在云端工作区为空时导入本机数据。
 
 ## 2026-12-15
 
@@ -3933,18 +3945,30 @@
 
 ## 2026-12-16
 
-### Desktop · 2.3.0 Beta 1
+### Desktop · 2.2.2 Beta 2
 
 #### Added
 
 - Search and filter apps in Settings → Connections, inspect connection status and access methods, and open plugin settings.
-- Cloud users can turn messages or emails into unscheduled tasks via Webhook and configure workflows in n8n and Make.
+- Users of the new cloud can turn messages or emails into unscheduled tasks via Webhook and configure workflows in n8n and Make.
+
+#### Security & Compatibility
+
+- Show task import availability for the signed-in cloud account and preserve existing calendar, MCP and Super Productivity endpoints.
 
 ### Cloud
 
 #### Added
 
 - Detect repeated submissions by source and external record ID. Rotate the receiving token without removing imported tasks.
+
+### Desktop · 2.2.2 Beta 1
+
+#### Improved
+
+- Refined the Navo AI composer, context menus, and @ mentions. Suggestions can account for the current workspace and class schedule.
+- Improved timeline view transitions, date positioning, and full-screen day view.
+- Refined the return from desktop signup verification. First sync imports device data only into an empty cloud workspace.
 
 ## 2026-12-15
 

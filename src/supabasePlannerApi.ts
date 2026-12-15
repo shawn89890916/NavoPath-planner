@@ -863,7 +863,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (error) throw new Error(error.message);
       return { code, expiresAt };
     },
-    requestConnection: async (payload) => {
+    requestConnection: upstreamOrigin !== publishedDesktopCloud.origin ? undefined : async (payload) => {
       const user = await requireUser();
       return (await import("./connectionsApi")).requestConnection(payload, user.id, supabase, upstreamOrigin);
     },

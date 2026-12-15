@@ -1,4 +1,4 @@
-# Connections 2.0 · Desktop 2.3.0 Beta 1
+# Connections 2.0 · Desktop 2.2.2 Beta 2
 
 ## 用邮件或消息创建任务
 

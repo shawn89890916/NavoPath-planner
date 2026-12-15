@@ -45,7 +45,10 @@
       setStatus(`Super Productivity plugin bridge is missing: ${missingMethods.join(', ')}${version}. Update or restart the app, then reopen this plugin.`, true);
       $('code').disabled = $('connect').disabled = true;
     } else {
-    const request = (path, method = 'GET', body, auth = token) => API.request(`${BASE}/api/super-productivity/${path}`, {
+    const gateway = (path, body, auth) => (path === 'exchange'
+      ? /^nvp_sp_v2_[a-f0-9]{64}$/.test(body?.code)
+      : /^nvs_v2_[a-f0-9]{64}$/.test(auth)) ? 'https://connect.navopath.com' : BASE;
+    const request = (path, method = 'GET', body, auth = token) => API.request(`${gateway(path, body, auth)}/api/super-productivity/${path}`, {
       method, headers: { ...(auth ? { Authorization: `Bearer ${auth}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });

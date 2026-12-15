@@ -32,11 +32,20 @@ import {
 import marks from "./connectionMarks.json";
 import "./ConnectionCatalog.css";
 
+const availability = (zh: boolean, local: boolean) =>
+  local
+    ? zh
+      ? "登录新版 NavoPath 云端后可使用任务导入。"
+      : "Sign in to the new NavoPath Cloud for task imports."
+    : zh
+      ? "当前云端不支持任务导入，原有连接仍可使用。"
+      : "Task import requires the new cloud. Existing connections remain available.";
+
 export function useConnections() {
   const [data, setData] = useState<ConnectionResponse>({});
-  const [state, setState] = useState<"loading" | "local" | "ready" | "offline">(
-    "loading",
-  );
+  const [state, setState] = useState<
+    "loading" | "local" | "legacy" | "ready" | "offline"
+  >("loading");
   const seq = useRef(0);
   const reload = useCallback(async () => {
     const id = ++seq.current;
@@ -46,7 +55,7 @@ export function useConnections() {
       if (id !== seq.current) return;
       if (auth?.mode !== "cloud" || !auth.user || !api.requestConnection) {
         setData({});
-        setState("local");
+        setState(auth?.mode === "cloud" && auth.user ? "legacy" : "local");
         return;
       }
       const result = await api.requestConnection({ action: "list" });
@@ -240,17 +249,15 @@ export function ConnectionCatalog({
             }
           />
         )}
-        {cloud.state === "local" && (
+        {(cloud.state === "local" || cloud.state === "legacy") && (
           <p className="df-connection-hint">
-            {t(
-              "登录 NavoPath 云端后可使用任务导入。",
-              "Sign in to NavoPath Cloud for task imports.",
-            )}
+            {availability(zh, cloud.state === "local")}
           </p>
         )}
         {home && mine.map(row)}
         {home &&
           cloud.state !== "local" &&
+          cloud.state !== "legacy" &&
           cloud.state !== "offline" &&
           !mine.length &&
           !query &&
@@ -459,14 +466,16 @@ export function ConnectionDetail({
           {!ready ? (
             <SettingRow
               title={
-                cloud.state === "local"
-                  ? t("请先登录云端账号", "Sign in to NavoPath Cloud")
+                cloud.state === "local" || cloud.state === "legacy"
+                  ? availability(zh, cloud.state === "local")
                   : t("正在等待云端连接", "Waiting for cloud")
               }
               control={
-                <SettingActionButton onClick={cloud.reload}>
-                  {t("重试", "Retry")}
-                </SettingActionButton>
+                cloud.state === "offline" && (
+                  <SettingActionButton onClick={cloud.reload}>
+                    {t("重试", "Retry")}
+                  </SettingActionButton>
+                )
               }
             />
           ) : !allowed ? (
