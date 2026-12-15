@@ -81,12 +81,12 @@
 .df-settings-disclosure-panel[aria-hidden="false"] { grid-template-rows: 1fr; opacity: 1; translate: none; }
 .df-settings-disclosure-panel[data-settled] { overflow: visible; }
 .df-settings-disclosure-clip { min-height: 0; }
-#root .df-settings-disclosure > .df-settings-disclosure-toggle[aria-expanded="false"]:hover {
-  background: color-mix(in srgb, var(--text-main) 5%, transparent);
-}
-#root .df-settings-disclosure > .df-settings-disclosure-toggle[aria-expanded="true"] {
+/* Only the chevron reacts to the pointer. A fill on the inset toggle makes
+   a second rounded surface inside a grouped or standalone setting. */
+#root .df-settings-disclosure > .df-settings-disclosure-toggle:is(:hover, :active, [aria-expanded="true"]) {
   background: transparent;
 }
+#root .df-settings-disclosure > .df-settings-disclosure-toggle:hover svg { color: var(--text-main); }
 #root .df-settings-disclosure > .df-settings-disclosure-toggle:hover:not(:focus-visible) { box-shadow: none; }
 .df-settings-disclosure > .df-settings-disclosure-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 #root .df-settings-disclosure-toggle:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }

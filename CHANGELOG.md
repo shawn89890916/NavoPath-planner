@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 23
+
+#### 修复
+
+- 设置折叠项在收起或展开时，悬停都不再出现多余的深色底块，保留键盘焦点提示。
+
 ### Desktop · 2.2.0 Beta 22
 
 #### 修复
@@ -3831,6 +3837,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 23
+
+#### Fixed
+
+- Expandable settings rows no longer show an extra shaded background on hover, whether collapsed or expanded. Keyboard focus remains visible.
 
 ### Desktop · 2.2.0 Beta 22
 
