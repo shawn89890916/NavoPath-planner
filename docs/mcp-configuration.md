@@ -2,21 +2,124 @@
 
 NavoPath 通过 Streamable HTTP 提供远程 MCP 服务。连接后，支持 MCP 的客户端可以读取项目、任务、日程块与安全设置，并在授权范围内创建、更新或删除数据。
 
-> 每台电脑使用一个独立令牌。按设备命名后，可以在设备遗失、停用或令牌泄露时单独撤销。
+## MCP · Streamable HTTP
 
-## 三步连接
+登录 NavoPath 云端账号，选择一种认证方式。支持 OAuth 2.1 动态注册的客户端只需服务地址，按提示授权即可。其他客户端在「设置 → 连接 → MCP」为每台设备生成独立令牌，替换 nvp_YOUR_TOKEN。不要把令牌发到对话或提交到仓库。
 
-1. 在新电脑打开 NavoPath，登录保存规划数据的云端账户。
-2. 前往 **设置 → 高级 → 日历与集成 → MCP**，用设备名称生成令牌，并立即保存完整的 `nvp_...` 内容。原始令牌只显示一次。
-3. 选择下方客户端完成配置，彻底退出客户端后重新打开，再让它“列出我的 NavoPath 项目”。
+Sign in to your NavoPath cloud account. Clients supporting OAuth 2.1 dynamic registration only need the URL and browser consent. For Bearer authentication, create a separate device token under Settings → Connections → MCP and replace nvp_YOUR_TOKEN. Keep it out of chats and repositories.
 
-连接资料：
+`https://navopath-mcp.shawn89890916.workers.dev/mcp`
 
-| 项目 | 内容 |
-| --- | --- |
-| 服务地址 | `https://navopath-mcp.shawn89890916.workers.dev/mcp` |
-| 传输方式 | Streamable HTTP |
-| 认证请求头 | `Authorization: Bearer nvp_...` |
+`Authorization: Bearer nvp_...`
+
+连接后试问「列出我的 NavoPath 今日任务」。更换设备或令牌泄露时，请撤销旧令牌。
+
+Verify with “List my NavoPath tasks for today.” Revoke old tokens when replacing a device or after exposure.
+
+### ChatGPT
+
+在网页版「设置 → 应用 → 高级设置」开启开发者模式，返回应用并创建自定义应用。填入 NavoPath 和服务地址，选择 OAuth。完成授权后，在新对话的工具菜单启用它。若入口不可见，请确认套餐和管理员权限。
+
+On the web, enable developer mode under Settings → Apps → Advanced settings. Return to Apps, create a custom app named NavoPath, paste the server URL and choose OAuth. Authorize, then select the app in a new chat. Availability depends on your plan and workspace policy.
+
+### Claude · Web / Desktop
+
+在「设置 → 连接器」添加自定义连接器，填写 NavoPath 和服务地址。点「连接」并完成 OAuth 授权，在对话工具中启用。桌面端可使用同一连接器，或使用下方令牌桥接。
+
+In Settings → Connectors, add a custom connector named NavoPath with the server URL. Select Connect, approve OAuth and enable it in the chat tools. Desktop can use the same connector or the token bridge below.
+
+### Claude Code
+
+在终端添加 HTTP 服务，在 Claude Code 输入 /mcp，选择 navopath 并完成浏览器授权。用 claude mcp list 检查连接。
+
+Add the HTTP server in a terminal. In Claude Code, run /mcp, select navopath and authorize in the browser. Verify with claude mcp list.
+
+```shell
+claude mcp add --transport http navopath https://navopath-mcp.shawn89890916.workers.dev/mcp
+```
+
+### Cursor
+
+打开设置中的 MCP 工具，添加全局服务，合并到 ~/.cursor/mcp.json。保存并启用 navopath，按提示登录。
+
+Add a global MCP server in settings. Merge into ~/.cursor/mcp.json, save, enable navopath and sign in when prompted.
+
+```json
+{
+  "mcpServers": {
+    "navopath": {
+      "url": "https://navopath-mcp.shawn89890916.workers.dev/mcp"
+    }
+  }
+}
+```
+
+### Windsurf
+
+在 Cascade 的 MCP 服务管理器打开原始配置 mcp_config.json，合并下方内容并刷新。替换设备令牌，勿提交到仓库。
+
+Open the raw mcp_config.json from the Cascade MCP manager. Merge this entry, replace the device token and refresh. Keep it out of source control.
+
+```json
+{
+  "mcpServers": {
+    "navopath": {
+      "serverUrl": "https://navopath-mcp.shawn89890916.workers.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer nvp_YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### VS Code
+
+执行 MCP: Open User Configuration，将配置合并到用户 mcp.json。在 MCP: List Servers 中启动 navopath 并授权。
+
+Run MCP: Open User Configuration and merge into your user mcp.json. Start navopath from MCP: List Servers and approve OAuth.
+
+```json
+{
+  "servers": {
+    "navopath": {
+      "type": "http",
+      "url": "https://navopath-mcp.shawn89890916.workers.dev/mcp"
+    }
+  }
+}
+```
+
+### Antigravity
+
+在 MCP Servers → Manage MCP Servers 打开原始配置，合并以下条目。替换设备令牌，保存后刷新并启用工具。
+
+Open the raw configuration in MCP Servers → Manage MCP Servers. Merge the entry, replace the device token, save, refresh and enable the tools.
+
+```json
+{
+  "mcpServers": {
+    "navopath": {
+      "serverUrl": "https://navopath-mcp.shawn89890916.workers.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer nvp_YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### Codex · OAuth
+
+依次执行下方命令，在浏览器中授权，运行 codex mcp list 确认。若选择设备令牌，请改用下方 TOML 方式，避免重复添加。
+
+Run these commands, approve in the browser and check codex mcp list. For a device token use the TOML option below instead of adding a second entry.
+
+```shell
+codex mcp add navopath --url https://navopath-mcp.shawn89890916.workers.dev/mcp
+codex mcp login navopath
+codex mcp list
+```
 
 ## 日程模板和插件权限
 
@@ -41,7 +144,10 @@ NavoPath 通过 Streamable HTTP 提供远程 MCP 服务。连接后，支持 MCP
 
 用户可在 **设置 → 插件 → MCP 权限** 逐个启用或撤销。社区插件默认关闭，更新插件包后需要重新授权。Agent 可用 `list_plugin_mcp_capabilities` 发现已开放的插件和字段，再用 `get_plugin_mcp_settings`、`update_plugin_mcp_settings` 读写指定插件的授权字段。应用发放的设备令牌由 NavoPath MCP 服务统一验证。官方模板工具随已启用的模板插件开放，也可单独关闭。现有完整工作区文件夹同步桥独立保留其整库同步权限。
 
-## Codex
+## Codex · Bearer
+
+Add the TOML block below to ~/.codex/config.toml. Set NAVOPATH_MCP_TOKEN in the environment of the process launching Codex, restart and verify with codex mcp list.
+
 
 Codex 桌面端、CLI 与 IDE 扩展共享本机的 `config.toml`。令牌保存在系统环境变量中，配置文件可以安全地在自己的设备间复制。
 
@@ -85,7 +191,10 @@ echo 'export NAVOPATH_MCP_TOKEN="nvp_YOUR_TOKEN"' >> ~/.bashrc
 列出我的 NavoPath 项目
 ```
 
-## Claude Desktop
+## Claude Desktop · Bearer
+
+For a token bridge, install Node.js and open Settings → Developer → Edit Config. Merge the matching example below into claude_desktop_config.json, replace the token and fully restart Claude Desktop. Check the tools menu.
+
 
 Claude Desktop 可通过 `mcp-remote` 连接带 Bearer Token 的远程服务。先安装 Node.js，并启动一次 Claude Desktop，让应用创建配置目录。
 

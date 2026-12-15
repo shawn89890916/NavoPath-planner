@@ -8,8 +8,6 @@ export const ONBOARDING_ADD = { workspaceGuideStep: "add", workspaceGuideTaskId:
 export const ONBOARDING_SCHEDULE = (taskId: string) => ({ workspaceGuideStep: "schedule", workspaceGuideTaskId: taskId }) as const;
 export const ONBOARDING_DONE = { workspaceGuideStep: "done", workspaceGuideTaskId: "" } as const;
 
-export const SETUP_CHECKLIST_ITEMS = ["ai", "integrations", "account", "desktop-widget", "plugins"] as const;
-export type SetupChecklistItemId = (typeof SETUP_CHECKLIST_ITEMS)[number];
 
 export function onboardingStage(settings?: Settings | null) {
   return settings?.workspaceGuideStep ?? "done";

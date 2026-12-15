@@ -163,7 +163,7 @@ const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistory"));
 const MobileExecutionControls = lazy(() => import("./components/MobileExecutionControls"));
 const WorkspaceSetup = lazy(() => import("./components/WorkspaceSetup").then((module) => ({ default: module.WorkspaceSetup })));
-const SetupChecklist = lazy(() => import("./components/SetupChecklist").then((module) => ({ default: module.SetupChecklist })));
+
 const WebDownloadCta = lazy(() => import("./components/WebDownloadCta").then((module) => ({ default: module.WebDownloadCta })));
 const MobileQuickAddSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileQuickAddSheet })));
 const MobileTimelineDraftSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileTimelineDraftSheet })));
@@ -1668,6 +1668,7 @@ function App() {
   const settingsSaveNoticeShownRef = useRef(false);
   const queuedRemoteRefreshRef = useRef(false);
   const remoteRevisionRef = useRef(0);
+  const pendingSetup = useRef<import("./components/WorkspaceSetup").WorkspaceSetupCompletion | null>(null);
   const cloudBaselineReadyRef = useRef(false);
   const remoteRevisionPollInFlightRef = useRef(false);
   const syncSchedulerRef = useRef<SyncScheduler | null>(null);
@@ -2279,6 +2280,9 @@ if (cached?.data && cached?.settings) {
       settingsDirty: shouldPushCachedSettings,
       remoteRevision: bootstrap.revision,
     });
+    if (pendingSetup.current && auth.mode === "cloud" && auth.user) {
+      nextSettings = { ...nextSettings, ...ONBOARDING_START };
+    }
     dataRef.current = nextData;
     settingsRef.current = nextSettings;
     cloudBaselineReadyRef.current = true;
@@ -7592,7 +7596,8 @@ if (cached?.data && cached?.settings) {
     if (!isAiActive() || aiBusy) return false;
     if (!(messageOverride ?? aiInput).trim() && !aiAttachment) return false;
     if (!data) return false;
-    if (!authStateRef.current?.user || authStateRef.current.mode !== "cloud") {
+    const cloud = authStateRef.current?.mode === "cloud" && !!authStateRef.current.user;
+    if (!cloud && !readLocalAiProviderConfig().apiKey) {
       showToast(lang === "zh" ? "请先登录 NavoPath 账户以使用 Navo AI。" : "Sign in to your NavoPath account to use Navo AI.");
       return false;
     }
@@ -7652,7 +7657,7 @@ if (cached?.data && cached?.settings) {
       await flushPendingSettings({ urgent: true });
       if (trigger !== "manual") await refreshExternalCalendarLayer("force");
       const result = await callAiAssistant({
-        mode: "agent",
+        mode: cloud ? "agent" : "chat",
         model: settings?.model,
         reasoningMode: settings?.reasoningMode || "instant",
         message: msg,
@@ -9533,9 +9538,12 @@ if (cached?.data && cached?.settings) {
           isDesktopRuntime={Boolean(window.desktopApi)}
           cloudSignedIn={Boolean(authState?.mode === "cloud" && authState.user)}
           cloudConfigured={Boolean(authState?.configured)}
+          email={authState?.user?.email}
+          authForm={cloudAuthForm(true)}
+          pending={pendingSetup}
           onSkip={() => {
             if (onboardingStage(settingsRef.current) !== "setup") return;
-            void saveSettings({ ...ONBOARDING_DONE, setupChecklistDismissed: false });
+            void saveSettings(ONBOARDING_DONE);
           }}
           onComplete={async (result) => {
             if (onboardingStage(settingsRef.current) !== "setup") return;
@@ -9544,19 +9552,12 @@ if (cached?.data && cached?.settings) {
             const shouldInjectStarter = result.starterTasks.length > 0 && (currentData?.tasks.length ?? 0) === 0;
             const nextGuideStep = shouldInjectStarter
               ? ONBOARDING_SCHEDULE(result.starterTasks[0].id)
-              : (currentData?.tasks.length ?? 0) === 0
-                ? ONBOARDING_ADD
-                : ONBOARDING_DONE;
+              : ONBOARDING_DONE;
             if (shouldInjectStarter && currentData) {
               await saveData({ ...currentData, tasks: [...result.starterTasks, ...currentData.tasks] });
             }
+            if (extensionHostRef.current && !extensionService.isReady()) await extensionService.configure(extensionHostRef.current);
             const { failedIds } = await result.applyExtensions();
-            if (result.autoLaunchChange !== undefined) {
-              await window.desktopApi?.setAutoLaunch?.(result.autoLaunchChange).catch((error) => {
-                console.warn("[workspace-setup] auto-launch update failed", error);
-              });
-            }
-            setTimelineView(result.defaultTimelineView);
             await saveSettings(nextGuideStep);
             if (failedIds.length > 0) {
               showToast(
@@ -9564,11 +9565,6 @@ if (cached?.data && cached?.settings) {
                   ? "部分扩展未能立即启用，可在「设置 → 插件」中重试。"
                   : "Some extensions could not be enabled yet. Retry anytime in Settings → Plugins.",
               );
-            }
-            if (result.openAccountAfter) {
-              openSettingsSection({ category: "account-data", anchor: "account" });
-            } else if (nextGuideStep.workspaceGuideStep === "add" && compactLayout) {
-              openQuickTaskAdd();
             }
           }}
         />
@@ -9671,7 +9667,7 @@ if (cached?.data && cached?.settings) {
   </div> : undefined;
   const workspaceChatPanel = !productPresentation;
   const closeWorkspaceChat = () => { cancelAi(); setAiOpen(false); clearAiAttachment(); };
-  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel workspace={workspaceChatPanel} closing={aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string) => sendAi(message)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "advanced", detail: "ai", anchor: "ai-memory" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => openSettingsSection({ category: "account-data", anchor: "account" })} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
+  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel byok={!!localAiConfig.apiKey} openSettings={openSettingsSection} workspace={workspaceChatPanel} closing={aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string) => sendAi(message)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "advanced", detail: "ai", anchor: "ai-memory" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => openSettingsSection({ category: "account-data", anchor: "account" })} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
 
   const planningViewProps = {
     lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, onSetProjectFold: setManualBranchFold, onRevealProject: revealPlanningBranch,
@@ -10294,7 +10290,7 @@ if (cached?.data && cached?.settings) {
       </RightUtilityPanel>}
       {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "设置" : "Settings"} resetKey={utilityPanel}><Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
-          void saveSettings({ ...ONBOARDING_START, setupChecklistDismissed: false, setupChecklistDone: [] });
+          void saveSettings(ONBOARDING_START);
           setShelfViewId("");
           setFullscreen(false);
           setCandidatePanelCollapsed(false);
@@ -10313,7 +10309,7 @@ if (cached?.data && cached?.settings) {
           <FocusTimerPanel
             lang={lang}
             mode={focusOverlayMode}
-            modes={[...getTimerModes().filter(item => item.mode !== "countdown"), ...getFocusTimerPresets()]}
+            modes={[...getTimerModes(), ...getFocusTimerPresets()]}
             onModeChange={chooseFocusMode}
             clock={focusClockDisplay}
             clockFont={normalizePomodoroClockFont(settings.extensionConfigs?.[POMODORO_EXTENSION_KEY]?.clockFont)}
@@ -11605,26 +11601,6 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} onNavigate={openSettingsSection} /></Suspense>}
-      {!productDemo && !productPresentation && onboardingStep === "done" && settings.setupChecklistDismissed === false && !aiOpen && !drawerOpen && !workspacePanel && !desktopDockSide && (
-        <Suspense fallback={null}>
-          <SetupChecklist
-            lang={lang}
-            compactLayout={compactLayout}
-            doneIds={settings.setupChecklistDone ?? []}
-            hasAiConfigured={Boolean(settings.hasApiKey || localAiConfig.apiKey)}
-            cloudSignedIn={Boolean(authState?.mode === "cloud" && authState.user)}
-            cloudConfigured={Boolean(authState?.configured)}
-            isDesktopRuntime={Boolean(window.desktopApi)}
-            onMarkDone={(id) => {
-              const current = settingsRef.current?.setupChecklistDone ?? [];
-              if (current.includes(id)) return;
-              void saveSettings({ setupChecklistDone: [...current, id] });
-            }}
-            onNavigate={(target) => openSettingsSection(target)}
-            onDismiss={() => void saveSettings({ setupChecklistDismissed: true })}
-          />
-        </Suspense>
-      )}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer
           pointer={drag.pointer}

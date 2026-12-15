@@ -48,7 +48,7 @@ describe("browser fallback preview mode", () => {
     expect(settings.displayName).toBe("NavoPath Preview");
     expect(settings.panelWidths).toEqual({ left: 310, right: 360 });
     expect(settings.language).toBe("zh");
-    expect(settings.model).toBe("deepseek-v4-flash");
+    expect(settings.model).toBe("deepseek-v4.1-flash");
     expect(settings.executeAccentColor).toBe("");
     expect(settings.hasApiKey).toBe(false);
     expect(settings.apiKeyPreview).toBe("");
@@ -1105,8 +1105,6 @@ describe("browser fallback preview mode", () => {
     const freshApi = createLocalWorkspaceApi(false, false, freshStorage);
     const freshSettings = await freshApi.getSettings();
     expect(freshSettings.workspaceGuideStep).toBe("setup");
-    expect(freshSettings.setupChecklistDismissed).toBe(false);
-    expect(freshSettings.setupChecklistDone).toEqual([]);
     expect(freshStorage.getItem("navopath-local-workspace-settings")).toBeNull();
 
     const emptyDataStorage = memStorage();
@@ -1121,14 +1119,12 @@ describe("browser fallback preview mode", () => {
     const existingDataApi = createLocalWorkspaceApi(false, false, existingDataStorage);
     const existingDataSettings = await existingDataApi.getSettings();
     expect(existingDataSettings.workspaceGuideStep).toBe("done");
-    expect(existingDataSettings.setupChecklistDismissed).toBe(true);
 
     const savedSettingsStorage = memStorage();
     savedSettingsStorage.setItem("navopath-local-workspace-settings", JSON.stringify({ language: "zh" }));
     const savedApi = createLocalWorkspaceApi(false, false, savedSettingsStorage);
     const savedSettings = await savedApi.getSettings();
     expect(savedSettings.workspaceGuideStep).toBe("done");
-    expect(savedSettings.setupChecklistDismissed).toBe(true);
 
     const previewApi = createLocalWorkspaceApi(true, true, memStorage());
     expect((await previewApi.getSettings()).workspaceGuideStep).toBe("done");

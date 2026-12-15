@@ -16,6 +16,8 @@ export async function buildPluginPreview(id) {
   if(manifest.apiVersion!==2 || manifest.id!==id || manifest.kind!=="plugin")throw Error("Invalid preview manifest");
   const result=await build({entryPoints:[resolve(dir,"main.ts")],bundle:true,format:"esm",platform:"browser",target:"es2022",minify:true,legalComments:"none",loader:{".css":"text"},write:false,metafile:true});
   for(const input of Object.keys(result.metafile.inputs)){
+    if (id === "pomodoro" && ["countdown/mode.ts", "flowtime/preset.ts"].some(file =>
+      resolve(root, input) === resolve(dir, "..", file))) continue;
     const rel=relative(dir,resolve(root,input));
     if(!rel || isAbsolute(rel) || rel===".." || rel.startsWith(".."+sep))throw Error("Unexpected bundled runtime dependency: "+input);
   }
@@ -27,7 +29,7 @@ export async function buildPluginPreview(id) {
 export async function buildPreviewCatalog(baseUrl, ids) {
   const base=new URL(publicHttps(baseUrl));
   if(base.search || base.hash || !base.pathname.endsWith("/"))throw Error("Expected an HTTPS catalog base directory");
-  const names=ids??(await readdir(resolve(root,"plugin-previews"),{withFileTypes:true})).filter(entry=>entry.isDirectory()).map(entry=>entry.name);
+  const names=ids??(await readdir(resolve(root,"plugin-previews"),{withFileTypes:true})).filter(entry=>entry.isDirectory() && !["countdown", "flowtime"].includes(entry.name)).map(entry=>entry.name);
   if(new Set(names).size!==names.length)throw Error("Duplicate preview ID");
   const artifacts=[],packages=[];
   for(const id of [...names].sort()){

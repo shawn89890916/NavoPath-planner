@@ -25,6 +25,9 @@ export function checkV2Source(source, filename, pluginRoot, sdkRoots = []) {
     }
     if (!value.startsWith(".")) { reject(node, "Use package-local modules or the public type SDK"); return; }
     const target = resolve(dirname(filename), value);
+    // The two retired timer packages now contain only Pomodoro-owned source modules.
+    if (pluginRoot === resolve(root, "plugin-previews/pomodoro") &&
+        [resolve(pluginRoot, "../countdown/mode"), resolve(pluginRoot, "../flowtime/preset")].includes(target)) return;
     if (sdkRoots.some(base => inside(base, target))) {
       if (!typeOnly) reject(node, "SDK is type-only");
       return;

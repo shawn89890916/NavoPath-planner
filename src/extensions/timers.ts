@@ -19,7 +19,7 @@ const modes = new Map<string, TimerModeProvider>();
 const focusPresets = new Map<string, V2FocusTimerPreset>();
 const listeners = new Set<() => void>();
 const removing = new Set<(id: string, canSettle: boolean) => void>();
-export const timerModeReplacement: { id?: string; release?: () => void } = {};
+export const timerModeReplacement = new Map<string, (() => void) | undefined>();
 const launchers = new Set<(id: string, owner?: string) => void>();
 let revision = 0;
 function publishChange() { revision++; listeners.forEach(listener => listener()); }
@@ -29,9 +29,9 @@ export function getFocusTimerPresets() {
 }
 function registerTimerContribution<T extends { id: string }>(registry: Map<string, T>, provider: T, onRemove?: () => void) {
   const { id } = provider;
-  const replacing = timerModeReplacement.id === id && timerModeReplacement.release;
+  const replacing = timerModeReplacement.get(id);
   if (registry.has(id) && !replacing) throw new Error("Duplicate timer contribution");
-  if (replacing) timerModeReplacement.release = undefined;
+  if (replacing) timerModeReplacement.set(id, undefined);
   registry.set(id, provider);
   publishChange();
   const current = () => registry.get(id) === provider;
@@ -42,7 +42,7 @@ function registerTimerContribution<T extends { id: string }>(registry: Map<strin
   }
   return () => {
     if (!current()) return;
-    if (timerModeReplacement.id === id) timerModeReplacement.release = remove;
+    if (timerModeReplacement.has(id)) timerModeReplacement.set(id, remove);
     else remove();
   };
 }

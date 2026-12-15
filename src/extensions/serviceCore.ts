@@ -11,7 +11,7 @@ import { getAppHeaderPlugins, moveCompactPlugin } from "./compactDock";
 import type { CompactPluginPlacement } from "./model";
 
 type PendingValue = { owner: string; key: string; value: unknown; remove: boolean; id: string };
-const retiredCoreIds = new Set(["tree", "activity-history"]);
+const retiredCoreIds = new Set(["tree", "activity-history", "countdown", "flowtime"]);
 const toolPageMigrations = new Set(["list", "weather", "pomodoro", "schedule-templates", "daily-overview", "quick-capture", "class-timetable"]);
 const OFFICIAL_RAW = "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/";
 const OFFICIAL_MIRROR = "https://navopath.com/extensions/";
@@ -26,7 +26,7 @@ const trustedSyncHashes = new Set([
 ]);
 // These packages preserve their identity and account-scoped preferences across protocols.
 const canMigrateCompatibleTool = (sourceId: string, id: string) =>
-  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates" || id === "habits" || id === "pomodoro" || id === "countdown" || id === "flowtime");
+  sourceId === "official" && (id === "quick-capture" || id === "daily-overview" || id === "list" || id === "kanban" || id === "matrix" || id === "schedule-templates" || id === "habits" || id === "pomodoro");
 const canUseOfficialUpdate = (item: InstalledExtension, entry: CatalogEntry) =>
   (item.manifest.apiVersion === entry.manifest.apiVersion ||
     (entry.manifest.apiVersion === 2 && canMigrateCompatibleTool(item.sourceId, item.manifest.id) && entry.sourceId === "official")) && (entry.sourceId === item.sourceId ||
@@ -421,7 +421,7 @@ export class ExtensionService {
         try { const plugin = await this.loadInstalledPlugin(pkg, key); this.loaded.set(key, { hash, plugin, config: JSON.stringify(this.getConfig(key)) }); }
         catch (error) { await this.activate(previous); throw error; }
       };
-      if (key === "official:pomodoro" || key === "official:countdown" || key === "official:flowtime") await replaceTimerModeDuring(pkg.manifest.id, replace);
+      if (key === "official:pomodoro") await replaceTimerModeDuring(["pomodoro", "countdown", "flowtime"], replace);
       else await replace();
     }
     const removed = { ...this.snapshot.preferences.removed }; delete removed[key];
@@ -587,7 +587,7 @@ export class ExtensionService {
     } | undefined)?.readingWeReadV2;
     return loadV2Preview(pkg, {
       key, host, platform: platform(), isCurrent, storage,
-      timer: (key === "official:pomodoro" || key === "official:countdown") ? {
+      timer: (key === "official:pomodoro") ? {
         canSettle: sameWorkspace,
         readConfig: () => sameWorkspace() ? this.getConfig(key) : {},
         setLauncherStatus: (status) => { if (sameWorkspace()) this.setLauncherStatus(key, status); },
@@ -1008,6 +1008,24 @@ export class ExtensionService {
       next.installed[key] = { key, sourceId: "official", manifest: entry.manifest, sha256: entry.sha256, downloadUrl, enabled, installedAt: now, updatedAt: now };
       changed = true;
     };
+    const legacyTimer = next.installed["official:countdown"] || next.installed["official:flowtime"];
+    if (legacyTimer || !next.migratedTimers) {
+      const key = "official:pomodoro";
+      if (legacyTimer || settings.focusModeDefault === "flowtime" || settings.widgetTimerPreferences?.mode === "countdown") {
+        const existing = next.installed[key];
+        if (existing && (existing.manifest.apiVersion === 1 || this.allowsV2Preview())) {
+          next.installed[key] = { ...existing, enabled: true };
+        } else {
+          const entry = getBundledExtension("pomodoro");
+          if (!entry || !await this.publishBundledMigration(entry, generation)) return;
+          addDefault(entry, true);
+        }
+        next.removed = { ...next.removed };
+        delete next.removed[key];
+      }
+      next.migratedTimers = true;
+      changed = true;
+    }
     for (const id of retiredCoreIds) {
       const key = `official:${id}`;
       if (!next.installed[key]) continue;
@@ -1053,8 +1071,6 @@ export class ExtensionService {
         { id: "habits", install: true, enabled: settings.featureHabitsEnabled !== false },
         { id: "navo-ai", install: true, enabled: settings.hideAi !== true },
         { id: "engagement", install: settings.featureEngagementEnabled === true, enabled: true },
-        { id: "flowtime", install: settings.focusModeDefault === "flowtime", enabled: true },
-        { id: "countdown", install: settings.widgetTimerPreferences?.mode === "countdown", enabled: true },
       ];
       for (const { id, install, enabled } of seeds) {
         const key = `official:${id}`;

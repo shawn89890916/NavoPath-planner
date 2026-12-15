@@ -2,6 +2,26 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 20
+
+#### 改进
+
+- 首次配置精简为基础偏好、插件和登录三步。空工作区可用三条示例任务练习排程，跳过后不再提示。
+- 官方番茄钟整合倒计时与心流计时，保留已有计时偏好。
+- Navo AI 显示本周剩余对话次数，可直接设置自有密钥或查看外部 AI 连接教程。
+
+### Cloud
+
+#### 新增
+
+- 登录后每周可免费使用 DeepSeek V4.1 Flash 对话 35 次，每周一北京时间零点重置。辅助功能与自有密钥不消耗次数。
+
+### Plugin · pomodoro · 2.1.0
+
+#### 改进
+
+- 一次启用番茄钟、倒计时和心流计时，正计时始终可用。
+
 ### Desktop · 2.2.0 Beta 19
 
 #### 新增
@@ -49,6 +69,11 @@
 #### 新增
 
 - 网页版工作区顶栏在搜索与设置按钮左侧新增常驻的白色圆角「下载桌面端」按钮，悬停时显示关闭按钮可按需隐藏。
+
+#### 改进
+
+- 三步完成工作区配置，可选择本地开始。官方番茄钟提供倒计时与心流计时。
+- Navo AI 显示剩余额度，并提供自有密钥设置和外部 AI 连接教程。
 
 ## 2026-12-14
 
@@ -3792,6 +3817,26 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 20
+
+#### Improved
+
+- Set up preferences, plugins and sign-in in three steps. Practice scheduling with three sample tasks in an empty workspace or skip setup to dismiss all prompts.
+- The official Pomodoro plugin combines countdown and Flowtime while keeping existing timer preferences.
+- Navo AI shows remaining weekly chats with shortcuts to personal API keys and external AI guides.
+
+### Cloud
+
+#### Added
+
+- Sign in for 35 free DeepSeek V4.1 Flash chats per week, resetting Monday at midnight in Beijing. Helpers and personal keys do not count.
+
+### Plugin · pomodoro · 2.1.0
+
+#### Improved
+
+- Enable Pomodoro, countdown and Flowtime together. Stopwatch stays available.
+
 ### Desktop · 2.2.0 Beta 19
 
 #### Added
@@ -3839,6 +3884,11 @@
 #### Added
 
 - Added a permanent white rounded "Download" button on the web workspace top bar to the left of Search and Settings, with a close button revealed on hover to hide it anytime.
+
+#### Improved
+
+- Set up a workspace in three steps with an option to start locally. Official Pomodoro includes countdown and Flowtime.
+- Navo AI shows remaining chats with shortcuts to API key settings and external AI guides.
 
 ## 2026-12-14
 

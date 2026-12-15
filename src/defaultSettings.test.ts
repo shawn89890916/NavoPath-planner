@@ -52,9 +52,9 @@ describe("plugin settings normalization", () => {
   });
 
   it("migrates retired AI models to the current default", () => {
-    expect(normalizeSettings({ model: "deepseek-ai/DeepSeek-V3.2" }).model).toBe("deepseek-v4-flash");
-    expect(normalizeSettings({ model: "Qwen/Qwen3.5-397B-A17B" }).model).toBe("deepseek-v4-flash");
-    expect(normalizeSettings({ model: "deepseek-ai/DeepSeek-V4-Pro" }).model).toBe("deepseek-v4-flash");
+    expect(normalizeSettings({ model: "deepseek-ai/DeepSeek-V3.2" }).model).toBe("deepseek-v4.1-flash");
+    expect(normalizeSettings({ model: "Qwen/Qwen3.5-397B-A17B" }).model).toBe("deepseek-v4.1-flash");
+    expect(normalizeSettings({ model: "deepseek-ai/DeepSeek-V4-Pro" }).model).toBe("deepseek-v4.1-flash");
   });
 
   it("normalizes the AI permission level and migrates legacy values", () => {
@@ -151,7 +151,7 @@ describe("plugin settings normalization", () => {
     expect(normalized.displayName).toHaveLength(64);
     expect(normalized.avatarDataUrl).toBe("");
     expect(normalized.backgroundImagePath).toHaveLength(4_096);
-    expect(normalized.model).toBe("deepseek-v4-flash");
+    expect(normalized.model).toBe("deepseek-v4.1-flash");
     expect(normalized.baseUrl).toHaveLength(2_048);
     expect(normalized.hasApiKey).toBe(false);
     expect(normalized.apiKeyPreview).toBe("");
@@ -170,19 +170,5 @@ describe("plugin settings normalization", () => {
     expect(normalizeSettings({ surfaceStyle: "neon" }).surfaceStyle).toBe("flat");
   });
 
-  it("defaults setup checklist to dismissed for existing users and filters done items", () => {
-    const defaults = normalizeSettings({});
-    expect(defaults.workspaceGuideStep).toBe("done");
-    expect(defaults.setupChecklistDismissed).toBe(true);
-    expect(defaults.setupChecklistDone).toEqual([]);
 
-    const normalized = normalizeSettings({
-      workspaceGuideStep: "plugins",
-      setupChecklistDismissed: false,
-      setupChecklistDone: ["ai", "ai", "unknown-item", 42, "plugins"],
-    });
-    expect(normalized.workspaceGuideStep).toBe("done");
-    expect(normalized.setupChecklistDismissed).toBe(false);
-    expect(normalized.setupChecklistDone).toEqual(["ai", "plugins"]);
-  });
 });

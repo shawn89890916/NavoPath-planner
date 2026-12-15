@@ -230,7 +230,6 @@
 }
 
 .df-doc-section-heading > span,
-.df-doc-steps > article > span,
 .df-doc-platforms > article > span,
 .df-doc-note > span {
   color: var(--doc-accent);
@@ -243,27 +242,13 @@
   margin-top: 0;
 }
 
-.df-doc-steps {
-  display: grid;
-  margin-top: 8px;
-  border-top: 1px solid var(--doc-rule-strong);
-}
 
-.df-doc-steps > article {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 18px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--doc-rule);
-}
 
-.df-doc-steps h3,
 .df-doc-platforms h3 {
   margin: 0 0 6px;
   font: 650 15px/1.4 "Avenir Next", "Segoe UI", "PingFang SC", sans-serif;
 }
 
-.df-doc-steps p,
 .df-doc-platforms p {
   margin: 0;
 }

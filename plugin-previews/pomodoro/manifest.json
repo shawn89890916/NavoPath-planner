@@ -1,8 +1,8 @@
 {
   "author": "NavoPath",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "apiVersion": 2,
-  "minAppVersion": "2.0.0-beta.23",
+  "minAppVersion": "2.2.0-beta.20",
   "platforms": [
     "desktop",
     "web",
@@ -13,10 +13,11 @@
   "kind": "plugin",
   "id": "pomodoro",
   "name": "Pomodoro",
-  "description": "Deadline-aligned focus cycles, short and long breaks, and accurate work accounting.",
+  "description": "Pomodoro cycles, countdown and Flowtime focus sessions.",
   "main": "main.js",
   "permissions": [
     "timer.mode",
+    "timer.focusPreset",
     "settings.read",
     "settings.write",
     "ui.settings",

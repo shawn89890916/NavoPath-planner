@@ -1363,8 +1363,6 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
           language: systemLang,
           weekStartsOn: systemLang === "zh" ? 1 : 0,
           ...ONBOARDING_START,
-          setupChecklistDismissed: false,
-          setupChecklistDone: [],
         });
       }
     }

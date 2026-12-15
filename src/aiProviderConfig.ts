@@ -9,7 +9,7 @@ export type AiProviderModelOption = { id: string; zh: string; en: string };
 
 export const AI_PROVIDER_MODELS: Record<LocalAiProviderConfig["provider"], readonly AiProviderModelOption[]> = {
   deepseek: [
-    { id: "deepseek-v4-flash", zh: "DeepSeek V4 Flash", en: "DeepSeek V4 Flash" },
+    { id: "deepseek-v4.1-flash", zh: "DeepSeek V4.1 Flash", en: "DeepSeek V4.1 Flash" },
     { id: "deepseek-v4-pro", zh: "DeepSeek V4 Pro", en: "DeepSeek V4 Pro" },
   ],
   siliconflow: [
@@ -49,12 +49,12 @@ const STORAGE_KEY = "navopath.ai-provider-config.v1";
 const DEFAULT_CONFIG = {
   provider: "deepseek" as const,
   baseUrl: "https://api.deepseek.com",
-  model: "deepseek-v4-flash",
+  model: "deepseek-v4.1-flash",
 };
 
 export function aiProviderPreset(provider: LocalAiProviderConfig["provider"]): Partial<LocalAiProviderConfig> {
   if (provider === "deepseek") {
-    return { provider, baseUrl: "https://api.deepseek.com", model: "deepseek-v4-flash" };
+    return { provider, baseUrl: "https://api.deepseek.com", model: "deepseek-v4.1-flash" };
   }
   if (provider === "siliconflow") {
     return { provider, baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V4-Flash" };
@@ -82,7 +82,7 @@ export function readLocalAiProviderConfig(): LocalAiProviderConfig {
       provider,
       apiKey: typeof parsed?.apiKey === "string" ? parsed.apiKey.trim() : "",
       baseUrl: storedBaseUrl || DEFAULT_CONFIG.baseUrl,
-      model: provider === "siliconflow" && storedModel === "deepseek-v4-flash" ? "deepseek-ai/DeepSeek-V4-Flash" : storedModel || DEFAULT_CONFIG.model,
+      model: provider === "siliconflow" && storedModel === "deepseek-v4-flash" ? "deepseek-ai/DeepSeek-V4-Flash" : provider === "deepseek" && storedModel === "deepseek-v4-flash" ? DEFAULT_CONFIG.model : storedModel || DEFAULT_CONFIG.model,
     };
   } catch {
     return { ...DEFAULT_CONFIG, apiKey: "" };

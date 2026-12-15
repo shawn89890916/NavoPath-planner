@@ -4,11 +4,9 @@ import type { ExtensionManifest } from "./model";
 const chineseNames: Readonly<Partial<Record<string, string>>> = {
   "class-timetable": "课表",
   "cloud-drive-sync": "云盘同步",
-  countdown: "倒计时",
   "daily-overview": "每日概览",
   "desktop-widget": "桌面小组件",
   engagement: "投入度",
-  flowtime: "正计时",
   habits: "习惯",
   kanban: "看板",
   list: "列表",

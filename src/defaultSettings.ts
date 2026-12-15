@@ -1,5 +1,5 @@
 import { normalizeThemeCorners, THEME_CORNER_DEFAULT, THEME_CORNER_DEFAULTS_VERSION, themeCorners } from "./themeCorners";
-import { SETUP_CHECKLIST_ITEMS, WORKSPACE_GUIDE_STEPS, type SetupChecklistItemId } from "./onboarding";
+import { WORKSPACE_GUIDE_STEPS } from "./onboarding";
 import { isSafePluginConfigKey, normalizePluginMcpAccess } from "../shared/pluginMcp";
 import type { Settings } from "./types";
 import { DEFAULT_WIDGET_APPEARANCE, normalizeWidgetAppearance } from "./widget/widgetPreferences";
@@ -35,7 +35,7 @@ export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } 
   metricsCompletionFilter: "all",
   aiDockOpen: false,
   appTitle: "NavoPath",
-  model: "deepseek-v4-flash",
+  model: "deepseek-v4.1-flash",
   reasoningMode: "instant",
   aiSafetyLevel: "approve",
   baseUrl: "https://api.deepseek.com",
@@ -45,8 +45,6 @@ export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } 
   avatarDataUrl: "",
   workspaceGuideStep: "done",
   workspaceGuideTaskId: "",
-  setupChecklistDismissed: true,
-  setupChecklistDone: [],
   dailyFocusTime: "20:00",
   weekStartsOn: 0,
   theme: "light",
@@ -119,7 +117,6 @@ export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } 
 export function getDefaultSettings(): Settings {
   return {
     ...defaultSettings,
-    setupChecklistDone: [],
     panelWidths: { ...defaultSettings.panelWidths },
     widgetAppearance: {
       ...DEFAULT_WIDGET_APPEARANCE,
@@ -274,6 +271,8 @@ export function normalizeSettings(value: unknown): Settings {
   // Discard retired tutorial fields when loading or saving preferences.
   delete stored.onboardingVersion;
   delete stored.onboardingStep;
+  delete stored.setupChecklistDismissed;
+  delete stored.setupChecklistDone;
   delete stored.onboardingTaskId;
 
   if (stored.executeAccentColor === "#C69CF9") stored.executeAccentColor = "";
@@ -325,15 +324,6 @@ export function normalizeSettings(value: unknown): Settings {
   const legacySafetyLevel = normalized.aiSafetyLevel === "strict" ? "ask" : normalized.aiSafetyLevel === "standard" || normalized.aiSafetyLevel === "readonly" ? "approve" : normalized.aiSafetyLevel;
   normalized.aiSafetyLevel = allowedValue(legacySafetyLevel, ["ask", "approve", "full"], defaults.aiSafetyLevel);
   normalized.workspaceGuideStep = allowedValue(normalized.workspaceGuideStep, WORKSPACE_GUIDE_STEPS, defaults.workspaceGuideStep!);
-  normalized.setupChecklistDismissed = typeof stored.setupChecklistDismissed === "boolean"
-    ? stored.setupChecklistDismissed
-    : defaults.setupChecklistDismissed;
-  normalized.setupChecklistDone = Array.isArray(stored.setupChecklistDone)
-    ? Array.from(new Set(
-      stored.setupChecklistDone.filter((item): item is SetupChecklistItemId =>
-        typeof item === "string" && (SETUP_CHECKLIST_ITEMS as readonly string[]).includes(item)),
-    ))
-    : [];
   normalized.weekStartsOn = allowedValue(normalized.weekStartsOn, [0, 1], defaults.weekStartsOn);
   normalized.theme = allowedValue(normalized.theme, ["light", "dark"], defaults.theme);
   normalized.surfaceStyle = allowedValue(normalized.surfaceStyle, ["flat", "liquid-glass"], defaults.surfaceStyle!);

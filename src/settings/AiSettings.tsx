@@ -1,3 +1,4 @@
+import { readLocalAiProviderConfig } from "../aiProviderConfig";
 import { Suspense, lazy } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSelect, SettingToggle } from "../components/SettingsControls";
@@ -122,15 +123,14 @@ export default function AiSettings({
         />
       </SettingSection>
       <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
-        <SettingDisclosure title={lang === "zh" ? "模型服务与密钥" : "Model service and key"}>
           <SettingRow
             layout="stacked"
             anchor="ai-provider"
             title={lang === "zh" ? "AI 提供商与密钥" : "AI provider and key"}
             description={
-              lang === "zh"
-                ? "默认使用服务端已配置的模型。填写密钥后，网关会优先使用你的服务。"
-                : "The gateway uses its configured model by default. Add a key to use your own provider."
+              readLocalAiProviderConfig().apiKey
+                ? lang === "zh" ? "当前使用自定义 API Key（不消耗托管次数）" : "Using your API key. Managed quota is unaffected."
+                : lang === "zh" ? "当前使用 NavoPath 托管模型（DeepSeek V4.1 Flash，每周 35 次对话，其他辅助功能无限）" : "NavoPath hosts DeepSeek V4.1 Flash with 35 weekly chats and unlimited assistance."
             }
             control={
               <Suspense fallback={null}>
@@ -155,7 +155,6 @@ export default function AiSettings({
               />
             }
           />
-        </SettingDisclosure>
 
         <SettingDisclosure title={lang === "zh" ? "简报与主动助理" : "Briefs and proactive assistant"}>
           <SettingRow

@@ -3,7 +3,7 @@ import { groupPluginTiers, pluginTier } from "./pluginTier";
 const entry = (id: string, sourceId = "official", kind: "plugin" | "theme" = "plugin") => ({ sourceId, manifest: { id, kind, author: "NavoPath" } });
 describe("curated plugin classification", () => {
   it("distinguishes the catalog source from curated membership", () => {
-    for (const id of ["habits", "metrics", "navo-ai", "desktop-widget"]) expect(pluginTier(entry(id))).toBe("official");
+    for (const id of ["habits", "pomodoro", "metrics", "navo-ai", "desktop-widget"]) expect(pluginTier(entry(id))).toBe("official");
     for (const id of ["kanban", "schedule-templates", "engagement", "super-productivity-sync"]) expect(pluginTier(entry(id))).toBe("community");
     expect(pluginTier(entry("metrics", "imported"))).toBe("community");
     expect(pluginTier(entry("metrics", "third-party"))).toBe("community");

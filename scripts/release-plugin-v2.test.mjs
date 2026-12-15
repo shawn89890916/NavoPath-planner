@@ -135,17 +135,14 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
       ["schedule-templates", "2.0.0-beta.20"],
     ]);
     assert.deepEqual(olderCatalog, { ...validOnOlderHosts, packagesV2Beta19 });
-    for (const id of ["pomodoro", "countdown", "flowtime"]) {
-      const asset = await stagePluginRelease(id, dir, candidate, "plugin-v2/" + id + "/v2.0.0");
-      timerAssets.push([asset, id + "-2.0.0.md"]);
+    for (const id of ["pomodoro"]) {
+      const asset = await stagePluginRelease(id, dir, candidate, "plugin-v2/" + id + "/v2.1.0");
+      timerAssets.push([asset, id + "-2.1.0.md"]);
       const bytes = await readFile(join(dir, asset));
       await promotePluginRelease(dir, candidate, async () => new Response(bytes));
     }
     const timers = JSON.parse(await readFile(beta150, "utf8"));
     assert.deepEqual(timers.packagesV2Beta23.map(({ manifest }) => manifest.id), ["pomodoro"]);
-    assert.deepEqual(timers.packagesV2Beta25.map(({ manifest }) => [manifest.id, manifest.minAppVersion]), [
-      ["countdown", "2.0.0-beta.25"], ["flowtime", "2.0.0-beta.25"],
-    ]);
     assert.deepEqual(timers.packagesBeta152, published.packagesBeta152);
     assert.deepEqual(JSON.parse(await readFile(legacy, "utf8")), empty);
   } finally {

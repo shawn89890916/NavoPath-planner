@@ -1,5 +1,7 @@
 import type { PluginModuleV2, V2Json } from "../../integrations/navopath-plugin-api/v2";
 import { defaults, normalize, provider } from "./mode";
+import { countdownMode } from "../countdown/mode";
+import { flowtimePreset } from "../flowtime/preset";
 import styles from "./styles.css?raw";
 
 const labels: Record<keyof typeof defaults, [string, string]> = {
@@ -22,6 +24,8 @@ export default {
     const zh = context.language === "zh";
     const title = provider.label[context.language];
     context.timers.registerMode({ ...provider, name: title });
+    context.timers.registerMode(countdownMode);
+    context.timers.registerFocusPreset(flowtimePreset);
     context.ui.registerSettingsPage({
       id: "pomodoro", name: title,
       async mount(container) {

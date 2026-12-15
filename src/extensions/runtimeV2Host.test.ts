@@ -5,8 +5,6 @@ import type { PluginContextV2, V2MetricsProvider, V2RecurrenceRules } from "./sd
 import { pluginEntityKeys } from "./pluginTaskCommands";
 import scheduleTemplates from "../../plugin-previews/schedule-templates/main";
 import pomodoro from "../../plugin-previews/pomodoro/main";
-import countdown from "../../plugin-previews/countdown/main";
-import flowtime from "../../plugin-previews/flowtime/main";
 import habits from "../../plugin-previews/habits/main";
 import { getFocusTimerPreset, getTimerMode, onTimerModeRemoving } from "./timers";
 import { emitPluginEvent } from "./runtime";
@@ -147,7 +145,7 @@ describe("protocol 2 production preview bridge", () => {
   });
   it("retains live Pomodoro settings and permits final settlement even after the preview is disabled", async () => {
     const f = fixture();
-    f.pkg.manifest.permissions = ["timer.mode", "settings.read", "settings.write", "ui.settings", "ui.toast"];
+    f.pkg.manifest.permissions = ["timer.mode", "timer.focusPreset", "settings.read", "settings.write", "ui.settings", "ui.toast"];
     let config = { focusMinutes: 8, rounds: 3 };
     const setLauncherStatus = vi.fn(), update = vi.fn(async patch => { config = { ...config, ...patch }; });
     const settings = { read: () => null, write: async () => {}, update };
@@ -186,15 +184,12 @@ describe("protocol 2 production preview bridge", () => {
       await expect(context.settings.update({ focusMinutes: 1 })).rejects.toMatchObject({ code: "INACTIVE" });
     } finally { settle(); await loaded.dispose(); }
   });
-  it("loads the official countdown without a separate timer launcher and restores its absolute deadline", async () => {
+  it("loads the bundled countdown and Flowtime", async () => {
     const f = fixture();
-    f.pkg.manifest.permissions = ["timer.mode"];
+    f.pkg.manifest.permissions = ["timer.mode", "timer.focusPreset", "settings.read", "settings.write", "ui.settings", "ui.toast"];
     const timer = { canSettle: () => true, readConfig: () => ({}), setLauncherStatus: vi.fn() };
-    const importer = vi.fn(async () => ({ default: countdown }));
-    await expect(loadV2Preview(f.pkg, { ...f.bridge, timer }, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
-    expect(importer).not.toHaveBeenCalled();
-    f.pkg.manifest.id = "countdown";
-    const loaded = await loadV2Preview(f.pkg, { ...f.bridge, timer, key: "official:countdown" }, importer);
+    f.pkg.manifest.id = "pomodoro";
+    const loaded = await loadV2Preview(f.pkg, { ...f.bridge, timer, key: "official:pomodoro", settings: { read: () => null, write: async () => {}, update: async () => {} } }, async () => ({ default: pomodoro }));
     try {
       const clock = getTimerMode("countdown")!;
       const preferences = { mode: "countdown", countdownSeconds: 90 };
@@ -205,24 +200,11 @@ describe("protocol 2 production preview bridge", () => {
       expect(overrun).toMatchObject({ phase: "overrun", phaseStartedAt: 5_000, displaySeconds: 1, countsAsWork: true, transitions: ["countdownComplete"] });
       expect(clock.advance(overrun.runtime, preferences, 7_000).transitions).toEqual([]);
       expect(clock.workMilliseconds(overrun.runtime, preferences, 6_000, 7_000)).toBe(1_000);
-      expect(f.views.size + f.settings.size).toBe(0);
-    } finally { await loaded.dispose(); }
-    expect(getTimerMode("countdown")).toBeUndefined();
-  });
-
-  it("registers Flowtime advice without a clock, revokes it on disable and rejects other packages", async () => {
-    const f = fixture();
-    f.pkg.manifest.permissions = ["timer.focusPreset"];
-    const importer = vi.fn(async () => ({ default: flowtime }));
-    await expect(loadV2Preview(f.pkg, f.bridge, importer)).rejects.toMatchObject({ code: "UNSUPPORTED_CAPABILITY" });
-    expect(importer).not.toHaveBeenCalled();
-    f.pkg.manifest.id = "flowtime";
-    const loaded = await loadV2Preview(f.pkg, { ...f.bridge, key: "official:flowtime" }, importer);
-    try {
       expect(getFocusTimerPreset("flowtime")?.note(2_490, "en")).toBe("Focused 41m, suggested break 8m");
       expect(getTimerMode("flowtime")).toBeUndefined();
-      expect([...f.views.values()].map(view => view.timerMode)).toEqual(["flowtime"]);
+      expect([...f.views.values()].map(view => view.timerMode)).toEqual(["pomodoro"]);
     } finally { await loaded.dispose(); }
+    expect(getTimerMode("countdown")).toBeUndefined();
     expect(getFocusTimerPreset("flowtime")).toBeUndefined();
     expect(f.views.size).toBe(0);
   });

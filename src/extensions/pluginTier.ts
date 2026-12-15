@@ -4,7 +4,7 @@ export type PluginTier = "official" | "community";
 type PluginIdentity = { sourceId: string; manifest: Pick<ExtensionManifest, "id" | "kind"> };
 // Source identity and curated membership are independent of author metadata.
 // Preserve historical official:<id> storage keys, including community packages.
-const officialIds = new Set(["habits", "metrics", "navo-ai", "desktop-widget"]);
+const officialIds = new Set(["habits", "pomodoro", "metrics", "navo-ai", "desktop-widget"]);
 export function pluginTier(item: PluginIdentity): PluginTier {
   return item.sourceId === "official" && item.manifest.kind === "plugin" && officialIds.has(item.manifest.id) ? "official" : "community";
 }

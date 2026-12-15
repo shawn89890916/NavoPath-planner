@@ -15,7 +15,7 @@ export type AiReasoningMode = "instant" | "high" | "xhigh";
 
 export function reasoningModesForModel(id: string): AiReasoningMode[] {
   const label = id.replace(/^Pro\//i, "").split("/").pop() || id;
-  if (/deepseek-v4-(?:flash|pro)|gpt-5(?:\.\d+)?|claude-(?:opus|sonnet|haiku)|glm-|qwen3\./i.test(label)) {
+  if (/deepseek-v4(?:\.\d+)?-(?:flash|pro)|gpt-5(?:\.\d+)?|claude-(?:opus|sonnet|haiku)|glm-|qwen3\./i.test(label)) {
     return ["instant", "high", "xhigh"];
   }
   return ["instant"];
@@ -23,11 +23,11 @@ export function reasoningModesForModel(id: string): AiReasoningMode[] {
 
 const MODEL_FAMILIES: Array<{ family: string; pattern: RegExp }> = [{ family: "DeepSeek", pattern: /deepseek/i }];
 
-const PRO_MODEL = /deepseek-v4-pro/i;
-const ECONOMY_MODEL = /deepseek-v4-flash/i;
+const PRO_MODEL = /deepseek-v4(?:\.\d+)?-pro/i;
+const ECONOMY_MODEL = /deepseek-v4(?:\.\d+)?-flash/i;
 const NON_ASSISTANT_MODEL = /(?:ocr|vision|[-_.]vl(?:[-_.]|$)|omni|caption|audio|image|embedding|rerank|translate|mt[-_.])/i;
 const ASSISTANT_MODEL_ALLOWLIST = [
-  /deepseek-v4-(?:flash|pro)$/i,
+  /deepseek-v4(?:\.\d+)?-(?:flash|pro)$/i,
 ];
 
 export function filterAiModels(ids: string[]): string[] {
@@ -55,7 +55,7 @@ export function describeAiModel(id: string): AiModelOption {
   const tier = PRO_MODEL.test(cleanId) ? "pro" : ECONOMY_MODEL.test(cleanId) ? "economy" : "standard";
   return {
     id,
-    label: cleanId.split("/").pop() || cleanId,
+    label: cleanId === "deepseek-v4.1-flash" ? "DeepSeek V4.1 Flash" : cleanId.split("/").pop() || cleanId,
     family,
     tier,
     pro: tier === "pro",

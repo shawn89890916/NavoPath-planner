@@ -60,6 +60,9 @@ export async function loadV2Preview(
   const permissions = pkg.manifest.permissions;
   const manifest = { apiVersion: 2 as const, permissions };
   const resources = createResourceUrls(pkg);
+  // Older Pomodoro previews only supply the cycle timer.
+  const legacy = bridge.key === "official:pomodoro" && permissions.includes("timer.mode") && !permissions.includes("timer.focusPreset")
+    ? await Promise.all([import("../../plugin-previews/countdown/mode"), import("../../plugin-previews/flowtime/preset")]) : undefined;
   const registered = new Set<V2ContributionKind>();
   const boardLayout = bridge.key === "official:kanban" ? "kanban" : bridge.key === "official:matrix" ? "matrix" : undefined;
   const adapter: V2HostAdapter = {
@@ -75,8 +78,8 @@ export async function loadV2Preview(
       (capability !== "ui.command" || !!bridge.registerCommand) &&
       (capability !== "ui.taskList" || bridge.key === "official:list") &&
       (capability !== "ui.taskBoard" || boardLayout !== undefined) &&
-      (capability !== "timer.mode" || (!!bridge.timer && (bridge.key === "official:pomodoro" || bridge.key === "official:countdown"))) &&
-      (capability !== "timer.focusPreset" || bridge.key === "official:flowtime") &&
+      (capability !== "timer.mode" || (!!bridge.timer && bridge.key === "official:pomodoro")) &&
+      (capability !== "timer.focusPreset" || bridge.key === "official:pomodoro") &&
       (!capability.startsWith("recurrence.") || (bridge.key === "official:habits" && !!bridge.registerHabitRecurrence)) &&
       (capability !== "ui.timelinePresets" || bridge.key === "official:schedule-templates") &&
       (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
@@ -148,15 +151,23 @@ export async function loadV2Preview(
         registered.add(kind);
         return async () => { try { await off(); } finally { registered.delete(kind); } };
       }
-      if (kind === "timer.mode") return registerV2Timer(value as V2TimerMode, id, bridge);
+      if (kind === "timer.mode") {
+        const off = registerV2Timer(value as V2TimerMode, id, bridge);
+        if (!legacy) return off;
+        const cleanup = [off];
+        try {
+          cleanup.push(registerV2Timer(legacy[0].countdownMode, "countdown", bridge));
+          cleanup.push(registerFocusTimerPreset(legacy[1].flowtimePreset));
+        } catch (error) {
+          cleanup.reverse().forEach(dispose => void dispose());
+          throw error;
+        }
+        return async () => { for (const dispose of cleanup.reverse()) await dispose(); };
+      }
       if (kind === "timer.focusPreset") {
         const preset = value as V2FocusTimerPreset;
-        if (bridge.key !== "official:" + preset.id) throw new V2ContractError("INVALID_INPUT", "Invalid focus preset");
-        const off = registerFocusTimerPreset(preset);
-        try {
-          const close = bridge.register("views", { id, owner: bridge.key, name: preset.name, timerMode: preset.id, mount() {} });
-          return async () => { try { off(); } finally { await close(); } };
-        } catch (error) { off(); throw error; }
+        if (bridge.key !== "official:pomodoro" || preset.id !== "flowtime") throw new V2ContractError("INVALID_INPUT", "Invalid focus preset");
+        return registerFocusTimerPreset(preset);
       }
       if (kind === "ui.timelinePresets") {
         if (registered.has(kind)) throw new V2ContractError("DUPLICATE_CONTRIBUTION", "Only one timeline preset editor per plugin");

@@ -1,6 +1,6 @@
 import type { PluginMcpAccess } from "../shared/pluginMcp";
 import type { ExtensionPreferences } from "./extensions/model";
-import type { SetupChecklistItemId, WorkspaceGuideStep } from "./onboarding";
+import type { WorkspaceGuideStep } from "./onboarding";
 
 export type EffectiveTheme = "light" | "dark";
 export type ThemePreference = EffectiveTheme | "system";
@@ -547,8 +547,6 @@ export interface Settings {
   avatarDataUrl?: string;
   workspaceGuideStep?: WorkspaceGuideStep;
   workspaceGuideTaskId?: string;
-  setupChecklistDismissed?: boolean;
-  setupChecklistDone?: SetupChecklistItemId[];
   dailyFocusTime: string;
   weekStartsOn: 0 | 1;
   theme: "light" | "dark";

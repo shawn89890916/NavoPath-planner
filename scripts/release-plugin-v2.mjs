@@ -39,9 +39,9 @@ function releaseCatalogFile(manifest) {
   if (manifest.permissions?.some(permission => permission === "timer.mode" || permission === "timer.focusPreset")) {
     const isMode = manifest.permissions.includes("timer.mode");
     const isPreset = manifest.permissions.includes("timer.focusPreset");
-    const pomodoro = isMode && !isPreset && manifest.id === "pomodoro";
+    const pomodoro = isMode && manifest.id === "pomodoro";
     const next = !isPreset && isMode && manifest.id === "countdown" || !isMode && isPreset && manifest.id === "flowtime";
-    const minApp = pomodoro ? TIMER_MODE_MIN_APP : FOCUS_AND_DEADLINE_MIN_APP;
+    const minApp = pomodoro && isPreset ? "2.2.0-beta.20" : pomodoro ? TIMER_MODE_MIN_APP : FOCUS_AND_DEADLINE_MIN_APP;
     if ((!pomodoro && !next) || compareVersions(manifest.minAppVersion, minApp) < 0) {
       throw Error("Timer contributions require a matching official plugin and compatible NavoPath host");
     }

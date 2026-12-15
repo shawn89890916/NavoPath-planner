@@ -306,12 +306,31 @@ describe("extension installation and account reconciliation", () => {
     expect(f.settings().extensions.migratedNativeFeatures).toBe(true);
   });
 
+  it("consolidates both older installs once and preserves subsequent user choices", async () => {
+    const preferences = defaultExtensionPreferences();
+    for (const id of ["flowtime", "countdown"]) {
+      const key = "official:" + id;
+      const { manifest, sha256 } = getBundledExtension("pomodoro")!;
+      preferences.installed[key] = { key, sourceId: "official", manifest: { ...manifest, id },
+        sha256, enabled: true, installedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    }
+    const f = fixture("existing-timers", preferences);
+    await current.configure(f.host);
+    const installed = current.getSnapshot().preferences.installed;
+    expect(installed["official:pomodoro"]?.enabled).toBe(true);
+    expect(installed["official:countdown"]).toBeUndefined();
+    expect(installed["official:flowtime"]).toBeUndefined();
+    await current.toggle("official:pomodoro", false);
+    await current.configure(f.host);
+    expect(current.getSnapshot().preferences.installed["official:pomodoro"]?.enabled).toBe(false);
+  });
+
   it("preserves selected legacy timer modes and discovers an existing cloud bridge once", async () => {
     const f = fixture("existing-bridge", { ...defaultExtensionPreferences(), migratedNativeFeatures: false, migratedCloudDriveSync: false });
     await f.host.saveSettings({ focusModeDefault: "flowtime", widgetTimerPreferences: { mode: "countdown", countdownSeconds: 1500 } });
     Object.assign(window, { plannerApi: { listSyncBridgeStatuses: async () => [{ status: "running" }] } });
     await current.configure(f.host);
-    for (const id of ["flowtime", "countdown", "cloud-drive-sync"]) expect(current.getSnapshot().preferences.installed[`official:${id}`]?.enabled).toBe(true);
+    for (const id of ["pomodoro", "cloud-drive-sync"]) expect(current.getSnapshot().preferences.installed[`official:${id}`]?.enabled).toBe(true);
     await current.uninstall("official:cloud-drive-sync");
     await current.configure(f.host);
     expect(current.getSnapshot().preferences.installed["official:cloud-drive-sync"]).toBeUndefined();

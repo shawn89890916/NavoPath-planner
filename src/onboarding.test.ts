@@ -8,7 +8,6 @@ import {
   ONBOARDING_DONE,
   ONBOARDING_SCHEDULE,
   ONBOARDING_START,
-  SETUP_CHECKLIST_ITEMS,
   WORKSPACE_GUIDE_STEPS,
 } from "./onboarding";
 import type { Task, TimelineRecord } from "./types";
@@ -43,7 +42,6 @@ describe("workspace onboarding", () => {
     }
     expect(ONBOARDING_ADD).toEqual({ workspaceGuideStep: "add", workspaceGuideTaskId: "" });
     expect(ONBOARDING_SCHEDULE(task.id)).toEqual({ workspaceGuideStep: "schedule", workspaceGuideTaskId: task.id });
-    expect(SETUP_CHECKLIST_ITEMS).toEqual(["ai", "integrations", "account", "desktop-widget", "plugins"]);
   });
 
   it("prefers the current scheduled block over completed history", () => {

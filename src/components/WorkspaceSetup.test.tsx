@@ -5,7 +5,6 @@ import type { CatalogEntry, ExtensionSnapshot } from "../extensions/types";
 import { WorkspaceSetup } from "./WorkspaceSetup";
 import {
   applyWorkspaceSetupExtensions,
-  buildSetupSettingsPatch,
   buildStarterTasks,
 } from "./workspaceSetupPresets";
 
@@ -53,8 +52,8 @@ function makeCatalogEntry(id: string, kind: "plugin" | "theme" = "plugin"): Cata
 }
 
 describe("WorkspaceSetup", () => {
-  it("navigates across 4 steps, switches language + weekStartsOn, validates rhythm, and triggers skip", async () => {
-    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  it("navigates across three steps and starts locally", async () => {
     const onSkip = vi.fn();
     const onComplete = vi.fn();
 
@@ -75,223 +74,60 @@ describe("WorkspaceSetup", () => {
     });
 
     const root = renderer!.root;
-    expect(nodeText(root.findByType("h1"))).toBe("Language & paper style");
-
-    // Switch language to Chinese and verify immediate UI & preview copy update
-    await act(async () => {
-      findButtonByText(root, "中文").props.onClick();
-    });
-    expect(nodeText(root.findByType("h1"))).toBe("语言与纸面风格");
-
-    // Step 1 -> Step 2
-    await act(async () => {
-      findButtonByText(root, "下一步").props.onClick();
-    });
-    expect(nodeText(root.findByType("h1"))).toBe("每日时间节奏");
-
-    // Week starts on should have synced to Monday ("1") on zh language switch
-    const mondayButton = findButtonByText(root, "周一");
-    expect(mondayButton.props["aria-checked"]).toBe(true);
-
-    // Invalid rhythm blocks Next and shows alert
-    const timeInputs = root.findAll((node) => node.type === "input" && node.props.type === "time");
-    await act(async () => {
-      timeInputs[1].props.onChange({ target: { value: "07:00" } });
-    });
-    expect(nodeText(root.findByProps({ role: "alert" }))).toContain("结束时间需晚于开始时间");
-    expect(findButtonByText(root, "下一步").props.disabled).toBe(true);
-
-    // Selecting a rhythm preset restores valid times
-    await act(async () => {
-      findButtonByText(root, "标准").props.onClick();
-    });
-    expect(root.findAllByProps({ role: "alert" })).toHaveLength(0);
-
-    // Step 2 -> Step 3
-    await act(async () => {
-      findButtonByText(root, "下一步").props.onClick();
-    });
-    expect(nodeText(root.findByType("h1"))).toBe("按场景装配模块");
-    expect(nodeText(root.findByProps({ role: "status" }))).toBe("极简执行");
-    expect(root.findAllByProps({ className: "df-setup-scenario-title" })[0].findAllByType("svg").length).toBe(1);
-    expect(root.findAllByProps({ className: "df-setup-module-toggle" })[0].findAllByType("svg").length).toBeGreaterThanOrEqual(1);
-
-    // Select Study preset, then toggle one module to switch to customized status
-    await act(async () => {
-      findButtonByText(root, "学生与自学").props.onClick();
-    });
-    expect(nodeText(root.findByProps({ role: "status" }))).toBe("学生与自学");
-
-    await act(async () => {
-      root.findAllByType("button").find((button) => button.props.className === "df-setup-module-toggle" && nodeText(button).includes("天气"))!.props.onClick();
-    });
-    expect(nodeText(root.findByProps({ role: "status" }))).toBe("已按你的选择自定义");
-
-    // Step 3 -> Step 4
-    await act(async () => {
-      findButtonByText(root, "下一步").props.onClick();
-    });
-    expect(nodeText(root.findByType("h1"))).toBe("启动内容与端侧设置");
-    expect(JSON.stringify(renderer!.toJSON())).toContain("添加 3 条轻量示例任务");
-    expect(JSON.stringify(renderer!.toJSON())).toContain("进入后登录账号");
-    expect(JSON.stringify(renderer!.toJSON())).not.toContain("启用桌面小组件");
-
-    // Backtrack directly to Step 1 via visited progress tab
-    await act(async () => {
-      findButtonByText(root, "外观").props.onClick();
-    });
-    expect(nodeText(root.findByType("h1"))).toBe("语言与纸面风格");
-
-    // Skip triggers onSkip
-    await act(async () => {
-      findButtonByText(root, "跳过，使用默认设置").props.onClick();
-    });
-    expect(onSkip).toHaveBeenCalledTimes(1);
+    const click = async (text: string) => act(async () => { await findButtonByText(root, text).props.onClick(); });
+    await click("中文");
+    await click("深色");
+    expect(root.findByType("main").props["data-theme"]).toBe("dark");
+    expect(root.findAllByType("aside")).toHaveLength(0);
+    expect(root.findAllByType("input")).toHaveLength(0);
+    expect(root.findAllByType("h2").map(nodeText)).toEqual(["语言", "外观"]);
+    await click("下一步");
+    expect(root.findAllByType("button").filter(button => button.props["aria-pressed"])).toHaveLength(4);
+    expect(findButtonByText(root, "看板")).toBeUndefined();
+    await click("看看社区的插件");
+    expect(findButtonByText(root, "看板").props["aria-pressed"]).toBe(false);
+    await click("下一步");
+    await click("暂不登录");
+    const patch = onComplete.mock.calls[0][0].settingsPatch;
+    expect(patch).toMatchObject({ weekStartsOn: 1, language: "zh" });
+    expect(patch).not.toHaveProperty("dayEndTime");
+    expect(patch).not.toHaveProperty("scheduleDayStartTime");
+    expect(onComplete.mock.calls[0][0].starterTasks).toHaveLength(3);
   });
-
-  it("shows desktop controls when isDesktopRuntime is true and hides starter switch when tasks exist", async () => {
-    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-    const getAutoLaunch = vi.fn().mockResolvedValue(true);
-    const setAutoLaunch = vi.fn().mockResolvedValue(false);
-    vi.stubGlobal("window", { desktopApi: { getAutoLaunch, setAutoLaunch } });
-
-    const onComplete = vi.fn();
+  it("keeps existing tasks and manual week preference on desktop without cloud configuration", async () => {
+    const onComplete = vi.fn(), onSkip = vi.fn();
     await act(async () => {
-      renderer = create(
-        <WorkspaceSetup
-          settings={{ ...getDefaultSettings(), language: "en" }}
-          lang="en"
-          today="2026-12-14"
-          hasExistingTasks={true}
-          isDesktopRuntime={true}
-          cloudSignedIn={true}
-          cloudConfigured={true}
-          onComplete={onComplete}
-          onSkip={vi.fn()}
-        />,
-      );
+      renderer = create(<WorkspaceSetup settings={{ ...getDefaultSettings(), language: "en", weekStartsOn: 1 }}
+        lang="en" today="2026-12-15" hasExistingTasks isDesktopRuntime cloudConfigured={false}
+        cloudSignedIn={false} onComplete={onComplete} onSkip={onSkip} />);
     });
-
     const root = renderer!.root;
-    for (let i = 0; i < 3; i += 1) {
-      await act(async () => {
-        findButtonByText(root, "Next").props.onClick();
-      });
-    }
-
-    const text = JSON.stringify(renderer!.toJSON());
-    expect(text).toContain("Your existing tasks and schedule are preserved");
-    expect(text).toContain("Enable Desktop Widget");
-    expect(text).not.toContain("Sign in after setup");
-
-    const switches = root.findAllByProps({ role: "switch" });
-    expect(switches[2].props["aria-checked"]).toBe(true);
-    await act(async () => {
-      switches[2].props.onClick();
-    });
-
-    await act(async () => {
-      findButtonByText(root, "Open workspace").props.onClick();
-    });
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    const payload = onComplete.mock.calls[0][0];
-    expect(payload.starterTasks).toEqual([]);
-    expect(payload.autoLaunchChange).toBe(false);
+    const click = async (text: string) => act(async () => { await findButtonByText(root, text).props.onClick(); });
+    await click("Next");
+    expect(findButtonByText(root, "Desktop widget").props["aria-pressed"]).toBe(true);
+    expect(root.findAllByType("button").filter(button => button.props["aria-pressed"])).toHaveLength(5);
+    await click("Next");
+    expect(findButtonByText(root, "Continue locally")).toBeUndefined();
+    await click("Enter workspace");
+    expect(onComplete.mock.calls[0][0]).toMatchObject({ starterTasks: [], settingsPatch: { weekStartsOn: 1, featureWidgetEnabled: true } });
   });
-});
-
-describe("workspaceSetupPresets helpers", () => {
-  it("builds 3 starter tasks and aligns legacy feature flags in settings patch", () => {
-    const tasks = buildStarterTasks("zh", "2026-12-14");
-    expect(tasks).toHaveLength(3);
-    expect(tasks.every((t) => t.executionLane === "candidate" && t.plannedForDate === "2026-12-14" && !t.completed)).toBe(true);
-    expect(tasks[0].title).toBe("把这条任务拖到右侧时间轴试试");
-
-    const patch = buildSetupSettingsPatch({
-      language: "zh",
-      appearance: "dark",
-      typographyStyle: "sans",
-      accentColor: "#2563EB",
-      defaultTimelineView: "weekly",
-      scheduleDayStartTime: "09:00",
-      dayEndTime: "19:00",
-      weekStartsOn: 1,
-      selectedModules: new Set(["kanban", "habits"]),
-      isDesktopRuntime: true,
-      desktopWidgetEnabled: false,
-      widgetOpenOnLaunch: true,
+  it("skips setup without completing or creating sample tasks", async () => {
+    const onComplete = vi.fn(), onSkip = vi.fn();
+    await act(async () => {
+      renderer = create(<WorkspaceSetup settings={{ ...getDefaultSettings(), language: "en" }}
+        lang="en" today="2026-12-15" hasExistingTasks={false} isDesktopRuntime={false} cloudConfigured
+        cloudSignedIn={false} onComplete={onComplete} onSkip={onSkip} />);
     });
-    expect(patch).toMatchObject({
-      language: "zh",
-      baseMode: "dark",
-      theme: "dark",
-      accentColor: "#2563EB",
-      executeAccentColor: "#2563EB",
-      planningAccentColor: "#2563EB",
-      defaultTimelineView: "weekly",
-      scheduleDayStartTime: "09:00",
-      dayEndTime: "19:00",
-      weekStartsOn: 1,
-      featureKanbanViewEnabled: true,
-      featureHabitsEnabled: true,
-      featureMetricsEnabled: false,
-      hideAi: true,
-      featureWidgetEnabled: false,
-      widgetOpenOnLaunch: false,
-      setupChecklistDismissed: false,
-      setupChecklistDone: [],
-    });
+    await act(async () => findButtonByText(renderer!.root, "Skip").props.onClick());
+    expect(onSkip).toHaveBeenCalledOnce();
+    expect(onComplete).not.toHaveBeenCalled();
   });
-
-  it("installs and enables selected modules, disables unselected ones, applies theme, and recovers from errors", async () => {
-    const installed: ExtensionSnapshot["preferences"]["installed"] = {
-      "official:metrics": {
-        key: "official:metrics",
-        sourceId: "official",
-        manifest: makeCatalogEntry("metrics").manifest,
-        sha256: "sha-metrics",
-        enabled: true,
-        installedAt: "2026-12-14T00:00:00Z",
-        updatedAt: "2026-12-14T00:00:00Z",
-      },
-    };
-    const install = vi.fn(async (entry: CatalogEntry) => {
-      if (entry.manifest.id === "weather") throw new Error("network");
-      installed[`official:${entry.manifest.id}`] = {
-        key: `official:${entry.manifest.id}`,
-        sourceId: "official",
-        manifest: entry.manifest,
-        sha256: entry.sha256,
-        enabled: false,
-        installedAt: "2026-12-14T00:00:00Z",
-        updatedAt: "2026-12-14T00:00:00Z",
-      };
-    });
-    const toggle = vi.fn(async (key: string, enabled: boolean) => {
-      if (installed[key]) installed[key].enabled = enabled;
-    });
-    const selectTheme = vi.fn(async () => {});
-    const service = {
-      getSnapshot: () => ({ preferences: { installed } } as ExtensionSnapshot),
-      install,
-      toggle,
-      selectTheme,
-    };
-
-    const result = await applyWorkspaceSetupExtensions({
-      selectedModules: new Set(["kanban", "weather"]),
-      selectedThemeId: "sage",
-      isDesktopRuntime: true,
-      desktopWidgetEnabled: true,
-      service,
-      getBundled: (id) => makeCatalogEntry(id, id === "sage" ? "theme" : "plugin"),
-    });
-
-    expect(install).toHaveBeenCalledWith(expect.objectContaining({ manifest: expect.objectContaining({ id: "kanban" }) }));
-    expect(toggle).toHaveBeenCalledWith("official:kanban", true);
-    expect(toggle).toHaveBeenCalledWith("official:metrics", false);
-    expect(toggle).toHaveBeenCalledWith("official:desktop-widget", true);
-    expect(selectTheme).toHaveBeenCalledWith("official:sage");
-    expect(result.failedIds).toEqual(["weather"]);
+  it("only installs selected extensions", async () => {
+    const install = vi.fn(), toggle = vi.fn();
+    await applyWorkspaceSetupExtensions({ selectedModules: new Set(["pomodoro"]), isDesktopRuntime: false,
+      getBundled: makeCatalogEntry, service: { install, toggle, getSnapshot: () => ({ preferences: { installed: {} } } as ExtensionSnapshot) } });
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(toggle).toHaveBeenCalledWith("official:pomodoro", true);
+    expect(buildStarterTasks("en", "2026-12-15")).toHaveLength(3);
   });
 });

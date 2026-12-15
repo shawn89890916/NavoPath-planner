@@ -30,6 +30,9 @@ export default function PluginGuidePage() {
     if (location.pathname !== "/plugin-guidelines") return;
     window.history.replaceState(null, "", `/guidelines${location.search}${location.hash}`);
   }, [language]);
+  useEffect(() => {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
   const labels = {
     back: zh ? "返回工作区" : "Back to app",
     tag: zh ? "社区插件 / 主题 / MCP" : "COMMUNITY PLUGINS / THEMES / MCP",
@@ -37,15 +40,23 @@ export default function PluginGuidePage() {
     intro: zh
       ? "通过独立安装包扩展 NavoPath 的工具、计时模式与外观；通过 Model Context Protocol (MCP) 让 AI 客户端读取与操作你的规划数据。"
       : "Extend NavoPath tools, timer modes, and appearance with independent packages. Connect AI clients to planning data through Model Context Protocol (MCP).",
-    mcp: zh ? "在新设备上连接 NavoPath" : "Connect NavoPath on a New Computer",
+    mcp: zh ? "连接外部 AI · MCP" : "Connect external AI · MCP",
     plugins: zh ? "安装插件与主题" : "Install plugins and themes",
     security: zh ? "安全与权限边界" : "Security & Permission Boundaries",
     host: zh ? "NavoPath 应用接口" : "NavoPath App APIs",
   };
   const navItems = [
     { id: "mcp", label: zh ? "连接 NavoPath" : "Connect NavoPath" },
-    { id: "codex", label: "Codex" },
-    { id: "claude", label: "Claude Desktop" },
+    { id: "chatgpt", label: "ChatGPT" },
+    { id: "claude", label: "Claude · Web / Desktop" },
+    { id: "claude-code", label: "Claude Code" },
+    { id: "cursor", label: "Cursor" },
+    { id: "windsurf", label: "Windsurf" },
+    { id: "vscode", label: "VS Code" },
+    { id: "antigravity", label: "Antigravity" },
+    { id: "codex-oauth", label: "Codex · OAuth" },
+    { id: "codex", label: "Codex · Bearer" },
+    { id: "claude-desktop", label: "Claude Desktop · Bearer" },
     { id: "move", label: zh ? "迁移到新设备" : "New computer" },
     { id: "troubleshooting", label: zh ? "常见问题" : "Troubleshooting" },
     { id: "plugins", label: zh ? "安装插件与主题" : "Install plugins" },
@@ -100,20 +111,87 @@ export default function PluginGuidePage() {
       <details className="df-api-mobile-toc"><summary>{zh ? "本页目录" : "On this page"}</summary><nav aria-label={zh ? "本页目录" : "On this page"}>{navItems.map((item) => <a key={item.id} href={`#${item.id}`}>{item.label}</a>)}</nav></details>
       <section id="mcp" className="df-doc-section">
         <h2>{labels.mcp}</h2>
-        <p className="df-doc-lede">{zh ? "建议为每台设备生成独立令牌。完成以下三个配置步骤后，Codex 或 Claude Desktop 即可联动 NavoPath。" : "We recommend generating a dedicated token for each device. Complete the three steps below to connect Codex or Claude Desktop with NavoPath."}</p>
-        <div className="df-doc-steps" aria-label={zh ? "配置步骤" : "Setup Steps"}>
-          <article><span>01</span><div><h3>{zh ? "1. 登录同一云端账户" : "1. Sign in to the Same Account"}</h3><p>{zh ? "在新设备上打开 NavoPath，登录保存规划数据的云端账户。" : "Open NavoPath on the new computer and sign in to the cloud account holding your planning data."}</p></div></article>
-          <article><span>02</span><div><h3>{zh ? "2. 创建设备专属令牌" : "2. Generate Device Token"}</h3><p>{zh ? "前往“设置 → 日历与集成 → MCP”。按设备名称生成专用令牌，并妥善复制保存。" : "Go to Settings → Calendar & Integrations → MCP. Create a token labelled with your device name and copy it securely."}</p></div></article>
-          <article><span>03</span><div><h3>{zh ? "3. 配置客户端并验证连接" : "3. Configure Client & Verify"}</h3><p>{zh ? "根据你使用的客户端填入配置，彻底退出客户端后重新打开，并在对话中测试列出 NavoPath 任务。" : "Apply configuration for your chosen client, fully restart the client application, and test by listing your NavoPath tasks."}</p></div></article>
-        </div>
+        <p>{zh ? "登录 NavoPath 云端账号，选择一种认证方式。支持 OAuth 2.1 动态注册的客户端只需服务地址，按提示授权即可。其他客户端在「设置 → 连接 → MCP」为每台设备生成独立令牌，替换 nvp_YOUR_TOKEN。不要把令牌发到对话或提交到仓库。" : "Sign in to your NavoPath cloud account. Clients supporting OAuth 2.1 dynamic registration only need the URL and browser consent. For Bearer authentication, create a separate device token under Settings → Connections → MCP and replace nvp_YOUR_TOKEN. Keep it out of chats and repositories."}</p>
+        <p>{zh ? "连接后试问「列出我的 NavoPath 今日任务」。更换设备或令牌泄露时，请撤销旧令牌。" : "Verify with “List my NavoPath tasks for today.” Revoke old tokens when replacing a device or after exposure."}</p>
         <aside className="df-doc-note"><span>{zh ? "连接参数" : "Connection Parameters"}</span><dl>
           <div><dt>{zh ? "服务地址 (Endpoint)" : "Service Endpoint"}</dt><dd><code>{MCP_ENDPOINT}</code></dd></div>
           <div><dt>{zh ? "传输协议 (Transport)" : "Transport Protocol"}</dt><dd>Streamable HTTP</dd></div>
           <div><dt>{zh ? "身份认证请求头" : "Authentication Header"}</dt><dd><code>Authorization: Bearer nvp_...</code></dd></div>
         </dl></aside>
       </section>
+      <section id="chatgpt" className="df-doc-section df-doc-client">
+        <h2>ChatGPT</h2>
+        <p>{zh ? "在网页版「设置 → 应用 → 高级设置」开启开发者模式，返回应用并创建自定义应用。填入 NavoPath 和服务地址，选择 OAuth。完成授权后，在新对话的工具菜单启用它。若入口不可见，请确认套餐和管理员权限。" : "On the web, enable developer mode under Settings → Apps → Advanced settings. Return to Apps, create a custom app named NavoPath, paste the server URL and choose OAuth. Authorize, then select the app in a new chat. Availability depends on your plan and workspace policy."}</p>
+      </section>
+      <section id="claude" className="df-doc-section df-doc-client">
+        <h2>Claude · Web / Desktop</h2>
+        <p>{zh ? "在「设置 → 连接器」添加自定义连接器，填写 NavoPath 和服务地址。点「连接」并完成 OAuth 授权，在对话工具中启用。桌面端可使用同一连接器，或使用下方令牌桥接。" : "In Settings → Connectors, add a custom connector named NavoPath with the server URL. Select Connect, approve OAuth and enable it in the chat tools. Desktop can use the same connector or the token bridge below."}</p>
+      </section>
+      <section id="claude-code" className="df-doc-section df-doc-client">
+        <h2>Claude Code</h2>
+        <p>{zh ? "在终端添加 HTTP 服务，在 Claude Code 输入 /mcp，选择 navopath 并完成浏览器授权。用 claude mcp list 检查连接。" : "Add the HTTP server in a terminal. In Claude Code, run /mcp, select navopath and authorize in the browser. Verify with claude mcp list."}</p>
+        <DocCodeBlock value={`claude mcp add --transport http navopath ${MCP_ENDPOINT}`} label="SHELL" language={language} />
+      </section>
+      <section id="cursor" className="df-doc-section df-doc-client">
+        <h2>Cursor</h2>
+        <p>{zh ? "打开设置中的 MCP 工具，添加全局服务，合并到 ~/.cursor/mcp.json。保存并启用 navopath，按提示登录。" : "Add a global MCP server in settings. Merge into ~/.cursor/mcp.json, save, enable navopath and sign in when prompted."}</p>
+        <DocCodeBlock value={`{
+  "mcpServers": {
+    "navopath": {
+      "url": "${MCP_ENDPOINT}"
+    }
+  }
+}`} label="JSON" language={language} />
+      </section>
+      <section id="windsurf" className="df-doc-section df-doc-client">
+        <h2>Windsurf</h2>
+        <p>{zh ? "在 Cascade 的 MCP 服务管理器打开原始配置 mcp_config.json，合并下方内容并刷新。替换设备令牌，勿提交到仓库。" : "Open the raw mcp_config.json from the Cascade MCP manager. Merge this entry, replace the device token and refresh. Keep it out of source control."}</p>
+        <DocCodeBlock value={`{
+  "mcpServers": {
+    "navopath": {
+      "serverUrl": "${MCP_ENDPOINT}",
+      "headers": {
+        "Authorization": "Bearer nvp_YOUR_TOKEN"
+      }
+    }
+  }
+}`} label="JSON" language={language} />
+      </section>
+      <section id="vscode" className="df-doc-section df-doc-client">
+        <h2>VS Code</h2>
+        <p>{zh ? "执行 MCP: Open User Configuration，将配置合并到用户 mcp.json。在 MCP: List Servers 中启动 navopath 并授权。" : "Run MCP: Open User Configuration and merge into your user mcp.json. Start navopath from MCP: List Servers and approve OAuth."}</p>
+        <DocCodeBlock value={`{
+  "servers": {
+    "navopath": {
+      "type": "http",
+      "url": "${MCP_ENDPOINT}"
+    }
+  }
+}`} label="JSON" language={language} />
+      </section>
+      <section id="antigravity" className="df-doc-section df-doc-client">
+        <h2>Antigravity</h2>
+        <p>{zh ? "在 MCP Servers → Manage MCP Servers 打开原始配置，合并以下条目。替换设备令牌，保存后刷新并启用工具。" : "Open the raw configuration in MCP Servers → Manage MCP Servers. Merge the entry, replace the device token, save, refresh and enable the tools."}</p>
+        <DocCodeBlock value={`{
+  "mcpServers": {
+    "navopath": {
+      "serverUrl": "${MCP_ENDPOINT}",
+      "headers": {
+        "Authorization": "Bearer nvp_YOUR_TOKEN"
+      }
+    }
+  }
+}`} label="JSON" language={language} />
+      </section>
+      <section id="codex-oauth" className="df-doc-section df-doc-client">
+        <h2>Codex · OAuth</h2>
+        <p>{zh ? "依次执行下方命令，在浏览器中授权，运行 codex mcp list 确认。若选择设备令牌，请改用下方 TOML 方式，避免重复添加。" : "Run these commands, approve in the browser and check codex mcp list. For a device token use the TOML option below instead of adding a second entry."}</p>
+        <DocCodeBlock value={`codex mcp add navopath --url ${MCP_ENDPOINT}
+codex mcp login navopath
+codex mcp list`} label="SHELL" language={language} />
+      </section>
       <section id="codex" className="df-doc-section df-doc-client">
-        <div className="df-doc-section-heading"><span>CLIENT 01</span><h2>Codex</h2></div>
+        <div className="df-doc-section-heading"><h2>Codex</h2></div>
         <p>{zh ? "Codex 桌面端、CLI 与 IDE 插件共享同一份本机配置文件。请将令牌妥善保存在本地配置中。" : "Codex desktop, CLI, and IDE extensions share a single local configuration. Store your token securely in the config file."}</p>
         <ol className="df-doc-checklist"><li>{zh ? "将下列配置写入 ~/.codex/config.toml。Windows 用户可直接使用对应的 PowerShell 路径。" : "Add the block below to ~/.codex/config.toml (or the corresponding Windows PowerShell path)."} {zh ? <>Windows 路径：<code>$HOME\.codex\config.toml</code>。</> : <>Windows path: <code>$HOME\.codex\config.toml</code>.</>}</li></ol>
         <DocCodeBlock value={codexConfig} label="CONFIG.TOML" language={language} />
@@ -123,8 +201,8 @@ export default function PluginGuidePage() {
         </div>
         <ol className="df-doc-checklist" start={2}><li>{zh ? "彻底退出 Codex 进程并重新打开。" : "Completely quit Codex and reopen it."}</li><li>{zh ? "打开 MCP 插件列表确认 navopath 显示为已连接，或直接在对话中输入“列出我的 NavoPath 今日任务”进行验证。" : "Check the MCP tools list to confirm 'navopath' is active, or prompt the assistant to list your NavoPath tasks for today."}</li></ol>
       </section>
-      <section id="claude" className="df-doc-section df-doc-client">
-        <div className="df-doc-section-heading"><span>CLIENT 02</span><h2>Claude Desktop</h2></div>
+      <section id="claude-desktop" className="df-doc-section df-doc-client">
+        <div className="df-doc-section-heading"><h2>Claude Desktop</h2></div>
         <p>{zh ? "Claude Desktop 可通过 mcp-remote 工具桥接带有 Bearer 认证的远程 MCP 端点。" : "Claude Desktop connects to Bearer-authenticated endpoints via the mcp-remote bridge."}</p>
         <ol className="df-doc-checklist"><li>{zh ? "请先安装 Node.js 环境，并启动一次 Claude Desktop 以便自动生成初始配置文件目录。" : "Ensure Node.js is installed, and launch Claude Desktop once to create default configuration files."} {zh ? <>Windows 配置位置为 <code>%APPDATA%\Claude\claude_desktop_config.json</code>，macOS 为 <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>。</> : <>Open <code>%APPDATA%\Claude\claude_desktop_config.json</code> on Windows or <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> on macOS.</>}</li><li>{zh ? "将 env 中的 nvp_YOUR_TOKEN 替换为当前设备生成的令牌，并保存配置文件。Windows 示例把带空格的 Bearer 值放进环境变量，避免 npx 拆分参数。" : "Replace nvp_YOUR_TOKEN in env with the device token and save changes. The Windows example keeps the spaced Bearer value in an environment variable so npx does not split the argument."}</li></ol>
         <div className="df-doc-platforms">

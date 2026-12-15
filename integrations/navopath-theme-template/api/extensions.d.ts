@@ -43,5 +43,5 @@ export interface ExtensionPreferences {
   version: 1; sources: ExtensionSource[]; installed: Record<string, InstalledExtension>;
   removed: Record<string, string>; activeTheme: string | null; autoCheckUpdates: boolean; autoUpdate: boolean;
   headerOrder?: string[]; compactPlacements?: Record<string, CompactPluginPlacement>; compactDockLimit?: number;
-  migratedLegacy?: boolean; migratedPlanningViews?: boolean; migratedShelfViews?: boolean; migratedNativeFeatures?: boolean; migratedDesktopWidget?: boolean; migratedCloudDriveSync?: boolean; updatedAt?: string;
+  migratedLegacy?: boolean; migratedPlanningViews?: boolean; migratedShelfViews?: boolean; migratedTimers?: boolean; migratedNativeFeatures?: boolean; migratedDesktopWidget?: boolean; migratedCloudDriveSync?: boolean; updatedAt?: string;
 }

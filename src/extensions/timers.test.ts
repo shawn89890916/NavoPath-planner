@@ -66,3 +66,22 @@ it("keeps an active focus preset during replacement without registering a second
     expect(getTimerMode(flowtimePreset.id)).toBeUndefined();
   } finally { removeReplacement?.(); remove(); }
 });
+
+it("swaps both clocks and the focus preset together without settling an active session", async () => {
+  const register = () => [
+    registerTimerMode({ ...provider }),
+    registerTimerMode({ ...provider, id: "countdown" }),
+    registerFocusTimerPreset({ ...flowtimePreset }),
+  ];
+  const removed = vi.fn(), off = onTimerModeRemoving(removed);
+  let cleanup = register();
+  try {
+    await replaceTimerModeDuring(["pomodoro", "countdown", "flowtime"], async () => {
+      cleanup.forEach(dispose => dispose());
+      expect(getTimerMode("countdown")).toBeDefined();
+      cleanup = register();
+    });
+    expect(removed).not.toHaveBeenCalled();
+    expect(getFocusTimerPreset("flowtime")).toBeDefined();
+  } finally { off(); cleanup.forEach(dispose => dispose()); }
+});

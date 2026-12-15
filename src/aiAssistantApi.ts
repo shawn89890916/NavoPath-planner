@@ -7,7 +7,7 @@ import { filterAiModels } from "./utils/aiModels";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
 import type { AgentAuditEntry, AgentRunState, Language } from "./types";
 
-export type AiMode = "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory";
+export type AiMode = "quota" | "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory";
 export type AiStep = { label: string; status: "pending" | "running" | "done" | "error" };
 export type AiChatMessage = { role: "user" | "assistant" | "system"; content: string };
 export type AiMemoryPatch = { content: string; tags?: string[] };
@@ -47,14 +47,17 @@ export type AiAction =
     };
 
 export type AiPlanBlock = { taskId?: string; title: string; start: string; end: string; durationMinutes?: number; reason?: string };
+export type AiQuota = { source: "managed" | "byok"; used?: number; limit?: number; remaining?: number; resetAt?: string };
 export type AiServiceError = {
-  code: "AI_NOT_CONFIGURED" | "AI_AUTH" | "AI_RATE_LIMIT" | "AI_TIMEOUT" | "AI_CANCELLED" | "AI_PROVIDER" | "AI_NETWORK" | "AI_BAD_RESPONSE" | "AI_PLAN_EXPIRED";
+  quota?: AiQuota;
+  code: "AI_QUOTA_EXCEEDED" | "AI_NOT_CONFIGURED" | "AI_AUTH" | "AI_RATE_LIMIT" | "AI_TIMEOUT" | "AI_CANCELLED" | "AI_PROVIDER" | "AI_NETWORK" | "AI_BAD_RESPONSE" | "AI_PLAN_EXPIRED";
   retryable: boolean;
   requestId?: string;
   message: string;
 };
 
 type AiAssistantPayload = {
+  quota?: AiQuota;
   reply: string;
   actions: AiAction[];
   steps?: AiStep[];
@@ -82,7 +85,7 @@ export type AiAssistantResponse =
   | (AiAssistantPayload & { ok: true; error?: never })
   | (AiAssistantPayload & { ok: false; error: AiServiceError });
 
-export type AiHealthResponse = { ok: boolean; status: "ready" | "degraded" | "unavailable"; version?: string; configuredProviders?: string[] };
+export type AiHealthResponse = { quota?: AiQuota; ok: boolean; status: "ready" | "degraded" | "unavailable"; version?: string; configuredProviders?: string[] };
 
 const AI_REQUEST_TIMEOUT_MS = 25_000;
 // Supabase Edge Functions return a gateway timeout at 150s. Leave time for
@@ -90,7 +93,7 @@ const AI_REQUEST_TIMEOUT_MS = 25_000;
 const AI_AGENT_REQUEST_TIMEOUT_MS = 135_000;
 
 function failure(error: AiServiceError): AiAssistantResponse {
-  return { ok: false, reply: error.message, actions: [], steps: [{ label: error.message, status: "error" }], error };
+  return { ok: false, quota: error.quota, reply: error.message, actions: [], steps: [{ label: error.message, status: "error" }], error };
 }
 
 function unwrapNestedResponse(result: AiAssistantResponse): AiAssistantResponse {
@@ -171,6 +174,7 @@ async function readFunctionError(error: unknown, lang: Language): Promise<AiServ
   }
   if (payload?.error?.code) {
     return {
+      quota: payload.quota,
       code: payload.error.code,
       retryable: Boolean(payload.error.retryable),
       requestId: payload.error.requestId,
@@ -241,12 +245,14 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
     if (!data) return failure({ code: "AI_BAD_RESPONSE", retryable: true, message: aiMsg(lang, "AI 返回格式异常，请重试。", "AI returned an unexpected response. Please retry.") });
     if (typeof data === "string") return { ok: true, reply: data, actions: [], steps: [{ label: aiMsg(lang, "AI 回复", "AI reply"), status: "done" }] };
     if (data.ok === false && data.error) return failure({
+      quota: data.quota,
       code: data.error.code || "AI_PROVIDER",
       retryable: Boolean(data.error.retryable),
       requestId: data.error.requestId,
       message: data.error.message || aiMsg(lang, "AI 服务暂时不可用。", "AI service is temporarily unavailable."),
     });
     return unwrapNestedResponse({
+      quota: data.quota,
       ok: true,
       reply: data.reply || aiMsg(lang, "完成", "Done"),
       actions: Array.isArray(data.actions) ? data.actions : [],
@@ -280,7 +286,25 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
   }
 }
 
+const quotaListeners = new Set<(quota: AiQuota) => void>();
+export function watchAiQuota(listener: (quota: AiQuota) => void) {
+  quotaListeners.add(listener);
+  return () => { quotaListeners.delete(listener); };
+}
+export async function fetchAiQuota(signedIn: boolean) {
+  if (!signedIn || readLocalAiProviderConfig().apiKey) return;
+  return (await requestAssistant({ mode: "quota" })).quota;
+}
 export async function callAiAssistant(params: Parameters<typeof invokeAiAssistant>[1]): Promise<AiAssistantResponse> {
+  const result = await requestAssistant(params);
+  if (params.mode === "chat" || params.mode === "agent") {
+    const quota = result.quota || (result.error?.code === "AI_QUOTA_EXCEEDED" ? { source: "managed" as const, remaining: 0 } : undefined);
+    if (quota) quotaListeners.forEach(listener => listener(quota));
+  }
+  return result;
+}
+
+async function requestAssistant(params: Parameters<typeof invokeAiAssistant>[1]): Promise<AiAssistantResponse> {
   const sharedInvoker = window.plannerApi?.invokeEdgeFunction;
   if (sharedInvoker) {
     const adapter = {
@@ -329,7 +353,7 @@ export async function getAiHealth(): Promise<AiHealthResponse> {
 }
 
 export const FALLBACK_AI_MODELS = [
-  "deepseek-v4-flash",
+  "deepseek-v4.1-flash",
   "deepseek-v4-pro",
 ] as const;
 

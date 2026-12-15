@@ -12,13 +12,13 @@ export interface V2TimerBridge {
 }
 
 export function registerV2Timer(mode: V2TimerMode, id: string, bridge: V2PreviewBridge) {
-  if (bridge.key !== "official:" + mode.id ||
+  if ((bridge.key !== "official:pomodoro" || !["pomodoro", "countdown"].includes(mode.id)) ||
     typeof mode.label?.en !== "string" || typeof mode.label?.zh !== "string") {
     throw new V2ContractError("INVALID_INPUT", "Invalid timer mode");
   }
   const timer = bridge.timer!;
   const withConfig = <T extends Partial<V2TimerPreferences>>(preferences: T): T => ({
-    ...preferences, ...timer.readConfig(),
+    ...preferences, ...(mode.id === "pomodoro" ? timer.readConfig() : {}),
   });
   const provider: TimerModeProvider = {
     id: mode.id, label: { ...mode.label }, description: mode.description && { ...mode.description },

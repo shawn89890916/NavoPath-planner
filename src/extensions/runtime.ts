@@ -58,9 +58,9 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
   const legacyPresets = pkg.manifest.id === "schedule-templates" &&
     (bridge.key === "official:schedule-templates" || bridge.key === "imported:schedule-templates")
     ? (await import("../../plugin-previews/schedule-templates/editor")).scheduleTemplateEditor : undefined;
-  const legacyCountdown = bridge.key === "official:countdown" && pkg.manifest.id === "countdown"
-    ? (await import("../../plugin-previews/countdown/mode")).countdownMode : undefined;
-  const legacyFlowtime = bridge.key === "official:flowtime" && pkg.manifest.id === "flowtime"
+  const bundledTimers = bridge.key === "official:pomodoro" && pkg.manifest.id === "pomodoro";
+  const legacyCountdown = bundledTimers ? (await import("../../plugin-previews/countdown/mode")).countdownMode : undefined;
+  const legacyFlowtime = bundledTimers
     ? (await import("../../plugin-previews/flowtime/preset")).flowtimePreset : undefined;
   const resources = createResourceUrls(pkg);
   let disposed = false;
@@ -101,11 +101,6 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
       registerNativeFeature: (id: string) => {
         if (disposed || bridge.key !== `official:${id}` || pkg.manifest.id !== id || !bridge.registerNativeFeature) throw new Error("Native features are reserved for matching bundled packages");
         const removeFeature = register(bridge.registerNativeFeature(id));
-        if (legacyCountdown) register(registerTimerMode(legacyCountdown, bridge.canSettleTimer));
-        if (legacyFlowtime) {
-          register(registerFocusTimerPreset(legacyFlowtime));
-          registerPage(legacyFlowtime.name, () => {}, { timerMode: legacyFlowtime.id });
-        }
         return removeFeature;
       },
       registerNativePlanningView: (mode: NativeShelfViewMode, name: string) => bridge.registerNativePlanningView(mode, name, pkg.manifest.icon ? resources.get(pkg.manifest.icon) : undefined),
@@ -158,6 +153,8 @@ export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, i
     if (pkg.manifest.desktop && context.desktop) await window.desktopApi!.extensions!.start(bridge.key, await import("./packages").then(m => m.sha256(new TextEncoder().encode(JSON.stringify(pkg.files)))), pkg.files, pkg.manifest.desktop);
     module = (await importer(resources.get(pkg.manifest.main!))).default;
     if (!module || typeof module.onload !== "function") throw new Error("Plugin must export default { onload(context) }");
+    if (legacyCountdown) register(registerTimerMode(legacyCountdown, bridge.canSettleTimer));
+    if (legacyFlowtime) register(registerFocusTimerPreset(legacyFlowtime));
     const cleanup = await module.onload(context); if (typeof cleanup === "function") register(cleanup);
     return { iconUrl: pkg.manifest.icon ? resources.get(pkg.manifest.icon) : undefined, module, context, dispose, async configChanged(config) { await module!.onSettingsChange?.(config); emitPluginEvent(`config:${bridge.key}`, config); } };
   } catch (error) { await dispose(); throw error; }

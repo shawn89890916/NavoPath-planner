@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aiGatewayUrl, FALLBACK_AI_MODELS, invokeAiAssistant, listAiModels } from "./aiAssistantApi";
+import { fetchAiQuota, aiGatewayUrl, FALLBACK_AI_MODELS, invokeAiAssistant, listAiModels } from "./aiAssistantApi";
 
 beforeEach(() => {
   vi.stubGlobal("window", { setTimeout, clearTimeout });
@@ -22,7 +22,7 @@ describe("AI assistant client", () => {
   it("exposes the current curated model catalog without retired models", async () => {
     const models = await listAiModels();
     expect(new Set(models)).toEqual(new Set(FALLBACK_AI_MODELS));
-    expect(FALLBACK_AI_MODELS).toEqual(["deepseek-v4-flash", "deepseek-v4-pro"]);
+    expect(FALLBACK_AI_MODELS).toEqual(["deepseek-v4.1-flash", "deepseek-v4-pro"]);
     expect(FALLBACK_AI_MODELS).not.toContain("deepseek-ai/DeepSeek-V3.2");
     expect(FALLBACK_AI_MODELS).not.toContain("deepseek-ai/DeepSeek-R1");
   });
@@ -125,4 +125,25 @@ describe("AI assistant client", () => {
       expect(zhResult.error.message + enResult.error.message).not.toMatch(/supabase/i);
     }
   });
+});
+
+it("preserves quota when the gateway returns 429", async () => {
+  const quota = { source: "managed", used: 35, limit: 35, remaining: 0 };
+  const context = Response.json({ quota, error: { code: "AI_QUOTA_EXCEEDED", message: "Limit reached" } }, { status: 429 });
+  const client = { functions: { invoke: async () => ({ error: { context } }) } };
+  const result = await invokeAiAssistant(client as any, { mode: "chat", message: "hello" });
+  expect(result).toMatchObject({ ok: false, quota, error: { code: "AI_QUOTA_EXCEEDED" } });
+});
+
+it("queries the authenticated managed quota on demand", async () => {
+  const quota = { source: "managed", limit: 35, remaining: 22 };
+  const invokeEdgeFunction = vi.fn(async () => ({ ok: true, quota }));
+  vi.stubGlobal("window", { setTimeout, clearTimeout, plannerApi: { invokeEdgeFunction } });
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  expect(await fetchAiQuota(false)).toBeUndefined();
+  expect(await fetchAiQuota(true)).toEqual(quota);
+  vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ apiKey: "own" }) });
+  expect(await fetchAiQuota(true)).toBeUndefined();
+  expect(invokeEdgeFunction).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
 });

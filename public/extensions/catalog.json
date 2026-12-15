@@ -48,28 +48,6 @@
     },
     {
       "manifest": {
-        "id": "countdown",
-        "name": "Countdown",
-        "description": "Count down to a scheduled deadline and record overtime.",
-        "author": "NavoPath",
-        "version": "1.0.0",
-        "kind": "plugin",
-        "apiVersion": 1,
-        "minAppVersion": "1.7.0-beta.132",
-        "platforms": [
-          "desktop",
-          "web",
-          "mobile"
-        ],
-        "main": "main.js",
-        "license": "MIT",
-        "repository": "https://github.com/shawn89890916/NavoPath-planner"
-      },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/countdown.navopackage.json",
-      "sha256": "90b9238853fc52ed04c17787f94884a8ddf461a1f71d8cc1fe84253f6568211a"
-    },
-    {
-      "manifest": {
         "author": "NavoPath",
         "version": "1.0.2",
         "apiVersion": 1,
@@ -132,28 +110,6 @@
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/engagement.navopackage.json",
       "sha256": "af190f611e1709ab239a7ec7a81b6f58ca61321e1a8c28d3c06fcb3ddb661cb1"
-    },
-    {
-      "manifest": {
-        "id": "flowtime",
-        "name": "Flowtime",
-        "description": "Use the core stopwatch and suggested breaks for flexible focus.",
-        "author": "NavoPath",
-        "version": "1.0.0",
-        "kind": "plugin",
-        "apiVersion": 1,
-        "minAppVersion": "1.7.0-beta.132",
-        "platforms": [
-          "desktop",
-          "web",
-          "mobile"
-        ],
-        "main": "main.js",
-        "license": "MIT",
-        "repository": "https://github.com/shawn89890916/NavoPath-planner"
-      },
-      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/flowtime.navopackage.json",
-      "sha256": "2120632d80738dc32ae994fe3917c36fccebaf9fc5dc9272fa839ad07cdf3023"
     },
     {
       "manifest": {
@@ -618,7 +574,7 @@
     {
       "manifest": {
         "author": "NavoPath",
-        "version": "1.1.2",
+        "version": "1.2.0",
         "apiVersion": 1,
         "minAppVersion": "1.7.0-beta.13",
         "platforms": [
@@ -631,12 +587,12 @@
         "kind": "plugin",
         "id": "pomodoro",
         "name": "Pomodoro",
-        "description": "Deadline-aligned focus cycles, short and long breaks, and accurate work accounting.",
+        "description": "Pomodoro cycles, countdown and Flowtime focus sessions.",
         "main": "main.js",
         "styles": "styles.css"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/pomodoro.navopackage.json",
-      "sha256": "351f35f01093290b0e23617e724b28679a666fef34a27b94c31c2d0881a64c7b"
+      "sha256": "781a3ae3e1fb2d09fca9e2ab6d8e6db4f51a2784bd365555c29081e6477057ef"
     },
     {
       "manifest": {

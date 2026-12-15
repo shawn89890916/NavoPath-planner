@@ -355,8 +355,6 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         language: systemLang,
         weekStartsOn: systemLang === "zh" ? 1 : 0,
         ...ONBOARDING_START,
-        setupChecklistDismissed: false,
-        setupChecklistDone: [],
       };
       if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while loading profile");
       const { error: insertError } = await retryTransientRequest(() => supabase
