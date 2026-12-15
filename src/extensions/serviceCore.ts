@@ -186,13 +186,16 @@ export class ExtensionService {
     try { localStorage.setItem(this.scope() + "safe-mode", String(safeMode)); localStorage.removeItem(this.scope() + "booting"); } catch { /* local override only */ }
     this.failed.clear(); this.setSnapshot({ safeMode }); await this.reconcile(this.generation);
   };
-  getConfig = (key: string): Record<string, unknown> => this.host?.getSettings().extensionConfigs?.[key] || {};
+  // The renderer can clear its live settings before it detaches the previous host.
+  getConfig = (key: string): Record<string, unknown> => this.host?.getSettings()?.extensionConfigs?.[key] ?? {};
   saveConfig = async (key: string, patch: Record<string, unknown>) => {
     if (!this.snapshot.preferences.installed[key]) throw new Error("Extension is not installed");
     const host = this.ensureHost();
-    const config = JSON.parse(JSON.stringify({ ...this.getConfig(key), ...patch }));
+    const settings = host.getSettings();
+    if (!settings) throw new Error("Open a workspace first / 请先打开工作区");
+    const config = JSON.parse(JSON.stringify({ ...settings.extensionConfigs?.[key], ...patch }));
     if (JSON.stringify(config).length > 64 * 1024) throw new Error("Use plugin storage for data larger than 64 KiB");
-    await host.saveSettings({ extensionConfigs: { ...host.getSettings().extensionConfigs, [key]: config }, extensionConfigUpdatedAt: { ...host.getSettings().extensionConfigUpdatedAt, [key]: new Date().toISOString() } });
+    await host.saveSettings({ extensionConfigs: { ...settings.extensionConfigs, [key]: config }, extensionConfigUpdatedAt: { ...settings.extensionConfigUpdatedAt, [key]: new Date().toISOString() } });
     const active = this.loaded.get(key); if (active) { active.config = JSON.stringify(config); await active.plugin.configChanged(config); }
     this.setSnapshot({});
     if (key === this.snapshot.preferences.activeTheme) await this.reconcile(this.generation);
@@ -588,7 +591,7 @@ export class ExtensionService {
     return loadV2Preview(pkg, {
       key, host, platform: platform(), isCurrent, storage,
       timer: (key === "official:pomodoro") ? {
-        canSettle: sameWorkspace,
+        canSettle: () => sameWorkspace() && !!host.getSettings(),
         readConfig: () => sameWorkspace() ? this.getConfig(key) : {},
         setLauncherStatus: (status) => { if (sameWorkspace()) this.setLauncherStatus(key, status); },
       } : undefined,
@@ -670,7 +673,7 @@ export class ExtensionService {
       superProductivity: host.superProductivity ? { createPairingCode: () => { guard(); return host.superProductivity!.createPairingCode(); }, request: (path, method, body) => { guard(); return host.superProductivity!.request(path, method, body); }, commitBatch: key === "official:super-productivity-sync" && host.superProductivity.commitBatch ? (pairId, before, after) => { guard(); return host.superProductivity!.commitBatch!(pairId, before, after); } : undefined } : undefined,
     };
     return { host: scopedHost, key, platform: platform(),
-      canSettleTimer: () => generation === this.generation && account === this.account && (host.getAccountId() || "preview") === account,
+      canSettleTimer: () => generation === this.generation && account === this.account && (host.getAccountId() || "preview") === account && !!host.getSettings(),
       config: () => { guard(); return this.getConfig(key); }, saveConfig: async (patch: Record<string, unknown>) => { guard(); await this.saveConfig(key, patch); },
       getValue: async <T>(name: string): Promise<T | null> => { guard(); return this.getValue(key, name) as Promise<T | null>; },
       setValue: async (name: string, value: unknown) => { guard(); await this.writeValue(key, name, value, false); },

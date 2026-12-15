@@ -259,7 +259,6 @@ function loadWidgetTimerRuntime(): WidgetTimerRuntime {
   return { ...DEFAULT_WIDGET_RUNTIME, phaseStartedAt: now, pausedAt: now };
 }
 export type AddType = "task" | "project" | "habit";
-type CompactExecuteView = "tasks" | "schedule";
 type WorkspacePanelKind = "ai" | "settings" | "about" | "search" | "notifications" | "metrics" | "extension" | "templates" | "timer" | "habit";
 type UtilityPanelKind = "settings" | "about" | "metrics" | "extension";
 type WorkspacePanel = { kind: WorkspacePanelKind; owner?: string; id?: string };
@@ -840,6 +839,7 @@ function ExecuteSkeleton() {
 }
 
 const CloudWorkspaceError = lazy(() => import("./CloudWorkspaceError"));
+const CloudWorkspaceDeviceNotice = lazy(() => import("./CloudWorkspaceDeviceNotice"));
 
 function App() {
   const isOAuthConsentRoute = window.location.pathname === "/oauth/consent";
@@ -892,10 +892,10 @@ function App() {
   const [projectFilterAnchor, setProjectFilterAnchor] = useState<HTMLSpanElement | null>(null);
   const [showScheduledCandidates, setShowScheduledCandidates] = useState(false);
   const shelfTitleRef = useRef<HTMLButtonElement>(null);
-  const [compactLayout, setCompactLayout] = useState(() => !!window.matchMedia?.(COMPACT_LAYOUT_MEDIA_QUERY).matches);
   const [overlayFillsWorkspace, setOverlayFillsWorkspace] = useState(() => !!window.matchMedia?.(OVERLAY_FILLS_WORKSPACE).matches);
   const [overlayFoldsCandidates, setOverlayFoldsCandidates] = useState(() => !!window.matchMedia?.(OVERLAY_FOLDS_CANDIDATES).matches);
-  const [portraitLayout, setPortraitLayout] = useState(() => !!window.matchMedia?.("(orientation: portrait)").matches);
+  const [portraitLayout, setPortraitLayout] = useState(() => !!window.matchMedia?.(COMPACT_LAYOUT_MEDIA_QUERY).matches);
+  const compactLayout = portraitLayout && !productPresentation;
   const inlineTimelineDraft = Boolean(window.desktopApi) || !portraitLayout;
   const [desktopDockSide, setDesktopDockSide] = useState<"left" | "right" | null>(null);
   const dockMouseLayout = Boolean(desktopDockSide) && compactLayout;
@@ -908,12 +908,8 @@ function App() {
     }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
-  const [compactExecuteView, setCompactExecuteView] = useState<CompactExecuteView>("schedule");
-  const workspaceLayout = productPresentation ? "wide" : desktopDockSide ? "dock-" + desktopDockSide : portraitLayout ? "portrait" : compactLayout ? "split" : "wide";
-  const mobileExecution = (portraitLayout || dockMouseLayout) && !productPresentation;
-  const narrowSplitLayout = compactLayout && !portraitLayout && !productPresentation;
-  const compactTasksActive = !mobileExecution && compactExecuteView === "tasks";
-  const compactTimelineActive = productAiPresentation || narrowSplitLayout || !compactTasksActive;
+  const workspaceLayout = productPresentation ? "wide" : desktopDockSide ? "dock-" + desktopDockSide : portraitLayout ? "portrait" : "wide";
+  const mobileExecution = compactLayout;
   const mobileExecutionRef = useRef(mobileExecution);
   mobileExecutionRef.current = mobileExecution;
   const [candidateDrawerOpen, setCandidateDrawerOpen] = useState(false);
@@ -1117,7 +1113,6 @@ function App() {
           setTimelineView(nextView);
           if (clicked) {
             setMonthQuickAdd(null);
-            setCompactExecuteView("schedule");
             requestTimelineFocus(viewportFocus);
           } else if (nextView !== "month") setPendingTimelineFocus(viewportFocus);
           setDragCreate(null);
@@ -1531,19 +1526,21 @@ function App() {
 
   useEffect(() => {
     if (!window.matchMedia) return;
-    const media = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY);
-    const portrait = window.matchMedia("(orientation: portrait)");
+    const portrait = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY);
     const fullOverlay = window.matchMedia(OVERLAY_FILLS_WORKSPACE);
     const foldCandidates = window.matchMedia(OVERLAY_FOLDS_CANDIDATES);
     const sync = () => {
-      setCompactLayout(media.matches);
       setOverlayFillsWorkspace(fullOverlay.matches);
       setOverlayFoldsCandidates(foldCandidates.matches);
       setPortraitLayout(portrait.matches);
     };
     sync();
     window.addEventListener("resize", sync);
-    return () => window.removeEventListener("resize", sync);
+    portrait.addEventListener?.("change", sync);
+    return () => {
+      window.removeEventListener("resize", sync);
+      portrait.removeEventListener?.("change", sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -2151,7 +2148,6 @@ function App() {
     planningSessionRef.current = null;
     setShelfMenuOpen(false);
     setShowScheduledCandidates(false);
-    setCompactExecuteView("schedule");
     setQuickAddOpen(false);
     setSelectedDate(todayIso());
     setTimelineView("daily");
@@ -2457,7 +2453,7 @@ if (cached?.data && cached?.settings) {
     await loadInitial(baseline);
   }
 
-  async function leaveOfflineAccountCopy() {
+  async function openDeviceWorkspace() {
     try {
       await flushPendingSave({ urgent: true });
       await flushPendingSettings({ urgent: true });
@@ -2898,7 +2894,6 @@ if (cached?.data && cached?.settings) {
   }
 
   useEffect(() => {
-    if (mobileExecution) setCompactExecuteView("schedule");
     const detailDrawerOpen = drawerOpen && (!compactLayout || !mobileTaskSummary);
     if ((!mobileExecution && !mobilePlacementRef.current?.guided) || detailDrawerOpen || aiOpen || utilityPanel || commandOpen || notificationCenterOpen || scheduleTemplateOpen) {
       if (mobilePlacementRef.current) cancelMobilePlacement(false);
@@ -3371,7 +3366,6 @@ if (cached?.data && cached?.settings) {
     void saveSettings(ONBOARDING_DONE);
     if (block) {
       setSelectedDate(block.scheduledDate);
-      setCompactExecuteView("schedule");
       if (timelineView === "month") setTimelineView("daily");
       setCandidateDrawerOpen(false);
       requestTimelineFocus({ date: block.scheduledDate, startTime: block.scheduledStart, taskId: block.id, source: "schedule" });
@@ -3821,7 +3815,7 @@ if (cached?.data && cached?.settings) {
   useTaskLayoutMotion({
     root: () => document.querySelector<HTMLElement>(".df-app.mode-execute"),
     selector: EXECUTION_MOTION_SELECTOR,
-    scope: timelineView + ":" + selectedDate + ":" + compactExecuteView + ":" + shelfViewId,
+    scope: timelineView + ":" + selectedDate + ":" + workspaceLayout + ":" + shelfViewId,
     revision: [data, settings?.hideCompleted, showScheduledCandidates, candidateDrawerOpen],
     blocked: !workspaceLoaded || workspaceSuspended || Boolean(drag || resizePreview || mobilePlacement),
   });
@@ -4018,7 +4012,7 @@ if (cached?.data && cached?.settings) {
       resizeObserver.disconnect();
       scrollElement.removeEventListener("scroll", updateNowVisibility);
     };
-  }, [compactExecuteView, continuousTimelineDates, continuousTimelineEnabled, continuousTimelineStartDate, dayStartHour, timelineColumnCount, timelineSlotHeight, timelineView, timelineWindowAnchorDate, today, workspaceLoaded, workspaceSuspended]);
+  }, [continuousTimelineDates, continuousTimelineEnabled, continuousTimelineStartDate, dayStartHour, timelineColumnCount, timelineSlotHeight, timelineView, timelineWindowAnchorDate, today, workspaceLoaded, workspaceSuspended]);
 
   const showBackToNow = !productPresentation && !nowInTimelineViewport;
 
@@ -4376,7 +4370,6 @@ if (cached?.data && cached?.settings) {
     return [...candidateTasks].sort((first, second) => (first.order || 0) - (second.order || 0));
   }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates]);
   function focusCandidateSchedule(schedule: CandidateScheduleSummary) {
-    setCompactExecuteView("schedule");
     setTimelineView("daily");
     setSelectedDate(schedule.date);
     requestTimelineFocus({ date: schedule.date, startTime: schedule.startTime, source: "schedule" });
@@ -7565,7 +7558,6 @@ if (cached?.data && cached?.settings) {
     setSelectedDate(date);
     setVisibleTimelineDate(date);
     setTimelineView("daily");
-    setCompactExecuteView("schedule");
     requestTimelineFocus({ ...focus, date, source: "schedule" });
   }
 
@@ -7590,7 +7582,6 @@ if (cached?.data && cached?.settings) {
   }
 
   function locateTaskOnTimeline(date: string, startTime: string, taskId: string) {
-    setCompactExecuteView("schedule");
     if (timelineView === "month") setTimelineView("daily");
     setSelectedDate(date);
     setVisibleTimelineDate(date);
@@ -8605,7 +8596,6 @@ if (cached?.data && cached?.settings) {
           taskSnapshot: task,
         });
         if (compactLayout && source === "candidate") {
-          setCompactExecuteView("schedule");
           window.requestAnimationFrame(() => updateTarget(pointerEvent));
         }
       }
@@ -9330,11 +9320,9 @@ if (cached?.data && cached?.settings) {
     setCandidatePanelCollapsed(false);
     setFullscreen(false);
     if (mobileExecution) setCandidateDrawerOpen(true);
-    else setCompactExecuteView("tasks");
   }
 
   function showTimelineWorkspace() {
-    setCompactExecuteView("schedule");
     if (mobileExecution && candidateDrawerOpen) closeCandidateDrawer();
   }
 
@@ -9378,7 +9366,6 @@ if (cached?.data && cached?.settings) {
     nowReturnScrollEndCleanupRef.current = null;
     setSelectedDate(nowDate);
     setVisibleTimelineDate(nowDate);
-    setCompactExecuteView("schedule");
     setMobileDatePickerOpen(false);
     setTimelineView("daily");
     setPendingTimelineFocus({ date: nowDate, startTime: nowTime, source: "now", behavior: "smooth" });
@@ -9584,7 +9571,7 @@ if (cached?.data && cached?.settings) {
   }, [trayIdle, workspaceLoaded, hasOpenEditor, selectedDate]);
 
   const compactMenu = useCompactMenu(compactLayout);
-  const menus = useWorkspaceMenus([lang,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
+  const menus = useWorkspaceMenus([lang,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,workspaceLayout,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
   const [menuRepeat,setMenuRepeat]=useState(false);
   useEffect(()=>{if(!drawerOpen)setMenuRepeat(false)},[drawerOpen]);
   if (workspaceSuspended) return null;
@@ -9780,7 +9767,7 @@ if (cached?.data && cached?.settings) {
   </div> : undefined;
   const workspaceChatPanel = !productPresentation;
   const closeWorkspaceChat = () => { cancelAi(); setAiOpen(false); clearAiAttachment(); };
-  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel byok={!!localAiConfig.apiKey} openSettings={openSettingsSection} workspace={workspaceChatPanel} embedded={workspaceChatPanel} closing={!workspaceChatPanel && aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string) => sendAi(message)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "advanced", detail: "ai", anchor: "ai-memory" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => { setAuthError(""); setAuthNotice(null); setAiSignInOpen(true); }} loginForm={aiSignInOpen && !authState?.user ? cloudAuthForm(true) : undefined} onCloseSignIn={() => setAiSignInOpen(false)} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); showToastWithAction(lang === "zh" ? "已隐藏 AI，可在插件设置中恢复" : "AI hidden. Restore it in plugin settings.", lang === "zh" ? "恢复" : "Restore", () => void saveSettings({ hideAi: false })); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
+  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel byok={!!localAiConfig.apiKey} openSettings={openSettingsSection} workspace={workspaceChatPanel} embedded={workspaceChatPanel} closing={!workspaceChatPanel && aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string) => sendAi(message)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "advanced", detail: "ai", anchor: "ai-memory" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} quotaAccountId={authState?.user?.id} onOpenSignIn={() => { setAuthError(""); setAuthNotice(null); setAiSignInOpen(true); }} loginForm={aiSignInOpen && !authState?.user ? cloudAuthForm(true) : undefined} onCloseSignIn={() => setAiSignInOpen(false)} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); showToastWithAction(lang === "zh" ? "已隐藏 AI，可在插件设置中恢复" : "AI hidden. Restore it in plugin settings.", lang === "zh" ? "恢复" : "Restore", () => void saveSettings({ hideAi: false })); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
 
   const planningViewProps = {
     lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, onSetProjectFold: setManualBranchFold, onRevealProject: revealPlanningBranch,
@@ -9915,7 +9902,7 @@ if (cached?.data && cached?.settings) {
   const trackedTask = onboardingStep === "schedule" ? onboardingTarget(settings, tasks) : undefined;
   const onboardingTask = trackedTask && isOnboardingTask(trackedTask) ? trackedTask : undefined;
   const shelfPaneVisible = !fullscreen
-    && (mobileExecution ? candidateDrawerOpen : !candidatePanelCollapsed && (!compactLayout || narrowSplitLayout || compactExecuteView === "tasks"));
+    && (mobileExecution ? candidateDrawerOpen : !candidatePanelCollapsed);
   const taskPaneVisible = shelfPaneVisible && !shelfView;
   const canCollapseCandidatePanel = !compactLayout && !mobileExecution;
   const guideRowVisible = taskPaneVisible && Boolean(onboardingTask && visibleCandidates.some((task) => task.id === onboardingTask.id));
@@ -9960,7 +9947,6 @@ if (cached?.data && cached?.settings) {
     setFullscreen(false);
     setCandidatePanelCollapsed(false);
     if (mobileExecution) setCandidateDrawerOpen(true);
-    else setCompactExecuteView("tasks");
   }
   function openTaskDraft() {
     if (compactLayout) return openQuickTaskAdd();
@@ -10407,9 +10393,8 @@ if (cached?.data && cached?.settings) {
           setFullscreen(false);
           setCandidatePanelCollapsed(false);
           setCandidateDrawerOpen(false);
-          setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void openDeviceWorkspace() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
@@ -10578,6 +10563,12 @@ if (cached?.data && cached?.settings) {
         </div>}
       </header>}
       <div className="df-header-fade" />
+      {!productDemo && !isCompactWindowRoute && window.desktopApi?.isDesktop?.() === true
+        && cloudBaselineReadyRef.current && authState?.mode === "cloud" && authState.user && (
+          <Suspense fallback={null}>
+            <CloudWorkspaceDeviceNotice key={authState.user.id} cloud={data} lang={lang} onOpenDevice={openDeviceWorkspace} />
+          </Suspense>
+      )}
       {activeWorkspaceNotice && (
         <div className="df-workspace-status-strip" role="status" data-notice-kind={activeWorkspaceNotice}>
           {activeWorkspaceNotice === "storage" && (
@@ -10679,22 +10670,10 @@ if (cached?.data && cached?.settings) {
         onDismiss={dismissProactiveNotification}
       /></Suspense>}
 
-        <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } as CSSProperties : undefined}>
-          {!productAiPresentation && <div className="df-compact-execute-controls">
+        <ExecutionSplitLayout className={`${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } as CSSProperties : undefined}>
+          {compactLayout && <div className="df-compact-execute-controls">
             {portraitLayout && !productPresentation && <div className="df-compact-brand">{brandControl}</div>}
             {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>{saveStatusText}</span>}
-            {!mobileExecution && !narrowSplitLayout && <nav className="df-compact-execute-tabs" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "执行视图" : "Execute view"}>
-              <button
-                className={`active ${compactExecuteView === "schedule" ? "schedule-state" : "tasks-state"}`}
-                aria-label={compactExecuteView === "tasks" ? (lang === "zh" ? "日程" : "Schedule") : (lang === "zh" ? "任务" : "Tasks")}
-                aria-pressed={compactExecuteView === "schedule"}
-                onClick={() => setCompactExecuteView((view) => view === "tasks" ? "schedule" : "tasks")}
-              >
-                <span className="df-compact-mode-label tasks-label" aria-hidden="true">{lang === "zh" ? "任务" : "Tasks"}</span>
-                <span className="df-compact-mode-label schedule-label" aria-hidden="true">{lang === "zh" ? "日程" : "Schedule"}</span>
-                <span className="df-compact-mode-logo" aria-hidden="true"><ProductIcon compact /></span>
-              </button>
-            </nav>}
             {(() => {
                 const date = new Date(`${timelineWindowAnchorDate}T00:00:00`);
                 const dateContents = timelineView === "month" ? (
@@ -10702,9 +10681,7 @@ if (cached?.data && cached?.settings) {
                 ) : (
                   <><strong>{date.getDate()}</strong><span>{weekdayName(lang, date.getDay()).replace(/^周/, "")}</span></>
                 );
-                const dateControl = productPresentation || compactTasksActive ? (
-                  <div className="df-compact-date-display is-readonly" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "当前日期" : "Current date"}>{dateContents}</div>
-                ) : (
+                return (
                   <button
                     type="button"
                     className="df-compact-date-display df-compact-date-picker-trigger"
@@ -10717,11 +10694,8 @@ if (cached?.data && cached?.settings) {
                     <UiChevronDownIcon className={`df-date-title-chevron${mobileDatePickerOpen ? " open" : ""}`} size={14} />
                   </button>
                 );
-                return narrowSplitLayout && !mobileExecution
-                  ? <div className="df-compact-date-position">{dateControl}</div>
-                  : dateControl;
               })()}
-            {compactExecuteView === "schedule" && !productPresentation && (
+            {!productPresentation && (
               <>
               <nav className="df-compact-calendar-tabs" inert={compactLayout && compactToolbarBlocked} aria-label={t(lang, "timeline.switchView")}>
                 <button className="df-compact-date-arrow" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m9.5 3-5 5 5 5" /></svg></button>
@@ -10744,13 +10718,13 @@ if (cached?.data && cached?.settings) {
               </>
             )}
           </div>}
-          {compactLayout && compactExecuteView === "schedule" && timelineDatePicker}
+          {compactLayout && timelineDatePicker}
           <CandidatePanelShell
             panelRef={candidatePanelRef}
             ariaLabel={mobileExecution ? (lang === "zh" ? "待安排任务" : "Tasks to schedule") : undefined}
-            className={`${mobileExecution ? `is-mobile-candidates ${candidateDrawerOpen ? "compact-active" : "compact-inactive"}` : productAiPresentation || narrowSplitLayout || compactExecuteView === "tasks" ? "compact-active" : "compact-inactive"}${!mobileExecution && candidatePanelCollapsed ? " collapsed" : ""}${!mobileExecution && fullscreen ? " hidden" : ""}${candidateDropActive ? " drop-active" : ""}`}
+            className={`${mobileExecution ? `is-mobile-candidates ${candidateDrawerOpen ? "compact-active" : "compact-inactive"}` : ""}${!mobileExecution && candidatePanelCollapsed ? " collapsed" : ""}${!mobileExecution && fullscreen ? " hidden" : ""}${candidateDropActive ? " drop-active" : ""}`}
             style={!mobileExecution && candidatePanelCollapsed ? { position: "relative", zIndex: 2, pointerEvents: "auto" } : undefined}
-            ariaHidden={mobileExecution ? !candidateDrawerOpen : !productAiPresentation && !narrowSplitLayout && compactLayout && compactExecuteView !== "tasks"}
+            ariaHidden={mobileExecution && !candidateDrawerOpen}
             inert={candidatesFoldedForOverlay || (isOverlayPanelOpen && overlayFillsWorkspace) || (mobileExecution && !candidateDrawerOpen)}
             onPointerDown={(event) => {
               if (compactLayout || candidatePanelCollapsed || event.button) return;
@@ -10848,7 +10822,7 @@ if (cached?.data && cached?.settings) {
             )}
             {(schedulePreviews.length > 0 || scheduleUnscheduled.length > 0) && (
               <div className="df-ai-plan-feedback" role="status">
-                {schedulePreviews.length > 0 && <><span className="df-ai-plan-summary">{t(lang, "timeline.previewPlan").replace("X", String(schedulePreviews.length))}</span>{compactLayout && <div className="df-ai-plan-mobile-preview">{schedulePreviews.slice(0, 4).map((preview) => <button key={preview.id} type="button" onClick={() => { if (mobileExecution) closeCandidateDrawer(); setCompactExecuteView("schedule"); setPendingTimelineFocus({ date: preview.scheduledDate, startTime: preview.scheduledStart, source: "autoschedule" }); }}><strong>{preview.title}</strong><small>{preview.scheduledDate} · {preview.scheduledStart}–{preview.scheduledEnd}</small></button>)}</div>}</>}
+                {schedulePreviews.length > 0 && <><span className="df-ai-plan-summary">{t(lang, "timeline.previewPlan").replace("X", String(schedulePreviews.length))}</span>{compactLayout && <div className="df-ai-plan-mobile-preview">{schedulePreviews.slice(0, 4).map((preview) => <button key={preview.id} type="button" onClick={() => { if (mobileExecution) closeCandidateDrawer(); setPendingTimelineFocus({ date: preview.scheduledDate, startTime: preview.scheduledStart, source: "autoschedule" }); }}><strong>{preview.title}</strong><small>{preview.scheduledDate} · {preview.scheduledStart}–{preview.scheduledEnd}</small></button>)}</div>}</>}
                 {scheduleUnscheduled.length > 0 && <details className="df-ai-plan-unscheduled">
                   <summary>{lang === "zh" ? `${scheduleUnscheduled.length} 项暂未安排` : `${scheduleUnscheduled.length} not scheduled`}</summary>
                   {scheduleUnscheduled.map((item) => <div key={item.taskId} className="df-ai-plan-unscheduled-item">
@@ -10956,8 +10930,7 @@ if (cached?.data && cached?.settings) {
             onPointerMoveCapture={(event) => {
               if (Math.hypot(event.clientX - mobileTapRef.current.x, event.clientY - mobileTapRef.current.y) > 8) mobileTapRef.current.moved = true;
             }}
-            className={`df-timeline-panel${compactTimelineActive ? " compact-active" : " compact-inactive"}`}
-            aria-hidden={compactLayout && !compactTimelineActive}
+            className={`df-timeline-panel${compactLayout ? " compact-active" : ""}`}
             id="df-execute-timeline"
             data-cross-day-scroll={settings.continuousCrossDayScroll !== false ? "true" : "false"}
             onWheelCapture={handleTimelinePanelWheel}

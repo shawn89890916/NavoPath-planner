@@ -2,6 +2,15 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 5
+
+#### 修复
+
+- 修复工作区加载或切换时，启用计时插件可能导致应用进入错误页的问题。
+- 接近正方形的横屏仍使用横屏布局，保留顶部栏和左右双栏；转为竖屏后切换到侧滑任务区和底栏。
+- 登录后如果当前账户没有规划记录、但这台设备上有本机规划，工作区会说明区别，并提供打开本机工作区的入口。
+- Navo AI 面板顶部直接显示本周剩余对话、自有 API Key 状态或用量读取错误，并可打开提供商设置。
+
 ### Desktop · 2.2.1 Beta 4
 
 #### 改进
@@ -3881,6 +3890,15 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 5
+
+#### Fixed
+
+- Fixed an error page that could appear when opening or switching workspaces with a timer plugin enabled.
+- Near-square landscape windows keep the top bar and side-by-side workspace. Rotate to portrait for the slide-out task view and bottom bar.
+- If the signed-in account has no plans but plans exist on this device, the workspace explains the difference and offers to open the device workspace.
+- The top of the Navo AI panel shows weekly chats remaining, your API key status, or a usage loading error, with direct access to provider settings.
 
 ### Desktop · 2.2.1 Beta 4
 

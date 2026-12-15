@@ -216,7 +216,7 @@ describe("TaskBlock shared component contract", () => {
     expect(groupHeader?.[1]).toContain("margin-bottom: 4px;");
     expect(coarseControls).toBeGreaterThan(groupHeader?.index ?? Number.MAX_SAFE_INTEGER);
     const coarse = css.slice(coarseControls);
-    expect(coarse).toMatch(/\.df-quick-add,[^{]*\.df-project-group-header,[^{]*\.df-task-group-header,[^{]*\.df-group-inline-action,[^{]*\{\s*min-height:\s*44px;/s);
+    expect(coarse).toMatch(/\.df-quick-add,[^{]*\.df-project-group-header,[^{]*\.df-project-group-toggle,[^{]*\.df-candidate-list \.df-group-inline-action\s*\{[^}]*min-height:\s*44px;/);
     expect(coarse).toMatch(/\.df-quick-add input,[^{]*\.df-quick-add-submit,[^{]*\.df-quick-project-trigger\s*\{\s*height:\s*44px;\s*min-height:\s*44px;/s);
     expect(readingCss).toMatch(/\.reading-composer\s*\{[^}]*--reading-composer-control-height:\s*40px;/s);
     expect(readingCss).toMatch(/@media \(pointer: coarse\)\s*\{\s*\.reading-composer\s*\{\s*--reading-composer-control-height:\s*44px;/s);
@@ -500,14 +500,13 @@ describe("TaskBlock shared component contract", () => {
     expect(main).not.toContain("<WorkspaceModeTabs");
   });
 
-  it("keeps compact landscape candidate switching at the lower left, separate from Dock N", () => {
+  it("keeps the task shelf in the landscape workspace rather than switching to a compact tab", () => {
     const main = readFileSync(resolve(__dirname, "../main.tsx"), "utf8");
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
 
     expect(main).toContain('const shelfTitle = term(lang, "todayCandidates");');
-    expect(css).toContain("@media (min-width: 761px) and (max-width: 980px) and (orientation: landscape)");
-    expect(css).toContain("bottom: calc(68px + env(safe-area-inset-bottom));");
-    expect(css).toContain("#root .df-app.mode-execute .df-compact-mode-logo { display: none; }");
+    expect(main).not.toContain("df-compact-execute-tabs");
+    expect(css).toContain("grid-template-columns: var(--candidate-resting-width) minmax(0, 1fr);");
   });
 
   it("keeps Planning fallbacks bound to the active theme accent", () => {
