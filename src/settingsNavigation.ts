@@ -76,6 +76,8 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("clear-local-data", { category: "account-data" }, "清空本地数据", "Clear local data", "delete danger 删除 危险"),
   entry("delete-account", { category: "account-data" }, "删除账户", "Delete account", "danger sign out logout 危险 退出"),
 
+  entry("show-navo-ai", { category: "plugins", pluginOwner: "official:navo-ai" }, "显示 Navo AI 入口", "Show Navo AI shortcut", "恢复 AI 隐藏 AI show hide AI"),
+  entry("ai-adaptive-personalization", { category: "plugins", pluginOwner: "official:navo-ai" }, "个性化推荐与后台总结", "Adaptive suggestions & background summary", "自适应 习惯 课表 插件 推荐 总结 personalize adaptive summary"),
   entry("ai-provider", { category: "plugins", pluginOwner: "official:navo-ai" }, "AI 提供商与密钥", "AI provider and key", "API key provider model 服务商 密钥"),
   entry("ai-model", { category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" }, "高级模型偏好", "Advanced model preference", "model routing 模型"),
   entry("ai-reasoning", { category: "plugins", pluginOwner: "official:navo-ai" }, "思考模式", "Reasoning mode", "instant high xhigh"),

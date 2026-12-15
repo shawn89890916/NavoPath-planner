@@ -190,3 +190,89 @@ describe("motion helpers", () => {
     await Promise.all([first, second]);
   });
 });
+
+it.each([.035, .055])("settles the view spring after a peak of %s", bounce => {
+  const samples = springCurve(bounce).slice(7, -1).split(",").map(Number);
+  expect(Math.max(...samples)).toBeCloseTo(1 + bounce, 3);
+  expect(samples.at(-1)).toBe(1);
+});
+
+it("commits only the last of five rapid view requests and clears geometry", async () => {
+  const callbacks: (() => void)[] = [];
+  const doc = motionDocument(motionWindow(), callback => {
+    callbacks.push(callback);
+    return { finished: Promise.resolve() };
+  });
+  const commit = vi.fn();
+  const requests = Array.from({ length: 5 }, (_, index) =>
+    runMotionTransition(() => commit(index), { document: doc, scope: "timeline-view" }));
+  callbacks.forEach(callback => callback());
+  await Promise.all(requests);
+  expect(commit).toHaveBeenCalledExactlyOnceWith(4);
+  expect(doc.documentElement.dataset.motionScope).toBeUndefined();
+  expect(doc.documentElement.style.removeProperty).toHaveBeenCalledWith("--tv-origin-x");
+});
+
+it("flushes the inactive fallback style before replaying the same animation", async () => {
+  const doc = motionDocument(motionWindow());
+  const root = doc.documentElement;
+  const reads: (string | undefined)[] = [];
+  Object.defineProperty(root, "offsetWidth", { get() {
+    reads.push(root.dataset.motionFallback);
+    return 900;
+  } });
+  const options = { document: doc, scope: "timeline-view" as const, duration: 0 };
+  const first = runMotionTransition(vi.fn(), options);
+  expect(root.dataset.motionFallback).toBe("true");
+  expect(reads).toEqual([]);
+  const second = runMotionTransition(vi.fn(), options);
+  expect(reads).toEqual([undefined]);
+  expect(root.dataset.motionFallback).toBe("true");
+  await Promise.all([first, second]);
+  expect(root.dataset.motionFallback).toBeUndefined();
+});
+
+it("captures before the native snapshot, then measures after the synchronous update", async () => {
+  const calls: string[] = [];
+  const doc = motionDocument(motionWindow(), commit => {
+    calls.push("snapshot");
+    commit();
+    return { finished: Promise.resolve() };
+  });
+  await runMotionTransition(() => calls.push("flush"), {
+    document: doc,
+    beforeCapture() {
+      calls.push("before");
+      return { afterCommit: () => calls.push("after"), cleanup: () => calls.push("cleanup") };
+    },
+  });
+  expect(calls).toEqual(["before", "snapshot", "flush", "after", "cleanup"]);
+});
+
+it("releases old names before a successor captures and never clears its names later", async () => {
+  let finish!: () => void;
+  const finished = new Promise<void>(resolve => { finish = resolve; });
+  const doc = motionDocument(motionWindow(), commit => { commit(); return { finished }; });
+  const cleanup = vi.fn();
+  const latestCleanup = vi.fn();
+  const first = runMotionTransition(vi.fn(), { document: doc, beforeCapture: () => ({ cleanup }) });
+  const second = runMotionTransition(vi.fn(), { document: doc, beforeCapture() {
+    expect(cleanup).toHaveBeenCalledOnce();
+    return { cleanup: latestCleanup };
+  } });
+  finish();
+  await Promise.all([first, second]);
+  expect(cleanup).toHaveBeenCalledOnce();
+  expect(latestCleanup).toHaveBeenCalledOnce();
+});
+
+it("does not capture reduced motion and cleans up after native errors", async () => {
+  const cleanup = vi.fn();
+  const beforeCapture = vi.fn(() => ({ cleanup }));
+  const start = vi.fn(() => { throw new Error("failed capture"); });
+  await runMotionTransition(vi.fn(), { document: motionDocument(motionWindow(true), start), beforeCapture });
+  expect(beforeCapture).not.toHaveBeenCalled();
+  expect(start).not.toHaveBeenCalled();
+  await expect(runMotionTransition(vi.fn(), { document: motionDocument(motionWindow(), start), beforeCapture })).rejects.toThrow("failed capture");
+  expect(cleanup).toHaveBeenCalledOnce();
+});

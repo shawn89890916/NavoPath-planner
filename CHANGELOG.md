@@ -1,5 +1,15 @@
 # NavoPath 更新日志
 
+## 2026-12-16
+
+### Desktop · 2.2.2 Beta 1
+
+#### 改进
+
+- 优化 Navo AI 输入框、上下文菜单和 @ 引用，建议可参考当前工作区和课表。
+- 优化时间轴视图切换、日期定位与日视图全屏显示。
+- 优化桌面注册验邮后的返回流程，首次同步仅在云端工作区为空时导入本机数据。
+
 ## 2026-12-15
 
 ### Desktop · 2.2.1
@@ -3863,6 +3873,16 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-16
+
+### Desktop · 2.2.2 Beta 1
+
+#### Improved
+
+- Refined the Navo AI composer, context menus, and @ mentions. Suggestions can account for the current workspace and class schedule.
+- Improved timeline view transitions, date positioning, and full-screen day view.
+- Refined the return from desktop signup verification. First sync imports device data only into an empty cloud workspace.
 
 ## 2026-12-15
 

@@ -1,4 +1,7 @@
 :root {
+  --motion-spring-view: var(--motion-ease-settle, cubic-bezier(.22, 1, .36, 1));
+  --motion-view-duration: 460ms;
+  --motion-view-out-duration: 240ms;
   --motion-spring-smooth: var(--motion-ease, ease-out);
   --motion-spring-pop: var(--motion-ease, ease-out);
   --motion-smooth-duration: 320ms;
@@ -6,6 +9,7 @@
   --motion-feedback-exit: 190ms;
 }
 :root[data-motion-preference="rich"] {
+  --motion-view-duration: 500ms;
   --motion-smooth-duration: 340ms;
   --motion-pop-duration: 420ms;
 }
@@ -26,9 +30,9 @@
   from { scale: 1; translate: 0 0; opacity: 1; }
   to { scale: .9; translate: 0 4px; opacity: 0; }
 }
-:root[data-motion-preference="off"] { --motion-smooth-duration: 0ms; }
+:root[data-motion-preference="off"] { --motion-smooth-duration: 0ms; --motion-view-duration: 0ms; --motion-view-out-duration: 0ms; }
 @media (prefers-reduced-motion: reduce) {
-  :root, :root[data-motion-preference] { --motion-smooth-duration: 0ms; }
+  :root, :root[data-motion-preference] { --motion-smooth-duration: 0ms; --motion-view-duration: 0ms; --motion-view-out-duration: 0ms; }
 }
 
 .ui-action-disclosure { position: relative; flex: 0 0 auto; }

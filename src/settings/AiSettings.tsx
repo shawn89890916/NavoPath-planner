@@ -85,6 +85,10 @@ export default function AiSettings({
   return (
     <>
       <SettingSection variant="grouped" title={lang === "zh" ? "智能辅助" : "Smart assistance"}>
+        <SettingRow anchor="show-navo-ai" title={lang === "zh" ? "显示 Navo AI 入口" : "Show Navo AI shortcut"}
+          control={<SettingToggle checked={!settings.hideAi} ariaLabel={lang === "zh" ? "显示 Navo AI 入口" : "Show Navo AI shortcut"}
+            onChange={(show) => onSave({ hideAi: !show })} />}
+        />
         <SettingRow
           anchor="ai-estimate"
           title={lang === "zh" ? "自动估算任务用时" : "Estimate task duration"}
@@ -119,6 +123,22 @@ export default function AiSettings({
               checked={Boolean(settings.aiMemoryEnabled)}
               ariaLabel={t(lang, "settings.allowAiContext")}
               onChange={(next) => onSave({ aiMemoryEnabled: next })}
+            />
+          }
+        />
+        <SettingRow
+          anchor="ai-adaptive-personalization"
+          title={lang === "zh" ? "个性化推荐与后台总结" : "Adaptive suggestions & background summary"}
+          description={
+            lang === "zh"
+              ? "在后台自动总结你的任务、习惯与使用偏好，自适应调整 AI 欢迎语、候选问题与插件推荐。"
+              : "Automatically summarizes your tasks, habits, and preferences in the background to tailor AI welcome copy, suggestions, and plugin tips."
+          }
+          control={
+            <SettingToggle
+              checked={settings.aiAdaptivePersonalization !== false}
+              ariaLabel={lang === "zh" ? "个性化推荐与后台总结" : "Adaptive suggestions & background summary"}
+              onChange={(next) => onSave({ aiAdaptivePersonalization: next })}
             />
           }
         />

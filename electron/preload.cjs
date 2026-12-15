@@ -8,6 +8,12 @@ contextBridge.exposeInMainWorld("desktopApi", {
     setItem: (key, value) => ipcRenderer.invoke("auth-storage:set", key, value),
     removeItem: (key) => ipcRenderer.invoke("auth-storage:remove", key)
   },
+  takeDesktopAuthCode: () => ipcRenderer.invoke("desktop-auth:take"),
+  onDesktopAuthReady: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on("desktop-auth:ready", handler);
+    return () => ipcRenderer.removeListener("desktop-auth:ready", handler);
+  },
   takePostUpdateNotice: () => ipcRenderer.invoke("updater:takePostUpdateNotice"),
   getThemeState: () => ipcRenderer.invoke("theme:get"),
   setThemeSource: (source) => ipcRenderer.invoke("theme:set-source", source),

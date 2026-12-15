@@ -72,7 +72,7 @@ export default function CommandPalette({
                 moveActive(activeIndex + (event.key === "ArrowDown" ? 1 : -1));
               } else if (event.key === "Home" || event.key === "End") {
                 event.preventDefault();
-                moveActive(event.key === "Home" ? 0 : -1);
+                moveActive(event.key === "End" ? -1 : 0);
               } else if (event.key === "Enter" && activeResult) {
                 event.preventDefault();
                 onChoose(activeResult);

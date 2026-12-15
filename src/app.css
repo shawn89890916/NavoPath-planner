@@ -2439,7 +2439,8 @@ body:has(:active)::-webkit-scrollbar-thumb {
   margin-inline: 3px 5px;
   letter-spacing: 0;
 }
-.df-date-num small:last-child { margin-inline-end: 0; }
+.df-date-num > small:last-child { margin-inline-end: 0; }
+.df-date-month, .df-date-day { display: inline-block; }
 .df-date-wd {
   font: 500 15px/1.2 var(--df-font-ui);
   color: var(--text-muted);
@@ -6675,7 +6676,7 @@ html[data-motion-scope="workspace"] .df-app > .df-execute {
   view-transition-name: navo-motion-surface;
   animation: none;
 }
-html[data-motion-scope="timeline"] #df-execute-timeline .df-timeline-content {
+html:is([data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) #df-execute-timeline .df-timeline-content {
   view-transition-name: navo-motion-surface;
 }
 html[data-motion-scope="planning"] .df-app > .df-planning .df-tree-wrap {
@@ -6683,37 +6684,37 @@ html[data-motion-scope="planning"] .df-app > .df-planning .df-tree-wrap {
 }
 /* Fixed controls need their own upper snapshots: live DOM z-index cannot put
    them above the browser's view-transition overlay. */
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) .df-app > .df-header {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-app > .df-header {
   view-transition-name: navo-static-header;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) .df-compact-execute-controls {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-compact-execute-controls {
   view-transition-name: navo-static-date-controls;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-execute-timeline .df-date-title-compact {
+html[data-motion-scope="workspace"] #df-execute-timeline .df-date-title-compact {
   view-transition-name: navo-static-date-tag;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) .df-mobile-dock--viewport {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-mobile-dock--viewport {
   view-transition-name: navo-static-dock;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) .df-mobile-floating-actions {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-mobile-floating-actions {
   view-transition-name: navo-static-floating-actions;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) .df-app > .df-add-fab {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-app > .df-add-fab {
   view-transition-name: navo-static-add;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) .df-app > .df-ai-fab {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) .df-app > .df-ai-fab {
   view-transition-name: navo-static-ai;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-execute-timeline .df-date-arrow.left {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) #df-execute-timeline .df-date-arrow.left {
   view-transition-name: navo-static-previous;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-execute-timeline .df-date-arrow.right {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) #df-execute-timeline .df-date-arrow.right {
   view-transition-name: navo-static-next;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-execute-timeline .df-view-switch-vertical {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) #df-execute-timeline .df-view-switch-vertical {
   view-transition-name: navo-static-timeline-views;
 }
-html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-execute-timeline .df-exit-fullscreen-btn {
+html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"], [data-motion-scope="timeline-view"]) #df-execute-timeline .df-exit-fullscreen-btn {
   view-transition-name: navo-static-fullscreen-exit;
 }
 :where(html[data-motion-scope])::view-transition-group(*),
@@ -6738,9 +6739,10 @@ html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-exe
 ::view-transition-group(navo-static-timeline-views),
 ::view-transition-group(navo-static-fullscreen-exit),
 ::view-transition-group(navo-static-month-heading) {
-  z-index: 1;
+  z-index: 4;
 }
 ::view-transition-group(navo-motion-surface) {
+  z-index: 0;
   overflow: clip;
 }
 ::view-transition-old(navo-motion-surface) {
@@ -6750,6 +6752,95 @@ html:is([data-motion-scope="workspace"], [data-motion-scope="timeline"]) #df-exe
 ::view-transition-new(navo-motion-surface) {
   animation: navo-motion-new var(--motion-layout) var(--motion-ease) both;
 }
+html[data-motion-scope="timeline-view"]::view-transition-group(navo-motion-surface) {
+  animation: none;
+}
+html[data-motion-scope="timeline-view"]::view-transition-old(navo-motion-surface) {
+  transform-origin: var(--tv-origin-x, 50%) var(--tv-origin-y, 50%);
+  animation: navo-tv-out var(--motion-view-out-duration, 240ms) var(--motion-spring-smooth) both;
+}
+html[data-motion-scope="timeline-view"]::view-transition-new(navo-motion-surface),
+html[data-motion-fallback][data-motion-scope="timeline-view"] #df-execute-timeline .df-timeline-content {
+  transform-origin: var(--tv-origin-x, 50%) var(--tv-origin-y, 50%);
+  animation: navo-tv-in-transform var(--motion-view-duration, 460ms) var(--motion-spring-view) both,
+    navo-tv-in-opacity var(--motion-base) var(--motion-spring-smooth) both;
+}
+@keyframes navo-tv-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(var(--tv-out-x, 0px), var(--tv-out-y, 0px), 0) scale(var(--tv-out-scale, .96)); }
+}
+@keyframes navo-tv-in-transform {
+  from { transform: translate3d(var(--tv-in-x, 0px), var(--tv-in-y, 0px), 0) scale(var(--tv-in-scale, .96)); }
+  to { transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes navo-tv-in-opacity { from { opacity: 0; } to { opacity: 1; } }
+html[data-motion-preference="off"][data-motion-scope="timeline-view"]::view-transition-old(navo-motion-surface),
+html[data-motion-preference="off"][data-motion-scope="timeline-view"]::view-transition-new(navo-motion-surface) {
+  animation-duration: .001ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion-scope="timeline-view"]::view-transition-old(navo-motion-surface),
+  html[data-motion-scope="timeline-view"]::view-transition-new(navo-motion-surface) { animation-duration: .001ms; }
+}
+html[data-motion-scope="timeline"]::view-transition-old(navo-motion-surface),
+html[data-motion-scope="timeline"]::view-transition-new(navo-motion-surface) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--motion-spring-smooth);
+}
+
+/* Restore the browser's per-name geometry keyframes before tuning the spring. */
+::view-transition-group(.navo-vt-ruler),
+::view-transition-group(.navo-vt-text),
+::view-transition-group(.navo-vt-task) {
+  z-index: 2;
+  animation: revert;
+  animation-duration: var(--motion-view-duration);
+  animation-timing-function: var(--motion-spring-view);
+}
+html::view-transition-group(.navo-vt-task) {
+  overflow: clip;
+  border-radius: var(--radius-card);
+}
+::view-transition-old(.navo-vt-ruler),
+::view-transition-old(.navo-vt-text),
+::view-transition-old(.navo-vt-task) {
+  display: block;
+  animation: navo-shared-out 180ms var(--motion-spring-smooth) both;
+  mix-blend-mode: plus-lighter;
+}
+::view-transition-new(.navo-vt-ruler),
+::view-transition-new(.navo-vt-text),
+::view-transition-new(.navo-vt-task) {
+  animation: navo-shared-in 180ms var(--motion-spring-smooth) both;
+  mix-blend-mode: plus-lighter;
+}
+::view-transition-old(.navo-vt-ruler):only-child,
+::view-transition-old(.navo-vt-text):only-child,
+::view-transition-old(.navo-vt-task):only-child {
+  mix-blend-mode: normal;
+  animation-duration: 160ms;
+}
+html::view-transition-old(.navo-vt-ruler),
+html::view-transition-new(.navo-vt-ruler) {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+html::view-transition-old(.navo-vt-text),
+html::view-transition-new(.navo-vt-text) {
+  object-fit: contain;
+  height: 100%;
+  width: auto;
+}
+html::view-transition-old(.navo-vt-task),
+html::view-transition-new(.navo-vt-task) {
+  object-fit: none;
+  object-position: left top;
+  width: 100%;
+  height: 100%;
+}
+@keyframes navo-shared-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes navo-shared-in { from { opacity: 0; } to { opacity: 1; } }
 /* Settings keep the shell and moving selection pill in place. Let only the
    selected page content softly crossfade, like the nearby island controls. */
 html[data-motion-scope="settings"]::view-transition-old(navo-motion-surface) {
@@ -7086,7 +7177,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   height: 34px;
   border: 1px solid transparent; border-radius: var(--paper-radius); background: transparent;
   color: var(--text-muted);
-  padding: 8px; box-shadow: none;
+  box-shadow: none;
   cursor: pointer;
   backdrop-filter: blur(10px);
   opacity: .76;
@@ -8265,7 +8356,8 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-app .df-icon-button {
   box-shadow: none; filter: none;
 }
-.df-app .df-exit-fullscreen-btn {
+#root .df-app.is-timeline-fullscreen .df-exit-fullscreen-btn {
+  padding: 6px;
   box-shadow: none; filter: none;
 }
 .df-app .df-preview-action {
@@ -11654,32 +11746,36 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 }
 .df-ai-capability-state span { color: var(--text-muted); }
 .df-agent-run-card small { color: var(--text-muted); }
-.df-agent-run-card p { color: var(--text-muted); }
-.df-agent-run-card dd { color: var(--text-muted); }
+.df-agent-run-card p { margin: 0; color: var(--text-muted); font: 450 13px/1.5 var(--paper-sans); }
+.df-agent-run-card dd { color: var(--text-main); }
 .df-ai-capability-state.locked { border-style: solid; }
-.df-agent-confirm-card code { overflow-wrap: anywhere; font-size: 11px; }
 .df-agent-applied > span { font-size: 12px; }
-.df-agent-confirm-card button { border: 1px solid var(--paper-rule-strong); background: var(--surface-raised); color: var(--text-primary); padding: 7px 10px; }
+.df-agent-confirm-card button { border: 0; border-radius: var(--radius-detail); background: color-mix(in srgb, var(--surface-tint) 68%, transparent); color: var(--text-main); padding: 7px 14px; font: 560 12.5px/1.2 var(--paper-sans); cursor: pointer; }
 .df-external-calendar-settings button { border: 1px solid var(--paper-rule-strong); background: var(--surface-raised); color: var(--text-primary); padding: 7px 10px; }
-.df-agent-confirm-card button:hover { color: var(--accent-active); border-color: var(--accent-active); }
+.df-agent-confirm-card button:hover:not(:disabled) { background: var(--surface-tint); color: var(--text-main); }
 .df-external-calendar-settings button:hover { color: var(--accent-active); border-color: var(--accent-active); }
-.df-agent-confirm-card button:focus-visible { outline: 1px solid var(--accent-active); outline-offset: 2px; }
+.df-agent-confirm-card button:focus-visible { outline: 2px solid var(--accent-active); outline-offset: 2px; }
 .df-external-calendar-settings button:focus-visible { outline: 1px solid var(--accent-active); outline-offset: 2px; }
 .df-agent-confirm-card {
   display: grid;
-  gap: 8px;
-  border: 1px solid var(--paper-rule);
-  background: color-mix(in srgb, var(--surface-raised) 92%, var(--accent-active) 8%);
-  padding: 11px 12px; border-color: color-mix(in srgb, var(--accent-active) 50%, var(--paper-rule)); }
+  gap: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+  padding: 14px 16px;
+}
 .df-agent-confirm-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.df-agent-confirm-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.df-agent-confirm-card header strong { color: var(--text-main); font: 620 13.5px/1.3 var(--paper-sans); }
+.df-agent-confirm-card header small { color: var(--text-muted); font: 500 12px/1.3 var(--paper-sans); }
+.df-agent-confirm-card footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 2px; }
 .df-agent-confirm-card article > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.df-agent-confirm-card article { display: grid; gap: 5px; padding: 9px 0; border-top: 1px solid var(--paper-rule); }
-.df-agent-confirm-card dl { display: grid; gap: 4px; margin: 0; }
-.df-agent-confirm-card dl > div { display: grid; grid-template-columns: minmax(90px, .4fr) 1fr; gap: 8px; font-size: 12px; }
-.df-agent-confirm-card dt { font-weight: 650; }
-.df-agent-confirm-card dd { margin: 0; overflow-wrap: anywhere; }
-.df-agent-confirm-card .primary { background: color-mix(in srgb, var(--surface-raised) 90%, var(--accent-active) 10%); color: var(--accent-active); border-color: var(--paper-rule); border-bottom-color: var(--accent-active); }
+.df-agent-confirm-card article > div strong { color: var(--text-main); font: 600 13px/1.35 var(--paper-sans); }
+.df-agent-confirm-card article { display: grid; gap: 6px; padding: 10px 0 6px; border-top: 1px solid var(--border-subtle); }
+.df-agent-confirm-card dl { display: grid; gap: 5px; margin: 2px 0 0; }
+.df-agent-confirm-card dl > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; font-size: 12.5px; line-height: 1.45; }
+.df-agent-confirm-card dt { color: var(--text-muted); font-weight: 500; }
+.df-agent-confirm-card dd { margin: 0; color: var(--text-main); font-weight: 520; overflow-wrap: anywhere; }
+.df-agent-confirm-card .primary { background: var(--accent-active); color: var(--accent-on); border: 0; }
 .df-agent-forbidden { border-left: 2px solid var(--danger); padding-left: 8px; color: var(--danger); font-size: 12px; }
 .df-agent-decision-outcome { color: var(--text-muted); font-size: 12px; }
 .df-agent-audit-list { display: grid; max-height: min(52vh, 520px); overflow: auto; padding: 14px 18px; border-bottom: 1px solid var(--paper-rule); background: var(--surface-main); }
@@ -15978,7 +16074,12 @@ body.df-unified-dragging .df-unified-drag-overlay {
   box-shadow: 0 18px 50px rgba(39, 35, 30, .14);
   corner-shape: var(--corner-shape, squircle);
 }
-#root .df-app.theme-dark .df-ai-panel-reference,
+#root .df-app.theme-dark .df-ai-panel-reference {
+  --panel-paper: var(--surface-main);
+  background: var(--panel-paper);
+  border-color: var(--border-soft);
+  box-shadow: var(--paper-float-shadow);
+}
 #root .df-app.theme-dark .df-task-detail.df-entity-editor {
   --panel-paper: var(--surface-raised);
   background: var(--panel-paper);
@@ -16364,17 +16465,22 @@ body.df-unified-dragging .df-unified-drag-overlay {
 .df-ai-code-block pre code { padding: 0; background: transparent; white-space: pre; }
 .df-agent-run-card {
   display: grid;
-  gap: 8px;
-  border: 1px solid var(--paper-rule);
-  background: color-mix(in srgb, var(--surface-raised) 92%, var(--accent-active) 8%);
-  padding: 11px 12px; margin-top: 22px; }
-.df-agent-run-card :is(.df-agent-applied, .df-agent-confirm-card) { margin-top: 16px; border-radius: var(--radius-card); box-shadow: none; corner-shape: var(--corner-shape, squircle); }
-.df-agent-applied {
-  display: grid;
-  gap: 8px;
+  gap: 10px;
   border: 0;
   background: transparent;
   padding: 0;
+  margin-top: 12px;
+}
+.df-agent-run-card :is(.df-agent-applied, .df-agent-confirm-card) { margin-top: 0; border-radius: var(--radius-card); box-shadow: none; corner-shape: var(--corner-shape, squircle); }
+.df-agent-applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  padding: 10px 14px;
   animation: navo-agent-applied .42s ease-out both;
 }
 .df-agent-applied.executed button { justify-self: start; }
@@ -16448,51 +16554,12 @@ body.df-unified-dragging .df-unified-drag-overlay {
   box-shadow: none; grid-column: 1; grid-row: 2; color: var(--text-muted); background: transparent; }
 #root .df-app .df-ai-panel-reference .df-ai-attach-btn:hover { color: var(--text-main); background: var(--paper-note); }
 #root .df-app .df-ai-panel-reference .df-ai-attach-btn.active { color: var(--text-main); background: var(--paper-note); }
-.df-ai-inline-model {
-  grid-column: 2;
+#root .df-app .df-ai-panel-reference .df-ai-inline-model {
+  grid-column: 3;
   grid-row: 2;
-  position: relative;
-  min-width: 0;
+  justify-self: end;
   align-self: center;
-}
-.df-ai-inline-model::after {
-  content: "⌄";
-  position: absolute;
-  top: 50%;
-  right: 7px;
-  color: var(--text-muted);
-  font: 600 11px/1 var(--paper-mono);
-  pointer-events: none;
-  transform: translateY(-55%);
-}
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select {
-  width: min(190px, 22vw);
-  min-width: 118px;
-  height: 34px;
-  padding: 0 22px 0 0;
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  border-radius: 0;
-  color: var(--text-muted);
-  background: transparent;
-  background-color: transparent;
-  background-image: none;
-  box-shadow: none;
-  outline: 0;
-  font: 560 11px/1 var(--paper-mono);
-  cursor: pointer;
-}
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select:hover { color: var(--text-main); }
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select:focus-visible { color: var(--text-main); }
-.df-ai-inline-model:focus-within::before {
-  content: "";
-  position: absolute;
-  right: 7px;
-  bottom: 2px;
-  left: 0;
-  height: 1px;
-  background: var(--paper-accent-rule);
+  min-width: 0;
 }
 #root .df-app .df-ai-panel-reference .df-ai-send-btn {
   width: 36px;
@@ -16525,29 +16592,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
 }
 #root .df-app .df-ai-panel-reference .df-ai-send-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .df-ai-stop-icon { width: 8px; height: 8px; border-radius: var(--radius-card); background: currentColor; corner-shape: var(--corner-shape, squircle); }
-#root .df-app .df-ai-panel-reference .df-ai-attach-menu.df-ai-composer-menu {
-  position: absolute;
-  z-index: 90;
-  bottom: 50px;
-  left: 0;
-  width: min(330px, calc(100vw - 52px));
-  border: 1px solid var(--paper-rule-strong);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-  box-shadow: var(--paper-float-shadow);
-  corner-shape: var(--corner-shape, squircle);
-}
-.df-ai-composer-setting { min-height: 46px; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 9px; color: var(--text-main); }
-.df-ai-composer-menu-model { display: none; }
-.df-ai-composer-setting > span { color: var(--text-muted); font-size: 11px; }
-.df-ai-composer-setting select { min-width: 0; width: 100%; min-height: 34px; border: 0; border-bottom: 1px solid var(--paper-rule); border-radius: 0; color: var(--text-main); background: transparent; box-shadow: none; }
-#root .df-app .df-ai-panel-reference .df-ai-composer-menu-model select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; background-color: transparent; background-image: none; box-shadow: none; }
-.df-ai-composer-menu-rule { height: 1px; margin: 4px 8px; background: var(--paper-rule); }
-.df-ai-composer-upload { min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-main); cursor: pointer; }
-.df-ai-composer-upload svg { flex: none; color: var(--text-muted); }
-.df-ai-composer-upload:hover { background: var(--paper-note); }
-.df-ai-composer-upload:hover svg { color: currentColor; }
-.df-ai-composer-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 @media (max-width: 700px) {
   #root .df-app .df-ai-panel-reference {
     top: max(8px, env(safe-area-inset-top));
@@ -16587,14 +16631,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-ai-panel-reference .df-ai-composer-row { grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-rows: auto 44px; }
   #root .df-app .df-ai-panel-reference .df-ai-composer-row textarea { padding-top: 11px; }
   .df-ai-inline-model { display: none; }
-  .df-ai-composer-menu-model { display: grid; }
-  #root .df-app .df-ai-panel-reference .df-ai-attach-menu.df-ai-composer-menu {
-    right: -1px;
-    bottom: calc(100% + 8px);
-    left: -1px;
-    width: auto;
-    max-width: none;
-  }
   #root .df-app .df-ai-panel-reference .df-ai-attach-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   #root .df-app .df-ai-panel-reference .df-ai-send-btn { grid-column: 3; width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .df-ai-task-row-top > strong { flex-basis: 100%; }
@@ -17424,7 +17460,9 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
     right: 24px;
     bottom: 72px;
     z-index: 100;
+    transition: bottom var(--motion-layout) var(--motion-ease);
   }
+  #root .df-app.mode-execute > .df-add-fab[data-ai-hidden] { bottom: 22px; }
   #root .df-app.mode-execute > .df-ai-fab {
     position: fixed;
     right: 24px;
@@ -18980,6 +19018,9 @@ body[data-navopath-base-theme="light"],
 @media (width < 760px) {
   .df-workspace-overlay { inset: 0 0 var(--workspace-dock-height); }
   .df-workspace-overlay-card { width: 100%; border-radius: 0; }
+}
+@media (min-width: 760px) and (orientation: portrait), (min-width: 760px) and (max-width: 980px) and (orientation: landscape) {
+  .df-workspace-overlay { bottom: max(12px, calc(var(--workspace-dock-height, 0px) + 12px)); }
 }
 @media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
   #root .df-app[data-overlay-panel-open][data-phone-execution] {

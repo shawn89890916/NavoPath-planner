@@ -74,16 +74,29 @@
   font: 600 14px/1.2 var(--paper-sans);
 }
 #root .df-app .df-ai-conversation-rename button {
-  min-height: 38px;
-  padding: 0 8px;
-  border: 1px solid var(--paper-rule-strong);
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
   border-radius: var(--radius-control);
   color: var(--text-muted);
-  background: transparent;
+  background: color-mix(in srgb, var(--surface-tint) 68%, transparent);
   box-shadow: none;
   font: 600 11px/1 var(--paper-sans);
+  cursor: pointer;
 }
-#root .df-app .df-ai-conversation-rename button[type="submit"] { color: var(--accent-active); }
+#root .df-app .df-ai-conversation-rename button[type="submit"] {
+  color: var(--accent-on);
+  background: var(--accent-active);
+}
 #root .df-app .df-ai-conversation-rename button:hover,
-#root .df-app .df-ai-conversation-rename button:focus-visible { border-color: currentColor; }
+#root .df-app .df-ai-conversation-rename button:focus-visible {
+  color: var(--text-main);
+  background: var(--surface-tint);
+}
+#root .df-app .df-ai-conversation-rename button[type="submit"]:hover,
+#root .df-app .df-ai-conversation-rename button[type="submit"]:focus-visible {
+  color: var(--accent-on);
+  background: var(--accent-active);
+  opacity: .9;
+}
 .df-app.theme-dark .df-ai-conversation-menu { box-shadow: 0 14px 34px rgba(0, 0, 0, .42); }

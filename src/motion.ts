@@ -52,6 +52,7 @@ export function applyMotionPreference(preference: MotionPreference, targetWindow
   root.style.setProperty("--motion-feedback-exit", `${MOTION.feedbackExit}ms`);
   if (globalThis.CSS?.supports("animation-timing-function", "linear(0, 1)")) {
     root.style.setProperty("--motion-spring-smooth", springCurve());
+    root.style.setProperty("--motion-spring-view", springCurve(preference === "rich" ? .055 : .035));
     root.style.setProperty("--motion-spring-pop", springCurve(preference === "rich" ? .24 : .20));
   }
   try { targetWindow.localStorage.setItem(MOTION_PREFERENCE_KEY, preference); } catch { /* Session-only when storage is unavailable. */ }
@@ -63,7 +64,7 @@ export function effectiveMotionPreference(targetWindow: Window | null | undefine
 }
 
 export type MotionDirection = "backward" | "forward" | "neutral";
-export type MotionScope = "timeline" | "workspace" | "settings" | "planning";
+export type MotionScope = "timeline-view" | "timeline" | "workspace" | "settings" | "planning";
 
 type ViewTransitionLike = {
   finished: Promise<unknown>;
@@ -82,11 +83,18 @@ export function prefersReducedMotion(targetWindow: Window | null | undefined = t
 }
 
 function clearTransitionState(root: HTMLElement) {
+  if (root.dataset.motionScope === "timeline-view") {
+    for (const name of ["origin-x", "origin-y", "in-x", "in-y", "in-scale", "out-x", "out-y", "out-scale"]) {
+      root.style.removeProperty("--tv-" + name);
+    }
+  }
   delete root.dataset.motionDirection;
   delete root.dataset.motionFallback;
   delete root.dataset.motionScope;
   root.style.removeProperty("--motion-shift-x");
 }
+
+export type BeforeCapture = () => { afterCommit?: () => void; cleanup?: () => void } | void;
 
 export async function runMotionTransition(
   update: () => void,
@@ -95,6 +103,7 @@ export async function runMotionTransition(
     document?: Document | null;
     duration?: number;
     scope?: MotionScope;
+    beforeCapture?: BeforeCapture;
     /** Selections with different keys must each commit, even in the same scope. */
     key?: object;
     updates?: "latest" | "all";
@@ -116,7 +125,14 @@ export async function runMotionTransition(
   const active: { skip?: (nextKey: object | MotionScope) => void } = {};
   activeTransitions.set(targetDocument, active);
   const root = targetDocument.documentElement;
+  let capture: ReturnType<BeforeCapture> = undefined;
+  const release = () => {
+    const previous = capture;
+    capture = undefined;
+    previous?.cleanup?.();
+  };
   const finish = () => {
+    release();
     // A cancelled navigation must not clear a newer navigation's direction.
     if (activeTransitions.get(targetDocument) !== active) return;
     activeTransitions.delete(targetDocument);
@@ -129,7 +145,11 @@ export async function runMotionTransition(
   }
 
   const direction = options.direction ?? "neutral";
+  const replayFallback = root.dataset.motionFallback === "true";
+  if (root.dataset.motionScope === "timeline-view") clearTransitionState(root);
   delete root.dataset.motionFallback;
+  // Commit the animation-free style before reusing the same CSS keyframes.
+  if (replayFallback) void root.offsetWidth;
   root.dataset.motionDirection = direction;
   root.dataset.motionScope = scope;
   const distance = scope === "timeline" || scope === "workspace" && targetWindow?.matchMedia?.("(orientation: portrait)").matches
@@ -143,8 +163,10 @@ export async function runMotionTransition(
       if (committed || (options.updates !== "all" && activeTransitions.get(targetDocument) !== active)) return;
       committed = true;
       update();
+      capture?.afterCommit?.();
     };
     try {
+      capture = options.beforeCapture?.();
       const transition = startViewTransition.call(targetDocument, commit);
       // Skipping an overlapping transition rejects ready even if finished resolves.
       void transition.ready?.catch(() => undefined);
@@ -152,6 +174,7 @@ export async function runMotionTransition(
         // Apply independent and relative commands before capturing their successor.
         if (options.updates === "all" || nextKey !== key) commit();
         transition.skipTransition?.();
+        release();
       };
       await transition.finished;
     } catch (error) {
@@ -164,12 +187,17 @@ export async function runMotionTransition(
     return;
   }
 
-  root.dataset.motionFallback = "true";
-  update();
-  if (targetWindow) {
-    await new Promise<void>((resolve) => targetWindow.setTimeout(resolve, options.duration ?? MOTION.layout));
+  active.skip = release;
+  try {
+    capture = options.beforeCapture?.();
+    update();
+    capture?.afterCommit?.();
+    root.dataset.motionFallback = "true";
+    const duration = scope === "timeline-view" ? (root.dataset.motionPreference === "rich" ? 500 : 460) : scope === "timeline" ? 320 : MOTION.layout;
+    if (targetWindow) await new Promise<void>(resolve => targetWindow.setTimeout(resolve, options.duration ?? duration));
+  } finally {
+    finish();
   }
-  finish();
 }
 
 export function scheduleMotionCommit(

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { Language } from "../types";
 import { CloseButton } from "./UiPrimitives";
 
@@ -7,83 +7,72 @@ const examples = {
   en: ["Tidy my desk", "Reply to a message", "Read two pages"],
 };
 
-export function useTaskExample(active: boolean, lang: Language, fieldRef?: RefObject<HTMLInputElement | null>) {
-  return useCallback((field: HTMLInputElement | null) => {
-    if (fieldRef) fieldRef.current = field;
-    if (!field || !active) return;
-    const placeholder = field.placeholder;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let timer: number | undefined;
-    let example = 0;
-    let length = 0;
-    let deleting = false;
-    let blinks = 0;
+export function startTaskExample(field: HTMLInputElement, lang: Language) {
+  const placeholder = field.placeholder;
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let timer: number | undefined;
+  let example = 0;
+  let length = 0;
+  let deleting = false;
+  let blinks = 0;
 
-    function tick() {
-      if (!field || field.value) return;
-      const text = examples[lang][example];
-      field.dataset.taskExampleValue = text;
-      if (!deleting && length === text.length && blinks < 6) {
-        field.placeholder = text + (blinks % 2 === 0 ? "▏" : "");
-        timer = window.setTimeout(tick, blinks++ === 0 ? 1000 : 135);
-        return;
-      }
-      if (length === text.length) deleting = true;
-      field.placeholder = text.slice(0, length) + "▏";
-      const progress = length / text.length;
-      let delay = deleting ? 20 + 26 * progress ** 2 : 39 + 45 * (2 * progress - 1) ** 2;
-      if (deleting && length === 0) {
-        example = (example + 1) % examples[lang].length;
-        length = 0;
-        deleting = false;
-        blinks = 0;
-        delay = 38;
-      }
-      length += deleting ? -1 : 1;
-      timer = window.setTimeout(tick, delay);
+  function tick() {
+    if (!field || field.value) return;
+    const text = examples[lang][example];
+    field.dataset.taskExampleValue = text;
+    if (!deleting && length === text.length && blinks < 6) {
+      field.placeholder = text + (blinks % 2 === 0 ? "▏" : "");
+      timer = window.setTimeout(tick, blinks++ === 0 ? 1000 : 135);
+      return;
     }
-
-    function restart() {
-      if (!field) return;
-      window.clearTimeout(timer);
-      if (field.value) {
-        delete field.dataset.taskExample;
-        delete field.dataset.taskExampleValue;
-        field.placeholder = placeholder;
-        return;
-      }
-      const text = examples[lang][example];
-      field.dataset.taskExample = motion.matches ? "static" : "typing";
-      field.dataset.taskExampleValue = text;
-      if (motion.matches) {
-        field.placeholder = text;
-        return;
-      }
-      length = text.length;
+    if (length === text.length) deleting = true;
+    field.placeholder = text.slice(0, length) + "▏";
+    const progress = length / text.length;
+    let delay = deleting ? 20 + 26 * progress ** 2 : 39 + 45 * (2 * progress - 1) ** 2;
+    if (deleting && length === 0) {
+      example = (example + 1) % examples[lang].length;
+      length = 0;
       deleting = false;
       blinks = 0;
-      tick();
+      delay = 38;
     }
+    length += deleting ? -1 : 1;
+    timer = window.setTimeout(tick, delay);
+  }
 
-    field.addEventListener("input", restart);
-    motion.addEventListener("change", restart);
-    restart();
-    const focusFrame = window.requestAnimationFrame(() => {
-      if (field.getClientRects().length && !document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) {
-        field.focus({ preventScroll: true });
-      }
-    });
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      window.clearTimeout(timer);
-      delete field.dataset.taskExampleValue;
-      motion.removeEventListener("change", restart);
-      field.removeEventListener("input", restart);
+  function restart() {
+    if (!field) return;
+    window.clearTimeout(timer);
+    if (field.value) {
       delete field.dataset.taskExample;
+      delete field.dataset.taskExampleValue;
       field.placeholder = placeholder;
-      if (fieldRef) fieldRef.current = null;
-    };
-  }, [active, fieldRef, lang]);
+      return;
+    }
+    const text = examples[lang][example];
+    field.dataset.taskExample = motion.matches ? "static" : "typing";
+    field.dataset.taskExampleValue = text;
+    if (motion.matches) {
+      field.placeholder = text;
+      return;
+    }
+    length = text.length;
+    deleting = false;
+    blinks = 0;
+    tick();
+  }
+
+  field.addEventListener("input", restart);
+  motion.addEventListener("change", restart);
+  restart();
+  return () => {
+    window.clearTimeout(timer);
+    delete field.dataset.taskExampleValue;
+    motion.removeEventListener("change", restart);
+    field.removeEventListener("input", restart);
+    delete field.dataset.taskExample;
+    field.placeholder = placeholder;
+  };
 }
 
 export function OnboardingCue({ anchor, targetSelector, followRow, followTimeline, lang, onClose, children }: {

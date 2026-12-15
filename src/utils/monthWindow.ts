@@ -1,16 +1,11 @@
-const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+import { addDays as addIsoDays } from "./recurrence";
 
-export function addIsoDays(value: string, days: number) {
-  const date = new Date(`${value}T00:00:00`);
-  date.setDate(date.getDate() + days);
-  return iso(date);
-}
+export { addIsoDays };
 
 export function startOfCalendarWeek(value: string, weekStartsOn: 0 | 1 = 0) {
   const date = new Date(`${value}T00:00:00`);
   const offset = (date.getDay() - weekStartsOn + 7) % 7;
-  date.setDate(date.getDate() - offset);
-  return iso(date);
+  return addIsoDays(value, -offset);
 }
 
 export function buildWeekWindow(anchor: string, before = 16, after = 24, weekStartsOn: 0 | 1 = 0) {
