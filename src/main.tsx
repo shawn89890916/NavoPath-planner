@@ -25,7 +25,6 @@ import { RightUtilityPanel } from "./components/RightUtilityPanel";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay";
 import { normalizePomodoroClockFont, POMODORO_EXTENSION_KEY } from "./widget/pomodoroAppearance";
 import type { ExtensionContribution } from "./extensions/types";
-import { highlightTaskLocation } from "./utils/highlightTaskLocation";
 import { DailyTimelineGrid, TimelineDayBoundaries } from "./components/ExecutionSharedLayout";
 import { applyDocumentTheme, getThemePreference, resolveEffectiveTheme, resolveInitialBootTheme, subscribeSystemTheme, systemIsDark } from "./utils/theme";
 import { themeVars } from "./WorkspacePresentation";
@@ -124,7 +123,8 @@ import { extendActiveTimelineRecord, nextOverrunExtensionEnd, resolvePomodoroTas
 import { hasActiveTaskSchedule, applyScheduledTimelineRecord, calculateTimelineRecordEnd, calendarDateTimeSpanMinutes, clockTimeSpanMinutes, findScheduledTimelineRecord, normalizeTimelineRecord, rescheduleTimelineRecord, timelineRecordDurationMinutes } from "./utils/timelineRecords";
 import { anchoredTimelineScrollTop, timelineZoomFromPinch } from "./utils/timelineZoom";
 import { expandTimedCalendarEvent } from "./utils/calendarEventSlices";
-import { MOTION, runMotionTransition, scheduleMotionCommit } from "./motion";
+import type { TimelineView } from "./motion/timelineViewTransition";
+import { MOTION, prefersReducedMotion, runMotionTransition, scheduleMotionCommit } from "./motion";
 import { useFeedbackPresence, useMotionPresence } from "./useMotionPresence";
 import { useMotionSelection } from "./useMotionSelection";
 import { applyMotionPreference, readMotionPreference } from "./motion";
@@ -170,7 +170,23 @@ const MobileQuickAddSheet = lazy(() => import("./MobileTaskSummary").then((modul
 const MobileTimelineDraftSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileTimelineDraftSheet })));
 const EditDrawer = lazy(()=>import("./EditDrawer"));
 const DateQuickPicker = lazy(() => import("./components/DateQuickPicker").then(({ DateQuickPicker }) => ({ default: DateQuickPicker })));
-const MonthView = lazy(() => import("./MonthView"));
+let viewMotion: typeof import("./motion/timelineViewTransition") | undefined;
+function loadViewMotion() {
+  return import("./motion/timelineViewTransition").then(module => viewMotion = module).catch(() => undefined);
+}
+let monthModule: Promise<typeof import("./MonthView")> | undefined;
+let resolvedMonthView: typeof import("./MonthView").default | undefined;
+function loadMonthView() {
+  return monthModule ??= import("./MonthView").then(module => {
+    resolvedMonthView = module.default;
+    return module;
+  }).catch(error => {
+    monthModule = undefined;
+    throw error;
+  });
+}
+function preloadMonthView() { void loadMonthView().catch(() => undefined); }
+const LazyMonthView = lazy(loadMonthView);
 const ScheduleTemplatePanel = lazy(() => import("./components/ScheduleTemplatePanel"));
 
 const ProactiveNotificationCenter = lazy(() => import("./components/ProactiveNotificationCenter").then((module) => ({ default: module.ProactiveNotificationCenter })));
@@ -265,7 +281,7 @@ function loadCandidatePanelWidth() {
   return null;
 }
 
-type TimelineView = "daily" | "3day" | "weekly" | "month";
+
 type AiPlanPrefs = { scope: "day" | "3day" | "week"; strategy: "random" | "byProject" | "alternativeProject" | "longShort" };
 type SettingsPatch = Partial<Settings>;
 type QueuedDataSave = { payload: PlannerData; version: number; pendingSavedAt: string };
@@ -1057,16 +1073,54 @@ function App() {
   const [aiPlanPrefs, setAiPlanPrefs] = useState<AiPlanPrefs>({ scope: "day", strategy: "longShort" });
   const [timelineView, setTimelineView] = useState<TimelineView>("daily");
   const timelineViewFocusRef = useRef<TimelineFocusTarget | null>(null);
-  const changeTimelineView = useMotionSelection<TimelineView>(timelineView, (nextView) => {
-    const viewportFocus = (timelineView === "month" ? timelineViewFocusRef.current : null)
-      ?? { ...currentTimelineViewportFocus(), source: "schedule" as const };
-    timelineViewFocusRef.current = viewportFocus;
-    setSelectedDate(viewportFocus.date);
-    setVisibleTimelineDate(viewportFocus.date);
-    setTimelineView(nextView);
-    if (nextView !== "month") setPendingTimelineFocus(viewportFocus);
-    setDragCreate(null);
-  }, "timeline", ["daily", "3day", "weekly", "month"]);
+  // A resolved import can still suspend on React.lazy's first render.
+  const MonthView = resolvedMonthView ?? LazyMonthView;
+  useEffect(() => {
+    if (!prefersReducedMotion()) void loadViewMotion();
+  }, []);
+  const viewRequest = useRef(0);
+  const viewPending = useRef(0);
+  async function changeTimelineView(nextView: TimelineView, clicked?: TimelineFocusTarget) {
+    const request = ++viewRequest.current;
+    if (!viewMotion && !prefersReducedMotion()) {
+      await loadViewMotion();
+      if (request !== viewRequest.current) return;
+    }
+    if (nextView === "month" && !resolvedMonthView) {
+      try { await loadMonthView(); }
+      catch {
+        if (request === viewRequest.current) showNotice({ message: lang === "zh" ? "月历加载失败，请重试" : "Could not load the month. Please retry." });
+        return;
+      }
+      if (request !== viewRequest.current) return;
+    }
+    if (!clicked && nextView === timelineView && !viewPending.current) return;
+    const focus = clicked ?? (timelineView === "month" && timelineViewFocusRef.current
+      ? { ...timelineViewFocusRef.current, date: selectedDate }
+      : { ...currentTimelineViewportFocus(), source: "schedule" as const });
+    viewPending.current = request;
+    try {
+      await runMotionTransition(() => {
+        const apply = document.documentElement.dataset.motionScope === "timeline-view"
+          ? viewMotion?.captureTimelineView(timelineView, nextView, focus.date) : undefined;
+        flushSync(() => {
+          timelineViewFocusRef.current = focus;
+          setSelectedDate(focus.date);
+          setVisibleTimelineDate(focus.date);
+          setTimelineView(nextView);
+          if (clicked) {
+            setMonthQuickAdd(null);
+            setCompactExecuteView("schedule");
+            requestTimelineFocus(focus);
+          } else if (nextView !== "month") setPendingTimelineFocus(focus);
+          setDragCreate(null);
+        });
+        apply?.();
+      }, { scope: "timeline-view", key: viewRequest });
+    } finally {
+      if (request === viewPending.current) viewPending.current = 0;
+    }
+  }
   const monthScrollRef = useRef<HTMLDivElement>(null);
   const [monthDropDate, setMonthDropDate] = useState("");
   // Continuous-timeline infinite scroll: records the pre-shift scrollTop and the
@@ -2050,10 +2104,6 @@ function App() {
     void startNewAiConversation();
   }, [aiOpen, data]);
 
-  useEffect(() => {
-    if (timelineView === "daily") setFullscreen(false);
-  }, [timelineView]);
-
   // Range views become the compact reading mode when the candidate shelf is
   // collapsed. Keep this derived here so every collapse/expand entry point is
   // consistent, including the week-view fullscreen control.
@@ -2708,18 +2758,21 @@ if (cached?.data && cached?.settings) {
         : origin.viewportY - container.getBoundingClientRect().top;
       container.scrollTo({ top: Math.max(0, effectTop(origin.date, origin.startTime) - originOffset), behavior: "instant" });
     }
-    const frame = window.requestAnimationFrame(() => {
+    const align = () => {
       const viewportOffset = pendingTimelineFocus.viewportY === undefined
         ? timelineFocusViewportOffset(container)
         : pendingTimelineFocus.viewportY - container.getBoundingClientRect().top;
       const nextScrollTop = Math.max(0, targetTop - viewportOffset);
-      container.scrollTo({ top: nextScrollTop, behavior: pendingTimelineFocus.behavior || "auto" });
+      if (pendingTimelineFocus.behavior === "smooth") container.scrollTo({ top: nextScrollTop, behavior: "smooth" });
+      else container.scrollTop = nextScrollTop;
       setVisibleTimelineDate(targetDate);
       timelineInitialFocusCompleteRef.current = true;
       lastTimelineScrollRef.current = { top: container.scrollTop, left: container.scrollLeft };
       if (pendingTimelineFocus.highlight && pendingTimelineFocus.taskId) {
         const node = container.querySelector<HTMLElement>(`.df-time-block[data-task-id="${CSS.escape(pendingTimelineFocus.taskId)}"]`);
-        if (node) highlightTaskLocation(node);
+        if (node) void import("./utils/highlightTaskLocation").then(({ highlightTaskLocation }) => {
+          if (node.isConnected) highlightTaskLocation(node);
+        });
       }
       if (pendingTimelineFocus.source === "now") {
         if (nowReturnSettleTimerRef.current !== null) window.clearTimeout(nowReturnSettleTimerRef.current);
@@ -2755,7 +2808,9 @@ if (cached?.data && cached?.settings) {
         nowReturnSettleTimerRef.current = window.setTimeout(finishReturn, 1400);
       }
       setPendingTimelineFocus(null);
-    });
+    };
+    if (pendingTimelineFocus.behavior !== "smooth" && pendingTimelineFocus.source !== "now") return align();
+    const frame = window.requestAnimationFrame(align);
     return () => window.cancelAnimationFrame(frame);
   }, [pendingTimelineFocus, selectedDate, timelineView, dayStartHour, settings?.continuousCrossDayScroll, timelineSlotHeight]);
 
@@ -7488,6 +7543,10 @@ if (cached?.data && cached?.settings) {
     const focus = dayTasks
       ? { startTime: dayTasks.find((task) => task.scheduledStart)?.scheduledStart || minutesToTime(dayStartHour * 60) }
       : currentTimelineViewportFocus();
+    if (timelineView !== "daily") {
+      void changeTimelineView("daily", { ...focus, date, source: "schedule" });
+      return;
+    }
     setMonthQuickAdd(null);
     setSelectedDate(date);
     setVisibleTimelineDate(date);
@@ -9477,7 +9536,7 @@ if (cached?.data && cached?.settings) {
     };
     document.addEventListener("keydown", handleShortcut);
     return () => document.removeEventListener("keydown", handleShortcut);
-  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, timerTaskId, timerRunning, headerTask, lang, today]);
+  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, selectedDate, timerTaskId, timerRunning, headerTask, lang, today]);
 
   const hasOpenEditor = Boolean(drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || workspacePanel
     || habitPanel || dialog.host || drag || dragCreate || dragOverlay || mobilePlacement || scheduleTemplateOpen);
@@ -10658,6 +10717,7 @@ if (cached?.data && cached?.settings) {
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
                   <select
                     aria-label={t(lang, "timeline.switchView")}
+                    onPointerEnter={preloadMonthView} onFocus={preloadMonthView}
                     value={timelineView}
                     onChange={(event) => changeTimelineView(event.target.value as TimelineView)}
                   >
@@ -11590,8 +11650,11 @@ if (cached?.data && cached?.settings) {
               </div>
               {!productPresentation && !compactLayout && <SegmentedControl<TimelineView> className="df-view-switch-vertical"
                 vertical inert={isOverlayPanelOpen} label={t(lang, "timeline.switchView")} value={timelineView}
-                items={(["daily", "3day", "weekly", "month"] as const).map(value => ({ value, label: viewLabel(lang, value) }))}
-                onChange={changeTimelineView} />}
+                items={(["daily", "3day", "weekly", "month"] as const).map(value => ({
+                  value, label: viewLabel(lang, value),
+                  pointer: value === "month" ? { onPointerEnter: preloadMonthView, onFocus: preloadMonthView } : undefined,
+                }))}
+                onReselect={() => void changeTimelineView(timelineView)} onChange={changeTimelineView} />}
             </div>
           </section>
           <WorkspaceOverlay panel={overlayPanelContent} avoidingDrag={isDraggingTask} />

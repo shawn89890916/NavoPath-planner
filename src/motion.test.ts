@@ -190,3 +190,25 @@ describe("motion helpers", () => {
     await Promise.all([first, second]);
   });
 });
+
+it.each([.035, .055])("settles the view spring after a peak of %s", bounce => {
+  const samples = springCurve(bounce).slice(7, -1).split(",").map(Number);
+  expect(Math.max(...samples)).toBeCloseTo(1 + bounce, 3);
+  expect(samples.at(-1)).toBe(1);
+});
+
+it("commits only the last of five rapid view requests and clears geometry", async () => {
+  const callbacks: (() => void)[] = [];
+  const doc = motionDocument(motionWindow(), callback => {
+    callbacks.push(callback);
+    return { finished: Promise.resolve() };
+  });
+  const commit = vi.fn();
+  const requests = Array.from({ length: 5 }, (_, index) =>
+    runMotionTransition(() => commit(index), { document: doc, scope: "timeline-view" }));
+  callbacks.forEach(callback => callback());
+  await Promise.all(requests);
+  expect(commit).toHaveBeenCalledExactlyOnceWith(4);
+  expect(doc.documentElement.dataset.motionScope).toBeUndefined();
+  expect(doc.documentElement.style.removeProperty).toHaveBeenCalledWith("--tv-origin-x");
+});

@@ -52,6 +52,7 @@ export function applyMotionPreference(preference: MotionPreference, targetWindow
   root.style.setProperty("--motion-feedback-exit", `${MOTION.feedbackExit}ms`);
   if (globalThis.CSS?.supports("animation-timing-function", "linear(0, 1)")) {
     root.style.setProperty("--motion-spring-smooth", springCurve());
+    root.style.setProperty("--motion-spring-view", springCurve(preference === "rich" ? .055 : .035));
     root.style.setProperty("--motion-spring-pop", springCurve(preference === "rich" ? .24 : .20));
   }
   try { targetWindow.localStorage.setItem(MOTION_PREFERENCE_KEY, preference); } catch { /* Session-only when storage is unavailable. */ }
@@ -63,7 +64,7 @@ export function effectiveMotionPreference(targetWindow: Window | null | undefine
 }
 
 export type MotionDirection = "backward" | "forward" | "neutral";
-export type MotionScope = "timeline" | "workspace" | "settings" | "planning";
+export type MotionScope = "timeline-view" | "timeline" | "workspace" | "settings" | "planning";
 
 type ViewTransitionLike = {
   finished: Promise<unknown>;
@@ -82,6 +83,11 @@ export function prefersReducedMotion(targetWindow: Window | null | undefined = t
 }
 
 function clearTransitionState(root: HTMLElement) {
+  if (root.dataset.motionScope === "timeline-view") {
+    for (const name of ["origin-x", "origin-y", "in-x", "in-y", "in-scale", "out-x", "out-y", "out-scale"]) {
+      root.style.removeProperty("--tv-" + name);
+    }
+  }
   delete root.dataset.motionDirection;
   delete root.dataset.motionFallback;
   delete root.dataset.motionScope;
@@ -129,6 +135,7 @@ export async function runMotionTransition(
   }
 
   const direction = options.direction ?? "neutral";
+  if (root.dataset.motionScope === "timeline-view") clearTransitionState(root);
   delete root.dataset.motionFallback;
   root.dataset.motionDirection = direction;
   root.dataset.motionScope = scope;
@@ -164,12 +171,14 @@ export async function runMotionTransition(
     return;
   }
 
-  root.dataset.motionFallback = "true";
-  update();
-  if (targetWindow) {
-    await new Promise<void>((resolve) => targetWindow.setTimeout(resolve, options.duration ?? MOTION.layout));
+  try {
+    update();
+    root.dataset.motionFallback = "true";
+    const duration = scope === "timeline-view" ? (root.dataset.motionPreference === "rich" ? 500 : 460) : MOTION.layout;
+    if (targetWindow) await new Promise<void>(resolve => targetWindow.setTimeout(resolve, options.duration ?? duration));
+  } finally {
+    finish();
   }
-  finish();
 }
 
 export function scheduleMotionCommit(

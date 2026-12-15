@@ -8,6 +8,11 @@ describe("shortcuts", () => {
     expect(ids).not.toContain("planning");
   });
 
+  it("maps ascending numeric shortcuts to progressively wider views", () => {
+    expect(["1", "2", "3", "4"].map(key => matchShortcut({ key } as KeyboardEvent)?.id))
+      .toEqual(["day-view", "three-day-view", "week-view", "month-view"]);
+  });
+
   it("does not fire while typing", () => {
     expect(isTypingContext({ tagName: "input" } as unknown as EventTarget)).toBe(true);
     expect(isTypingContext({ tagName: "div", isContentEditable: true } as unknown as EventTarget)).toBe(true);
