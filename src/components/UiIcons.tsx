@@ -55,6 +55,7 @@ export const UiFilterIcon = createPathIcon("M4 6h16M7 12h10m-7 6h4");
 export const UiFlagIcon = createPathIcon("M5 21V4m0 0h11l-2 4 2 4H5");
 export const UiFolderInputIcon = createPathIcon("M3 7h7l2 2h9v10H3V7Zm7 7h6m-2-2 2 2-2 2");
 export const UiReturnIcon = createPathIcon("m8 7-4 4 4 4m-4-4h10a6 6 0 0 1 6 6");
+export const UiArrowRightIcon = createPathIcon("M5 12h14M12 5l7 7-7 7");
 export const UiCursorIcon = createPathIcon("M4 3v17l4-4 4 7 4-2-4-7h6L4 3Z");
 export const UiDownloadIcon = createPathIcon("M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2");
 export const UiPointingHandIcon = createPathIcon("M9 14V4a2 2 0 0 1 4 0v7m0-1a2 2 0 0 1 4 0v2m0-1a2 2 0 0 1 4 0v6a5 5 0 0 1-5 5h-4a5 5 0 0 1-4-2l-4-5a2 2 0 0 1 3-2l3 3");

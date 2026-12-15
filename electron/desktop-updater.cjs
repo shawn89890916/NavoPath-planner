@@ -1,6 +1,6 @@
 const { normalizeUpdateHighlights } = require("./update-highlights.cjs");
 
-function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, confirmUpdate, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, automaticChecks = true, persistAutomaticChecks = () => {}, manualDownloadOnly = false, openManualDownload = null, defer = setImmediate }) {
+function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, automaticChecks = true, persistAutomaticChecks = () => {}, manualDownloadOnly = false, openManualDownload = null, defer = setImmediate }) {
   let acceptsBeta = acceptBetaUpdates === true;
   let checksAutomatically = automaticChecks === true;
   const isManualDownload = Boolean(manualDownloadOnly);
@@ -16,8 +16,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
   };
   let configured = false;
   let checkPromise = null;
-  let confirmationPromise = null;
-  let lastPromptedVersion = "";
+  let downloadPromise = null;
   let installScheduled = false;
 
   function publish(patch) {
@@ -63,23 +62,32 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
 
   async function setAcceptBetaUpdates(enabled) {
     if (typeof enabled !== "boolean") throw new TypeError("Beta update preference must be a boolean.");
-    // Never change providers midway through a check, confirmation, or download.
-    while (checkPromise || confirmationPromise) await (checkPromise || confirmationPromise);
+    // Never change providers midway through a check or background download.
+    while (checkPromise || downloadPromise) await (checkPromise || downloadPromise);
     persistAcceptBetaUpdates(enabled);
     if (acceptsBeta === enabled) return acceptsBeta;
     acceptsBeta = enabled;
     if (configured) applyChannel(getUpdater());
-    lastPromptedVersion = "";
     if (!installScheduled) publish({ status: isPackaged ? "idle" : "unsupported", availableVersion: "", highlights: null, progress: 0, message: state.message });
     return acceptsBeta;
   }
 
-  function install() {
+  async function install() {
+    if (isManualDownload) {
+      if (state.status !== "available" || typeof openManualDownload !== "function") return false;
+      try {
+        await openManualDownload(state.availableVersion);
+        return true;
+      } catch (error) {
+        fail(error);
+        return false;
+      }
+    }
+    // Only a verified update-downloaded event permits installation.
     if (state.status !== "downloaded" || installScheduled) return false;
     installScheduled = true;
     defer(() => {
       try {
-        // The confirmation already covers installation and restarting the app.
         getUpdater().quitAndInstall(true, true);
       } catch (error) {
         fail(error);
@@ -88,44 +96,39 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     return true;
   }
 
-  function confirmAndUpdate(manual) {
-    if (confirmationPromise) return confirmationPromise;
-    if (!["available", "downloaded"].includes(state.status) || installScheduled) return Promise.resolve(state);
-    if (!manual && lastPromptedVersion === state.availableVersion) return Promise.resolve(state);
-    lastPromptedVersion = state.availableVersion;
-    confirmationPromise = (async () => {
+  function downloadAvailable() {
+    if (isManualDownload) return Promise.resolve(state);
+    if (downloadPromise) return downloadPromise;
+    if (state.status !== "available") return Promise.resolve(state);
+    downloadPromise = (async () => {
       try {
-        if (!await confirmUpdate(state.availableVersion, state.highlights)) return state;
-        if (isManualDownload) {
-          if (typeof openManualDownload === "function") await openManualDownload(state.availableVersion);
-          return state;
-        }
-        if (state.status === "available") {
-          publish({ status: "downloading", progress: 0, message: "" });
-          await getUpdater().downloadUpdate();
-        }
-        // Only a verified update-downloaded event permits installation.
-        if (state.status === "downloaded") install();
+        publish({ status: "downloading", progress: 0, message: "" });
+        await getUpdater().downloadUpdate();
+        if (state.status === "downloading") publish({ status: "available", progress: 0 });
         return state;
       } catch (error) {
         return fail(error);
       }
-    })().finally(() => { confirmationPromise = null; });
-    return confirmationPromise;
+    })().finally(() => { downloadPromise = null; });
+    return downloadPromise;
   }
 
   function check(manual = false) {
     if (!isPackaged || (!manual && !checksAutomatically)) return Promise.resolve(state);
     if (checkPromise) return checkPromise;
-    if (confirmationPromise) return confirmationPromise;
+    if (downloadPromise) return downloadPromise;
     if (state.status === "downloading") return Promise.resolve(state);
-    if (state.status === "downloaded" || (manual && state.status === "available")) return confirmAndUpdate(manual);
+    if (state.status === "downloaded") return Promise.resolve(state);
+    if (state.status === "available" && !isManualDownload) return downloadAvailable();
     checkPromise = (async () => {
       try {
         configure();
         publish({ status: "checking", progress: 0, message: "" });
         await getUpdater().checkForUpdates();
-        return manual || checksAutomatically ? await confirmAndUpdate(manual) : state;
+        if (!isManualDownload && state.status === "available" && (manual || checksAutomatically)) {
+          return await downloadAvailable();
+        }
+        return state;
       } catch (error) {
         return fail(error);
       }

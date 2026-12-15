@@ -154,6 +154,7 @@ installBrowserFallback();
 const AuthGate = lazy(() => import("./AuthGate"));
 const loadDesktopControls = () => import("./components/DesktopDockControls");
 const DesktopDockControls = lazy(loadDesktopControls);
+const DesktopUpdateAction = lazy(() => loadDesktopControls().then(({ DesktopUpdateAction }) => ({ default: DesktopUpdateAction })));
 const PostUpdateNotice = lazy(() => loadDesktopControls().then(({ PostUpdateNotice }) => ({ default: PostUpdateNotice })));
 const PluginGuidePageLazy = lazy(() => import("./PluginGuidePage"));
 const loadSettingsPanel = () => import("./SettingsPanel");
@@ -10431,6 +10432,11 @@ if (cached?.data && cached?.settings) {
           <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>
             {saveStatusText}
           </span>
+          {window.desktopApi && !compactLayout && (
+            <Suspense fallback={null}>
+              <DesktopUpdateAction lang={lang} />
+            </Suspense>
+          )}
           {!window.desktopApi && !compactLayout && (
             <Suspense fallback={null}>
               <WebDownloadCta lang={lang} />
@@ -11600,7 +11606,7 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && aiPanel && workspaceChatPanel && <div className="df-utility-backdrop" data-workspace-backdrop data-motion-closing={aiPresence.closing || undefined} onMouseDown={closeWorkspaceChat} />}
       {!productAiPresentation && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
-      {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} onNavigate={openSettingsSection} /></Suspense>}
+      {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer
           pointer={drag.pointer}

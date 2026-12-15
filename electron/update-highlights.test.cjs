@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeUpdateHighlights, formatUpdateDetail } = require("./update-highlights.cjs");
+const { normalizeUpdateHighlights } = require("./update-highlights.cjs");
 
 test("plain bilingual update highlights are short, unique and safe for display", () => {
   const safe = normalizeUpdateHighlights({
@@ -10,10 +10,7 @@ test("plain bilingual update highlights are short, unique and safe for display",
   assert.deepEqual(safe.zh, ["【修复】加入 快捷键", "设置", "保持对齐"]);
   assert.equal(safe.en[0], "Fix setting");
   assert.ok(safe.en[1].length <= 126 && safe.en[1].endsWith("…"));
-  assert.match(formatUpdateDetail(safe, true), /^本次更新\n• 【修复】加入 快捷键\n• 设置/);
-  assert.match(formatUpdateDetail(safe, false), /^What's new\n• Fix setting/);
   assert.equal(normalizeUpdateHighlights({zh:["没有英文"]}), null);
-  assert.doesNotMatch(formatUpdateDetail(null, true), /本次更新/);
 });
 
 test("installed highlights must match the running version; malformed data stays silent", () => {

@@ -1,13 +1,234 @@
-.df-post-update-notice {
-  width: min(100%, 26rem);
-  max-height: 100%;
-  overflow: auto;
-  padding: 20px;
+#root .df-app .df-header:has(.df-post-update-banner[data-expanded="true"]) {
+  z-index: 40;
+}
+
+#root .df-app .df-post-update-banner {
+  position: relative;
+  order: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+#root .df-app .df-post-update-banner.is-closing {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+#root .df-app .df-post-update-banner--floating {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 60;
+}
+
+#root .df-app .df-post-update-trigger {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px 2px;
+  border: 1px solid var(--border-soft);
+  border-radius: min(var(--radius-card, 10px), 10px);
+  background: var(--surface-card);
   color: var(--text-main);
+  font: 560 0.79rem/1 var(--paper-sans, var(--df-font-ui));
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#root .df-app .df-post-update-trigger:hover,
+#root .df-app .df-post-update-banner[data-expanded="true"] .df-post-update-trigger {
+  background: var(--surface-tint);
+  border-color: var(--text-faint);
+}
+
+#root .df-app .df-post-update-trigger:focus-visible {
+  outline: 2px solid var(--accent-active);
+  outline-offset: 2px;
+}
+
+#root .df-app .df-post-update-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-success);
+  flex-shrink: 0;
+}
+
+#root .df-app .df-post-update-label {
+  color: var(--text-main);
+}
+
+#root .df-app .df-post-update-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  transition: transform 160ms ease;
+}
+
+#root .df-app .df-post-update-banner[data-expanded="true"] .df-post-update-chevron {
+  transform: rotate(180deg);
+}
+
+#root .df-app .df-post-update-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+  pointer-events: none;
+}
+
+#root .df-app .df-post-update-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-success);
+  transform-origin: left center;
+  animation: df-post-update-progress var(--post-update-dismiss-ms, 6000ms) linear forwards;
+}
+
+#root .df-app .df-post-update-progress-fill[data-paused="true"] {
+  animation: none;
+  transform: scaleX(1);
+}
+
+@keyframes df-post-update-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+#root .df-app .df-post-update-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 45;
+  width: min(340px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  color: var(--text-main);
+  box-shadow: var(--shadow-soft);
+  corner-shape: var(--corner-shape, squircle);
   overflow-wrap: anywhere;
 }
-.df-post-update-notice > h2 { margin: 0; font-size: 18px; }
-.df-post-update-notice > p { margin: 4px 0 14px; color: var(--text-muted); font-size: 13px; }
-.df-post-update-notice > ul { font-size: 14px; }
-.df-post-update-notice > ul > li + li { margin-top: 6px; }
-.df-post-update-notice > footer { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+#root .df-app .df-post-update-popover::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 10px;
+}
+
+#root .df-app .df-post-update-popover-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+#root .df-app .df-post-update-popover-head > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#root .df-app .df-post-update-popover-head strong {
+  font-size: 14px;
+  font-weight: 640;
+  color: var(--text-main);
+}
+
+#root .df-app .df-post-update-popover-head span {
+  font: 500 12px/1.2 var(--paper-mono, var(--paper-sans));
+  color: var(--text-muted);
+}
+
+#root .df-app .df-post-update-close {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+#root .df-app .df-post-update-close:hover {
+  background: var(--surface-tint);
+  color: var(--text-main);
+}
+
+#root .df-app .df-post-update-close:focus-visible {
+  outline: 2px solid var(--accent-active);
+  outline-offset: 2px;
+}
+
+#root .df-app .df-post-update-popover > ul {
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+#root .df-app .df-post-update-popover > ul > li + li {
+  margin-top: 5px;
+}
+
+#root .df-app .df-post-update-popover-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--paper-rule);
+}
+
+#root .df-app .df-post-update-notes-link {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-decoration: none;
+  border-bottom: 1px solid var(--paper-rule);
+}
+
+#root .df-app .df-post-update-notes-link:hover {
+  color: var(--text-main);
+  border-bottom-color: var(--text-muted);
+}
+
+#root .df-app .df-post-update-notes-link:focus-visible {
+  outline: 2px solid var(--accent-active);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root .df-app .df-post-update-banner,
+  #root .df-app .df-post-update-chevron {
+    transition: none;
+  }
+}
+
+:root[data-motion-preference="off"] #root .df-app .df-post-update-banner,
+:root[data-motion-preference="off"] #root .df-app .df-post-update-chevron {
+  transition: none;
+}

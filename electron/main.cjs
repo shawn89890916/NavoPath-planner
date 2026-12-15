@@ -31,7 +31,7 @@ const {
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
 const { buildMacApplicationMenu, buildMacManualDownloadUrl, createMacTrayImage } = require("./macos-menu.cjs");
 const { takePostUpdateNotice } = require("./post-update-notice.cjs");
-const { formatUpdateDetail, readInstalledHighlights } = require("./update-highlights.cjs");
+const { readInstalledHighlights } = require("./update-highlights.cjs");
 const {
   DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
   applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
@@ -150,26 +150,6 @@ const desktopUpdater = createDesktopUpdater({
     : null,
   onState: (updateState) => {
     broadcastToLiveWindows(BrowserWindow.getAllWindows(), "updater:state", updateState);
-  },
-  confirmUpdate: async (version, highlights) => {
-    const zh = app.getLocale().startsWith("zh");
-    const options = {
-      type: "info",
-      title: zh ? "NavoPath 更新" : "NavoPath update",
-      message: zh ? `发现新版本 ${version.replace(/-beta\.([0-9]+)$/, " Beta $1")}` : `NavoPath ${version.replace(/-beta\.([0-9]+)$/, " Beta $1")} is available`,
-      detail: formatUpdateDetail(highlights, zh, { manualDownload: isMac }),
-      buttons: isMac
-        ? (zh ? ["下载更新", "稍后"] : ["Download update", "Later"])
-        : (zh ? ["确认更新", "稍后"] : ["Update now", "Later"]),
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true,
-    };
-    const win = primaryWindowRegistry.get();
-    const result = await (win && win.isVisible()
-      ? dialog.showMessageBox(win, options)
-      : dialog.showMessageBox(options));
-    return result.response === 0;
   },
 });
 
@@ -557,7 +537,7 @@ handleTrusted("updater:setAutomaticUpdateChecks", (_event, enabled) => desktopUp
 handleTrusted("updater:getAcceptBetaUpdates", () => desktopUpdater.getAcceptBetaUpdates());
 handleTrusted("updater:setAcceptBetaUpdates", (_event, enabled) => desktopUpdater.setAcceptBetaUpdates(enabled));
 handleTrusted("updater:check", () => desktopUpdater.check(true));
-handleTrusted("updater:install", () => desktopUpdater.check(true).then(() => desktopUpdater.getState().status === "downloaded"));
+handleTrusted("updater:install", () => desktopUpdater.install());
 
 // Auto-launch at system startup (toggled from Settings)
 handleTrusted("autolaunch:get", () => {

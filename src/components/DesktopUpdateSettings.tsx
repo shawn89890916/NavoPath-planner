@@ -27,11 +27,11 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
     if (!state) return lang === "zh" ? "正在读取版本…" : "Reading version…";
     if (state.status === "checking") return lang === "zh" ? "正在检查更新…" : "Checking for updates…";
     if (state.status === "available") {
-      if (state.manualDownload) return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，确认后前往下载新版 macOS 安装包` : `${formatVersionLabel(state.availableVersion || "")} available. Confirm to download the new macOS installer.`;
-      return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，确认后自动更新并重启` : `${formatVersionLabel(state.availableVersion || "")} available. Confirm to update and restart.`;
+      if (state.manualDownload) return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，macOS 需下载安装包覆盖更新` : `${formatVersionLabel(state.availableVersion || "")} available. macOS requires downloading the installer to replace the app.`;
+      return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，准备后台下载…` : `${formatVersionLabel(state.availableVersion || "")} available. Preparing background download…`;
     }
-    if (state.status === "downloading") return lang === "zh" ? `正在下载 ${state.progress}%` : `Downloading ${state.progress}%`;
-    if (state.status === "downloaded") return lang === "zh" ? `${formatVersionLabel(state.availableVersion || "")} 已准备好安装` : `${formatVersionLabel(state.availableVersion || "")} is ready to install`;
+    if (state.status === "downloading") return lang === "zh" ? `正在后台下载 ${state.progress}%` : `Downloading in background ${state.progress}%`;
+    if (state.status === "downloaded") return lang === "zh" ? `${formatVersionLabel(state.availableVersion || "")} 已下载就绪，重启后完成更新` : `${formatVersionLabel(state.availableVersion || "")} downloaded and ready. Restart to update.`;
     if (state.status === "current") return lang === "zh" ? "当前已是最新版" : "You're up to date";
     if (state.status === "error") return lang === "zh" ? `更新失败：${state.message}` : `Update failed: ${state.message}`;
     return "";
@@ -39,19 +39,25 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
   const highlights = state && ["available", "downloading", "downloaded"].includes(state.status) ? state.highlights?.[lang === "zh" ? "zh" : "en"] : undefined;
   const currentHighlights = state?.currentHighlights?.[lang === "zh" ? "zh" : "en"];
   const busy = !state || state.status === "checking" || state.status === "downloading";
+  const canInstall = state?.status === "downloaded" || Boolean(state?.status === "available" && state.manualDownload);
   const actionLabel = state?.status === "downloaded"
-    ? (lang === "zh" ? "重启并安装" : "Restart and install")
-    : state?.status === "available"
-      ? (state.manualDownload
-        ? (lang === "zh" ? "下载安装包" : "Download update")
-        : (lang === "zh" ? "立即更新" : "Update now"))
+    ? (lang === "zh" ? "重启并更新" : "Restart to update")
+    : state?.status === "available" && state.manualDownload
+      ? (lang === "zh" ? "下载安装包" : "Download update")
       : (lang === "zh" ? "立即检查更新" : "Check for updates");
 
   return <section className="df-update-card" aria-label={lang === "zh" ? "桌面应用更新" : "Desktop app updates"}>
     <div>{state?.currentVersion && <strong>{lang === "zh" ? "当前版本" : "Current version"} {formatVersionLabel(state.currentVersion)}</strong>}
       {statusText && <small role="status">{statusText}</small>}</div>
-    <SettingActionButton tone="primary" disabled={busy} onClick={() => state?.status === "downloaded" ? void api?.installUpdate() : void api?.checkForUpdates().then(setState)}>{actionLabel}</SettingActionButton>
+    <SettingActionButton tone="primary" disabled={busy} onClick={() => canInstall ? void api?.installUpdate() : void api?.checkForUpdates().then(setState)}>{actionLabel}</SettingActionButton>
     {state?.status === "downloading" && <progress max="100" value={state.progress} />}
+    {state?.manualDownload && (
+      <p className="df-update-mac-guide">
+        {lang === "zh"
+          ? "macOS 更新方式：下载新版 .dmg 安装包后，将 NavoPath 拖入「应用程序」覆盖原应用并重新打开；如遇系统安全提示，请在「系统设置 → 隐私与安全性」中选择「仍要打开」。"
+          : "How to update on macOS: download the new .dmg installer, drag NavoPath into Applications to replace the app, then reopen it. If macOS blocks launch, choose Open Anyway in System Settings → Privacy & Security."}
+      </p>
+    )}
     {[highlights, currentHighlights].map((points, index) => points?.length ? <div key={index} className="df-update-highlights">
       <strong>{index ? (lang === "zh" ? "当前版本亮点" : "Highlights in this version") : (lang === "zh" ? "本次更新" : "What's new")}</strong>
       <UpdateHighlightList lang={lang} points={points} onNavigate={index ? onNavigate : undefined} />

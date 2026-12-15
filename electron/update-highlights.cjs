@@ -30,19 +30,6 @@ function normalizeUpdateHighlights(value) {
   return result.zh.length && result.en.length ? result : null;
 }
 
-function formatUpdateDetail(highlights, zh, { manualDownload = false } = {}) {
-  const end = manualDownload
-    ? (zh
-      ? "确认后将在浏览器下载新版 macOS 安装包（.dmg），打开后拖入“应用程序”覆盖即可。"
-      : "Confirm to download the new macOS installer (.dmg) in your browser, then drag NavoPath into Applications to replace it.")
-    : (zh
-      ? "确认后将自动下载并安装更新，完成后重启 NavoPath。"
-      : "Confirm to download and install the update automatically, then restart NavoPath.");
-  const lines = normalizeUpdateHighlights(highlights)?.[zh ? "zh" : "en"];
-  if (!lines?.length) return end;
-  return [zh ? "本次更新" : "What's new", ...lines.map(line => "• " + line), "", end].join("\n");
-}
-
 function readInstalledHighlights(raw, version) {
   if (typeof raw !== "string" || raw.length > 8192) return null;
   try {
@@ -53,4 +40,4 @@ function readInstalledHighlights(raw, version) {
   }
 }
 
-module.exports = { MAX_HIGHLIGHTS, normalizeUpdateHighlights, formatUpdateDetail, plainText, readInstalledHighlights };
+module.exports = { MAX_HIGHLIGHTS, normalizeUpdateHighlights, plainText, readInstalledHighlights };

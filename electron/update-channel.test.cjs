@@ -33,9 +33,10 @@ function githubHarness(currentVersion, stableVersion = "1.5.1", feedTags, stable
     if (await updater.isUpdateAvailable(info)) updater.emit("update-available", info);
     else updater.emit("update-not-available", info);
   };
+  updater.downloadUpdate = async () => {};
   const service = createDesktopUpdater({
     isPackaged: true, currentVersion, getUpdater: () => updater,
-    confirmUpdate: async () => false, onState: () => {},
+    onState: () => {},
   });
   return { service, updater, requests };
 }

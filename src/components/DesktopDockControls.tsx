@@ -377,4 +377,5 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
   </div>;
 }
 
+export { default as DesktopUpdateAction } from "./DesktopUpdateAction";
 export { default as PostUpdateNotice } from "./PostUpdateNotice";

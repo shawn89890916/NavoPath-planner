@@ -1,6 +1,6 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AutoLaunchToggle, BetaUpdatePreference } from "./DesktopUpdateSettings";
+import { AutoLaunchToggle, BetaUpdatePreference, DesktopUpdateControl } from "./DesktopUpdateSettings";
 
 let renderer: ReactTestRenderer | undefined;
 afterEach(async () => { if (renderer) await act(async () => renderer!.unmount()); renderer = undefined; vi.unstubAllGlobals(); });
@@ -50,5 +50,33 @@ describe("Launch at startup", () => {
     await act(async () => toggle().props.onClick());
     expect(toggle().props["aria-checked"]).toBe(true);
     expect(renderer!.root.findByProps({ role: "alert" }).children).toEqual(["Could not change launch at startup. Try again."]);
+  });
+});
+
+describe("DesktopUpdateControl", () => {
+  it("shows explicit macOS replacement instructions when manualDownload is active", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("window", {
+      desktopApi: {
+        getUpdateState: async () => ({
+          status: "available",
+          currentVersion: "2.2.0-beta.19",
+          availableVersion: "2.2.0-beta.20",
+          progress: 0,
+          manualDownload: true,
+          message: "",
+        }),
+        onUpdateState: () => () => {},
+        checkForUpdates: async () => ({}),
+        installUpdate: async () => true,
+      },
+    });
+    await act(async () => {
+      renderer = create(<DesktopUpdateControl lang="zh" />);
+    });
+    const text = JSON.stringify(renderer!.toJSON());
+    expect(text).toContain("macOS 更新方式");
+    expect(text).toContain(".dmg");
+    expect(text).toContain("下载安装包");
   });
 });

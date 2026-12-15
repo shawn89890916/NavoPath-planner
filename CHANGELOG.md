@@ -2,6 +2,13 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.0 Beta 21
+
+#### 改进
+
+- 桌面端检测到新版本后直接在后台静默下载，不再弹出阻塞确认框；下载完成后在顶栏右侧显示可关闭的「重启并更新 →」提示。macOS 客户端在顶栏右侧提示「下载更新 →」，悬停及「应用更新」设置中均附有 `.dmg` 替换安装指引。
+- 更新完成后不再弹出居中模态窗，改为在右上角顶栏展示短暂的「已更新至…」横幅；悬停可展开更新详情，底部小进度条会在悬停时重置并暂停，离开后重新开始倒计时并自动消失。
+
 ### Desktop · 2.2.0 Beta 20
 
 #### 改进
@@ -3816,6 +3823,13 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.0 Beta 21
+
+#### Improved
+
+- Desktop updates now download silently in the background once detected without an interrupting modal dialog, and display a dismissible “Restart to update →” prompt on the right side of the top bar. On macOS, a dismissible “Download update →” prompt appears instead, with step-by-step `.dmg` replacement instructions on hover and in App updates settings.
+- Replaced the post-update modal dialog with a brief top-right top-bar banner that auto-dismisses via a small bottom progress bar; hovering expands update highlights while resetting and pausing the progress bar, and leaving restarts the countdown.
 
 ### Desktop · 2.2.0 Beta 20
 
