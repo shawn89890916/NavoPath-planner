@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 5
+
+#### 修复
+
+- 修复工作区加载或切换时，启用计时插件可能导致应用进入错误页的问题。
+
 ### Desktop · 2.2.1 Beta 4
 
 #### 改进
@@ -3881,6 +3887,12 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 5
+
+#### Fixed
+
+- Fixed an error page that could appear when opening or switching workspaces with a timer plugin enabled.
 
 ### Desktop · 2.2.1 Beta 4
 
