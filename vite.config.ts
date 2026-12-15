@@ -1,9 +1,20 @@
+import { readFile } from "node:fs/promises";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   base: "/",
-  plugins: [react()],
+  plugins: [react(), {
+    name: "compact-changelog",
+    apply: "build",
+    enforce: "pre",
+    async load(id) {
+      if (!id.endsWith("/CHANGELOG.md?raw")) return;
+      // The changelog page skips blank lines. Keep the canonical Markdown intact.
+      const source = await readFile(id.slice(0, -4), "utf8");
+      return "export default " + JSON.stringify(source.replace(/\r?\n(?:\r?\n)+/g, "\n"));
+    },
+  }],
   server: {
     host: "127.0.0.1",
     port: 5173

@@ -284,8 +284,8 @@ progress { display: block; margin: 7px 0; width: 90%; height: 6px; accent-color:
 .workspace .records th, .workspace .records td { width: auto; text-align: left; }
 .records td { vertical-align: top; }
 .workspace .records th:first-child { width: 20%; }
-.records td .copy-value { align-items: flex-start; }
-.records td .ui-icon-button { margin-top: -6px; }
+.records .copy-value { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; flex-wrap: nowrap; }
+.records .copy-value code { flex: 0 1 auto; }
 .records td pre { font-size: 12px; padding: 0; background: transparent; }
 .workspace pre {
   padding: 16px;
@@ -323,6 +323,7 @@ progress { display: block; margin: 7px 0; width: 90%; height: 6px; accent-color:
   justify-items: center;
   overflow-wrap: anywhere;
 }
+[data-theme="dark"] .package-icon { filter: invert(1) opacity(0.88); }
 .drop:hover { background: var(--wash); }
 .drop input { max-width: 100%; min-width: 0; }
 .drop input::file-selector-button { background: var(--accent-active); color: var(--accent-on); border: 0;
@@ -340,8 +341,6 @@ progress { display: block; margin: 7px 0; width: 90%; height: 6px; accent-color:
   .records tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .records td:nth-child(2) { display: block; }
   .records td:first-child, .records td:last-child, .records td:nth-child(2) { grid-column: auto; }
-  .records td .ui-icon-button { margin-top: 0; }
-  .records td .copy-value { display: flex; flex-direction: column; }
   .check { min-height: 44px; }
   .bar .ui-button { min-height: 44px; }
   .bar .ui-input { flex-basis: 100%; }

@@ -7,6 +7,14 @@ import type { Messages } from "../i18n";
 import type { McpProbeResult } from "../types";
 import { Copy, Json, errorText, Tabs, useTask, type Props } from "./shared";
 
+export function svgIconDataUrl(svg: string): string {
+  const source = svg.replace(/^(\s*<svg)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^'">])*)>/i, (tag, start, attrs: string) => {
+    const names = attrs.replace(/"[^"]*"|'[^']*'/g, "");
+    return /\sxmlns\s*=/.test(names) ? tag : start + ' xmlns="http://www.w3.org/2000/svg"' + attrs + ">";
+  });
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
+}
+
 const platforms = ["desktop", "web", "mobile"] as const;
 function endpoint(value: string) {
   const url = new URL(publicHttps(value));
@@ -63,7 +71,7 @@ function Validator({ t, openQueue }: Props) {
     {result && m && <section>
       <h2 className="segment">
         {result.icon && <img className="package-icon" alt="" width="36" height="36"
-          src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(result.icon)} />}
+          src={svgIconDataUrl(result.icon)} />}
         {m.name} <small>{t.valid}</small>
       </h2>
       <p>{m.id} · {t[m.kind]} · {m.version} · API v{m.apiVersion} · {m.author}</p>

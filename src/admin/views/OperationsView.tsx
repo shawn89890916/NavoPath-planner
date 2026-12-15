@@ -62,7 +62,8 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
   return <form className="config-form" onChange={() => { task.reset(); setValidation(""); }} onSubmit={event => {
     event.preventDefault();
     if (readOnly) return;
-    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
     const str = (key: string) => String(fields.get(key) ?? "").trim();
     const enabled = fields.has("enabled");
     let { key, description, category } = row;
@@ -88,7 +89,11 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
     }
     try { validate(value); } catch { setValidation(t.invalidJson); return; }
     const entry = { key, category, description, value };
-    void task.run(async () => { await callAdminAction("ops.upsert_config", entry); save(entry); });
+    void task.run(async () => {
+      await callAdminAction("ops.upsert_config", entry);
+      if (custom && !row.key) form.reset();
+      save(entry);
+    });
   }}>
     <fieldset disabled={readOnly || task.busy}>
       {custom ? <>

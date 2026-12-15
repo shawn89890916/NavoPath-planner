@@ -105,6 +105,7 @@
 
 #### 新增
 
+- 管理员可按用户调整 Navo AI 托管对话的每周额度，设置到期时间或重置本周用量。额度调整、令牌吊销和失败事件重试都会留下审计记录。
 - 登录后每周可免费使用 DeepSeek V4.1 Flash 对话 35 次，每周一北京时间零点重置。辅助功能与自有密钥不消耗次数。
 
 ### Plugin · pomodoro · 2.1.0
@@ -159,6 +160,7 @@
 
 #### 新增
 
+- 站长可在独立管理后台查看用户与云端服务状态、审核插件和主题、管理公告并核对桌面版发布内容。开发者可校验扩展包并提交审核。
 - 网页版工作区顶栏在搜索与设置按钮左侧新增常驻的白色圆角「下载桌面端」按钮，悬停时显示关闭按钮可按需隐藏。
 
 #### 改进
@@ -4011,6 +4013,7 @@
 
 #### Added
 
+- Admins can adjust weekly managed Navo AI chat limits for individual users, set an expiry date or reset weekly usage. The audit log records quota changes, token revocations and retries of failed events.
 - Sign in for 35 free DeepSeek V4.1 Flash chats per week, resetting Monday at midnight in Beijing. Helpers and personal keys do not count.
 
 ### Plugin · pomodoro · 2.1.0
@@ -4065,6 +4068,7 @@
 
 #### Added
 
+- Site operators can use the separate admin console to check user accounts and cloud services, review plugins and themes, manage announcements and verify desktop releases. Developers can validate extensions and submit them for review.
 - Added a permanent white rounded "Download" button on the web workspace top bar to the left of Search and Settings, with a close button revealed on hover to hide it anytime.
 
 #### Improved

@@ -49,6 +49,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Build Admin Console
+        run: npm run build:admin
+        env:
+          VITE_ADMIN_SUPABASE_URL: ${{ secrets.VITE_ADMIN_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          VITE_ADMIN_SUPABASE_ANON_KEY: ${{ secrets.VITE_ADMIN_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+
       - name: Check bundle size
         run: npm run size:check
 
@@ -68,6 +74,7 @@ jobs:
           npx supabase@2.115.0 db push --linked --yes
           npx supabase@2.115.0 secrets set "ICS_ENCRYPTION_KEY=$ICS_ENCRYPTION_KEY" --project-ref "$SUPABASE_PROJECT_REF"
           npx supabase@2.115.0 functions deploy ai-assistant --project-ref "$SUPABASE_PROJECT_REF" --use-api
+          npx supabase@2.115.0 functions deploy admin-console --project-ref "$SUPABASE_PROJECT_REF" --use-api
           npx supabase@2.115.0 functions deploy external-calendar --project-ref "$SUPABASE_PROJECT_REF" --use-api
           npx supabase@2.115.0 functions deploy extension-download --project-ref "$SUPABASE_PROJECT_REF" --use-api
 
