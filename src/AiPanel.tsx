@@ -3,7 +3,7 @@ import React, { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, 
 import type { AgentAuditEntry, AiConversation, Language, PlannerData, Settings } from "./types";
 import { fetchAiQuota, watchAiQuota, type AiQuota, type AiAction } from "./aiAssistantApi";
 import type { ParsedAttachment } from "./fileParser";
-import { buildAdaptiveAiWelcome, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
+import { buildAdaptiveAiWelcome, buildModelMenuItems, buildSafetyMenuItems, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
 import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { t } from "./i18n";
 import { Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
@@ -11,6 +11,7 @@ import {
   UiArrowRightIcon,
   UiArrowUpIcon,
   UiCableIcon,
+  UiChatIcon,
   UiCheckIcon,
   UiChevronDownIcon,
   UiChevronRightIcon,
@@ -31,6 +32,7 @@ import { SLOT_MINUTES, ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuest
 const AiComposerPopoverLazy = lazy(() => import("./components/AiComposerPopover"));
 const AiHistoryDrawerLazy = lazy(() => import("./components/AiHistoryDrawer"));
 const AiAgentCardLazy = lazy(() => import("./components/AiAgentCard"));
+const ContextMenuLazy = lazy(() => import("./components/ContextMenu").then((m) => ({ default: m.ContextMenu })));
 
 export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, habitList, noteList, pluginList, adaptivePersonalizationEnabled = true, workspaceData, onEnablePlugin, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string, mentions?: AiMention[]) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; habitList?: { id: string; title: string }[]; noteList?: { id: string; content: string }[]; pluginList?: { id: string; title: string; enabled: boolean }[]; adaptivePersonalizationEnabled?: boolean; workspaceData?: PlannerData | null; onEnablePlugin?: (pluginId: string) => void | Promise<unknown>; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
   const [quota, setQuota] = useState<AiQuota>();
@@ -74,6 +76,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   const [editMenu, setEditMenu] = useState<{ messageId: string; index: number; kind: "time" | "duration" | "project" } | null>(null);
   const [mobileCollapsed, setMobileCollapsed] = useState(false);
   const [composerPopover, setComposerPopover] = useState<{ mode: "add" | "mention"; query: string; tokenStart?: number } | null>(null);
+  const [composerMenu, setComposerMenu] = useState<{ kind: "safety" | "model"; x: number; y: number; trigger: HTMLElement } | null>(null);
   const [popoverIndex, setPopoverIndex] = useState(0);
   const [activeMentions, setActiveMentions] = useState<AiMention[]>([]);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -171,6 +174,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     if (!conversationListOpen) return;
     setMobileCollapsed(false);
     setComposerPopover(null);
+    setComposerMenu(null);
   }, [conversationListOpen]);
   useEffect(() => {
     if (!composerPopover || typeof document === "undefined") return;
@@ -308,13 +312,26 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     const mentions = activeMentions;
     setActiveMentions([]);
     setComposerPopover(null);
+    setComposerMenu(null);
     void onSend(undefined, mentions);
   };
-  const cycleSafetyLevel = () => {
-    const order: Settings["aiSafetyLevel"][] = ["approve", "full", "ask"];
-    const next = order[(order.indexOf(safetyLevel || "approve") + 1) % order.length];
-    onSafetyLevelChange(next);
+  const openComposerMenu = (kind: "safety" | "model", trigger: HTMLElement) => {
+    setComposerPopover(null);
+    setComposerMenu((current) => {
+      if (current?.kind === kind && current.trigger === trigger) return null;
+      const rect = trigger.getBoundingClientRect?.() ?? { left: 0, right: 0, top: 0 };
+      const x = kind === "model" ? Math.max(8, rect.right - 220) : rect.left;
+      return { kind, x, y: Math.max(8, rect.top - 6), trigger };
+    });
   };
+  const activeContextMenu = useMemo(() => composerMenu ? {
+    x: composerMenu.x,
+    y: composerMenu.y,
+    trigger: composerMenu.trigger,
+    items: composerMenu.kind === "safety"
+      ? buildSafetyMenuItems(safetyLevel, lang, onSafetyLevelChange)
+      : buildModelMenuItems(safeModels, effectiveModel, lang, onModelChange),
+  } : null, [composerMenu, safetyLevel, lang, onSafetyLevelChange, safeModels, effectiveModel, onModelChange]);
   const safetyLabel = safetyLevel === "full"
     ? (zh ? "完全访问" : "Full access")
     : safetyLevel === "ask"
@@ -340,7 +357,10 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   };
   const handlePanelKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape") return;
-    if (composerPopover) {
+    if (composerMenu) {
+      setComposerMenu(null);
+      event.stopPropagation();
+    } else if (composerPopover) {
       setComposerPopover(null);
       composerTextareaRef.current?.focus();
       event.stopPropagation();
@@ -369,7 +389,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   ) : (
     <div className="df-ai-access-gate">
       <div className="df-ai-access-hero">
-        <span className="df-ai-access-mark" aria-hidden="true">N</span>
+        <span className="df-ai-access-mark" aria-hidden="true"><UiChatIcon size={18} strokeWidth={1.75} /></span>
         <h2>{exhausted
           ? zh ? "本周免费对话已用完" : "Weekly free chats used"
           : zh ? "开始使用 Navo AI" : "Start with Navo AI"}</h2>
@@ -479,7 +499,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
         {demoControls && <div className="df-ai-reference-prompt">{lang === "zh" ? "今天想推进的几件事" : "A few things for today"}</div>}
         {demoControls}
         {!demoControls && canChat && <div className="df-ai-welcome df-ai-codex-empty">
-          <span className="df-ai-codex-mark" aria-hidden="true">N</span>
+          <span className="df-ai-codex-mark" aria-hidden="true"><UiChatIcon size={24} strokeWidth={1.7} /></span>
           <h2 className="df-ai-reference-prompt">{welcome.heading}</h2>
           <div className="df-ai-suggestions">
             {welcome.suggestions.map((suggestion) => (
@@ -512,7 +532,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             <button type="button" onClick={() => copyMessage(message.id, message.content)}>{copiedMessageId === message.id ? <UiCheckIcon size={12} /> : <UiCopyIcon size={12} />}<span>{copiedMessageId === message.id ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}</span></button>
           </div>}
         </> : <>
-          {!(embedded && demoControls) && <div className={`df-ai-assistant-label ${message.status === "thinking" ? "active" : ""}`}><span>N</span><small>NavoPath AI</small></div>}
+          {!(embedded && demoControls) && <div className={`df-ai-assistant-label ${message.status === "thinking" ? "active" : ""}`}><span aria-hidden="true"><UiChatIcon size={14} strokeWidth={1.8} /></span><small>NavoPath AI</small></div>}
           {message.status === "thinking" && !message.content && (!message.steps || message.steps.length === 0) && (
             <div className="df-ai-thinking-indicator" role="status">
               <span className="df-ai-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -661,13 +681,12 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
                 activeIndex={popoverIndex}
                 lang={lang}
                 model={effectiveModel}
-                models={safeModels}
                 safetyLevel={safetyLevel}
                 filteredMentions={filteredMentions}
                 plugins={plugins}
                 onModeChange={(nextMode) => { setComposerPopover({ mode: nextMode, query: "" }); setPopoverIndex(0); }}
-                onModelChange={onModelChange}
-                onSafetyLevelChange={onSafetyLevelChange}
+                onOpenSafetyMenu={(trigger) => openComposerMenu("safety", trigger)}
+                onOpenModelMenu={(trigger) => openComposerMenu("model", trigger)}
                 onPickFile={() => fileInputRef.current?.click()}
                 onPickImage={() => imageInputRef.current?.click()}
                 onSelectMention={selectMention}
@@ -739,16 +758,16 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
               }
             }}
           />
-          <button ref={composerMenuButtonRef} type="button" className={`df-ai-attach-btn${composerPopover?.mode === "add" ? " active" : ""}`} title={zh ? "添加文件、权限与插件" : "Add files, access, and plugins"} aria-label={zh ? "打开更多选项" : "Open more options"} aria-expanded={composerPopover?.mode === "add"} onClick={() => { setComposerPopover((current) => current?.mode === "add" ? null : { mode: "add", query: "" }); setPopoverIndex(0); }}><UiPlusIcon size={16} /></button>
-          <button type="button" className="df-ai-safety-pill" data-level={safetyLevel || "approve"} onClick={cycleSafetyLevel} title={zh ? "切换 AI 权限级别" : "Switch AI permission level"}>{safetyLabel}</button>
-          <label className="df-ai-inline-model">
-            <span className="df-visually-hidden">{zh ? "选择模型" : "Choose model"}</span>
-            <select aria-label={zh ? "选择模型" : "Choose model"} value={effectiveModel} onChange={(event) => onModelChange(event.target.value)}>{safeModels.map((option) => <option key={option} value={option}>{option.split("/").pop() || option}</option>)}</select>
+          <button ref={composerMenuButtonRef} type="button" className={`df-ai-attach-btn${composerPopover?.mode === "add" ? " active" : ""}`} title={zh ? "添加文件、权限与插件" : "Add files, access, and plugins"} aria-label={zh ? "打开更多选项" : "Open more options"} aria-expanded={composerPopover?.mode === "add"} onClick={() => { setComposerMenu(null); setComposerPopover((current) => current?.mode === "add" ? null : { mode: "add", query: "" }); setPopoverIndex(0); }}><UiPlusIcon size={16} /></button>
+          <button type="button" className="df-ai-safety-pill" data-level={safetyLevel || "approve"} aria-haspopup="menu" aria-expanded={composerMenu?.kind === "safety"} onClick={(event) => openComposerMenu("safety", event.currentTarget)} title={zh ? "选择 AI 权限级别" : "Choose AI permission level"}><span>{safetyLabel}</span><UiChevronDownIcon size={12} aria-hidden="true" /></button>
+          <button type="button" className="df-ai-inline-model" aria-label={zh ? "选择模型" : "Choose model"} aria-haspopup="menu" aria-expanded={composerMenu?.kind === "model"} onClick={(event) => openComposerMenu("model", event.currentTarget)}>
+            <span>{effectiveModel.split("/").pop() || effectiveModel}</span>
             <UiChevronDownIcon size={12} className="df-ai-model-chevron" aria-hidden="true" />
-          </label>
+          </button>
           <button className="df-ai-send-btn" data-ready={Boolean(!busy && (input.trim() || attachment || activeMentions.length > 0)) || undefined} data-busy={busy || undefined} onClick={submitComposer} disabled={!busy && !input.trim() && !attachment && activeMentions.length === 0} title={busy ? (zh ? "取消请求" : "Cancel request") : t(lang, "aiPanel.send")} aria-label={busy ? (zh ? "停止生成" : "Stop generating") : t(lang, "aiPanel.send")}>{busy ? <span className="df-ai-stop-icon" aria-hidden="true" /> : <UiArrowUpIcon size={16} />}</button>
         </div>
       </div>}
+      {activeContextMenu && <Suspense fallback={null}><ContextMenuLazy menu={activeContextMenu} onClose={() => setComposerMenu(null)} /></Suspense>}
     </div>}
     </>}
   </aside>;

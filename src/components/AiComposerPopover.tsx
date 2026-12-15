@@ -5,14 +5,17 @@ import {
   UiBookOpenIcon,
   UiCalendarDaysIcon,
   UiCheckIcon,
+  UiChevronRightIcon,
   UiFileTextIcon,
   UiFolderIcon,
   UiImageIcon,
   UiKanbanIcon,
+  UiKeyIcon,
   UiPaperclipIcon,
   UiPuzzleIcon,
   UiRepeatIcon,
   UiSettingsIcon,
+  UiSparklesIcon,
   UiSquareCheckIcon,
   UiTimerIcon,
 } from "./UiIcons";
@@ -56,13 +59,12 @@ export default function AiComposerPopover({
   activeIndex,
   lang,
   model,
-  models,
   safetyLevel,
   filteredMentions,
   plugins,
   onModeChange,
-  onModelChange,
-  onSafetyLevelChange,
+  onOpenSafetyMenu,
+  onOpenModelMenu,
   onPickFile,
   onPickImage,
   onSelectMention,
@@ -75,13 +77,12 @@ export default function AiComposerPopover({
   activeIndex: number;
   lang: Language;
   model: string;
-  models: readonly string[];
   safetyLevel: Settings["aiSafetyLevel"];
   filteredMentions: AiMention[];
   plugins: { id: string; title: string; enabled: boolean }[];
   onModeChange: (mode: "add" | "mention") => void;
-  onModelChange: (model: string) => void;
-  onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void;
+  onOpenSafetyMenu: (trigger: HTMLElement) => void;
+  onOpenModelMenu: (trigger: HTMLElement) => void;
   onPickFile: () => void;
   onPickImage: () => void;
   onSelectMention: (mention: AiMention) => void;
@@ -91,6 +92,12 @@ export default function AiComposerPopover({
 }) {
   const zh = lang === "zh";
   const enabledMap = new Map(plugins.map((item) => [item.id, item.enabled]));
+  const accessLabel = safetyLevel === "full"
+    ? (zh ? "完全访问" : "Full access")
+    : safetyLevel === "ask"
+      ? (zh ? "每次询问" : "Ask first")
+      : (zh ? "智能批准" : "Approve");
+  const modelLabel = model.split("/").pop() || model;
 
   if (mode === "mention") {
     return (
@@ -154,22 +161,22 @@ export default function AiComposerPopover({
 
       <div className="df-ai-codex-popover-section">
         <div className="df-ai-codex-popover-head"><span>{zh ? "权限与模型" : "Access & model"}</span></div>
-        <div className="df-ai-codex-popover-controls">
-          <label className="df-ai-composer-setting">
-            <span>{zh ? "权限" : "Access"}</span>
-            <select aria-label={zh ? "选择权限等级" : "Choose permission level"} value={safetyLevel} onChange={(event) => onSafetyLevelChange(event.target.value as Settings["aiSafetyLevel"])}>
-              <option value="full">{zh ? "完全访问 · 自动执行" : "Full access · Auto-run"}</option>
-              <option value="approve">{zh ? "智能批准 · 高风险确认" : "Approve · Ask on risky"}</option>
-              <option value="ask">{zh ? "每次询问 · 逐项确认" : "Ask · Confirm changes"}</option>
-            </select>
-          </label>
-          <label className="df-ai-composer-setting df-ai-composer-menu-model">
-            <span>{zh ? "模型" : "Model"}</span>
-            <select aria-label={zh ? "选择模型" : "Choose model"} value={model} onChange={(event) => onModelChange(event.target.value)}>
-              {models.map((option) => <option key={option} value={option}>{option.split("/").pop() || option}</option>)}
-            </select>
-          </label>
-        </div>
+        <button type="button" role="menuitem" aria-haspopup="menu" className="df-ai-codex-popover-item" onClick={(event) => onOpenSafetyMenu(event.currentTarget)}>
+          <UiKeyIcon size={15} />
+          <span className="df-ai-codex-popover-copy">
+            <strong>{zh ? "AI 权限" : "Access level"}</strong>
+            <small>{accessLabel}</small>
+          </span>
+          <UiChevronRightIcon size={14} className="df-ai-codex-popover-badge" />
+        </button>
+        <button type="button" role="menuitem" aria-haspopup="menu" className="df-ai-codex-popover-item" onClick={(event) => onOpenModelMenu(event.currentTarget)}>
+          <UiSparklesIcon size={15} />
+          <span className="df-ai-codex-popover-copy">
+            <strong>{zh ? "模型" : "Model"}</strong>
+            <small>{modelLabel}</small>
+          </span>
+          <UiChevronRightIcon size={14} className="df-ai-codex-popover-badge" />
+        </button>
       </div>
 
       <div className="df-ai-codex-popover-rule" />

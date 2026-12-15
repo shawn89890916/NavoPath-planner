@@ -26,6 +26,24 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+  scrollbar-gutter: auto;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-panel-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px clamp(22px, 5vw, 54px) max(16px, env(safe-area-inset-bottom));
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-attachment-card {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto 8px;
+  box-sizing: border-box;
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-reference-empty {
@@ -51,14 +69,13 @@
 .df-ai-access-mark {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   margin-bottom: 4px;
   border: 0;
   border-radius: var(--radius-detail);
   color: var(--text-main);
   background: var(--surface-tint);
-  font: 680 15px/1 var(--paper-serif);
   corner-shape: var(--corner-shape, squircle);
 }
 
@@ -356,12 +373,19 @@
 .df-ai-codex-mark {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--surface-tint) 75%, transparent);
-  font: 680 18px/1 var(--paper-serif);
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--surface-tint) 78%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-assistant-label > span {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: var(--surface-tint);
+  color: var(--text-main);
 }
 
 .df-ai-codex-empty .df-ai-reference-prompt {
@@ -716,6 +740,7 @@
   width: 100%;
   max-width: 680px;
   margin-inline: auto;
+  box-sizing: border-box;
 }
 
 .df-ai-composer-shelf {
@@ -723,8 +748,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  margin-inline: 10px;
+  width: calc(100% - 24px);
+  margin-inline: auto;
   padding: 6px 12px;
+  box-sizing: border-box;
   border: 0;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: color-mix(in srgb, var(--surface-tint) 72%, var(--surface-main));
@@ -804,10 +831,11 @@
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-composer-row {
-  grid-template-columns: 36px auto minmax(0, 1fr) 34px;
+  grid-template-columns: 34px auto minmax(0, 1fr) 34px;
   grid-template-rows: auto 34px;
+  align-items: center;
   gap: 6px 8px;
-  padding: 10px 10px 9px 12px;
+  padding: 10px 12px;
   border: 1px solid var(--border-soft);
   background: var(--surface-card);
   box-shadow: var(--shadow-soft);
@@ -818,24 +846,37 @@
   border-color: var(--border-soft);
 }
 
+#root .df-app .df-ai-panel-reference .df-ai-attach-btn {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  align-self: center;
+}
+
 #root .df-app .df-ai-panel-reference .df-ai-safety-pill {
   grid-column: 2;
   grid-row: 2;
   align-self: center;
   justify-self: start;
-  min-height: 28px;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius-detail);
   color: var(--text-muted);
   background: transparent;
-  font: 580 12px/1.2 var(--paper-sans);
+  font: 580 12px/1 var(--paper-sans);
   cursor: pointer;
   white-space: nowrap;
   transition: color var(--motion-fast, 140ms) ease, background-color var(--motion-fast, 140ms) ease;
 }
 
-#root .df-app .df-ai-panel-reference .df-ai-safety-pill:hover {
+#root .df-app .df-ai-panel-reference .df-ai-safety-pill:hover,
+#root .df-app .df-ai-panel-reference .df-ai-safety-pill[aria-expanded="true"] {
   color: var(--text-main);
   background: var(--surface-tint);
 }
@@ -852,51 +893,46 @@
   grid-column: 3;
   grid-row: 2;
   justify-self: end;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
   max-width: 100%;
-}
-
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select {
-  width: auto;
-  min-width: 96px;
-  max-width: 185px;
-  height: 34px;
-  appearance: none;
-  -webkit-appearance: none;
-  text-align: right;
-  text-align-last: right;
-  padding: 0 22px 0 8px;
-  color: var(--text-muted);
-  font: 550 12px/1.2 var(--paper-sans);
-}
-
-#root .df-app .df-ai-panel-reference .df-ai-composer-setting select {
+  padding: 0 8px;
   border: 0;
+  border-radius: var(--radius-detail);
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: none;
+  font: 550 12px/1 var(--paper-sans);
+  cursor: pointer;
+  transition: color var(--motion-fast, 140ms) ease, background-color var(--motion-fast, 140ms) ease;
 }
 
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select option,
-#root .df-app .df-ai-panel-reference .df-ai-composer-setting select option {
+#root .df-app .df-ai-panel-reference .df-ai-inline-model > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-inline-model:hover,
+#root .df-app .df-ai-panel-reference .df-ai-inline-model[aria-expanded="true"] {
   color: var(--text-main);
-  background-color: var(--surface-raised);
+  background: var(--surface-tint);
 }
 
 .df-ai-model-chevron {
-  position: absolute;
-  top: 50%;
-  right: 6px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--text-muted);
-  transition: color var(--motion-fast, 140ms) ease;
-}
-
-.df-ai-inline-model:hover .df-ai-model-chevron,
-.df-ai-inline-model:focus-within .df-ai-model-chevron {
-  color: var(--text-main);
+  flex: none;
+  color: inherit;
+  opacity: .8;
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-send-btn {
   grid-column: 4;
   grid-row: 2;
+  align-self: center;
   width: 34px;
   min-width: 34px;
   height: 34px;
@@ -1060,12 +1096,6 @@
   background: var(--border-subtle);
 }
 
-.df-ai-codex-popover-controls {
-  display: grid;
-  gap: 2px;
-  padding-inline: 2px;
-}
-
 .df-ai-codex-popover-empty {
   padding: 12px 10px;
   color: var(--text-muted);
@@ -1082,6 +1112,7 @@
   max-width: 680px;
   margin: 0 auto 6px;
   padding: 0 4px;
+  box-sizing: border-box;
   color: var(--text-muted);
   font: 500 11px/1.3 var(--paper-sans);
 }
@@ -1125,6 +1156,9 @@
 }
 
 @media (max-width: 700px) {
+  #root .df-app .df-ai-panel-reference .df-ai-panel-foot {
+    padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+  }
   #root .df-app .df-ai-panel-reference .df-ai-composer-row {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     grid-template-rows: auto 44px;
@@ -1132,6 +1166,9 @@
   #root .df-app .df-ai-panel-reference .df-ai-safety-pill {
     grid-column: 2;
     min-height: 36px;
+  }
+  #root .df-app .df-ai-panel-reference .df-ai-inline-model {
+    display: none;
   }
   #root .df-app .df-ai-panel-reference .df-ai-send-btn {
     grid-column: 3;

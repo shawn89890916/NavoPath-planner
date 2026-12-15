@@ -2,6 +2,14 @@
 
 ## 2026-12-15
 
+### Desktop · 2.2.1 Beta 7
+
+#### 改进
+
+- 统一 Navo AI 的欢迎标志、登录前标识与助手头像为工作区底栏同款 Navo AI 图标。
+- 将输入栏左下角权限与模型切换及「＋」菜单中的「权限与模型」入口统一改为与工作区右键菜单一致的轻量弹出菜单，并对齐底部输入区与欢迎区在水平、垂直中心上的像素位置。
+- 优化学习与课程场景的智能建议：能够识别已通过「课表」插件导入时间轴的固定课程，已导入课程后不再重复提示添加或导入课表，改为优先结合今日课程节数与紧迫任务生成规划建议。
+
 ### Desktop · 2.2.1 Beta 6
 
 #### 新增
@@ -3909,6 +3917,14 @@
 # NavoPath Changelog
 
 ## 2026-12-15
+
+### Desktop · 2.2.1 Beta 7
+
+#### Improved
+
+- Unified the Navo AI welcome mark, pre-login badge, and assistant avatar with the workspace bottom-bar AI icon.
+- Replaced the permission and model pickers in both the composer bar and the add menu with the workspace context-menu surface, and aligned the bottom composer and welcome canvas cleanly on both horizontal and vertical centers.
+- Improved adaptive suggestions to recognize fixed courses already imported from the Class Timetable plugin so they no longer prompt to enable or import the timetable again, focusing instead on today's class schedule and urgent tasks.
 
 ### Desktop · 2.2.1 Beta 6
 

@@ -1,7 +1,13 @@
 import type { ComponentProps } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import AiPanel from "./AiPanel";
+
+vi.mock("react-dom", () => ({ createPortal: (child: unknown) => child }));
+vi.mock("./useMotionPresence", () => ({
+  useMotionPresence: (open: boolean) => ({ present: open, closing: false }),
+}));
+afterEach(() => vi.unstubAllGlobals());
 
 vi.mock("./aiAssistantApi", () => ({
   fetchAiQuota: async () => ({ source: "managed", remaining: 0, limit: 35 }),
@@ -109,8 +115,15 @@ it("shows thinking status, updates copy confirmation, and dismisses composer men
   act(() => tree.unmount());
 });
 
-it("supports cycling permission pill, @ mentions in shelf, and adaptive timetable guide", async () => {
+it("opens right-click-style menus for access & model, supports @ mentions in shelf, and guides timetable", async () => {
+  const win = Object.assign(new EventTarget(), { innerWidth: 1000, innerHeight: 800, clearTimeout, setTimeout, matchMedia: () => ({ matches: false }) });
+  vi.stubGlobal("window", win);
+  vi.stubGlobal("Node", EventTarget);
+  const doc = { getElementById: () => null, body: {}, activeElement: null as unknown, addEventListener: () => {}, removeEventListener: () => {} };
+  vi.stubGlobal("document", doc);
+
   const onSafetyLevelChange = vi.fn();
+  const onModelChange = vi.fn();
   const onSend = vi.fn();
   const onEnablePlugin = vi.fn();
   const setInput = vi.fn();
@@ -119,8 +132,8 @@ it("supports cycling permission pill, @ mentions in shelf, and adaptive timetabl
     tasks: [{ id: "t1", title: "高数期末复习", dueDate: "2026-12-16", category: "exam", priority: "high", notes: "课程作业", goalId: "", completed: false, estimatedHours: 1, createdAt: "1", updatedAt: "1" }],
   };
   const props = {
-    lang: "zh", globalAgentAvailable: true, byok: true, conversations: [], models: ["deepseek-chat"], model: "deepseek-chat",
-    safetyLevel: "approve", onSafetyLevelChange, input: "", setInput, onSend, onEnablePlugin,
+    lang: "zh", globalAgentAvailable: true, byok: true, conversations: [], models: ["deepseek-chat", "deepseek-v4-pro"], model: "deepseek-chat",
+    safetyLevel: "approve", onSafetyLevelChange, onModelChange, input: "", setInput, onSend, onEnablePlugin,
     taskList: [{ id: "t1", title: "高数期末复习" }],
     projectList: [{ id: "p1", title: "大二上" }],
     habitList: [{ id: "h1", title: "每日英语" }],
@@ -128,15 +141,48 @@ it("supports cycling permission pill, @ mentions in shelf, and adaptive timetabl
     workspaceData,
     messages: [],
   } as unknown as ComponentProps<typeof AiPanel>;
+  const createNodeMock = () => ({
+    offsetWidth: 220,
+    offsetHeight: 160,
+    scrollHeight: 200,
+    scrollTop: 0,
+    clientHeight: 200,
+    style: { setProperty: () => {}, removeProperty: () => {} },
+    focus: () => {},
+    scrollTo: () => {},
+    contains: () => false,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getBoundingClientRect: () => ({ left: 40, right: 160, top: 700, bottom: 730 }),
+  });
   let tree!: ReactTestRenderer;
-  await act(async () => { tree = create(<AiPanel {...props} />); });
+  await act(async () => { tree = create(<AiPanel {...props} />, { createNodeMock }); });
 
   const guideBtn = tree.root.findAllByProps({ className: "df-ai-suggestion-btn" })[0];
   act(() => guideBtn.props.onClick());
   expect(onEnablePlugin).toHaveBeenCalledWith("class-timetable");
 
-  act(() => tree.root.findByProps({ className: "df-ai-safety-pill" }).props.onClick());
+  const safetyBtn = tree.root.findByProps({ className: "df-ai-safety-pill" });
+  expect(safetyBtn.props["aria-haspopup"]).toBe("menu");
+  await act(async () => {
+    safetyBtn.props.onClick({ currentTarget: createNodeMock() });
+    await import("./components/ContextMenu");
+  });
+  const fullAccessOption = tree.root.findAllByProps({ role: "menuitemcheckbox" }).find((btn) => btn.findAllByType("span").some((span) => String(span.props.children).includes("完全访问")));
+  expect(fullAccessOption).toBeTruthy();
+  act(() => fullAccessOption!.props.onClick({ currentTarget: createNodeMock() }));
   expect(onSafetyLevelChange).toHaveBeenCalledWith("full");
+
+  const modelBtn = tree.root.findByProps({ className: "df-ai-inline-model" });
+  expect(modelBtn.props["aria-haspopup"]).toBe("menu");
+  await act(async () => {
+    modelBtn.props.onClick({ currentTarget: createNodeMock() });
+    await import("./components/ContextMenu");
+  });
+  const proModelOption = tree.root.findAllByProps({ role: "menuitemcheckbox" }).find((btn) => btn.findAllByType("span").some((span) => String(span.props.children).includes("deepseek-v4-pro")));
+  expect(proModelOption).toBeTruthy();
+  act(() => proModelOption!.props.onClick({ currentTarget: createNodeMock() }));
+  expect(onModelChange).toHaveBeenCalledWith("deepseek-v4-pro");
 
   await act(async () => {
     tree.root.findByType("textarea").props.onChange({ target: { value: "@高数", selectionStart: 3 } });
@@ -151,7 +197,7 @@ it("supports cycling permission pill, @ mentions in shelf, and adaptive timetabl
   act(() => tree.unmount());
 });
 
-it("renders human-readable confirmation card without raw projectId and preserves unlisted model options", async () => {
+it("renders human-readable confirmation card without raw projectId and preserves unlisted model label", async () => {
   const onApproveAgent = vi.fn();
   const onRejectAgent = vi.fn();
   const props = {
@@ -193,9 +239,8 @@ it("renders human-readable confirmation card without raw projectId and preserves
     await import("./components/AiAgentCard");
   });
 
-  const select = tree.root.findByProps({ className: "df-ai-inline-model" }).findByType("select");
-  expect(select.props.value).toBe("custom-model-x");
-  expect(select.findAllByType("option").map((option) => option.props.value)).toContain("custom-model-x");
+  const modelBtn = tree.root.findByProps({ className: "df-ai-inline-model" });
+  expect(modelBtn.findByType("span").props.children).toBe("custom-model-x");
 
   const card = tree.root.findByProps({ className: "df-agent-confirm-card" });
   const textContent = JSON.stringify(card.findAll((node) => typeof node.children?.[0] === "string").map((node) => node.children));

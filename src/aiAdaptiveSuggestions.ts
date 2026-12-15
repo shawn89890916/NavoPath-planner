@@ -1,4 +1,5 @@
-import type { AiUserSummary, Language, PlannerData } from "./types";
+import type { ContextMenuItem } from "./components/ContextMenu";
+import type { AiUserSummary, CalendarEvent, Language, PlannerData, Settings, Task } from "./types";
 
 export type AiMentionKind = "task" | "project" | "habit" | "note" | "plugin";
 
@@ -36,6 +37,10 @@ function collectWorkspaceText(data: PlannerData): string[] {
   for (const habit of data.habits || []) {
     if (!habit.archived && habit.title) parts.push(habit.title);
   }
+  for (const event of data.events || []) {
+    if (event.title) parts.push(event.title);
+    if (event.details) parts.push(event.details);
+  }
   for (const note of (data.notes || []).slice(-20)) {
     if (note.content) parts.push(note.content);
   }
@@ -54,6 +59,79 @@ function isPluginEnabled(installed: Record<string, { enabled?: boolean }>, id: s
   return Boolean(installed[`official:${id}`]?.enabled ?? installed[id]?.enabled);
 }
 
+export function hasImportedCourses(data: PlannerData): boolean {
+  return (data.events || []).some((event) => Boolean(event.fixedCourse))
+    || (data.tasks || []).some((task) => Boolean(task.fixedCourse));
+}
+
+function toLocalIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const base = new Date(`${isoDate}T12:00:00`);
+  base.setDate(base.getDate() + days);
+  return toLocalIsoDate(base);
+}
+
+function eventMatchesDate(event: CalendarEvent, isoDate: string): boolean {
+  const start = event.startDate || event.date;
+  if (!start) return false;
+  if (event.recurrence?.frequency === "weekly") {
+    if (isoDate < start) return false;
+    const until = (event.recurrence as { endDate?: string; until?: string }).endDate
+      || (event.recurrence as { until?: string }).until;
+    if (until && isoDate > until) return false;
+    const targetDay = new Date(`${isoDate}T12:00:00`).getDay();
+    const days = (event.recurrence as { weekdays?: number[] }).weekdays;
+    if (Array.isArray(days) && days.length > 0) return days.includes(targetDay);
+    return new Date(`${start}T12:00:00`).getDay() === targetDay;
+  }
+  if (event.date === isoDate || start === isoDate) return true;
+  if (event.endDate && start <= isoDate && isoDate <= event.endDate) return true;
+  return false;
+}
+
+export function getCoursesForDate(data: PlannerData, isoDate: string): Array<{ id: string; title: string; startTime?: string }> {
+  const eventCourses = (data.events || [])
+    .filter((event) => Boolean(event.fixedCourse) && eventMatchesDate(event, isoDate))
+    .map((event) => ({ id: event.id, title: event.title, startTime: event.startTime }));
+  const taskCourses = (data.tasks || [])
+    .filter((task) => Boolean(task.fixedCourse) && task.scheduledDate === isoDate)
+    .map((task) => ({ id: task.id, title: task.title, startTime: task.scheduledStart }));
+  return [...eventCourses, ...taskCourses].sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
+}
+
+function pickTopOpenTask(data: PlannerData, todayIso: string): { topTask?: Task; overdueCount: number } {
+  const openTasks = (data.tasks || []).filter((task) => !task.completed && !task.fixedCourse && task.title);
+  const weekAheadIso = addDaysIso(todayIso, 7);
+  let overdueCount = 0;
+  let topTask: Task | undefined;
+  let bestScore = -1;
+
+  for (const task of openTasks) {
+    const due = task.dueDate || "";
+    if (due && due < todayIso) overdueCount += 1;
+    let score = 0;
+    if (due && due <= todayIso) score += 100;
+    else if (due && due <= weekAheadIso) score += 60;
+    if (task.priority === "high") score += 30;
+    else if (task.priority === "medium") score += 10;
+    if (task.category === "exam" || /考试|exam|midterm|final|esat|tara|ucas|ddl|deadline/i.test(`${task.title} ${task.notes || ""}`)) {
+      score += 25;
+    }
+    if (!task.scheduledStart) score += 12;
+    if (score > bestScore || (score === bestScore && due && (!topTask?.dueDate || due < topTask.dueDate))) {
+      bestScore = score;
+      topTask = task;
+    }
+  }
+  return { topTask, overdueCount };
+}
+
 export function summarizeUserHabits(
   data: PlannerData,
   installedPlugins: Record<string, { enabled?: boolean }> = {},
@@ -70,11 +148,11 @@ export function summarizeUserHabits(
   const winner = scores[0] && scores[0].matches.length > 0 ? scores[0] : { persona: "general" as const, matches: [] };
   const openTasks = (data.tasks || []).filter((task) => !task.completed).length;
   const activeHabits = (data.habits || []).filter((habit) => !habit.archived).length;
-  const hasCourseTasks = (data.tasks || []).some((task) => Boolean(task.fixedCourse));
+  const hasCourses = hasImportedCourses(data);
   const timetableEnabled = isPluginEnabled(installedPlugins, "class-timetable");
 
   let recommendedPluginId: string | undefined;
-  if (winner.persona === "student" && (!timetableEnabled || !hasCourseTasks)) {
+  if (winner.persona === "student" && (!timetableEnabled || !hasCourses)) {
     recommendedPluginId = "class-timetable";
   } else if (winner.persona === "researcher" && !isPluginEnabled(installedPlugins, "reading")) {
     recommendedPluginId = "reading";
@@ -106,8 +184,9 @@ export function buildAdaptiveAiWelcome(params: {
   installedPlugins?: Record<string, { enabled?: boolean }>;
   enabled: boolean;
   lang: Language;
+  today?: string;
 }): { heading: string; suggestions: AdaptiveSuggestion[]; summary?: AiUserSummary } {
-  const { data, installedPlugins = {}, enabled, lang } = params;
+  const { data, installedPlugins = {}, enabled, lang, today } = params;
   const zh = lang === "zh";
   if (!enabled || !data) {
     return {
@@ -126,15 +205,18 @@ export function buildAdaptiveAiWelcome(params: {
     };
   }
 
+  const todayIso = today || toLocalIsoDate(new Date());
   const summary = data.aiProfile?.userSummary || summarizeUserHabits(data, installedPlugins, lang);
   const suggestions: AdaptiveSuggestion[] = [];
   const timetableEnabled = isPluginEnabled(installedPlugins, "class-timetable");
-  const hasCourseTasks = (data.tasks || []).some((task) => Boolean(task.fixedCourse));
-  const openCandidate = (data.tasks || []).find((task) => !task.completed && !task.scheduledStart && !task.fixedCourse);
+  const hasCourses = hasImportedCourses(data);
+  const todayCourses = getCoursesForDate(data, todayIso);
+  const tomorrowCourses = getCoursesForDate(data, addDaysIso(todayIso, 1));
+  const { topTask, overdueCount } = pickTopOpenTask(data, todayIso);
   const activeHabit = (data.habits || []).find((habit) => !habit.archived);
 
   if (summary.persona === "student") {
-    if (!timetableEnabled) {
+    if (!timetableEnabled && !hasCourses) {
       suggestions.push({
         id: "guide-timetable",
         kind: "plugin-guide",
@@ -145,7 +227,7 @@ export function buildAdaptiveAiWelcome(params: {
           ? "请指导我导入本学期课表到「课表」插件，并把空余时段留给作业和复习。"
           : "Guide me through importing my semester timetable into Class Timetable and leaving gaps for homework and review.",
       });
-    } else if (!hasCourseTasks) {
+    } else if (timetableEnabled && !hasCourses) {
       suggestions.push({
         id: "import-timetable",
         kind: "plugin-guide",
@@ -157,12 +239,32 @@ export function buildAdaptiveAiWelcome(params: {
           : "Help me import my semester timetable into the Class Timetable plugin.",
       });
     }
-    suggestions.push({
-      id: "student-study",
-      kind: "prompt",
-      label: zh ? "避开课程与固定安排，排出今天的复习时段" : "Schedule study blocks around classes today",
-      prompt: zh ? "避开今天的课程和已排程时段，帮我安排复习和作业时间。" : "Find open slots around my classes today and schedule study and assignments.",
-    });
+    if (todayCourses.length > 0) {
+      suggestions.push({
+        id: "student-study",
+        kind: "prompt",
+        label: zh ? `避开今天 ${todayCourses.length} 节课程，排出复习与作业时段` : `Schedule study around today's ${todayCourses.length} class${todayCourses.length === 1 ? "" : "es"}`,
+        prompt: zh
+          ? `避开今天课表上的 ${todayCourses.length} 节课，把空余时段优先安排给复习和紧急待办。`
+          : `Find open gaps around today's ${todayCourses.length} classes and schedule study and urgent tasks.`,
+      });
+    } else if (hasCourses) {
+      suggestions.push({
+        id: "student-free-day",
+        kind: "prompt",
+        label: zh ? "今天无课程冲突，把重点复习排成连续专注块" : "No classes today — block deep study sessions",
+        prompt: zh
+          ? "今天课表空闲，请帮我把重点学习任务和复习排成高效的连续专注时段。"
+          : "I have no classes today. Schedule my key study tasks into focused blocks.",
+      });
+    } else {
+      suggestions.push({
+        id: "student-study",
+        kind: "prompt",
+        label: zh ? "避开课程与固定安排，排出今天的复习时段" : "Schedule study blocks around classes today",
+        prompt: zh ? "避开今天的课程和已排程时段，帮我安排复习和作业时间。" : "Find open slots around my classes today and schedule study and assignments.",
+      });
+    }
   } else if (summary.persona === "researcher" && !isPluginEnabled(installedPlugins, "reading")) {
     suggestions.push({
       id: "guide-reading",
@@ -192,16 +294,34 @@ export function buildAdaptiveAiWelcome(params: {
     });
   }
 
-  if (openCandidate) {
+  if (topTask) {
     suggestions.push({
-      id: `task-${openCandidate.id}`,
+      id: `task-${topTask.id}`,
       kind: "prompt",
-      label: zh ? `拆解并安排「${openCandidate.title.slice(0, 18)}」` : `Break down & schedule “${openCandidate.title.slice(0, 24)}”`,
-      prompt: zh ? `请帮我把「${openCandidate.title}」拆成可执行步骤，并安排到今天合适的时间段。` : `Break "${openCandidate.title}" into actionable steps and schedule it today.`,
+      label: zh ? `拆解并安排「${topTask.title.slice(0, 18)}」` : `Break down & schedule “${topTask.title.slice(0, 24)}”`,
+      prompt: zh ? `请帮我把「${topTask.title}」拆成可执行步骤，并安排到今天合适的时间段。` : `Break "${topTask.title}" into actionable steps and schedule it today.`,
     });
   }
 
-  if (activeHabit) {
+  if (overdueCount > 0 && suggestions.length < 3) {
+    suggestions.push({
+      id: "triage-overdue",
+      kind: "prompt",
+      label: zh ? `重排 ${overdueCount} 项临期或延期任务` : `Reschedule ${overdueCount} overdue task${overdueCount === 1 ? "" : "s"}`,
+      prompt: zh ? `帮我梳理这 ${overdueCount} 项逾期或紧迫任务，重新安排进近期空闲时段。` : `Help me triage and reschedule these ${overdueCount} overdue tasks into upcoming free slots.`,
+    });
+  } else if (summary.persona === "student" && hasCourses && tomorrowCourses.length > 0 && suggestions.length < 3) {
+    suggestions.push({
+      id: "preview-tomorrow-course",
+      kind: "prompt",
+      label: zh ? `提前准备明天「${tomorrowCourses[0]!.title.slice(0, 14)}」` : `Prep for tomorrow's “${tomorrowCourses[0]!.title.slice(0, 20)}”`,
+      prompt: zh
+        ? `明天有「${tomorrowCourses[0]!.title}」等 ${tomorrowCourses.length} 节课，今晚帮我预留预习和作业检查时间。`
+        : `Tomorrow includes ${tomorrowCourses.length} class(es) starting with "${tomorrowCourses[0]!.title}". Schedule prep time tonight.`,
+    });
+  }
+
+  if (activeHabit && suggestions.length < 3) {
     suggestions.push({
       id: `habit-${activeHabit.id}`,
       kind: "prompt",
@@ -221,7 +341,9 @@ export function buildAdaptiveAiWelcome(params: {
       ];
   for (const item of defaults) {
     if (suggestions.length >= 3) break;
-    suggestions.push(item);
+    if (!suggestions.some((existing) => existing.id === item.id || existing.label === item.label)) {
+      suggestions.push(item);
+    }
   }
 
   const headingByPersona = {
@@ -237,6 +359,39 @@ export function buildAdaptiveAiWelcome(params: {
     suggestions: suggestions.slice(0, 3),
     summary,
   };
+}
+
+export function buildSafetyMenuItems(
+  safetyLevel: Settings["aiSafetyLevel"],
+  lang: Language,
+  onSelect: (level: Settings["aiSafetyLevel"]) => void,
+): ContextMenuItem[] {
+  const zh = lang === "zh";
+  const current = safetyLevel || "approve";
+  return [
+    { type: "header", label: zh ? "AI 权限级别" : "Access level" },
+    { type: "action", label: zh ? "完全访问 · 自动执行工作区操作" : "Full access · Auto-run workspace actions", checked: current === "full", action: () => onSelect("full") },
+    { type: "action", label: zh ? "智能批准 · 仅高风险操作确认" : "Approve · Ask on risky actions", checked: current === "approve", action: () => onSelect("approve") },
+    { type: "action", label: zh ? "每次询问 · 写入前逐项确认" : "Ask first · Confirm every change", checked: current === "ask", action: () => onSelect("ask") },
+  ];
+}
+
+export function buildModelMenuItems(
+  models: readonly string[],
+  activeModel: string,
+  lang: Language,
+  onSelect: (model: string) => void,
+): ContextMenuItem[] {
+  const zh = lang === "zh";
+  return [
+    { type: "header", label: zh ? "选择模型" : "Choose model" },
+    ...models.map<ContextMenuItem>((option) => ({
+      type: "action",
+      label: option.split("/").pop() || option,
+      checked: option === activeModel,
+      action: () => onSelect(option),
+    })),
+  ];
 }
 
 export function formatMentionContextBlock(mentions: AiMention[], lang: Language): string {

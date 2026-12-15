@@ -16554,43 +16554,12 @@ body.df-unified-dragging .df-unified-drag-overlay {
   box-shadow: none; grid-column: 1; grid-row: 2; color: var(--text-muted); background: transparent; }
 #root .df-app .df-ai-panel-reference .df-ai-attach-btn:hover { color: var(--text-main); background: var(--paper-note); }
 #root .df-app .df-ai-panel-reference .df-ai-attach-btn.active { color: var(--text-main); background: var(--paper-note); }
-.df-ai-inline-model {
-  grid-column: 2;
+#root .df-app .df-ai-panel-reference .df-ai-inline-model {
+  grid-column: 3;
   grid-row: 2;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
+  justify-self: end;
   align-self: center;
-}
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select {
-  width: min(190px, 22vw);
-  min-width: 118px;
-  height: 34px;
-  padding: 0 22px 0 0;
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  border-radius: 0;
-  color: var(--text-muted);
-  background: transparent;
-  background-color: transparent;
-  background-image: none;
-  box-shadow: none;
-  outline: 0;
-  font: 560 11px/1 var(--paper-mono);
-  cursor: pointer;
-}
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select:hover { color: var(--text-main); }
-#root .df-app .df-ai-panel-reference .df-ai-inline-model select:focus-visible { color: var(--text-main); }
-.df-ai-inline-model:focus-within::before {
-  content: "";
-  position: absolute;
-  right: 7px;
-  bottom: 2px;
-  left: 0;
-  height: 1px;
-  background: var(--paper-accent-rule);
+  min-width: 0;
 }
 #root .df-app .df-ai-panel-reference .df-ai-send-btn {
   width: 36px;
@@ -16623,11 +16592,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
 }
 #root .df-app .df-ai-panel-reference .df-ai-send-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .df-ai-stop-icon { width: 8px; height: 8px; border-radius: var(--radius-card); background: currentColor; corner-shape: var(--corner-shape, squircle); }
-.df-ai-composer-setting { min-height: 40px; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; padding: 2px 10px; color: var(--text-main); }
-.df-ai-composer-menu-model { display: none; }
-.df-ai-composer-setting > span { color: var(--text-muted); font-size: 12px; }
-.df-ai-composer-setting select { min-width: 0; width: 100%; min-height: 32px; border: 0; border-bottom: 1px solid var(--paper-rule); border-radius: 0; color: var(--text-main); background: transparent; box-shadow: none; }
-#root .df-app .df-ai-panel-reference .df-ai-composer-menu-model select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; background-color: transparent; background-image: none; box-shadow: none; }
 @media (max-width: 700px) {
   #root .df-app .df-ai-panel-reference {
     top: max(8px, env(safe-area-inset-top));
@@ -16667,7 +16631,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-ai-panel-reference .df-ai-composer-row { grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-rows: auto 44px; }
   #root .df-app .df-ai-panel-reference .df-ai-composer-row textarea { padding-top: 11px; }
   .df-ai-inline-model { display: none; }
-  .df-ai-composer-menu-model { display: grid; }
   #root .df-app .df-ai-panel-reference .df-ai-attach-btn { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   #root .df-app .df-ai-panel-reference .df-ai-send-btn { grid-column: 3; width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .df-ai-task-row-top > strong { flex-basis: 100%; }

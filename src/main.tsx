@@ -1625,6 +1625,7 @@ function App() {
       (data.notes || []).length,
       (data.aiMemories || []).length,
       (data.aiConversations || []).length,
+      (data.events || []).filter((event) => event.fixedCourse).length,
       tasks.slice(-5).map((task) => `${task.id}:${task.title}:${task.fixedCourse ? 1 : 0}`).join("|"),
       installedKey,
     ].join("::");
