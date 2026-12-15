@@ -20,6 +20,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/build-extensions.mjs --check
+        env:
+          EXTENSION_CATALOG_REF: ${{ github.event.pull_request.base.ref == 'desktop-stable-2.2.0' && 'desktop-beta' || 'main' }}
       - run: node --test scripts/plugin-v2-boundary.test.mjs
       - run: npx vitest run src/extensions src/widget/widgetTimer.test.ts
       - run: npm ci --prefix mcp-worker

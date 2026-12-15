@@ -3,7 +3,7 @@ import { detectSystemLanguage } from "./i18n";
 import type { Language } from "./types";
 import "./plugin-guide.css";
 
-const MCP_ENDPOINT = import.meta.env.VITE_MCP_ENDPOINT || "https://navopath-mcp.shawn89890916.workers.dev/mcp";
+import { mcpEndpoint as MCP_ENDPOINT } from "./connectionGateway";
 
 function DocCodeBlock({ value, label, language }: { value: string; label: string; language: Language }) {
   const [copied, setCopied] = useState(false);
@@ -45,6 +45,7 @@ export default function PluginGuidePage() {
     security: zh ? "安全与权限边界" : "Security & Permission Boundaries",
     host: zh ? "NavoPath 应用接口" : "NavoPath App APIs",
   };
+  const tokenOnly = MCP_ENDPOINT.startsWith("https://connect.navopath.com/");
   const navItems = [
     { id: "mcp", label: zh ? "连接 NavoPath" : "Connect NavoPath" },
     { id: "chatgpt", label: "ChatGPT" },
@@ -111,6 +112,7 @@ export default function PluginGuidePage() {
       <details className="df-api-mobile-toc"><summary>{zh ? "本页目录" : "On this page"}</summary><nav aria-label={zh ? "本页目录" : "On this page"}>{navItems.map((item) => <a key={item.id} href={`#${item.id}`}>{item.label}</a>)}</nav></details>
       <section id="mcp" className="df-doc-section">
         <h2>{labels.mcp}</h2>
+        {tokenOnly && <p>{zh ? "新云端目前仅支持设备令牌和只读访问。下方 OAuth 说明仅适用于原有连接；新账号请使用 Bearer 令牌教程。" : "The new cloud currently supports device tokens and read-only access. The OAuth instructions below apply only to existing connections; new accounts should follow the Bearer token instructions."}</p>}
         <p>{zh ? "登录 NavoPath 云端账号，选择一种认证方式。支持 OAuth 2.1 动态注册的客户端只需服务地址，按提示授权即可。其他客户端在「设置 → 连接 → MCP」为每台设备生成独立令牌，替换 nvp_YOUR_TOKEN。不要把令牌发到对话或提交到仓库。" : "Sign in to your NavoPath cloud account. Clients supporting OAuth 2.1 dynamic registration only need the URL and browser consent. For Bearer authentication, create a separate device token under Settings → Connections → MCP and replace nvp_YOUR_TOKEN. Keep it out of chats and repositories."}</p>
         <p>{zh ? "连接后试问「列出我的 NavoPath 今日任务」。更换设备或令牌泄露时，请撤销旧令牌。" : "Verify with “List my NavoPath tasks for today.” Revoke old tokens when replacing a device or after exposure."}</p>
         <aside className="df-doc-note"><span>{zh ? "连接参数" : "Connection Parameters"}</span><dl>

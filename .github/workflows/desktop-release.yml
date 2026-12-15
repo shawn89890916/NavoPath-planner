@@ -47,9 +47,9 @@ jobs:
           }
           if ($env:GITHUB_REF_TYPE -ne "tag") {
             $manualBeta = $env:GITHUB_REF_NAME -ceq 'desktop-beta' -and $version -match '-beta\.\d+$'
-            $manualStable = $env:GITHUB_REF_NAME -ceq 'desktop-stable-2.2.0' -and $version -ceq '2.2.0'
+            $manualStable = ($env:GITHUB_REF_NAME -ceq 'desktop-stable-2.2.1' -and $version -ceq '2.2.1') -or ($env:GITHUB_REF_NAME -ceq 'desktop-stable-2.2.0' -and $version -ceq '2.2.0')
             if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or -not ($manualBeta -or $manualStable)) {
-              throw 'An untagged release must use the Beta branch or the approved 2.2.0 branch.'
+              throw 'An untagged release must use the Beta branch or an approved stable branch (2.2.0 or 2.2.1).'
             }
           }
           if ($version -ceq '2.2.0') {
@@ -60,9 +60,17 @@ jobs:
             }
           }
 
+          if ($version -ceq '2.2.1') {
+            $parent = git rev-parse 'HEAD^'
+            $base = git rev-parse 'refs/tags/v2.2.0^{commit}'
+            if ($LASTEXITCODE -ne 0 -or $parent -cne $base -or $base -cne 'fc33c7c63ffb55cc440c8e874248815f6a4a1977') {
+              throw 'Stable 2.2.1 must directly patch the verified 2.2.0 release.'
+            }
+          }
+
       - name: Verify product tests and CSS
         env:
-          EXTENSION_CATALOG_REF: ${{ (github.ref_name == 'desktop-beta' || contains(github.ref_name, '-beta.') || github.ref_name == 'desktop-stable-2.2.0' || github.ref_name == 'v2.2.0') && 'desktop-beta' || 'main' }}
+          EXTENSION_CATALOG_REF: ${{ (github.ref_name == 'desktop-beta' || contains(github.ref_name, '-beta.') || github.ref_name == 'desktop-stable-2.2.0' || github.ref_name == 'v2.2.0' || github.ref_name == 'desktop-stable-2.2.1' || github.ref_name == 'v2.2.1') && 'desktop-beta' || 'main' }}
         run: |
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -89,6 +97,11 @@ jobs:
         if: github.ref_name == 'desktop-stable-2.2.0' || github.ref_name == 'v2.2.0'
         shell: pwsh
         run: ./scripts/post-update-installer-smoke.ps1 -PreviousVersion '2.1.0'
+
+      - name: Verify Windows upgrade from 2.2.0
+        if: github.ref_name == 'desktop-stable-2.2.1' || github.ref_name == 'v2.2.1'
+        shell: pwsh
+        run: ./scripts/post-update-installer-smoke.ps1 -PreviousVersion '2.2.0'
 
       - name: Upload Windows release assets
         uses: actions/upload-artifact@v4
@@ -133,15 +146,21 @@ jobs:
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then
             if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] || ! {
               { [ "$GITHUB_REF_NAME" = "desktop-beta" ] && [[ "$version" =~ -beta\.[0-9]+$ ]]; } ||
-              { [ "$GITHUB_REF_NAME" = "desktop-stable-2.2.0" ] && [ "$version" = "2.2.0" ]; };
+              { [ "$GITHUB_REF_NAME" = "desktop-stable-2.2.0" ] && [ "$version" = "2.2.0" ]; } ||
+              { [ "$GITHUB_REF_NAME" = "desktop-stable-2.2.1" ] && [ "$version" = "2.2.1" ]; };
             }; then
-              echo "An untagged release must use the Beta branch or the approved 2.2.0 branch." >&2
+              echo "An untagged release must use the Beta branch or an approved stable branch (2.2.0 or 2.2.1)." >&2
               exit 1
             fi
           fi
           if [ "$version" = "2.2.0" ]; then
             base=$(git rev-parse 'refs/tags/v2.2.0-beta.25^{commit}')
             test "$base" = '295a657e8da96a8fe2355b8970b49d238038233c'
+            test "$(git rev-parse HEAD^)" = "$base"
+          fi
+          if [ "$version" = "2.2.1" ]; then
+            base=$(git rev-parse 'refs/tags/v2.2.0^{commit}')
+            test "$base" = 'fc33c7c63ffb55cc440c8e874248815f6a4a1977'
             test "$(git rev-parse HEAD^)" = "$base"
           fi
 

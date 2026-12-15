@@ -1,7 +1,7 @@
 {
   "id": "navopath-sync",
   "name": "NavoPath Sync",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Background sync of projects, tasks and scheduled blocks with NavoPath Cloud.",
   "manifestVersion": 1,
   "minSupVersion": "20.1.0",
@@ -17,13 +17,15 @@
     "http"
   ],
   "allowedHosts": [
-    "navopath-mcp.shawn89890916.workers.dev"
+    "navopath-mcp.shawn89890916.workers.dev",
+    "connect.navopath.com"
   ],
   "dataSharing": [
     {
       "recipient": "NavoPath Cloud",
       "hosts": [
-        "navopath-mcp.shawn89890916.workers.dev"
+        "navopath-mcp.shawn89890916.workers.dev",
+        "connect.navopath.com"
       ],
       "data": [
         "credentials",
