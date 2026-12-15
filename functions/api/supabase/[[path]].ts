@@ -9,6 +9,18 @@ type FunctionContext = {
   params: { path?: string | string[] };
 };
 
+// Forward only the private package operations used by the app. Supabase
+// enforces account ownership via the authenticated user's storage policies.
+function isExtensionStoragePath(segments: string[], method: string) {
+  if (segments[0] !== "storage" || segments[1] !== "v1" || segments[2] !== "object") return false;
+  if (segments.length === 5 && segments[3] === "list" && segments[4] === "extension-packages") return method === "POST";
+  if (segments[3] !== "extension-packages") return false;
+  if (segments.length === 4) return method === "DELETE";
+  return segments.length === 6 && ["GET", "POST"].includes(method)
+    && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(segments[4])
+    && /^[a-f0-9]{64}\.navopackage$/.test(segments[5]);
+}
+
 export async function onRequest({ request, params }: FunctionContext) {
   const incomingUrl = new URL(request.url);
   const path = Array.isArray(params.path) ? params.path : [params.path || ""];
@@ -17,11 +29,13 @@ export async function onRequest({ request, params }: FunctionContext) {
     return new Response("Not found", { status: 404 });
   }
   const segments = useNewCloud ? path.slice(1) : path;
+  const method = request.method.toUpperCase();
+  const legacyRoute = ALLOWED_ROOTS.has(segments[0])
+    && segments[1] === "v1"
+    && (segments[0] !== "auth" || ALLOWED_AUTH_ENDPOINTS.has(segments[2]))
+    && (segments[0] !== "functions" || (segments.length === 3 && segments[2] === "ai-assistant"));
   if (segments.some(segment => segment === "." || segment === ".." || /[%\\/]/.test(segment))
-    || !ALLOWED_ROOTS.has(segments[0])
-    || segments[1] !== "v1"
-    || (segments[0] === "auth" && !ALLOWED_AUTH_ENDPOINTS.has(segments[2]))
-    || (segments[0] === "functions" && (segments.length !== 3 || segments[2] !== "ai-assistant"))) {
+    || (!legacyRoute && !(useNewCloud && isExtensionStoragePath(segments, method)))) {
     return new Response("Not found", { status: 404 });
   }
 
@@ -39,7 +53,6 @@ export async function onRequest({ request, params }: FunctionContext) {
   headers.delete("x-forwarded-host");
   headers.delete("x-forwarded-proto");
 
-  const method = request.method.toUpperCase();
   const upstream = await fetch(upstreamUrl, {
     method: request.method,
     headers,
