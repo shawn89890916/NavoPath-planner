@@ -1,3 +1,4 @@
+import { ImportControls } from "./ImportControls";
 import {
   useEffect,
   useState,
@@ -117,17 +118,21 @@ export function Mark({ id, children }: { id: string; children: ReactNode }) {
 function label(link: ConnectionLink, zh: boolean) {
   return [
     link.account,
-    link.problem
+    link.paused
       ? zh
-        ? "刷新失败"
-        : "Refresh failed"
-      : link.provider !== "webhook" && !link.scope
+        ? "已暂停"
+        : "Paused"
+      : link.problem
         ? zh
-          ? "待确认导入"
-          : "Review import"
-        : zh
-          ? "已连接"
-          : "Connected",
+          ? "刷新失败"
+          : "Refresh failed"
+        : link.provider !== "webhook" && !link.scope
+          ? zh
+            ? "待确认导入"
+            : "Review import"
+          : zh
+            ? "已连接"
+            : "Connected",
     link.lastOk
       ? new Date(link.lastOk).toLocaleString(zh ? "zh-CN" : "en-US")
       : null,
@@ -177,7 +182,9 @@ export function ConnectionCatalog({
   const row = (p: ConnectionProvider) => {
     const name = zh ? p.nameZh : p.nameEn,
       connected = status(p);
-    const native = p.id === "feishu" || p.id === "todoist";
+    const native = ["feishu", "todoist", "linear", "github", "notion"].includes(
+      p.id,
+    );
     const locked =
       p.id === "pipedream" ||
       (!connected && native && !cloud.data.enabled?.includes(p.id));
@@ -310,13 +317,31 @@ export function ConnectionDetail({
     [error, setError] = useState(""),
     [status, setStatus] = useState(""),
     [confirm, setConfirm] = useState("");
+  const [rule, setRule] = useState<NonNullable<ConnectionRequest["rule"]>>({});
+  const [projects, setProjects] = useState<
+    NonNullable<ConnectionResponse["projects"]>
+  >([]);
   const [result, setResult] = useState<ConnectionResponse>({});
   useEffect(() => {
+    setRule(link?.rule || {});
+    setProjects([]);
     setScope(link?.scope || "all");
     setProject(link?.project || "");
     setResult((previous) => (previous.secret ? previous : {}));
-  }, [link?.account, link?.scope, link?.project]);
-  const run = async (action: ConnectionRequest["action"]) => {
+  }, [
+    link?.account,
+    link?.scope,
+    link?.project,
+    link?.writable,
+    link?.paused,
+    link?.rule?.projectId,
+    link?.rule?.label,
+    link?.rule?.write,
+  ]);
+  const run = async (
+    action: ConnectionRequest["action"],
+    extras?: Partial<ConnectionRequest>,
+  ) => {
     if (
       (action === "disconnect" || (action === "rotate" && link)) &&
       confirm !== action
@@ -325,7 +350,7 @@ export function ConnectionDetail({
       return;
     }
     setConfirm("");
-    if (action === "rotate" || action === "disconnect") setResult({});
+    if (action !== "confirm") setResult({});
     setBusy(true);
     setError("");
     setStatus("");
@@ -336,7 +361,13 @@ export function ConnectionDetail({
         scope,
         project,
         fingerprint: result.fingerprint,
+        rule,
+        ...extras,
       });
+      if (action === "options") {
+        setProjects(response.projects || []);
+        return;
+      }
       await cloud.reload();
       setResult(response);
       if (response.added !== undefined)
@@ -537,24 +568,14 @@ export function ConnectionDetail({
                 </>
               ) : (
                 <>
-                  <SettingRow
-                    title={t("只读授权", "Read-only access")}
-                    control={button(
-                      "authorize",
-                      link
-                        ? t("重新授权", "Reauthorize")
-                        : t("授权", "Authorize"),
-                    )}
+                  <ImportControls
+                    {...{ id, zh, busy, run, result, rule, projects, link }}
+                    change={(v) => {
+                      setRule(v);
+                      setResult({});
+                    }}
                   />
-                  {result.url && (
-                    <a href={result.url} target="_blank" rel="noreferrer">
-                      {t(
-                        "打开授权页，完成后返回",
-                        "Open consent page and return here",
-                      )}
-                    </a>
-                  )}
-                  {link && (
+                  {link && !link.paused && (
                     <>
                       <SettingRow
                         title={t("导入范围", "Import scope")}
@@ -580,22 +601,41 @@ export function ConnectionDetail({
                         }
                       />
                       <SettingRow
-                        title={t(
-                          "确认后每 15 分钟导入新增任务，不自动排程。",
-                          "After confirmation, import new tasks every 15 minutes without scheduling.",
-                        )}
+                        title={
+                          rule.write
+                            ? t(
+                                "确认后每 15 分钟同步，可能改动 Todoist 中的任务。",
+                                "Every 15 minutes after confirmation. May edit Todoist tasks.",
+                              )
+                            : t(
+                                "确认后每 15 分钟导入新增任务，不自动排程。",
+                                "After confirmation, import new tasks every 15 minutes without scheduling.",
+                              )
+                        }
                         control={button("preview", t("预览", "Preview"))}
                       />
                       {result.tasks && (
                         <>
-                          <ul>
+                          <p>
+                            {t("将新增 ", "New tasks ")}
+                            {result.tasks.filter((x) => !x.known).length} /{" "}
+                            {result.tasks.length}
+                          </p>
+                          <ul className="df-import-review">
                             {result.tasks.map((x) => (
                               <li key={x.externalId}>
-                                {x.title} {x.dueDate}
+                                {x.title} {x.dueDate}{" "}
+                                {x.known && t("已导入", "Imported")}{" "}
+                                {x.protected && t("仅导入", "Import only")}
                               </li>
                             ))}
                           </ul>
-                          {button("confirm", t("确认导入", "Confirm import"))}
+                          {button(
+                            "confirm",
+                            rule.write
+                              ? t("确认双向同步", "Confirm two-way sync")
+                              : t("确认导入", "Confirm import"),
+                          )}
                         </>
                       )}
                       {link.scope && (

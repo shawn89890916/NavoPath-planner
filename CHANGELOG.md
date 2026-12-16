@@ -2,6 +2,13 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 9
+
+#### 新增
+
+- Todoist 支持按项目、标签筛选，预览新增数量，暂停和恢复导入。重新授权读写并确认范围后，可双向同步普通任务的标题、日期和完成状态，冲突时选择保留哪一版。
+- 使用自己的只读密钥预览并导入 GitHub 议题、Linear 工单和 Notion 页面。新增 Google 日历、Outlook 和 TickTick 的订阅指引。
+
 ### Desktop · 2.2.2 Beta 8
 
 #### 新增
@@ -53,6 +60,7 @@
 
 #### 新增
 
+- 支持暂停连接和检查同步冲突，默认只追加新任务，不跨应用删除任务。
 - 确认导入后每 15 分钟检查一次新增任务。只读访问不会修改 Todoist，断开后保留已导入的任务。
 - 按来源和外部记录编号识别重复请求，支持轮换接收令牌并保留已导入任务。
 
@@ -3982,6 +3990,13 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 9
+
+#### Added
+
+- Filter Todoist by project and label, preview new tasks, and pause or resume imports. Grant read/write access and confirm scope to sync titles, dates and completion for ordinary tasks. Choose which version to keep on conflict.
+- Preview and import GitHub issues, Linear issues and Notion pages with your own read-only keys. Find subscription instructions for Google Calendar, Outlook and TickTick.
+
 ### Desktop · 2.2.2 Beta 8
 
 #### Added
@@ -4033,6 +4048,7 @@
 
 #### Added
 
+- Pause connections and review sync conflicts. Imports remain append-only by default. Deletions never propagate.
 - After confirmation, check for new tasks every 15 minutes. Read-only access leaves Todoist unchanged. Disconnecting keeps imported tasks.
 - Detect repeated submissions by source and external record ID. Rotate the receiving token without removing imported tasks.
 

@@ -182,18 +182,20 @@ for (const provider of ["todoist", "feishu"]) {
           if (url.startsWith(env.SUPABASE_URL)) {
             const { op, args } = JSON.parse(String(init.body));
             if (op === "check") return Response.json({ uid: "user" });
-            if (op === "authorize" || op === "token") {
+            if (op === "authorize" || op === "saveToken") {
               credential = args.credential;
               assert.ok(credential && !credential.includes("test-token"));
             }
-            if (op === "get")
+            if (op === "get" || op === "claim")
               return Response.json({
                 provider,
                 uid: "user",
                 generation: "g",
+                mapping: [],
+                lease: "l",
                 credential,
               });
-            if (op === "import") {
+            if (op === "finish") {
               imports++;
               assert.equal(args.items[0].task.title, taskTitle);
               return Response.json({ added: 1 });
@@ -256,6 +258,9 @@ test("Workers rejects provider redirects without forwarding bearer credentials",
     return Response.redirect("https://unexpected.invalid/", 302);
   });
   const endpoint = "https://api.todoist.com/api/v1/tasks";
-  await assert.rejects(remote(endpoint, { headers: { authorization: "Bearer fixture" } }), /Provider unavailable/);
+  await assert.rejects(
+    remote(endpoint, { headers: { authorization: "Bearer fixture" } }),
+    /Provider unavailable/,
+  );
   assert.deepEqual(calls, [endpoint]);
 });

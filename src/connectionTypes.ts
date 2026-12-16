@@ -1,5 +1,25 @@
+interface Values {
+  title: string;
+  dueDate: string | null;
+  completed: boolean;
+}
+export interface Conflict {
+  taskId: string;
+  local: Values;
+  remote: Values;
+  fields: (keyof Values)[];
+}
+export interface ImportRule {
+  write?: boolean;
+  projectId?: string;
+  label?: string;
+}
 export interface ConnectionRequest {
   action:
+    | "options"
+    | "pause"
+    | "resolve"
+    | "bind"
     | "list"
     | "rotate"
     | "disconnect"
@@ -7,6 +27,12 @@ export interface ConnectionRequest {
     | "preview"
     | "confirm"
     | "refresh";
+  access?: string;
+  sourceId?: string;
+  write?: boolean;
+  paused?: boolean;
+  rule?: ImportRule;
+  choice?: Conflict & { prefer: "local" | "remote" };
   provider?: string;
   project?: string;
   scope?: string;
@@ -18,6 +44,17 @@ export interface ConnectionLink {
   project?: string;
   scope?: string;
   lastOk?: string;
+  writable?: boolean;
+  paused?: boolean;
+  rule?: ImportRule;
+  conflicts?: Conflict[];
+  nextCheck?: string;
+  summary?: {
+    added?: number;
+    written?: number;
+    updated?: number;
+    blocked?: number;
+  };
   problem?: string;
 }
 export interface ConnectionResponse {
@@ -30,6 +67,8 @@ export interface ConnectionResponse {
   fingerprint?: string;
   tasks?: {
     title: string;
+    known?: boolean;
+    protected?: boolean;
     externalId: string;
     dueDate?: string;
     notes?: string;
@@ -41,6 +80,8 @@ export interface ConnectionResponse {
 // methods out of the generated plugin and theme SDK model declarations.
 declare module "./types" {
   interface PlannerApi {
-    requestConnection?: (payload: ConnectionRequest) => Promise<ConnectionResponse>;
+    requestConnection?: (
+      payload: ConnectionRequest,
+    ) => Promise<ConnectionResponse>;
   }
 }

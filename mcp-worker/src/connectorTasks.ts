@@ -4,6 +4,9 @@ export interface ExternalTask {
   externalId: string;
   title: string;
   dueDate?: string;
+  completed?: boolean;
+  protected?: boolean;
+  deadline?: boolean;
   source?: string;
   url?: string;
   notes?: string;
@@ -99,6 +102,8 @@ export async function readTasks(
   provider: Native,
   access: string,
   scope: string,
+  rule: RecordData = {},
+  completed = false,
 ) {
   const tasks: ExternalTask[] = [];
   let cursor = "";
@@ -109,12 +114,42 @@ export async function readTasks(
         ? "https://api.todoist.com/api/v1/tasks?limit=100"
         : "https://open.feishu.cn/open-apis/task/v2/tasks?type=my_tasks&completed=false&page_size=100",
     );
+    if (td && completed) {
+      url.pathname += "/completed/by_completion_date";
+      url.searchParams.set(
+        "since",
+        new Date(Date.now() - 89 * 86400000).toISOString(),
+      );
+      url.searchParams.set("until", new Date().toISOString());
+    }
     if (cursor) url.searchParams.set(td ? "cursor" : "page_token", cursor);
     const r = await remote(url.href, {
       headers: { authorization: "Bearer " + access },
     });
-    for (const item of td ? r.results : (r.data.items ?? [])) {
+    for (const item of td
+      ? completed
+        ? r.items
+        : r.results
+      : (r.data.items ?? [])) {
+      if (
+        td &&
+        ((rule.projectId && item.project_id !== rule.projectId) ||
+          (rule.label && !item.labels?.includes(rule.label)))
+      )
+        continue;
       const task = normalizeTask(provider, item);
+      if (td) {
+        task.completed = completed;
+        task.deadline = !!item.deadline;
+        task.protected = !!(
+          item.due?.is_recurring ||
+          item.due?.datetime ||
+          item.due?.date?.includes("T") ||
+          item.parent_id ||
+          item.content.length > 300 ||
+          (item.deadline && item.due)
+        );
+      }
       if (scope === "all" || task.dueDate) tasks.push(task);
     }
     cursor = td ? r.next_cursor : r.data.has_more && r.data.page_token;

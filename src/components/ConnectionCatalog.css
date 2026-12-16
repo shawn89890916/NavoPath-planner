@@ -57,3 +57,4 @@
 [data-settings-anchor="connections"] :is(code, li) {
   overflow-wrap: anywhere;
 }
+.df-import-review { max-height: 32vh; overflow: auto; overflow-wrap: anywhere; }

@@ -1,0 +1,300 @@
+import { useState } from "react";
+import type {
+  ConnectionRequest,
+  ConnectionResponse,
+  ConnectionLink,
+  ImportRule,
+  Conflict,
+} from "../connectionTypes";
+import {
+  SettingActionButton,
+  SettingRow,
+  SettingSelect,
+  SettingTextInput,
+  SettingToggle,
+} from "./SettingsControls";
+export function ImportControls({
+  id,
+  zh,
+  link,
+  busy,
+  run,
+  result,
+  rule,
+  change,
+  projects,
+}: {
+  id: string;
+  zh: boolean;
+  link?: ConnectionLink;
+  busy: boolean;
+  run: (
+    action: ConnectionRequest["action"],
+    extras?: Partial<ConnectionRequest>,
+  ) => Promise<void>;
+  result: ConnectionResponse;
+  rule: ImportRule;
+  change: (rule: ImportRule) => void;
+  projects: NonNullable<ConnectionResponse["projects"]>;
+}) {
+  const [access, setAccess] = useState(""),
+    [sourceId, setSourceId] = useState("");
+  const t = (a: string, b: string) => (zh ? a : b);
+  const td = id === "todoist";
+  const keyed = ["notion", "github", "linear"].includes(id);
+  const button = (
+    title: string,
+    action: ConnectionRequest["action"],
+    extras?: Partial<ConnectionRequest>,
+    disabled = false,
+  ) => (
+    <SettingActionButton
+      disabled={busy || disabled}
+      onClick={() => {
+        if (action === "bind") setAccess("");
+        void run(action, extras);
+      }}
+    >
+      {title}
+    </SettingActionButton>
+  );
+  const summary = link?.summary;
+  const format = (c: Conflict, side: "local" | "remote") =>
+    c.fields
+      .map((k) =>
+        k === "completed"
+          ? c[side].completed
+            ? t("已完成", "Done")
+            : t("未完成", "Open")
+          : c[side][k] || t("无日期", "No date"),
+      )
+      .join(" · ");
+  const keyLabel = t("只读密钥", "Read-only key");
+  return (
+    <>
+      {keyed ? (
+        <>
+          <SettingRow
+            layout="stacked"
+            title={
+              <>
+                {keyLabel} ·{" "}
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={
+                    id === "github"
+                      ? "https://github.com/settings/personal-access-tokens"
+                      : id === "linear"
+                        ? "https://linear.app/settings/api"
+                        : "https://www.notion.so/my-integrations"
+                  }
+                >
+                  {t("获取密钥", "Get key")}
+                </a>
+              </>
+            }
+            description={
+              id === "github"
+                ? t(
+                    "仅授予所选仓库的议题读取权限，不导入拉取请求。",
+                    "Grant Issues read access for selected repositories. Pull requests are excluded.",
+                  )
+                : id === "linear"
+                  ? t(
+                      "使用仅有读取权限的个人 API 密钥。",
+                      "Use a personal API key with read access only.",
+                    )
+                  : t(
+                      "仅向集成共享所需数据库，授予读取内容权限。",
+                      "Share only the required database and grant Read content.",
+                    )
+            }
+            control={
+              <SettingTextInput
+                type="password"
+                value={access}
+                onChange={setAccess}
+                ariaLabel={keyLabel}
+              />
+            }
+          />
+          {id === "notion" && (
+            <SettingRow
+              title={t("数据源 ID", "Data source ID")}
+              control={
+                <SettingTextInput
+                  value={sourceId}
+                  onChange={setSourceId}
+                  ariaLabel="Data source ID"
+                />
+              }
+            />
+          )}
+          <SettingRow
+            title={t(
+              "验证后在云端加密保存",
+              "Verify and store encrypted in the cloud",
+            )}
+            control={button(
+              link ? t("替换密钥", "Replace key") : t("连接", "Connect"),
+              "bind",
+              { access: access.trim(), sourceId: sourceId.trim() },
+              !access.trim() || (id === "notion" && !sourceId.trim()),
+            )}
+          />
+        </>
+      ) : (
+        <>
+          <SettingRow
+            title={t("只读授权", "Read-only access")}
+            control={button(
+              link ? t("重新授权", "Reauthorize") : t("授权", "Authorize"),
+              "authorize",
+            )}
+          />
+          {td && !link?.writable && (
+            <SettingRow
+              title={t("允许双向同步", "Allow two-way sync")}
+              description={t(
+                "需重新授权读写。确认导入范围后才会生效。",
+                "Grant read/write access, then review and confirm the import scope.",
+              )}
+              control={button(t("授权读写", "Grant read/write"), "authorize", {
+                write: true,
+              })}
+            />
+          )}
+          {result.url && (
+            <a href={result.url} target="_blank" rel="noreferrer">
+              {t("打开授权页，完成后返回", "Open consent page and return here")}
+            </a>
+          )}
+        </>
+      )}
+      {link?.scope && (
+        <SettingRow
+          title={
+            link.rule?.write
+              ? t("双向同步", "Two-way sync")
+              : t("仅导入新增任务", "New tasks only")
+          }
+          description={
+            link.paused
+              ? t("已暂停", "Paused")
+              : [
+                  link.nextCheck &&
+                    t("下次检查 ", "Next check ") +
+                      new Date(link.nextCheck).toLocaleString(
+                        zh ? "zh-CN" : "en-US",
+                      ),
+                  summary?.added != null &&
+                    t(
+                      "新增 " +
+                        summary.added +
+                        " · 更新 " +
+                        summary.updated +
+                        " · 写回 " +
+                        summary.written +
+                        " · 跳过 " +
+                        summary.blocked,
+                      "Added " +
+                        summary.added +
+                        " · Updated " +
+                        summary.updated +
+                        " · Sent " +
+                        summary.written +
+                        " · Skipped " +
+                        summary.blocked,
+                    ),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+          }
+          control={button(
+            link.paused ? t("继续", "Resume") : t("暂停", "Pause"),
+            "pause",
+            { paused: !link.paused },
+          )}
+        />
+      )}
+      {!link?.paused &&
+        link?.conflicts?.map((c) => (
+          <SettingRow
+            layout="stacked"
+            key={c.taskId}
+            title={c.local.title}
+            description={
+              <>
+                NavoPath · {format(c, "local")}
+                <br />
+                Todoist · {format(c, "remote")}
+              </>
+            }
+            control={
+              <>
+                {button(t("保留本地", "Keep local"), "resolve", {
+                  choice: { ...c, prefer: "local" },
+                })}
+                {button(t("采用 Todoist", "Use Todoist"), "resolve", {
+                  choice: { ...c, prefer: "remote" },
+                })}
+              </>
+            }
+          />
+        ))}
+      {td && link && !link.paused && (
+        <>
+          <SettingRow
+            title={t("Todoist 项目", "Todoist project")}
+            control={
+              projects.length ? (
+                <SettingSelect
+                  ariaLabel={t("Todoist 项目", "Todoist project")}
+                  value={rule.projectId || ""}
+                  options={[
+                    { value: "", label: t("全部项目", "All projects") },
+                    ...projects.map((p) => ({ label: p.title, value: p.id })),
+                  ]}
+                  onChange={(projectId) => change({ ...rule, projectId })}
+                />
+              ) : (
+                button(
+                  rule.projectId || t("选择项目", "Choose project"),
+                  "options",
+                )
+              )
+            }
+          />
+          <SettingRow
+            title={t("标签名称", "Label name")}
+            control={
+              <SettingTextInput
+                ariaLabel={t("标签名称", "Label name")}
+                placeholder={t("全部标签", "All labels")}
+                value={rule.label || ""}
+                onChange={(label) => change({ ...rule, label })}
+              />
+            }
+          />
+          {link.writable && (
+            <SettingRow
+              title={t("双向同步", "Two-way sync")}
+              description={t(
+                "同步标题、日期和完成状态。重复、定时、双日期和子任务仅导入，不同步删除。",
+                "Sync title, date and completion. Recurring, timed, dual-date and child tasks are import only. No deletions.",
+              )}
+              control={
+                <SettingToggle
+                  ariaLabel={t("双向同步", "Two-way sync")}
+                  checked={!!rule.write}
+                  onChange={(write) => change({ ...rule, write })}
+                />
+              }
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}

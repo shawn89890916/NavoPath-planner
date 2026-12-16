@@ -1,7 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConnectionProviders from "./ConnectionProviders";
-import { SettingActionButton } from "./SettingsControls";
+import { SettingActionButton, SettingToggle, SettingTextInput } from "./SettingsControls";
 
 const mocks = vi.hoisted(() => ({
   snapshot: { preferences: { installed: {} as Record<string, unknown> }, catalog: [], settingsPages: [] as unknown[], safeMode: false, busy: false, status: {} },
@@ -64,6 +64,28 @@ describe("compact connection navigation", () => {
     await view("calendar-feed");
     expect(output()).toContain("SHARED LINK");
     expect(mocks.revoke).not.toHaveBeenCalled();
+  });
+  it("requires explicit write selection and a fresh preview when a label changes", async () => {
+    const requests: import("../connectionsApi").ConnectionRequest[] = [];
+    window.plannerApi.requestConnection = async request => {
+      requests.push(request);
+      return request.action === "list"
+        ? { enabled: ["todoist"], links: [{ provider: "todoist", writable: true, account: "test" }] }
+        : { tasks: [{ title: "Demo", externalId: "one" }], fingerprint: "preview" };
+    };
+    await view("connection-todoist");
+    await click("Preview");
+    expect(requests.find(r => r.action === "preview")?.rule?.write).toBeFalsy();
+    expect(output()).toContain("Confirm import");
+    await act(async () => renderer!.root.findByType(SettingToggle).props.onChange(true));
+    expect(output()).not.toContain("Confirm import");
+    await click("Preview");
+    expect(output()).toContain("Confirm two-way sync");
+    await act(async () => renderer!.root.findByType(SettingTextInput).props.onChange("Work"));
+    expect(output()).not.toContain("Confirm two-way sync");
+    await click("Preview");
+    await click("Confirm two-way sync");
+    expect(requests.find(r => r.action === "confirm")).toMatchObject({ rule: { label: "Work", write: true }, fingerprint: "preview" });
   });
   it("never offers unverified authorizations and clears the one-time secret on navigation", async () => {
     let connected = false;

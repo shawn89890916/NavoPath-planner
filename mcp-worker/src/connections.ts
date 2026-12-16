@@ -1,3 +1,5 @@
+import { keyProviders, identify, readIssues } from "./providerTasks.ts";
+import { keyOf, reconcile, writeTodoist } from "./connectorSync.ts";
 import {
   prepareTask,
   remote,
@@ -35,7 +37,7 @@ const digest = async (s: string) =>
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 async function rpc(env: Env, op: string, args: Data) {
   const response = await fetch(
-    env.SUPABASE_URL + "/rest/v1/rpc/navopath_connect_v1",
+    env.SUPABASE_URL + "/rest/v1/rpc/navopath_connect_v2",
     {
       method: "POST",
       headers: { apikey: env.SUPABASE_KEY, "content-type": "application/json" },
@@ -63,8 +65,10 @@ function config(env: Env, p: Native) {
     redirect_uri: env.ORIGIN + "/callback/" + p,
   };
 }
-const enabled = (env: Env) =>
-  (["feishu", "todoist"] as const).filter((p) => config(env, p));
+const enabled = (env: Env) => [
+  ...(["feishu", "todoist"] as const).filter((p) => config(env, p)),
+  ...(env.TOKEN_KEY ? keyProviders : []),
+];
 
 async function vault(env: Env, uid: string, p: string) {
   const key = await crypto.subtle.importKey(
@@ -112,6 +116,7 @@ async function exchange(env: Env, p: Native, grant: Record<string, string>) {
   if (!r.access_token) throw new Error("Missing access token");
   return {
     access: r.access_token,
+    granted: String(r.scope).split(/[ ,]+/).includes("data:read_write"),
     refresh: r.refresh_token || grant.refresh_token,
     expires: r.expires_in ? Date.now() + r.expires_in * 1000 : 0,
   };
@@ -139,6 +144,7 @@ async function callback(env: Env, url: URL, p: Native) {
   await rpc(env, "authorize", {
     ...args,
     account: String(account),
+    granted: token.granted,
     credential: await (await vault(env, pending.uid, p)).seal(token),
   });
   return new Response(
@@ -148,42 +154,101 @@ async function callback(env: Env, url: URL, p: Native) {
 }
 async function sync(env: Env, link: Data, action: string, input: Data) {
   const { uid, provider, generation } = link;
-  const args = { uid, provider, generation };
-  const setup = action === "preview" || action === "confirm";
-  const scope = setup ? input.scope : link.scope;
-  if (!["dated", "all"].includes(scope))
-    return reply({ error: "Preview required" }, 409);
+  const claim = await rpc(env, "claim", { uid, provider, generation });
+  if (!claim) return reply({ error: "Busy or paused" }, 409);
+  const args = { uid, provider, generation, lease: claim.lease };
+  let finished = false,
+    problem: string | undefined;
   try {
     const cipher = await vault(env, uid, provider);
-    let token = await cipher.open(link.credential);
+    let token = await cipher.open(claim.credential);
     if (token.expires && token.expires < Date.now() + 120000) {
-      if (!token.refresh) throw new Error("Authorization expired");
+      if (!token.refresh) throw Error("Authorization expired");
       token = await exchange(env, provider, {
         grant_type: "refresh_token",
         refresh_token: token.refresh,
       });
-      await rpc(env, "token", {
+      await rpc(env, "saveToken", {
         ...args,
         credential: await cipher.seal(token),
       });
     }
-    const tasks = await readTasks(provider, token.access, scope);
-    const fingerprint = await digest(
-      JSON.stringify([generation, scope, input.project, tasks]),
+    if (action === "options" && provider === "todoist") {
+      const projects = [];
+      let cursor = "";
+      for (let i = 0; i < 10; i++) {
+        const r = await remote(
+          "https://api.todoist.com/api/v1/projects?limit=100" +
+            (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+          { headers: { authorization: "Bearer " + token.access } },
+        );
+        projects.push(
+          ...r.results.map((p: Data) => ({ id: p.id, title: p.name })),
+        );
+        if (!r.next_cursor) return reply({ projects });
+        cursor = r.next_cursor;
+      }
+      throw Error("Too many projects");
+    }
+    const setup = action === "preview" || action === "confirm";
+    const scope = setup ? input.scope : claim.scope;
+    if (!["all", "dated"].includes(scope))
+      return reply({ error: "Preview required" }, 409);
+    const raw = setup ? input.rule : claim.rule;
+    const rule =
+      provider === "todoist"
+        ? {
+            projectId: String(raw?.projectId || ""),
+            label: String(raw?.label || "").trim(),
+            write: raw?.write === true,
+          }
+        : {};
+    if (rule.write && !claim.writable)
+      return reply({ error: "Authorization required" }, 403);
+    const tasks = keyProviders.includes(provider)
+      ? (await readIssues(provider, token.access, claim.account)).filter(
+          (x) => scope === "all" || x.dueDate,
+        )
+      : await readTasks(provider, token.access, scope, rule);
+    const known = new Set(claim.mapping.map((m: Data) => m.key));
+    if (setup) {
+      tasks.sort((a, b) => a.externalId.localeCompare(b.externalId));
+      const preview = tasks.map((x) => ({ ...x, known: known.has(keyOf(x)) }));
+      const fingerprint = await digest(
+        JSON.stringify([generation, scope, rule, input.project, preview]),
+      );
+      if (action === "preview") return reply({ tasks: preview, fingerprint });
+      if (input.fingerprint !== fingerprint)
+        return reply({ error: "Preview changed" }, 409);
+    } else if (rule.write && known.size) {
+      tasks.push(
+        ...(await readTasks("todoist", token.access, scope, rule, true)),
+      );
+    }
+    const { writes, resolved, ...plan } = reconcile(
+      tasks,
+      claim.mapping,
+      !setup && !!rule.write,
+      action === "resolve" ? input.choice : undefined,
     );
-    if (action === "preview") return reply({ tasks, fingerprint });
-    if (action === "confirm" && input.fingerprint !== fingerprint)
-      return reply({ error: "Preview changed" }, 409);
-    return reply(
-      await rpc(env, "import", {
-        ...args,
-        ...(setup ? { scope, project: input.project } : {}),
-        items: tasks.map(prepareTask),
-      }),
-    );
+    if (action === "resolve" && !resolved)
+      return reply({ error: "Conflict changed" }, 409);
+    await writeTodoist(token.access, writes, async (taskId, before) => {
+      await rpc(env, "guard", { ...args, taskId, before });
+    });
+    const result = await rpc(env, "finish", {
+      ...args,
+      ...plan,
+      written: writes.length,
+      ...(setup ? { scope, project: input.project, rule } : {}),
+    });
+    finished = true;
+    return reply(result);
   } catch {
-    await rpc(env, "error", args);
+    problem = "refresh";
     return reply({ error: "Refresh failed" }, 502);
+  } finally {
+    if (!finished) await rpc(env, "release", { ...args, problem });
   }
 }
 export async function handle(request: Request, env: Env) {
@@ -270,9 +335,26 @@ export async function handle(request: Request, env: Env) {
     return reply({ secret });
   }
   if (!enabled(env).includes(p)) return reply({}, 404);
-  if (action === "authorize") {
+  if (action === "pause" && typeof body.paused === "boolean")
+    return reply(await rpc(env, "pause", { ...args, paused: body.paused }));
+  if (action === "bind" && keyProviders.includes(p)) {
+    const account = await identify(
+      p,
+      body.access,
+      String(body.sourceId || "").replaceAll("-", ""),
+    );
+    if (!account) return reply({}, 400);
+    const credential = await (
+      await vault(env, uid, p)
+    ).seal({ access: body.access });
+    return reply(
+      await rpc(env, "bind", { ...args, account: String(account), credential }),
+    );
+  }
+  if (action === "authorize" && !keyProviders.includes(p)) {
+    const write = p === "todoist" && body.write === true;
     const state = random();
-    await rpc(env, "begin", { ...args, digest: await digest(state) });
+    await rpc(env, "begin", { ...args, write, digest: await digest(state) });
     const { client_id, redirect_uri } = config(env, p)!;
     const td = p === "todoist";
     const endpoint = td
@@ -286,12 +368,16 @@ export async function handle(request: Request, env: Env) {
           client_id,
           redirect_uri,
           response_type: "code",
-          scope: td ? "data:read" : "task:task:readonly offline_access",
+          scope: td
+            ? write
+              ? "data:read_write"
+              : "data:read"
+            : "task:task:readonly offline_access",
           state,
         }),
     });
   }
-  if (!["preview", "confirm", "refresh"].includes(action))
+  if (!["preview", "confirm", "refresh", "resolve", "options"].includes(action))
     return reply({}, 400);
   const link = await rpc(env, "get", args);
   return link ? sync(env, link, action, body) : reply({}, 404);

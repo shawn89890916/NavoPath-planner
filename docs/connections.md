@@ -1,10 +1,24 @@
-# Connections 2.0 · Desktop 2.2.2 Beta 8
+# Connections 2.0 · Desktop 2.2.2 Beta 9
 
 ## 连接 Todoist
 
-使用新版 NavoPath 云端账号打开「设置 → 连接 → Todoist」，点击「授权」和「打开授权页」。确认应用为 NavoPath for Todoist，只申请读取数据。返回设置，选择目标项目及全部未完成或仅有截止日期的任务，点击「预览」并确认。无需个人 API 令牌或自建应用。
+使用新版 NavoPath 云端账号打开「设置 → 连接 → Todoist」，点击「授权」和「打开授权页」。确认应用为 NavoPath for Todoist，默认只申请读取数据。返回设置，选择目标项目及全部未完成或仅有截止日期的任务，点击「预览」并确认。无需个人 API 令牌或自建应用。
 
-确认后每 15 分钟检查新任务，也可手动刷新。只追加新记录，不写回、不跟随远端删除、不自动排程。断开会清除 NavoPath 侧的授权凭据，保留已导入的任务和去重记录。需要撤销服务商授权时，在 Todoist 设置的关联应用中移除 NavoPath for Todoist。
+确认后每 15 分钟检查新任务，也可手动刷新。默认只追加新记录，不写回、不跟随远端删除、不自动排程。断开会清除 NavoPath 侧的授权凭据，保留已导入的任务和去重记录。需要撤销服务商授权时，在 Todoist 设置的关联应用中移除 NavoPath for Todoist。
+
+### 可选双向同步
+
+选择「授权读写」，重新登录后开启「双向同步」，再预览并确认。授权或更换密钥会重置范围，需要重新确认。项目和标签同时生效，标签填写完整名称，不带 @。目标项目只用于新增任务。修改草稿期间旧规则继续运行，需要立即停止时先暂停。重新只读授权可撤回 NavoPath 的写入选项。
+
+确认只导入新任务。下一次刷新开始比对已映射任务的标题、日期和完成状态，同字段冲突可逐项选择，旧版无比对记录的差异也要先确认。重复任务、带时间的任务、子任务及同时设置计划日期与硬性截止日的任务仅导入。完成记录回看 89 天，离开筛选范围、删除或找不到的任务不会联动。一次最多写回六项，余项留待后续检查。远端写入和本地保存不能跨平台原子提交，网络中断后请重新刷新核对。
+
+## 自备只读密钥
+
+在「连接」选择服务，验证后选择项目并预览。密钥仅发往连接服务，在云端加密保存。断开后请到原平台撤销密钥。
+
+- [GitHub](https://github.com/settings/personal-access-tokens) 选择所需仓库，Issues 只读。导入指派给自己的开放议题，忽略拉取请求，日期取里程碑截止日。
+- [Linear](https://linear.app/settings/api) 使用仅有读取权限的个人密钥，导入指派给自己的未完成、未取消工单。
+- [Notion](https://www.notion.so/my-integrations) 启用 Read content，向集成共享数据库并复制数据源 ID。导入有标题的页面，排除状态名为 Done、Complete、Completed、完成或已完成的记录，只有一个日期列时使用该列。
 
 ## 用邮件或消息创建任务
 
@@ -32,8 +46,8 @@
 
 独立 Worker 使用 `mcp-worker/wrangler.connections.jsonc`，与旧 MCP 服务分开部署。新项目的迁移只增加连接器专用的私有表和受限 RPC。先运行迁移，在 Worker secrets 中分别创建随机 256 位 GATEWAY_KEY 和 TOKEN_KEY。仅将前者的 UTF-8 SHA-256 小写十六进制摘要存入 navopath_connect.gateway。轮换 TOKEN_KEY 前须重加密现有 OAuth 凭据。关闭接收时可撤销网关摘要。不要把明文写入仓库。
 
-- Todoist 使用 TODOIST_ID、TODOIST_SECRET 和 data:read。回调为 `https://navopath-connections.shawn89890916.workers.dev/callback/todoist`。参阅 [Todoist API](https://developer.todoist.com/api/v1/)。
+- Todoist 使用 TODOIST_ID、TODOIST_SECRET 和 data:read，写回需 data:read_write。回调为 `https://navopath-connections.shawn89890916.workers.dev/callback/todoist`。参阅 [Todoist API](https://developer.todoist.com/api/v1/)。
 - 飞书使用 FEISHU_ID、FEISHU_SECRET，申请用户身份的 task:task:readonly、offline_access 以及读取本人标识所需权限。回调为 `https://navopath-connections.shawn89890916.workers.dev/callback/feishu`。参阅[任务接口](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/task-v2/overview)。
 - VERIFIED_PROVIDERS 当前仅启用 todoist。飞书仍关闭。先在隔离的测试 Worker 和测试客户端中分别启用 todoist 或 feishu。验证授权、拒绝、过期、重复回调、重新授权、断开和服务商侧撤销。核对全部未完成和带截止日期两个范围、预览变更、目标项目、每 15 分钟检查与重复运行。通过审核和真实账号验收后，生产环境仅启用通过的名称，用逗号分隔。
-- 首版按页读取未完成任务并只追加新记录。单次上限 10 页，超过时中止，避免部分导入。未提供修改、删除、双向写回或 AI 代理操作。断开删除本地授权材料，服务商侧撤销请前往服务商的授权管理页。
+- 先部署 20261216124500_connection_rules.sql，再更新独立 Worker。单次上限 10 页，超过时中止，避免部分导入。仅 Todoist 支持可选写回。断开删除本地授权材料，服务商侧撤销请前往服务商的授权管理页。
 - Obsidian 入口是桥接指南，微信读书入口指向插件设置或市场，Pipedream 未启用。部分标志来自 [Simple Icons](https://github.com/simple-icons/simple-icons)，其他入口沿用 NavoPath 通用图标。

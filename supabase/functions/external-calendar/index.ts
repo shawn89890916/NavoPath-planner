@@ -48,21 +48,22 @@ async function digest(value: string) {
   return bytesToBase64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
 }
 
-async function encryptionKey() {
-  const secret = Deno.env.get("ICS_ENCRYPTION_KEY");
+type CalendarClient = ReturnType<typeof createClient>;
+async function encryptionKey(admin: CalendarClient) {
+  const secret = Deno.env.get("ICS_ENCRYPTION_KEY") || (await admin.rpc("navopath_ics_url_key")).data;
   if (!secret || secret.length < 32) throw new Error("ICS encryption is not configured");
   const material = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
   return crypto.subtle.importKey("raw", material, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
-async function encryptUrl(value: string) {
+async function encryptUrl(admin: CalendarClient, value: string) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await encryptionKey(), new TextEncoder().encode(value));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await encryptionKey(admin), new TextEncoder().encode(value));
   return { ciphertext: bytesToBase64(new Uint8Array(encrypted)), iv: bytesToBase64(iv) };
 }
 
-async function decryptUrl(ciphertext: string, iv: string) {
-  const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64ToBytes(iv) }, await encryptionKey(), base64ToBytes(ciphertext));
+async function decryptUrl(admin: CalendarClient, ciphertext: string, iv: string) {
+  const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64ToBytes(iv) }, await encryptionKey(admin), base64ToBytes(ciphertext));
   return new TextDecoder().decode(decrypted);
 }
 
@@ -173,7 +174,7 @@ serve(async (req: Request) => {
       if (fetched.notModified) throw new Error("Calendar returned no content");
       const { after, before } = syncWindow();
       const occurrences = await parseIcsOccurrences(fetched.text, after, before);
-      const encrypted = await encryptUrl(rawUrl);
+      const encrypted = await encryptUrl(admin, rawUrl);
       const host = new URL(rawUrl).hostname;
       const { data: source, error } = await admin.from("navopath_calendar_sources").insert({ user_id: userId, name, url_ciphertext: encrypted.ciphertext, url_iv: encrypted.iv, url_hash: await digest(rawUrl), display_url: `https://${host}/…`, color: typeof body.color === "string" ? body.color.slice(0, 64) : null, etag: fetched.etag, last_modified: fetched.lastModified, sync_status: "ready", sync_error: null, last_synced_at: new Date().toISOString(), next_sync_at: new Date(Date.now() + 15 * 60_000).toISOString() }).select().single();
       if (error) throw error;
@@ -204,7 +205,7 @@ serve(async (req: Request) => {
       if (error || !source) return response({ error: "Calendar source not found" }, 404);
       if (!body.force && source.next_sync_at && source.next_sync_at > new Date().toISOString()) return response({ ok: true, source: publicSource(source), skipped: true });
       try {
-        const rawUrl = await decryptUrl(source.url_ciphertext, source.url_iv);
+        const rawUrl = await decryptUrl(admin, source.url_ciphertext, source.url_iv);
         const fetched = await fetchCalendar(rawUrl, { etag: source.etag, lastModified: source.last_modified });
         if (!fetched.notModified) {
           const { after, before } = syncWindow();
