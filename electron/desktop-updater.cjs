@@ -1,6 +1,6 @@
 const { normalizeUpdateHighlights } = require("./update-highlights.cjs");
 
-function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, automaticChecks = true, persistAutomaticChecks = () => {}, manualDownloadOnly = false, openManualDownload = null, defer = setImmediate }) {
+function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, getUpdater, loadPublishedFeeds, onState, acceptBetaUpdates = false, persistAcceptBetaUpdates = () => {}, automaticChecks = true, persistAutomaticChecks = () => {}, manualDownloadOnly = false, openManualDownload = null, defer = setImmediate }) {
   let acceptsBeta = acceptBetaUpdates === true;
   let checksAutomatically = automaticChecks === true;
   const isManualDownload = Boolean(manualDownloadOnly);
@@ -18,6 +18,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
   let checkPromise = null;
   let downloadPromise = null;
   let installScheduled = false;
+  let discovering = false;
 
   function publish(patch) {
     state = { ...state, ...patch };
@@ -25,9 +26,9 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     return state;
   }
 
-  function fail(error) {
+  function fail() {
     installScheduled = false;
-    return publish({ status: "error", message: error instanceof Error ? error.message : String(error) });
+    return publish({ status: "error", message: "Could not check or install the update. Try again or open the official releases page." });
   }
 
   function configure() {
@@ -38,10 +39,10 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     updater.autoInstallOnAppQuit = false;
     applyChannel(updater);
     updater.on("update-available", (info) => {
-      publish({ status: "available", availableVersion: info.version, highlights: normalizeUpdateHighlights(info.navoReleaseHighlights), progress: 0 });
+      if (!discovering) publish({ status: "available", availableVersion: info.version, highlights: normalizeUpdateHighlights(info.navoReleaseHighlights), progress: 0 });
     });
     updater.on("update-not-available", () => {
-      publish({ status: "current", availableVersion: "", highlights: null, progress: 0 });
+      if (!discovering) publish({ status: "current", availableVersion: "", highlights: null, progress: 0 });
     });
     updater.on("download-progress", (progress) => {
       publish({ status: "downloading", progress: Math.round(progress.percent || 0) });
@@ -49,7 +50,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     updater.on("update-downloaded", (info) => {
       publish({ status: "downloaded", availableVersion: info.version, highlights: normalizeUpdateHighlights(info.navoReleaseHighlights) ?? (state.availableVersion === info.version ? state.highlights : null), progress: 100 });
     });
-    updater.on("error", fail);
+    updater.on("error", () => { if (!discovering) fail(); });
   }
 
   function applyChannel(updater) {
@@ -113,6 +114,42 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     return downloadPromise;
   }
 
+  async function checkPublishedUpdates() {
+    const updater = getUpdater();
+    const feeds = await loadPublishedFeeds(acceptsBeta);
+    const { gt } = require("semver");
+    if (!feeds.some(feed => gt(feed.version, currentVersion))) {
+      publish({ status: "current", availableVersion: "", highlights: null, progress: 0 });
+      return;
+    }
+    discovering = true;
+    try {
+      for (const feed of feeds) {
+        if (!gt(feed.version, currentVersion)) break;
+        try {
+          updater.setFeedURL({ provider: "generic", url: feed.url, channel: feed.channel, useMultipleRangeRequest: false });
+          updater.channel = feed.channel;
+          updater.allowDowngrade = false;
+          const result = await updater.checkForUpdates();
+          if (result?.updateInfo?.version !== feed.version) continue;
+          if (result.isUpdateAvailable) {
+            publish({ status: "available", availableVersion: feed.version,
+              highlights: normalizeUpdateHighlights(result.updateInfo.navoReleaseHighlights), progress: 0 });
+          } else {
+            publish({ status: "current", availableVersion: "", highlights: null, progress: 0 });
+          }
+          return;
+        } catch {
+          // A published release can still have a broken manifest. Try the next
+          // completed release without displaying the provider's raw error.
+        }
+      }
+      fail();
+    } finally {
+      discovering = false;
+    }
+  }
+
   function check(manual = false) {
     if (!isPackaged || (!manual && !checksAutomatically)) return Promise.resolve(state);
     if (checkPromise) return checkPromise;
@@ -124,7 +161,8 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
       try {
         configure();
         publish({ status: "checking", progress: 0, message: "" });
-        await getUpdater().checkForUpdates();
+        if (loadPublishedFeeds) await checkPublishedUpdates();
+        else await getUpdater().checkForUpdates();
         if (!isManualDownload && state.status === "available" && (manual || checksAutomatically)) {
           return await downloadAvailable();
         }

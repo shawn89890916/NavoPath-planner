@@ -33,7 +33,7 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
     if (state.status === "downloading") return lang === "zh" ? `正在后台下载 ${state.progress}%` : `Downloading in background ${state.progress}%`;
     if (state.status === "downloaded") return lang === "zh" ? `${formatVersionLabel(state.availableVersion || "")} 已下载就绪，重启后完成更新` : `${formatVersionLabel(state.availableVersion || "")} downloaded and ready. Restart to update.`;
     if (state.status === "current") return lang === "zh" ? "当前已是最新版" : "You're up to date";
-    if (state.status === "error") return lang === "zh" ? `更新失败：${state.message}` : `Update failed: ${state.message}`;
+    if (state.status === "error") return lang === "zh" ? "暂时无法更新。请重试，或从官方页面下载安装包。" : "Could not update. Try again or download from the official releases page.";
     return "";
   })();
   const highlights = state && ["available", "downloading", "downloaded"].includes(state.status) ? state.highlights?.[lang === "zh" ? "zh" : "en"] : undefined;

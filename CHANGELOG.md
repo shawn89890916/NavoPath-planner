@@ -2,6 +2,12 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 6
+
+#### 修复
+
+- 更新检查仅使用已公开、具备安装包和更新清单的版本，跳过未发布的标签。检查失败时不再显示内部报错详情。
+
 ### Desktop · 2.2.2 Beta 5
 
 #### 新增
@@ -3962,6 +3968,12 @@
 # NavoPath Changelog
 
 ## 2026-12-16
+
+### Desktop · 2.2.2 Beta 6
+
+#### Fixed
+
+- Update checks skip unpublished tags and only use public releases with the required installer and update manifest. Failures no longer show internal error details.
 
 ### Desktop · 2.2.2 Beta 5
 

@@ -28,6 +28,7 @@ const {
   createPrimaryWindowRegistry,
   windowFromEvent,
 } = require("./window-lifecycle.cjs");
+const { loadPublishedFeeds } = require("./published-update-feeds.cjs");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
 const { buildMacApplicationMenu, buildMacManualDownloadUrl, createMacTrayImage } = require("./macos-menu.cjs");
 const { takePostUpdateNotice } = require("./post-update-notice.cjs");
@@ -140,6 +141,7 @@ const desktopUpdater = createDesktopUpdater({
   currentVersion: app.getVersion(),
   currentHighlights: readCurrentUpdateHighlights(),
   getUpdater: getAutoUpdater,
+  loadPublishedFeeds,
   acceptBetaUpdates: readAcceptBetaUpdates(updatePreferencesPath),
   persistAcceptBetaUpdates: (enabled) => writeAcceptBetaUpdates(updatePreferencesPath, enabled),
   automaticChecks: !readSkipAutomaticUpdateChecks(autoCheckPreferencePath),
