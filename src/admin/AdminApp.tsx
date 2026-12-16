@@ -71,7 +71,7 @@ export function AdminApp() {
           {tabs.map(id => <option key={id} value={id}>{t[id]}</option>)}
         </select>
       </aside>
-      <main>
+      <main><p role="status">Workspace event retries and sync bridge diagnostics are not enabled. 工作区事件重试和同步桥诊断暂未启用</p>
         <header className="topbar">
           <h1>{t[tab]}</h1>
           <div className="tools">

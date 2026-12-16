@@ -60,7 +60,7 @@ function QuotaDialog({ edit, t, close, saved }: {
 }
 
 export function UsersQuotaView({ t, actor, revision }: { t: Messages; actor: AdminActor; revision: number }) {
-  const readOnly = actor.role === "reviewer";
+  const readOnly = actor.role !== "owner";
   const [query, setQuery] = useState({ search: "", page: 1, perPage: 20 });
   const [result, setResult] = useState<UserPage>();
   const [error, setError] = useState<unknown>();
