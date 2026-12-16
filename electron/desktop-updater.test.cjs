@@ -11,6 +11,7 @@ function harness(options = {}) {
     if (options.check) return options.check(updater);
     updater.emit("update-available", { version: "1.4.8" });
   };
+  updater.setFeedURL = (feed) => { updater.feed = feed; };
   updater.downloadUpdate = async () => {
     calls.downloads++;
     if (options.download) return options.download(updater);
@@ -26,6 +27,7 @@ function harness(options = {}) {
     automaticChecks: options.automaticChecks,
     persistAutomaticChecks: options.persistAutomaticChecks,
     getUpdater: () => updater,
+    loadPublishedFeeds: options.loadPublishedFeeds,
     onState: (state) => calls.states.push(state),
     defer: (callback) => calls.deferred.push(callback),
   });
@@ -190,7 +192,7 @@ test("failed check can be retried", async () => {
   const h = harness({ check: () => { throw new Error("offline"); } });
   await h.service.check();
   assert.equal(h.service.getState().status, "error");
-  assert.equal(h.service.getState().message, "offline");
+  assert.equal(h.service.getState().message, "Could not check or install the update. Try again or open the official releases page.");
   await h.service.check(true);
   assert.equal(h.calls.checks, 2);
 });
@@ -216,7 +218,7 @@ test("an updater error event without a verified download never installs", async 
   const h = harness({ download: (updater) => updater.emit("error", new Error("checksum mismatch")) });
   await h.service.check(true);
   assert.equal(h.service.getState().status, "error");
-  assert.equal(h.service.getState().message, "checksum mismatch");
+  assert.equal(h.service.getState().message, "Could not check or install the update. Try again or open the official releases page.");
   assert.equal(await h.service.install(), false);
   h.flush();
   assert.equal(h.calls.installs.length, 0);
@@ -246,7 +248,7 @@ test("installer errors are visible and permit a retry", async () => {
   assert.equal(await h.service.install(), true);
   h.flush();
   assert.equal(h.service.getState().status, "error");
-  assert.equal(h.service.getState().message, "installer unavailable");
+  assert.equal(h.service.getState().message, "Could not check or install the update. Try again or open the official releases page.");
   h.updater.quitAndInstall = (...args) => h.calls.installs.push(args);
   await h.service.check(true);
   assert.equal(await h.service.install(), true);
@@ -342,4 +344,24 @@ test("turning off automatic checks before a pending result suppresses background
   await h.service.check(true);
   assert.equal(h.calls.downloads, 1);
   assert.equal(h.service.getState().status, "downloaded");
+});
+
+
+test("published updater skips missing and wrong manifests without presenting or downloading them", async () => {
+  const feeds = ["1.4.10", "1.4.9", "1.4.8"].map(version => ({ version, channel: "latest", url: "https://example.test/" + version + "/" }));
+  const h = harness({ loadPublishedFeeds: async () => feeds, check: updater => {
+    if (updater.feed.url.includes("1.4.10")) {
+      updater.emit("error", new Error("private stack"));
+      throw new Error("404");
+    }
+    const info = { version: updater.feed.url.includes("1.4.9") ? "9.9.9" : "1.4.8" };
+    updater.emit("update-available", info);
+    return { updateInfo: info, isUpdateAvailable: true };
+  } });
+  await h.service.check(true);
+  assert.equal(h.calls.checks, 3);
+  assert.equal(h.calls.downloads, 1);
+  assert.deepEqual(h.calls.states.filter(s => s.status === "available").map(s => s.availableVersion), ["1.4.8"]);
+  assert.ok(!h.calls.states.some(s => s.message.includes("private stack")));
+  assert.equal(h.updater.allowDowngrade, false);
 });

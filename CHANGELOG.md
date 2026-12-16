@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-16
+
+### Desktop · 2.2.2
+
+#### 修复
+
+- 更新检查跳过还没发布或缺少安装包的版本。失败时显示简明提示，不再显示内部报错详情。
+
 ## 2026-12-15
 
 ### Desktop · 2.2.1
@@ -3863,6 +3871,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-16
+
+### Desktop · 2.2.2
+
+#### Fixed
+
+- Update checks skip unpublished or incomplete releases and show a short message if checking fails.
 
 ## 2026-12-15
 
