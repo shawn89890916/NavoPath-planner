@@ -19088,3 +19088,29 @@ body[data-navopath-base-theme="light"],
 .workspace-recovery details { font-size: 12px; color: var(--text-muted, var(--recovery-muted)); }
 .workspace-recovery summary { cursor: pointer; }
 .workspace-recovery pre { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px monospace; }
+
+.df-platform-announcement {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  margin-inline: auto;
+  width: min(100%, 52rem);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.df-platform-announcement[data-severity="warning"] { border-inline-start: 3px solid #a96302; }
+.df-platform-announcement[data-severity="critical"] { border-inline-start: 3px solid #cd3948; }
+.df-platform-announcement button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  min-width: 1.5rem;
+  cursor: pointer;
+}
+.df-header-inner > .df-platform-announcement { flex: 1 1 20rem; min-width: 0; margin-inline: 12px; max-height: 56px; overflow: auto; }
+.df-compact-execute-controls > .df-platform-announcement { grid-column: 1 / -1; max-height: 5rem; overflow: auto; }

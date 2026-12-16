@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.2.2-beta.2",
+  "version": "2.2.2-beta.3",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -299,7 +299,14 @@
     "portable": {
       "artifactName": "NavoPath-Portable.exe"
     },
-    "protocols": [{ "name": "NavoPath", "schemes": ["navopath"] }],
+    "protocols": [
+      {
+        "name": "NavoPath",
+        "schemes": [
+          "navopath"
+        ]
+      }
+    ],
     "mac": {
       "icon": "public/navopath-icon.png",
       "category": "public.app-category.productivity",

@@ -59,6 +59,10 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
     <select name={name} defaultValue={text(name) || options[0]}>
       {options.map(x => <option key={x}>{x}</option>)}
     </select></label>;
+  const localDateTime = (name: string) => {
+    const d = new Date(text(name));
+    return Number.isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+  };
   return <form className="config-form" onChange={() => { task.reset(); setValidation(""); }} onSubmit={event => {
     event.preventDefault();
     if (readOnly) return;
@@ -81,7 +85,11 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
     } else if (key === "global_announcement") {
       const targets = fields.getAll("platforms");
       if (enabled && (!targets.length || (!str("zh") && !str("en")))) { setValidation(t.bad); return; }
-      value = { ...v, enabled, severity: str("severity"), platforms: targets, zh: str("zh"), en: str("en") };
+      const starts = str("startsAt"), ends = str("endsAt");
+      const since = starts ? Date.parse(starts) : null, until = ends ? Date.parse(ends) : null;
+      if ((since !== null && !Number.isFinite(since)) || (until !== null && !Number.isFinite(until)) ||
+          (since !== null && until !== null && since >= until)) { setValidation(t.bad); return; }
+      value = { ...v, publishedRevision: enabled ? crypto.randomUUID() : null, startsAt: since === null ? null : new Date(since).toISOString(), endsAt: until === null ? null : new Date(until).toISOString(), enabled, severity: str("severity"), platforms: targets, zh: str("zh"), en: str("en") };
     } else if (key === "plugin_runtime_v2_preview") {
       value = { ...v, enabled, rollout: str("rollout") };
     } else {
@@ -106,9 +114,13 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
       </> : row.key === "ai_managed_weekly_limit" ?
         <label>{t.limit}<Input type="number" min={0} max={10000} required step={1} name="limit" defaultValue={Number(v.limit)} /></label> :
         <>
-          <label className="check"><input type="checkbox" name="enabled" defaultChecked={v.enabled === true} />{t.enabled}</label>
+          <label className="check"><input type="checkbox" name="enabled" defaultChecked={v.enabled === true && (row.key !== "global_announcement" || typeof v.publishedRevision === "string")} />{row.key === "global_announcement" ? "发布 / Publish" : t.enabled}</label>
           {row.key === "global_announcement" ? <>
             {choices("severity", t.severity, ["info", "warning", "critical"])}
+            <div className="field-pair">
+              <label>开始 / Starts (local)<input type="datetime-local" name="startsAt" defaultValue={localDateTime("startsAt")} /></label>
+              <label>结束 / Ends (local)<input type="datetime-local" name="endsAt" defaultValue={localDateTime("endsAt")} /></label>
+            </div>
             <div className="field-pair">{["zh", "en"].map(lang =>
               <label key={lang}>{lang === "zh" ? "中文" : "English"}<textarea name={lang} rows={4} defaultValue={text(lang)} /></label>)}</div>
             <div className="bar">{t.platforms}{platforms.map(p => <label key={p} className="check">

@@ -1,3 +1,4 @@
+
 import { getExecutionLane,validIsoDate } from "./utils/taskEditorFields";
 import { copyMenuText, MenuLayer, WorkspaceMenus, useCompactMenu, useWorkspaceMenus } from "./components/WorkspaceMenus";
 import type { Scope } from "./utils/taskSelection";
@@ -155,6 +156,7 @@ const OnboardingCue = lazy(() => import("./components/OnboardingGuide").then(({ 
 const AuthGate = lazy(() => import("./AuthGate"));
 const loadDesktopControls = () => import("./components/DesktopDockControls");
 const DesktopDockControls = lazy(loadDesktopControls);
+const PlatformAnnouncement = lazy(() => import("./PlatformAnnouncement").then(m => ({ default: m.PlatformAnnouncement })));
 const DesktopUpdateAction = lazy(() => loadDesktopControls().then(({ DesktopUpdateAction }) => ({ default: DesktopUpdateAction })));
 const PostUpdateNotice = lazy(() => loadDesktopControls().then(({ PostUpdateNotice }) => ({ default: PostUpdateNotice })));
 const PluginGuidePageLazy = lazy(() => import("./PluginGuidePage"));
@@ -10657,11 +10659,13 @@ if (cached?.data && cached?.settings) {
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header">
+
         {productDemo?.navigation?.(<ProductIcon compact />) ?? <div className="df-header-inner">
           <div className="df-brand">
             {brandControl}
             {!productDemo && <Suspense fallback={null}><ExtensionHeader lang={lang} activeOwner={workspacePanel?.owner} historyActive={activeExtensionPanelId === coreHistoryView.id} onHistory={openTaskHistory} onOpenPage={openExtensionPage} onAddPlugins={() => openSettingsSection({ category: "plugins", anchor: "plugin-market" })} onPluginSettings={openPluginSettings} widget={widgetEnabled ? window.desktopApi?.widget : undefined} /></Suspense>}
           </div>
+        {!productDemo && <Suspense fallback={null}><PlatformAnnouncement lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
           {!productDemo && <div className="df-header-right">
           <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>
             {saveStatusText}
@@ -10805,6 +10809,7 @@ if (cached?.data && cached?.settings) {
         <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
             {portraitLayout && !productPresentation && <div className="df-compact-brand">{brandControl}</div>}
+            {compactLayout && !productDemo && <Suspense fallback={null}><PlatformAnnouncement lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
             {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>{saveStatusText}</span>}
             {!mobileExecution && !narrowSplitLayout && <nav className="df-compact-execute-tabs" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "执行视图" : "Execute view"}>
               <button
