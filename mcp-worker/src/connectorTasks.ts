@@ -86,7 +86,7 @@ export function normalizeTask(
 export async function remote(url: string, init: RequestInit = {}) {
   const response = await fetch(url, {
     ...init,
-    // Workers support manual/follow only. Non-2xx responses below reject redirects without forwarding credentials.
+    // Our Worker compatibility date lacks redirect:error. Reject 3xx below without forwarding credentials.
     redirect: "manual",
     signal: AbortSignal.timeout(12000),
   });
