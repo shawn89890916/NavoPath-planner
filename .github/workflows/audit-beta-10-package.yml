@@ -1,0 +1,129 @@
+name: Beta 10 artifact audit
+on:
+  push:
+    branches: [audit/beta-2.2.2-10-package-smoke]
+    paths: [.github/workflows/audit-beta-10-package.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: 'c6202c246737c0912b17076ce98df248a30bd0cd' }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49744351338
+          github-token: ${{ github.token }}
+          path: audited-assets
+      - name: Verify installer hashes and isolate Windows runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $win = 'audited-assets/desktop-assets-windows'
+          $mac = 'audited-assets/desktop-assets-macos'
+          foreach($platform in @('windows','macos')){
+            $folder = if($platform -eq 'windows'){$win}else{$mac}
+            $suffix = if($platform -eq 'windows'){''}else{'-mac'}
+            if((Get-FileHash "$folder/latest$suffix.yml").Hash -ne (Get-FileHash "$folder/beta$suffix.yml").Hash){throw "$platform updater manifests differ"}
+            $manifest= node -e "console.log(JSON.stringify(require('js-yaml').load(require('fs').readFileSync(process.argv[1], 'utf8'))))" "$folder/beta$suffix.yml" | ConvertFrom-Json
+            if($manifest.version -ne "2.2.2-beta.10"){throw 'wrong version'}
+            $expected = if($platform -eq 'windows'){@('NavoPath-Setup.exe')}else{@('NavoPath-macOS-universal.dmg','NavoPath-macOS-arm64.dmg','NavoPath-macOS-x64.dmg')}
+            foreach($file in $expected){
+              $manifestFile = $manifest.files|Where-Object {$_.url -eq $file}
+              if(!$manifestFile -or $manifestFile.size -ne (Get-Item "$folder/$file").Length){throw "$file size mismatch"}
+              $actual = node -e "const h=require('crypto').createHash('sha512');require('fs').createReadStream(process.argv[1]).on('data',x=>h.update(x)).on('end',()=>console.log(h.digest('base64')))" "$folder/$file"
+              if($actual -ne $manifestFile.sha512){throw "$file hash mismatch"}
+              Write-Output "Verified SHA-512: $file"
+            }
+          }
+          $seven = node --input-type=module -e "import {getPath7za} from 'app-builder-lib/out/toolsets/7zip.js'; console.log(await getPath7za())" | Select-Object -Last 1
+          foreach ($kind in @("Setup","Portable")){
+            & $seven x "$win/NavoPath-$kind.exe" "-oPayload-$kind" "resources/app.asar" "-y" | Select-Object -Last 7
+            if($LASTEXITCODE -gt 1 -or !(Test-Path "Payload-$kind/resources/app.asar")){throw "$kind payload unreadable"}
+          }
+          if((Get-FileHash 'Payload-Setup/resources/app.asar').Hash -ne (Get-FileHash 'Payload-Portable/resources/app.asar').Hash){throw 'Windows payloads differ'}
+          @'
+          const { spawn } = require("node:child_process");
+          const fs = require("node:fs");
+          const os = require("node:os");
+          const path = require("node:path");
+          const { setTimeout: sleep } = require("node:timers/promises");
+          const source = path.resolve(process.argv[2]);
+          const profile = process.env.NAVOPATH_RELEASE_SMOKE_PROFILE;
+          if (!process.versions.electron) {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), "navo-beta-release-smoke-"));
+            const packageInfo = JSON.parse(require("@electron/asar").extractFile(source, "package.json"));
+            if (packageInfo.version !== "2.2.2-beta.10") throw new Error("Wrong packaged app version");
+            const child = spawn(require("electron"), [__filename, source], {
+              env: { ...process.env, NAVOPATH_RELEASE_SMOKE_PROFILE: dir },
+              stdio: "inherit", windowsHide: true
+            });
+            child.once("error", err => { console.error(err); process.exit(1); });
+            const timeout = setTimeout(() => { child.kill(); process.exit(1); }, 105000);
+            child.once("exit", code => { clearTimeout(timeout); process.exitCode = code ?? 1; });
+          } else {
+            const { app, BrowserWindow, session } = require("electron");
+            app.setPath("userData", profile);
+            app.setPath("sessionData", profile);
+            app.setAsDefaultProtocolClient = () => false;
+            app.commandLine.appendSwitch("disable-background-networking");
+            app.whenReady().then(() => {
+              session.defaultSession.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*"] }, (_request, cb) => cb({ cancel: true }));
+            });
+            const loadFile = BrowserWindow.prototype.loadFile;
+            BrowserWindow.prototype.loadFile = function(file, opts = {}) {
+              return loadFile.call(this, file, { ...opts, query: { ...opts.query, preview: "local" } });
+            };
+            async function until(callback, label) {
+              const end = Date.now() + 20000;
+              while (Date.now() < end) {
+                const got = await callback();
+                if (got) return got;
+                await sleep(150);
+              }
+              throw new Error("Timed out: " + label);
+            }
+            async function test() {
+              require(path.join(source, "electron", "main.cjs"));
+              await app.whenReady();
+              const main = await until(() => BrowserWindow.getAllWindows().find(win => !win.getParentWindow()), "window");
+              const run = js => main.webContents.executeJavaScript(js);
+              await until(() => run("Boolean(document.querySelector('.df-execute'))").catch(() => false), "app render");
+              await run("(" + (() => {
+                const api = window.plannerApi;
+                let scope = "";
+                api.getAuthState = async () => ({mode:"cloud", user:{id:"synthetic-release-only"}});
+                api.requestConnection = async r => {
+                  if (r.action === "list") return {enabled:["linear"],links:[{provider:"linear",account:"internal-test-id",scope}]};
+                  if (r.action === "preview") return {tasks:[{title:"Beta 10 packaged test task",externalId:"demo"}],fingerprint:"proof"};
+                  if (r.action === "confirm" && r.fingerprint === "proof") { scope = r.scope; return {added:1}; }
+                  return {};
+                };
+              }).toString() + ")()");
+              async function click(re) {
+                const q = "(Array.from(document.querySelectorAll('button')).find(b=>new RegExp("+JSON.stringify(re.source)+").test((b.getAttribute('aria-label') || b.textContent).trim()) && b.getBoundingClientRect().width > 0))";
+                await until(() => run("Boolean(" + q + ")"), re.source);
+                await run(q + ".click()");
+              }
+              await click(/^(Settings|设置)$/);
+              await click(/^(Connections|连接)$/);
+              await click(/^(Manage|管理) Linear$/);
+              const pane = "document.querySelector('[data-settings-anchor=connection-linear]')";
+              await until(() => run("Boolean(" + pane + ")"), "Linear");
+              if (await run(pane + ".textContent.includes('internal-test-id') || Boolean(" + pane + ".querySelector('input[type=password]'))")) throw new Error("ID or key control visible before advanced settings");
+              await click(/^(Preview tasks|预览任务)$/);
+              await until(() => run(pane + ".textContent.includes('Beta 10 packaged test task')"), "preview");
+              await click(/^(Confirm import|确认导入)$/);
+              await until(() => run("Array.from(" + pane + ".querySelectorAll('button')).some(b=>/^(Refresh|立即刷新)$/.test(b.textContent.trim()))"), "sync state after confirm");
+              console.log("Verified exact Windows installer payload: settings, Linear, preview, confirm, automatic imports");
+            }
+            test().then(() => app.exit(0), e => { console.error(e); app.exit(1); });
+          }
+          '@ | Set-Content -Encoding utf8 .beta-package-smoke.cjs
+          node .beta-package-smoke.cjs Payload-Setup/resources/app.asar
