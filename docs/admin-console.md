@@ -95,3 +95,11 @@ This records independent production deployments, not a request to deploy the mai
 4. Confirm anonymous calls return 401, an authenticated non-admin gets 403 from the admin console, and the quota endpoint reports the original limit with no debit. Use synthetic accounts, remove them after testing, and do not make a paid provider call just to check quota.
 
 The verified production entrypoint in this branch deliberately restricts browser CORS to admin.navopath.com and resolves roles only from the protected database table. The older environment-based email bootstrap and localhost CORS instructions above describe the generic setup, not this hardened production entrypoint. Use local mocks or a separately scoped development endpoint; never loosen production origins or re-add an email fallback to test locally.
+
+### Desktop announcement packaging correction
+
+The 2.2.2 Beta 5 desktop package inherited the general cloud project's legacy configuration. The website preview worked because it had been built against the new announcement database. Do not switch the general cloud identity or sync configuration to repair the banner.
+
+The 2.2.2 Beta 7 tag (e67cc28f8e69c0ea2cfcbaa6cb8e88d5ee931ac6) uses dedicated Vite announcement settings for Windows and macOS. The GitHub Actions variable NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY holds the target project's publishable client key only (not a service-role or personal key). Release builds check the exact public endpoint with HEAD before packaging; Windows additionally checks the actual ASAR. Offline local builds are allowed without these settings, but their desktop announcement reader stays off rather than falling back to the ordinary cloud account project.
+
+Desktop release heads were published as independent tags. Future release candidates should retain both the Beta 6 completed-release-only updater change (caa2c0888596b9002d181637f4d51d30e100f5f6) and this Beta 7 announcement configuration. The updater change is intentionally not bundled into this admin production reconciliation PR. Do not rebase future releases directly from an older branch head without carrying both forward.
