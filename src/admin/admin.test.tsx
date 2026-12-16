@@ -35,7 +35,7 @@ vi.mock("./adminApi", async original => ({
 
 const t = messages.en;
 const id = "aa000000-0000-4000-8000-000000000001";
-function props(role: "admin" | "reviewer" = "admin"): Props {
+function props(role: "owner" | "admin" | "reviewer" = "admin"): Props {
   return { t, revision: 0, openQueue: vi.fn(), session: {
     actor: { userId: id, email: "admin@example.org", role, source: "db" },
     env: { defaultLimit: 35, mcpEndpoint: "https://mcp.example.org/mcp", weekStart: "2026-12-14", resetAt: "" },
@@ -152,13 +152,13 @@ it("keeps verified reviewers inside the console after action-level 403, but lock
   }
 });
 
-it.each(["reviewer", "admin"] as const)("enforces quota controls for %s", async role => {
+it.each(["reviewer", "admin", "owner"] as const)("enforces quota controls for %s", async role => {
   const p = props(role);
   replies["users.list"] = { users: [{ user_id: id, used: 2, weekly_limit: 40, effective_limit: 40, expires_at: "invalid" }],
     total: 1, perPage: 20, page: 1 };
   await render(<UsersQuotaView t={t} actor={p.session.actor} revision={0} />);
-  for (const label of [t.adjust, t.reset]) expect(!!button(label).props.disabled).toBe(role === "reviewer");
-  if (role === "reviewer") return;
+  for (const label of [t.adjust, t.reset]) expect(!!button(label).props.disabled).toBe(role !== "owner");
+  if (role !== "owner") return;
   await click(t.adjust);
   expect(root().findByProps({ type: "datetime-local" }).props.value).toBe("");
   await change(root().findByProps({ type: "number" }), "0");
@@ -219,7 +219,7 @@ it.each(["reviewer", "admin"] as const)("validates diagnostics filters and confi
 
 it("validates limits and announcements before writing and only clears successful new entries", async () => {
   replies["ops.get_config"] = page();
-  await render(<OperationsView {...props()} />);
+  await render(<OperationsView {...props("owner")} />);
   const action = "ops.upsert_config";
   for (const limit of ["-1", "1.5", "10001"]) await submit({ limit });
   await submit({ enabled: "on", platforms: "web", zh: " " }, 1);

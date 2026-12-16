@@ -47,9 +47,9 @@ function validate(value: unknown): asserts value is Value {
     new TextEncoder().encode(JSON.stringify(value)).length > 32768) throw new Error();
 }
 
-function ConfigForm({ t, row, readOnly, custom, existing, save }: {
+function ConfigForm({ t, row, readOnly, quotaEditable, custom, existing, save }: {
   t: Messages; row: Pick<PlatformConfigRow, "key" | "category" | "value" | "description">;
-  readOnly: boolean; custom?: boolean; existing?: string[]; save: (entry: typeof row) => void;
+  readOnly: boolean; quotaEditable: boolean; custom?: boolean; existing?: string[]; save: (entry: typeof row) => void;
 }) {
   const [validation, setValidation] = useState("");
   const task = useTask();
@@ -59,6 +59,10 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
     <select name={name} defaultValue={text(name) || options[0]}>
       {options.map(x => <option key={x}>{x}</option>)}
     </select></label>;
+  const localDateTime = (name: string) => {
+    const d = new Date(text(name));
+    return Number.isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+  };
   return <form className="config-form" onChange={() => { task.reset(); setValidation(""); }} onSubmit={event => {
     event.preventDefault();
     if (readOnly) return;
@@ -81,13 +85,18 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
     } else if (key === "global_announcement") {
       const targets = fields.getAll("platforms");
       if (enabled && (!targets.length || (!str("zh") && !str("en")))) { setValidation(t.bad); return; }
-      value = { ...v, enabled, severity: str("severity"), platforms: targets, zh: str("zh"), en: str("en") };
+      const starts = str("startsAt"), ends = str("endsAt");
+      const since = starts ? Date.parse(starts) : null, until = ends ? Date.parse(ends) : null;
+      if ((since !== null && !Number.isFinite(since)) || (until !== null && !Number.isFinite(until)) ||
+          (since !== null && until !== null && since >= until)) { setValidation(t.bad); return; }
+      value = { ...v, publishedRevision: enabled ? crypto.randomUUID() : null, startsAt: since === null ? null : new Date(since).toISOString(), endsAt: until === null ? null : new Date(until).toISOString(), enabled, severity: str("severity"), platforms: targets, zh: str("zh"), en: str("en") };
     } else if (key === "plugin_runtime_v2_preview") {
       value = { ...v, enabled, rollout: str("rollout") };
     } else {
       value = { ...v, enabled, latestBetaTag: str("latestBetaTag"), notes: str("notes") };
     }
     try { validate(value); } catch { setValidation(t.invalidJson); return; }
+    if (!quotaEditable && (key === "ai_managed_weekly_limit" || category === "ai_quota")) { setValidation(t.bad); return; }
     const entry = { key, category, description, value };
     void task.run(async () => {
       await callAdminAction("ops.upsert_config", entry);
@@ -95,7 +104,7 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
       save(entry);
     });
   }}>
-    <fieldset disabled={readOnly || task.busy}>
+    <fieldset disabled={readOnly || task.busy || (!quotaEditable && (row.key === "ai_managed_weekly_limit" || row.category === "ai_quota"))}>
       {custom ? <>
         <div className="field-pair">
           <label>Key<Input name="key" required maxLength={80} pattern="[a-z0-9][a-z0-9._\-]{0,79}" readOnly={!!row.key} defaultValue={row.key} /></label>
@@ -106,9 +115,13 @@ function ConfigForm({ t, row, readOnly, custom, existing, save }: {
       </> : row.key === "ai_managed_weekly_limit" ?
         <label>{t.limit}<Input type="number" min={0} max={10000} required step={1} name="limit" defaultValue={Number(v.limit)} /></label> :
         <>
-          <label className="check"><input type="checkbox" name="enabled" defaultChecked={v.enabled === true} />{t.enabled}</label>
+          <label className="check"><input type="checkbox" name="enabled" defaultChecked={v.enabled === true && (row.key !== "global_announcement" || typeof v.publishedRevision === "string")} />{row.key === "global_announcement" ? "发布 / Publish" : t.enabled}</label>
           {row.key === "global_announcement" ? <>
             {choices("severity", t.severity, ["info", "warning", "critical"])}
+            <div className="field-pair">
+              <label>开始 / Starts (local)<input type="datetime-local" name="startsAt" defaultValue={localDateTime("startsAt")} /></label>
+              <label>结束 / Ends (local)<input type="datetime-local" name="endsAt" defaultValue={localDateTime("endsAt")} /></label>
+            </div>
             <div className="field-pair">{["zh", "en"].map(lang =>
               <label key={lang}>{lang === "zh" ? "中文" : "English"}<textarea name={lang} rows={4} defaultValue={text(lang)} /></label>)}</div>
             <div className="bar">{t.platforms}{platforms.map(p => <label key={p} className="check">
@@ -161,16 +174,16 @@ function Config({ t, session, revision }: Props) {
       return <details key={key} className="entry config-entry" open={i === 0}>
         <summary><b>{t[title]}</b><code>{key}</code>
           <span>{i === 0 ? String(row.value.limit) : row.value.enabled ? t.enabled : t.disabled}</span></summary>
-        <ConfigForm t={t} row={row} readOnly={readOnly} save={save} />
+        <ConfigForm t={t} quotaEditable={session.actor.role === "owner"} row={row} readOnly={readOnly} save={save} />
       </details>;
     })}
     <h2>{t.custom}</h2>
     {rows.filter(row => !core.some(([id]) => id === row.key)).map(row => <details key={row.key} className="entry config-entry">
       <summary><b>{row.key}</b><span>{row.category}</span><span>{row.description}</span></summary>
-      <ConfigForm t={t} custom row={row} readOnly={readOnly} save={save} />
+      <ConfigForm t={t} quotaEditable={session.actor.role === "owner"} custom row={row} readOnly={readOnly} save={save} />
     </details>)}
     <details className="entry"><summary><b>{t.add}</b></summary>
-      <ConfigForm t={t} custom existing={rows.map(r => r.key)} row={{ key: "", category: "feature_flag", description: "", value: {} }} readOnly={readOnly} save={save} />
+      <ConfigForm t={t} quotaEditable={session.actor.role === "owner"} custom existing={rows.map(r => r.key)} row={{ key: "", category: "feature_flag", description: "", value: {} }} readOnly={readOnly} save={save} />
     </details>
   </>;
 }

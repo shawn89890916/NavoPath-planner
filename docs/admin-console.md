@@ -76,3 +76,30 @@ returning user_id, role;
 - [ ] 检查域名、HTTPS、禁止索引与禁止嵌入响应头。直接刷新用户页，应保留分区。未登录或普通账号无法读取管理数据。
 - [ ] 用审核员验证只读限制，再用管理员给测试账号设置临时额度，核对 Navo AI 显示、恢复默认并查看审计记录。调试令牌仅临时输入，避免将其写入截图、日志或工单。
 - [ ] 如需回退，在 Pages 的部署历史恢复上一个可用生产版本。若云端不兼容，重新部署与现有数据库兼容的函数版本。保留审计记录，数据库变更单独评估。
+
+## 2026-12-16 production reconciliation
+
+This records independent production deployments, not a request to deploy the main site or desktop app:
+
+- Admin Pages deployment: f6bf7517 (navopath-admin); it includes the announcement schedule and owner-only quota controls. New-project admin-console Edge Function is v1 with source bundle SHA-256 2c9bb5a4c3e2770f38735cf5ab4eb94d3263b40814ac3048605e2ff8f4305271. It authenticates each bearer token itself and resolves the role only from the protected role table.
+- The only production AI Edge change in v3 from v2 source SHA-256 8611f3357cd7444c58f212297e3b860dd2a47e266f161ba50ba1515df14b5f2d was the quota display fallback in quota.ts. The repository already includes equivalent logic. Do not deploy all newer AI components just to reconcile this change. Preserve JWT verification and provider configuration.
+- The announcement RPC only publishes explicit revisions. Legacy enabled records without an explicit publication revision remain drafts. Schedule bounds are local time in the form, UTC on save, and server-enforced. Ordinary clients cannot see the platform settings table; they receive only active announcements for their requested platform. The banner refreshes at most once every five minutes while the app is visible.
+- Global and individual AI quota changes and usage reset require owner, and successful writes remain audited. Before an operator saves a new default, the API uses the original configured limit; blank by-user override restores inheritance. BYOK is not charged by the managed limit.
+- Workspace event retries and sync bridge diagnostics remain disabled on this deployment. The underlying production project does not yet have the relevant tables.
+
+### Production safety and rollback
+
+1. Production already has the isolated admin schema and targeted rollout migrations; reconcile the migration ledger before any database-wide deployment. Do not replay historical admin migrations blindly over the current project or deploy supabase/functions as a group.
+2. Before redeploying just the admin site, validate normal login, verified owner controls, non-owner denial, and pending announcements without setting a real production notice. Keep public deployment artifacts limited to the public Supabase key. Keep any credentials out of working copies and build logs.
+3. To roll back the AI quota feature without undoing announcements, first restore the previous locked admin UI, then apply the dedicated SQL in supabase/rollback in one transaction. It restores the production v2 RPC definitions and owner-write gate without erasing quota records or real user data. Restore the exact v2 Edge source only if needed; do not replace it with an arbitrary older repository snapshot.
+4. Confirm anonymous calls return 401, an authenticated non-admin gets 403 from the admin console, and the quota endpoint reports the original limit with no debit. Use synthetic accounts, remove them after testing, and do not make a paid provider call just to check quota.
+
+The verified production entrypoint in this branch deliberately restricts browser CORS to admin.navopath.com and resolves roles only from the protected database table. The older environment-based email bootstrap and localhost CORS instructions above describe the generic setup, not this hardened production entrypoint. Use local mocks or a separately scoped development endpoint; never loosen production origins or re-add an email fallback to test locally.
+
+### Desktop announcement packaging correction
+
+The 2.2.2 Beta 5 desktop package inherited the general cloud project's legacy configuration. The website preview worked because it had been built against the new announcement database. Do not switch the general cloud identity or sync configuration to repair the banner.
+
+The 2.2.2 Beta 7 tag (e67cc28f8e69c0ea2cfcbaa6cb8e88d5ee931ac6) uses dedicated Vite announcement settings for Windows and macOS. The GitHub Actions variable NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY holds the target project's publishable client key only (not a service-role or personal key). Release builds check the exact public endpoint with HEAD before packaging; Windows additionally checks the actual ASAR. Offline local builds are allowed without these settings, but their desktop announcement reader stays off rather than falling back to the ordinary cloud account project.
+
+Desktop release heads were published as independent tags. Future release candidates should retain both the Beta 6 completed-release-only updater change (caa2c0888596b9002d181637f4d51d30e100f5f6) and this Beta 7 announcement configuration. The updater change is intentionally not bundled into this admin production reconciliation PR. Do not rebase future releases directly from an older branch head without carrying both forward.

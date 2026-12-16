@@ -17,6 +17,8 @@
 
 #### 新增
 
+- 站长可管理 AI 托管额度，额度调整和用量重置均保留审计记录。
+
 - 按来源和外部记录编号识别重复请求，支持轮换接收令牌并保留已导入任务。
 
 ### Desktop · 2.2.2 Beta 1
@@ -3959,6 +3961,8 @@
 ### Cloud
 
 #### Added
+
+- Owners can manage hosted AI quotas; maximums and usage resets are recorded in the audit log.
 
 - Detect repeated submissions by source and external record ID. Rotate the receiving token without removing imported tasks.
 

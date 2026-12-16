@@ -5,8 +5,8 @@ import { AdminError, handleAdminAction, readProbeBody, probeByteLimit } from "./
 import type { AdminDeps } from "./handlers.ts";
 
 const maxBytes = 256 * 1024;
-const allowed = parseAllowedOrigins(Deno.env.get("ADMIN_ALLOWED_ORIGINS"));
-const allowLocal = /^(true|1)$/i.test(Deno.env.get("ALLOW_LOCAL_ADMIN_ORIGIN") ?? "true");
+const allowed = parseAllowedOrigins("https://admin.navopath.com");
+const allowLocal = false;
 const service = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -55,6 +55,7 @@ const deps: AdminDeps = {
     return data;
   },
   async list({ table, fields, order, offset, limit, filters }) {
+    if (table === "navopath_workspace_events" || table === "navopath_sync_bridge_status") return { rows: [], total: 0 };
     let query = service.from(table).select(fields, { count: "exact" });
     if (filters) query = query.match(filters);
     const { data, count, error } = await query.order(order, { ascending: false }).range(offset, offset + limit - 1);
@@ -63,6 +64,7 @@ const deps: AdminDeps = {
   },
   async write(params) {
     const { error } = await service.rpc("navopath_admin_write", params);
+    if (error?.code === "PT403") throw new AdminError(403, "This operation is not enabled");
     if (error?.code === "PT409") throw new AdminError(409, "Target unavailable or state changed");
     if (error) throw error;
   },
@@ -103,7 +105,7 @@ Deno.serve(async req => {
     if (error || !user) return fail("Authentication required", 401);
     const result = await service.from("navopath_admin_users").select("user_id,role").eq("user_id", user.id).maybeSingle();
     if (result.error) throw result.error;
-    const actor = resolveAdminActor(user, result.data, Deno.env.get("NAVOPATH_ADMIN_EMAILS"));
+    const actor = resolveAdminActor(user, result.data, "");
     if (!actor) return fail("Forbidden", 403);
     if (Number(req.headers.get("content-length")) > maxBytes) return fail("Request too large", 413);
     const body = await readBody(req);
