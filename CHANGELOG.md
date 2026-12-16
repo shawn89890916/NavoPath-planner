@@ -19,6 +19,10 @@
 
 - 按来源和外部记录编号识别重复请求，支持轮换接收令牌并保留已导入任务。
 
+#### 修复
+
+- 修复授予只读权限后仍无法连接 Todoist 的问题。
+
 ### Desktop · 2.2.2 Beta 1
 
 #### 改进
@@ -3961,6 +3965,10 @@
 #### Added
 
 - Detect repeated submissions by source and external record ID. Rotate the receiving token without removing imported tasks.
+
+#### Fixed
+
+- Fixed a problem that could prevent Todoist from connecting after read-only access was granted.
 
 ### Desktop · 2.2.2 Beta 1
 

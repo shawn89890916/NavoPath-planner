@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareTask, normalizeTask } from "./connectorTasks.ts";
+import { prepareTask, normalizeTask, remote } from "./connectorTasks.ts";
 import worker from "./connections.ts";
 
 const env = {
@@ -24,6 +24,18 @@ const send = (path: string, body: unknown, token = "nvw_" + "a".repeat(64)) =>
     }),
     env,
   );
+
+test("provider requests reject redirects without forwarding authorization", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.equal(init.redirect, "manual");
+    return Response.redirect("https://other.invalid/", 307);
+  });
+  await assert.rejects(
+    remote("https://provider.invalid/tasks", { headers: { authorization: "Bearer mock" } }),
+    /Provider unavailable/,
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+});
 
 test("imports cannot schedule or edit tasks", () => {
   const extra = {
