@@ -1,7 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConnectionProviders from "./ConnectionProviders";
-import { SettingActionButton, SettingToggle, SettingTextInput } from "./SettingsControls";
+import { SettingActionButton, SettingToggle, SettingTextInput, SettingSelect, SettingDisclosure } from "./SettingsControls";
 
 const mocks = vi.hoisted(() => ({
   snapshot: { preferences: { installed: {} as Record<string, unknown> }, catalog: [], settingsPages: [] as unknown[], safeMode: false, busy: false, status: {} },
@@ -17,6 +17,9 @@ const navigate = vi.fn();
 const props = { lang: "en" as const, onSelect: navigate, errorMessage: String, caldav: <div>CALDAV</div>, externalCalendar: <div>EXTERNAL</div>, mcp: <div>MCP SETTINGS</div>, bridge: <div>BRIDGE</div> };
 const output = () => JSON.stringify(renderer?.toJSON());
 const view = async (anchor?: string) => { await act(async () => { const element = <ConnectionProviders {...props} anchor={anchor} />; if (renderer) renderer.update(element); else renderer = create(element); }); };
+const advanced = async (open: boolean) => {
+  await act(async () => renderer!.root.findByType(SettingDisclosure).props.onToggle(open));
+};
 const click = async (label: string) => {
   const button = renderer!.root.findAllByType(SettingActionButton).find(node => node.props.children === label);
   if (!button) throw new Error("Missing action: " + label);
@@ -74,18 +77,133 @@ describe("compact connection navigation", () => {
         : { tasks: [{ title: "Demo", externalId: "one" }], fingerprint: "preview" };
     };
     await view("connection-todoist");
-    await click("Preview");
+    await click("Preview tasks");
     expect(requests.find(r => r.action === "preview")?.rule?.write).toBeFalsy();
     expect(output()).toContain("Confirm import");
     await act(async () => renderer!.root.findByType(SettingToggle).props.onChange(true));
     expect(output()).not.toContain("Confirm import");
-    await click("Preview");
+    await click("Preview tasks");
     expect(output()).toContain("Confirm two-way sync");
     await act(async () => renderer!.root.findByType(SettingTextInput).props.onChange("Work"));
     expect(output()).not.toContain("Confirm two-way sync");
-    await click("Preview");
+    await click("Preview tasks");
     await click("Confirm two-way sync");
     expect(requests.find(r => r.action === "confirm")).toMatchObject({ rule: { label: "Work", write: true }, fingerprint: "preview" });
+  });
+  it("guides a connected Linear account through preview, confirmation and management", async () => {
+    let scope = "";
+    const account = "internal-linear-id";
+    window.plannerApi.requestConnection = async r => {
+      if (r.action === "preview") return { tasks: [{ externalId: "one", title: "Plan" }], fingerprint: "verified" };
+      if (r.action === "confirm" && r.fingerprint === "verified") scope = r.scope || "";
+      return { enabled: ["linear"], links: [{ provider: "linear", account, scope }] };
+    };
+    await view();
+    expect(output()).not.toContain(account);
+    await view("connection-linear");
+    expect(output()).not.toContain(account);
+    expect(output()).not.toContain("Replace key");
+    expect(output()).not.toContain("Disconnect");
+    await click("Preview tasks");
+    expect(scope).toBe("");
+    expect(output()).toContain("Plan");
+    expect(output()).toContain("Connected · Review import");
+    await click("Confirm import");
+    expect(scope).toBe("all");
+    expect(output()).toContain("Refresh");
+    expect(output()).not.toContain("Preview tasks");
+    await click("Edit scope");
+    expect(output()).toContain("Preview tasks");
+    await click("Cancel changes");
+    await advanced(true);
+    expect(output()).toContain("Replace key");
+    await click("Disconnect");
+    expect(output()).toContain("Confirm");
+    await advanced(false);
+    expect(output()).not.toContain("Replace key");
+    expect(output()).not.toContain("Disconnect");
+  });
+  it("lets GitHub users save an empty feed and invalidates previews after a scope change", async () => {
+    let scope = "";
+    const requests: import("../connectionTypes").ConnectionRequest[] = [];
+    window.plannerApi.requestConnection = async r => {
+      requests.push(r);
+      if (r.action === "preview") return { tasks: [], fingerprint: "scope-" + r.scope };
+      if (r.action === "confirm") scope = r.scope!;
+      return { enabled: ["github"], links: [{ provider: "github", account: "private-gh", scope }] };
+    };
+    await view("connection-github");
+    await click("Preview tasks");
+    expect(output()).toContain("No matching tasks");
+    const filter = renderer!.root.findAllByType(SettingSelect).find(x => x.props.ariaLabel === "Scope")!;
+    await act(async () => filter.props.onChange("dated"));
+    expect(output()).not.toContain("Save and check automatically");
+    await click("Preview tasks");
+    await click("Save and check automatically");
+    expect(requests.find(r => r.action === "confirm")).toMatchObject({ scope: "dated", fingerprint: "scope-dated" });
+    expect(output()).toContain("With due dates");
+    expect(output()).not.toContain("private-gh");
+  });
+  it("requires both Notion fields before binding and clears credentials when disclosure closes", async () => {
+    let bound = false;
+    window.plannerApi.requestConnection = async r => {
+      if (r.action === "bind") bound = r.access === "fake-key" && r.sourceId === "fake-id";
+      return { enabled: ["notion"], links: bound ? [{provider: "notion", account: "hidden-source"}] : [] };
+    };
+    await view("connection-notion");
+    const fields = () => renderer!.root.findAllByType(SettingTextInput);
+    const connect = () => renderer!.root.findAllByType(SettingActionButton).find(b => b.props.children === "Connect")!;
+    await act(async () => fields()[0].props.onChange("fake-key"));
+    expect(connect().props.disabled).toBe(true);
+    await act(async () => fields()[1].props.onChange("fake-id"));
+    expect(connect().props.disabled).toBe(false);
+    await click("Connect");
+    expect(output()).toContain("Preview tasks");
+    expect(output()).not.toContain("hidden-source");
+    expect(fields()).toHaveLength(0);
+    await advanced(true);
+    await act(async () => fields()[0].props.onChange("volatile"));
+    await advanced(false);
+    await advanced(true);
+    expect(fields()[0].props.value).toBe("");
+  });
+  it("keeps paused Todoist read-only until resumed and hides reauthorization in advanced settings", async () => {
+    let paused = true;
+    window.plannerApi.requestConnection = async r => {
+      if (r.action === "pause") paused = !!r.paused;
+      return { enabled: ["todoist"], links: [{provider: "todoist", account: "hidden", paused, scope: "all"}] };
+    };
+    await view("connection-todoist");
+    expect(output()).not.toContain("Refresh");
+    expect(output()).not.toContain("Reauthorize");
+    await click("Resume");
+    expect(output()).toContain("Refresh");
+    await advanced(true);
+    expect(output()).toContain("Reauthorize");
+    expect(output()).toContain("Grant read/write");
+    await advanced(false);
+    await click("Pause");
+    expect(output()).toContain("Resume");
+    expect(output()).not.toContain("Edit scope");
+  });
+  it("does not let a late preview follow the user across an account switch", async () => {
+    let onFocus!: () => void, complete!: () => void;
+    window.addEventListener = ((type: string, fn: () => void) => { if (type === "focus") onFocus = fn; }) as typeof window.addEventListener;
+    let owner = "first";
+    window.plannerApi.getAuthState = (async () => ({ mode: "cloud", user: { id: owner } })) as typeof window.plannerApi.getAuthState;
+    window.plannerApi.requestConnection = async r => r.action === "preview"
+      ? new Promise(resolve => { complete = () => resolve({ tasks: [{externalId: "one", title: "old-account-task"}], fingerprint: "old" }); })
+      : { enabled: ["linear"], links: [{provider: "linear", account: "same-provider"}] };
+    await view("connection-linear");
+    const preview = renderer!.root.findAllByType(SettingActionButton).find(node => node.props.children === "Preview tasks")!;
+    await act(async () => { void preview.props.onClick(); });
+    expect(renderer!.root.findAllByType(SettingSelect).every(x => x.props.disabled)).toBe(true);
+    owner = "second";
+    await act(async () => { onFocus(); });
+    await act(async () => { complete(); });
+    expect(output()).not.toContain("old-account-task");
+    expect(output()).not.toContain("Confirm import");
+    expect(output()).toContain("Preview tasks");
   });
   it("never offers unverified authorizations and clears the one-time secret on navigation", async () => {
     let connected = false;

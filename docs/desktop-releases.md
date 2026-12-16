@@ -49,7 +49,8 @@ first update substantially larger.
 
 The Desktop Release workflow rejects a mismatched tag, refuses existing
 releases, uploads the complete asset set to a draft, then publishes it on the
-channel selected by the version. It runs `scripts/verify-release.mjs` against
+channel selected by the version. Run the workflow with `draft_only=true`
+to verify the private draft before manual publication. It runs `scripts/verify-release.mjs` against
 the real version tag after publishing. For an explicitly dispatched run on
 `desktop-beta` with a new Beta version, the workflow creates its immutable
 semver tag at the built commit only after a successful build. Existing tags

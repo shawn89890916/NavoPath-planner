@@ -58,3 +58,4 @@
   overflow-wrap: anywhere;
 }
 .df-import-review { max-height: 32vh; overflow: auto; overflow-wrap: anywhere; }
+.df-import-preview { padding: 12px 16px; font-size: 14px; line-height: 1.6; }

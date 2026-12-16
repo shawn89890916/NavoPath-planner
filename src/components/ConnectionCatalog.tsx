@@ -18,6 +18,7 @@ import {
 } from "../connectionsApi";
 import {
   SettingActionButton,
+  SettingDisclosure,
   SettingSection,
   SettingRow,
   SettingSelect,
@@ -48,6 +49,7 @@ export function useConnections() {
     "loading" | "local" | "legacy" | "ready" | "offline"
   >("loading");
   const seq = useRef(0);
+  const [owner, setOwner] = useState("");
   const reload = useCallback(async () => {
     const id = ++seq.current;
     const api = window.plannerApi;
@@ -55,17 +57,22 @@ export function useConnections() {
       const auth = await api.getAuthState?.();
       if (id !== seq.current) return;
       if (auth?.mode !== "cloud" || !auth.user || !api.requestConnection) {
+        setOwner("");
         setData({});
         setState(auth?.mode === "cloud" && auth.user ? "legacy" : "local");
         return;
       }
       const result = await api.requestConnection({ action: "list" });
       if (id === seq.current) {
+        setOwner(auth.user.id);
         setData(result);
         setState("ready");
       }
     } catch {
-      if (id === seq.current) setState("offline");
+      if (id === seq.current) {
+        setData({});
+        setState("offline");
+      }
     }
   }, []);
   useEffect(() => {
@@ -76,7 +83,7 @@ export function useConnections() {
       window.removeEventListener("focus", reload);
     };
   }, [reload]);
-  return { data, state, reload };
+  return { data, state, reload, owner };
 }
 type CatalogProps = {
   zh: boolean;
@@ -115,9 +122,8 @@ export function Mark({ id, children }: { id: string; children: ReactNode }) {
     </span>
   );
 }
-function label(link: ConnectionLink, zh: boolean) {
+function label(link: ConnectionLink, zh: boolean, reviewing = false) {
   return [
-    link.account,
     link.paused
       ? zh
         ? "已暂停"
@@ -126,15 +132,20 @@ function label(link: ConnectionLink, zh: boolean) {
         ? zh
           ? "刷新失败"
           : "Refresh failed"
-        : link.provider !== "webhook" && !link.scope
+        : reviewing
           ? zh
-            ? "待确认导入"
-            : "Review import"
-          : zh
-            ? "已连接"
-            : "Connected",
+            ? "已连接 · 待确认"
+            : "Connected · Review import"
+          : link.provider !== "webhook" && !link.scope
+            ? zh
+              ? "已连接 · 待预览"
+              : "Connected · Preview tasks"
+            : zh
+              ? "已连接"
+              : "Connected",
     link.lastOk
-      ? new Date(link.lastOk).toLocaleString(zh ? "zh-CN" : "en-US")
+      ? (zh ? "上次成功 " : "Last success ") +
+        new Date(link.lastOk).toLocaleString(zh ? "zh-CN" : "en-US")
       : null,
   ]
     .filter(Boolean)
@@ -311,6 +322,9 @@ export function ConnectionDetail({
     hook = ["make", "n8n", "webhook"].includes(id),
     key = hook ? "webhook" : id;
   const link = cloud.data.links?.find((l) => l.provider === key);
+  const [advanced, setAdvanced] = useState(false),
+    [editingScope, setEditingScope] = useState(false);
+  const editing = !!link && !link.paused && (!link.scope || editingScope);
   const [scope, setScope] = useState("all"),
     [project, setProject] = useState(""),
     [busy, setBusy] = useState(false),
@@ -323,6 +337,9 @@ export function ConnectionDetail({
   >([]);
   const [result, setResult] = useState<ConnectionResponse>({});
   useEffect(() => {
+    setAdvanced(false);
+    setEditingScope(false);
+    setConfirm("");
     setRule(link?.rule || {});
     setProjects([]);
     setScope(link?.scope || "all");
@@ -368,13 +385,22 @@ export function ConnectionDetail({
         setProjects(response.projects || []);
         return;
       }
-      await cloud.reload();
+      if (
+        action === "confirm" ||
+        action === "bind" ||
+        action === "disconnect"
+      ) {
+        setEditingScope(false);
+        setAdvanced(false);
+      }
+      if (action !== "preview" && action !== "authorize") await cloud.reload();
       setResult(response);
       if (response.added !== undefined)
         setStatus(
           t("新增任务 " + response.added, "Tasks added: " + response.added),
         );
     } catch (e) {
+      if (action === "confirm") setResult({});
       setError(
         e instanceof Error && e.message === "PREVIEW_CHANGED"
           ? t("任务已变化，请重新预览。", "Tasks changed. Preview again.")
@@ -390,13 +416,53 @@ export function ConnectionDetail({
   const button = (action: ConnectionRequest["action"], title: string) => (
     <SettingActionButton
       disabled={busy}
-      tone={action === "disconnect" ? "danger" : "secondary"}
+      tone={
+        action === "disconnect"
+          ? "danger"
+          : ["preview", "confirm"].includes(action)
+            ? "primary"
+            : "secondary"
+      }
       onClick={() => run(action)}
     >
       {confirm === action ? t("确认", "Confirm") : title}
     </SettingActionButton>
   );
-  const target = t("目标项目", "Destination project");
+  const target = t("导入到", "Import into");
+  const name = zh ? provider.nameZh : provider.nameEn;
+  const destination =
+    cloud.data.projects?.find((p) => p.id === link?.project)?.title ||
+    (link?.project
+      ? t("项目不可用", "Unavailable project")
+      : t("无项目", "No project"));
+  const range = (v?: string) =>
+    v === "dated"
+      ? t("有截止日期", "With due dates")
+      : t("全部未完成", "All open");
+  const controls = {
+    id,
+    zh,
+    busy,
+    run,
+    result,
+    rule,
+    projects,
+    link,
+    editing,
+    change: (v: NonNullable<ConnectionRequest["rule"]>) => {
+      setRule(v);
+      setResult({});
+    },
+  };
+  const fresh = result.tasks?.filter((x) => !x.known).length || 0;
+  const closeEditor = () => {
+    setEditingScope(false);
+    setResult({});
+    setRule(link?.rule || {});
+    setProject(link?.project || "");
+    setScope(link?.scope || "all");
+    setError("");
+  };
   const template = JSON.stringify(
     {
       externalId:
@@ -441,8 +507,24 @@ export function ConnectionDetail({
   const allowed = hook || cloud.data.enabled?.includes(id);
   return (
     <SettingSection
-      title={zh ? provider.nameZh : provider.nameEn}
-      description={zh ? provider.descriptionZh : provider.descriptionEn}
+      title={
+        link && !hook ? (
+          <Mark id={id}>
+            {name} · {label(link, zh, !!result.tasks)}
+          </Mark>
+        ) : (
+          name
+        )
+      }
+      description={
+        link && !hook
+          ? (zh ? provider.descriptionZh : provider.descriptionEn)
+              .split(" · ")
+              .pop()
+          : zh
+            ? provider.descriptionZh
+            : provider.descriptionEn
+      }
     >
       {id === "weread" ? (
         <SettingRow
@@ -475,24 +557,29 @@ export function ConnectionDetail({
         />
       ) : id === "pipedream" ? null : (
         <>
-          {link && (
-            <SettingRow
-              title={label(link, zh)}
-              control={button("disconnect", t("断开", "Disconnect"))}
-            />
-          )}
-          {confirm && (
-            <SettingRow
-              title={t(
-                "原凭据将停用，已导入任务保留。",
-                "Existing credentials will stop working. Imported tasks stay.",
+          {hook && (
+            <>
+              {" "}
+              {link && (
+                <SettingRow
+                  title={label(link, zh)}
+                  control={button("disconnect", t("断开", "Disconnect"))}
+                />
               )}
-              control={
-                <SettingActionButton onClick={() => setConfirm("")}>
-                  {t("取消", "Cancel")}
-                </SettingActionButton>
-              }
-            />
+              {confirm && (
+                <SettingRow
+                  title={t(
+                    "原凭据将停用，已导入任务保留。",
+                    "Existing credentials will stop working. Imported tasks stay.",
+                  )}
+                  control={
+                    <SettingActionButton onClick={() => setConfirm("")}>
+                      {t("取消", "Cancel")}
+                    </SettingActionButton>
+                  }
+                />
+              )}
+            </>
           )}
           {!ready ? (
             <SettingRow
@@ -513,11 +600,44 @@ export function ConnectionDetail({
             <p>{t("尚未开放", "Not available yet")}</p>
           ) : (
             <>
-              {(hook || link) && (
+              {!hook && link?.scope && (
+                <>
+                  <ImportControls {...controls} />
+                  <SettingRow
+                    title={t("导入到 ", "Import into ") + destination}
+                    description={
+                      range(link.scope) +
+                      (link.rule?.label ? " · @" + link.rule.label : "")
+                    }
+                    control={
+                      !link.paused && (
+                        <SettingActionButton
+                          disabled={busy}
+                          onClick={() =>
+                            editing ? closeEditor() : setEditingScope(true)
+                          }
+                        >
+                          {editing
+                            ? t("取消修改", "Cancel changes")
+                            : t("修改范围", "Edit scope")}
+                        </SettingActionButton>
+                      )
+                    }
+                  />
+                  {!link.paused && !editing && (
+                    <SettingRow
+                      title={t("每 15 分钟检查一次", "Check every 15 minutes")}
+                      control={button("refresh", t("立即刷新", "Refresh"))}
+                    />
+                  )}
+                </>
+              )}
+              {(hook || editing) && (
                 <SettingRow
                   title={target}
                   control={
                     <SettingSelect
+                      disabled={busy}
                       ariaLabel={target}
                       value={project}
                       onChange={(v) => {
@@ -568,19 +688,15 @@ export function ConnectionDetail({
                 </>
               ) : (
                 <>
-                  <ImportControls
-                    {...{ id, zh, busy, run, result, rule, projects, link }}
-                    change={(v) => {
-                      setRule(v);
-                      setResult({});
-                    }}
-                  />
-                  {link && !link.paused && (
+                  {!link && <ImportControls {...controls} credentials />}
+                  {editing && !link?.scope && <ImportControls {...controls} />}
+                  {editing && (
                     <>
                       <SettingRow
                         title={t("导入范围", "Import scope")}
                         control={
                           <SettingSelect
+                            disabled={busy}
                             value={scope}
                             ariaLabel={t("范围", "Scope")}
                             options={[
@@ -600,50 +716,66 @@ export function ConnectionDetail({
                           />
                         }
                       />
+                      {result.tasks && (
+                        <div className="df-import-preview" aria-live="polite">
+                          {result.tasks.length ? (
+                            <ul className="df-import-review">
+                              {result.tasks.map((x) => (
+                                <li key={x.externalId}>
+                                  {x.title} {x.dueDate}{" "}
+                                  {x.known && t("已导入", "Imported")}{" "}
+                                  {x.protected && t("仅导入", "Import only")}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            t(
+                              "没有符合条件的任务。可以修改范围，或保存后等待新任务。",
+                              "No matching tasks. Change the scope or save it for future tasks.",
+                            )
+                          )}
+                        </div>
+                      )}
                       <SettingRow
+                        layout="stacked"
                         title={
-                          rule.write
+                          result.tasks
                             ? t(
-                                "确认后每 15 分钟同步，可能改动 Todoist 中的任务。",
-                                "Every 15 minutes after confirmation. May edit Todoist tasks.",
+                                "将新增 " + fresh + " 项任务",
+                                "New tasks: " + fresh,
                               )
                             : t(
-                                "确认后每 15 分钟导入新增任务，不自动排程。",
-                                "After confirmation, import new tasks every 15 minutes without scheduling.",
+                                "先预览，确认后再导入",
+                                "Review tasks before importing",
                               )
                         }
-                        control={button("preview", t("预览", "Preview"))}
+                        description={
+                          rule.write
+                            ? t(
+                                "确认后每 15 分钟双向同步，可能改动 Todoist 中的任务。",
+                                "After confirmation, sync every 15 minutes. This may change Todoist tasks.",
+                              )
+                            : t(
+                                "任务进入待安排列表，不自动排程。确认后每 15 分钟检查新增任务。",
+                                "Tasks stay unscheduled. After confirmation, check for new tasks every 15 minutes.",
+                              )
+                        }
+                        control={
+                          result.tasks
+                            ? button(
+                                "confirm",
+                                rule.write
+                                  ? t("确认双向同步", "Confirm two-way sync")
+                                  : fresh
+                                    ? t("确认导入", "Confirm import")
+                                    : t(
+                                        "保存范围并自动检查",
+                                        "Save and check automatically",
+                                      ),
+                              )
+                            : button("preview", t("预览任务", "Preview tasks"))
+                        }
                       />
-                      {result.tasks && (
-                        <>
-                          <p>
-                            {t("将新增 ", "New tasks ")}
-                            {result.tasks.filter((x) => !x.known).length} /{" "}
-                            {result.tasks.length}
-                          </p>
-                          <ul className="df-import-review">
-                            {result.tasks.map((x) => (
-                              <li key={x.externalId}>
-                                {x.title} {x.dueDate}{" "}
-                                {x.known && t("已导入", "Imported")}{" "}
-                                {x.protected && t("仅导入", "Import only")}
-                              </li>
-                            ))}
-                          </ul>
-                          {button(
-                            "confirm",
-                            rule.write
-                              ? t("确认双向同步", "Confirm two-way sync")
-                              : t("确认导入", "Confirm import"),
-                          )}
-                        </>
-                      )}
-                      {link.scope && (
-                        <SettingRow
-                          title={t("按已保存范围检查", "Check saved scope")}
-                          control={button("refresh", t("立即刷新", "Refresh"))}
-                        />
-                      )}
                     </>
                   )}
                 </>
@@ -687,6 +819,47 @@ export function ConnectionDetail({
             </>
           )}
           <SettingNotice error={error} status={status} />
+          {!hook && link && (
+            <SettingDisclosure
+              title={t("高级设置", "Advanced settings")}
+              open={advanced}
+              onToggle={(open) => {
+                if (busy) return;
+                setAdvanced(open);
+                setConfirm("");
+                if (result.url) setResult({});
+              }}
+            >
+              {advanced && (
+                <>
+                  {ready && allowed && (
+                    <ImportControls {...controls} credentials />
+                  )}
+                  <SettingRow
+                    title={t("断开连接", "Disconnect account")}
+                    description={t(
+                      "保留已导入的任务",
+                      "Imported tasks stay in NavoPath",
+                    )}
+                    control={button("disconnect", t("断开", "Disconnect"))}
+                  />
+                  {confirm && (
+                    <SettingRow
+                      title={t(
+                        "原凭据将停用，已导入任务保留。",
+                        "Existing credentials will stop working. Imported tasks stay.",
+                      )}
+                      control={
+                        <SettingActionButton onClick={() => setConfirm("")}>
+                          {t("取消", "Cancel")}
+                        </SettingActionButton>
+                      }
+                    />
+                  )}
+                </>
+              )}
+            </SettingDisclosure>
+          )}
         </>
       )}
     </SettingSection>

@@ -12,6 +12,7 @@ const { load } = require("js-yaml");
 const { normalizeUpdateHighlights } = require("../electron/update-highlights.cjs");
 const tag = process.argv[2];
 const requireHighlights = process.argv.includes("--require-highlights");
+const draft = process.argv.includes("--draft");
 const requireMac = process.argv.includes("--require-mac");
 if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.[1-9]\d*)?$/.test(tag || "")) {
   console.error("Usage: node scripts/verify-release.mjs <tag> (e.g. v1.5.2-beta.1)");
@@ -34,8 +35,8 @@ try {
   process.exit(2);
 }
 if (release.tagName !== tag) fail("release tag does not match the requested tag");
-if (release.isDraft) fail("release is still a draft");
-else ok("release is published");
+if (release.isDraft !== draft) fail(draft ? "release must remain a draft" : "release is still a draft");
+else ok(draft ? "release is still private" : "release is published");
 if (release.isPrerelease !== isBeta) fail(isBeta ? "Beta release must be marked prerelease" : "stable release must not be marked prerelease");
 else ok(isBeta ? "Beta release is marked prerelease" : "stable release is not a prerelease");
 
@@ -49,7 +50,7 @@ for (const name of required) {
   const asset = release.assets.find((item) => item.name === name);
   if (!asset) fail(`missing asset: ${name}`);
   else if (asset.state !== "uploaded" || asset.size <= 0) fail(`asset is incomplete: ${name}`);
-  else if (/untagged-/.test(asset.url || "")) fail(`asset is on an untagged URL: ${name}`);
+  else if (!draft && /untagged-/.test(asset.url || "")) fail(`asset is on an untagged URL: ${name}`);
   else ok(`asset present: ${name} (${asset.size} bytes)`);
 }
 

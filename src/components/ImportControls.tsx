@@ -23,7 +23,11 @@ export function ImportControls({
   rule,
   change,
   projects,
+  editing,
+  credentials = false,
 }: {
+  editing: boolean;
+  credentials?: boolean;
   id: string;
   zh: boolean;
   link?: ConnectionLink;
@@ -49,6 +53,12 @@ export function ImportControls({
     disabled = false,
   ) => (
     <SettingActionButton
+      tone={
+        !link &&
+        (action === "bind" || (action === "authorize" && !extras?.write))
+          ? "primary"
+          : "secondary"
+      }
       disabled={busy || disabled}
       onClick={() => {
         if (action === "bind") setAccess("");
@@ -70,108 +80,122 @@ export function ImportControls({
       )
       .join(" · ");
   const keyLabel = t("只读密钥", "Read-only key");
-  return (
-    <>
-      {keyed ? (
-        <>
-          <SettingRow
-            layout="stacked"
-            title={
-              <>
-                {keyLabel} ·{" "}
-                <a
-                  target="_blank"
-                  rel="noreferrer"
-                  href={
-                    id === "github"
-                      ? "https://github.com/settings/personal-access-tokens"
-                      : id === "linear"
-                        ? "https://linear.app/settings/api"
-                        : "https://www.notion.so/my-integrations"
-                  }
-                >
-                  {t("获取密钥", "Get key")}
-                </a>
-              </>
-            }
-            description={
-              id === "github"
-                ? t(
-                    "仅授予所选仓库的议题读取权限，不导入拉取请求。",
-                    "Grant Issues read access for selected repositories. Pull requests are excluded.",
-                  )
-                : id === "linear"
-                  ? t(
-                      "使用仅有读取权限的个人 API 密钥。",
-                      "Use a personal API key with read access only.",
-                    )
-                  : t(
-                      "仅向集成共享所需数据库，授予读取内容权限。",
-                      "Share only the required database and grant Read content.",
-                    )
-            }
-            control={
-              <SettingTextInput
-                type="password"
-                value={access}
-                onChange={setAccess}
-                ariaLabel={keyLabel}
-              />
-            }
-          />
-          {id === "notion" && (
+  if (credentials)
+    return (
+      <>
+        {keyed ? (
+          <>
             <SettingRow
-              title={t("数据源 ID", "Data source ID")}
+              layout="stacked"
+              title={
+                <>
+                  {keyLabel} ·{" "}
+                  <a
+                    target="_blank"
+                    rel="noreferrer"
+                    href={
+                      id === "github"
+                        ? "https://github.com/settings/personal-access-tokens"
+                        : id === "linear"
+                          ? "https://linear.app/settings/api"
+                          : "https://www.notion.so/my-integrations"
+                    }
+                  >
+                    {t("获取密钥", "Get key")}
+                  </a>
+                </>
+              }
+              description={
+                id === "github"
+                  ? t(
+                      "仅授予所选仓库的议题读取权限，不导入拉取请求。",
+                      "Grant Issues read access for selected repositories. Pull requests are excluded.",
+                    )
+                  : id === "linear"
+                    ? t(
+                        "使用仅有读取权限的个人 API 密钥。",
+                        "Use a personal API key with read access only.",
+                      )
+                    : t(
+                        "仅向集成共享所需数据库，授予读取内容权限。",
+                        "Share only the required database and grant Read content.",
+                      )
+              }
               control={
                 <SettingTextInput
-                  value={sourceId}
-                  onChange={setSourceId}
-                  ariaLabel="Data source ID"
+                  disabled={busy}
+                  type="password"
+                  value={access}
+                  onChange={setAccess}
+                  ariaLabel={keyLabel}
                 />
               }
             />
-          )}
-          <SettingRow
-            title={t(
-              "验证后在云端加密保存",
-              "Verify and store encrypted in the cloud",
+            {id === "notion" && (
+              <SettingRow
+                title={t("数据源 ID", "Data source ID")}
+                control={
+                  <SettingTextInput
+                    disabled={busy}
+                    value={sourceId}
+                    onChange={setSourceId}
+                    ariaLabel="Data source ID"
+                  />
+                }
+              />
             )}
-            control={button(
-              link ? t("替换密钥", "Replace key") : t("连接", "Connect"),
-              "bind",
-              { access: access.trim(), sourceId: sourceId.trim() },
-              !access.trim() || (id === "notion" && !sourceId.trim()),
-            )}
-          />
-        </>
-      ) : (
-        <>
-          <SettingRow
-            title={t("只读授权", "Read-only access")}
-            control={button(
-              link ? t("重新授权", "Reauthorize") : t("授权", "Authorize"),
-              "authorize",
-            )}
-          />
-          {td && !link?.writable && (
             <SettingRow
-              title={t("允许双向同步", "Allow two-way sync")}
-              description={t(
-                "需重新授权读写。确认导入范围后才会生效。",
-                "Grant read/write access, then review and confirm the import scope.",
+              title={t(
+                "验证后在云端加密保存",
+                "Verify and store encrypted in the cloud",
               )}
-              control={button(t("授权读写", "Grant read/write"), "authorize", {
-                write: true,
-              })}
+              control={button(
+                link ? t("替换密钥", "Replace key") : t("连接", "Connect"),
+                "bind",
+                { access: access.trim(), sourceId: sourceId.trim() },
+                !access.trim() || (id === "notion" && !sourceId.trim()),
+              )}
             />
-          )}
-          {result.url && (
-            <a href={result.url} target="_blank" rel="noreferrer">
-              {t("打开授权页，完成后返回", "Open consent page and return here")}
-            </a>
-          )}
-        </>
-      )}
+          </>
+        ) : (
+          <>
+            <SettingRow
+              title={t("只读授权", "Read-only access")}
+              control={button(
+                link ? t("重新授权", "Reauthorize") : t("授权", "Authorize"),
+                "authorize",
+              )}
+            />
+            {td && !link?.writable && (
+              <SettingRow
+                title={t("允许双向同步", "Allow two-way sync")}
+                description={t(
+                  "需重新授权读写。确认导入范围后才会生效。",
+                  "Grant read/write access, then review and confirm the import scope.",
+                )}
+                control={button(
+                  t("授权读写", "Grant read/write"),
+                  "authorize",
+                  {
+                    write: true,
+                  },
+                )}
+              />
+            )}
+            {result.url && (
+              <a href={result.url} target="_blank" rel="noreferrer">
+                {t(
+                  "打开授权页，完成后返回",
+                  "Open consent page and return here",
+                )}
+              </a>
+            )}
+          </>
+        )}
+      </>
+    );
+  return (
+    <>
       {link?.scope && (
         <SettingRow
           title={
@@ -190,22 +214,22 @@ export function ImportControls({
                       ),
                   summary?.added != null &&
                     t(
-                      "新增 " +
-                        summary.added +
-                        " · 更新 " +
-                        summary.updated +
-                        " · 写回 " +
-                        summary.written +
-                        " · 跳过 " +
-                        summary.blocked,
-                      "Added " +
-                        summary.added +
-                        " · Updated " +
-                        summary.updated +
+                      "上次新增 " + summary.added + " 项",
+                      "Last added " + summary.added,
+                    ),
+                  link.rule?.write &&
+                    summary &&
+                    t(
+                      "更新 " + (summary.updated ?? 0) + " · 写回 " + (summary.written ?? 0),
+                      "Updated " +
+                        (summary.updated ?? 0) +
                         " · Sent " +
-                        summary.written +
-                        " · Skipped " +
-                        summary.blocked,
+                        (summary.written ?? 0),
+                    ),
+                  !!summary?.blocked &&
+                    t(
+                      "跳过 " + summary.blocked + " 项",
+                      "Skipped " + summary.blocked,
                     ),
                 ]
                   .filter(Boolean)
@@ -243,13 +267,14 @@ export function ImportControls({
             }
           />
         ))}
-      {td && link && !link.paused && (
+      {editing && td && link && !link.paused && (
         <>
           <SettingRow
             title={t("Todoist 项目", "Todoist project")}
             control={
               projects.length ? (
                 <SettingSelect
+                  disabled={busy}
                   ariaLabel={t("Todoist 项目", "Todoist project")}
                   value={rule.projectId || ""}
                   options={[
@@ -260,7 +285,9 @@ export function ImportControls({
                 />
               ) : (
                 button(
-                  rule.projectId || t("选择项目", "Choose project"),
+                  rule.projectId
+                    ? t("更改项目", "Change project")
+                    : t("全部项目", "All projects"),
                   "options",
                 )
               )
@@ -270,6 +297,7 @@ export function ImportControls({
             title={t("标签名称", "Label name")}
             control={
               <SettingTextInput
+                disabled={busy}
                 ariaLabel={t("标签名称", "Label name")}
                 placeholder={t("全部标签", "All labels")}
                 value={rule.label || ""}
@@ -286,6 +314,7 @@ export function ImportControls({
               )}
               control={
                 <SettingToggle
+                  disabled={busy}
                   ariaLabel={t("双向同步", "Two-way sync")}
                   checked={!!rule.write}
                   onChange={(write) => change({ ...rule, write })}

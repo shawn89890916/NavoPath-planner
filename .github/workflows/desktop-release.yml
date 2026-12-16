@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      draft_only:
+        description: "Stop after verifying the staged release, without publishing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -185,7 +190,7 @@ jobs:
           name: desktop-assets-macos
           path: release-staging
 
-      - name: Publish desktop release assets
+      - name: Stage desktop release assets
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -242,13 +247,33 @@ jobs:
           notes_file="$RUNNER_TEMP/desktop-release-notes.md"
           node scripts/changelog-maintain.mjs --extract-desktop="$tag" --out="$notes_file"
           gh release create "$tag" "${assets[@]}" --verify-tag --notes-file "$notes_file" "${create_flags[@]}"
-          if [ "$is_beta" = "true" ]; then
+
+      - name: Verify staged desktop release
+        if: ${{ inputs.draft_only }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          node scripts/verify-release.mjs "v$version" --draft --require-highlights --require-mac
+
+      - name: Publish verified desktop release
+        if: ${{ !inputs.draft_only }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if [[ "$version" =~ -beta\.[0-9]+$ ]]; then
             gh release edit "$tag" --draft=false --prerelease --latest=false
           else
             gh release edit "$tag" --draft=false --latest=true
           fi
 
       - name: Verify published desktop release
+        if: ${{ !inputs.draft_only }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
