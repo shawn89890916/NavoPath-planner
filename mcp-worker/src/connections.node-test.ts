@@ -154,7 +154,7 @@ test("unverified services cannot start OAuth and expired callbacks fail", async 
 for (const provider of ["todoist", "feishu"]) {
   test(
     provider +
-      " OAuth, encrypted token rotation, changed preview and confirmed import",
+      " OAuth, read-only scope, confirmed import and disconnect",
     async (t) => {
       const config = {
         ...env,
@@ -198,6 +198,13 @@ for (const provider of ["todoist", "feishu"]) {
               credential = args.credential;
               assert.ok(credential && !credential.includes("test-token"));
             }
+            if (op === "disconnect") {
+              assert.equal(args.uid, "user");
+              assert.equal(args.provider, provider);
+              credential = "";
+              return Response.json({ ok: true });
+            }
+            if (op === "get" && !credential) return Response.json(null);
             if (op === "get")
               return Response.json({
                 provider,
@@ -227,7 +234,12 @@ for (const provider of ["todoist", "feishu"]) {
         },
       );
       const start = (await (await call("authorize")).json()) as { url: string };
-      const state = new URL(start.url).searchParams.get("state");
+      const authorization = new URL(start.url);
+      const state = authorization.searchParams.get("state");
+      assert.equal(
+        authorization.searchParams.get("scope"),
+        provider === "todoist" ? "data:read" : "task:task:readonly offline_access",
+      );
       assert.ok(state);
       assert.equal(
         (
@@ -255,6 +267,9 @@ for (const provider of ["todoist", "feishu"]) {
       assert.equal((await call("confirm", before)).status, 409);
       assert.equal(imports, 0);
       assert.equal((await call("confirm", await preview())).status, 200);
+      assert.equal(imports, 1);
+      assert.equal((await call("disconnect")).status, 200);
+      assert.equal((await call("preview")).status, 404);
       assert.equal(imports, 1);
     },
   );
