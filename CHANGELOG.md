@@ -2,6 +2,12 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 10
+
+#### 改进
+
+- 连接 Linear 等应用后可直接选择导入位置并预览任务。确认后显示导入状态，按需修改范围。密钥、重新授权和断开连接收进高级设置，隐藏内部账号编号。
+
 ### Desktop · 2.2.2 Beta 9
 
 #### 新增
@@ -3989,6 +3995,12 @@
 # NavoPath Changelog
 
 ## 2026-12-16
+
+### Desktop · 2.2.2 Beta 10
+
+#### Improved
+
+- After connecting Linear or another task app, choose a destination and preview tasks. Once confirmed, check import status or edit the scope. Internal account IDs are hidden. Find keys, reauthorization and disconnect options in Advanced settings.
 
 ### Desktop · 2.2.2 Beta 9
 
