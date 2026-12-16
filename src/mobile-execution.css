@@ -485,3 +485,17 @@
   text-overflow: ellipsis;
   text-align: start;
 }
+
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+  #root .df-app[data-phone-execution] .df-execute:has(> .df-compact-execute-controls > .df-platform-announcement) > .df-timeline-panel.compact-active {
+    padding-top: 92px;
+  }
+  #root .df-app[data-phone-execution] .df-compact-execute-controls > .df-platform-announcement {
+    order: 4;
+    min-height: 36px;
+    max-height: 44px;
+    overflow: auto;
+    padding: 4px 8px;
+    background: var(--surface-main);
+  }
+}

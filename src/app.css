@@ -19114,3 +19114,8 @@ body[data-navopath-base-theme="light"],
 }
 .df-header-inner > .df-platform-announcement { flex: 1 1 20rem; min-width: 0; margin-inline: 12px; max-height: 56px; overflow: auto; }
 .df-compact-execute-controls > .df-platform-announcement { grid-column: 1 / -1; max-height: 5rem; overflow: auto; }
+/* The compact toolbar does not take pointer events outside its controls. */
+.df-compact-execute-controls > .df-platform-announcement { pointer-events: auto; }
+.df-platform-announcement button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.df-platform-announcement button { min-height: 1.5rem; }
+.df-platform-announcement > span { min-width: 0; }

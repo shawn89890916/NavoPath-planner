@@ -2,6 +2,12 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 4
+
+#### 新增
+
+- 横屏和窄屏的顶栏都可显示定时公告。关闭后不会重复出现，发布新版公告时才会再次显示。
+
 ### Desktop · 2.2.2 Beta 3
 
 #### 新增
@@ -3950,6 +3956,12 @@
 # NavoPath Changelog
 
 ## 2026-12-16
+
+### Desktop · 2.2.2 Beta 4
+
+#### Added
+
+- Scheduled announcements appear in the top bar on wide and narrow layouts. Closing an announcement keeps it hidden until an updated version is published.
 
 ### Desktop · 2.2.2 Beta 3
 
