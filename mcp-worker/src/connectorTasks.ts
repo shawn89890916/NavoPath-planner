@@ -86,7 +86,8 @@ export function normalizeTask(
 export async function remote(url: string, init: RequestInit = {}) {
   const response = await fetch(url, {
     ...init,
-    redirect: "error",
+    // Workers support manual/follow only. Non-2xx responses below reject redirects without forwarding credentials.
+    redirect: "manual",
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) throw new Error("Provider unavailable");

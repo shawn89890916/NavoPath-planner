@@ -2,6 +2,12 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 8
+
+#### 新增
+
+- 新版云端账号可在「设置 → 连接 → Todoist」中直接授权，无需填写应用密钥。预览后可将未完成任务导入选定项目，保留截止日期和原文链接，不自动排程。
+
 ### Desktop · 2.2.2 Beta 7
 
 #### 修复
@@ -47,6 +53,7 @@
 
 #### 新增
 
+- 确认导入后每 15 分钟检查一次新增任务。只读访问不会修改 Todoist，断开后保留已导入的任务。
 - 按来源和外部记录编号识别重复请求，支持轮换接收令牌并保留已导入任务。
 
 ### Desktop · 2.2.2 Beta 1
@@ -3975,6 +3982,12 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 8
+
+#### Added
+
+- New cloud accounts can authorize Todoist in Settings → Connections without entering app credentials. Preview open tasks and import them into a project with due dates and source links, without scheduling them.
+
 ### Desktop · 2.2.2 Beta 7
 
 #### Fixed
@@ -4020,6 +4033,7 @@
 
 #### Added
 
+- After confirmation, check for new tasks every 15 minutes. Read-only access leaves Todoist unchanged. Disconnecting keeps imported tasks.
 - Detect repeated submissions by source and external record ID. Rotate the receiving token without removing imported tasks.
 
 ### Desktop · 2.2.2 Beta 1

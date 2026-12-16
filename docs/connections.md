@@ -1,4 +1,10 @@
-# Connections 2.0 · Desktop 2.2.2 Beta 2
+# Connections 2.0 · Desktop 2.2.2 Beta 8
+
+## 连接 Todoist
+
+使用新版 NavoPath 云端账号打开「设置 → 连接 → Todoist」，点击「授权」和「打开授权页」。确认应用为 NavoPath for Todoist，只申请读取数据。返回设置，选择目标项目及全部未完成或仅有截止日期的任务，点击「预览」并确认。无需个人 API 令牌或自建应用。
+
+确认后每 15 分钟检查新任务，也可手动刷新。只追加新记录，不写回、不跟随远端删除、不自动排程。断开会清除 NavoPath 侧的授权凭据，保留已导入的任务和去重记录。需要撤销服务商授权时，在 Todoist 设置的关联应用中移除 NavoPath for Todoist。
 
 ## 用邮件或消息创建任务
 
@@ -28,6 +34,6 @@
 
 - Todoist 使用 TODOIST_ID、TODOIST_SECRET 和 data:read。回调为 `https://navopath-connections.shawn89890916.workers.dev/callback/todoist`。参阅 [Todoist API](https://developer.todoist.com/api/v1/)。
 - 飞书使用 FEISHU_ID、FEISHU_SECRET，申请用户身份的 task:task:readonly、offline_access 以及读取本人标识所需权限。回调为 `https://navopath-connections.shawn89890916.workers.dev/callback/feishu`。参阅[任务接口](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/task-v2/overview)。
-- VERIFIED_PROVIDERS 默认留空。先在隔离的测试 Worker 和测试客户端中分别启用 todoist 或 feishu。验证授权、拒绝、过期、重复回调、重新授权、断开和服务商侧撤销。核对全部未完成和带截止日期两个范围、预览变更、目标项目、每 15 分钟检查与重复运行。通过审核和真实账号验收后，生产环境仅启用通过的名称，用逗号分隔。
+- VERIFIED_PROVIDERS 当前仅启用 todoist。飞书仍关闭。先在隔离的测试 Worker 和测试客户端中分别启用 todoist 或 feishu。验证授权、拒绝、过期、重复回调、重新授权、断开和服务商侧撤销。核对全部未完成和带截止日期两个范围、预览变更、目标项目、每 15 分钟检查与重复运行。通过审核和真实账号验收后，生产环境仅启用通过的名称，用逗号分隔。
 - 首版按页读取未完成任务并只追加新记录。单次上限 10 页，超过时中止，避免部分导入。未提供修改、删除、双向写回或 AI 代理操作。断开删除本地授权材料，服务商侧撤销请前往服务商的授权管理页。
 - Obsidian 入口是桥接指南，微信读书入口指向插件设置或市场，Pipedream 未启用。部分标志来自 [Simple Icons](https://github.com/simple-icons/simple-icons)，其他入口沿用 NavoPath 通用图标。

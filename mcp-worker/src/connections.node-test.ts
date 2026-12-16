@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareTask, normalizeTask } from "./connectorTasks.ts";
+import { prepareTask, normalizeTask, remote } from "./connectorTasks.ts";
 import worker from "./connections.ts";
 
 const env = {
@@ -247,3 +247,15 @@ for (const provider of ["todoist", "feishu"]) {
     },
   );
 }
+
+test("Workers rejects provider redirects without forwarding bearer credentials", async (t) => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls.push(url);
+    assert.equal(init.redirect, "manual");
+    return Response.redirect("https://unexpected.invalid/", 302);
+  });
+  const endpoint = "https://api.todoist.com/api/v1/tasks";
+  await assert.rejects(remote(endpoint, { headers: { authorization: "Bearer fixture" } }), /Provider unavailable/);
+  assert.deepEqual(calls, [endpoint]);
+});
