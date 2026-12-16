@@ -2,6 +2,12 @@
 
 ## 2026-12-16
 
+### Desktop · 2.2.2 Beta 7
+
+#### 修复
+
+- 修复已发布到桌面端的定时公告不显示的问题。
+
 ### Desktop · 2.2.2 Beta 6
 
 #### 修复
@@ -3968,6 +3974,12 @@
 # NavoPath Changelog
 
 ## 2026-12-16
+
+### Desktop · 2.2.2 Beta 7
+
+#### Fixed
+
+- Scheduled announcements appear in the desktop app when they are published for desktop.
 
 ### Desktop · 2.2.2 Beta 6
 

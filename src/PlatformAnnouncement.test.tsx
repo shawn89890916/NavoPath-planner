@@ -8,8 +8,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 function transport(revision = "v1", endsAt: string | null = null) {
-  vi.stubEnv("VITE_SUPABASE_URL", "https://example.invalid");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "public");
+  vi.stubEnv("VITE_SUPABASE_URL", "https://qplymrkgsnaaamxggwxw.supabase.co");
+  vi.stubEnv("VITE_NAVO_ANNOUNCEMENT_URL", "https://qbfqiruwgyaxbzdyshdf.supabase.co");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "general-cloud-key");
+  vi.stubEnv("VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY", "sb_publishable_fixture");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("document", { visibilityState: "visible", addEventListener: vi.fn(), removeEventListener: vi.fn() });
   const store = new Map<string,string>();
@@ -25,7 +27,7 @@ it("targets desktop, persists dismissal, and displays a later publication", asyn
   await mount();
   expect(JSON.stringify(view.toJSON())).toContain("计划维护");
   expect(t.fetch.mock.calls.length).toBe(1);
-  expect(t.fetch).toHaveBeenCalledWith(expect.stringContaining("p_platform=desktop"), expect.anything());
+  expect(t.fetch).toHaveBeenCalledWith("https://qbfqiruwgyaxbzdyshdf.supabase.co/rest/v1/rpc/active_navopath_announcement?p_platform=desktop", expect.anything());
   await act(async () => view.root.findByType("button").props.onClick());
   expect(view.toJSON()).toBeNull();
   expect(t.store.get("navopath.dismissedAnnouncement.desktop")).toBe("v1");
@@ -41,4 +43,18 @@ it("does not display the expired result", async () => {
   transport("v1", "2000-01-01T00:00:00Z");
   await act(async () => { view = create(<PlatformAnnouncement lang="en" desktop={false} />); });
   expect(view.toJSON()).toBeNull();
+});
+it("does not request desktop announcements with general cloud credentials", async () => {
+  const t = transport();
+  vi.stubEnv("VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY", "");
+  vi.stubEnv("VITE_NAVO_ANNOUNCEMENT_URL", "");
+  vi.stubEnv("VITE_SUPABASE_URL", "https://qbfqiruwgyaxbzdyshdf.supabase.co");
+  await act(async () => { view = create(<PlatformAnnouncement lang="en" desktop />); });
+  expect(t.fetch).not.toHaveBeenCalled();
+});
+it("does not attach the public key to an unexpected origin", async () => {
+  const t = transport();
+  vi.stubEnv("VITE_NAVO_ANNOUNCEMENT_URL", "https://qplymrkgsnaaamxggwxw.supabase.co");
+  await act(async () => { view = create(<PlatformAnnouncement lang="en" desktop />); });
+  expect(t.fetch).not.toHaveBeenCalled();
 });

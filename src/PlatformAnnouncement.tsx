@@ -6,9 +6,9 @@ export function PlatformAnnouncement({ lang, desktop }: { lang: string; desktop:
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dismissed, dismiss] = useState(() => { try { return localStorage.getItem(key); } catch { return null; } });
   useEffect(() => {
-    const base = import.meta.env.VITE_SUPABASE_URL;
-    const apiKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-    if (!base || !apiKey) return;
+    const base = import.meta.env.VITE_NAVO_ANNOUNCEMENT_URL || (!desktop ? import.meta.env.VITE_SUPABASE_URL : "");
+    const apiKey = import.meta.env.VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY || (!desktop ? import.meta.env.VITE_SUPABASE_ANON_KEY : "");
+    if (base?.replace(/\/+$/, "") !== "https://qbfqiruwgyaxbzdyshdf.supabase.co" || !apiKey || (desktop && !apiKey.startsWith("sb_publishable_"))) return;
     const abort = new AbortController();
     let lastAttempt = 0;
     let expires: ReturnType<typeof setTimeout> | undefined;
