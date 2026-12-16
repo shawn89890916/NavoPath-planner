@@ -1,0 +1,60 @@
+name: Publish verified NavoPath Beta 10
+on:
+  push:
+    branches: [audit/beta-2.2.2-10-package-smoke]
+    paths: [.github/workflows/publish-verified-beta-10.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish-only-beta-10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: 'c6202c246737c0912b17076ce98df248a30bd0cd' }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49744351338
+          github-token: ${{ github.token }}
+          path: verified-assets
+      - name: Match audited assets and publish specific prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=shawn89890916/NavoPath-planner
+          tag=v2.2.2-beta.10
+          build_sha=c6202c246737c0912b17076ce98df248a30bd0cd
+          audit_sha=cf9e4ce4dff12903d4a1d96652a7de6f908fbda7
+          test "$(gh run view 49746251805 --repo "$repo" --json conclusion,headSha --jq '.conclusion+":"+ .headSha')" = "success:$audit_sha"
+          test "$(gh run view 49744351338 --repo "$repo" --json conclusion,headSha --jq '.conclusion+":"+ .headSha')" = "success:$build_sha"
+          test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$build_sha"
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "v2.2.1"
+          node scripts/changelog-maintain.mjs --extract-desktop="$tag" --out="$RUNNER_TEMP/expected-notes.md"
+          draft_id=$(gh api --paginate "repos/$repo/releases" --jq '.[]|select(.tag_name=="v2.2.2-beta.10" and .draft)|.id')
+          [[ "$draft_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$repo/releases/$draft_id" > "$RUNNER_TEMP/draft.json"
+          jq -e --arg tag "$tag" '.tag_name == $tag and .draft and .prerelease and (.assets|length == 10)' "$RUNNER_TEMP/draft.json"
+          node -e 'const fs=require("fs"); const [notes,draft]=process.argv.slice(1); if(fs.readFileSync(notes,"utf8").trim()!==JSON.parse(fs.readFileSync(draft,"utf8")).body.trim()) throw Error("Release notes do not match the source changelog")' "$RUNNER_TEMP/expected-notes.md" "$RUNNER_TEMP/draft.json"
+          for file in verified-assets/desktop-assets-*/*; do
+            name=$(basename "$file")
+            sha=$(sha256sum "$file" | cut -d' ' -f1)
+            test "$(jq --arg name "$name" -r '.assets[]|select(.name == $name and .state == "uploaded")|.digest' "$RUNNER_TEMP/draft.json")" = "sha256:$sha"
+            echo "Verified draft SHA-256: $name"
+          done
+          node scripts/verify-release.mjs "$tag" --draft --require-mac --require-highlights
+          gh release edit "$tag" --repo "$repo" --draft=false --prerelease --latest=false
+          node scripts/verify-release.mjs "$tag" --require-mac --require-highlights
+          test "$(gh api "repos/$repo/releases/latest" --jq .tag_name)" = "v2.2.1"
+          root="https://github.com/$repo/releases/download/$tag"
+          for asset in beta.yml beta-mac.yml; do
+            curl --fail --location --retry 4 --retry-all-errors --silent --show-error "$root/$asset" -o "$RUNNER_TEMP/public-$asset"
+            cmp "$(find verified-assets -name "$asset" -print -quit)" "$RUNNER_TEMP/public-$asset"
+          done
+          curl --head --fail --location --retry 4 --retry-all-errors --silent --show-error "$root/NavoPath-Setup.exe" > /dev/null
+          echo "Public beta manifests and installer are reachable; GitHub Latest is still v2.2.1"
