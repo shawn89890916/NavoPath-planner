@@ -250,11 +250,134 @@ index 21188f79..69a4ae36 100644
 +      <a className="beta-brand" href={`${landingHref}?lang=${lang}`}><ProductIcon compact /><span>NavoPath</span></a>
 @@ -141,0 +172 @@ export default function BetaLandingPage() {
 +        <a href={downloadHref}>{c.downloadNow}</a>
+diff --git a/src/BetaPluginMarket.css b/src/BetaPluginMarket.css
+new file mode 100644
+index 00000000..14e0ea7a
+--- /dev/null
++++ b/src/BetaPluginMarket.css
+@@ -0,0 +1,105 @@
++.np-tools,.np-tools [role=group],.np-tools label { display:flex; align-items:center }
++.np-tools { gap:12px; flex-wrap:wrap; margin-block-end:21px; font:500 15px/1.4 var(--beta-type) }
++.np-tools [role=group] { gap:4px; margin-inline-end:auto }
++.np-tools :is(button,input,select),.np-dialog button,.np-plugin { background:transparent; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; box-sizing:border-box }
++.np-tools button,.np-tools select,.np-tools input { min-height:42px; padding:0 14px; border-radius:14px; transition:background .23s,color .23s }
++.np-tools button:hover,.np-tools button[aria-pressed=true] { background:#eae5db }
++.np-tools button[aria-pressed=true] { font-weight:650 }
++.np-tools label { position:relative; color:var(--beta-muted); min-width:0 }
++.np-tools label svg { position:absolute; left:12px; pointer-events:none }
++.np-tools input,.np-tools select { border:1px solid var(--beta-rule) }
++.np-tools select { padding-inline:10px }
++.np-tools input { padding-left:38px; cursor:text; width:188px; color:var(--beta-ink) }
++.np-gallery { position:relative; scroll-margin-block-start:calc(var(--l-nav-height) + 16px); transition:height .5s cubic-bezier(.22,.86,.24,1) }
++.np-gallery p { padding-block:38px; text-align:center; color:var(--beta-muted) }
++#plugin-catalog .np-plugin {
++  container-type:size;
++  position:absolute; left:0; top:0; overflow:hidden; background:var(--beta-raised); border-radius:24px;
++  color:var(--beta-ink); font:500 16px/1.35 var(--beta-type); text-align:center; border:1px solid #e9e4da;
++  transition:transform .5s,width .5s,height .5s,background-color .35s,border-color .35s;
++  transition-timing-function:cubic-bezier(.22,.86,.24,1)
++}
++#plugin-catalog .np-plugin[data-selected=true] { z-index:1; background:#efe7d8; border-color:#e3d7c4 }
++.np-plugin:focus-visible { z-index:2 }
++.np-tile,.np-expanded { position:absolute; left:50%; top:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; transition:opacity .16s,transform .36s; transform:translate(-50%,-50%) }
++.np-tile { gap:9px; width:calc(100% - 18px) }
++.np-thumb { display:grid; place-items:center; width:98px; height:56px; position:relative }
++.np-thumb .np-sample { position:absolute; transform:scale(.62); margin:0 }
++@container (height < 120px) {
++  .np-tile { flex-direction:row; gap:14px; max-width:100% }
++  .np-thumb { width:74px; height:46px; flex:none }
++  .np-thumb .np-sample { transform:scale(.45) }
++}
++@container (width < 230px) and (height < 120px) {
++  .np-tile { flex-direction:column; gap:3px }
++  .np-thumb { height:34px }
++  .np-thumb .np-sample { transform:scale(.38) }
++}
++.np-tile strong { font-size:clamp(15px,1.2vw,19px); font-weight:600; line-height:1.2; overflow-wrap:anywhere }
++.np-expanded { opacity:0; width:clamp(236px,27vw,318px); gap:12px; transform:translate(-50%,calc(-50% + 10px)); text-wrap:balance }
++.np-expanded strong,.np-dialog h3 { font:700 clamp(24px,2.2vw,32px)/1.13 var(--l-display); letter-spacing:-.035em; overflow-wrap:anywhere }
++.np-expanded [id],.np-dialog p { color:var(--beta-muted); font:400 clamp(14px,1.08vw,16px)/1.55 var(--beta-type) }
++.np-action { display:inline-flex; align-items:center; gap:3px; margin-top:5px; color:#78442f; font:600 14px/1.4 var(--beta-type) }
++.np-plugin[data-selected=true] .np-tile { opacity:0; transform:translate(-50%,calc(-50% - 12px)) }
++.np-plugin[data-selected=true] .np-expanded { opacity:1; transform:translate(-50%,-50%); transition-delay:.13s }
++.np-dialog { position:fixed; inset:0; box-sizing:border-box; width:min(440px,100% - 32px); max-height:calc(100dvh - 40px); margin:auto; padding:0; border:0; border-radius:26px; color:var(--beta-ink); background:var(--beta-raised); text-align:center; font:500 15px/1.45 var(--beta-type); overscroll-behavior:contain; opacity:0; transform:translateY(12px); transition:opacity .24s,transform .28s,display .28s allow-discrete,overlay .28s allow-discrete }
++.np-dialog[open] { opacity:1; transform:translateY(0) }
++.np-dialog::backdrop { background:#28251f4f }
++@starting-style { .np-dialog[open] { opacity:0; transform:translateY(12px) } }
++html.beta-landing-document:has(.np-dialog[open]) { overflow:hidden }
++.np-dialog article { padding:36px clamp(20px,4vw,36px) 30px }
++.np-dialog button { position:absolute; top:12px; right:12px; width:42px; height:42px; display:grid; place-items:center; border-radius:50%; transition:background .24s }
++.np-dialog button:hover { background:var(--beta-paper) }
++.np-dialog h3 { margin:16px 0 10px }
++.np-dialog p { margin:0 auto; text-wrap:balance }
++.np-dialog dl { margin:22px 0; font-size:14px }
++.np-dialog dl div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; padding:9px 0; border-top:1px solid var(--beta-rule) }
++.np-dialog dt { color:var(--beta-muted) }
++.np-dialog dd { margin:0 }
++.np-sample { --sage:#71866d; --amber:#c28d55; --clay:#ac6751; display:flex; align-items:center; justify-content:center; width:158px; height:82px; margin:0 auto 7px; color:var(--beta-accent); gap:7px; font:600 32px/1 var(--beta-type); letter-spacing:-.04em }
++.np-sample i { display:block; background:var(--sage); border-radius:4px }
++.np-sample[data-example=kanban] { align-items:start }
++.np-sample[data-example=kanban] span { flex:1; border-top:3px solid; padding-top:7px; color:var(--amber) }
++.np-sample[data-example=kanban] span:nth-child(2) { color:var(--clay) }
++.np-sample[data-example=kanban] span:last-child { color:var(--sage) }
++.np-sample[data-example=kanban] i { background:currentColor; height:20px; margin-bottom:4px }
++.np-sample[data-example=kanban] i:nth-child(even) { opacity:.62 }
++.np-sample:is([data-example=class-timetable],[data-example=schedule-templates]) { display:grid; grid-template:repeat(3,1fr)/repeat(5,1fr); align-items:stretch; gap:3px; background:repeating-linear-gradient(0deg,#7464482b 0 1px,transparent 1px 33.33%) }
++.np-sample[data-example=schedule-templates] { width:125px; height:70px; border:1px solid #b8aa95; border-top:7px solid #b8aa95; padding:6px; border-radius:6px; box-shadow:5px 5px 0 -1px var(--beta-raised),5px 5px 0 #b8aa95 }
++.np-sample[data-example=metrics] { align-items:end }
++.np-sample[data-example=metrics] i { width:14px }
++.np-sample[data-example=matrix] { display:grid; width:108px; grid-template:1fr 1fr/1fr 1fr; align-items:stretch; gap:5px }
++.np-sample i:nth-child(2n) { background:var(--amber) }
++.np-sample i:nth-child(3n) { background:var(--clay) }
++.np-sample i:nth-child(4n) { background:#758494 }
++.np-sample[data-example=pomodoro] b { display:grid; place-items:center; height:80px; width:80px; border:5px solid var(--clay); border-right-color:#d8c8b3; border-radius:50%; font-size:19px; font-variant-numeric:tabular-nums }
++.np-sample[data-example=super-productivity-sync] b { font-size:20px; font-weight:650; width:48px; line-height:48px; border:2px solid; border-radius:13px }
++.np-sample[data-example=quick-capture] { display:grid; grid-template:repeat(3,8px)/86px 32px; gap:8px 14px; align-content:center }
++.np-sample[data-example=quick-capture] i { height:7px; grid-column:1 }
++.np-sample[data-example=quick-capture] i:nth-child(2) { width:80% }
++.np-sample[data-example=quick-capture] i:nth-child(3) { width:55% }
++.np-sample[data-example=quick-capture] span { font-size:25px; font-weight:400; grid-column:2; grid-row:1/4; line-height:30px; border:2px solid; border-radius:50% }
++.np-sample:is([data-example=list],[data-example=tree],[data-example=daily-overview]) { flex-direction:column; align-items:start; padding-left:24px; gap:14px }
++.np-sample:is([data-example=list],[data-example=tree],[data-example=daily-overview]) i { position:relative; height:9px }
++.np-sample:is([data-example=list],[data-example=tree],[data-example=daily-overview]) i::before { content:""; position:absolute; left:-20px; top:-2px; width:10px; height:10px; border-radius:4px; border:1px solid currentColor }
++.np-sample[data-example=tree] i:nth-child(n+2) { margin-left:22px }
++.np-sample[data-example=daily-overview] { padding:0; flex-direction:row; align-items:end; gap:10px }
++.np-sample[data-example=daily-overview] i { height:52px }
++.np-sample[data-example=daily-overview] i::before { border:none; left:0; top:-12px; width:70%; height:5px; background:currentColor }
++@media (max-width:1050px) {
++  .np-expanded { gap:6px; width:238px }
++  .np-expanded .np-sample { transform:scale(.82); margin-bottom:0 }
++  .np-tile { gap:5px }
++}
++@media (max-width:719px) {
++  .np-tools { gap:10px; font-size:14px }
++  .np-tools [role=group] { width:100%; justify-content:space-between; gap:0 }
++  .np-tools button { padding:0 8px }
++  .np-tools label { flex:1 }
++  .np-tools input { width:100%; min-width:0; font-size:16px }
++  #plugin-catalog .np-plugin { border-radius:18px }
++  .np-tile strong { font-size:14px }
++}
++@media (prefers-reduced-motion:reduce) {
++  .np-gallery,#plugin-catalog .np-plugin,.np-tile,.np-expanded,.np-tools button,.np-dialog,.np-dialog button { transition:none }
++}
 diff --git a/src/BetaPluginMarket.tsx b/src/BetaPluginMarket.tsx
-index 6a53b05d..96a972e0 100644
+index 6a53b05d..2733adf7 100644
 --- a/src/BetaPluginMarket.tsx
 +++ b/src/BetaPluginMarket.tsx
-@@ -10,11 +10,11 @@ const descriptions: ReadonlyMap<string, Record<Language, string>> = new Map([
+@@ -1,2 +1,3 @@
+-import { useEffect, useMemo, useState } from "react";
+-import { ExtensionSettings } from "./extensions/ExtensionSettings";
++import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
++import { UiSearchIcon, UiCloseIcon, UiChevronRightIcon, UiRefreshIcon, UiCloudSunIcon } from "./components/UiIcons";
++import { PluginMarketIdentity } from "./extensions/PluginMarketIdentity";
+@@ -5 +5,0 @@ import type { CatalogEntry } from "./extensions/types";
+-import { siteHref } from "./productSite";
+@@ -6,0 +7 @@ import type { Language } from "./types";
++import "./BetaPluginMarket.css";
+@@ -8,13 +9,15 @@ import type { Language } from "./types";
+-// Display copy for the public preview only. Catalog and install manifests stay unchanged.
+-const descriptions: ReadonlyMap<string, Record<Language, string>> = new Map([
 -  ["class-timetable", { zh: "将每周课表与自习时段导入为时间轴背景，方便在空档直接排入任务。", en: "Import weekly classes and study blocks as timeline backgrounds, then schedule tasks around them." }],
 -  ["daily-overview", { zh: "一屏汇总当前待办、逾期任务、活跃项目与已保存的日历日程。", en: "View current tasks, overdue items, active projects, and saved calendar events in one read-only summary." }],
 -  ["kanban", { zh: "按阶段拆分工作流，拖动卡片即可更新任务状态。", en: "Track tasks across workflow stages and drag cards to update status." }],
@@ -266,29 +389,237 @@ index 6a53b05d..96a972e0 100644
 -  ["schedule-templates", { zh: "将常用的每日时间安排存为模板，一键套用到任意日期。", en: "Save recurring daily routines as templates and apply them to any date." }],
 -  ["tree", { zh: "以可编辑的层级树整理项目与子任务，理清拆分结构。", en: "Organize projects and subtasks in an editable hierarchy." }],
 -  ["weather", { zh: "接入 Open-Meteo，显示实时天气、每日最高最低温与降水预报。", en: "Show live weather, daily highs and lows, and precipitation forecasts via Open-Meteo." }],
-+  ["class-timetable", { zh: "将每周课表与自习时段导入为时间轴背景，方便在空档直接排入任务", en: "Import weekly classes and study blocks as timeline backgrounds, then schedule tasks around them" }],
-+  ["daily-overview", { zh: "一屏汇总当前待办、逾期任务、活跃项目与已保存的日历日程", en: "View current tasks, overdue items, active projects, and saved calendar events in one read-only summary" }],
-+  ["kanban", { zh: "按阶段拆分工作流，拖动卡片即可更新任务状态", en: "Track tasks across workflow stages and drag cards to update status" }],
-+  ["list", { zh: "以高密度列表快速浏览、筛选并调整任务顺序", en: "Scan, filter, and reorder tasks in a compact list view" }],
-+  ["matrix", { zh: "按重要程度与紧急程度划分象限，快速排定优先级", en: "Sort tasks by importance and urgency to focus on what counts first" }],
-+  ["metrics", { zh: "统计已排程时长、完成率与各项目的时间分配", en: "Track scheduled hours, completion rates, and time spent per project" }],
-+  ["pomodoro", { zh: "贴合截止时间的专注计时，支持长短休息并自动记录实际工时", en: "Run deadline-aware focus sessions with short and long breaks, logging actual work time automatically" }],
-+  ["quick-capture", { zh: "随时记下临时想法，直接落入今日任务池，支持预设默认项目", en: "Jot down ideas straight into today's task pool, with an optional default project" }],
-+  ["schedule-templates", { zh: "将常用的每日时间安排存为模板，一键套用到任意日期", en: "Save recurring daily routines as templates and apply them to any date" }],
-+  ["tree", { zh: "以可编辑的层级树整理项目与子任务，理清拆分结构", en: "Organize projects and subtasks in an editable hierarchy" }],
-+  ["weather", { zh: "接入 Open-Meteo，显示实时天气、每日最高最低温与降水预报", en: "Show live weather, daily highs and lows, and precipitation forecasts via Open-Meteo" }],
-@@ -35 +35 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
++// The website adds local copy and illustrations, never installer metadata.
++const groups = [["全部", "All"], ["视图", "Views"], ["计划", "Planning"], ["工具", "Tools"]];
++const copy = new Map<string, [number, string, string, string]>([
++  ["kanban", [1, "看板", "拖动卡片，把任务从待办移到进行中", "Drag cards between columns as your work progresses"]],
++  ["pomodoro", [3, "番茄钟", "围绕截止时间安排专注和休息，自动记下工时", "Fit focus sessions and breaks around a deadline and log work time"]],
++  ["class-timetable", [2, "课表", "把课表铺在时间轴上，空档一眼就能找到", "See your weekly classes on the timeline and plan around them"]],
++  ["quick-capture", [3, "快速收集", "随手记进今天的任务池，也可以指定默认项目", "Save ideas to today’s task list with an optional default project"]],
++  ["metrics", [1, "统计", "查看完成率和排程时长，比较各项目占用的时间", "Compare scheduled time, completion and time per project"]],
++  ["schedule-templates", [2, "日程模板", "保存常用的一天，选个日期就能再次套用", "Save a daily schedule and apply it to another date"]],
++  ["matrix", [1, "四象限", "按重要和紧急程度整理任务，决定先做哪一件", "Sort tasks by importance and urgency to decide what comes first"]],
++  ["weather", [3, "天气", "查看当前天气、当天温度范围和降水预报", "Check current weather, daily highs, lows and rain forecasts"]],
++  ["tree", [1, "项目树", "把项目逐层拆成任务，直接编辑每个层级", "Break projects into tasks and edit them at every level"]],
++  ["daily-overview", [2, "今日概览", "在一处查看待办、逾期、进行中的项目和日历", "See open tasks, overdue work, active projects and events together"]],
++  ["list", [1, "列表", "集中浏览、筛选任务，随时调整顺序", "Scan, filter and reorder tasks in a compact list"]],
++  ["super-productivity-sync", [3, "Super Productivity 同步", "用 NavoPath 账号在两个应用间同步项目和任务", "Sync projects and tasks between both apps with your NavoPath account"]],
+@@ -22,0 +26,56 @@ const descriptions: ReadonlyMap<string, Record<Language, string>> = new Map([
++function identity(entry: CatalogEntry) {
++  return entry.manifest.id === "super-productivity-sync" ? <UiRefreshIcon aria-hidden="true" /> : <PluginMarketIdentity entry={entry} />;
++}
++
++// Reduced-scale silhouettes of each view; these never read a visitor’s workspace.
++function Sample({ entry }: { entry: CatalogEntry }) {
++  const id = entry.manifest.id;
++  let view;
++  switch (id) {
++    case "kanban":
++      view = [2,1,3].map((n,i) => <span key={i}>{Array.from({length:n}, (_,j) => <i key={j}/>)}</span>); break;
++    case "class-timetable": case "schedule-templates":
++      view = [1,3,2,1,2].map((n,i) => <i key={i} style={{gridRow:n, gridColumn:i+1}}/>); break;
++    case "metrics":
++      view = [28,55,38,80,60,92,70].map((n,i) => <i key={i} style={{height:n+"%"}}/>); break;
++    case "matrix":
++      view = [1,2,3,4].map(i => <i key={i}/>); break;
++    case "pomodoro": view = <b>25:00</b>; break;
++    case "weather": view = <><UiCloudSunIcon size={52}/>21°</>; break;
++    case "quick-capture": view = <><i/> <i/> <i/> <span>+</span></>; break;
++    case "super-productivity-sync": view = <><b>SP</b><UiRefreshIcon size={26}/><b>N</b></>; break;
++    case "list": case "tree": case "daily-overview":
++      view = [85,64,76].map((n,i) => <i key={i} style={{width:n+"%"}}/>); break;
++    default: view = identity(entry);
++  }
++  return <span className="np-sample" data-example={id} aria-hidden="true">{view}</span>;
++}
++
++function arrange(width: number, count: number, selected: number) {
++  const mobile = width < 650, gap = mobile ? 10 : 14;
++  const cols = Math.min(count, width >= 970 && count !== 5 && count !== 6 ? 4 : 3);
++  const size = Math.round(Math.min(mobile ? width : width * (cols > 3 ? .315 : .45), 390));
++  const row = Math.floor(selected / cols), col = selected % cols;
++  const lines = (c: number) => Math.ceil((count - c) / cols);
++  const side = cols > 1 ? (width - size - gap * (cols - 1)) / (cols - 1) : 0;
++  const height = mobile ? size + Math.ceil((count-1)/2) * (96+gap) : size + (lines(col)-1) * (96+gap);
++  function position(i: number): CSSProperties {
++    let x = (width - size)/2, y = 0, w = size, h = size;
++    if (mobile && i !== selected) {
++      const n = i === 0 ? selected-1 : i-1;
++      w = count%2===0 && n===count-2 ? width : (width-gap)/2;
++      h = 96;
++      x = n % 2 * (w+gap);
++      y = size+gap+Math.floor(n/2)*(h+gap);
++    } else if (!mobile && cols > 1) {
++      const c = i%cols, r = Math.floor(i/cols);
++      w = c === col ? size : side;
++      h = c !== col ? (height+gap)/lines(c)-gap : i === selected ? size : 96;
++      x = c*(side+gap)+(c > col ? size-side : 0);
++      y = c !== col ? r*(h+gap) : r*(96+gap)+(r>row ? size-96 : 0);
++    }
++    return { width:w, height:h, transform:`translate(${x}px,${y}px)` };
++  }
++  return { height, position, mobile };
++}
++
+@@ -23,0 +83 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
++  const zh = lang === "zh";
+@@ -25 +84,0 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-  const [failed, setFailed] = useState(false);
+@@ -27 +86,13 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-  const zh = lang === "zh";
++  const [failed, setFailed] = useState(false);
++  const [group,setGroup] = useState(0);
++  const [query,setQuery] = useState("");
++  const [sort,setSort] = useState("featured");
++  const [active,setActive] = useState("");
++  const [detail,setDetail] = useState<CatalogEntry>();
++  const [width,setWidth] = useState(0);
++  const board = useRef<HTMLDivElement>(null);
++  const dialog = useRef<HTMLDialogElement>(null);
++  const timer = useRef<number>(0);
++  const tap = useRef<string>("");
++  const previous = useRef("");
++  const cancel = () => { clearTimeout(timer.current); previous.current = ""; };
+@@ -33,5 +104,6 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-        // Browse the official listing here. Installation belongs to the full workspace.
+-        const response = await fetch(siteHref("/extensions/catalog.json"), { signal: request.signal });
 -        if (!response.ok) throw new Error("Could not load the plugin catalog.");
-+        if (!response.ok) throw new Error("Could not load the plugin catalog");
-@@ -47,2 +47,3 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-        const document: { packages: Array<Omit<CatalogEntry, "sourceId">> } = await response.json();
+-        if (!request.signal.aborted) setCatalog(document.packages.map(entry => ({ ...entry, sourceId: OFFICIAL_SOURCE.id })));
++        const response = await fetch("/extensions/catalog.json", { signal: request.signal });
++        if (!response.ok) throw new Error();
++        const data: { packages: CatalogEntry[] } = await response.json();
++        const plugins = data.packages.filter(item => item.manifest.kind === "plugin");
++        if (!plugins.length) throw new Error();
++        if (!request.signal.aborted) setCatalog(plugins.map(entry => ({...entry, iconUrl:undefined, sourceId:OFFICIAL_SOURCE.id})));
+@@ -43 +115 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-    return () => request.abort();
++    return () => { request.abort(); cancel(); };
+@@ -46,4 +118,13 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-  const localizedCatalog = useMemo(() => catalog?.map(entry => {
 -    const description = entry.manifest.kind === "plugin" ? descriptions.get(entry.manifest.id)?.[lang] : undefined;
 -    return description ? { ...entry, manifest: { ...entry.manifest, description } } : entry;
-+    if (entry.manifest.kind !== "plugin") return entry;
-+    const description = (descriptions.get(entry.manifest.id)?.[lang] ?? entry.manifest.description).replace(/(?:。|(?<!\.)\.)$/u, "");
-+    return description === entry.manifest.description ? entry : { ...entry, manifest: { ...entry.manifest, description } };
-@@ -52 +53 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-  }), [catalog, lang]);
++  useLayoutEffect(() => {
++    const el = board.current;
++    if (!el) return;
++    const measure = () => setWidth(el.clientWidth);
++    measure();
++    const observer = new ResizeObserver(measure);
++    observer.observe(el);
++    return () => observer.disconnect();
++  }, [catalog]);
++
++  useLayoutEffect(() => {
++    if (detail) dialog.current?.showModal();
++  }, [detail]);
+@@ -52 +133 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
 -    <p>{zh ? "插件市场未能加载。" : "The plugin market could not load."}</p>
 +    <p>{zh ? "插件市场未能加载" : "The plugin market could not load"}</p>
+@@ -55,2 +136,101 @@ export default function BetaPluginMarket({ lang }: { lang: Language }) {
+-  if (!localizedCatalog) return <p className="beta-market-status" role="status">{zh ? "正在加载插件市场…" : "Loading plugin market…"}</p>;
+-  return <ExtensionSettings lang={lang} kind="plugin" previewCatalog={localizedCatalog} />;
++  if (!catalog) return <p className="beta-market-status" role="status">{zh ? "正在加载插件市场…" : "Loading plugin market…"}</p>;
++
++  const name = ({manifest:m}: CatalogEntry) => (zh && copy.get(m.id)?.[1]) || m.name;
++  const summary = ({manifest:m}: CatalogEntry) => copy.get(m.id)?.[zh ? 2 : 3] ?? m.description.replace(/[。.]$/u, "");
++  const order = Array.from(copy.keys());
++  const rank = (id: string) => copy.has(id) ? order.indexOf(id) : order.length;
++  const matches = catalog.filter(entry => {
++    const m = entry.manifest;
++    return (!group || group === (copy.get(m.id)?.[0] ?? 3))
++      && [name(entry),m.name,m.author,m.description,summary(entry)].join(" ").toLowerCase().includes(query.trim().toLowerCase());
++  }).sort((a,b) => {
++    if (sort === "name") return name(a).localeCompare(name(b),lang);
++    if (sort === "author") return a.manifest.author.localeCompare(b.manifest.author);
++    if (sort === "downloads") return (b.downloads ?? -1)-(a.downloads ?? -1);
++    if (sort === "updated") return (Date.parse(b.publishedAt || "")||0)-(Date.parse(a.publishedAt || "")||0);
++    return rank(a.manifest.id)-rank(b.manifest.id);
++  });
++  const index = Math.max(0,matches.findIndex(entry => active === entry.manifest.id));
++  const layout = arrange(width,Math.max(matches.length,1),index);
++  function pick(id: string) {
++    cancel();
++    setActive(id);
++  }
++  const search = zh ? "搜索插件" : "Search";
++  return <>
++    <div className="np-tools">
++      <div role="group" aria-label={zh ? "插件分类" : "Plugin categories"}>
++        {groups.map((pair,i) => <button key={i} type="button" aria-pressed={group === i} onClick={() => {setGroup(i); pick("");}}>{pair[zh ? 0 : 1]}</button>)}
++      </div>
++      <label><UiSearchIcon size={17} aria-hidden="true"/><input type="search" value={query} placeholder={search} aria-label={search}
++        onChange={e => { setQuery(e.target.value); pick(""); }}/></label>
++      <select value={sort} aria-label={zh ? "市场排序" : "Sort market"} onChange={e => {setSort(e.target.value);pick("");}}>
++        <option value="featured">{zh ? "推荐" : "Featured"}</option>
++        <option value="name">{zh ? "名称" : "Name"}</option>
++        <option value="author">{zh ? "作者" : "Author"}</option>
++        {catalog.some(e => e.downloads != null) && <option value="downloads">{zh ? "下载量" : "Downloads"}</option>}
++        {catalog.some(e => e.publishedAt) && <option value="updated">{zh ? "最近更新" : "Last updated"}</option>}
++      </select>
++    </div>
++    <div className="np-gallery" ref={board} style={{height:matches.length ? layout.height : 150}} onPointerLeave={cancel}>
++      {!matches.length && <p role="status">{zh ? "没有找到匹配的插件" : "No matching plugins"}</p>}
++      {matches.map((entry,i) => {
++        const id = entry.manifest.id;
++        const open = i === index;
++        const label = name(entry);
++        return <button type="button" key={id} className="np-plugin" data-market-entry={id} data-selected={open}
++          style={layout.position(i)} aria-label={label} aria-haspopup="dialog" aria-describedby={"summary-"+id}
++          onPointerMove={event => {
++            if (layout.mobile || event.buttons || event.pointerType !== "mouse" || (!event.movementX && !event.movementY)) return;
++            if (previous.current === id) return;
++            cancel();
++            previous.current = id;
++            timer.current = window.setTimeout(() => {previous.current=""; pick(id);},55);
++          }}
++          onPointerDown={event => {
++            cancel();
++            tap.current = !open && (event.pointerType !== "mouse" || layout.mobile) ? id : "";
++          }}
++          onPointerCancel={() => { tap.current = ""; }}
++          onFocus={e => {
++            if (!e.target.matches(":focus-visible")) return;
++            pick(id);
++            if (layout.mobile && board.current && Math.abs(board.current.getBoundingClientRect().top - 108) > 75)
++              board.current.scrollIntoView({block:"start", behavior:"instant"});
++          }}
++          onClick={e => {
++            const preview = e.detail > 0 && tap.current === id;
++            tap.current = "";
++            pick(id);
++            if (preview) {
++              const el = board.current;
++              if (layout.mobile && el && el.getBoundingClientRect().top < 100)
++                el.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
++            } else if (entry === detail) dialog.current?.showModal();
++            else setDetail(entry);
++          }}>
++          <span className="np-tile" aria-hidden="true"><span className="np-thumb"><Sample entry={entry}/></span><strong>{label}</strong></span>
++          <span className="np-expanded" aria-hidden={!open}>
++            <Sample entry={entry}/><strong>{label}</strong>
++            <span id={"summary-"+id}>{summary(entry)}</span>
++            <span className="np-action">{zh ? "查看详情" : "View details"}<UiChevronRightIcon size={16}/></span>
++          </span>
++        </button>;
++      })}
++    </div>
++    <dialog className="np-dialog" ref={dialog} aria-labelledby="np-detail-title" onClick={e => { if(e.target===e.currentTarget) e.currentTarget.close(); }}>
++      {detail && <article>
++        <button type="button" aria-label={zh ? "关闭" : "Close"} onClick={() => dialog.current?.close()}><UiCloseIcon /></button>
++        <Sample entry={detail}/>
++        <h3 id="np-detail-title">{name(detail)}</h3>
++        <p>{summary(detail)}</p>
++        <dl>
++          <div><dt>{zh ? "作者" : "Author"}</dt><dd>{detail.manifest.author}</dd></div>
++          <div><dt>{zh ? "版本" : "Version"}</dt><dd>{detail.manifest.version}</dd></div>
++          <div><dt>{zh ? "最低应用版本" : "Requires NavoPath"}</dt><dd>{detail.manifest.minAppVersion}</dd></div>
++          <div><dt>{zh ? "支持平台" : "Platforms"}</dt><dd>{detail.manifest.platforms.map(p => ({web:zh?"网页":"Web",desktop:zh?"桌面":"Desktop",mobile:zh?"移动":"Mobile"}[p] || p)).join(" · ")}</dd></div>
++        </dl>
++        <a href="/app" className="beta-primary">{zh ? "在 NavoPath 中打开" : "Open NavoPath"}</a>
++      </article>}
++    </dialog>
++  </>;
 diff --git a/src/LandingPortalPanel.tsx b/src/LandingPortalPanel.tsx
 index 98021d3a..1ab0a350 100644
 --- a/src/LandingPortalPanel.tsx
@@ -329,7 +660,7 @@ index 4d3efe24..c5a0a85f 100644
 -          {home && <a href="/app">{zh ? "打开网页版" : "Open web app"}</a>}
 +          {home && <a href={isPromotedLanding ? "https://app.navopath.com/" : "/app"}>{zh ? "打开网页版" : "Open web app"}</a>}
 diff --git a/src/beta-landing.css b/src/beta-landing.css
-index ecd962b0..5d719faa 100644
+index ecd962b0..cf994412 100644
 --- a/src/beta-landing.css
 +++ b/src/beta-landing.css
 @@ -39,0 +40 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
@@ -404,13 +735,30 @@ index ecd962b0..5d719faa 100644
 +.beta-feature-detail p { margin-top: 0; }
 +.beta-feature-detail > a { color: var(--beta-accent); font-weight: 650; font-size: 14px; text-decoration: none; }
 +.beta-feature-detail > a:hover { text-decoration: underline; }
-@@ -155 +207 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -133,14 +184,0 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-.beta-market-preview .df-extension-market--inline { font: 14px/1.55 var(--l-body); scroll-margin-block-start: calc(var(--l-nav-height) + 12px); }
+-.beta-market-preview .df-extension-market-toolbar { gap: 8px; padding: 0; border: 0; }
+-.beta-market-preview .df-extension-market-toolbar .df-extension-search { flex: 0 1 340px; }
+-.beta-market-preview .df-extension-market-toolbar > button { min-height: 40px; background: var(--surface-card); cursor: pointer; }
+-.beta-market-preview .df-extension-market-toolbar > button:first-of-type { margin-inline-start: auto; }
+-.beta-market-preview .df-extension-market-playback { width: 40px; padding: 0; }
+-.beta-market-preview .df-extension-market-body { padding: 16px 0 0; }
+-.beta-market-preview .df-extension-market-grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+-.beta-market-preview .df-extension-market-open { display: flex; flex-direction: column; align-items: stretch; }
+-.beta-market-preview .df-extension-plugin-heading { align-items: flex-start; }
+-.beta-market-preview .df-settings-input { padding: 8px 10px 8px 38px; border: 1px solid var(--paper-rule-strong); border-radius: var(--radius-control); background: var(--surface-card); color: var(--text-main); }
+-.beta-market-preview .df-extension-market-open p { min-height: 0; }
+-.beta-market-preview .df-extension-detail > button { min-height: 36px; padding: 6px 12px; border: 1px solid var(--paper-rule-strong); border-radius: var(--radius-control); background: var(--surface-card); cursor: pointer; }
+-.beta-market-preview .df-extension-detail > .beta-link-button { margin-top: 12px; }
+@@ -155 +193 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -.beta-final-actions > div { display: flex; flex-wrap: wrap; gap: 9px; }
 +.beta-final-actions-buttons { display: flex; flex-wrap: wrap; gap: 9px; }
-@@ -177,2 +228,0 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -170 +207,0 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+-  .beta-market-preview .df-extension-market-toolbar .df-extension-search { flex-basis: 100%; }
+@@ -177,2 +213,0 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -  .beta-section-heading { display: block; }
 -  .beta-section-heading > p { margin-top: 9px; }
-@@ -183 +233,37 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -183 +218,37 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 -  .beta-feature-card { padding-block: 16px 4px; }
 +  .beta-feature-title { min-height: 52px; }
 +}
@@ -449,7 +797,7 @@ index ecd962b0..5d719faa 100644
 +@media (prefers-reduced-motion: reduce) {
 +  .beta-landing .np-quick-menu[data-expanded],
 +  .beta-landing :is(.beta-primary, .beta-link-button, .np-start-link) { transition: none; }
-@@ -184,0 +271 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
+@@ -184,0 +256 @@ html.beta-landing-document body, html.beta-landing-document #root { height: auto
 +.beta-portal-reader > .beta-copy-change { display: block; }
 diff --git a/src/components/ProductMenu.tsx b/src/components/ProductMenu.tsx
 index 16be5130..f9e23116 100644

@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-17
+
+### Web
+
+#### 改进
+
+- 官网插件市场可以悬停或轻点展开插件，按用途筛选，再查看详情和支持的平台
+
 ## 2026-12-15
 
 ### Desktop · 2.2.1
@@ -3509,6 +3517,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-17
+
+### Web
+
+#### Improved
+
+- Hover or tap to expand plugins on the website, filter by purpose, and check details and supported platforms
 
 ## 2026-12-15
 
