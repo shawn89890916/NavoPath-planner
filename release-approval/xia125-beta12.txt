@@ -1,0 +1,1 @@
+Approved promotion of sealed desktop-only v2.2.2-beta.12. Exact source dfac48c74d366098a849164ae1dea31ccc00947e. Artifacts and channels are constrained by the reviewed workflow. No source or workflow modification.
