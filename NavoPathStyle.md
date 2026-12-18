@@ -545,6 +545,13 @@ visual values.
 
 - Task group containers remain borderless. Candidate task blocks may use one subtle outline and paper surface; avoid wrapping them in a second group surface.
 - Inputs, popovers, and modals may use a subtle or default border to express structure.
+- Workspace dropdowns use the same raised paper, text, radius, quiet edge,
+  shadow and option density as the task right-click menu. Use
+  `navo-menu-surface` / `navo-menu-option` for new custom choice lists
+  rather than adding a second wrapper or outlining each row. Ordinary
+  selects remain semantic HTML controls: style their native picker when
+  supported, and keep the operating system's usable fallback otherwise.
+  Escape dismisses the picker before its containing drawer.
 - Contiguous menu options and rows on a shared surface are borderless. Use one
   `1px` line in `--border-subtle` per boundary, with no extra line above the first
   row or below the last. Use `ui-divided-list` for stacked rows and apply the

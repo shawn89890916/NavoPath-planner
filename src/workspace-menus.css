@@ -1,0 +1,118 @@
+/* The workspace's chooser surfaces use ContextMenu's paper, edge, row and
+   type tokens. Keep their original hit-testing, anchor geometry and semantics. */
+:root {
+  --navo-menu-row: 34px;
+  --navo-menu-row-padding: 6px 12px;
+  --navo-menu-leading: 1.4;
+}
+@media (pointer: coarse), (hover: none) {
+  :root { --navo-menu-row: 44px; }
+}
+
+:is(#root .df-app, #df-portal-target, .df-mobile-dock) :is(
+  .navo-menu-surface, .ui-action-disclosure-panel, .ui-narrow-menu,
+  .df-project-popover, .df-project-popover-portal, .df-quick-add-project-menu,
+  .df-detail-floating-popover, .df-meta-menu, .df-detail-incomplete-options,
+  .df-ai-codex-popover, .df-ai-conversation-menu, .df-mobile-more-menu
+) {
+  box-sizing: border-box;
+  border: 1px solid var(--border-default, rgba(88, 77, 61, .21));
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text-main);
+  box-shadow: var(--paper-float-shadow);
+  corner-shape: var(--corner-shape, squircle);
+  padding: max(8px, calc(var(--radius-control) * .24)) var(--space-2);
+  font: 13px/var(--navo-menu-leading) var(--paper-sans, sans-serif);
+}
+
+:is(#root .df-app, #df-portal-target, .df-mobile-dock) :is(
+  .navo-menu-option, .ui-action-disclosure-panel > button, .ui-narrow-menu > button,
+  .df-project-popover > button, .df-project-popover-portal > button,
+  .df-quick-add-project-menu > button, .df-drawer-project-list > button,
+  .df-project-choice > button:first-child, .df-detail-duration-options > button,
+  .df-meta-menu > button, .df-detail-incomplete-options > button,
+  .df-ai-codex-popover-item, .df-ai-conversation-menu > button, .df-mobile-menu-item
+) {
+  min-height: var(--navo-menu-row);
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--radius-control);
+  padding: var(--navo-menu-row-padding);
+  color: inherit;
+  font: 13px/var(--navo-menu-leading) var(--paper-sans, sans-serif);
+  background: transparent;
+  &:is(:hover, :focus-visible):not(:disabled),
+  &:is(.active, .is-active, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]) {
+    background: var(--paper-note);
+  }
+  &:focus-visible { outline: 2px solid var(--accent-active); outline-offset: -2px; }
+}
+
+/* A select is still a real form control. CSS customizes the browser-managed
+   top-layer picker, including selects added by a future in-app view. No
+   document click handlers, duplicate inputs, portal or custom listbox state.
+   Browsers that do not yet implement customizable select retain their native
+   accessible picker. Multiple/size>1 listboxes are not dropdowns. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  :is(#root .df-app, #df-portal-target) select:not([multiple], [size]:not([size="1"], [size="0"])) {
+    appearance: base-select;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    &::picker-icon {
+      content: "";
+      width: 6px;
+      height: 6px;
+      flex: none;
+      margin-inline-start: auto;
+      border-right: 1.5px solid var(--text-muted);
+      border-bottom: 1.5px solid var(--text-muted);
+      transform: translateY(-1px) rotate(45deg);
+    }
+    &::picker(select) {
+      appearance: base-select;
+      box-sizing: border-box;
+      min-inline-size: min(10rem, calc(100vi - 16px));
+      min-inline-size: min(max(anchor-size(width), 10rem), calc(100vi - 16px));
+      max-inline-size: calc(100vi - 16px);
+      max-block-size: min(22rem, calc(100dvh - 16px));
+      overflow: auto;
+      overscroll-behavior: contain;
+      margin-block: 4px;
+      padding: max(8px, calc(var(--radius-control) * .24)) var(--space-2);
+      border: 1px solid var(--border-default, rgba(88, 77, 61, .21));
+      border-radius: var(--radius-control);
+      background: var(--surface-raised);
+      color: var(--text-main);
+      box-shadow: var(--paper-float-shadow);
+      font: 13px/var(--navo-menu-leading) var(--paper-sans, sans-serif);
+      corner-shape: var(--corner-shape, squircle);
+    }
+    & option {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-block-size: var(--navo-menu-row);
+      box-sizing: border-box;
+      padding: var(--navo-menu-row-padding);
+      border: 0;
+      border-radius: var(--radius-control);
+      font: 13px/var(--navo-menu-leading) var(--paper-sans, sans-serif);
+      color: var(--text-main);
+      background: transparent;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & option:disabled, & optgroup:disabled option { color: var(--text-muted); opacity: .6; }
+    & option:checked { font-weight: 600; }
+    & option:is(:hover, :focus-visible):enabled { background: var(--paper-note); }
+    & option:focus-visible { outline: 2px solid var(--accent-active); outline-offset: -2px; }
+    & option::checkmark { order: 1; margin-inline-start: auto; color: currentColor; }
+  }
+  /* These controls already draw their own chevron; don't draw a second. */
+  #root .df-app :is(.reading-composer-select, .df-settings-select)::picker-icon { display: none; }
+  @media (forced-colors: active) {
+    :is(#root .df-app, #df-portal-target) select option:focus-visible { outline-color: Highlight; }
+  }
+}

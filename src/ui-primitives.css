@@ -1034,7 +1034,7 @@
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
   padding: var(--space-2);
-  font: 13px/1.4 var(--paper-sans, sans-serif);
+  font: 13px/var(--navo-menu-leading, 1.4) var(--paper-sans, sans-serif);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   color: var(--text-main);
@@ -1058,9 +1058,9 @@
   justify-content: flex-start;
   gap: var(--space-2);
   width: 100%;
-  min-height: 34px;
+  min-height: var(--navo-menu-row, 34px);
   height: auto;
-  padding: 6px 12px;
+  padding: var(--navo-menu-row-padding, 6px 12px);
   text-align: start;
   font: inherit;
   white-space: normal;
