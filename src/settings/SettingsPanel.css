@@ -423,3 +423,27 @@ html[data-motion-fallback][data-motion-scope="settings"] .df-app .df-settings-co
     overscroll-behavior-y: contain;
   }
 }
+
+.df-settings-header-actions .df-connection-add-menu > details > summary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  width: auto; min-width: 44px; min-height: 34px; padding-inline: 8px;
+  font: 550 14px/1.2 var(--paper-sans); white-space: nowrap; list-style: none;
+}
+#root .df-app .df-connection-add-menu .ui-action-disclosure-panel {
+  inset-inline-start: auto; inset-inline-end: 0; min-width: 158px;
+}
+@media (pointer: coarse) {
+  .df-settings-header-actions .df-connection-add-menu > details > summary,
+  #root .df-app .df-connection-add-menu .ui-action-disclosure-panel > button { min-height: 44px; }
+}
+
+/* Keep the mobile sheet's pull handle free even at 320px. */
+@media (max-width: 700px) {
+  #root .df-app .df-settings-surface:has(.df-connection-add-menu) .df-settings-header {
+    min-height: 76px;
+    padding-block-start: 32px;
+  }
+  .df-settings-header-actions:has(.df-connection-add-menu) .df-settings-undo-slot[data-visible="false"] {
+    display: none;
+  }
+}

@@ -167,11 +167,14 @@ export function ConnectionCatalog({
   reading: boolean;
 }) {
   const [query, setQuery] = useState(""),
-    [group, setGroup] = useState("all");
+    [groups, setGroups] = useState<string[]>([]);
+  const toggleGroup = (id: string) => setGroups((current) =>
+    id === "all" ? [] : current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+  );
   const t = (a: string, b: string) => (zh ? a : b);
   const visible = CONNECTION_PROVIDERS.filter(
     (p) =>
-      (group === "all" || p.groups.split(" ").includes(group)) &&
+      (!groups.length || p.groups.split(" ").some((category) => groups.includes(category))) &&
       [p.nameZh, p.nameEn, p.aliases, p.descriptionZh, p.descriptionEn]
         .join(" ")
         .toLowerCase()
@@ -251,11 +254,6 @@ export function ConnectionCatalog({
             ariaLabel={search}
             placeholder={search}
           />
-          {home && (
-            <SettingActionButton onClick={() => onSelect("connection-add")}>
-              {t("添加连接", "Add")}
-            </SettingActionButton>
-          )}
         </div>
         {cloud.state === "offline" && (
           <SettingRow
@@ -279,7 +277,7 @@ export function ConnectionCatalog({
           cloud.state !== "offline" &&
           !mine.length &&
           !query &&
-          group === "all" && (
+          !groups.length && (
             <p className="df-connection-hint">
               {cloud.state === "loading"
                 ? t("正在检查…", "Checking…")
@@ -288,13 +286,13 @@ export function ConnectionCatalog({
           )}
       </SettingSection>
       <SettingSection title={t("发现应用", "Discover apps")}>
-        <div className="df-connection-filters">
+        <div className="df-connection-filters" role="group" aria-label={t("应用分类", "App categories")}>
           {categories.map(([id, cn, en]) => (
             <button
               type="button"
               key={id}
-              aria-pressed={group === id}
-              onClick={() => setGroup(id)}
+              aria-pressed={id === "all" ? !groups.length : groups.includes(id)}
+              onClick={() => toggleGroup(id)}
             >
               {t(cn, en)}
             </button>

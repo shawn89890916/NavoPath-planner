@@ -56,8 +56,7 @@ describe("compact connection navigation", () => {
     expect(output()).toContain("Paired");
     expect(output()).toContain("Notion Calendar");
     expect(output()).not.toContain("SHARED LINK");
-    await click("Add");
-    expect(navigate).toHaveBeenLastCalledWith("connection-add");
+    expect(output()).not.toContain("Other connections");
     await view("connection-add");
     expect(output()).toContain("Notion Calendar");
     expect(output()).not.toContain("Super Productivity");
@@ -67,6 +66,26 @@ describe("compact connection navigation", () => {
     await view("calendar-feed");
     expect(output()).toContain("SHARED LINK");
     expect(mocks.revoke).not.toHaveBeenCalled();
+  });
+  it("combines catalog categories, intersects search, and resets to All", async () => {
+    await view();
+    const filter = (text: string) => renderer!.root.findAllByType("button").find(b => b.props.children === text)!;
+    const toggle = async (text: string) => { await act(async () => filter(text).props.onClick()); };
+    await toggle("Calendars");
+    expect(output()).toContain("Apple Calendar"); expect(output()).not.toContain("Todoist");
+    await toggle("Tasks");
+    expect(filter("Calendars").props["aria-pressed"]).toBe(true);
+    expect(filter("Tasks").props["aria-pressed"]).toBe(true);
+    expect(output()).toContain("Apple Calendar"); expect(output()).toContain("Todoist");
+    await act(async () => renderer!.root.findByType(SettingTextInput).props.onChange("todoist"));
+    expect(output()).toContain("Todoist"); expect(output()).not.toContain("Apple Calendar");
+    await toggle("Tasks");
+    expect(output()).toContain("No matching apps");
+    await toggle("Calendars");
+    expect(filter("All").props["aria-pressed"]).toBe(true); expect(output()).toContain("Todoist");
+    await toggle("Notes & reading"); await toggle("All");
+    expect(filter("Notes & reading").props["aria-pressed"]).toBe(false);
+    expect(filter("All").props["aria-pressed"]).toBe(true);
   });
   it("requires explicit write selection and a fresh preview when a label changes", async () => {
     const requests: import("../connectionsApi").ConnectionRequest[] = [];

@@ -12,7 +12,6 @@ const initialState: SpPairState = { kind: "loading", conflicts: 0 };
 function useConnectionStatus(anchor?: string) {
   const [pair, setPair] = useState(initialState);
   const [apple, setApple] = useState<boolean | null>(null);
-  const [external, setExternal] = useState<number | null>(null);
   const [shared, setShared] = useState<boolean | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   useEffect(() => {
@@ -44,13 +43,11 @@ function useConnectionStatus(anchor?: string) {
     const readMetadata = async () => {
       const results = await Promise.allSettled([
         api.getCalDavCredential ? api.getCalDavCredential().then(value => Boolean(value)) : Promise.resolve(null),
-        api.listExternalCalendars ? api.listExternalCalendars().then(value => value.sources.length) : Promise.resolve(null),
         api.listCalendarFeedTokens ? api.listCalendarFeedTokens().then(value => value.length > 0) : Promise.resolve(null),
       ]);
       if (closed) return;
       setApple(results[0].status === "fulfilled" ? results[0].value as boolean | null : null);
-      setExternal(results[1].status === "fulfilled" ? results[1].value as number | null : null);
-      setShared(results[2].status === "fulfilled" ? results[2].value as boolean | null : null);
+      setShared(results[1].status === "fulfilled" ? results[1].value as boolean | null : null);
     };
     void readPair(true); void readMetadata();
     const timer = window.setInterval(() => void readPair(false), 60_000);
@@ -58,7 +55,7 @@ function useConnectionStatus(anchor?: string) {
     window.addEventListener("navopath:external-calendar-changed", changed);
     return () => { closed = true; window.clearInterval(timer); window.removeEventListener("navopath:external-calendar-changed", changed); };
   }, [anchor, refreshKey]);
-  return { pair, apple, external, shared, refresh: () => setRefreshKey(value => value + 1) };
+  return { pair, apple, shared, refresh: () => setRefreshKey(value => value + 1) };
 }
 
 function SpDetail({ lang, pair, refresh, history }: { lang: Language; pair: SpPairState; refresh: () => void; history: ReactNode }) {
@@ -133,10 +130,6 @@ export default function ConnectionProviders({ lang, anchor, onSelect, onReading,
   return <div data-settings-anchor="connections" tabIndex={-1}>
     {isHome ? <>
       <ConnectionCatalog {...catalog} home paired={spListed?spConnectionLabel(status.pair,Boolean(installed?.enabled && page && !snapshot.safeMode),zh):""} apple={status.apple===true} reading={Boolean(snapshot.preferences.installed["official:reading"]?.enabled)} />
-      <SettingSection variant="grouped" title={t("其他连接", "Other connections")}>
-        <SettingRow title={t("外部日历", "External calendars")} description={status.external === null ? t("只读忙碌时间", "Read-only busy time") : t(`${status.external} 个来源`, `${status.external} sources`)} control={action("external-calendar")} />
-        <SettingRow title={t("高级连接", "Advanced connections")} control={action("connection-advanced")} />
-      </SettingSection>
     </> : <>
       <div data-settings-anchor={anchor} tabIndex={-1}>
         {anchor === "connection-add" ? <ConnectionCatalog {...catalog} home={false} paired={spListed?"paired":""} apple={status.apple===true} reading={Boolean(snapshot.preferences.installed["official:reading"]?.enabled)} /> : anchor === "connection-advanced" ? <SettingSection variant="grouped" title={t("高级连接", "Advanced connections")}>

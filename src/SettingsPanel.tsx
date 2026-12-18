@@ -11,6 +11,7 @@ import {
 } from "./pluginSettingsNavigation";
 import type { ReadingLibrary } from "./reading/model";
 import type { ReadingMutate } from "./reading/ReadingShelf";
+import { ConnectionAddMenu } from "./components/ConnectionAddMenu";
 import { useSettingsAnchor } from "./settings/useSettingsAnchor";
 import {
   SETTINGS_SEARCH_ENTRIES,
@@ -372,7 +373,19 @@ function SettingsShell({
     settingsTarget.category === "integrations" && settingsTarget.anchor !== "connections"
       ? SETTINGS_SEARCH_ENTRIES.find((item) => item.id === settingsTarget.anchor)
       : undefined;
-  const advancedConnection = ["mcp", "calendar-feed"].includes(settingsTarget.anchor ?? "");
+  const addOrigin = useRef<string | undefined>(undefined);
+  const restoreAddFocus = useRef(false);
+  const showConnectionAdd = !settingsHome && !searchActive && settingsTarget.category === "integrations"
+    && (!settingsTarget.anchor || settingsTarget.anchor === "connections");
+  useEffect(() => {
+    if (showConnectionAdd && restoreAddFocus.current) {
+      restoreAddFocus.current = false;
+      panelRef.current?.querySelector<HTMLElement>(".df-connection-add-menu summary")?.focus({ preventScroll: true });
+    }
+    if (settingsTarget.anchor !== addOrigin.current) addOrigin.current = undefined;
+  }, [showConnectionAdd, settingsTarget]);
+  const directlyAdded = !!settingsTarget.anchor && settingsTarget.anchor === addOrigin.current;
+  const advancedConnection = !directlyAdded && ["mcp", "calendar-feed"].includes(settingsTarget.anchor ?? "");
   const categoryTitle = settingsCategoryLabel(settingsTarget.category, lang);
   const title = modifiedOnly
     ? modifiedTitle
@@ -390,7 +403,10 @@ function SettingsShell({
     : connection
       ? {
           label: advancedConnection ? (lang === "zh" ? "高级连接" : "Advanced connections") : categoryTitle,
-          go: () => navigateSettings({ category: "integrations", anchor: advancedConnection ? "connection-advanced" : "connections" }),
+          go: () => {
+            restoreAddFocus.current = directlyAdded;
+            navigateSettings({ category: "integrations", anchor: directlyAdded ? undefined : advancedConnection ? "connection-advanced" : "connections" });
+          },
         }
       : activePluginOwner || selectedPluginPage
         ? { label: categoryTitle, go: () => navigateSettings({ category: "plugins" }) }
@@ -545,6 +561,9 @@ function SettingsShell({
             </h2>
           </div>
           <div className="df-settings-header-actions">
+            {showConnectionAdd && <ConnectionAddMenu zh={lang === "zh"}
+              bridge={Boolean(extensionSnapshot.preferences.installed["official:cloud-drive-sync"]?.enabled && !extensionSnapshot.safeMode)}
+              onChoose={(anchor) => { addOrigin.current = anchor; navigateSettings({ category: "integrations", anchor }); }} />}
             {save.content && <span key={save.content.phase}
               className="df-settings-save-status"
               data-motion-closing={save.closing || undefined}

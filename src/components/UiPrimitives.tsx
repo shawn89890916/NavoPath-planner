@@ -40,7 +40,7 @@ export function Popover({ className, children, ...props }: HTMLAttributes<HTMLDi
   return <div role={props.role || "dialog"} className={["ui-popover", className || ""].filter(Boolean).join(" ")} {...props}>{children}</div>;
 }
 
-export function ActionDisclosure({ label, children }: { label: string; children: ReactNode }) {
+export function ActionDisclosure({ label, trigger, children }: { label: string; trigger?: ReactNode; children: ReactNode }) {
   const disclosureRef = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
   const presence = useMotionPresence(open);
@@ -77,7 +77,7 @@ export function ActionDisclosure({ label, children }: { label: string; children:
       setOpen(false);
       event.currentTarget.querySelector("summary")?.focus();
     }}>
-      <summary aria-label={label} title={label} aria-expanded={open} onClick={(event) => { event.preventDefault(); setOpen((current) => !current); }}><UiMoreIcon /></summary>
+      <summary aria-label={label} title={label} aria-expanded={open} onClick={(event) => { event.preventDefault(); setOpen((current) => !current); }}>{trigger ?? <UiMoreIcon />}</summary>
       <Popover role="group" aria-label={label} className="ui-action-disclosure-panel" data-motion-closing={presence.closing || undefined} inert={!open} aria-hidden={!open || undefined} onClick={(event) => {
         const button = (event.target as HTMLElement).closest("button");
         if (button && !button.hasAttribute("aria-pressed")) setOpen(false);
