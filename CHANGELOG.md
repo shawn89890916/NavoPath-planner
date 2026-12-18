@@ -2,6 +2,16 @@
 
 ## 2026-12-18
 
+### Desktop · 2.2.2 Beta 14
+
+#### 新增
+
+- 在「连接 → MCP」授权 ChatGPT 查看、新建或编辑你自己的任务和排期，不开放删除。需要新版 NavoPath 云端账号和自定义 MCP 权限。
+
+#### 修复
+
+- 自定义一天的开始时间后，跨午夜拖动的任务会保存到正确日期。
+
 ### Desktop · 2.2.2 Beta 13
 
 #### 改进
@@ -4170,6 +4180,16 @@
 # NavoPath Changelog
 
 ## 2026-12-18
+
+### Desktop · 2.2.2 Beta 14
+
+#### Added
+
+- Set up ChatGPT in Connections → MCP to view or edit your own tasks and schedule, without deletion. Requires a current NavoPath cloud account and access to custom MCP in ChatGPT.
+
+#### Fixed
+
+- Tasks dragged past midnight keep the correct date when the day starts at a custom time.
 
 ### Desktop · 2.2.2 Beta 13
 

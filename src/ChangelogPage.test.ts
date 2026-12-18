@@ -267,7 +267,7 @@ describe("release channels", () => {
       expect(filterChangelogDates(dates, "desktop").flatMap(day => day.components).every(c => /^Desktop · \d+\.\d+\.\d+$/.test(c.component))).toBe(true);
       const groups = groupChangelogBetas(dates);
       const current = groups.find(group => group.version === "2.2.2")!;
-      expect(current.entries.map(entry => entry.beta)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
+      expect(current.entries.map(entry => entry.beta)).toEqual([14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
       expect(current.entries.find(entry => entry.beta === 5)?.releaseUrl).toMatch(/v2\.2\.2-beta\.5$/);
       const older = groups.find(group => group.version === "1.7.0")!;
       const repeated = older.entries.filter(entry => entry.beta === 148);
@@ -296,13 +296,14 @@ describe("channel navigation markup", () => {
     try {
       const html = renderToStaticMarkup(createElement(ChangelogPage));
       expect(html).toContain('aria-pressed="true">Beta</button>');
-      expect(html).toContain('id="release-beta-2-2-2-13"');
+      expect(html).toContain('id="release-beta-2-2-2-14"');
+      expect(html).toContain('value="release-beta-2-2-2-13"');
       expect(html).toContain('value="release-beta-2-2-2-12"');
       expect(html).toContain('value="release-beta-2-2-2-11"');
       expect(html).toContain('value="release-beta-2-2-2-5"');
-      expect(html).toContain('Switch views and filter in the statistics toolbar');
+      expect(html).toContain('Set up ChatGPT in Connections → MCP');
       expect(html).toContain('value="release-beta-1-7-0-148"');
-      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.13");
+      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.14");
       expect(html).not.toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
       expect(html).not.toContain('id="release-beta-2-2-2-4"');
       expect(html).not.toContain('Historical notes');
@@ -351,9 +352,9 @@ it("describes older visible releases in plain language without losing the previe
 
 describe("official desktop release archive", () => {
   it("lists every verified binary release in both languages without losing the historical baseline", () => {
-    expect(verifiedDesktopReleaseVersions.size).toBe(317);
+    expect(verifiedDesktopReleaseVersions.size).toBe(318);
     const publishedBetas = [...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta."));
-    expect(publishedBetas).toHaveLength(236);
+    expect(publishedBetas).toHaveLength(237);
     expect(archivedDesktopReleases.length).toBe(41);
     for (const language of ["zh", "en"] as const) {
       const canonical = parseStructuredChangelog(realChangelog, language).dates;
@@ -373,6 +374,12 @@ describe("official desktop release archive", () => {
       ]);
       const beta = groupChangelogBetas(filterChangelogDates(complete, "beta")).flatMap(series => series.entries);
       expect(beta.filter(entry => entry.releaseUrl)).toHaveLength(publishedBetas.length);
+      const beta14 = beta.filter(entry => entry.id === "release-beta-2-2-2-14");
+      expect(beta14).toHaveLength(1);
+      expect(beta14[0].notes).toHaveLength(1);
+      expect(beta14[0].notes[0].archive).toBeUndefined();
+      expect(beta14[0].notes[0].categories.flatMap(category => category.entries)).toHaveLength(2);
+      expect(beta14[0].releaseUrl).toBe("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.14");
       const beta13 = beta.filter(entry => entry.id === "release-beta-2-2-2-13");
       expect(beta13).toHaveLength(1);
       expect(beta13[0].notes).toHaveLength(1);
