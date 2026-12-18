@@ -1,3 +1,4 @@
+import { ConnectionHelp } from "./ConnectionHelp";
 import { calDavHost } from "../connectionGateway";
 import { Button } from "./UiPrimitives";
 import { useEffect, useState } from "react";
@@ -57,10 +58,11 @@ export default function CalDavManager({ lang, errorMessage }: { lang: Language; 
   };
 
   return <section className="df-mcp-settings df-calendar-settings">
-    <strong>{zh ? "苹果日历双向同步（CalDAV）" : "Two-way Apple Calendar sync (CalDAV)"}</strong>
-    <p>{zh
-      ? "在 iPhone 的「设置 → App → 日历 → 日历账户 → 添加账户 → 添加其他账户 → CalDAV 账户」中填写以下信息。选择 NavoPath 日历后，可以在两端新增、编辑和删除日程。"
-      : "On iPhone, open Settings → Apps → Calendar → Calendar Accounts → Add Account → Add Other Account → CalDAV Account. Select the NavoPath calendar to create, edit and delete events from either app."}</p>
+    <strong>{zh ? "日历事件双向同步（CalDAV）" : "Two-way calendar events (CalDAV)"}
+      <ConnectionHelp label={zh ? "iPhone 设置步骤" : "iPhone setup steps"}>{zh
+        ? "iPhone 设置 → App → 日历 → 日历账户 → 添加账户 → 其他 → 添加 CalDAV 账户。使用下方专用凭据，再选择 NavoPath 日历，不要选「订阅日历」。"
+        : "On iPhone: Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add CalDAV Account. Enter the credentials below, then choose the NavoPath calendar. Do not choose Subscribed Calendar."}</ConnectionHelp>
+    </strong>
     {api.createCalDavCredential && !account && <SettingActionButton disabled={busy} onClick={() => void changeAccount(false)}>
       {zh ? "生成日历专用密码" : "Generate calendar password"}
     </SettingActionButton>}

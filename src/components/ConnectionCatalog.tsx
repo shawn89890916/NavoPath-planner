@@ -1,3 +1,4 @@
+import { ConnectionHelp } from "./ConnectionHelp";
 import { ImportControls } from "./ImportControls";
 import {
   useEffect,
@@ -511,17 +512,8 @@ export function ConnectionDetail({
             {name} · {label(link, zh, !!result.tasks)}
           </Mark>
         ) : (
-          name
+          undefined
         )
-      }
-      description={
-        link && !hook
-          ? (zh ? provider.descriptionZh : provider.descriptionEn)
-              .split(" · ")
-              .pop()
-          : zh
-            ? provider.descriptionZh
-            : provider.descriptionEn
       }
     >
       {id === "weread" ? (
@@ -553,7 +545,7 @@ export function ConnectionDetail({
             </a>
           }
         />
-      ) : id === "pipedream" ? null : (
+      ) : id === "pipedream" ? <SettingRow title={t("尚未开放", "Not available yet")} /> : (
         <>
           {hook && (
             <>
@@ -783,17 +775,11 @@ export function ConnectionDetail({
           {hook && (
             <>
               <SettingRow
-                title={
-                  id === "make"
-                    ? "Make · HTTP → Make a request"
-                    : id === "n8n"
-                      ? "n8n · HTTP Request"
-                      : "POST · application/json"
-                }
-                description={t(
-                  "选择邮件或消息触发器，用 POST 发送 JSON。Authorization 填 Bearer 加空格和令牌。将 externalId 映射到唯一消息 ID，title 映射到主题。可选 dueDate 为 YYYY-MM-DD。",
-                  "Send JSON via POST with Authorization: Bearer <token>. Map externalId to a unique message ID and title to the subject. Optional dueDate uses YYYY-MM-DD.",
-                )}
+                title={<>{id === "make" ? "Make · HTTP → Make a request" : id === "n8n" ? "n8n · HTTP Request" : "POST · application/json"}
+                  <ConnectionHelp label={t("请求格式说明", "Request format help")}>{t(
+                    "Authorization 填 Bearer 加空格和令牌。externalId 对应唯一消息 ID，title 对应主题；dueDate 可选，格式为 YYYY-MM-DD。",
+                    "Use Bearer and your token in Authorization. Map externalId to the unique message ID and title to the subject; optional dueDate uses YYYY-MM-DD.",
+                  )}</ConnectionHelp></>}
                 control={copy(template)}
               />
               <pre className="df-connection-template">{template}</pre>

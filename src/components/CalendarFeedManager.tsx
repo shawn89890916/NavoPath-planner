@@ -1,3 +1,4 @@
+import { ConnectionHelp } from "./ConnectionHelp";
 import { Button } from "./UiPrimitives";
 import { SettingDisclosure } from "./SettingsControls";
 import { useCallback, useEffect, useState } from "react";
@@ -99,10 +100,13 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
   </section>;
   return (
     <section className="df-mcp-settings df-calendar-settings">
-      <strong>{lang === "zh" ? "只读日历订阅" : "Read-only calendar subscription"}</strong>
+      <strong>{lang === "zh" ? "只读日历订阅" : "Read-only calendar subscription"}
+        {supported && <ConnectionHelp label={lang === "zh" ? "订阅包含的内容" : "What the subscription includes"}>{lang === "zh"
+          ? "订阅包括时间轴排程、日历事件和未排程任务的截止日。" : "The feed includes timeline blocks, events and due dates of unscheduled tasks."}</ConnectionHelp>}
+      </strong>
       <p>{supported
-        ? (lang === "zh" ? "将时间轴排程、日历事件和未排程任务的截止日订阅到 iPhone、Notion Calendar 或其他日历。链接包含私密令牌，请勿公开分享。" : "Subscribe to timeline blocks, calendar events, and unscheduled task deadlines from iPhone, Notion Calendar, or another calendar. The link contains a private token; do not share it publicly.")
-        : (lang === "zh" ? "登录云端账户后可生成日历订阅链接。" : "Sign in to a cloud account to create a calendar subscription link.")}</p>
+        ? (lang === "zh" ? "私密链接，请勿分享。" : "Keep this private link to yourself.")
+        : (lang === "zh" ? "登录云端账户后可生成订阅链接。" : "Sign in to create a subscription link.")}</p>
       {supported && <Button className="df-calendar-generate" type="button" disabled={busy || loading} onClick={async () => {
         if (tokens.length && !await dialog.confirm(lang === "zh" ? "更换将使现有普通和历史订阅链接失效。确定继续？" : "Replacing invalidates existing regular and history subscriptions. Continue?")) return;
         void createFeed();

@@ -1,3 +1,4 @@
+import { ConnectionHelp } from "../components/ConnectionHelp";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSelect } from "../components/SettingsControls";
@@ -51,16 +52,11 @@ export function ExternalCalendarManager({ lang }: { lang: Language }) {
   const changed = () => window.dispatchEvent(new CustomEvent("navopath:external-calendar-changed"));
   return (
     <section className="df-external-calendar-settings">
-      <strong>{lang === "zh" ? "外部 ICS 日历（只读）" : "External ICS calendars (read-only)"}</strong>
-      <p>
-        {supported
-          ? lang === "zh"
-            ? "最多连接 10 个 HTTPS ICS 地址。事项只作为忙碌时间参与冲突检测和 AI 规划，不会导入任务，也不会写回来源日历。"
-            : "Connect up to 10 HTTPS ICS URLs. Events are used only as read-only busy time for conflicts and AI planning; they are never imported as tasks or written back."
-          : lang === "zh"
-            ? "登录云端账号并部署外部日历服务后可用。"
-            : "Available after signing in and deploying the external-calendar service."}
-      </p>
+      <strong>{lang === "zh" ? "外部 ICS 日历（只读）" : "External ICS calendars (read-only)"}
+        {supported && <ConnectionHelp label={lang === "zh" ? "日历来源说明" : "Calendar source details"}>{lang === "zh"
+          ? "最多 10 个 HTTPS ICS 地址。日程仅用于忙闲冲突检测和 AI 规划，不导入任务，也不写回日历。"
+          : "Use up to 10 HTTPS ICS URLs. Events count as busy time for conflicts and AI planning; no tasks are imported or written back."}</ConnectionHelp>}
+      </strong>
       {supported && !loading && !error && sources.length === 0 && (
         <EmptyState compact announce title={lang === "zh" ? "尚未连接外部日历" : "No external calendars connected"}>
           <Button onClick={() => calendarNameRef.current?.focus()}>{lang === "zh" ? "添加日历" : "Add calendar"}</Button>
@@ -76,7 +72,7 @@ export function ExternalCalendarManager({ lang }: { lang: Language }) {
             onChange={(event) => setName(event.target.value)}
             placeholder={lang === "zh" ? "日历名称" : "Calendar name"}
           />
-          <Input value={url} type="url" inputMode="url" onChange={(event) => setUrl(event.target.value)} placeholder="https://…/calendar.ics" />
+          <Input aria-label={lang === "zh" ? "ICS 日历网址" : "ICS calendar URL"} value={url} type="url" inputMode="url" onChange={(event) => setUrl(event.target.value)} placeholder="https://…/calendar.ics" />
           <Button
             variant="primary"
             disabled={Boolean(busyId) || sources.length >= 10 || !name.trim() || !url.trim()}
@@ -106,7 +102,7 @@ export function ExternalCalendarManager({ lang }: { lang: Language }) {
           {error}
         </p>
       )}
-      {!supported && <p className="df-mcp-status muted">{lang === "zh" ? "当前环境不可用" : "Unavailable in this environment"}</p>}
+      {!supported && <p className="df-mcp-status muted">{lang === "zh" ? "日历服务当前不可用；请先确认已登录云端账户。" : "Calendar service unavailable. Check that you are signed in to a cloud account."}</p>}
       {loading && (
         <p className="df-mcp-status" role="status">
           {lang === "zh" ? "正在读取外部日历…" : "Loading external calendars…"}

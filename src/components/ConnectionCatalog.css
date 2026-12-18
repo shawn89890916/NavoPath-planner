@@ -64,3 +64,17 @@
 }
 .df-import-review { max-height: 32vh; overflow: auto; overflow-wrap: anywhere; }
 .df-import-preview { padding: 12px 16px; font-size: 14px; line-height: 1.6; }
+
+.df-connection-info { display: inline-flex; margin-inline-start: 4px; vertical-align: middle; }
+#root .df-app .df-connection-info > button {
+  display: inline-grid; place-items: center; min-height: 28px; min-width: 28px; padding: 0;
+  color: var(--text-muted); background: transparent; border: 0; cursor: help;
+}
+#root .df-app .df-connection-info > button:is(:hover,:focus-visible) { color: var(--text-main); }
+#root .df-app .df-connection-info > button:focus-visible { outline: 2px solid var(--border-focus); }
+.df-connection-tip {
+  position: fixed; inset: auto; margin: 0; z-index: 10; box-sizing: border-box;
+  inline-size: min(29ch, calc(100vw - 24px)); padding: 10px 12px;
+  font: 400 13px/1.5 var(--paper-sans); color: var(--text-main); overflow-wrap: anywhere;
+}
+@media (pointer: coarse) { #root .df-app .df-connection-info > button { min-width: 44px; min-height: 44px; } }

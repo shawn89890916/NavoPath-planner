@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { UiChevronDownIcon, UiChevronRightIcon, UiPencilIcon, UiPlusIcon, UiRefreshIcon } from "./components/UiIcons";
+import { UiChevronLeftIcon, UiChevronRightIcon, UiPencilIcon, UiPlusIcon, UiRefreshIcon } from "./components/UiIcons";
 import { extensionService } from "./extensions/service";
 import { t } from "./i18n";
 import {
@@ -295,7 +295,7 @@ function SettingsShell({
           setHighlight(-1);
           setSettingsHome(false);
         }),
-      { scope: "settings", direction: "neutral" },
+      { scope: "settings", direction: target.pluginOwner || target.pluginPage ? "forward" : activePluginOwner ? "backward" : "neutral" },
     );
   }
   function backToSettingsHome() {
@@ -315,19 +315,23 @@ function SettingsShell({
     const home = panelRef.current?.querySelector(".df-settings-home");
     if (home) home.scrollTop = homePosition.current.scroll;
   }, [settingsHome]);
+  const pluginNavId = useId();
   const pluginNavRows = (home: boolean) => (
     <>
       <button
         type="button"
         className="ui-choice-item df-settings-plugin-heading"
         aria-expanded={pluginNavExpanded}
+        aria-controls={pluginNavId}
         onClick={() => setPluginNavExpanded((value) => !value)}
       >
         <span>{lang === "zh" ? "插件设置" : "Plugin settings"}</span>
-        {pluginNavExpanded ? <UiChevronDownIcon /> : <UiChevronRightIcon />}
+        <UiChevronRightIcon />
       </button>
-      {pluginNavExpanded &&
-        pluginDestinations.map((destination) => {
+      <div className="df-settings-plugin-reveal" id={pluginNavId} aria-hidden={!pluginNavExpanded} inert={!pluginNavExpanded}>
+        <div className={`df-settings-plugin-links ui-choice-list${home ? "" : " ui-choice-list--motion-selection"}`}>
+          {!home && pluginNavExpanded && <SelectionIndicator activeKey={activePluginOwner || ""} />}
+          {pluginDestinations.map((destination) => {
           const active = !searchActive && activePluginOwner === destination.owner;
           return (
             <button
@@ -342,6 +346,8 @@ function SettingsShell({
             </button>
           );
         })}
+        </div>
+      </div>
       <button
         type="button"
         className={`ui-choice-item df-settings-plugin-add${marketOpen && !searchActive && !home ? " active" : ""}`}
@@ -418,8 +424,8 @@ function SettingsShell({
       onClick={parent?.go ?? backToSettingsHome}
       aria-label={parent ? (lang === "zh" ? "返回" + parent.label : "Back to " + parent.label) : lang === "zh" ? "返回设置" : "Back to settings"}
     >
-      <span aria-hidden="true">‹</span>
-      {!compactLayout && parent?.label}
+      <UiChevronLeftIcon size={16} />
+      <span>{!compactLayout && parent ? parent.label : lang === "zh" ? "返回" : "Back"}</span>
     </Button>
   );
   async function commitProfileName() {
@@ -556,9 +562,9 @@ function SettingsShell({
         <div className="df-utility-head df-settings-header">
           <div className="df-utility-head-leading">
             {compactLayout && !settingsHome && back}
-            <h2 id={panelTitleId} ref={compactLayout || settingsHome ? settingsHeadingRef : undefined} tabIndex={-1}>
-              {compactLayout && !settingsHome ? title : t(lang, "settings.settings")}
-            </h2>
+            {(!compactLayout || settingsHome) && <h2 id={panelTitleId} ref={settingsHome ? settingsHeadingRef : undefined} tabIndex={-1}>
+              {t(lang, "settings.settings")}
+            </h2>}
           </div>
           <div className="df-settings-header-actions">
             {showConnectionAdd && <ConnectionAddMenu zh={lang === "zh"}
@@ -659,17 +665,15 @@ function SettingsShell({
                     !searchActive && (settingsTarget.category === "general" || settingsTarget.category === "appearance") ? "calm" : undefined
                   }
                 >
-                  {!compactLayout && (
-                    <h2 className="df-settings-content-title" ref={settingsHeadingRef} tabIndex={-1}>
-                      {parent && (
+                  <h2 id={compactLayout ? panelTitleId : undefined} className="df-settings-content-title" ref={settingsHeadingRef} tabIndex={-1}>
+                      {!compactLayout && parent && (
                         <>
                           {back}
                           <span aria-hidden="true"> / </span>
                         </>
                       )}
                       {title}
-                    </h2>
-                  )}
+                  </h2>
                   <SettingNotice error={error} status={notice} />
                   {searchActive ? (
                     searchResults

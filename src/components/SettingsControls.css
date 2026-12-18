@@ -2,6 +2,7 @@
 .df-settings-surface {
   --settings-group-surface: var(--overlay-group-surface, color-mix(in srgb, var(--surface-card) 85%, var(--surface-main)));
   --settings-row-inset: 16px;
+  --settings-text-inset: calc(var(--settings-row-inset) + 1px);
 }
 /* SettingsControls owns row anatomy, native fields and switches.
    Actions reuse UiPrimitives without redefining button geometry or states. */
@@ -12,7 +13,7 @@
   background: transparent; box-shadow: none;
 }
 .df-settings-group-head { margin: 0 0 8px; padding-bottom: 0; border-bottom: 0; }
-.df-settings-surface .df-settings-group-head { padding-inline: calc(var(--settings-row-inset, 16px) + 1px); }
+.df-settings-surface .df-settings-group-head { padding-inline: var(--settings-text-inset); }
 .df-settings-surface :is(.df-settings-group-body, .df-settings-disclosure) .df-settings-group > .df-settings-group-head { padding-inline: 0; }
 .df-settings-group-title { margin: 0; color: var(--text-muted); font: 600 13px/1.45 var(--paper-sans); }
 .df-settings-group-desc { margin: var(--space-1) 0 0; max-width: 64ch; color: var(--text-muted); font: 400 12px/1.55 var(--paper-sans); }

@@ -6850,7 +6850,7 @@ html[data-motion-scope="settings"]::view-transition-new(navo-motion-surface) {
   animation: navo-settings-content-in var(--motion-base) var(--motion-spring-smooth) both;
 }
 @keyframes navo-settings-content-out { to { opacity: 0; } }
-@keyframes navo-settings-content-in { from { opacity: 0; } }
+@keyframes navo-settings-content-in { from { opacity: 0; translate: clamp(-6px, var(--motion-shift-x, 0px), 6px) 0; } }
 @keyframes navo-motion-old {
   to { opacity: 0; transform: translateX(calc(var(--motion-shift-x) * -1)); }
 }
