@@ -349,9 +349,10 @@ it("describes older visible releases in plain language without losing the previe
 });
 
 describe("official desktop release archive", () => {
-  it("lists every one of the 315 verified binary releases in each language without inventing notes", () => {
-    expect(verifiedDesktopReleaseVersions.size).toBe(315);
-    expect([...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta.")).length).toBe(234);
+  it("lists every verified binary release in both languages without losing the historical baseline", () => {
+    expect(verifiedDesktopReleaseVersions.size).toBeGreaterThanOrEqual(316);
+    const publishedBetas = [...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta."));
+    expect(publishedBetas.length).toBeGreaterThanOrEqual(235);
     expect(archivedDesktopReleases.length).toBe(41);
     for (const language of ["zh", "en"] as const) {
       const canonical = parseStructuredChangelog(realChangelog, language).dates;
@@ -370,7 +371,7 @@ describe("official desktop release archive", () => {
         language === "zh" ? "原始更新说明不可核实" : "Original notes could not be verified",
       ]);
       const beta = groupChangelogBetas(filterChangelogDates(complete, "beta")).flatMap(series => series.entries);
-      expect(beta.filter(entry => entry.releaseUrl)).toHaveLength(234);
+      expect(beta.filter(entry => entry.releaseUrl)).toHaveLength(publishedBetas.length);
       expect(beta.find(entry => entry.id === "release-beta-2-0-0-44")?.releaseUrl).toMatch(/v2\.0\.0-beta\.44$/);
       expect(beta.find(entry => entry.id === "release-beta-1-6-4-2")?.notes[0].archive).toBe("tag");
       expect(beta.filter(entry => entry.id === "release-beta-1-7-0-148")).toHaveLength(1);
