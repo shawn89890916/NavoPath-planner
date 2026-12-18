@@ -1,0 +1,170 @@
+name: NavoPath integrated Beta 13 artifacts only
+on:
+  push:
+    branches: [qa/navopath-beta13-integrated-artifacts]
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify and check out the sealed exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/navopath-beta13.bundle"
+          cp .github/qa/navopath-beta13-source.bundle "$bundle"
+          printf '%s  %s\n' '438e45054cdf32268af917fa77deaf745b0ea3d97c0734fbe2b3fc9b7e5d28e2' "$bundle" | sha256sum -c -
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = 'b18e316d4f2f7931dabdfef3e7320e99401381b4'
+          git merge-base --is-ancestor 'dfac48c74d366098a849164ae1dea31ccc00947e' FETCH_HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD^{tree})" = '991ac9e00f8853aa9b76286bf8bbd791ce31cd50'
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check changelog and release notes
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "v$($pkg.version)" }
+          node scripts/changelog-maintain.mjs --check --release-tag="$releaseTag" --baseline-ref=HEAD^ --audit-migration-if-legacy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check desktop release policy and tag
+        shell: pwsh
+        run: |
+          node scripts/prepare-desktop-release.mjs --check-policy
+          if ($LASTEXITCODE -ne 0) { throw "Desktop release policy validation failed" }
+          $version = node -p "require('./package.json').version"
+          if ($version -ne "2.2.2-beta.13" -or (git rev-parse HEAD) -ne "b18e316d4f2f7931dabdfef3e7320e99401381b4") { throw "Candidate source guard failed" }
+
+      - name: Verify product tests and CSS
+        env:
+          EXTENSION_CATALOG_REF: desktop-beta
+        run: |
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run css:check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run extensions:check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test mcp-worker/src/superProductivitySync.node-test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check integrations/super-productivity-navopath/plugin.js
+
+      - name: Verify native Chromium Metrics storage
+        run: node scripts/metrics-storage-browser.cjs
+
+      - name: Verify native Chromium intent
+        run: node scripts/metrics-storage-browser.cjs
+        env:
+          NAVOPATH_INTENT_ONLY: "1"
+
+      - name: Build Windows desktop release
+        env:
+          VITE_NAVO_ANNOUNCEMENT_URL: https://qbfqiruwgyaxbzdyshdf.supabase.co
+          VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY: ${{ vars.NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY }}
+        run: |
+          node scripts/check-desktop-announcement-config.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-packaged-desktop-announcement.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run size:check
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-windows
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            D:/navopath-build/latest.yml
+            D:/navopath-build/beta.yml
+            D:/navopath-build/NavoPath-Setup.exe
+            D:/navopath-build/NavoPath-Setup.exe.blockmap
+            D:/navopath-build/NavoPath-Portable.exe
+
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify and check out the sealed exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/navopath-beta13.bundle"
+          cp .github/qa/navopath-beta13-source.bundle "$bundle"
+          printf '%s  %s\n' '438e45054cdf32268af917fa77deaf745b0ea3d97c0734fbe2b3fc9b7e5d28e2' "$bundle" | sha256sum -c -
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = 'b18e316d4f2f7931dabdfef3e7320e99401381b4'
+          git merge-base --is-ancestor 'dfac48c74d366098a849164ae1dea31ccc00947e' FETCH_HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD^{tree})" = '991ac9e00f8853aa9b76286bf8bbd791ce31cd50'
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check desktop release policy and tag
+        shell: bash
+        run: |
+          node scripts/prepare-desktop-release.mjs --check-policy
+          version=$(node -p "require('./package.json').version")
+          test "$version" = "2.2.2-beta.13"
+          test "$(git rev-parse HEAD)" = "b18e316d4f2f7931dabdfef3e7320e99401381b4"
+
+      - name: Verify Electron and release script tests on macOS
+        run: node --test "electron/*.test.cjs" "scripts/prepare-desktop-release.test.mjs"
+
+      - name: Build macOS desktop release
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          VITE_NAVO_ANNOUNCEMENT_URL: https://qbfqiruwgyaxbzdyshdf.supabase.co
+          VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY: ${{ vars.NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY }}
+        run: |
+          node scripts/check-desktop-announcement-config.mjs
+          npm run dist:mac
+
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-macos
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            release-build/latest-mac.yml
+            release-build/beta-mac.yml
+            release-build/NavoPath-macOS-universal.dmg
+            release-build/NavoPath-macOS-arm64.dmg
+            release-build/NavoPath-macOS-x64.dmg
