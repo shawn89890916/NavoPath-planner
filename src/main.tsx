@@ -9562,7 +9562,8 @@ if (cached?.data && cached?.settings) {
       : addDays(date, direction * timelineColumnCount);
     void runMotionTransition(() => flushSync(() => setSelectedDate(shift)), {
       direction: direction < 0 ? "backward" : "forward", scope: "timeline", updates: "all",
-      beforeCapture: () => viewMotion?.captureTimelineView(timelineView, timelineView, shift(selectedDate)),
+      inPlace: isOverlayPanelOpen,
+      beforeCapture: isOverlayPanelOpen ? undefined : () => viewMotion?.captureTimelineView(timelineView, timelineView, shift(selectedDate)),
     });
   }
 

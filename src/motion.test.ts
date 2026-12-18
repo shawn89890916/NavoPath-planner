@@ -99,6 +99,22 @@ describe("motion helpers", () => {
     vi.useRealTimers();
   });
 
+  it("keeps navigation in the existing stacking context beneath a live panel", async () => {
+    vi.useFakeTimers();
+    try {
+      const native = vi.fn();
+      const doc = motionDocument(motionWindow(false), native);
+      const changeDate = vi.fn();
+      const settled = runMotionTransition(changeDate, { document: doc, scope: "timeline", inPlace: true });
+      expect(native).not.toHaveBeenCalled();
+      expect(changeDate).toHaveBeenCalledOnce();
+      expect(doc.documentElement.dataset.motionFallback).toBe("true");
+      await vi.advanceTimersByTimeAsync(320);
+      await settled;
+      expect(doc.documentElement.dataset.motionFallback).toBeUndefined();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("commits an exit only once", () => {
     vi.useFakeTimers();
     const commit = vi.fn();

@@ -6858,6 +6858,11 @@ html[data-motion-scope="settings"]::view-transition-new(navo-motion-surface) {
   from { opacity: 0; transform: translateX(var(--motion-shift-x)); }
   to { opacity: 1; transform: translateX(0); }
 }
+/* Navigate the exposed timeline below a live utility panel: a document
+   snapshot would paint timed blocks over the panel during the transition. */
+html[data-motion-fallback][data-motion-scope="timeline"] .df-app[data-overlay-panel-open] #df-execute-timeline .df-timeline-content {
+  animation: ui-fade-in var(--motion-fade) ease-out backwards;
+}
 html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute {
   animation: navo-motion-new var(--motion-layout) var(--motion-ease) both;
 }

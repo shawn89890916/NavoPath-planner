@@ -104,6 +104,8 @@ export async function runMotionTransition(
     duration?: number;
     scope?: MotionScope;
     beforeCapture?: BeforeCapture;
+    /** Keep a foreground layer live above this animation instead of snapshotting the document. */
+    inPlace?: boolean;
     /** Selections with different keys must each commit, even in the same scope. */
     key?: object;
     updates?: "latest" | "all";
@@ -157,7 +159,7 @@ export async function runMotionTransition(
   root.style.setProperty("--motion-shift-x", direction === "backward" ? `-${distance}` : direction === "forward" ? distance : "0px");
 
   const startViewTransition = (targetDocument as MotionDocument).startViewTransition;
-  if (typeof startViewTransition === "function") {
+  if (!options.inPlace && typeof startViewTransition === "function") {
     let committed = false;
     const commit = () => {
       if (committed || (options.updates !== "all" && activeTransitions.get(targetDocument) !== active)) return;
