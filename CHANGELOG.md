@@ -2,6 +2,18 @@
 
 ## 2026-12-18
 
+### Desktop · 2.2.2 Beta 13
+
+#### 改进
+
+- 统计页把视图与筛选收进顶栏，点图表可看明细。
+- 竖屏从左边拖回任务区，撤销提示与按钮同一行。
+- 任务区的项目名和收起箭头与习惯、阅读对齐。
+- 设置、统计和插件面板加上细描边，打开时仍可在左侧悬停切换日期。
+- 设置标题与返回键对齐，插件设置平滑展开，连接步骤可按需查看。
+- 发现应用支持多选分类，从「添加」可直接打开外部日历、共享日历、Webhook 和 MCP。
+- 应用内下拉与右键菜单样式统一，按 Esc 不会误关后面的面板。
+
 ### Desktop · 2.2.2 Beta 12
 
 #### 改进
@@ -4158,6 +4170,18 @@
 # NavoPath Changelog
 
 ## 2026-12-18
+
+### Desktop · 2.2.2 Beta 13
+
+#### Improved
+
+- Switch views and filter in the statistics toolbar; select a chart to see its details.
+- In portrait, drag tasks back at the left edge and undo without breaking the button row.
+- Project names and collapse arrows in the task list now match Habits and Reading.
+- Settings, statistics, and plugin panels have a subtle outline and keep the exposed left date control usable.
+- Settings headings and Back controls align, plugin settings expand smoothly, and connection steps open on demand.
+- Filter apps by multiple categories and open external calendars, shared calendars, Webhook, or MCP from Add in Connections.
+- Workspace dropdowns match the context menu; Escape dismisses the picker without closing its editor.
 
 ### Desktop · 2.2.2 Beta 12
 
