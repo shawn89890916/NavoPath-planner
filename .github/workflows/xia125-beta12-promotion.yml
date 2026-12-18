@@ -56,6 +56,8 @@ jobs:
       - name: Advance the Beta ref and stage a verified prerelease
         run: |
           set -euo pipefail
+          node scripts/changelog-release-notes.mjs desktop "$RUNNER_TEMP/beta12.md"
+          test -s "$RUNNER_TEMP/beta12.md"
           git merge-base --is-ancestor "$OLD_BETA" "$SOURCE"
           test "$(git ls-remote --exit-code origin refs/heads/desktop-beta | cut -f1)" = "$OLD_BETA"
           existing_tag="$(git ls-remote origin "refs/tags/$TAG")"
@@ -66,8 +68,6 @@ jobs:
           # push-triggered workflows for refs pushed with GITHUB_TOKEN.
           git push --atomic "--force-with-lease=refs/heads/desktop-beta:$OLD_BETA" "--force-with-lease=refs/tags/$TAG:" origin "$SOURCE:refs/heads/desktop-beta" "$SOURCE:refs/tags/$TAG"
           test "$(git ls-remote --exit-code origin "refs/tags/$TAG" | cut -f1)" = "$SOURCE"
-          node scripts/changelog-release-notes.mjs "$TAG" > "$RUNNER_TEMP/beta12.md"
-          test -s "$RUNNER_TEMP/beta12.md"
           gh release create "$TAG" "$RUNNER_TEMP/beta12/"* --verify-tag --draft --prerelease --latest=false --title "NavoPath 2.2.2 Beta 12" --notes-file "$RUNNER_TEMP/beta12.md"
           node scripts/verify-release.mjs "$TAG" --draft --require-highlights --require-mac
       - name: Promote verified Beta and confirm latest stable did not change
