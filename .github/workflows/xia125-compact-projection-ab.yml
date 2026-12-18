@@ -1,4 +1,4 @@
-name: XIA125 compact native A/B
+name: XIA125 compact migration acceptance
 on:
   push:
     branches: [qa/xia125-compact-projection-ab]
@@ -8,10 +8,6 @@ jobs:
   compare:
     runs-on: windows-2022
     timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        order: [baseline-first, candidate-first]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,18 +19,12 @@ jobs:
       - run: npm ci
       - run: npx vitest run src/metrics
       - run: npx tsc --noEmit
-      - name: Compare both revisions on an identical fixture
+      - name: Check account and concurrent window safety
+        run: node scripts/metrics-storage-browser.cjs
+      - name: Check legacy migration and multiple exact windows
         shell: pwsh
         env:
           NAVOPATH_METRICS_BENCHMARK: '1'
-          NAVOPATH_METRICS_SAMPLES: '5'
-        run: |
-          $revs = @('028034136d98db12a26715ea081995262cb568f1','6c542d13acae7f7593bb32a10e503b8ab2604c2c')
-          if ('${{ matrix.order }}' -eq 'candidate-first') { [array]::Reverse($revs) }
-          foreach ($rev in $revs) {
-            git checkout $rev -- src/metrics/activityStore.ts src/metrics/activityProjection.ts
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-            Write-Host "Exact code: $rev"
-            node scripts/metrics-storage-browser.cjs
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
+          NAVOPATH_METRICS_SAMPLES: '1'
+          NAVOPATH_VERIFY_COMPACT_STORAGE: '1'
+        run: node scripts/metrics-storage-browser.cjs
