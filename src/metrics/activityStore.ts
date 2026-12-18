@@ -3,7 +3,7 @@ import { diffAnalyticsEvents, makeTimerAnalyticsEvent, type AnalyticsEvent, type
 import { analyticsPreference, analyticsPreferenceKey as key, registerAnalyticsRecorder } from "./activityBridge";
 import { createObservedPlanAccumulator, type ObservedPlanEvent } from "./historyAnalysis";
 import {
-  executionProjectionBlockSize, extendExecutionProjection, packExecutionEvent, parseExecutionBlock,
+  executionProjectionBlockSize, executionProjectionVersion, extendExecutionProjection, packExecutionEvent, parseExecutionBlock, serializeExecutionBlock,
   readProjectionBlocks, readProjectionMetadata, replaceExecutionProjection, visitParsedExecutionBlock,
   type PackedExecutionBlock,
 } from "./activityProjection";
@@ -78,7 +78,7 @@ async function append(scope:string, generation:string, events:AnalyticsEvent[]) 
         const metadata = readProjectionMetadata(store, scope);
         metadata.onsuccess = () => {
           const meta = metadata.result;
-          if (meta?.version !== 1 || meta.generation !== generation || !meta.earliest || !meta.latest) return;
+          if (meta?.version !== executionProjectionVersion || meta.generation !== generation || !meta.earliest || !meta.latest) return;
           attemptedProjection = true;
           extendExecutionProjection(store, scope, meta, added.map(packExecutionEvent));
         };
@@ -263,12 +263,12 @@ async function rebuildExecutionProjection(scope: string, generation: string) {
     if (event.occurredAt > latest) latest = event.occurredAt;
     count++;
     if (buffer.length === executionProjectionBlockSize) {
-      blocks.push(JSON.stringify(buffer));
+      blocks.push(serializeExecutionBlock(buffer));
       buffer = [];
     }
   }, { orderIndependent: true });
   if (count < projectionThreshold) return;
-  if (buffer.length) blocks.push(JSON.stringify(buffer));
+  if (buffer.length) blocks.push(serializeExecutionBlock(buffer));
   const db = await open();
   try {
     const tx = db.transaction(STORE, "readwrite"), done = finished(tx), store = tx.objectStore(STORE);
@@ -305,7 +305,7 @@ async function readExecutionProjection<T>(
     metadata.onsuccess = () => {
       if (signal?.aborted) return;
       const meta = metadata.result;
-      if (!meta || meta.version !== 1 || meta.generation !== preference.generation || !meta.earliest || !meta.latest) {
+      if (!meta || meta.version !== executionProjectionVersion || meta.generation !== preference.generation || !meta.earliest || !meta.latest) {
         rebuild = true;
         return;
       }
