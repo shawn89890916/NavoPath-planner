@@ -87,6 +87,11 @@ describe("compact connection navigation", () => {
     expect(filter("Notes & reading").props["aria-pressed"]).toBe(false);
     expect(filter("All").props["aria-pressed"]).toBe(true);
   });
+  it("does not repeat the connector name below the detail page heading", async () => {
+    await view("connection-apple-calendar");
+    expect(output()).not.toContain("Apple Calendar");
+    expect(output()).toContain("Read-only calendar subscription");
+  });
   it("requires explicit write selection and a fresh preview when a label changes", async () => {
     const requests: import("../connectionsApi").ConnectionRequest[] = [];
     window.plannerApi.requestConnection = async request => {
