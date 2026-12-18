@@ -2,6 +2,12 @@
 
 ## 2026-12-18
 
+### Desktop · 2.2.2 Beta 12
+
+#### 改进
+
+- 加快大量历史记录的统计查询，原有历史记录和统计结果不变。
+
 ### Desktop · 2.2.2 Beta 11
 
 #### 新增
@@ -4151,6 +4157,12 @@
 # NavoPath Changelog
 
 ## 2026-12-18
+
+### Desktop · 2.2.2 Beta 12
+
+#### Improved
+
+- Load statistics faster when there is a large history, without changing the stored records or results.
 
 ### Desktop · 2.2.2 Beta 11
 
