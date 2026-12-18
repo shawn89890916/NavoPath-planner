@@ -447,28 +447,42 @@
   border-top-left-radius: 0;
 }
 
-/* Center feedback between the floating controls, with the same gutter on each side. */
+/* The action row is anchored to the same bottom inset as the two floating buttons. */
 @media (orientation: portrait) {
   #root .df-app .df-toast[data-portrait-task-feedback] {
     inset-inline: calc(var(--mobile-fab-size) + 2 * var(--mobile-fab-edge));
     bottom: var(--mobile-fab-bottom);
     height: var(--mobile-fab-size);
     min-height: var(--mobile-fab-size);
+    width: auto;
+    min-width: 0;
+    max-width: 32rem;
+    display: flex;
     flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
-    padding: 0 6px;
+    padding: 0 4px;
     text-align: start;
+    background: var(--surface-main);
+    color: var(--text-main);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-control);
+    box-shadow: none;
+    font: 400 13px/1.25 var(--df-font-ui);
   }
   #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button {
     min-height: 44px;
-    padding-inline: 3px;
+    min-width: 44px;
+    max-width: 60%;
+    overflow: hidden;
+    padding-inline: 4px;
     white-space: nowrap;
   }
-  #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button svg { width: 14px; height: 14px; }
+  #root .df-app .df-toast[data-portrait-task-feedback] > .ui-button svg { width: 14px; height: 14px; flex: none; }
+  #root .df-app .df-toast[data-portrait-task-feedback]:has(> .ui-button + .ui-button) > .ui-button { max-width: calc(50% - 4px); }
 }
-/* Task feedback keeps the same task-card surface before and after Undo. */
-#root .df-app .df-toast:is([data-portrait-task-feedback], [data-dock-task-feedback]) {
+#root .df-app .df-toast[data-dock-task-feedback] {
   background: var(--task-bg);
   border: 1px solid var(--task-border);
   border-inline-start: 3px solid var(--accent-active);
@@ -479,7 +493,8 @@
   font-weight: var(--task-heading-weight);
 }
 #root .df-app .df-toast:is([data-portrait-task-feedback], [data-dock-task-feedback]) .df-toast-message {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -499,3 +514,19 @@
     background: var(--surface-main);
   }
 }
+/* Mirror the candidate drawer's narrow peek, without opening its interactive contents. */
+@media (orientation: portrait) {
+  #root .df-app[data-workspace-layout="portrait"][data-return-peek] > .df-execute {
+    --side-workspace-offset: clamp(44px, 14vw, 52px);
+  }
+  .df-portrait-return-rail {
+    position: absolute; inset: 48px auto 0 0; width: var(--side-workspace-offset);
+    z-index: 15; touch-action: none; user-select: none; display: flex;
+    align-items: center; justify-content: center; flex-direction: column; gap: 5px;
+    color: var(--text-muted); background: var(--bg-app-soft);
+    border-inline-end: 1px solid var(--paper-rule-strong);
+  }
+  .df-portrait-return-rail span:last-child { writing-mode: vertical-rl; font-size: 12px; }
+  .df-portrait-return-rail[data-hovered] { background: var(--surface-main); color: var(--text-main); }
+}
+@media (orientation: landscape) { .df-portrait-return-rail { display: none; } }

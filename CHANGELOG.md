@@ -2,6 +2,13 @@
 
 ## 2026-12-18
 
+### Desktop · 2.2.2 Beta 13
+
+#### 改进
+
+- 竖屏拖动时间轴中的任务时，可从左侧窄条把任务放回任务区。
+- 竖屏撤销提示变轻，与打开任务面板和添加任务按钮保持同一行。
+
 ### Desktop · 2.2.2 Beta 12
 
 #### 改进
@@ -4017,6 +4024,13 @@
 # NavoPath Changelog
 
 ## 2026-12-18
+
+### Desktop · 2.2.2 Beta 13
+
+#### Improved
+
+- In portrait, drag a scheduled task into the narrow left edge to return it to the task list.
+- Portrait undo feedback stays on one line with the task-panel and add-task buttons.
 
 ### Desktop · 2.2.2 Beta 12
 

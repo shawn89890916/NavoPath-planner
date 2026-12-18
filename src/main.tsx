@@ -349,6 +349,8 @@ type DragState = {
   sourceRect?: { width: number; height: number };
   offset?: { x: number; y: number };
   outsideTimeline?: boolean;
+  portraitReturn?: boolean;
+  overReturn?: boolean;
 } | null;
 
 type DragSource = "candidate" | "tree" | "kanban" | "matrix" | "list" | "timeline";
@@ -1836,7 +1838,7 @@ function App() {
   const shelfView = shelfViews.find((view) => view.id === shelfViewId);
   const shelfTreeOpen = shelfView?.nativeMode === "tree";
   const candidateFeedback = mobileExecution && toast?.candidateFeedback;
-  const dockFeedback = candidateFeedback && candidateDrawerOpen && !shelfView;
+  const dockFeedback = candidateFeedback && candidateDrawerOpen && !shelfView && (!portraitLayout || dockMouseLayout);
   useLayoutEffect(() => {
     if (!dockFeedback || !candidateListAtEnd.current) return;
     const list = candidatePanelRef.current?.querySelector(".df-candidate-list");
@@ -6934,6 +6936,12 @@ if (cached?.data && cached?.settings) {
     const startX = event.clientX;
     const startY = event.clientY;
     const pointerId = event.pointerId;
+    const portraitReturn = workspaceLayout === "portrait" && !candidateDrawerOpen
+      && !task.projectProgressBlockId && !isEventDisplayTask(task) && !task.completed
+      && (!task.executionStatus || task.executionStatus === "scheduled");
+    const overReturn = (x: number, y: number) => portraitReturn && Boolean(
+      document.elementFromPoint(x, y)?.closest("[data-portrait-return-target]"),
+    );
     const owningRecord = recordByIdMap.get(task.id);
     const duration = owningRecord ? timelineRecordDurationMinutes(owningRecord) : taskDuration(task);
     const rect = event.currentTarget.getBoundingClientRect();
@@ -7006,6 +7014,7 @@ if (cached?.data && cached?.settings) {
           taskId: task.id,
           kind: "block",
           source: "timeline",
+          portraitReturn,
           duration,
           offsetMinutes,
           pointer: { x: moveEvent.clientX, y: moveEvent.clientY },
@@ -7015,8 +7024,9 @@ if (cached?.data && cached?.settings) {
         });
       }
       setDragOverlayPointer({ x: moveEvent.clientX, y: moveEvent.clientY });
-      const outsideTimeline = pointerOutsideTimeline(moveEvent.clientX, moveEvent.clientY);
-      setDrag((current) => current && current.taskId === task.id ? { ...current, pointer: { x: moveEvent.clientX, y: moveEvent.clientY }, outsideTimeline } : current);
+      const overRail = overReturn(moveEvent.clientX, moveEvent.clientY);
+      const outsideTimeline = overRail || pointerOutsideTimeline(moveEvent.clientX, moveEvent.clientY);
+      setDrag((current) => current && current.taskId === task.id ? { ...current, pointer: { x: moveEvent.clientX, y: moveEvent.clientY }, outsideTimeline, overReturn: overRail } : current);
       const allDayCell = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest<HTMLElement>("[data-all-day-date]");
       const allDayDate = allDayCell?.dataset.allDayDate || "";
       setAllDayDragOver(Boolean(allDayDate));
@@ -7045,7 +7055,7 @@ if (cached?.data && cached?.settings) {
     // Keep scrolling while the held pointer stays near an edge, even when
     // no new pointermove arrives. Recompute the preview against the moved grid.
     const scrollAtEdge = () => {
-      if (autoScrollAtDragEdge(latestPointer.clientX, latestPointer.clientY, [timelineRef.current])) {
+      if (!overReturn(latestPointer.clientX, latestPointer.clientY) && autoScrollAtDragEdge(latestPointer.clientX, latestPointer.clientY, [timelineRef.current])) {
         move(latestPointer);
       }
       autoScrollFrame = window.requestAnimationFrame(scrollAtEdge);
@@ -7056,7 +7066,8 @@ if (cached?.data && cached?.settings) {
         preserveTimelineViewportOnNextDataChange();
         // Check if dropped on all-day bar first
         const alldayEl = document.querySelector<HTMLElement>(".df-timeline-allday, .df-timeline-3day-allday");
-        if (alldayEl) {
+        const onReturnRail = overReturn(upEvent.clientX, upEvent.clientY);
+        if (alldayEl && !onReturnRail) {
           const alldayRect = alldayEl.getBoundingClientRect();
           const pad = 6;
           if (upEvent.clientX >= alldayRect.left - pad && upEvent.clientX <= alldayRect.right + pad && upEvent.clientY >= alldayRect.top - pad && upEvent.clientY <= alldayRect.bottom + pad) {
@@ -7095,7 +7106,7 @@ if (cached?.data && cached?.settings) {
         const dropElement = document.elementFromPoint(upEvent.clientX, upEvent.clientY);
         const droppedOnCandidatePanel = Boolean(dropElement?.closest(".df-candidate-panel, .df-mobile-candidates-trigger"));
         const droppedOutsideTimeline = pointerOutsideTimeline(upEvent.clientX, upEvent.clientY);
-        if (droppedOnCandidatePanel) {
+        if (onReturnRail || droppedOnCandidatePanel) {
           returnTimelineTaskToCandidates(task.id, today);
         } else if (droppedOutsideTimeline) {
           // Outside either drop target, retain the existing time block.
@@ -10639,7 +10650,7 @@ if (cached?.data && cached?.settings) {
   const toastAction = toast?.action;
   const toastNotice = toast && !slotPreview && (
     <div key={toast.id} inert={toastClosing} data-motion-closing={toastClosing || undefined}
-      className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={candidateFeedback && portraitLayout && !dockFeedback || undefined}>
+      className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={mobileExecution && portraitLayout && !dockFeedback && (candidateFeedback || toastAction?.undo) || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
       {toast.shift && <Button variant="text" onClick={() => { dismissToast(); toast.shift?.onClick(); }}>{toast.shift.label}</Button>}
       {toastAction && (toastAction.undo
@@ -10809,7 +10820,7 @@ if (cached?.data && cached?.settings) {
 
   return (
     <WorkspaceMenus.Provider value={menuBindings}>
-    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-ai-open={aiOpen || undefined} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
+    <div className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-return-peek={drag?.portraitReturn || undefined} data-ai-open={aiOpen || undefined} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header">
@@ -11027,6 +11038,9 @@ if (cached?.data && cached?.settings) {
             )}
           </div>}
           {compactLayout && compactExecuteView === "schedule" && timelineDatePicker}
+          {drag?.portraitReturn && <div data-portrait-return-target="" data-hovered={drag.overReturn || undefined} className="df-portrait-return-rail">
+            <span aria-hidden="true">‹</span><span>{lang === "zh" ? "移回任务区" : "Back to tasks"}</span>
+          </div>}
           <CandidatePanelShell
             panelRef={candidatePanelRef}
             ariaLabel={mobileExecution ? (lang === "zh" ? "待安排任务" : "Tasks to schedule") : undefined}
