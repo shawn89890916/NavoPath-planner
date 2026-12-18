@@ -64,9 +64,17 @@ export async function exerciseUi(){
   finally{URL.createObjectURL=makeUrl;HTMLAnchorElement.prototype.click=anchorClick;}
   await click("Clear date filter");await tick();checkGeometry();
   window.metricsFixture.setTheme("dark");await tick();checkGeometry();
-  await selectView("Time","Time trend");await click("Calendar heatmap");await wait(()=>document.querySelector(".df-metric-calendar-grid"),"Calendar heatmap not loaded");checkGeometry();
+  await selectView("Time","Time trend");await click("Completed schedule heatmap");await wait(()=>document.querySelector(".df-metric-calendar-grid"),"Completed schedule heatmap not loaded");checkGeometry();
   await selectView("Engagement","Daily rating trend");checkGeometry();
-  await selectView("Overview","Selected range");checkGeometry();
+  await selectView("Overview","Weekly rhythm");checkGeometry();
+  const rhythmMode=document.querySelector("select.df-rhythm-mode");
+  assert([...rhythmMode?.options||[]].some(option=>option.value==="tracked"),"Weekly rhythm must offer measured time for the fixture");
+  rhythmMode.value="tracked";
+  rhythmMode.dispatchEvent(new Event("change",{bubbles:true}));
+  const rhythmDay=await wait(()=>[...document.querySelectorAll("button.df-rhythm-day")].find(day=>day.querySelector("[data-series]")),"No populated rhythm day");
+  rhythmDay.click();
+  const rhythmDetailId=rhythmDay.getAttribute("aria-controls");
+  await wait(()=>rhythmDay.getAttribute("aria-expanded")==="true"&&document.getElementById(rhythmDetailId)?.textContent.includes(taskName),"Rhythm day details did not show the task");
   await selectView("Execution","First observed daily plan");await wait(()=>document.querySelector(".df-metric-insight-scatter circle"),"Observed execution scatter missing");
   const circle=document.querySelector(".df-metric-insight-scatter circle"),cx=circle.getAttribute("cx");
   await click("Last observed schedule");await wait(()=>button("Last observed schedule")?.getAttribute("aria-checked")==="true","Scatter reference did not switch");assert(cx===document.querySelector(".df-metric-insight-scatter circle").getAttribute("cx"),"Unchanged schedule should have identical point");checkGeometry();
@@ -74,15 +82,15 @@ export async function exerciseUi(){
   const saved=document.querySelector(".df-metric-saved-views");saved.open=true;const input=saved.querySelector("input");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Fixture only");input.dispatchEvent(new Event("input",{bubbles:true}));
   await wait(()=>!button("Save as new",saved).disabled,"Saved-view input not accepted");await click("Save as new",saved);await wait(()=>readSavedViews(scope).some(v=>v.name==="Fixture only"),"Saved view not persisted");
-  await selectView("Time","Time trend");await click("Calendar heatmap");
+  await selectView("Time","Time trend");await click("Completed schedule heatmap");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Calendar preset");input.dispatchEvent(new Event("input",{bubbles:true}));
   await click("Save as new",saved);
   const preset=await wait(()=>readSavedViews(scope).find(v=>v.name==="Calendar preset"),"Calendar preset not persisted");
-  await click("Table");await selectView("Overview","Selected range");
+  await click("Table");await selectView("Overview","Weekly rhythm");
   const picker=saved.querySelector("select");
   picker.value="";picker.dispatchEvent(new Event("change",{bubbles:true}));
   picker.value=preset.id;picker.dispatchEvent(new Event("change",{bubbles:true}));
-  await wait(()=>button("Time")?.getAttribute("aria-selected")==="true"&&button("Calendar heatmap")?.getAttribute("aria-checked")==="true","Restored view/chart selections did not follow the preset");
+  await wait(()=>button("Time")?.getAttribute("aria-selected")==="true"&&button("Completed schedule heatmap")?.getAttribute("aria-checked")==="true","Restored view/chart selections did not follow the preset");
   window.metricsFixture.setAccount(other);await wait(()=>document.querySelector(".df-metric-saved-views select")?.options.length===1,"Account switch leaked saved view");
   await selectView("Projects","Project comparison");
   const keyButton=await wait(()=>button("Time",document.querySelector("[role=tablist][data-np-segmented]")),"Keyboard target missing");keyButton.focus();

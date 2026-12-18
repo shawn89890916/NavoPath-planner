@@ -37,6 +37,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("day-start", { category: "workflow" }, "一天开始时间", "Day start time", "timeline boundary 跨天"),
   entry("default-timeline", { category: "workflow" }, "默认时间轴视图", "Default timeline view", "day 3-day week month 日 周 月"),
   entry("continuous-scroll", { category: "workflow" }, "开启无限跨天滚动", "Continuous cross-day scroll", "timeline"),
+  entry("engagement", { category: "workflow" }, "投入度", "Engagement", "rating 标记 专注"),
   entry("hide-completed", { category: "workflow" }, "隐藏已完成任务", "Hide completed tasks", "timeline 时间轴"),
   entry("shortcuts", { category: "general" }, "快捷键", "Shortcuts", "keyboard hotkeys help 帮助"),
   entry("restart-onboarding", { category: "general" }, "重新开始新手指南", "Restart onboarding guide", "tutorial 引导"),
@@ -62,7 +63,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("metrics-habits", { category: "plugins" }, "习惯是否计入统计", "Include habits in metrics", "statistics habits 统计"),
   entry("metrics-completion", { category: "plugins" }, "指标完成状态筛选", "Metrics completion filter", "statistics filter 统计"),
   entry("habit-candidates", { category: "plugins", pluginOwner: "official:habits" }, "候选中的习惯区", "Habits in candidates", "习惯"),
-  entry("engagement", { category: "plugins", anchor: "plugin-market" }, "投入度评分", "Engagement rating", "engagement effort focus density weighted 80% 投入 专注 评分 颜色 密度 时长 加权"),
 
   entry("account", { category: "account-data" }, "个人资料与账户", "Profile & account", "avatar name plan subscription 头像 用户名 方案"),
   entry("sync", { category: "account-data" }, "同步", "Sync", "cloud interval push pull 云端"),

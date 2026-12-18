@@ -1,0 +1,81 @@
+.df-rhythm {
+  --df-rhythm-other: var(--paper-rule-strong);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  color: var(--text-main);
+}
+.df-rhythm-header { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+.df-rhythm-heading { min-width: 0; }
+.df-rhythm-header .df-rhythm-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.df-rhythm-tools > div { display: flex; align-items: center; gap: 2px; }
+.df-rhythm-header h3, .df-rhythm-header p, .df-rhythm h4, .df-rhythm p { margin: 0; }
+.df-rhythm-header h3 { font-size: 16px; }
+.df-rhythm-header p { padding-top: 4px; color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.df-rhythm .df-rhythm-mode {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 5px;
+}
+.df-rhythm .df-rhythm-mode:hover { background: color-mix(in srgb, var(--text-muted) 8%, transparent); }
+.df-rhythm .df-rhythm-summary { font-size: 15px; font-weight: 600; }
+.df-rhythm-summary > span { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.df-rhythm button { min-width: 0; font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+.df-rhythm :is(button, select):focus-visible { outline: 2px solid var(--accent-active); outline-offset: 1px; }
+.df-rhythm .df-rhythm-day:focus-visible { outline: none; }
+.df-rhythm .df-rhythm-day:focus-visible .df-rhythm-weekday { outline: 2px solid var(--accent-active); outline-offset: 2px; border-radius: 2px; }
+.df-rhythm button[aria-expanded="true"]:not(.df-rhythm-day) { background-color: color-mix(in srgb, var(--accent-active) 10%, transparent); }
+.df-rhythm .df-rhythm-day[aria-expanded="true"] .df-rhythm-weekday { box-shadow: inset 0 -1px var(--accent-active); color: var(--text-main); font-weight: 600; }
+.df-rhythm .df-rhythm-day[aria-expanded="true"] .df-rhythm-bar { box-shadow: 0 -2px var(--accent-active); }
+.df-rhythm .df-rhythm-upcoming { color: var(--text-muted); }
+.df-rhythm .df-rhythm-upcoming .df-rhythm-axis { border-bottom-style: dashed; }
+.df-rhythm-composition {
+  --df-rhythm-primary: color-mix(in srgb, var(--df-rhythm-project-1, #6386a2) 85%, var(--text-muted));
+  --df-rhythm-secondary: color-mix(in srgb, var(--df-rhythm-project-2, #aa8059) 85%, var(--text-muted));
+  display: grid;
+  gap: 8px;
+}
+.df-rhythm-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.df-rhythm .df-rhythm-day { display: grid; grid-template-rows: 106px auto auto; place-items: center; gap: 4px; padding-block: 4px; border-radius: 4px; }
+.df-rhythm-axis { width: 100%; align-self: stretch; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--paper-rule); }
+.df-rhythm-bar { width: min(100%, 27px); height: var(--df-rhythm-size); display: flex; flex-direction: column-reverse; overflow: clip; border-radius: 3px 3px 0 0; }
+.df-rhythm-bar > span { display: block; height: var(--df-rhythm-size); }
+.df-rhythm [data-series="0"] { background: var(--df-rhythm-primary); }
+.df-rhythm [data-series="1"] { background: var(--df-rhythm-secondary); }
+.df-rhythm [data-series="2"] { background: var(--df-rhythm-other); }
+.df-rhythm-weekday, .df-rhythm-value { font-size: 12px; font-variant-numeric: tabular-nums; }
+.df-rhythm-weekday { color: var(--text-muted); min-width: 1.2em; text-align: center; }
+.df-rhythm-legend, .df-rhythm-detail ul { list-style: none; margin: 0; padding: 0; }
+.df-rhythm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-muted); font-size: 12px; }
+.df-rhythm-legend li { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.df-rhythm-legend li span { height: 8px; flex: 0 0 8px; border-radius: 2px; }
+.df-rhythm-plan { display: grid; grid-template-columns: auto repeat(7, minmax(0, 1fr)); gap: 3px; align-items: center; text-align: center; font-size: 12px; }
+.df-rhythm-plan-row { display: contents; }
+.df-rhythm-plan-row > span { padding-inline-end: 4px; text-align: start; }
+.df-rhythm-plan-row > button { min-height: 30px; background: color-mix(in srgb, var(--accent-active) var(--df-rhythm-size), var(--paper-bg)); border: 1px solid var(--paper-rule); border-radius: 4px; }
+.df-rhythm-plan-row > button[data-all-day] { background: none; border-color: transparent; }
+.df-rhythm-plan-row > button[aria-expanded="true"] { outline: 1px solid var(--accent-active); outline-offset: -1px; }
+.df-rhythm-plan-row > button:focus-visible { outline-width: 2px; }
+.df-rhythm-projects button { display: grid; gap: 6px; width: 100%; text-align: start; padding-block: 8px; }
+.df-rhythm-project-label { display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: space-between; overflow-wrap: anywhere; font-size: 13px; }
+.df-rhythm-project-label > span { color: var(--text-muted); font-size: 12px; }
+.df-rhythm-project-track { height: 6px; }
+.df-rhythm-project-total { display: block; width: var(--df-rhythm-size); height: 100%; background: var(--paper-rule-strong); border-radius: 2px; overflow: clip; }
+.df-rhythm-project-total > span { display: block; width: var(--df-rhythm-size); height: 100%; background: var(--accent-active); }
+.df-rhythm-detail { border-top: 1px solid var(--paper-rule); padding-top: 9px; }
+.df-rhythm-detail h4 { font-size: 13px; font-weight: 600; }
+.df-rhythm-detail li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--paper-rule); padding-block: 7px; font-size: 13px; }
+.df-rhythm-detail li > :first-child { min-width: 0; text-align: start; overflow-wrap: anywhere; }
+.df-rhythm-detail li > :nth-child(2), .df-rhythm-empty { color: var(--text-muted); font-size: 12px; }
+.df-rhythm-detail h4 + .df-rhythm-empty { padding-top: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .df-rhythm button { transition: background-color 150ms ease-out; }
+}

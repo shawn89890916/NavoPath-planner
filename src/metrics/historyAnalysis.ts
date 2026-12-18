@@ -1,6 +1,7 @@
 import type { AnalyticsEvent, AnalyticsSnapshot } from "./activityEvents";
 import type { PlannerData } from "../types";
 import { calendarDateTimeSpanMinutes } from "../utils/timelineRecords";
+import { isMeasuredTimeSource } from "./reviewMetrics";
 function validDate(v:unknown):v is string{return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+"T00:00:00Z"));}
 function validClock(v:unknown):v is string{return typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);}
 export function observedScheduleMinutes(v?:AnalyticsSnapshot):number|null{
@@ -82,7 +83,7 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
   const trackedByRecord=new Map<string,number>();
   const rangeStart=range.start.getTime(),rangeEnd=range.end.getTime();
   for(const entry of data.timeEntries||[]){
-    if(!entry.timelineRecordId)continue;
+    if(!entry.timelineRecordId||!isMeasuredTimeSource(entry.source))continue;
     const a=Date.parse(entry.startAt),b=Date.parse(entry.endAt);
     if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a||a<rangeStart||b>rangeEnd||!Number.isFinite(entry.durationMinutes)||entry.durationMinutes<=0)continue;
     const key=recordKey(entry.taskId,entry.timelineRecordId);trackedByRecord.set(key,(trackedByRecord.get(key)||0)+entry.durationMinutes);

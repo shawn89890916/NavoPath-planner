@@ -3,7 +3,7 @@ import type { V2ActivityFacts, V2ActivityQuery } from "../extensions/sdkV2";
 import { V2ContractError } from "../extensions/runtimeV2";
 import { buildTimeAllocationMetrics, type TimeAllocationMetrics } from "./timeAllocation";
 import { buildInsights } from "./insightFacts";
-import { engagementMinutes } from "../utils/engagement";
+import { engagementMinutes, explicitEngagement } from "../utils/engagement";
 
 type Tracked = ReturnType<typeof buildInsights>["trackedEntries"];
 
@@ -21,8 +21,9 @@ export function projectActivityFacts(allocation: TimeAllocationMetrics, tracked:
     })),
     actual: tracked.map(e => {
       const task = tasks?.get(e.taskId), record = task?.timelineRecords?.find(item => item.id === e.recordId);
+      const score = explicitEngagement(record ? record.engagement : e.recordId ? undefined : task?.engagement);
       return { id: e.id, taskId: e.taskId, start: e.start.toISOString(), end: e.end.toISOString(), minutes: e.minutes,
-        ...(engagementEnabled ? { weightedMinutes: engagementMinutes(e.minutes, record ? record.engagement : task?.engagement) } : {}) };
+        ...(engagementEnabled && score !== undefined ? { weightedMinutes: engagementMinutes(e.minutes, score) } : {}) };
     }),
   };
 }

@@ -3,11 +3,12 @@ import { lazy,Suspense,useEffect,useMemo,useState } from "react";
 const MetricsProjectDetails=lazy(()=>import("./MetricsProjectDetails"));
 import type { Language,PlannerData } from "../types";
 import type { TimeAllocationMetrics } from "./timeAllocation";
-import type { buildInsights } from "./insightFacts";
+import { buildInsights } from "./insightFacts";
 import { buildEngagementBreakdown,ratingMean,ratingCoverage,projectActivityTrend,type RatingRow } from "./engagementBreakdown";
+import { isMeasuredTimeSource } from "./reviewMetrics";
 import type { MetricsQuery } from "./savedViews";
 
-type Props={view:"engagement"|"projects";data:PlannerData;allocation:TimeAllocationMetrics;result:ReturnType<typeof buildInsights>;dayStartMinutes:number;lang:Language;query:MetricsQuery;onApplyQuery:(q:MetricsQuery)=>void};
+type Props={view:"engagement"|"projects";data:PlannerData;allocation:TimeAllocationMetrics;result:ReturnType<typeof buildInsights>;dayStartMinutes:number;engagementEnabled?:boolean;lang:Language;query:MetricsQuery;onApplyQuery:(q:MetricsQuery)=>void};
 const duration=(n:number)=>Math.round(n)+" min";
 const pct=(n:number|null)=>n===null?"—":n.toFixed(1)+"%";
 const empty:RatingRow={id:"",completedMinutes:0,ratedMinutes:0,weightedMinutes:0,completedExecutions:0,ratedExecutions:0};
@@ -15,18 +16,22 @@ type Sort="scheduled"|"completed"|"tracked"|"rating";
 export default function MetricsBreakdown(p:Props){
   const t=(zh:string,en:string)=>p.lang==="zh"?zh:en;
   const r=p.result;
+  const {data,allocation,dayStartMinutes,query:{projects:projectFilter,habit,completion}}=p;
+  const measured=useMemo(()=>p.view==="projects"?buildInsights(data,allocation,{dayStartMinutes,projectIds:projectFilter,habitMode:habit,completion,trackedSourceFilter:isMeasuredTimeSource}):null,[p.view,data,allocation,dayStartMinutes,projectFilter,habit,completion]);
+  const measuredProjects=useMemo(()=>new Map(measured?.projects.map(x=>[x.id,x])),[measured]);
   const ratings=useMemo(()=>buildEngagementBreakdown(p.data,p.allocation,p.dayStartMinutes),[p.data,p.allocation,p.dayStartMinutes]);
   const projectLabels=useMemo(()=>new Map(p.data.projects.map(x=>[x.id,x.title])),[p.data.projects]);
   const label=(id:string)=>id==="__unassigned__"?t("未归属","Unassigned"):projectLabels.get(id)||id;
   const projectRatings=useMemo(()=>new Map(ratings.projects.map(x=>[x.id,x])),[ratings.projects]);
-  const [sort,setSort]=useState<Sort>("scheduled"),[selected,setSelected]=useState<string|null>(null),[page,setPage]=useState(0),[detailDate,setDetailDate]=useState<string|null>(null);
+  const [pickedSort,setSort]=useState<Sort>("scheduled"),[selected,setSelected]=useState<string|null>(null),[page,setPage]=useState(0),[detailDate,setDetailDate]=useState<string|null>(null);
+  const sort = pickedSort==="rating"&&!p.engagementEnabled?"scheduled":pickedSort;
   useEffect(()=>{setPage(0);setSelected(null);setDetailDate(null);},[p.view,p.allocation.range,p.query.projects,p.query.habit,p.query.completion]);
   const projects=useMemo(()=>[...r.projects].sort((a,b)=>{
-    const value=(x:typeof a)=>sort==="rating"?ratingMean(projectRatings.get(x.id)||empty)??-1:sort==="tracked"&&!x.trackedSessions?-1:x[sort];
+    const value=(x:typeof a)=>sort==="rating"?ratingMean(projectRatings.get(x.id)||empty)??-1:sort==="tracked"?(measuredProjects.get(x.id)?.trackedSessions?measuredProjects.get(x.id)!.tracked:-1):x[sort];
     return value(b)-value(a)||a.id.localeCompare(b.id);
-  }),[r.projects,sort,projectRatings]);
+  }),[r.projects,sort,projectRatings,measuredProjects]);
   const active=projects.find(x=>x.id===selected);
-  const trend=useMemo(()=>active?projectActivityTrend(p.allocation,r.trackedEntries,active.id,p.dayStartMinutes):[],[p.allocation,r.trackedEntries,active?.id,p.dayStartMinutes]);
+  const trend=useMemo(()=>active?projectActivityTrend(p.allocation,measured?.trackedEntries??[],active.id,p.dayStartMinutes):[],[p.allocation,measured,active?.id,p.dayStartMinutes]);
   const visibleTrend=trend.slice(-60);
   const day=trend.some(x=>x.date===detailDate)?detailDate:null;
   const trendMax=visibleTrend.reduce((n,v)=>Math.max(n,v.scheduled,v.completed,v.tracked),1);
@@ -51,20 +56,25 @@ export default function MetricsBreakdown(p:Props){
       <h3>{t("按项目","By project")}</h3>{ratingRows(ratings.projects.slice(page*25,page*25+25),x=>label(x.id))}{pager(ratings.projects.length)}
     </>;
   }
+  const measuredProjectTime = (id:string) => {
+    const item=measuredProjects.get(id);
+    return item?.trackedSessions?item.tracked:null;
+  };
   const visible=projects.slice(page*25,page*25+25);
-  const val=(x:typeof projects[number])=>sort==="rating"?ratingMean(projectRatings.get(x.id)||empty):sort==="tracked"?(x.trackedSessions?x.tracked:null):x[sort];
+  const val=(x:typeof projects[number])=>sort==="rating"?ratingMean(projectRatings.get(x.id)||empty):sort==="tracked"?measuredProjectTime(x.id):x[sort];
   const max=sort==="rating"?100:projects.reduce((m,x)=>Math.max(m,val(x)??0),1);
-  const sortLabel=(x:Sort)=>x==="scheduled"?t("排程","Scheduled"):x==="completed"?t("完成排程","Completed schedule"):x==="tracked"?t("计时","Tracked"):t("投入度","Rating");
+  const sortLabel=(x:Sort)=>x==="scheduled"?t("排程","Scheduled"):x==="completed"?t("完成排程","Completed schedule"):x==="tracked"?t("实际计时","Measured time"):t("投入度","Rating");
   return <>
-    <h3>{t("项目对比","Project comparison")}</h3><p>{t("按当前项目归属；已删除任务的存留计时使用记录中的归属。无计时或评分显示 —。点击项目展开明细。","Current project attribution; surviving time entries of deleted tasks use recorded attribution. Missing time or rating is —. Select a project for details.")}</p>
-    <SegmentedControl label={t("统计排序","Sort statistics")} value={sort} items={(["scheduled","completed","tracked","rating"] as Sort[]).map(value=>({value,label:sortLabel(value)}))} onChange={value=>{setSort(value);setPage(0);}} />
+    <h3>{t("项目对比","Project comparison")}</h3><p>{t("按当前项目归属；已删除任务的存留计时使用记录中的归属。无记录显示 —。点击项目展开明细。","Uses current project attribution or recorded attribution if the task was deleted. A dash means no record. Select a project for details.")}</p>
+    <SegmentedControl label={t("统计排序","Sort statistics")} value={sort} items={(["scheduled","completed","tracked",...(p.engagementEnabled?["rating"]:[])] as Sort[]).map(value=>({value,label:sortLabel(value)}))} onChange={value=>{setSort(value);setPage(0);}} />
     {visible.map(x=><button type="button" className="df-metric-group-row" key={x.id} aria-pressed={selected===x.id} onClick={()=>{setSelected(id=>id===x.id?null:x.id);setDetailDate(null);}}><span>{label(x.id)}</span><progress max={max} value={val(x)??0}/><strong>{val(x)===null?"—":sort==="rating"?pct(val(x)):duration(val(x)!)}</strong></button>)}
+    {r.trackedEntries.some(e=>e.source==="external")&&<p>{t("外部记录（不计入实际计时）","Imported time (not included in measured time)")}: {duration(r.trackedBySource.external)}</p>}
     {!visible.length&&<p>{t("所选范围没有项目活动。","No project activity in this range.")}</p>}{pager(projects.length)}
-    <div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("项目","Project")}</th><th>{t("排程","Scheduled")}</th><th>{t("完成","Completed")}</th><th>{t("计时","Tracked")}</th><th>{t("完成执行","Done / all")}</th><th>{t("评分覆盖","Rating coverage")}</th></tr></thead><tbody>{visible.map(x=>{const a=projectRatings.get(x.id)||empty;return <tr key={x.id}><td><button type="button" className="df-metrics-text-action" aria-pressed={selected===x.id} onClick={()=>{setSelected(id=>id===x.id?null:x.id);setDetailDate(null);}}>{label(x.id)}</button></td><td>{duration(x.scheduled)}</td><td>{duration(x.completed)}</td><td>{x.trackedSessions?duration(x.tracked):"—"}</td><td>{a.completedExecutions}/{x.executions}</td><td>{pct(ratingCoverage(a))}</td></tr>;})}</tbody></table></div>
+    <div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("项目","Project")}</th><th>{t("排程","Scheduled")}</th><th>{t("完成","Completed")}</th><th>{t("实际计时","Measured time")}</th><th>{t("完成执行","Done / all")}</th>{p.engagementEnabled&&<th>{t("评分覆盖","Rating coverage")}</th>}</tr></thead><tbody>{visible.map(x=>{const a=projectRatings.get(x.id)||empty;return <tr key={x.id}><td><button type="button" className="df-metrics-text-action" aria-pressed={selected===x.id} onClick={()=>{setSelected(id=>id===x.id?null:x.id);setDetailDate(null);}}>{label(x.id)}</button></td><td>{duration(x.scheduled)}</td><td>{duration(x.completed)}</td><td>{measuredProjectTime(x.id)===null?"—":duration(measuredProjectTime(x.id)!)}</td><td>{a.completedExecutions}/{x.executions}</td>{p.engagementEnabled&&<td>{pct(ratingCoverage(a))}</td>}</tr>;})}</tbody></table></div>
     {active&&<><h3>{label(active.id)} · {t("活动趋势","Activity trend")}</h3><div className="df-metric-insight-actions"><button type="button" className="df-metrics-text-action" onClick={()=>p.onApplyQuery({...p.query,projects:p.query.projects.length===1&&p.query.projects[0]===active.id?[]:[active.id]})}>{p.query.projects.length===1&&p.query.projects[0]===active.id?t("清除项目筛选","Clear project filter"):t("筛选此项目","Filter to project")}</button><button type="button" className="df-metrics-text-action" onClick={()=>{setSelected(null);setDetailDate(null);}}>{t("收起","Collapse")}</button></div>
       <p>{t("显示有活动的最近 60 个日期；按设置的日界线统计。计时缺失显示 —。","Latest 60 dates with activity, using the configured day boundary. Missing tracked time is —.")}</p>
       <div className="df-metric-insight-trend">{visibleTrend.map(d=>{return <button type="button" key={d.date} aria-label={d.date+" · "+duration(d.scheduled)+" / "+duration(d.completed)+" / "+(d.trackedSessions?duration(d.tracked):"—")} aria-pressed={day===d.date} onClick={()=>setDetailDate(v=>v===d.date?null:d.date)} title={d.date+" · "+duration(d.scheduled)+" / "+duration(d.completed)+" / "+(d.trackedSessions?duration(d.tracked):"—")}><span>{d.date.slice(5)}</span><span className="df-metric-insight-bars">{[d.scheduled,d.completed,d.tracked].map((v,i)=><i key={i} style={{height:v/trendMax*100+"%"}}/>)}</span></button>;})}</div>
-      <p>{t("依次为排程、完成排程、计时。点击日期筛选下方任务和执行明细，再点击可清除。","Scheduled / completed schedule / tracked. Select a date to filter the task and execution details below; select again to clear.")}</p><div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("日期","Date")}</th><th>{t("排程","Scheduled")}</th><th>{t("完成","Completed")}</th><th>{t("计时","Tracked")}</th></tr></thead><tbody>{visibleTrend.map(d=><tr key={d.date}><td>{d.date}</td><td>{duration(d.scheduled)}</td><td>{duration(d.completed)}</td><td>{d.trackedSessions?duration(d.tracked):"—"}</td></tr>)}</tbody></table></div>
+      <p>{t("依次为排程、完成排程、实际计时。点击日期筛选下方任务和执行明细，再点击可清除。","Scheduled / completed schedule / measured time. Select a date to filter the task and execution details below; select again to clear.")}</p><div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("日期","Date")}</th><th>{t("排程","Scheduled")}</th><th>{t("完成","Completed")}</th><th>{t("实际计时","Measured time")}</th></tr></thead><tbody>{visibleTrend.map(d=><tr key={d.date}><td>{d.date}</td><td>{duration(d.scheduled)}</td><td>{duration(d.completed)}</td><td>{d.trackedSessions?duration(d.tracked):"—"}</td></tr>)}</tbody></table></div>
       {day&&<div className="df-metric-insight-actions"><span>{t("明细日期","Detail date")}: {day}</span><button type="button" className="df-metrics-text-action" onClick={()=>setDetailDate(null)}>{t("清除日期筛选","Clear date filter")}</button></div>}
       <Suspense fallback={<p role="status">{t("正在加载项目明细…","Loading project details…")}</p>}><MetricsProjectDetails key={JSON.stringify([active.id,day])} date={day} data={p.data} allocation={p.allocation} result={r} projectId={active.id} dayStartMinutes={p.dayStartMinutes} lang={p.lang} query={p.query}/></Suspense>
     </>}

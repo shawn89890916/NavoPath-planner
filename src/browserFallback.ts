@@ -1,3 +1,5 @@
+import { cleanProjectNextTasks, normalizeProjectLinks, validProjectPhase } from "./utils/projectPrototype";
+import { isProjectProgressBlock } from "./utils/projectProgress";
 import { configureConnectionGateway } from "./connectionGateway";
 import { nativeCloudCredentials } from "./desktopCloudConfig";
 import { detectSystemLanguage } from "./i18n";
@@ -732,6 +734,7 @@ export function normalizeData(data: PlannerData): PlannerData {
     goals: uniqueRecordItems(data.goals),
     projects: uniqueRecordItems(recordItems<PlannerData["projects"][number]>(data.projects)
       .filter((project) => Boolean(persistedId(project.id)) && typeof project.title === "string")),
+    projectProgressBlocks: uniqueRecordItems(recordItems<NonNullable<PlannerData["projectProgressBlocks"]>[number]>(data.projectProgressBlocks).filter(isProjectProgressBlock)),
     tasks: uniqueRecordItems(recordItems<PlannerData["tasks"][number]>(data.tasks)
       .filter((task) => Boolean(persistedId(task.id)) && typeof task.title === "string")),
     habits: uniqueRecordItems(recordItems<NonNullable<PlannerData["habits"]>[number]>(data.habits)
@@ -948,7 +951,7 @@ export function normalizeData(data: PlannerData): PlannerData {
     delete repaired.timelineRecordId;
     return repaired;
   });
-  return normalizePlannerDataForClient(normalizeTreeOrder({
+  return cleanProjectNextTasks(normalizePlannerDataForClient(normalizeTreeOrder({
     ...safeData,
     goals: safeData.goals.map((goal) => ({
       ...goal,
@@ -968,6 +971,10 @@ export function normalizeData(data: PlannerData): PlannerData {
         category: persistedCategory(project.category),
         notes: boundedPersistedString(project.notes, MAX_PERSISTED_TEXT_LENGTH),
         completed: project.completed === true,
+        archivedAt: persistedTimestamp(project.archivedAt),
+        phase: validProjectPhase(project.phase) ? project.phase : undefined,
+        nextTaskId: persistedId(project.nextTaskId) || undefined,
+        links: normalizeProjectLinks(project.links),
         color: persistedProjectColor(project.color),
         importance: project.importance || "high",
         urgency: project.urgency || "low",
@@ -1045,7 +1052,7 @@ export function normalizeData(data: PlannerData): PlannerData {
     version: Math.max(safeData.version || 1, 2),
     events: safeData.events.filter(event => event.fixedCourse === true && event.calendarKind !== "appointment"),
     tasks: normalizedTasks,
-  }));
+  })));
 }
 
 export function fallbackData(): PlannerData {

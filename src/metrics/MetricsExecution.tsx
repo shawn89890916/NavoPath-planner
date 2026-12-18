@@ -1,18 +1,23 @@
 import { SegmentedControl } from "../components/SegmentedControl";
 import {useMemo,useState} from "react";
 import type {Language,PlannerData} from "../types";
-import type {TimeAllocationMetrics} from "./timeAllocation";
-import type {buildInsights} from "./insightFacts";
+import {buildMetricSchedule,type MetricDateRange} from "./timeAllocation";
+import {buildExecutionCounts} from "./insightFacts";
 import type {ObservedPlanHistory} from "./historyAnalysis";
 import {comparePlanBaseline,type PlanBaseline} from "./planBaseline";
 import {accuracySummary} from "./reviewMetrics";
 import type {MetricsQuery} from "./savedViews";
-type Props={scope?:string;data:PlannerData;allocation:TimeAllocationMetrics;result:ReturnType<typeof buildInsights>;dayStartMinutes:number;lang:Language;query:MetricsQuery;historyState:"ready"|"error"|"loading";plans:PlanBaseline[];observed:ObservedPlanHistory|null;onRetry:()=>void};
+type Props={scope?:string;data:PlannerData;range:MetricDateRange;dayStartMinutes:number;lang:Language;query:MetricsQuery;historyState:"ready"|"error"|"loading";plans:PlanBaseline[];observed:ObservedPlanHistory|null;onRetry:()=>void};
 const minutes=(n:number)=>(Math.round(n/6)/10).toFixed(1)+" h";
 const percent=(n:number|null)=>n===null?"—":Math.round(n)+"%";
 export default function MetricsExecution(p:Props){
-  const {result,dayStartMinutes,historyState,plans,observed}=p;
-  const start=p.allocation.range.start.getTime(),end=p.allocation.range.end.getTime();
+  const {data,range,dayStartMinutes,historyState,plans,observed,query}=p;
+  const {projects,habit,completion}=query;
+  const allocation=useMemo(()=>buildMetricSchedule({data,range,rangeOverride:range,dayStartMinutes,
+    habitMode:habit,completion,projectIds:projects}),[data,range,dayStartMinutes,habit,completion,projects]);
+  const result=useMemo(()=>buildExecutionCounts(data,allocation,{dayStartMinutes,habitMode:habit,completion,projectIds:projects}),
+    [data,allocation,dayStartMinutes,habit,completion,projects]);
+  const start=range.start.getTime(),end=range.end.getTime();
   const t=(zh:string,en:string)=>p.lang==="zh"?zh:en;
   const stat=(label:string,value:string)=><div><span>{label}</span><strong>{value}</strong></div>;
   const action=(label:string,fn:()=>void,disabled=false)=><button type="button" className="df-metrics-text-action" disabled={disabled} onClick={fn}>{label}</button>;
@@ -35,7 +40,7 @@ export default function MetricsExecution(p:Props){
         <p>{t("取消执行（单独计数）","Cancelled executions (separate count)")}: {result.statuses.cancelled}. {t("取消不进入完成比例分母。","Cancelled records are excluded from the completion-share denominator.")}</p>
       <h3>{t("每日首次观察计划","First observed daily plan")}</h3>
       <p>{t("只保存启用记录后每日第一次观察到的计划；捕获时间晚于日界线时不代表原始计划。未捕获日期不补造。","Only the first observed plan each day after opt-in is saved. A late capture is not an original day-start plan; missing days are not reconstructed.")}</p>
-      {historyState==="ready"&&plans.length?<div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("日期 / 捕获时间","Date / captured")}</th><th>{t("首次观察","First observed")}</th><th>{t("当前计划","Current plan")}</th><th>{t("后来新增","Added later")}</th><th>{t("同日保留","Retained same day")}</th><th>{t("进入筛选范围","Entered scope")}</th><th>{t("离开当前范围","Absent from current scope")}</th><th>{t("原待办已完成","Initially pending, now done")}</th></tr></thead><tbody>{plans.map(plan=>{const compatible=plan.dayStartMinutes===dayStartMinutes&&plan.timezone===Intl.DateTimeFormat().resolvedOptions().timeZone&&Date.parse(plan.dayStartAt)>=start&&Date.parse(plan.dayEndAt)<=end;const d=compatible?comparePlanBaseline(plan,p.allocation.taskEntries,p.query):null;return <tr key={plan.id}><td title={plan.timezone}>{plan.date} · {new Date(plan.capturedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</td>{d?<><td>{minutes(d.baselineMinutes)}</td><td>{minutes(d.currentMinutes)}</td><td>{minutes(d.addedMinutes)}</td><td>{minutes(d.retainedMinutes)}</td><td>{minutes(d.enteredScopeMinutes)}</td><td>{d.absentExecutions}/{d.baselineExecutions}</td><td>{d.pendingExecutions===null||!d.pendingExecutions?"—":d.completedPending+"/"+d.pendingExecutions}</td></>:<td colSpan={7}>{t("日界线、时区或日期范围不一致，无法直接对比","Incompatible day boundary, timezone or date range")}</td>}</tr>;})}</tbody></table></div>:<p>{t("暂无已捕获快照","No captured snapshots")}</p>}
+      {historyState==="ready"&&plans.length?<div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("日期 / 捕获时间","Date / captured")}</th><th>{t("首次观察","First observed")}</th><th>{t("当前计划","Current plan")}</th><th>{t("后来新增","Added later")}</th><th>{t("同日保留","Retained same day")}</th><th>{t("进入筛选范围","Entered scope")}</th><th>{t("离开当前范围","Absent from current scope")}</th><th>{t("原待办已完成","Initially pending, now done")}</th></tr></thead><tbody>{plans.map(plan=>{const compatible=plan.dayStartMinutes===dayStartMinutes&&plan.timezone===Intl.DateTimeFormat().resolvedOptions().timeZone&&Date.parse(plan.dayStartAt)>=start&&Date.parse(plan.dayEndAt)<=end;const d=compatible?comparePlanBaseline(plan,allocation.taskEntries,p.query):null;return <tr key={plan.id}><td title={plan.timezone}>{plan.date} · {new Date(plan.capturedAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</td>{d?<><td>{minutes(d.baselineMinutes)}</td><td>{minutes(d.currentMinutes)}</td><td>{minutes(d.addedMinutes)}</td><td>{minutes(d.retainedMinutes)}</td><td>{minutes(d.enteredScopeMinutes)}</td><td>{d.absentExecutions}/{d.baselineExecutions}</td><td>{d.pendingExecutions===null||!d.pendingExecutions?"—":d.completedPending+"/"+d.pendingExecutions}</td></>:<td colSpan={7}>{t("日界线、时区或日期范围不一致，无法直接对比","Incompatible day boundary, timezone or date range")}</td>}</tr>;})}</tbody></table></div>:<p>{t("暂无已捕获快照","No captured snapshots")}</p>}
       {historyState==="ready"&&plans.length>0&&<p>{t("同日保留为原记录在当前筛选范围内的排程时长；离开范围可能是改期、删除或归属变化，并不等同取消。原待办已完成仅统计新格式快照中明确存在、当时未完成的真实执行，需选择全部完成状态；旧快照、预测实例及零分母显示 —。","Retained means current scheduled time of original records in scope. Absence can reflect moving, deletion or attribution changes, not necessarily cancellation. Initially pending completion uses explicitly existing, pending executions from new snapshots with all statuses selected; old snapshots, projections and zero denominators are unknown.")}</p>}
       {historyState==="ready"&&plans.length===366&&<p>{t("最多显示最近 366 个每日快照。","Showing up to the latest 366 daily snapshots.")}</p>}
       <h3>{t("已观察到的计划变更","Observed plan changes")}</h3>{historyState==="error"&&action(t("重试读取","Retry read"),p.onRetry)}

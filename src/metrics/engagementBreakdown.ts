@@ -1,5 +1,5 @@
 import type { PlannerData } from "../types";
-import { normalizeEngagement } from "../utils/engagement";
+import { explicitEngagement } from "../utils/engagement";
 import { metricDay, type buildInsights } from "./insightFacts";
 import type { TimeAllocationMetrics } from "./timeAllocation";
 
@@ -35,7 +35,7 @@ export function buildEngagementBreakdown(data:PlannerData,allocation:TimeAllocat
     const task=tasks.get(e.taskId);if(!task)continue;
     const record=records.get(e.taskId)?.get(e.recordId);
     const value=record?record.engagement:e.recordId===`legacy-${task.id}`||e.recordId.startsWith("metric-all-day-")?task.engagement:undefined;
-    const score=typeof value==="number"&&Number.isFinite(value)?normalizeEngagement(value):undefined;
+    const score=explicitEngagement(value);
     const minutes=rawMinutes(e.scheduledStart,e.scheduledEnd);if(!minutes)continue;
     const projectId=task.projectId||"__unassigned__",key=JSON.stringify([e.taskId,e.recordId]);
     let ex=executions.get(key);

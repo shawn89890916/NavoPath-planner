@@ -1,5 +1,21 @@
 # NavoPath 更新日志
 
+## 2026-12-18
+
+### Desktop · 2.2.2 Beta 11
+
+#### 新增
+
+- 把项目拖进时间轴即可安排项目时间块；点项目名或时间块，可在同一个编辑抽屉勾选、移动和添加项目任务。时间块的时间和备注单独保存，归档项目也不会删除任务或已有安排。
+- 项目可以设置状态、指定一个未完成任务作为下一步并保存链接。点进度可筛出未完成任务，也可以跳到只看这个项目的统计。
+- 统计首页改为一周节奏，点某天可查看详情。区分真实计时、计划排期和项目进度；大量历史记录的查询仍可能偏慢。
+- 投入度成为内置功能，默认关闭。开启后可手动记录投入度；默认显示的 80% 不会自动计入统计。
+
+#### 改进
+
+- 任务和项目的右键菜单各保留一项「转换为」，展开后再选择要转成的类型。
+- 规划任务行只保留「更多」操作按钮，安排和修改预估时长收进菜单；时长仍显示。
+
 ## 2026-12-16
 
 ### Desktop · 2.2.2 Beta 10
@@ -3993,6 +4009,22 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-18
+
+### Desktop · 2.2.2 Beta 11
+
+#### Added
+
+- Drag a project onto the timeline to schedule a project time block. Click the project name or its block to check off, move, or add tasks in the same drawer. Block time and notes are saved separately; archiving keeps the project's tasks and existing plans.
+- Set a project status, pick one unfinished task as the next step, and save links. Click progress to see unfinished tasks, or open metrics scoped to that project.
+- Metrics opens with a weekly view. Click a day for details, and see recorded time, planned schedules, and project progress separately. Very large activity histories may still take longer to open.
+- Engagement is now built in and off by default. When enabled, ratings count only after you set them; displaying the default 80% does not count.
+
+#### Improved
+
+- Task and project context menus now use a single Convert to submenu for choosing the target type.
+- Planning task rows keep a single More button for scheduling and editing estimates, while still showing the estimated duration.
 
 ## 2026-12-16
 

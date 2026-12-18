@@ -1,13 +1,15 @@
+import { PROJECT_LINK_LIMIT, projectDisplayedPhase, validProjectPhase } from "./utils/projectPrototype";
+import { ProjectEditorLinks, ProjectEditorTasks, ProjectProgressFields } from "./components/ProjectProgressEditor";
 import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor";
 import { uid } from "./utils/ids";
 import { setTaskCompletion } from "./utils/taskCompletion";
 import { workspaceNow } from "./workspaceEnvironment";
 import { SettingColorInput } from "./components/SettingsControls";
-import { SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, addMinutes, taskDuration, recurrenceOptions, recurrenceLabel, formatMinutes, formatDuration, ProjectChoice, ProjectCreateRow } from "./WorkspacePresentation";
-import React, { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, categories, addMinutes, taskDuration, recurrenceOptions, recurrenceLabel, formatMinutes, formatDuration, ProjectChoice, ProjectCreateRow } from "./WorkspacePresentation";
+import React, { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { lazy, Suspense } from "react";
-import type { Habit, Language, PlannerData, Priority, Project, RecurrenceFrequency, Subtask, Task, TaskLevel, TaskRecurrence } from "./types";
+import type { Habit, Language, PlannerData, Priority, Project, ProjectProgressBlock, RecurrenceFrequency, Subtask, Task, TaskLevel, TaskRecurrence } from "./types";
 import { t } from "./i18n";
 import { taskMetaPatch } from "./utils/productivityModel";
 import { addDays, buildRecurrenceOccurrenceId, isRecurringScheduledTask } from "./utils/recurrence";
@@ -61,6 +63,14 @@ const MobileTaskSummary = lazy(() => import("./MobileTaskSummary"));
 const EngagementRating = lazy(() => import("./components/EngagementRating").then(module => ({ default: module.EngagementRating })));
 
 export default function EditDrawer(props: {
+  onOpenProjectMetrics?: (projectId: string) => void;
+  onProjectUpdate?: (projectId: string, patch: Partial<Project>) => void;
+  projectProgress?: ProjectProgressBlock;
+  onSaveProjectProgress?: (block: ProjectProgressBlock) => void;
+  onDeleteProjectProgress?: (id: string) => void;
+  onProjectArchive?: (projectId: string, archived: boolean) => void;
+  onAddProjectTask?: (projectId: string, title: string) => void;
+  onToggleProjectTask?: (taskId: string) => void;
   menuRepeat?: boolean;
   engagementEnabled?: boolean;
   habitsEnabled: boolean;
@@ -70,6 +80,11 @@ export default function EditDrawer(props: {
 }) {
   const dialog = useInAppDialog(props.lang);
   const [newProjectTitle, setNewProjectTitle] = useState("");
+  const [editingProjectLinkId, setEditingProjectLinkId] = useState("");
+  const [dirtyBlockId, setDirtyBlockId] = useState("");
+  const updateDirtyBlock = useCallback((id: string, dirty: boolean) => {
+    setDirtyBlockId(current => dirty ? id : current === id ? "" : current);
+  }, []);
   const keepCreateChooserFocus = useRef(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [durationPickerOpen, setDurationPickerOpen] = useState(false);
@@ -329,6 +344,21 @@ export default function EditDrawer(props: {
       </div>
       {editDueDate((date) => set("dueDate", date))}
     </div>
+    {props.project && props.onProjectUpdate && <label className="df-detail-meta-setting">
+      <span>{zh ? "项目状态" : "Project status"}</span>
+      <select className="ui-input" value={projectDisplayedPhase(props.project)}
+        onChange={event => {
+          const phase = event.currentTarget.value;
+          const project = props.project!;
+          if (phase === "done") props.onCompleteProject(project.id);
+          else if (validProjectPhase(phase)) props.onProjectUpdate!(project.id, { phase, completed: false });
+        }}>
+        <option value="not-started">{zh ? "待开始" : "Not started"}</option>
+        <option value="active">{zh ? "进行中" : "In progress"}</option>
+        <option value="paused">{zh ? "暂停" : "Paused"}</option>
+        <option value="done">{zh ? "完成" : "Done"}</option>
+      </select>
+    </label>}
     <div className="df-detail-meta-setting">
       <span>{t(props.lang, "form.color")}</span>
       <SettingColorInput ariaLabel={zh ? "项目颜色" : "Project color"} value={f.projectColor || props.project?.color || DEFAULT_PROJECT_COLOR} onChange={(color) => set("projectColor", color)} />
@@ -671,22 +701,49 @@ export default function EditDrawer(props: {
     );
   }
   if (props.editing && props.type === "project") {
+    const project = props.project;
+    const unsavedProject = project && (f.title !== project.title || f.details !== project.notes
+      || f.dueDate !== (project.dueDate || "") || f.category !== project.category
+      || f.projectColor !== (project.color || categories[project.category].color)
+      || f.importance !== (project.importance ?? null));
+    const cannotOpenMetrics = Boolean(unsavedProject || (props.projectProgress && dirtyBlockId === props.projectProgress.id));
     return (
       <aside className="df-drawer df-task-detail df-project-detail df-entity-editor" onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} onClick={props.onClose} />
         <section className="df-detail-hero-trevor">
-          <EditorTitle label={props.lang === "zh" ? "项目名称" : "Project name"} autoFocus value={f.title} onChange={(event) => set("title", event.target.value)} />
+          <EditorTitle label={props.lang === "zh" ? "项目名称" : "Project name"} readOnly={!props.project && Boolean(props.projectProgress)} autoFocus value={f.title} onChange={(event) => set("title", event.target.value)} />
         </section>
-        {projectMetadata()}
-        <EditorActionRow className="df-editor-action-row--equal">
+        {(props.project || !props.projectProgress) && projectMetadata()}
+        {(props.project || !props.projectProgress) && <EditorActionRow className="df-editor-action-row--equal">
           <Button className="df-editor-action" variant="primary" onClick={props.onSave}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
-          {props.project && <EditorRemove onClick={props.onDelete}>{t(props.lang, "drawer.remove")}</EditorRemove>}
+          {props.project && <EditorRemove onClick={props.onDelete}>{props.projectProgress ? (zh ? "移除项目" : "Remove project") : t(props.lang, "drawer.remove")}</EditorRemove>}
           <ActionDisclosure label={props.lang === "zh" ? "更多" : "More"}>
             {props.project && !props.project.completed && <Button variant="ghost" onClick={() => props.onCompleteProject(props.project!.id)}><UiCheckIcon size={15} /><span>{zh ? "完成项目" : "Complete project"}</span></Button>}
+            {props.project && props.onProjectArchive && <Button variant="ghost" onClick={() => props.onProjectArchive!(props.project!.id, !props.project!.archivedAt)}>
+              {props.project.archivedAt ? (zh ? "恢复项目" : "Restore project") : (zh ? "归档项目" : "Archive project")}
+            </Button>}
+            {props.project && props.onProjectUpdate && (props.project.links?.length ?? 0) < PROJECT_LINK_LIMIT && <Button variant="ghost" onClick={() => setEditingProjectLinkId(props.project!.id)}>
+              {zh ? "添加链接" : "Add link"}
+            </Button>}
             <EditorConversion targets={["task", "habit"]} lang={props.lang} onConvert={props.setType} />
           </ActionDisclosure>
-        </EditorActionRow>
-        <EditorNotes key={props.project?.id} lang={props.lang} value={f.details} onChange={(notes) => set("details", notes)} />
+        </EditorActionRow>}
+        {props.project && <ProjectEditorTasks key={props.project.id} project={props.project} projects={props.projects} lang={props.lang}
+          tasks={(props.data?.tasks || []).filter(task => task.projectId === props.project!.id)}
+          onToggle={id => props.onToggleProjectTask?.(id)}
+          onMove={(id, projectId) => props.onTaskUpdate(id, { projectId: projectId || undefined })}
+          onPin={props.onProjectUpdate ? id => props.onProjectUpdate!(props.project!.id, { nextTaskId: id || undefined }) : undefined}
+          onAdd={title => props.onAddProjectTask?.(props.project!.id, title)} />}
+        {props.projectProgress && <ProjectProgressFields key={props.projectProgress.id} block={props.projectProgress} lang={props.lang}
+          onSave={block => props.onSaveProjectProgress?.(block)} onDelete={() => props.onDeleteProjectProgress?.(props.projectProgress!.id)} onDirty={updateDirtyBlock} />}
+        {project && props.onOpenProjectMetrics && <Button variant="text"
+          disabled={cannotOpenMetrics}
+          title={cannotOpenMetrics ? (zh ? "先保存项目和时间块的更改" : "Save project and time-block changes first") : undefined}
+          onClick={() => props.onOpenProjectMetrics!(project.id)}>{zh ? "查看项目统计" : "View project metrics"}</Button>}
+        {props.project && props.onProjectUpdate && ((props.project.links?.length ?? 0) > 0 || editingProjectLinkId === props.project.id) && <ProjectEditorLinks key={props.project.id} project={props.project} lang={props.lang}
+          editing={editingProjectLinkId === props.project.id} onCloseEditor={() => setEditingProjectLinkId("")}
+          onChange={links => props.onProjectUpdate!(props.project!.id, { links })} />}
+        {(props.project || !props.projectProgress) && <EditorNotes key={props.project?.id} lang={props.lang} value={f.details} onChange={(notes) => set("details", notes)} />}
       </aside>
     );
   }

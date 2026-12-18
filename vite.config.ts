@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { defineConfig } from "vite";
+import { buildChangelogBrowserModule } from "./scripts/changelog-browser-asset.mjs";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
@@ -10,17 +11,7 @@ export default defineConfig({
     enforce: "pre",
     async load(id) {
       if (!id.endsWith("/CHANGELOG.md?raw")) return;
-      // The changelog page skips blank lines. Keep the canonical Markdown intact.
-      const source = await readFile(id.slice(0, -4), "utf8");
-      const seen = new Map<string, number>();
-      const lines = source.replace(/\r?\n(?:\r?\n)+/g, "\n").trim().split("\n");
-      const packed = lines.map((line, i) => {
-        if (seen.has(line)) return seen.get(line);
-        seen.set(line, i);
-        return line;
-      });
-      return "const lines=" + JSON.stringify(packed) +
-        ';export default lines.map(x=>typeof x==="number"?lines[x]:x).join("\\n");';
+      return buildChangelogBrowserModule(await readFile(id.slice(0, -4), "utf8"));
     },
   }],
   server: {

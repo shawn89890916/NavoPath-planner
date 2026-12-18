@@ -32,7 +32,7 @@ import type { MetricsQuery } from "./metrics/savedViews";
 const MetricsInsights=React.lazy(()=>import("./metrics/MetricsInsights").then(m=>({default:m.MetricsInsights})));
 import type { NativePlanningViewMode } from "./extensions/types";
 import type { V2TaskListView, V2TaskBoardGroup, V2TaskBoardView } from "./extensions/sdkV2";
-import { CandidateDurationMenu, CandidateSubtaskItem, CandidateTaskCard, SLOT_MINUTES, categories, formatDuration, isEventDisplayTask } from "./WorkspacePresentation";
+import { CandidateSubtaskItem, CandidateTaskCard, categories, formatDuration, isEventDisplayTask } from "./WorkspacePresentation";
 
 type TreeNodeKind = "project" | "task" | "subtask";
 type TreeDragNode = { kind: TreeNodeKind; id: string };
@@ -222,34 +222,27 @@ function PlanningSubtaskNode(props: {
     />
   );
 }
-function PlanningCandidateCard({ task, lang, meta, actions, onToggle, onDuration, children, ...props }:
+function PlanningCandidateCard({ task, lang, meta, actions, onToggle, children, ...props }:
   Omit<React.ComponentPropsWithoutRef<typeof CandidateTaskCard>, "row"> & {
     meta?: React.ReactNode;
     actions?: React.ReactNode;
     onToggle?: () => void;
-    onDuration?: (minutes: number) => void;
   }) {
-  const [durationOpen, setDurationOpen] = useState(false);
-  const minutes = Math.round((task.estimatedHours || 0.5) * 60);
-  const [durationDraft, setDurationDraft] = useState(String(minutes));
-  const durationRef = useRef<HTMLButtonElement>(null);
   const isEvent = isEventDisplayTask(task);
   const done = !isEvent && normalizeWorkflowStatus(task) === "done";
-  return <><CandidateTaskCard {...props} menuTask={task} menuScope="planning" task={task} lang={lang} checked={done} title={task.title} tabIndex={isEvent ? undefined : 0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }} row={<>
+  return <CandidateTaskCard {...props} menuTask={task} menuScope="planning" task={task} lang={lang} checked={done} title={task.title} tabIndex={isEvent ? undefined : 0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }} row={<>
     {isEvent ? <span className="df-task-block-check df-candidate-kind" aria-hidden="true" /> : <TaskCheckbox lang={lang} checked={done} tone={normalizeTaskCheckTone(task)} priority={task.priority}
       ariaLabel={t(lang || "en", done ? "planning.markIncomplete" : "planning.markComplete")}
       onClick={onToggle && ((event) => { event.stopPropagation(); onToggle(); })} />}
     <TaskBlockContent className="df-candidate-main" title={task.title}>{isEvent ? <span className="df-candidate-kind">EVENT</span> : meta}</TaskBlockContent>
     {!isEvent && <>
-      <TaskBlockDuration>{onDuration && lang ? <button type="button" ref={durationRef} className="df-duration-pill" aria-label={t(lang, "taskCard.adjustDuration")} aria-expanded={durationOpen} onClick={(event) => { event.stopPropagation(); setDurationDraft(String(minutes)); setDurationOpen((value) => !value); }}>{formatDuration(task.estimatedHours || 0.5)}</button> : task.estimatedHours !== 0 ? <span className="df-duration-pill">{formatDuration(task.estimatedHours || 0.5)}</span> : null}</TaskBlockDuration>
+      {task.estimatedHours !== 0 && <TaskBlockDuration>{formatDuration(task.estimatedHours || 0.5)}</TaskBlockDuration>}
       {actions}
     </>}
-  </>}>{children}</CandidateTaskCard>{onDuration && lang && <CandidateDurationMenu open={durationOpen} anchorRef={durationRef} onClose={() => setDurationOpen(false)} lang={lang} minutes={minutes} draft={durationDraft} onDraft={setDurationDraft} onCommit={(value) => { if (!Number.isFinite(value)) return; onDuration(Math.max(SLOT_MINUTES, Math.min(1440, Math.round(value / SLOT_MINUTES) * SLOT_MINUTES))); setDurationOpen(false); }} />}</>;
+  </>}>{children}</CandidateTaskCard>;
 }
 
 function PlanningTaskNode(props: {
-  compact?: boolean;
-  onDuration?: (minutes: number) => void;
   demo?: boolean;
   lang: Language;
   task: Task;
@@ -288,14 +281,14 @@ function PlanningTaskNode(props: {
           ariaGrabbed={props.dragging}
           onClick={props.onOpen}
           onToggle={props.onToggleComplete}
-          onDuration={props.onDuration}
           meta={metaBadges.length > 0 && <span className="df-task-meta-badges" aria-label="Task status">
             {metaBadges.map((badge) => <span key={badge.key} className={badge.className}>{badge.label}</span>)}
           </span>}
           actions={<TaskActions className="df-task-node-actions">
-            {props.onSchedule && <IconButton className="df-tree-icon-button" icon={<UiCalendarCheckIcon size={16} />} label={props.lang === "zh" ? "安排" : "Schedule"} onClick={(event) => { event.stopPropagation(); props.onSchedule?.(); }} />}
-            {!props.demo && menus?.compact && <IconButton className="df-tree-icon-button" label={t(props.lang,"planning.more")}
-              icon={<UiMoreIcon size={16}/>} onClick={event=>menus.task(props.task,"planning").onContextMenu(event)} />}
+            {props.demo && props.onSchedule && <IconButton className="df-tree-icon-button" icon={<UiCalendarCheckIcon size={16} />} label={props.lang === "zh" ? "安排" : "Schedule"} onClick={(event) => { event.stopPropagation(); props.onSchedule?.(); }} />}
+            {!props.demo && menus && <IconButton className="df-tree-icon-button" label={t(props.lang,"planning.more")}
+              icon={<UiMoreIcon size={16}/>} aria-haspopup="menu" onPointerDown={event => event.stopPropagation()}
+              onClick={event => menus.task(props.task, "planning").onContextMenu(event)} />}
           </TaskActions>}
         >
           {hasSubtasks && <TaskSubtaskShelf
@@ -327,7 +320,7 @@ function PlanningProjectNode(props: {
 }) {
   const menus=useMenuBindings();
   const { tooltipEl, showTip, hideTip } = useTooltip();
-  const titleRef = useRef<HTMLSpanElement>(null);
+  const titleRef = useRef<HTMLButtonElement>(null);
   const color = props.project.color || DEFAULT_PROJECT_COLOR;
 
   return (
@@ -346,10 +339,11 @@ function PlanningProjectNode(props: {
           "--project-color-border": alphaColor(projectColorInk(color), 0.34),
         } as React.CSSProperties}
       >
-        <span
+        <button type="button" data-project-title
           className="df-project-name"
           ref={titleRef}
-          onClick={props.compact ? props.onToggleCollapse : props.onOpen}
+          disabled={props.project.id === "__unassigned__"}
+          onClick={props.onOpen}
           onMouseEnter={() => {
             if (titleRef.current && titleRef.current.scrollWidth > titleRef.current.clientWidth) {
               showTip(props.project.title, titleRef.current);
@@ -358,7 +352,7 @@ function PlanningProjectNode(props: {
           onMouseLeave={hideTip}
         >
           {props.project.title}
-        </span>
+        </button>
         {!props.compact && <span className="df-project-badge">{props.taskCount}</span>}
         <div className="df-project-node-actions">
           {menus?.compact && props.onComplete && !props.project.completed && (
@@ -603,6 +597,8 @@ export default function PlanningView(props: {
   onTouchScheduleDrag?: (event: React.PointerEvent, task: Task, subtaskId?: string) => void;
   onTimelineDrag?: (task: Task, point: { x: number; y: number } | null, subtaskId?: string) => void;
   showCompleted?: boolean;
+  onProjectTimelineDrag?: (project: Project, point: { x: number; y: number } | null) => void;
+  onProjectTimelineDrop?: (project: Project, point: { x: number; y: number }) => boolean;
   onTimelineDrop?: (task: Task, point: { x: number; y: number }, subtaskId?: string) => boolean;
   data: PlannerData;
   projects: Project[];
@@ -623,6 +619,7 @@ export default function PlanningView(props: {
   onTreeMove: (source: TreeDragNode, target: Omit<TreeDropTarget, "element">) => void;
   engagementEnabled?: boolean;
   dayStartTime?: string;
+  metricsProjectId?: string;
   metricsRangePreset?: MetricRangePreset;
   metricsGroupBy?: MetricGroupBy;
   metricsDisplayMetric?: MetricDisplayMetric;
@@ -654,6 +651,11 @@ export default function PlanningView(props: {
   const [metricsFilterOpen, setMetricsFilterOpen] = useState(false);
   const [metricsFilterCategory, setMetricsFilterCategory] = useState<"range" | "group" | "habit" | "completion" | "metric" | "project">("range");
   const [metricsProjectFilter, setMetricsProjectFilter] = useState<string[]>([]);
+  const metricsProjectId = props.metricsProjectId;
+  const effectiveMetricsProjectIds = useMemo(
+    () => metricsProjectId ? [metricsProjectId] : metricsProjectFilter,
+    [metricsProjectId, metricsProjectFilter],
+  );
   const [includeCompleted, setIncludeCompleted] = useState(() => session?.current?.includeCompleted ?? false);
   const [filterProjects, setFilterProjects] = useState<string[]>(() => session?.current?.filterProjects ?? []);
   const [filterWorkflows, setFilterWorkflows] = useState<UiWorkflowStatus[]>(() => session?.current?.filterWorkflows ?? []);
@@ -863,6 +865,7 @@ export default function PlanningView(props: {
 
   const visibleProjects = useMemo(
     () => safeProjects
+      .filter(project => !project.archivedAt)
       .map((project) => ({
         project,
         tasks: viewFilteredTasks.filter((task) => String(task.projectId || "") === String(project.id)),
@@ -870,6 +873,7 @@ export default function PlanningView(props: {
       .filter(({ project }) => filterProjects.length === 0 || filterProjects.includes(String(project.id))),
     [safeProjects, viewFilteredTasks, filterProjects],
   );
+  const archivedProjects = safeProjects.filter(project => project.archivedAt);
   const unassigned = useMemo(
     () => viewFilteredTasks.filter((task) => task && !task.projectId),
     [viewFilteredTasks],
@@ -1098,10 +1102,11 @@ export default function PlanningView(props: {
   const beginTreeDrag = useCallback((event: React.PointerEvent, node: TreeDragNode) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest("button,input,textarea,select,a,[contenteditable='true']")) return;
+    if (target.closest("button:not([data-project-title]),input,textarea,select,a,[contenteditable='true']")) return;
     const sourceNodeEl = target.closest<HTMLElement>("[data-node-type][data-node-id]");
     if (!sourceNodeEl || node.id === "__unassigned__") return;
     const sourceNode = node;
+    const sourceProject = sourceNode.kind === "project" ? safeProjects.find((item) => item.id === sourceNode.id) : undefined;
     const tree = treeRef.current;
     const scroll = tree?.closest<HTMLElement>("[data-shelf-scroll]") || tree?.parentElement;
     const task = sourceNode.kind === "task" ? safeTasks.find((item) => item.id === sourceNode.id)
@@ -1152,6 +1157,7 @@ export default function PlanningView(props: {
       window.cancelAnimationFrame(scrollFrame);
       marker?.removeAttribute("data-planning-drop");
       if (active && task) props.onTimelineDrag?.(task, null, subtaskId);
+      if (active && sourceProject) props.onProjectTimelineDrag?.(sourceProject, null);
       setDragNode(null);
       setPlanningDragTask(null);
       if (dragElement.hasPointerCapture(pointerId)) {
@@ -1210,6 +1216,7 @@ export default function PlanningView(props: {
         }
       }
       if (task) props.onTimelineDrag?.(task, { x, y }, subtaskId);
+      if (sourceProject) props.onProjectTimelineDrag?.(sourceProject, { x, y });
     };
     const scrollAtEdge = () => {
       scrollFrame = 0;
@@ -1246,7 +1253,7 @@ export default function PlanningView(props: {
         const offY = Math.min(Math.max(event.clientY - rect.top, 0), rect.height);
         let overlayTask = subtask ? taskFromSubtask(subtask, task?.projectId) : task;
         if (sourceNode.kind === "project") {
-          const project = safeProjects.find((item) => item.id === sourceNode.id);
+          const project = sourceProject;
           overlayTask = project ? {
             id: project.id,
             title: project.title,
@@ -1286,6 +1293,7 @@ export default function PlanningView(props: {
         suppressPostDragClick();
         x = pointerEvent.clientX;
         y = pointerEvent.clientY;
+        if (sourceProject && props.onProjectTimelineDrop?.(sourceProject, { x, y })) { cleanup(); return; }
         if (!task || !props.onTimelineDrop?.(task, { x, y }, subtaskId)) {
           const drop = getDropTarget();
           if (drop) { rememberDragLanding(sourceNode.id, "planning"); props.onTreeMove(sourceNode, { kind: drop.kind, id: drop.id, position: drop.position }); }
@@ -1304,7 +1312,7 @@ export default function PlanningView(props: {
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", keydown);
     window.addEventListener("blur", cancel);
-  }, [props.compact, props.onTimelineDrag, props.onTimelineDrop, props.data, props.onTreeMove, props.onRevealProject, safeProjects, safeTasks, subtaskOwner, suppressPostDragClick, taskFromSubtask, moveDragLayer]);
+  }, [props.compact, props.onTimelineDrag, props.onTimelineDrop, props.onProjectTimelineDrag, props.onProjectTimelineDrop, props.data, props.onTreeMove, props.onRevealProject, safeProjects, safeTasks, subtaskOwner, suppressPostDragClick, taskFromSubtask, moveDragLayer]);
 
   const hasActiveFilters = includeCompleted || filterProjects.length > 0 || filterWorkflows.length > 0 || filterImportances.length > 0 || filterUrgencies.length > 0 || !!filterDueDate || !!filterScheduled;
 
@@ -1542,8 +1550,8 @@ export default function PlanningView(props: {
     : null;
 
   const updateMetricsSetting = useCallback((patch: Partial<Settings>) => {
-    props.onMetricsSettingsChange?.(patch);
-  }, [props]);
+    if (!metricsProjectId) props.onMetricsSettingsChange?.(patch);
+  }, [metricsProjectId, props.onMetricsSettingsChange]);
 
   const setMetricRange = useCallback((value: MetricRangePreset) => {
     setMetricsRangePreset(value);
@@ -1592,7 +1600,7 @@ export default function PlanningView(props: {
     metricsGroupBy !== "project" ? { key: "group", label: `${props.lang === "zh" ? "分组" : "Group"}: ${groupOptions.find((item) => item.value === metricsGroupBy)?.label}`, onClear: () => setMetricGroup("project") } : null,
     metricsHabitMode !== "include" ? { key: "habit", label: `${props.lang === "zh" ? "习惯" : "Habits"}: ${metricsHabitMode === "exclude" ? (props.lang === "zh" ? "排除" : "Exclude") : (props.lang === "zh" ? "仅习惯" : "Only habits")}`, onClear: () => setMetricHabit("include") } : null,
     metricsCompletion !== "all" ? { key: "completion", label: `${props.lang === "zh" ? "完成" : "Completion"}: ${metricsCompletion === "completed" ? (props.lang === "zh" ? "已完成" : "Completed") : (props.lang === "zh" ? "未完成" : "Incomplete")}`, onClear: () => setMetricCompletion("all") } : null,
-    metricsProjectFilter.length > 0 ? { key: "project", label: `${props.lang === "zh" ? "项目" : "Project"}: ${metricsProjectFilter.length}`, onClear: () => setMetricsProjectFilter([]) } : null,
+    !metricsProjectId && metricsProjectFilter.length > 0 ? { key: "project", label: `${props.lang === "zh" ? "项目" : "Project"}: ${metricsProjectFilter.length}`, onClear: () => setMetricsProjectFilter([]) } : null,
   ].filter(Boolean) as Array<{ key: string; label: string; onClear: () => void }>;
 
   const scheduleButton = (task: Task) => props.onScheduleTask && !task.completed && (
@@ -1620,14 +1628,13 @@ export default function PlanningView(props: {
       dragState={planningDragTask?.task.id === task.id ? "source-placeholder" : undefined}
       dataAttrs={{ "planning-task-id": task.id, kind: isEventDisplayTask(task) ? "event" : undefined }}
       onPointerDown={event => beginPlanningDrag(event, task)} onClick={() => openTaskFromPlanning(task)}
-      onDuration={props.compact && !props.demo ? (minutes) => props.onTaskUpdate(task.id, { estimatedHours: minutes / 60 }) : undefined}
       onToggle={() => props.onTaskUpdate(task.id, workflowStatusForPatch(kanbanStatus(task) === "done" ? "backlog" : "done"))}
       meta={<span className="df-shelf-task-meta">
         <span>{projectName(task.projectId)}</span>{task.dueDate && <time dateTime={task.dueDate}>{task.dueDate.slice(5)}</time>}
       </span>}
       actions={<TaskActions>
-        {scheduleButton(task)}
-        {!props.demo && menus?.compact && <IconButton label={t(props.lang, "planning.more")}
+        {props.demo && scheduleButton(task)}
+        {!props.demo && menus && <IconButton label={t(props.lang, "planning.more")} aria-haspopup="menu"
           icon={<UiMoreIcon size={16} />} onPointerDown={event => event.stopPropagation()}
           onClick={event => menus.task(task, "planning").onContextMenu(event)} />}
       </TaskActions>}>
@@ -1763,7 +1770,7 @@ export default function PlanningView(props: {
                                 ["completion", props.lang === "zh" ? "完成状态" : "Completion"],
                                 ["habit", props.lang === "zh" ? "是否包含习惯" : "Habits"],
                                 ["metric", props.lang === "zh" ? "显示指标" : "Metric"],
-                              ] as Array<[typeof metricsFilterCategory, string]>).map(([key, label]) => (
+                              ] as Array<[typeof metricsFilterCategory, string]>).filter(([key]) => !metricsProjectId || key !== "project").map(([key, label]) => (
                                 <button
                                   type="button"
                                   key={key}
@@ -1817,7 +1824,7 @@ export default function PlanningView(props: {
                                     <span>{option.label}</span>
                                   </label>
                                 ))}
-                                {metricsFilterCategory === "project" && (
+                                {!metricsProjectId && metricsFilterCategory === "project" && (
                                   <>
                                     <label className={`df-filter-option${metricsProjectFilter.length === 0 ? " checked" : ""}`}>
                                       <input type="checkbox" checked={metricsProjectFilter.length === 0} onChange={() => setMetricsProjectFilter([])} />
@@ -1882,7 +1889,6 @@ export default function PlanningView(props: {
 
           {viewMode === "metrics" && (
             <section className="df-metrics-view" aria-label={props.lang === "zh" ? "时间占比" : "Time allocation metrics"}>
-              {props.engagementEnabled && <p className="df-engagement-caption">{props.lang === "zh" ? "已完成任务按时长 × 投入度统计（默认 80%）；未完成安排按原始时长统计。" : "Completed time is weighted by engagement (80% by default); incomplete schedules use their original duration."}</p>}
 
 
               {metricActiveChips.length > 0 && (
@@ -1897,9 +1903,9 @@ export default function PlanningView(props: {
               )}
 
               <React.Suspense fallback={<div className="df-metrics-empty" role="status">{props.lang === "zh" ? "正在加载指标…" : "Loading metrics…"}</div>}>
-              <MetricsInsights key={props.analyticsScope || "demo"} scope={props.analyticsScope} readingLibrary={props.readingLibrary} data={props.data} referenceDate={props.referenceDate} dayStartTime={props.dayStartTime} weekStartsOn={props.weekStartsOn} engagementEnabled={props.engagementEnabled} projectIds={metricsProjectFilter} habitMode={metricsHabitMode} completion={metricsCompletion} lang={props.lang}
-                query={{range:metricsRangePreset,customStart:metricsCustomStart,customEnd:metricsCustomEnd,group:metricsGroupBy,display:metricsDisplayMetric,habit:metricsHabitMode,completion:metricsCompletion,projects:metricsProjectFilter}}
-                onApplyQuery={(q:MetricsQuery)=>{setMetricsRangePreset(q.range);setMetricsCustomStart(q.customStart);setMetricsCustomEnd(q.customEnd);setMetricsGroupBy(q.group);setMetricsDisplayMetric(q.display);setMetricsHabitMode(q.habit);setMetricsCompletion(q.completion);setMetricsProjectFilter(q.projects);updateMetricsSetting({metricsRangePreset:q.range,metricsCustomStart:q.customStart,metricsCustomEnd:q.customEnd,metricsGroupBy:q.group,metricsDisplayMetric:q.display,metricsIncludeHabits:q.habit,metricsCompletionFilter:q.completion});}}/>
+              <MetricsInsights key={props.analyticsScope || "demo"} scope={props.analyticsScope} readingLibrary={props.readingLibrary} data={props.data} referenceDate={props.referenceDate} dayStartTime={props.dayStartTime} weekStartsOn={props.weekStartsOn} engagementEnabled={props.engagementEnabled} onEnableEngagement={!metricsProjectId && props.onMetricsSettingsChange ? () => props.onMetricsSettingsChange?.({ coreEngagementEnabled: true }) : undefined} projectIds={effectiveMetricsProjectIds} projectScoped={Boolean(metricsProjectId)} habitMode={metricsHabitMode} completion={metricsCompletion} lang={props.lang}
+                query={{range:metricsRangePreset,customStart:metricsCustomStart,customEnd:metricsCustomEnd,group:metricsGroupBy,display:metricsDisplayMetric,habit:metricsHabitMode,completion:metricsCompletion,projects:effectiveMetricsProjectIds}}
+                onApplyQuery={(q:MetricsQuery)=>{setMetricsRangePreset(q.range);setMetricsCustomStart(q.customStart);setMetricsCustomEnd(q.customEnd);setMetricsGroupBy(q.group);setMetricsDisplayMetric(q.display);setMetricsHabitMode(q.habit);setMetricsCompletion(q.completion);if (!metricsProjectId) setMetricsProjectFilter(q.projects);updateMetricsSetting({metricsRangePreset:q.range,metricsCustomStart:q.customStart,metricsCustomEnd:q.customEnd,metricsGroupBy:q.group,metricsDisplayMetric:q.display,metricsIncludeHabits:q.habit,metricsCompletionFilter:q.completion});}}/>
 
               </React.Suspense>
             </section>
@@ -1938,7 +1944,7 @@ export default function PlanningView(props: {
             onPointerDown={(event) => {
               if(event.button!==0)return;
               const origin = event.target as HTMLElement;
-              if (origin.closest("button, input, textarea, select, [contenteditable='true']")) return;
+              if (origin.closest("button:not([data-project-title]), input, textarea, select, [contenteditable='true']")) return;
               const node = origin.closest<HTMLElement>("[data-node-type][data-node-id]");
               if (!node) return;
               const source = { kind: node.dataset.nodeType as TreeNodeKind, id: node.dataset.nodeId || "" };
@@ -1959,7 +1965,7 @@ export default function PlanningView(props: {
                     taskCount={tasks.length}
                     collapsed={Boolean(props.collapsed.has(project.id))}
                     onToggleCollapse={() => { if (!shouldSuppressTaskClick()) props.onSetProjectFold(project.id, !props.collapsed.has(project.id)); }}
-                    onOpen={() => props.onProjectEdit(project)}
+                    onOpen={() => { if (!shouldSuppressTaskClick()) props.onProjectEdit(project); }}
                     onAddTask={() => props.onTaskCreate(project.id)}
                     onComplete={props.demo ? undefined : () => props.onProjectComplete?.(project.id)}
                     dragging={dragNode?.kind === "project" && dragNode.id === project.id}
@@ -1972,9 +1978,7 @@ export default function PlanningView(props: {
                       {tasks.map((task) => (
                         <div className="df-task-branch" key={task.id}>
                         <PlanningTaskNode
-                compact={props.compact && !props.demo}
-                onDuration={props.compact && !props.demo ? (minutes) => props.onTaskUpdate(task.id, { estimatedHours: minutes / 60 }) : undefined}
-                demo={props.demo}
+                          demo={props.demo}
                           lang={props.lang}
                           task={task}
 
@@ -1996,6 +2000,11 @@ export default function PlanningView(props: {
               </React.Fragment>
             ))}
 
+            {!props.demo && archivedProjects.length > 0 && <details className="df-archived-projects">
+              <summary>{props.lang === "zh" ? "已归档项目" : "Archived projects"}</summary>
+              {archivedProjects.map(project => <Button key={project.id} variant="text" onClick={() => props.onProjectEdit(project)}>{project.title}</Button>)}
+            </details>}
+
             {(!props.demo || unassigned.length > 0) && (
               <React.Fragment>
                 <div className="df-category-branch" data-project-id="__unassigned__">
@@ -2015,9 +2024,7 @@ export default function PlanningView(props: {
                     {unassigned.map((task) => (
                       <div className="df-task-branch" key={task.id}>
                         <PlanningTaskNode
-                compact={props.compact && !props.demo}
-                onDuration={props.compact && !props.demo ? (minutes) => props.onTaskUpdate(task.id, { estimatedHours: minutes / 60 }) : undefined}
-                demo={props.demo}
+                          demo={props.demo}
                           lang={props.lang}
                           task={task}
 

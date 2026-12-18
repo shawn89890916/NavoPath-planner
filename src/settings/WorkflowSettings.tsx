@@ -9,6 +9,7 @@ import {
   SettingToggle,
 } from "../components/SettingsControls";
 import { extensionService } from "../extensions/service";
+import { resolveEngagementPreference } from "../metrics/engagementPreference";
 import { t, viewLabel } from "../i18n";
 import { type PluginSettingsDestination } from "../pluginSettingsNavigation";
 import { type SettingsTarget } from "../settingsNavigation";
@@ -57,6 +58,17 @@ export function WorkflowSettings({
               checked={Boolean(settings.hideCompleted)}
               ariaLabel={t(lang, "settings.hideCompleted")}
               onChange={(next) => onSave({ hideCompleted: next })}
+            />
+          }
+        />
+        <SettingRow
+          anchor="engagement"
+          title={lang === "zh" ? "投入度" : "Engagement"}
+          control={
+            <SettingToggle
+              checked={resolveEngagementPreference(settings)}
+              ariaLabel={lang === "zh" ? "投入度" : "Engagement"}
+              onChange={(next) => onSave({ coreEngagementEnabled: next })}
             />
           }
         />

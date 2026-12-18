@@ -12,7 +12,8 @@ describe("plugin activity facts", () => {
   });
   it("supports all recorded activity and reports optional weighted time separately", () => {
     const facts = queryPluginActivity(data, { range: "all" }, 0, true);
-    expect(facts.actual).toMatchObject([{ id: "measured", minutes: 90, weightedMinutes: 72 }]);
+    expect(facts.actual).toMatchObject([{ id: "measured", minutes: 90 }]);
+    expect(facts.actual[0]).not.toHaveProperty("weightedMinutes");
   });
   it("rejects invalid, inverted and unbounded ranges", () => {
     for (const query of [{ from: "invalid", to }, { from: to, to: from }, { from: "2024-01-01T00:00:00Z", to }]) expect(() => queryPluginActivity(data, query, 0)).toThrow();

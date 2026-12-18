@@ -12,6 +12,10 @@ export function normalizeEngagement(value: unknown): number {
     : DEFAULT_ENGAGEMENT;
 }
 
+export function explicitEngagement(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? normalizeEngagement(value) : undefined;
+}
+
 export function engagementFor(task: Task, record?: TimelineRecord | null): number {
   return normalizeEngagement(record ? record.engagement : task.engagement);
 }

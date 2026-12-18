@@ -1,0 +1,34 @@
+.df-project-progress-editor { display: grid; gap: 8px; }
+
+.df-project-progress-editor :is(li, .df-project-progress-add, .df-project-progress-actions) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.df-project-progress-actions { justify-content: space-between; }
+.df-project-progress-editor :is(h3, p, ul) { margin: 0; }
+.df-project-progress-editor ul { padding: 0; list-style: none; max-height: 210px; overflow: auto; }
+.df-project-progress-editor li { min-height: 36px; overflow-wrap: anywhere; }
+.df-project-progress-editor li span { flex: 1; }
+.df-project-progress-editor li select { max-width: 7rem; }
+.df-project-progress-editor input { min-width: 0; width: 100%; }
+.df-project-progress-editor button { flex-shrink: 0; }
+.df-project-progress-editor textarea { resize: vertical; width: 100%; }
+
+.df-project-progress-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+}
+
+.df-project-progress-editor label { display: grid; gap: 4px; }
+
+.df-project-progress-editor li a {
+  flex: 1;
+  color: var(--accent-active);
+  overflow-wrap: anywhere;
+}
+.df-project-progress-editor label.df-project-next-task {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}

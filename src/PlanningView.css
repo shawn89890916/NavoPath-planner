@@ -1678,3 +1678,18 @@ html.product-demo-fullscreen #root .df-app .df-planning .df-plan-task-node { wid
     width: min(438px, calc(100vw - 60px));
   }
 }
+
+
+.df-plan-project-node button.df-project-name {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  min-width: 0;
+}
+.df-archived-projects { margin-block: 8px; }
+.df-archived-projects > summary { cursor: pointer; }
+.df-archived-projects > button { display: block; }

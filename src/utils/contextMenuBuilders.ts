@@ -52,6 +52,8 @@ export type Command =
   | "cancel"
   | "move"
   | "duration"
+  | "customDuration"
+  | "planningSchedule"
   | "project"
   | "priority"
   | "engagement"
@@ -114,10 +116,17 @@ function kit({ lang, run }: Base) {
     submenu,
     disabled: disabled || !submenu.length,
   });
+  const convert = (target: "task" | "project", habitsEnabled?: boolean) =>
+    sub(t("转换为", "Convert to"), [
+      target === "task"
+        ? action(t("任务", "Task"), "toTask", undefined, { icon: UiSquareCheckIcon })
+        : action(t("项目", "Project"), "toProject", undefined, { icon: UiFolderIcon }),
+      ...(habitsEnabled ? [action(t("习惯", "Habit"), "toHabit", undefined, { icon: UiCalendarCheckIcon })] : []),
+    ], false, UiRepeatIcon);
   const remove = (label = t("删除", "Delete")) =>
     action(label, "delete", undefined, { danger: true, icon: UiTrashIcon });
   const header = (label: string): Item => ({ type: "header", label });
-  return { t, action, sub, remove, header };
+  return { t, action, sub, remove, header, convert };
 }
 function options(ctx: Common, task?: Task) {
   const { t, action, sub } = kit(ctx);
@@ -175,7 +184,7 @@ function options(ctx: Common, task?: Task) {
   return { moves, durations, project, priority, due };
 }
 export function buildTaskContextMenu(ctx: TaskContext): Item[] {
-  const { t, action, sub, remove, header } = kit(ctx);
+  const { t, action, sub, remove, header, convert } = kit(ctx);
   const { task, kind, minutes, fixed } = ctx;
   const details = action(t("打开详情", "Open details"), "details", undefined, { icon: UiPencilIcon });
   if (kind === "readonly")
@@ -199,6 +208,13 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
     details,
     separator,
   ];
+  if (kind === "planning")
+    items.push(action(
+      ctx.scheduled ? t("查看安排", "View schedule") : t("安排时间…", "Schedule…"),
+      "planningSchedule",
+      undefined,
+      { icon: UiCalendarClockIcon },
+    ));
   if (timed) {
     items.push(
       sub(
@@ -253,7 +269,9 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
         sub(t("安排到", "Schedule on"), o.moves([1, 2, 3, 4, 5]), false, UiCalendarClockIcon),
       );
     else items.push(sub(t("改期", "Reschedule"), o.moves([0, 1, 2, 4]), fixed, UiCalendarClockIcon));
-    items.push(sub(t("预估时长", "Estimate"), o.durations(minutes), false, UiClockIcon), o.due);
+    const estimates = o.durations(minutes);
+    if (kind === "planning") estimates.push(action(t("自定义时长…", "Custom duration…"), "customDuration", undefined, { icon: UiClockIcon }));
+    items.push(sub(t("预估时长", "Estimate"), estimates, false, UiClockIcon), o.due);
   }
   if (ctx.scheduled) items.push(action(t("取消安排", "Unschedule"), "unschedule", undefined, { icon: UiCalendarXIcon }));
   items.push(separator, o.project, o.priority);
@@ -278,12 +296,8 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
     more.push(action(t("AI 拆解子任务", "Generate subtasks with AI"), "ai", undefined, { icon: UiSparklesIcon }));
   if (ctx.tree) more.push(action(t("在项目树中定位", "Show in project tree"), "tree", undefined, { icon: UiListTreeIcon }));
   if (ctx.scheduled) more.push(action(t("在时间轴中定位", "Show on timeline"), "locate", undefined, { icon: UiLocateIcon }));
-  more.push(
-    action(t("设置重复", "Set repeat"), "repeat", undefined, { icon: UiRepeatIcon }),
-    action(t("转换为项目", "Convert to project"), "toProject", undefined, { icon: UiFolderIcon }),
-  );
-  if (ctx.habitsEnabled) more.push(action(t("转换为习惯", "Convert to habit"), "toHabit", undefined, { icon: UiCalendarCheckIcon }));
-  return [...items, sub(t("更多", "More"), more, false, UiMoreIcon), separator, remove()];
+  more.push(action(t("设置重复", "Set repeat"), "repeat", undefined, { icon: UiRepeatIcon }));
+  return [...items, sub(t("更多", "More"), more, false, UiMoreIcon), convert("project", ctx.habitsEnabled), separator, remove()];
 }
 export function buildBatchTaskContextMenu(ctx: Common & { count: number }): Item[] {
   const { header, t, action, sub, remove } = kit(ctx),
@@ -347,8 +361,8 @@ export function buildTimelineSlotContextMenu(
     ),
   ];
 }
-export function buildProjectContextMenu(ctx: Base & { project?: Project; colors: string[] }): Item[] {
-  const { t, action, sub, remove } = kit(ctx),
+export function buildProjectContextMenu(ctx: Base & { project?: Project; colors: string[]; habitsEnabled?: boolean }): Item[] {
+  const { t, action, sub, remove, convert } = kit(ctx),
     p = ctx.project;
   const items = [
     action(t("新建任务", "New task"), "new", undefined, { icon: UiPlusIcon }),
@@ -365,6 +379,7 @@ export function buildProjectContextMenu(ctx: Base & { project?: Project; colors:
       ),
     );
     if (!p.completed) items.push(action(t("完成项目", "Complete project"), "complete", undefined, { icon: UiCheckIcon }));
+    items.push(convert("task", ctx.habitsEnabled));
   }
   items.push(
     separator,

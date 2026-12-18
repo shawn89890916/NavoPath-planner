@@ -48,7 +48,7 @@ function localStamp(date: Date) {
 }
 
 describe("time allocation metrics", () => {
-  it("weights completed executions only when enabled, using record scores and an 80% default", () => {
+  it("weights completed executions only when enabled, using only explicit record scores", () => {
     const task: Task = { ...baseTask, engagement: 10, timelineRecords: [
       { id: "rated", taskId: baseTask.id, scheduledDate: "2026-07-06", scheduledStart: "09:00", scheduledEnd: "10:00", executionStatus: "completed", engagement: 50, createdAt: "now" },
       { id: "default", taskId: baseTask.id, scheduledDate: "2026-07-06", scheduledStart: "10:00", scheduledEnd: "11:00", executionStatus: "completed", createdAt: "now" },
@@ -58,10 +58,10 @@ describe("time allocation metrics", () => {
     const raw = buildTimeAllocationMetrics(options);
     const weighted = buildTimeAllocationMetrics({ ...options, engagementEnabled: true });
     expect(raw.summary.plannedMinutes).toBe(180);
-    expect(weighted.taskEntries.map(entry => entry.durationMinutes)).toEqual([30, 48, 60]);
-    expect(weighted.summary.plannedMinutes).toBe(138);
-    expect(weighted.groups[0].durationMinutes).toBe(138);
-    expect(weighted.heatmapBuckets[0].minutes).toBe(138);
+    expect(weighted.taskEntries.map(entry => entry.durationMinutes)).toEqual([30, 60, 60]);
+    expect(weighted.summary.plannedMinutes).toBe(150);
+    expect(weighted.groups[0].durationMinutes).toBe(150);
+    expect(weighted.heatmapBuckets[0].minutes).toBe(150);
     expect(weighted.summary.unplannedMinutes).toBe(raw.summary.unplannedMinutes);
     expect(buildTimeAllocationMetrics({ ...options, engagementEnabled: false }).summary.plannedMinutes).toBe(180);
   });
@@ -81,13 +81,13 @@ describe("time allocation metrics", () => {
     expect(zero.groups[0].percentage).toBe(100);
   });
 
-  it("uses task ratings for legacy schedules and defaults all-day completed records", () => {
+  it("uses task ratings for legacy schedules and does not weight unrated all-day completed records", () => {
     const tasks: Task[] = [
       { ...baseTask, id: "legacy", completed: true, engagement: 50, scheduledDate: "2026-07-06", scheduledStart: "09:00", scheduledEnd: "10:00" },
       { ...baseTask, id: "all-day", estimatedHours: 1, timelineRecords: [{ id: "day", taskId: "all-day", scheduledDate: "2026-07-06", scheduledStart: "", scheduledEnd: "", executionStatus: "completed", createdAt: "now" }] },
     ];
     const result = buildTimeAllocationMetrics({ data: { ...baseData, tasks }, range: { preset: "today", anchorDate: "2026-07-06" }, engagementEnabled: true });
-    expect(result.summary.plannedMinutes).toBe(78);
+    expect(result.summary.plannedMinutes).toBe(90);
   });
 
   it("builds day-start aware today and week ranges", () => {

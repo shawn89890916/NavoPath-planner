@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PlannerData, Task } from "../types";
 import { diffAnalyticsEvents, makeTimerAnalyticsEvent } from "./activityEvents";
-import { buildTimeAllocationMetrics } from "./timeAllocation";
-import { buildInsights, metricDay } from "./insightFacts";
+import { buildMetricSchedule, buildTimeAllocationMetrics } from "./timeAllocation";
+import { buildExecutionCounts, buildInsights, metricDay } from "./insightFacts";
 import { buildObservedPlanHistory, createObservedPlanAccumulator } from "./historyAnalysis";
 import { normalizeSavedViews } from "./savedViews";
 const task:Task={id:"t",title:"secret",notes:"private",dueDate:"",category:"personal",priority:null,goalId:"",completed:false,createdAt:"2026-11-26T00:00:00Z",updatedAt:"2026-11-26T00:00:00Z",timelineRecords:[{id:"r",taskId:"t",scheduledDate:"2026-11-26",scheduledStart:"09:00",scheduledEnd:"10:00",executionStatus:"scheduled",createdAt:"2026-11-26T00:00:00Z"}]};
@@ -99,6 +99,16 @@ describe("large observed history and conservative provenance",()=>{
   const r=buildObservedPlanHistory(es,d,range);
   expect(r.movedExecutions).toBe(3);expect(r.comparisons).toHaveLength(4);expect(r.comparisons.every(x=>x.initial===60&&x.tracked===50&&x.estimate===45)).toBe(true);
   expect(buildObservedPlanHistory([...es].reverse(),d,range)).toEqual(r);
+ });
+ it("keeps imported estimates out of observed execution accuracy comparisons",()=>{
+  const sample=completedTask("t","r"),manual=timeEntry("t","r");
+  const estimate={...manual,id:"estimate",durationMinutes:95,source:"external" as const,
+    external:{provider:"fixture",streamId:"fixture",fromSeconds:0,toSeconds:5700,estimated:true as const}};
+  const events=[event("t","r",0),event("t","r",1),event("t","r",2)];
+  const imported=buildObservedPlanHistory(events,{...data,tasks:[sample],timeEntries:[estimate]},range);
+  expect(imported).toMatchObject({completedPlanSamples:1,comparisons:[]});
+  const mixed=buildObservedPlanHistory(events,{...data,tasks:[sample],timeEntries:[estimate,manual]},range);
+  expect(mixed.comparisons).toMatchObject([{tracked:50}]);
  });
  it("does not count sync replay as local moves or complete a comparison across unknown provenance",()=>{
   const d={...data,tasks:[completedTask("t","r")],timeEntries:[timeEntry("t","r")]};
@@ -263,4 +273,33 @@ describe("project task and execution drilldown",()=>{
   expect(safeCsvCell('x,"y"')).toBe('"x,""y"""');
   expect(safeCsvCell(null)).toBe("");expect(safeCsvCell(0)).toBe("0");
  });
+});
+
+it("uses the same schedule slices and execution counts without full graph aggregation",()=>{
+  const real={...task,timelineRecords:[
+    {...task.timelineRecords![0],id:"cross",scheduledStart:"23:00",scheduledEnd:"01:00",executionStatus:"completed" as const},
+    {...task.timelineRecords![0],id:"cancel",executionStatus:"cancelled" as const},
+    {...task.timelineRecords![0],id:"skip",executionStatus:"skipped" as const},
+  ]};
+  const habit={...task,id:"habit-task-h",timelineRecords:[
+    {...task.timelineRecords![0],id:"habit-record-h",taskId:"habit-task-h",executionStatus:"completed" as const},
+  ]};
+  const fixture={...data,tasks:[real,habit]};
+  for(const completion of ["all","completed","incomplete"] as const) {
+    for(const habitMode of ["include","exclude","only"] as const) {
+      const opts={data:fixture,range:{preset:"custom" as const,customStart:"2026-11-26",customEnd:"2026-11-27"},
+        dayStartMinutes:0,completion,habitMode,projectIds:[]};
+      const details=buildMetricSchedule(opts),full=buildTimeAllocationMetrics(opts);
+      expect(details.range).toEqual(full.range);
+      expect([...details.taskEntries].sort((a,b)=>+a.scheduledStart-+b.scheduledStart)).toEqual(full.taskEntries);
+      const counts=buildExecutionCounts(fixture,details,opts);
+      const result=buildInsights(fixture,full,opts);
+      expect(counts).toEqual({executionCount:result.executionCount,statuses:result.statuses});
+      if(completion==="all"&&habitMode==="exclude"){
+        expect(details.taskEntries.filter(row=>row.recordId==="cross")).toHaveLength(2);
+        expect(counts.executionCount).toBe(2);
+        expect(counts.statuses).toMatchObject({completed:1,cancelled:1,skipped:1});
+      }
+    }
+  }
 });

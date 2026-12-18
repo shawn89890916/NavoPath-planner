@@ -1,6 +1,7 @@
 import { it, expect, vi } from "vitest";
 import {
   buildTaskContextMenu,
+  buildProjectContextMenu,
   buildBatchTaskContextMenu,
   buildTimelineSlotContextMenu,
   batchUpdateTasks,
@@ -184,4 +185,46 @@ it("assigns icons to primary items across all context menu builders", async () =
   expect(hasIcons(b.buildSubtaskContextMenu({ ...ctx, count: 1, done: false, canSchedule: true }))).toBe(true);
   expect(hasIcons(b.buildMonthDayContextMenu({ ...ctx, date: ctx.today, past: false }))).toBe(true);
   expect(hasIcons(b.buildHabitContextMenu({ ...ctx, done: false, available: true }))).toBe(true);
+});
+
+it.each(["zh", "en"] as const)("groups only existing conversion targets under one %s submenu", (lang) => {
+  const run = vi.fn();
+  const label = lang === "zh" ? "转换为" : "Convert to";
+  const entity = (zh: string, en: string) => lang === "zh" ? zh : en;
+  const taskMenu = buildTaskContextMenu({ ...ctx, lang, kind: "candidate", habitsEnabled: true, run });
+  const projectMenu = buildProjectContextMenu({ lang, project: data.projects[0], colors: [], habitsEnabled: true, run });
+  const branch = (menu: typeof taskMenu) => {
+    const matches = menu.filter((item) => item.label === label);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].type).toBe("submenu");
+    expect(matches[0].action).toBeUndefined();
+    return matches[0].submenu!;
+  };
+  const taskTargets = branch(taskMenu), projectTargets = branch(projectMenu);
+  expect(taskTargets.map((item) => item.label)).toEqual([entity("项目", "Project"), entity("习惯", "Habit")]);
+  expect(projectTargets.map((item) => item.label)).toEqual([entity("任务", "Task"), entity("习惯", "Habit")]);
+  const more = taskMenu.find((item) => item.label === entity("更多", "More"))?.submenu;
+  expect(more?.some((item) => item.label === entity("设置重复", "Set repeat"))).toBe(true);
+  expect(more?.some((item) => item.label?.startsWith(label))).toBe(false);
+  [...taskTargets, ...projectTargets].forEach((item) => item.action?.());
+  expect(run.mock.calls).toEqual([["toProject", undefined], ["toHabit", undefined], ["toTask", undefined], ["toHabit", undefined]]);
+  expect(branch(buildTaskContextMenu({ ...ctx, lang, kind: "candidate", run }))).toHaveLength(1);
+  expect(branch(buildProjectContextMenu({ lang, project: data.projects[0], colors: [], run }))).toHaveLength(1);
+  expect(buildProjectContextMenu({ lang, colors: [], run }).some(item => item.label === label)).toBe(false);
+  expect(buildTaskContextMenu({ ...ctx, lang, kind: "readonly", run }).some(item => item.label === label)).toBe(false);
+});
+
+it("moves Planning row actions into its existing task menu without changing Execute actions", () => {
+  const run = vi.fn();
+  const planning = buildTaskContextMenu({ ...ctx, kind: "planning", run });
+  const scheduled = buildTaskContextMenu({ ...ctx, kind: "planning", run, scheduled: true });
+  const candidate = buildTaskContextMenu({ ...ctx, kind: "candidate", run });
+  planning.find(item => item.label === "Schedule…")?.action?.();
+  scheduled.find(item => item.label === "View schedule")?.action?.();
+  const estimate = planning.find(item => item.label === "Estimate")?.submenu;
+  estimate?.find(item => item.label === "Custom duration…")?.action?.();
+  estimate?.find(item => item.label === "45m")?.action?.();
+  expect(run.mock.calls).toEqual([["planningSchedule", undefined], ["planningSchedule", undefined], ["customDuration", undefined], ["duration", "45"]]);
+  expect(candidate.find(item => item.label === "Estimate")?.submenu?.some(item => item.label === "Custom duration…")).toBe(false);
+  expect(candidate.some(item => item.label === "Schedule…")).toBe(false);
 });

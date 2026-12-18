@@ -293,6 +293,7 @@ export function normalizeSettings(value: unknown): Settings {
 
   const normalized = { ...defaults, ...stored } as Record<string, unknown>;
   normalized.extensions = normalizeExtensionPreferences(stored.extensions);
+  if (typeof stored.coreEngagementEnabled !== "boolean") delete normalized.coreEngagementEnabled;
   normalized.baseMode = allowedValue(stored.baseMode, ["light", "dark", "system"], allowedValue(stored.theme, ["light", "dark"], "light"));
   const configs: Record<string, Record<string, unknown>> = {};
   if (isRecord(stored.extensionConfigs)) {

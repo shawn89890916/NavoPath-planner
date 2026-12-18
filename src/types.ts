@@ -20,6 +20,8 @@ export interface Goal {
   status: "active" | "done" | "paused";
 }
 
+export type ProjectPhase = "not-started" | "active" | "paused";
+
 export interface Project {
   id: string;
   title: string;
@@ -27,6 +29,11 @@ export interface Project {
   notes: string;
   completed: boolean;
   color?: string;
+  /** Archived projects remain linked to tasks and scheduled blocks. */
+  archivedAt?: string;
+  phase?: ProjectPhase;
+  nextTaskId?: string;
+  links?: string[];
   /** Optional project-level deadline for long-range planning. */
   dueDate?: string;
   importance?: NullablePriority;
@@ -185,7 +192,22 @@ export interface TaskRecurrence {
   count?: number;
 }
 
+export interface ProjectProgressBlock {
+  id: string;
+  projectId: string;
+  projectTitle: string;
+  notes: string;
+  scheduledDate: string;
+  scheduledStart: string;
+  scheduledEndDate?: string;
+  scheduledEnd: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Task {
+  /** Display projection only; never present in persisted tasks. */
+  projectProgressBlockId?: string;
   fixedCourse?: boolean;
   /** Backing resource for tasks synchronized through CalDAV. */
   caldav?: { file: string; uid: string; ics: string; projection: string; endDate?: string; endTime?: string };
@@ -440,6 +462,7 @@ export interface PlannerData {
   savedAt?: string;
   goals: Goal[];
   projects: Project[];
+  projectProgressBlocks?: ProjectProgressBlock[];
   tasks: Task[];
   habits?: Habit[];
   habitDailyStates?: HabitDailyState[];
@@ -632,6 +655,8 @@ export interface Settings {
   /** 指标视图开关：关闭后隐藏规划页的「指标」视图入口与指标设置子项。 */
   featureMetricsEnabled?: boolean;
   featureEngagementEnabled?: boolean;
+  /** Explicit choice for the built-in feature; absence preserves the legacy plugin preference. */
+  coreEngagementEnabled?: boolean;
   /** 桌面置顶小组件开关（仅 Electron 桌面端生效）。 */
   featureWidgetEnabled?: boolean;
   /** 小组件始终置顶。 */

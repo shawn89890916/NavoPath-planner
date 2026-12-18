@@ -1,9 +1,9 @@
-import type { PlannerData } from "../types";
-import { normalizeEngagement } from "../utils/engagement";
+import type { PlannerData, TimelineRecord } from "../types";
+import { explicitEngagement } from "../utils/engagement";
 import {recordStartDateTime,recordEndDateTime} from "../utils/timelineRecords";
-import type { TimeAllocationMetrics, MetricHabitMode, MetricCompletionFilter } from "./timeAllocation";
+import type { TimeAllocationMetrics, MetricHabitMode, MetricCompletionFilter, MetricTaskEntry } from "./timeAllocation";
 
-export type InsightOptions = { dayStartMinutes:number; projectIds:string[]; habitMode:MetricHabitMode; completion:MetricCompletionFilter };
+export type InsightOptions = { dayStartMinutes:number; projectIds:string[]; habitMode:MetricHabitMode; completion:MetricCompletionFilter; trackedSourceFilter?:(source:string)=>boolean };
 export type DailyInsight = { date:string; scheduled:number; completed:number; tracked:number; trackedSessions:number };
 export type ProjectInsight = { id:string; label:string; scheduled:number; completed:number; tracked:number; trackedSessions:number; executions:number };
 export function metricDay(date:Date,dayStartMinutes:number) {
@@ -23,6 +23,35 @@ function eachDay(start:number,end:number,dayStart:number,visit:(date:string,ms:n
     visit(key,stop-cursor);cursor=stop;
   }
 }
+const initialStatuses = (): Record<string,number> => ({scheduled:0,completed:0,returned_unfinished:0,skipped:0,cancelled:0});
+function executionStatus(entry: MetricTaskEntry, record?: TimelineRecord) {
+  return entry.isHabit?(entry.completed?"completed":record?.executionStatus==="completed"?"scheduled":record?.executionStatus||"scheduled"):record?.executionStatus || (entry.completed?"completed":"scheduled");
+}
+function countCancelledExecutions(data:PlannerData,start:number,end:number,projectFilter:Set<string>,options:InsightOptions) {
+  let count=0;
+  if(options.completion!=="completed")for(const task of data.tasks){if(projectFilter.size&&!projectFilter.has(task.projectId||"__unassigned__"))continue;for(const r of task.timelineRecords||[]){if(r.executionStatus!=="cancelled")continue;const habit=task.id.startsWith("habit-task-")||r.id.startsWith("habit-record-")||Boolean(data.habitDailyStates?.some(h=>h.timelineRecordId===r.id));if(options.habitMode==="exclude"&&habit||options.habitMode==="only"&&!habit)continue;const a=recordStartDateTime(r).getTime(),b=recordEndDateTime(r).getTime();if((b>a&&Math.min(end,b)>Math.max(start,a))||(!r.scheduledStart&&a>=start&&a<end))count++;}}
+  return count;
+}
+
+/** The Execution view does not need time-series, rating or project ledgers. */
+export function buildExecutionCounts(data:PlannerData,allocation:Pick<TimeAllocationMetrics,"taskEntries"|"range">,options:InsightOptions) {
+  const tasks=new Map(data.tasks.map(task=>[task.id,task]));
+  const seen=new Set<string>();
+  const statuses=initialStatuses();
+  for(const entry of allocation.taskEntries){
+    const task=tasks.get(entry.taskId);
+    if(!task)continue;
+    const status=executionStatus(entry,task.timelineRecords?.find(record=>record.id===entry.recordId));
+    if(options.completion==="completed"&&status!=="completed" || options.completion==="incomplete"&&status==="completed")continue;
+    const key=JSON.stringify([entry.taskId,entry.recordId]);
+    if(seen.has(key))continue;
+    seen.add(key);
+    statuses[status]=(statuses[status]||0)+1;
+  }
+  statuses.cancelled=countCancelledExecutions(data,+allocation.range.start,+allocation.range.end,new Set(options.projectIds),options);
+  return {executionCount:seen.size,statuses};
+}
+
 /** Raw scheduled duration, tracked duration and explicit engagement are separate measures. */
 export function buildInsights(data:PlannerData,allocation:TimeAllocationMetrics,options:InsightOptions) {
   const tasks=new Map(data.tasks.map(t=>[t.id,t]));
@@ -39,17 +68,17 @@ export function buildInsights(data:PlannerData,allocation:TimeAllocationMetrics,
   const measuredRecords=new Set<string>();
   const completedHours=Array.from({length:7},()=>Array.from({length:24},()=>0));
   const intervals:{start:number;end:number}[]=[];
-  const statuses:Record<string,number>={scheduled:0,completed:0,returned_unfinished:0,skipped:0,cancelled:0};
+  const statuses=initialStatuses();
   for(const entry of allocation.taskEntries){
     const t=tasks.get(entry.taskId);if(!t)continue;
     const record=t.timelineRecords?.find(r=>r.id===entry.recordId);
-    const status=entry.isHabit?(entry.completed?"completed":record?.executionStatus==="completed"?"scheduled":record?.executionStatus||"scheduled"):record?.executionStatus || (entry.completed?"completed":"scheduled");
+    const status=executionStatus(entry,record);
     if(options.completion==="completed"&&status!=="completed" || options.completion==="incomplete"&&status==="completed")continue;
     const score=record?record.engagement:entry.recordId===`legacy-${t.id}`||entry.recordId.startsWith("metric-all-day-")?t.engagement:undefined;
     const raw=intervalMinutes(entry.scheduledStart.getTime(),entry.scheduledEnd.getTime());
     const key=JSON.stringify([entry.taskId,entry.recordId]);
     const projectId=t.projectId||"__unassigned__";
-    const item=executions.get(key)||{status,minutes:0,score:typeof score==="number"&&Number.isFinite(score)?normalizeEngagement(score):undefined,projectId,projected:Boolean(entry.isProjectedRecurrence)};
+    const item=executions.get(key)||{status,minutes:0,score:explicitEngagement(score),projectId,projected:Boolean(entry.isProjectedRecurrence)};
     item.minutes+=raw;executions.set(key,item);
     scheduled+=raw;project(projectId).scheduled+=raw;
     if(entry.isEstimatedAllDay)allDayEstimated+=raw;else intervals.push({start:entry.scheduledStart.getTime(),end:entry.scheduledEnd.getTime()});
@@ -60,8 +89,9 @@ export function buildInsights(data:PlannerData,allocation:TimeAllocationMetrics,
   }
   for(const e of executions.values()) { statuses[e.status]=(statuses[e.status]||0)+1; project(e.projectId).executions++; if(e.status==="completed"&&e.score!==undefined){const bucket=engagementBuckets[e.score/10-1];bucket.count++;bucket.minutes+=e.minutes;} }
   const start=allocation.range.start.getTime(),end=allocation.range.end.getTime();
-  if(options.completion!=="completed")for(const task of data.tasks){if(projectFilter.size&&!projectFilter.has(task.projectId||"__unassigned__"))continue;for(const r of task.timelineRecords||[]){if(r.executionStatus!=="cancelled")continue;const habit=task.id.startsWith("habit-task-")||r.id.startsWith("habit-record-")||Boolean(data.habitDailyStates?.some(h=>h.timelineRecordId===r.id));if(options.habitMode==="exclude"&&habit||options.habitMode==="only"&&!habit)continue;const a=recordStartDateTime(r).getTime(),b=recordEndDateTime(r).getTime();if((b>a&&Math.min(end,b)>Math.max(start,a))||(!r.scheduledStart&&a>=start&&a<end))statuses.cancelled++;}}
+  statuses.cancelled = countCancelledExecutions(data, start, end, projectFilter, options);
   for(const entry of data.timeEntries||[]){
+    if(options.trackedSourceFilter && !options.trackedSourceFilter(entry.source))continue;
     const task=tasks.get(entry.taskId);
     const projectId=task?task.projectId||"__unassigned__":entry.projectId||"__unassigned__";
     if(projectFilter.size&&!projectFilter.has(projectId))continue;

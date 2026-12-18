@@ -1,6 +1,6 @@
 import type { PlannerData, Project, Task, TaskRecurrence, TimelineRecord } from "../types";
 import { normalizeWorkflowStatus } from "../utils/productivityModel";
-import { engagementFor, engagementMinutes } from "../utils/engagement";
+import { explicitEngagement, engagementMinutes } from "../utils/engagement";
 import { normalizeTimelineRecord, recordEndDateTime, recordStartDateTime } from "../utils/timelineRecords";
 
 export type MetricRangePreset = "all" | "today" | "yesterday" | "thisWeek" | "lastWeek" | "thisMonth" | "custom";
@@ -440,7 +440,7 @@ function groupColor(key: string, project: Project | null) {
   return project?.color || "var(--accent-active, #7EA172)";
 }
 
-export function buildTimeAllocationMetrics(options: {
+type MetricAllocationOptions = {
   data: PlannerData;
   range: MetricRangeInput;
   rangeOverride?: MetricDateRange;
@@ -451,14 +451,20 @@ export function buildTimeAllocationMetrics(options: {
   completion?: MetricCompletionFilter;
   projectIds?: string[];
   engagementEnabled?: boolean;
-}): TimeAllocationMetrics {
+};
+
+export function resolveMetricAllocationRange(options: Pick<MetricAllocationOptions, "data" | "range" | "rangeOverride" | "dayStartMinutes" | "weekStartsOn">) {
   const dayStartMinutes = options.dayStartMinutes || 0;
-  const groupBy = options.groupBy || "project";
+  return options.rangeOverride || (options.range.preset==="all"?recordedMetricRange(options.data,dayStartMinutes,options.range.anchorDate):getMetricRange({ ...options.range, dayStartMinutes, weekStartsOn: options.weekStartsOn }));
+}
+
+/** Use the same normalized, filtered schedule slices without building unused summaries. */
+export function buildMetricSchedule(options: MetricAllocationOptions) {
+  const dayStartMinutes = options.dayStartMinutes || 0;
   const habitMode = options.habitMode || "include";
   const completion = options.completion || "all";
-  const range = options.rangeOverride || (options.range.preset==="all"?recordedMetricRange(options.data,dayStartMinutes,options.range.anchorDate):getMetricRange({ ...options.range, dayStartMinutes, weekStartsOn: options.weekStartsOn }));
+  const range = resolveMetricAllocationRange(options);
   const projects = options.data.projects || [];
-  const tasksById=new Map((options.data.tasks||[]).map(t=>[t.id,t]));
   const projectFilter = new Set(options.projectIds || []);
   const splitEntries: MetricTaskEntry[] = [];
 
@@ -497,11 +503,20 @@ export function buildTimeAllocationMetrics(options: {
         isEstimatedAllDay:rawRecord.metricEstimatedAllDay,
         isProjectedRecurrence:rawRecord.metricProjectedRecurrence,
       };
-      if (options.engagementEnabled && completed) entry.engagement = engagementFor(task, record);
+      if (options.engagementEnabled && completed) entry.engagement = explicitEngagement(record.engagement);
       splitEntries.push(...splitByMetricDay(entry, dayStartMinutes));
     }
   }
 
+  return { range, taskEntries: splitEntries };
+}
+
+export function buildTimeAllocationMetrics(options: MetricAllocationOptions): TimeAllocationMetrics {
+  const dayStartMinutes = options.dayStartMinutes || 0;
+  const groupBy = options.groupBy || "project";
+  const projects = options.data.projects || [];
+  const tasksById=new Map((options.data.tasks||[]).map(t=>[t.id,t]));
+  const { range, taskEntries: splitEntries } = buildMetricSchedule(options);
   const plannedMinutes = splitEntries.reduce((sum, entry) => sum + entry.durationMinutes, 0);
   const buckets = new Map<string, Omit<TimeAllocationGroup, "percentage" | "completionRate"> & { project: Project | null }>();
   for (const entry of splitEntries) {

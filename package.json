@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.2.2-beta.10",
+  "version": "2.2.2-beta.11",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -139,7 +139,9 @@
         "dist/assets/mobilePlacement-*.js",
         "dist/assets/SelectionIndicator-*.js",
         "dist/assets/readingActivityHost-*.js",
-        "dist/assets/ReadingActivityLayer-*.js"
+        "dist/assets/ReadingActivityLayer-*.js",
+        "dist/assets/TimelineQuickEditors-*.js",
+        "dist/assets/projectProgressActions-*.js"
       ],
       "limit": "370 KB"
     },
