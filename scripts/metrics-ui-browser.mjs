@@ -223,7 +223,63 @@ export async function exerciseMetricsBenchmark() {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const viewUpdateMs = performance.now() - updateStart;
     longTasks.push(...observer.takeRecords());
-    return { count, decoded, comparisons, appendMs, scanAggregateMs, projectionBuildMs, projectionReadMs, projectionAggregateMs, projectedQueryMs, productQueryMs, domVisibleMs, viewUpdateMs,
+    let compatibilityChecks;
+    if (queryParameters.has("compactCompatibility")) {
+      async function dbProbe(mode, work) {
+        const db = await new Promise((resolve, reject) => {
+          const req = indexedDB.open("navopath-local-analytics-v1", 2);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        try {
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction("events", mode);
+            let result;
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || Error("Probe transaction aborted"));
+            tx.oncomplete = () => resolve(result);
+            work(tx.objectStore("events"), value => { result = value; });
+          });
+        } finally { db.close(); }
+      }
+      const prefix = "\\0observed-plan:" + JSON.stringify(benchScope) + ":";
+      const metaKey = prefix + "metadata";
+      const blockPrefix = prefix + "chunk:";
+      await dbProbe("readwrite", store => {
+        const meta = store.get(metaKey);
+        meta.onsuccess = () => store.put({ ...meta.result, version: 1 });
+        const rows = store.getAll(IDBKeyRange.bound(blockPrefix, blockPrefix + "\\uffff"));
+        rows.onsuccess = () => {
+          for (const row of rows.result) {
+            const [dictionary, payload] = JSON.parse(row.packed);
+            for (const event of payload) {
+              if (event[9] !== null) event[9] = dictionary[event[9]];
+              if (event[10] !== null) event[10] = dictionary[event[10]];
+            }
+            store.put({ ...row, packed: JSON.stringify(payload) });
+          }
+        };
+      });
+      const result = await queryObservedPlanHistory(benchScope, range, fixtureData, range, []);
+      assert(JSON.stringify(result) === JSON.stringify(batchedScan.aggregate), "Legacy projection fallback lost history");
+      await prepareExecutionProjection(benchScope);
+      const v2 = await dbProbe("readonly", (store, finish) => {
+        const meta = store.get(metaKey);
+        meta.onsuccess = () => finish(meta.result?.version === 2 && meta.result.events === count);
+      });
+      assert(v2, "Legacy projection was not rebuilt as compact format");
+      let testedWindows = 0;
+      for (const [start, end, ids] of [[8,11,[]],[8,12,["p"]],[8,12,["missing"]],[9,11,[]],[9,10,[]],[12,13,[]]]) {
+        const window = {start:new Date(iso(25,start)),end:new Date(iso(25,end))};
+        const raw = createObservedPlanAccumulator(fixtureData, range, ids);
+        await scanAnalyticsEvents(benchScope, window.start, window.end, raw.add, {orderIndependent:true});
+        const optimized = await queryObservedPlanHistory(benchScope,window,fixtureData,range,ids);
+        assert(JSON.stringify(optimized) === JSON.stringify(raw.finish()), "Compact projection changed a filtered/windowed result");
+        testedWindows++;
+      }
+      compatibilityChecks = { legacyFallback: true, rebuilt: true, testedWindows };
+    }
+    return { count, compatibilityChecks, decoded, comparisons, appendMs, scanAggregateMs, projectionBuildMs, projectionReadMs, projectionAggregateMs, projectedQueryMs, productQueryMs, domVisibleMs, viewUpdateMs,
       ...(cursorScan ? { cursorScanAggregateMs: cursorScan.duration } : {}),
       totalMs: appendMs + scanAggregateMs + viewUpdateMs, longTasks: longTasks.length,
       maxLongTaskMs: Math.max(0, ...longTasks.map(entry => entry.duration)) };
