@@ -1,0 +1,78 @@
+name: Promote sealed NavoPath Beta 12
+on:
+  push:
+    branches: [release-promote/xia125-beta12-approved]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: xia125-beta12-sealed-promotion
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/release-promote/xia125-beta12-approved'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: dfac48c74d366098a849164ae1dea31ccc00947e
+      OLD_BETA: 028034136d98db12a26715ea081995262cb568f1
+      TAG: v2.2.2-beta.12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dfac48c74d366098a849164ae1dea31ccc00947e
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Download exact tested installers and verify seals
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "0a4796a5b4bff2ef733cc6c6d93a3c66fe250c1e"
+          test "$(git rev-parse HEAD^)" = "$OLD_BETA"
+          test "$(node -p 'require("./package.json").version')" = "2.2.2-beta.12"
+          node scripts/prepare-desktop-release.mjs --check-policy
+          gh run view 50242907041 --json headSha,conclusion,jobs | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8")); if(s.headSha!=="de60c4b99fa7482621bb9f090bfad7e8655c9a4b"||s.conclusion!=="success"||s.jobs.length!==2||!s.jobs.every(j=>["build-macos","build-windows"].includes(j.name)&&j.conclusion==="success")) process.exit(1);'
+          gh run view 50243050313 --json headSha,conclusion --jq '[.headSha,.conclusion] | join(" ")' | grep -Fx '155a02500827a416e01df62b172f07a510ddd8fe success'
+          gh run download 50242907041 --name desktop-assets-windows --dir "$RUNNER_TEMP/beta12"
+          gh run download 50242907041 --name desktop-assets-macos --dir "$RUNNER_TEMP/beta12"
+          cd "$RUNNER_TEMP/beta12"
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 10
+          sha256sum --check <<'SEALS'
+          925e45dbe85c31742e085c62e025ff378bbf1708a85908327ab95588e01e8d6a  NavoPath-Portable.exe
+          7219784bd6395b75b196c64b9266f74b6db21a6db1130c6d8e36e41f9d546e93  NavoPath-Setup.exe
+          fdc6a0d74c721b147f81e14e760f491021f9c61025ca66679199a66b21c8a8a3  NavoPath-Setup.exe.blockmap
+          b6be962d25ca3550124dd4c61abc6df9d7051d35f35f0a77a8c03e0d78049d8a  beta.yml
+          b6be962d25ca3550124dd4c61abc6df9d7051d35f35f0a77a8c03e0d78049d8a  latest.yml
+          79299c278505564364dc9a3b7e69a7834d038e199a58844b6f362dbb6ffc4631  NavoPath-macOS-arm64.dmg
+          fae96235d05cb1fee148a57e1adb91bc3242651f409f1f11c457136425793fa7  NavoPath-macOS-universal.dmg
+          a859a8a1b85c6130fd40dbb03576eb088120dd78056d08696ec9d3dc7b669ca0  NavoPath-macOS-x64.dmg
+          e37c5f876b005a014830bf8f3077f25a8c465b70725ae460593d55761448ab13  beta-mac.yml
+          e37c5f876b005a014830bf8f3077f25a8c465b70725ae460593d55761448ab13  latest-mac.yml
+          SEALS
+      - name: Advance the Beta ref and stage a verified prerelease
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$OLD_BETA" "$SOURCE"
+          test "$(git ls-remote --exit-code origin refs/heads/desktop-beta | cut -f1)" = "$OLD_BETA"
+          existing_tag="$(git ls-remote origin "refs/tags/$TAG")"
+          test -z "$existing_tag"
+          stable_before="$(gh release view --json tagName --jq .tagName)"
+          echo "STABLE_BEFORE=$stable_before" >> "$GITHUB_ENV"
+          # Only the repository's Actions token is used. GitHub suppresses
+          # push-triggered workflows for refs pushed with GITHUB_TOKEN.
+          git push --atomic "--force-with-lease=refs/heads/desktop-beta:$OLD_BETA" "--force-with-lease=refs/tags/$TAG:" origin "$SOURCE:refs/heads/desktop-beta" "$SOURCE:refs/tags/$TAG"
+          test "$(git ls-remote --exit-code origin "refs/tags/$TAG" | cut -f1)" = "$SOURCE"
+          node scripts/changelog-release-notes.mjs "$TAG" > "$RUNNER_TEMP/beta12.md"
+          test -s "$RUNNER_TEMP/beta12.md"
+          gh release create "$TAG" "$RUNNER_TEMP/beta12/"* --verify-tag --draft --prerelease --latest=false --title "NavoPath 2.2.2 Beta 12" --notes-file "$RUNNER_TEMP/beta12.md"
+          node scripts/verify-release.mjs "$TAG" --draft --require-highlights --require-mac
+      - name: Promote verified Beta and confirm latest stable did not change
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          node scripts/verify-release.mjs "$TAG" --require-highlights --require-mac
+          test "$(gh release view --json tagName --jq .tagName)" = "$STABLE_BEFORE"
