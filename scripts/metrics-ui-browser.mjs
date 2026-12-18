@@ -242,13 +242,16 @@ export async function exerciseMetricsBenchmark() {
           });
         } finally { db.close(); }
       }
-      const prefix = "\\0observed-plan:" + JSON.stringify(benchScope) + ":";
+      const prefix = "\0observed-plan:" + JSON.stringify(benchScope) + ":";
       const metaKey = prefix + "metadata";
       const blockPrefix = prefix + "chunk:";
       await dbProbe("readwrite", store => {
         const meta = store.get(metaKey);
-        meta.onsuccess = () => store.put({ ...meta.result, version: 1 });
-        const rows = store.getAll(IDBKeyRange.bound(blockPrefix, blockPrefix + "\\uffff"));
+        meta.onsuccess = () => {
+          if (meta.result?.version !== 2) { store.transaction.abort(); return; }
+          store.put({ ...meta.result, version: 1 });
+        };
+        const rows = store.getAll(IDBKeyRange.bound(blockPrefix, blockPrefix + "\uffff"));
         rows.onsuccess = () => {
           for (const row of rows.result) {
             const [dictionary, payload] = JSON.parse(row.packed);
