@@ -1,0 +1,107 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 97f69db8bc4c49c2135aceaefc91f7646097991a..e076ae096b2f3d995938e782fd3e4ef02af3f0ba 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,16 @@
+ 
+ ## 2026-12-18
+ 
++### Desktop · 2.2.2 Beta 14
++
++#### 新增
++
++- 在「连接 → MCP」授权 ChatGPT 查看、新建或编辑你自己的任务和排期，不开放删除。需要新版 NavoPath 云端账号和自定义 MCP 权限。
++
++#### 修复
++
++- 自定义一天的开始时间后，跨午夜拖动的任务会保存到正确日期。
++
+ ### Desktop · 2.2.2 Beta 13
+ 
+ #### 改进
+@@ -4171,6 +4181,16 @@
+ 
+ ## 2026-12-18
+ 
++### Desktop · 2.2.2 Beta 14
++
++#### Added
++
++- Set up ChatGPT in Connections → MCP to view or edit your own tasks and schedule, without deletion. Requires a current NavoPath cloud account and access to custom MCP in ChatGPT.
++
++#### Fixed
++
++- Tasks dragged past midnight keep the correct date when the day starts at a custom time.
++
+ ### Desktop · 2.2.2 Beta 13
+ 
+ #### Improved
+diff --git a/src/ChangelogPage.test.ts b/src/ChangelogPage.test.ts
+index 160e98fd3545136c67484be7a8f06839b9b44f9a..5a16793362037285fc635381cf4dbd7ef31ba505 100644
+--- a/src/ChangelogPage.test.ts
++++ b/src/ChangelogPage.test.ts
+@@ -267,7 +267,7 @@ describe("release channels", () => {
+       expect(filterChangelogDates(dates, "desktop").flatMap(day => day.components).every(c => /^Desktop · \d+\.\d+\.\d+$/.test(c.component))).toBe(true);
+       const groups = groupChangelogBetas(dates);
+       const current = groups.find(group => group.version === "2.2.2")!;
+-      expect(current.entries.map(entry => entry.beta)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
++      expect(current.entries.map(entry => entry.beta)).toEqual([14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
+       expect(current.entries.find(entry => entry.beta === 5)?.releaseUrl).toMatch(/v2\.2\.2-beta\.5$/);
+       const older = groups.find(group => group.version === "1.7.0")!;
+       const repeated = older.entries.filter(entry => entry.beta === 148);
+@@ -296,13 +296,14 @@ describe("channel navigation markup", () => {
+     try {
+       const html = renderToStaticMarkup(createElement(ChangelogPage));
+       expect(html).toContain('aria-pressed="true">Beta</button>');
+-      expect(html).toContain('id="release-beta-2-2-2-13"');
++      expect(html).toContain('id="release-beta-2-2-2-14"');
++      expect(html).toContain('value="release-beta-2-2-2-13"');
+       expect(html).toContain('value="release-beta-2-2-2-12"');
+       expect(html).toContain('value="release-beta-2-2-2-11"');
+       expect(html).toContain('value="release-beta-2-2-2-5"');
+-      expect(html).toContain('Switch views and filter in the statistics toolbar');
++      expect(html).toContain('Set up ChatGPT in Connections → MCP');
+       expect(html).toContain('value="release-beta-1-7-0-148"');
+-      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.13");
++      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.14");
+       expect(html).not.toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
+       expect(html).not.toContain('id="release-beta-2-2-2-4"');
+       expect(html).not.toContain('Historical notes');
+@@ -351,9 +352,9 @@ it("describes older visible releases in plain language without losing the previe
+ 
+ describe("official desktop release archive", () => {
+   it("lists every verified binary release in both languages without losing the historical baseline", () => {
+-    expect(verifiedDesktopReleaseVersions.size).toBe(317);
++    expect(verifiedDesktopReleaseVersions.size).toBe(318);
+     const publishedBetas = [...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta."));
+-    expect(publishedBetas).toHaveLength(236);
++    expect(publishedBetas).toHaveLength(237);
+     expect(archivedDesktopReleases.length).toBe(41);
+     for (const language of ["zh", "en"] as const) {
+       const canonical = parseStructuredChangelog(realChangelog, language).dates;
+@@ -373,6 +374,12 @@ describe("official desktop release archive", () => {
+       ]);
+       const beta = groupChangelogBetas(filterChangelogDates(complete, "beta")).flatMap(series => series.entries);
+       expect(beta.filter(entry => entry.releaseUrl)).toHaveLength(publishedBetas.length);
++      const beta14 = beta.filter(entry => entry.id === "release-beta-2-2-2-14");
++      expect(beta14).toHaveLength(1);
++      expect(beta14[0].notes).toHaveLength(1);
++      expect(beta14[0].notes[0].archive).toBeUndefined();
++      expect(beta14[0].notes[0].categories.flatMap(category => category.entries)).toHaveLength(2);
++      expect(beta14[0].releaseUrl).toBe("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.14");
+       const beta13 = beta.filter(entry => entry.id === "release-beta-2-2-2-13");
+       expect(beta13).toHaveLength(1);
+       expect(beta13[0].notes).toHaveLength(1);
+diff --git a/src/changelogReleaseIndex.ts b/src/changelogReleaseIndex.ts
+index bd21549d8a901834c7936bac86ae9efd9477e269..ab7b1615370b546cff06d39ad28d01d5241942b1 100644
+--- a/src/changelogReleaseIndex.ts
++++ b/src/changelogReleaseIndex.ts
+@@ -24,7 +24,7 @@ const betaNumbers: Record<string, string> = {
+   "2.0.1": "1-2,4-5",
+   "2.2.0": "1-12,14-25",
+   "2.2.1": "2-7",
+-  "2.2.2": "1-2,5-13",
++  "2.2.2": "1-2,5-14",
+ };
+ 
+ function versions(families: Record<string, string>, separator: string) {

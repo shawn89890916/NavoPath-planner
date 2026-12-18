@@ -1,0 +1,146 @@
+name: Verify Beta14 changelog only and unchanged stable web
+on:
+  push:
+    branches: [qa/navopath-beta14-site-verify]
+permissions:
+  contents: read
+env:
+  SITE_BASE: a3421d5e4990e79a37c88d4d1ac535e013bfa54a
+  SITE_TREE: bae5f3cbc46a7b9abb0d219f33daaf322e71bce0
+  PATCH_SHA: aa792de944c935e9065ef84830b296649057e44d3f827b35787476596ebc5cc3
+  STABLE_TAG: v2.2.1
+  STABLE_SHA: bab02f43778c8757ad8af9716a1b78326191dc16
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+jobs:
+  verify-stable-web:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/qa/navopath-beta14-site-verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: a3421d5e4990e79a37c88d4d1ac535e013bfa54a
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/checkout@v7
+        with:
+          ref: bab02f43778c8757ad8af9716a1b78326191dc16
+          path: .wrangler/stable-app-source
+          persist-credentials: false
+      - name: Reproduce pinned stable web distribution without deploying
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=.wrangler/stable-app-source
+          [[ "$(git -C "$source" rev-parse HEAD)" == "$STABLE_SHA" ]]
+          node deploy/stable-web/adapt-release.mjs "$source" "$STABLE_TAG"
+          npm ci --prefix "$source"
+          assets="$GITHUB_WORKSPACE/dist/stable-app"
+          npm run build:navopath --prefix "$source" -- --base=/stable-app/ --outDir "$assets"
+          rm -f "$assets/_headers" "$assets/_routes.json" "$assets/_redirects"
+          jq -n --arg tag "$STABLE_TAG" --arg sha "$STABLE_SHA" '{tag: $tag, sha: $sha}' > "$assets/version.json"
+      - name: Require byte equality with production for stable app code and its declared assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          from hashlib import sha256
+          import json, re, urllib.request, time, os
+          from pathlib import Path
+          root = Path('dist/stable-app')
+          host = 'https://app.navopath.com/stable-app/'
+          stable = {'tag': os.environ['STABLE_TAG'], 'sha':os.environ['STABLE_SHA']}
+          assert json.loads((root/'version.json').read_text()) == stable
+          expected = {
+              'index.html':'43f9592dad317b011e6817268f8bfa239e35dff7afdbd41dc426444d24932b8b',
+              'version.json':'d06f8e859d25b8fbcbbd543cb31a446069288ae38506c01b7a1bc63d203622c1',
+              '.vite/manifest.json':'2b03527297925ba01a160f668b1e0c767387d392f25671a37a49fc4e0891221a',
+          }
+          manifest = json.loads((root/'.vite/manifest.json').read_text())
+          named = set()
+          for entry in manifest.values():
+              for file in [entry['file'], *entry.get('css',[]), *entry.get('assets',[])]:
+                  if file.startswith('assets/'): named.add(file)
+          assert len(named) == 178, len(named)
+          def check(path):
+              assert re.fullmatch(r'[A-Za-z0-9._/-]+',path) and '..' not in path.split('/')
+              local = (root/path).read_bytes()
+              if path in expected: assert sha256(local).hexdigest() == expected[path],path
+              req = urllib.request.Request(host+('' if path=='index.html' else path), headers={'Accept-Encoding':'identity','User-Agent':'NavoPathReleaseQA'})
+              for i in range(3):
+                  try:
+                      with urllib.request.urlopen(req,timeout=15) as r:
+                          assert r.status==200 and r.url.startswith(host)
+                          live=r.read()
+                      break
+                  except (OSError, TimeoutError):
+                      if i==2: raise
+                      time.sleep(i+1)
+              assert local == live,(path,sha256(local).hexdigest(),sha256(live).hexdigest())
+              return path, {'bytes':len(local),'sha256':sha256(local).hexdigest()}
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              proof=dict(pool.map(check,sorted(named|set(expected))))
+          print('Stable',stable,'is byte-identical to production for',len(proof),'version, HTML, manifest and asset files')
+          (Path(os.environ['RUNNER_TEMP'])/'stable-proof.json').write_text(json.dumps({'stable':stable,'files':proof},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta14-unchanged-stable-app-proof
+          path: ${{ runner.temp }}/stable-proof.json
+          retention-days: 7
+          if-no-files-found: error
+
+  verify-changelog-source:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/qa/navopath-beta14-site-verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Apply and validate the three-file notes change
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.2.2-beta.14" --jq '[.tag_name,.draft,.prerelease,(.assets|length)]|join(" ")' | grep -Fx 'v2.2.2-beta.14 false true 10'
+          test "$(git ls-remote --exit-code origin refs/tags/v2.2.2-beta.14 | cut -f1)" = 8879623fa8258702d44355c37595ea4d5a75c12c
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$SITE_BASE"
+          patch="$RUNNER_TEMP/beta14-site-notes.patch"
+          cp .github/qa/beta14-site-notes-only.patch "$patch"
+          printf '%s  %s\n' "$PATCH_SHA" "$patch" | sha256sum -c -
+          git checkout --detach "$SITE_BASE"
+          git apply --check --index "$patch"
+          git apply --index "$patch"
+          test "$(git diff --cached --name-only | paste -sd,)" = 'CHANGELOG.md,src/ChangelogPage.test.ts,src/changelogReleaseIndex.ts'
+          git diff --cached --check
+          test "$(git write-tree)" = "$SITE_TREE"
+          npm ci --no-audit --no-fund
+          node --test scripts/changelog-maintain.test.mjs
+          node scripts/changelog-maintain.mjs --check --release-tag=v2.2.2-beta.14 --baseline-ref="$SITE_BASE" --audit-migration-if-legacy
+          npx --no-install vitest run src/ChangelogPage.test.ts
+      - name: Stage the tested notes-only commit on a new QA source ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$SITE_BASE"
+          test "$(git write-tree)" = "$SITE_TREE"
+          test -z "$(git ls-remote origin refs/heads/qa/navopath-beta14-site-source)"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'List the published NavoPath desktop Beta 14 in the bilingual changelog'
+          test "$(git rev-parse HEAD^)" = "$SITE_BASE"
+          test "$(git rev-parse HEAD^{tree})" = "$SITE_TREE"
+          gh auth setup-git --hostname github.com
+          git push --force-with-lease=refs/heads/qa/navopath-beta14-site-source: origin HEAD:refs/heads/qa/navopath-beta14-site-source
+          echo "Exact changelog-only QA commit: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
