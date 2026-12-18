@@ -1,0 +1,42 @@
+name: Week 07 packaged Windows midnight drag
+on:
+  push:
+    branches: [qa/week07-midnight-20261218]
+permissions:
+  contents: read
+concurrency:
+  group: week07-native-daily-midnight
+  cancel-in-progress: false
+jobs:
+  packaged-drag:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Use existing test dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Regression tests
+        run: npx --no-install vitest run src/utils/continuousTimeline.test.ts
+      - name: Build production UI
+        run: npm run build:navopath -- --base=./
+      - name: Package isolated Windows executable, never publish
+        shell: pwsh
+        run: |
+          npx --no-install electron-builder --win dir --publish never "--config.directories.output=$env:RUNNER_TEMP/week07-bin"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "$env:RUNNER_TEMP/week07-bin/win-unpacked/resources/app.asar")) { throw 'Missing package' }
+      - name: Enable existing Python UI test driver in temporary runner
+        run: python -m pip install playwright==1.51.0
+      - name: Exercise packaged Windows UI at 06, 09 and midnight (temporary profile each)
+        shell: pwsh
+        run: |
+          foreach ($hour in @(6,9,0)) {
+            python scripts/continuous-midnight-desktop.py --exe "$env:RUNNER_TEMP/week07-bin/win-unpacked/NavoPath.exe" --hour $hour
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
