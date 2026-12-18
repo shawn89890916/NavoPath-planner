@@ -1,0 +1,40 @@
+name: XIA125 history hotpath native A/B
+on:
+  push:
+    branches: [qa/xia125-history-hotpath-ab]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [baseline-first, candidate-first]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run src/metrics
+      - run: npx tsc --noEmit
+      - name: Compare both revisions on an identical fixture
+        shell: pwsh
+        env:
+          NAVOPATH_METRICS_BENCHMARK: '1'
+          NAVOPATH_METRICS_SAMPLES: '5'
+        run: |
+          $revs = @('028034136d98db12a26715ea081995262cb568f1','2a967a6aacd09ff233fb9e8accc14a51eef1cb75')
+          if ('${{ matrix.order }}' -eq 'candidate-first') { [array]::Reverse($revs) }
+          foreach ($rev in $revs) {
+            git checkout $rev -- src/metrics/historyAnalysis.ts
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            Write-Host "Exact code: $rev"
+            node scripts/metrics-storage-browser.cjs
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
