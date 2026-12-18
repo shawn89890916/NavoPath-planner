@@ -5,7 +5,6 @@ import { createObservedPlanAccumulator, type ObservedPlanEvent } from "./history
 import {
   executionProjectionBlockSize, extendExecutionProjection, packExecutionEvent, parseExecutionBlock,
   readProjectionBlocks, readProjectionMetadata, replaceExecutionProjection, visitParsedExecutionBlock,
-  type PackedExecutionBlock,
 } from "./activityProjection";
 export { analyticsPreference } from "./activityBridge";
 
@@ -292,7 +291,7 @@ export function prepareExecutionProjection(scope: string) {
 }
 
 async function readExecutionProjection<T>(
-  scope: string, from: string, until: string, prepare: (blocks: PackedExecutionBlock[]) => () => T, signal?: AbortSignal,
+  scope: string, from: string, until: string, prepare: (blocks: {packed:string}[]) => () => T, signal?: AbortSignal,
 ): Promise<{ read?: () => T; rebuild: boolean }> {
   const preference = analyticsPreference(scope);
   if (preference.purgePending || signal?.aborted) return { rebuild: false };
@@ -325,7 +324,7 @@ async function readExecutionProjection<T>(
           return;
         }
         try {
-          read = prepare(rows.result.map(row => parseExecutionBlock(row.packed)));
+          read = prepare(rows.result);
         } catch {
           rebuild = true;
         }
@@ -353,11 +352,13 @@ async function queryExecution<T>(
     return createAccumulator().finish();
   }
   const from = start.toISOString(), until = end.toISOString();
-  const prepare = (blocks: PackedExecutionBlock[]) => {
+  const prepare = (blocks: {packed:string}[]) => {
     const aggregate = () => {
       const accumulator = createAccumulator();
       for (const block of blocks) {
-        visitParsedExecutionBlock(block, from, until, accumulator.add, signal);
+        if (signal?.aborted) break;
+        // Decode one chunk at a time instead of retaining 100k parsed events.
+        visitParsedExecutionBlock(parseExecutionBlock(block.packed), from, until, accumulator.add, signal);
       }
       return accumulator.finish();
     };
