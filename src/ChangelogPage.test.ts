@@ -1,8 +1,9 @@
+import { archivedDesktopReleases, desktopVersion, verifiedDesktopReleaseVersions, verifiedDesktopReleaseUrl } from "./changelogReleaseIndex";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import realChangelog from "../CHANGELOG.md?raw";
-import ChangelogPage, { changelogSummary, filterChangelogDates, getChangelogChannel, groupChangelogBetas, localizeChangelog, parseStructuredChangelog, resolveChangelogLanguage, splitWebChannels } from "./ChangelogPage";
+import ChangelogPage, { changelogSummary, filterChangelogDates, getChangelogChannel, groupChangelogBetas, mergeDesktopArchive, localizeChangelog, parseStructuredChangelog, resolveChangelogLanguage, splitWebChannels } from "./ChangelogPage";
 
 describe("localizeChangelog", () => {
   const legacySource = [
@@ -344,4 +345,41 @@ it("describes older visible releases in plain language without losing the previe
   expect(summary("Desktop · 1.7.0")).toBe("关闭统计面板不再崩溃");
   expect(summary("Desktop · 2.2.1 Beta 7")).toBe("Navo AI 统一了界面图标");
   expect(summary("Desktop · 1.7.0 Beta 153")).toBe("预览版的每日概览会自动刷新任务和日程");
+});
+
+describe("official desktop release archive", () => {
+  it("lists every one of the 315 verified binary releases in each language without inventing notes", () => {
+    expect(verifiedDesktopReleaseVersions.size).toBe(315);
+    expect([...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta.")).length).toBe(234);
+    expect(archivedDesktopReleases.length).toBe(41);
+    for (const language of ["zh", "en"] as const) {
+      const canonical = parseStructuredChangelog(realChangelog, language).dates;
+      const complete = mergeDesktopArchive(canonical, language);
+      const official = new Set(complete.flatMap(day => day.components.flatMap(note => {
+        const version = desktopVersion(note.component);
+        return version && verifiedDesktopReleaseUrl(version) ? [version] : [];
+      })));
+      expect(official).toEqual(verifiedDesktopReleaseVersions);
+      const original = complete.find(day => day.date === "2026-12-13")?.components.find(note => note.component === "Desktop · 2.1.0");
+      expect(original?.archive).toBeUndefined();
+      expect(original?.categories.flatMap(category => category.entries)).toHaveLength(5);
+      const missing = complete.flatMap(day => day.components).find(note => note.component === "Desktop · 1.2.49");
+      expect(missing?.archive).toBe("missing");
+      expect(missing?.categories.flatMap(category => category.entries)).toEqual([
+        language === "zh" ? "原始更新说明不可核实" : "Original notes could not be verified",
+      ]);
+      const beta = groupChangelogBetas(filterChangelogDates(complete, "beta")).flatMap(series => series.entries);
+      expect(beta.filter(entry => entry.releaseUrl)).toHaveLength(234);
+      expect(beta.find(entry => entry.id === "release-beta-2-0-0-44")?.releaseUrl).toMatch(/v2\.0\.0-beta\.44$/);
+      expect(beta.find(entry => entry.id === "release-beta-1-6-4-2")?.notes[0].archive).toBe("tag");
+      expect(beta.filter(entry => entry.id === "release-beta-1-7-0-148")).toHaveLength(1);
+    }
+  });
+
+  it("does not link tag-only records or unrelated integration archives", () => {
+    expect(verifiedDesktopReleaseUrl("2.2.2-beta.4")).toBeUndefined();
+    expect(verifiedDesktopReleaseUrl("2.2.2-beta.99")).toBeUndefined();
+    expect(verifiedDesktopReleaseUrl("navopath-sync-v1.0.2")).toBeUndefined();
+    expect(verifiedDesktopReleaseUrl("1.0.0")).toMatch(/v1\.0\.0$/);
+  });
 });

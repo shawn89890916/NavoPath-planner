@@ -20,6 +20,7 @@
 
 #### 改进
 
+- 官网更新日志补齐了可查到安装包的历史版本。
 - 官网更新日志现在先显示一句摘要，展开可看原始记录。
 - 官网更新日志可按发布渠道筛选；桌面 Beta 按版本系列归档，保留各版本原始记录。
 
@@ -427,6 +428,19 @@
 - 选择「跟随系统」后，在一台设备上切换系统外观不再改变其他设备的显示模式。
 
 ## 2026-12-13
+
+### Desktop · 2.1.0
+
+#### 新增
+
+- 右键任务、项目或习惯即可安排时间、更改项目或打卡。聚焦任务或项目后，也可按 Shift+F10 打开菜单。
+- 按住 Ctrl 或 Command 点选多个任务，按住 Shift 连选。右键可批量改期、调整优先级或删除，一次撤销即可恢复整批改动。
+- 在时间轴空白处右键，可按所点时间新建任务、放入候选任务，或为当天应用排程模板。
+
+#### 改进
+
+- 拖动时间块时可查看起止时间、时长和重叠情况。周视图可展开重叠任务，逐项查看项目和勾选完成。
+- 触控和紧凑布局下，看板、四象限及列表保留更多操作按钮。桌面端可通过右键修改时段和全天任务的项目。
 
 ### Web
 
@@ -2167,6 +2181,16 @@
 
 ## 2026-11-05
 
+### Desktop · 1.6.4 Beta 1
+
+#### 新增
+
+- 将今日候选、列表、矩阵、看板和项目管理合并到左浮栏，切换时保留时间轴。指标插件从顶栏打开右侧面板。
+
+#### 改进
+
+- 今日候选默认展示所有项目的待安排任务，可直接拖入时间轴。拖回左浮栏只取消当前时间块。全局 AI 排程覆盖所有待安排任务。
+
 ### Desktop · 1.7.0
 
 #### 新增
@@ -2249,6 +2273,36 @@
 - Windows Dock 悬停展开后恢复最小化窗口，显示后重新置顶且不抢输入焦点；小条长度可覆盖整条屏幕边缘。
 
 ## 2026-11-04
+
+### Desktop · 1.6.1
+
+#### 新增
+
+- 顶栏插件图标统一排在左侧 N 标志后，支持拖动排序、按运行状态变化和悬停查看信息；天气、番茄钟与日程模板入口统一为插件。
+- Windows 桌面版注册 `navopath://` 链接，外部工具可直接唤起 NavoPath；应用已在后台运行时会显示现有窗口。
+
+#### 改进
+
+- N 标志按实际图形中心与插件图标对齐；执行、规划、时间轴视图和设置选项共用平滑移动的选中状态。
+- 今日候选直接显示分类和已完成筛选图标；移除重复 Focus、模板和 AI 设置入口，让插件及设置承担各自功能。
+
+#### 修复
+
+- 修复竖屏“插件工具”打开插件后，新界面被工具面板遮挡的问题。
+- 设置分区切换改为轻柔淡入与轻微缩放，选中底色继续沿导航项平滑移动。
+- 桌面端生成 MCP 令牌时遇到过期登录凭据会先刷新会话，并核对服务端确已保存令牌，避免复制未生效的令牌。
+
+### Desktop · 1.6.0
+
+#### 新增
+
+- 顶栏插件图标统一排在左侧 N 标志后，支持拖动排序、按运行状态变化和悬停查看信息；天气、番茄钟与日程模板入口统一为插件。
+- Windows 桌面版注册 `navopath://` 链接，外部工具可直接唤起 NavoPath；应用已在后台运行时会显示现有窗口。
+
+#### 改进
+
+- N 标志按实际图形中心与插件图标对齐；执行、规划、时间轴视图和设置选项共用平滑移动的选中状态。
+- 今日候选直接显示分类和已完成筛选图标；移除重复 Focus、模板和 AI 设置入口，让插件及设置承担各自功能。
 
 ### Desktop · 1.6.3 Beta 7
 
@@ -2390,6 +2444,28 @@
 
 ## 2026-11-02
 
+### Desktop · 1.4.14
+
+#### 改进
+
+- 习惯可在新增、快速添加和详情中选择归属项目，修改归属时同步已有时间轴安排，新安排自动沿用该项目。
+- 编辑习惯后点击面板外空白区域、关闭或返回总览会自动保存；右下角新增有未保存内容时，退出前可选择保存或放弃。
+
+#### 修复
+
+- 修改习惯名称时同步所有日期里已拖到时间轴的安排；重新打开后也会校正此前残留的旧名称，保留原有时间和完成记录。
+- 习惯候选行色条跟随归属项目更新；新建习惯直接进入可编辑的草稿，避免退出后再次打开占位习惯。
+
+### Desktop · 1.4.13
+
+#### 改进
+
+- 习惯可在新增、快速添加和详情中选择归属项目，修改归属时同步已有时间轴安排，新安排自动沿用该项目。
+
+#### 修复
+
+- 修改习惯名称时同步所有日期里已拖到时间轴的安排；重新打开后也会校正此前残留的旧名称，保留原有时间和完成记录。
+
 ### Desktop · 1.5.1
 
 #### 改进
@@ -2416,6 +2492,13 @@
 - 网页与移动端可通过认证下载服务安装社区包，并保留来源完整性校验和私有网络拦截。
 
 ## 2026-11-01
+
+### Desktop · 1.4.11
+
+#### 改进
+
+- 桌面 Dock 收起时保留仅 5 像素宽的小条，默认位于屏幕中下部；悬停稍作停留才展开，移开后延迟收起，减少经过屏幕边缘时的误触。
+- 设置「桌面窗口」中可切换悬停或点击打开，调整小条长度、上下位置与展开窗口高度；拖动小条可重新定位，松手后保留位置且不会误打开。
 
 ### Desktop · 1.4.12
 
@@ -2453,6 +2536,12 @@
 
 ## 2026-10-29
 
+### Desktop · 1.4.8
+
+#### 改进
+
+- 桌面 Dock 竖屏时间轴的时长调整手柄移至任务块上下边缘的水平居中位置，便于鼠标拖动。
+
 ### Desktop · 1.4.10
 
 #### 改进
@@ -2464,6 +2553,17 @@
 - 竖屏时间轴通过拖动添加任务时，暂时收起底部浮动按钮，让时间和归属控件保持可操作。
 
 ## 2026-10-28
+
+### Desktop · 1.4.6
+
+#### 改进
+
+- 桌面版启动占位与系统界面默认使用浅色，保留已保存的工作区主题；顶部菜单栏默认隐藏，按 Alt 可临时显示，减少额外占用的顶部空间。
+- 桌面 Dock 沿用竖屏布局，鼠标悬停时间轴任务即可显示时长调整手柄，按住直接拖动，单击展开详情短栏；保留触屏原有手势与排程逻辑。
+
+#### 修复
+
+- 修复时间轴项目归属菜单的重复边框、名称与颜色标记错位，隐藏菜单滚动条并保留滚动和键盘操作。
 
 ### Desktop · 1.4.7
 
@@ -2483,6 +2583,12 @@
 - 修复时间轴项目归属菜单的重复边框、名称与颜色标记错位，隐藏菜单滚动条并保留滚动和键盘操作。
 
 ## 2026-10-26
+
+### Desktop · 1.4.3
+
+#### 新增
+
+- 桌面版可从今日候选的“更多”选择贴靠左侧或右侧，当前窗口切换为竖屏并贴合所在屏幕的可用高度；支持切换贴边方向、适应屏幕变化，退出后恢复原窗口大小、位置与最大化状态。
 
 ### Desktop · 1.4.4
 
@@ -3414,6 +3520,15 @@
 
 ## 2026-07-15
 
+### Desktop · 1.3.0
+
+#### 改进
+
+- 设置页收敛为五个一级分类，新增中英文搜索、移动端分类选择器和高级详情页。
+- 桌面小组件按当前时间轴选择任务，并完善下一任务倒计时、超时计时与自动延长。
+- AI 子任务拆解支持正常预览和采用。
+- 修复时间轴拖拽、习惯拖拽及相关交互问题。
+
 ### Desktop · 1.3.2
 
 #### 新增
@@ -3855,6 +3970,15 @@
 
 ## 2026-06-23
 
+### Desktop · 1.2.5
+
+#### 改进
+
+- 使用 Windows 系统加密存储长期保存登录会话，关闭应用或重启电脑后仍可保持登录。
+- 主动退出登录时会清除本机持久会话。
+- 桌面端未登录时直接显示简洁的登录与注册页面，不再展示网站介绍。
+- 网页端首页保持不变。
+
 ### Desktop · 1.2.8
 
 #### 修复
@@ -4046,6 +4170,7 @@
 
 #### Improved
 
+- The website changelog now lists older versions with verified installers.
 - The website changelog shows a one-sentence summary before the original notes.
 - Filter the website changelog by release channel. Desktop Beta notes are grouped by version series without changing the original entries.
 
@@ -4453,6 +4578,19 @@
 - With System selected, changing the system appearance on one device no longer changes the display mode on other devices.
 
 ## 2026-12-13
+
+### Desktop · 2.1.0
+
+#### Added
+
+- Right-click a task, project or habit to schedule work, change projects or check in. With a task or project in focus, press Shift+F10 to open the menu.
+- Ctrl-click or Command-click to select multiple tasks, or Shift-click to select a range. Right-click to reschedule, change priorities or delete tasks. One undo restores the entire batch.
+- Right-click an empty timeline slot to create a task at that time, place a candidate there or apply a schedule template for the day.
+
+#### Improved
+
+- Drag a time block to see its start, end, duration and overlaps. In week view, expand overlapping tasks to see their projects and mark them complete individually.
+- Boards, the matrix and lists keep a More button on touch devices and in compact layouts. On desktop, right-click a timed or all-day task to change its project.
 
 ### Web
 
@@ -6193,6 +6331,16 @@
 
 ## 2026-11-05
 
+### Desktop · 1.6.4 Beta 1
+
+#### Added
+
+- Today's Candidates, List, Matrix, Kanban, and project management share the left panel and keep the timeline in place. The Metrics plugin opens a right-side panel from the top bar.
+
+#### Improved
+
+- Today's Candidates shows unscheduled tasks from every project and supports dragging directly onto the timeline. Dragging back removes only the selected time block. Global AI scheduling covers all tasks waiting to be scheduled.
+
 ### Desktop · 1.7.0
 
 #### Added
@@ -6275,6 +6423,36 @@
 - Windows Dock hover activation restores minimized windows and raises the panel after showing without taking input focus. The edge tab can span the full screen edge, with longer values fitted to screen height.
 
 ## 2026-11-04
+
+### Desktop · 1.6.1
+
+#### Added
+
+- Plugin icons form one ordered toolbar after the N mark, support drag reordering, status-aware icons and hover details; Weather, Pomodoro and Schedule Templates use the same plugin entry point.
+- The Windows desktop app registers the `navopath://` link so integrations can open NavoPath directly; an existing background instance brings its window forward.
+
+#### Improved
+
+- The N mark aligns by its visible center with plugin icons; Execute, Planning, timeline views and settings options share the same smoothly moving selection state.
+- Today’s Candidates exposes grouping and completed-task filtering directly, while duplicate Focus, template and AI-settings entries are removed in favor of their plugin and settings homes.
+
+#### Fixed
+
+- Fixed plugin tools obscuring plugin interfaces opened from the portrait workspace menu.
+- Settings sections now crossfade with a subtle scale while the selected highlight glides between navigation items.
+- Desktop MCP token creation now refreshes expired sign-in credentials and confirms the server saved the token before showing it, preventing inactive credentials from being copied.
+
+### Desktop · 1.6.0
+
+#### Added
+
+- Plugin icons form one ordered toolbar after the N mark, support drag reordering, status-aware icons and hover details; Weather, Pomodoro and Schedule Templates use the same plugin entry point.
+- The Windows desktop app registers the `navopath://` link so integrations can open NavoPath directly; an existing background instance brings its window forward.
+
+#### Improved
+
+- The N mark aligns by its visible center with plugin icons; Execute, Planning, timeline views and settings options share the same smoothly moving selection state.
+- Today’s Candidates exposes grouping and completed-task filtering directly, while duplicate Focus, template and AI-settings entries are removed in favor of their plugin and settings homes.
 
 ### Desktop · 1.6.3 Beta 7
 
@@ -6416,6 +6594,28 @@
 
 ## 2026-11-02
 
+### Desktop · 1.4.14
+
+#### Improved
+
+- Choose a project when creating, quickly adding or editing a habit. Changing its project updates existing timeline schedules, and new schedules inherit it.
+- Clicking outside the habit editor, closing it or returning to the overview saves edits automatically. Exiting a new item with unsaved content offers Save or Discard.
+
+#### Fixed
+
+- Renaming a habit updates its timeline schedules across all dates. Reopening also corrects older stale names while preserving scheduled times and completion history.
+- Habit candidate color strips follow the assigned project. New habits open directly as editable drafts without requiring a second click on a placeholder habit.
+
+### Desktop · 1.4.13
+
+#### Improved
+
+- Choose a project when creating, quickly adding or editing a habit. Changing its project updates existing timeline schedules, and new schedules inherit it.
+
+#### Fixed
+
+- Renaming a habit updates its timeline schedules across all dates. Reopening also corrects older stale names while preserving scheduled times and completion history.
+
 ### Desktop · 1.5.1
 
 #### Improved
@@ -6442,6 +6642,13 @@
 - Web and mobile can install community packages through authenticated downloads while retaining source integrity checks and private-network blocking.
 
 ## 2026-11-01
+
+### Desktop · 1.4.11
+
+#### Improved
+
+- The hidden desktop Dock now leaves a 5 px tab near the lower middle of the screen. A short hover dwell opens it and a brief exit delay closes it, reducing accidental activation along the screen edge.
+- Desktop Windows settings now offer hover or click activation, tab height and vertical position, and expanded panel height. Dragging the tab saves its new position without opening the panel on release.
 
 ### Desktop · 1.4.12
 
@@ -6479,6 +6686,12 @@
 
 ## 2026-10-29
 
+### Desktop · 1.4.8
+
+#### Improved
+
+- Desktop Dock portrait timeline resize handles now sit at the horizontal center of the top and bottom task edges for easier mouse dragging.
+
 ### Desktop · 1.4.10
 
 #### Improved
@@ -6490,6 +6703,17 @@
 - When adding a task by dragging on the portrait timeline, the bottom floating buttons are hidden so the time and project controls remain usable.
 
 ## 2026-10-28
+
+### Desktop · 1.4.6
+
+#### Improved
+
+- Desktop startup placeholders and native controls default to light mode while preserving the saved workspace theme. The menu bar stays hidden until Alt is pressed, freeing up vertical space.
+- Desktop Dock keeps the portrait layout with mouse gestures: hover over timeline tasks to reveal resize handles, drag directly, and click once to open the detail short sheet. Touch gestures and scheduling behavior stay consistent with portrait mode.
+
+#### Fixed
+
+- Fixed nested borders and misaligned names and color markers in the timeline project assignment menu; hid menu scrollbars while preserving scrolling and keyboard controls.
 
 ### Desktop · 1.4.7
 
@@ -6509,6 +6733,12 @@
 - Fixed nested borders and misaligned names and color markers in the timeline project assignment menu; hid menu scrollbars while preserving scrolling and keyboard controls.
 
 ## 2026-10-26
+
+### Desktop · 1.4.3
+
+#### Added
+
+- Choose Dock left or Dock right in Today's Candidates → More to turn the current desktop window into a portrait panel fitted to the current display's usable height. Switch sides, adapt to display changes, or undock to restore the previous window size, position, and maximized state.
 
 ### Desktop · 1.4.4
 
@@ -7440,6 +7670,15 @@
 
 ## 2026-07-15
 
+### Desktop · 1.3.0
+
+#### Improved
+
+- Simplified Settings into five top-level categories with bilingual search, a mobile category picker, and focused Advanced detail pages.
+- Improved desktop widget task selection, countdown/overtime timing, and automatic extension behavior.
+- Restored AI subtask preview and adoption flows.
+- Fixed timeline and habit drag-and-drop interactions.
+
 ### Desktop · 1.3.2
 
 #### Added
@@ -7880,6 +8119,15 @@
 - Fixed the quick-add confirm button turning white and nearly invisible in dark mode; it is now a solid accent-colored button again.
 
 ## 2026-06-23
+
+### Desktop · 1.2.5
+
+#### Improved
+
+- Keeps desktop sessions in Windows encrypted storage across app and computer restarts.
+- Clears the persisted session when the user explicitly signs out.
+- Opens a focused sign-in and registration screen when signed out on desktop.
+- Leaves the website landing page unchanged.
 
 ### Desktop · 1.2.8
 

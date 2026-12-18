@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import changelog from "../CHANGELOG.md?raw";
 import type { Language } from "./types";
+import { archivedDesktopReleases, desktopVersion, verifiedDesktopReleaseUrl } from "./changelogReleaseIndex";
 import "./changelog.css";
 
 export type ChangelogBlock = { type: "h1" | "h2" | "h3" | "h4" | "li" | "p"; text: string; id?: string };
@@ -15,6 +16,7 @@ export type ChangelogCategoryGroup = {
 export type ChangelogComponentGroup = {
   component: string;
   categories: ChangelogCategoryGroup[];
+  archive?: "release" | "tag" | "missing";
 };
 
 export type ChangelogDateSection = {
@@ -237,21 +239,27 @@ function accountLanguage(): Language {
 const channels = ["desktop", "beta", "web", "plugins", "integrations", "all"] as const;
 export type ChangelogChannel = typeof channels[number];
 const betaHeadingPattern = /^Desktop · (\d+\.\d+\.\d+) Beta (\d+)$/;
-const releaseRepository = "https://github.com/shawn89890916/NavoPath-planner/releases";
-// Tag-only records remain in All/date history, not among packaged Beta releases.
+// These Git tags were never public packaged prereleases; their original notes remain in All/date history.
 const tagOnlyBeta = new Set(["2.2.2-beta.3", "2.2.2-beta.4"]);
-// Confirmed published GitHub release records with non-source assets.
-// This is positive evidence only: entries omitted here remain historical notes.
-const publicBetaReleases: Record<string, readonly number[]> = {
-  "2.2.1": [2, 3, 4, 5, 6, 7],
-  "2.2.0": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
-  "2.0.1": [1, 2, 4, 5],
-  "2.0.0": [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 23, 24, 25, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 45, 46, 47],
-  "1.7.0": [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 69, 70, 71, 73, 75, 77, 78, 79, 80, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 111, 112, 116, 118, 122, 123, 125, 126, 127, 130, 132, 133, 136, 137, 139, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153],
-  "1.6.3": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-  "1.5.2": [1, 2],
-  "2.2.2": [1, 2, 5, 6, 7, 8, 9, 10, 11],
-};
+
+export function mergeDesktopArchive(dates: ChangelogDateSection[], language: Language) {
+  const byDate = new Map(dates.map(day => [day.date, day]));
+  const represented = new Set(dates.flatMap(day => day.components.map(note => desktopVersion(note.component))));
+  for (const [version, date, archive] of archivedDesktopReleases) {
+    if (represented.has(version)) continue;
+    const day = byDate.get(date) ?? { date, id: `release-${date}`, components: [] };
+    const component = "Desktop · " + version.replace("-beta.", " Beta ");
+    const brief = archive === "missing"
+      ? (language === "zh" ? "原始更新说明不可核实" : "Original notes could not be verified")
+      : (language === "zh" ? "原始说明见 GitHub" : "See the original notes on GitHub");
+    byDate.set(date, { ...day, components: [...day.components, { component, archive, categories: [{ category: "", entries: [brief] }] }] });
+    represented.add(version);
+  }
+  return [...byDate.values()].sort((a, b) => {
+    const dated = (day: ChangelogDateSection) => /^\d{4}-/.test(day.date);
+    return Number(dated(b)) - Number(dated(a)) || b.date.localeCompare(a.date);
+  });
+}
 
 export function getChangelogChannel(search: string, hash = ""): ChangelogChannel {
   const channel = new URLSearchParams(search).get("channel");
@@ -275,7 +283,7 @@ export function filterChangelogDates(dates: ChangelogDateSection[], channel: Cha
   });
 }
 
-export function splitWebChannels(selected: ChangelogDateSection[], opposite: ChangelogDateSection[], language: Language) {
+export function splitWebChannels(selected: ChangelogDateSection[], opposite: ChangelogDateSection[], language: Language): ChangelogDateSection[] {
   const dates = new Map(opposite.map(day => [day.date, day]));
   const labels = language === "zh" ? ["官网", "网页版 App", "网页历史", "云端服务"] : ["Product website", "Web app", "Web history", "Cloud services"];
   return selected.map(day => {
@@ -317,7 +325,7 @@ export function groupChangelogBetas(dates: ChangelogDateSection[]) {
     bySeries.set(version, matching);
     if (!matching.has(beta)) matching.set(beta, {
       beta, id: `release-beta-${version.replaceAll(".", "-")}-${beta}`, notes: [],
-      releaseUrl: publicBetaReleases[version]?.includes(beta) ? `${releaseRepository}/tag/v${tag}` : undefined,
+      releaseUrl: verifiedDesktopReleaseUrl(tag),
     });
     matching.get(beta)!.notes.push({ ...component, date: day.date });
   }
@@ -386,7 +394,11 @@ export default function ChangelogPage() {
     ? { desktop: "正式版", beta: "Beta", web: "网页与云端", plugins: "插件", integrations: "集成", all: "全部" }
     : { desktop: "Stable", beta: "Beta", web: "Web & Cloud", plugins: "Plugins", integrations: "Integrations", all: "All" };
   const detailsLabel = language === "zh" ? "详情" : "Details";
-  const { title, dates } = useMemo(() => parseStructuredChangelog(changelog, language), [language]);
+  const { title, dates } = useMemo(() => {
+    const parsed = parseStructuredChangelog(changelog, language);
+    return { title: parsed.title, dates: mergeDesktopArchive(parsed.dates, language) };
+  }, [language]);
+  const releaseLinkLabel = language === "zh" ? "打开 GitHub 发布页" : "Open GitHub release";
   const selected = useMemo(() => {
     const filtered = filterChangelogDates(dates, channel);
     return channel === "web" ? splitWebChannels(filtered, parseStructuredChangelog(changelog, language === "zh" ? "en" : "zh").dates, language) : filtered;
@@ -463,8 +475,8 @@ export default function ChangelogPage() {
         <nav aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>{tocLinks}</nav>
       </details>
       {channel === "beta" ? beta.map(({ version, id, entries }) => {
-        const latest = entries[0];
-        const active = entries.find(entry => entry.id === target) ?? latest;
+        const latest = entries.find(entry => entry.notes.some(note => !note.archive)) ?? entries[0];
+        const active = entries.find(entry => entry.id === target) ?? entries[0];
         return <details className="np-changelog-item" key={id} id={id}>
           <summary className="np-changelog-summary">
             <strong>{version} Beta</strong>
@@ -476,26 +488,35 @@ export default function ChangelogPage() {
               <label>{language === "zh" ? "版本" : "Version"} <select value={active.id} onChange={event => chooseVersion(event.target.value)}>
                 {entries.map(entry => <option key={entry.id} value={entry.id}>Beta {entry.beta} · {entry.notes[0].date}</option>)}
               </select></label>
-              {active.releaseUrl && <a href={active.releaseUrl}>{language === "zh" ? "打开 GitHub 发布页" : "Open GitHub release"}</a>}
+              {active.releaseUrl && <a href={active.releaseUrl}>{releaseLinkLabel}</a>}
             </div>
             <div id={active.id}>
               {active.notes.map((note, index) => <div key={index}>
                 {active.notes.length > 1 && <h3>{note.date}</h3>}
-                <ComponentNotes categories={note.categories} />
+                {!note.archive && <ComponentNotes categories={note.categories} />}
+                {note.archive === "tag" && <a href={`https://github.com/shawn89890916/NavoPath-planner/blob/v${desktopVersion(note.component)}/CHANGELOG.md`}>
+                  {language === "zh" ? "查看原始版本记录" : "Read the original tagged notes"}
+                </a>}
               </div>)}
             </div>
           </div>
         </details>;
       }) : selected.map(day => <section className="np-changelog-day" key={day.id}>
         <h2 id={day.id}>{day.date}</h2>
-        {day.components.map((note, index) => <details className="np-changelog-item" key={index}>
+        {day.components.map((note, index) => {
+          const release = verifiedDesktopReleaseUrl(desktopVersion(note.component));
+          return <details className="np-changelog-item" key={index}>
           <summary className="np-changelog-summary">
             <strong>{componentLabel(note.component, language)}</strong>
             <span className="np-changelog-summary-line">{changelogSummary(note, language, day.date)}</span>
             <span className="np-changelog-details-label" aria-hidden="true">{detailsLabel}</span>
           </summary>
-          <div className="np-changelog-detail-body"><ComponentNotes categories={note.categories} /></div>
-        </details>)}
+          <div className="np-changelog-detail-body">
+            {!note.archive && <ComponentNotes categories={note.categories} />}
+            {release && <a href={release}>{releaseLinkLabel}</a>}
+          </div>
+        </details>;
+        })}
       </section>)}
     </article>
   </main>;
