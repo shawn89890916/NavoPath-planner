@@ -45,7 +45,7 @@ def run(pw, profile):
         day0,day1=fmt(day),fmt(day+dt.timedelta(days=1))
         stamp=day0+'T10:00:00Z'
         record=dict(id='week07-record',taskId=fixture,executionStatus='scheduled',scheduledDate=day0,scheduledStart='23:00',scheduledEnd='23:45',scheduledEndDate=day0,createdAt=stamp)
-        task=dict(id=fixture,title='Week 07 synthetic midnight',notes='',goalId='',dueDate='',priority=None,category='other',completed=False,estimatedMinutes=45,createdAt=stamp,updatedAt=stamp,timelineRecords=[record])
+        task=dict(id=fixture,title='Week 07 synthetic midnight',notes='',goalId='',dueDate='',priority=None,category='personal',completed=False,estimatedMinutes=45,createdAt=stamp,updatedAt=stamp,timelineRecords=[record])
         data=dict(version=1,importedSeedVersion='local-workspace-v1',generatedAt=stamp,tasks=[task],projects=[],goals=[],notes=[],timeEntries=[],events=[],longTasks=[],taskLayouts={})
         prefs=dict(language='en',activeMode='execute',defaultTimelineView='daily',onboardingCompleted=True,onboarding={'status':'completed'},
                    dayStartTime=f'{args.hour:02d}:00',continuousCrossDayScroll=True,extensions={'autoCheckUpdates':False})
