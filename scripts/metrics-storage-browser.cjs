@@ -306,7 +306,8 @@ async function exerciseMetricsBenchmark(win, app, url) {
   try {
     for (let sample = 0; sample < sampleCount; sample++) {
       const compare = process.env.NAVOPATH_METRICS_COMPARE_SCAN === "1" ? "&compareScan="+sample : "";
-      await win.loadURL(url+"?phase=exerciseMetricsBenchmark&productOrder="+sample+compare);
+      const compat = process.env.NAVOPATH_VERIFY_COMPACT_STORAGE === "1" ? "&compactCompatibility=1" : "";
+      await win.loadURL(url+"?phase=exerciseMetricsBenchmark&productOrder="+sample+compare+compat);
       const result = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Metrics benchmark missing');})()");
       if (!result?.value || result.error) throw Error(result?.error || "Metrics benchmark failed");
       samples.push(result.value);
