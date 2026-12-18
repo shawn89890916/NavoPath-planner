@@ -31,6 +31,7 @@ import { TaskDragLayer } from "./unifiedDrag";
 import { bindHeldTouchScroll } from "./useUnifiedDrag";
 import type { MetricCompletionFilter, MetricDisplayMetric, MetricGroupBy, MetricHabitMode, MetricRangePreset } from "./metrics/timeAllocation";
 import type { MetricsQuery } from "./metrics/savedViews";
+const MetricsFilterChoices=React.lazy(()=>import("./metrics/MetricsFilterChoices"));
 const MetricsInsights=React.lazy(()=>import("./metrics/MetricsInsights").then(m=>({default:m.MetricsInsights})));
 import type { NativePlanningViewMode } from "./extensions/types";
 import type { V2TaskListView, V2TaskBoardGroup, V2TaskBoardView } from "./extensions/sdkV2";
@@ -1597,15 +1598,6 @@ export default function PlanningView(props: {
     updateMetricsSetting({ metricsCompletionFilter: value });
   }, [updateMetricsSetting]);
 
-  const rangeOptions: Array<{ value: MetricRangePreset; label: string }> = [
-    { value: "all", label: props.lang === "zh" ? "\u5168\u90e8" : "All" },
-    { value: "today", label: props.lang === "zh" ? "今天" : "Today" },
-    { value: "yesterday", label: props.lang === "zh" ? "昨天" : "Yesterday" },
-    { value: "thisWeek", label: props.lang === "zh" ? "本周" : "This week" },
-    { value: "lastWeek", label: props.lang === "zh" ? "上周" : "Last week" },
-    { value: "thisMonth", label: props.lang === "zh" ? "本月" : "This month" },
-    { value: "custom", label: props.lang === "zh" ? "自定义" : "Custom" },
-  ];
   const groupOptions: Array<{ value: MetricGroupBy; label: string; disabled?: boolean }> = [
     { value: "project", label: props.lang === "zh" ? "项目" : "Project" },
     { value: "importance", label: props.lang === "zh" ? "重要程度" : "Importance" },
@@ -1788,64 +1780,14 @@ export default function PlanningView(props: {
                         ))}
                         {metricActiveChips.length>0&&<Button className="navo-menu-option" onClick={clearMetricFilters}>{zh?"清除全部":"Clear all"}</Button>}
                       </div>
-                      <div className="df-metric-filter-choices">
-                                {metricsFilterCategory === "range" && (
-                                  <>
-                                    {rangeOptions.map((option) => (
-                                      <label key={option.value} className={`df-filter-option navo-menu-option${metricsRangePreset === option.value ? " checked" : ""}`}>
-                                        <input type="radio" checked={metricsRangePreset === option.value} onChange={() => setMetricRange(option.value)} />
-                                        <span>{option.label}</span>
-                                      </label>
-                                    ))}
-                                    {metricsRangePreset === "custom" && (
-                                      <div className="df-metrics-custom-dates">
-                                        <input aria-label={zh?"开始日期":"Start date"} type="date" value={metricsCustomStart} onChange={(event) => { setMetricsCustomStart(event.target.value); updateMetricsSetting({ metricsCustomStart: event.target.value }); }} />
-                                        <input aria-label={zh?"结束日期":"End date"} type="date" value={metricsCustomEnd} onChange={(event) => { setMetricsCustomEnd(event.target.value); updateMetricsSetting({ metricsCustomEnd: event.target.value }); }} />
-                                      </div>
-                                    )}
-                                  </>
-                                )}
-                                {metricsFilterCategory === "group" && groupOptions.map((option) => (
-                                  <label key={option.value} className={`df-filter-option navo-menu-option${metricsGroupBy === option.value ? " checked" : ""}${option.disabled ? " disabled" : ""}`}>
-                                    <input type="radio" checked={metricsGroupBy === option.value} disabled={option.disabled} onChange={() => !option.disabled && setMetricGroup(option.value)} />
-                                    <span>{option.label}</span>
-                                  </label>
-                                ))}
-                                {!metricsProjectId && metricsFilterCategory === "project" && (
-                                  <>
-                                    <label className={`df-filter-option navo-menu-option${metricsProjectFilter.length === 0 ? " checked" : ""}`}>
-                                      <input type="checkbox" checked={metricsProjectFilter.length === 0} onChange={() => setMetricsProjectFilter([])} />
-                                      <span>{props.lang === "zh" ? "全部项目" : "All projects"}</span>
-                                    </label>
-                                    {safeProjects.map((project) => (
-                                      <label key={project.id} className={`df-filter-option navo-menu-option${metricsProjectFilter.includes(project.id) ? " checked" : ""}`}>
-                                        <input type="checkbox" checked={metricsProjectFilter.includes(project.id)} onChange={() => toggleArray(setMetricsProjectFilter, project.id)} />
-                                        <span className="df-filter-option-dot" style={{ background: projectColorInk(project.color || DEFAULT_PROJECT_COLOR) }} />
-                                        <span>{project.title}</span>
-                                      </label>
-                                    ))}
-                                  </>
-                                )}
-                                {metricsFilterCategory === "completion" && (["all", "completed", "incomplete"] as MetricCompletionFilter[]).map((value) => (
-                                  <label key={value} className={`df-filter-option navo-menu-option${metricsCompletion === value ? " checked" : ""}`}>
-                                    <input type="radio" checked={metricsCompletion === value} onChange={() => setMetricCompletion(value)} />
-                                    <span>{value === "all" ? (props.lang === "zh" ? "全部" : "All") : value === "completed" ? (props.lang === "zh" ? "已完成" : "Completed") : (props.lang === "zh" ? "未完成" : "Incomplete")}</span>
-                                  </label>
-                                ))}
-                                {metricsFilterCategory === "habit" && (["include", "exclude", "only"] as MetricHabitMode[]).map((value) => (
-                                  <label key={value} className={`df-filter-option navo-menu-option${metricsHabitMode === value ? " checked" : ""}`}>
-                                    <input type="radio" checked={metricsHabitMode === value} onChange={() => setMetricHabit(value)} />
-                                    <span>{value === "include" ? (props.lang === "zh" ? "包含习惯" : "Include habits") : value === "exclude" ? (props.lang === "zh" ? "排除习惯" : "Exclude habits") : (props.lang === "zh" ? "仅习惯" : "Only habits")}</span>
-                                  </label>
-                                ))}
-                                {metricsFilterCategory === "metric" && (["percentage", "duration", "taskCount", "completionRate"] as MetricDisplayMetric[]).map((value) => (
-                                  <label key={value} className={`df-filter-option navo-menu-option${metricsDisplayMetric === value ? " checked" : ""}`}>
-                                    <input type="radio" checked={metricsDisplayMetric === value} onChange={() => setMetricDisplay(value)} />
-                                    <span>{value === "percentage" ? (props.lang === "zh" ? "百分比" : "Percentage") : value === "duration" ? (props.lang === "zh" ? "总时长" : "Duration") : value === "taskCount" ? (props.lang === "zh" ? "任务数量" : "Task count") : (props.lang === "zh" ? "完成率" : "Completion rate")}</span>
-                                  </label>
-                                ))}
-
-                      </div>
+                      <React.Suspense fallback={null}><MetricsFilterChoices lang={props.lang} category={metricsFilterCategory}
+                        range={metricsRangePreset} group={metricsGroupBy} display={metricsDisplayMetric} habit={metricsHabitMode}
+                        completion={metricsCompletion} customStart={metricsCustomStart} customEnd={metricsCustomEnd}
+                        groups={groupOptions} projects={safeProjects} selected={metricsProjectFilter} locked={!!metricsProjectId}
+                        onRange={setMetricRange} onGroup={setMetricGroup} onDisplay={setMetricDisplay} onHabit={setMetricHabit}
+                        onCompletion={setMetricCompletion} onProject={id=>id===undefined?setMetricsProjectFilter([]):toggleArray(setMetricsProjectFilter,id)}
+                        onStart={value=>{setMetricsCustomStart(value);updateMetricsSetting({metricsCustomStart:value});}}
+                        onEnd={value=>{setMetricsCustomEnd(value);updateMetricsSetting({metricsCustomEnd:value});}}/></React.Suspense>
                     </div>}
                   </div>
                 </MetricsHeaderSlot>
