@@ -65,7 +65,11 @@
 .df-import-review { max-height: 32vh; overflow: auto; overflow-wrap: anywhere; }
 .df-import-preview { padding: 12px 16px; font-size: 14px; line-height: 1.6; }
 
-.df-connection-info { display: inline-flex; margin-inline-start: 4px; vertical-align: middle; }
+/* Keep the i beside its title on narrow touch layouts, never orphaned below. */
+.df-calendar-settings > strong:has(> .df-connection-info) {
+  display: inline-flex; align-items: center; justify-self: start; max-inline-size: 100%;
+}
+.df-connection-info { display: inline-flex; flex: none; margin-inline-start: 4px; vertical-align: middle; }
 #root .df-app .df-connection-info > button {
   display: inline-grid; place-items: center; min-height: 28px; min-width: 28px; padding: 0;
   color: var(--text-muted); background: transparent; border: 0; cursor: help;
