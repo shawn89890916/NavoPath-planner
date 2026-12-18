@@ -18,3 +18,5 @@ NavoPath is a personal project and calendar planner for students and anyone who 
 | Windows desktop | Download `NavoPath-Setup.exe` from the [latest stable release](https://github.com/shawn89890916/NavoPath-planner/releases/latest) and run it. For a portable copy, download and open `NavoPath-Portable.exe` from the same page. | Windows. |
 | Run from source | Clone this repository and open its folder. Run `npm ci`, then `npx vite` and open [the local app](http://127.0.0.1:5173/app). On Windows, use `npm run dev` after installing dependencies to start Vite and Electron together. | Git, Node.js 24, and npm. Browser preview stores data locally and works without cloud configuration. |
 | Self-host with cloud sync | Follow the [web deployment guide](docs/dayflow-web-deploy.md) to set up the backend and deploy the web app. | Node.js 24, npm, and a Supabase project for accounts and sync. |
+
+<!-- XIA-125: isolated native A/B benchmark trigger; not release content. -->
