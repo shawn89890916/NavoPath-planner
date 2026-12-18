@@ -323,9 +323,38 @@ export function groupChangelogBetas(dates: ChangelogDateSection[]) {
   }
   return Array.from(bySeries, ([version, matching]) => {
     const entries = [...matching.values()].sort((a, b) => b.notes[0].date.localeCompare(a.notes[0].date) || b.beta - a.beta);
-    const summary = [...new Set(entries.flatMap(entry => entry.notes.flatMap(note => note.categories.flatMap(category => category.entries))))].slice(0, 2);
-    return { version, id: "release-beta-" + version.replaceAll(".", "-"), entries, summary };
+    return { version, id: "release-beta-" + version.replaceAll(".", "-"), entries };
   });
+}
+
+const shortNotes: Record<string, [string, string]> = {
+  "Desktop · 2.2.1": ["新云端账号可连接 MCP 和日历", "New cloud accounts can connect MCP and calendars"],
+  "Desktop · 2.2.0": ["桌面版恢复了注册、登录和跨设备同步", "Desktop restores sign-up, sign-in and cross-device sync"],
+  "Desktop · 2.0.0": ["你可以把任务拖到时间轴上排程", "You can drag tasks onto the timeline to plan them"],
+  "Desktop · 1.7.0": ["关闭统计面板不再崩溃", "Closing the metrics panel no longer crashes the app"],
+  "Desktop · 1.6.3": ["你可以从插件市场安装看板", "You can install a Kanban board from the plugin marketplace"],
+  "Desktop · 1.6.2": ["课表插件可以导入课程和自习安排", "The timetable plugin can import classes and self-study sessions"],
+  "Desktop · 2.2.2 Beta 11": ["你可以把项目拖到时间轴上安排时间", "You can schedule time by dragging a project onto the timeline"],
+  "Desktop · 2.2.2 Beta 10": ["你可以在导入前预览 Linear 等应用的任务", "You can preview Linear tasks before importing them"],
+  "Desktop · 2.2.1 Beta 7": ["Navo AI 统一了界面图标", "Navo AI now uses the same icon across its screens"],
+  "Desktop · 2.2.0 Beta 25": ["桌面版恢复了账号注册、登录和同步", "Desktop restores sign-up, sign-in and workspace sync"],
+  "Desktop · 2.1.1 Beta 1": ["从备份恢复时会找回插件和设置", "Restoring a backup brings back plugins and their settings"],
+  "Desktop · 2.0.1 Beta 5": ["按右方向键只会展开菜单，不会误删内容", "The right arrow opens submenus without accidentally deleting items"],
+  "Desktop · 2.0.0 Beta 47": ["登录和注册共用一个表单", "Sign-in and sign-up now share one form"],
+  "Desktop · 1.7.0 Beta 153": ["预览版的每日概览会自动刷新任务和日程", "In preview, Daily Overview refreshes tasks and calendar events automatically"],
+  "Desktop · 1.6.3 Beta 15": ["竖屏的规划侧栏延伸到了内容顶部", "The planning sidebar reaches the top of the content in portrait mode"],
+  "Desktop · 1.5.2 Beta 2": ["插件工具栏统一了图标大小和点击区域", "The plugin toolbar now uses consistent icon and button sizes"],
+  "Web": ["你可以先看简短的更新摘要，再展开原始记录", "You can scan a short update summary before opening the original notes"],
+};
+
+export function changelogSummary(note: ChangelogComponentGroup, language: Language, date?: string) {
+  const curated = note.component === "Web" && date !== "2026-12-18" ? undefined : shortNotes[note.component];
+  if (curated) return curated[language === "zh" ? 0 : 1];
+  const sentences = note.categories.flatMap(({ entries }) => entries.flatMap(text => text
+    .split(/(?<=[。！？])|(?<=[.!?])\s+(?=[A-Z])/u)
+    .map(sentence => sentence.trim()).filter(Boolean)));
+  const limit = language === "zh" ? 48 : 108;
+  return sentences.find(text => text.length <= limit) ?? sentences[0] ?? "";
 }
 
 function ComponentNotes({ categories }: Pick<ChangelogComponentGroup, "categories">) {
@@ -335,13 +364,28 @@ function ComponentNotes({ categories }: Pick<ChangelogComponentGroup, "categorie
   </div>)}</>;
 }
 
+function componentLabel(component: string, language: Language) {
+  if (component.startsWith("Desktop · ")) return component.slice("Desktop · ".length);
+  if (language === "en") return component;
+  if (component === "Web") return "网页";
+  if (component === "Cloud") return "云端";
+  return component.replace(/^Plugin · /, "插件 · ").replace(/^Theme · /, "主题 · ").replace(/^Integration · /, "集成 · ");
+}
+
+function fragmentId(hash: string) {
+  const raw = hash.slice(1);
+  try { return decodeURIComponent(raw); } catch { return raw; }
+}
+
 export default function ChangelogPage() {
   const [language, setLanguage] = useState<Language>(accountLanguage);
   const [channel, setChannel] = useState<ChangelogChannel>(() => typeof window === "undefined"
     ? "desktop" : getChangelogChannel(window.location.search, window.location.hash));
+  const [target, setTarget] = useState(() => typeof window === "undefined" ? "" : fragmentId(window.location.hash));
   const labels: Record<ChangelogChannel, string> = language === "zh"
-    ? { desktop: "桌面正式版", beta: "桌面 Beta", web: "网页与云端", plugins: "插件与主题", integrations: "集成", all: "全部" }
-    : { desktop: "Desktop", beta: "Desktop Beta", web: "Web & Cloud", plugins: "Plugins & Themes", integrations: "Integrations", all: "All" };
+    ? { desktop: "正式版", beta: "Beta", web: "网页与云端", plugins: "插件", integrations: "集成", all: "全部" }
+    : { desktop: "Stable", beta: "Beta", web: "Web & Cloud", plugins: "Plugins", integrations: "Integrations", all: "All" };
+  const detailsLabel = language === "zh" ? "详情" : "Details";
   const { title, dates } = useMemo(() => parseStructuredChangelog(changelog, language), [language]);
   const selected = useMemo(() => {
     const filtered = filterChangelogDates(dates, channel);
@@ -357,27 +401,39 @@ export default function ChangelogPage() {
     if (next === "desktop") url.searchParams.delete("channel"); else url.searchParams.set("channel", next);
     url.hash = "";
     window.history.pushState(null, "", url);
+    setTarget("");
     setChannel(next);
+  }
+  function chooseVersion(id: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("channel", "beta");
+    url.hash = id;
+    window.history.replaceState(null, "", url);
+    setTarget(id);
   }
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
   }, [language]);
   useEffect(() => {
-    const read = () => setChannel(getChangelogChannel(window.location.search, window.location.hash));
+    const read = () => {
+      setChannel(getChangelogChannel(window.location.search, window.location.hash));
+      setTarget(fragmentId(window.location.hash));
+    };
     window.addEventListener("popstate", read);
-    return () => window.removeEventListener("popstate", read);
+    window.addEventListener("hashchange", read);
+    return () => { window.removeEventListener("popstate", read); window.removeEventListener("hashchange", read); };
   }, []);
   useEffect(() => {
-    const hash = window.location.hash.slice(1);
-    if (!hash.startsWith("release-")) return;
-    let id = hash;
-    try { id = decodeURIComponent(hash); } catch { /* Invalid URL fragment. */ }
-    const element = document.getElementById(id);
+    if (!target.startsWith("release-")) return;
+    const element = document.getElementById(target);
+    if (!element) return;
     if (element instanceof HTMLDetailsElement) element.open = true;
-    const ancestor = element?.parentElement?.closest("details");
+    const ancestor = element.closest("details");
     if (ancestor) ancestor.open = true;
-    element?.scrollIntoView();
-  }, [channel]);
+    const date = element.parentElement?.matches(".np-changelog-day") ? element.parentElement : null;
+    if (date) for (const note of date.querySelectorAll("details")) note.open = true;
+    if (!element.contains(document.activeElement) && !ancestor?.contains(document.activeElement)) element.scrollIntoView();
+  }, [channel, target]);
 
   const tocLinks = toc.map(({ id, label }) => <a key={id} href={`#${id}`} onClick={event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -386,69 +442,61 @@ export default function ChangelogPage() {
     url.searchParams.set("channel", channel);
     window.history.replaceState(null, "", url);
   }}>{label}</a>);
-  const tocLabel = language === "zh" ? "更新日志目录" : "Changelog contents";
   return <main className="np-changelog">
     <nav>
-      <a href="/">&larr; {language === "zh" ? "返回 NavoPath 工作区" : "Back to NavoPath"}</a>
+      <a href="/" aria-label={language === "zh" ? "返回 NavoPath" : "Back to NavoPath"}>&larr; NavoPath</a>
       <div className="np-changelog-tools">
-        <span>{language === "zh" ? "更新日志" : "RELEASE NOTES"}</span>
+        <a href="/download">{language === "zh" ? "下载" : "Download"}</a>
         <div className="np-changelog-language" aria-label={language === "zh" ? "日志语言" : "Changelog language"}>
-          <button type="button" className={language === "zh" ? "active" : ""} aria-pressed={language === "zh"} onClick={() => setLanguage("zh")}>中文</button>
-          <button type="button" className={language === "en" ? "active" : ""} aria-pressed={language === "en"} onClick={() => setLanguage("en")}>EN</button>
+          <button type="button" aria-pressed={language === "zh"} onClick={() => setLanguage("zh")}>中文</button>
+          <button type="button" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>EN</button>
         </div>
       </div>
     </nav>
-    <div className="np-changelog-layout">
-      <article>
-        <h1>{title}</h1>
-        <div className="np-changelog-channels" role="group" aria-label={language === "zh" ? "发布渠道" : "Release channels"}>
-          {channels.map(key => <button type="button" key={key} aria-pressed={channel === key} onClick={() => chooseChannel(key)}>{labels[key]}</button>)}
-        </div>
-        {channel === "beta" && <p className="np-changelog-channel-note">
-          {language === "zh" ? "按版本系列查看 Beta 更新记录。有安装包的版本以 " : "Beta notes by version series. For available installers, see "}
-          <a href={releaseRepository}>GitHub Releases</a>
-          {language === "zh" ? " 为准。" : "."}
-        </p>}
-        <details className="np-changelog-mobile-toc">
-          <summary>{language === "zh" ? "本页快速目录" : "On this page"}</summary>
-          <nav aria-label={tocLabel}>{tocLinks}</nav>
-        </details>
-        {channel === "beta" ? beta.map(({ version, id, entries, summary }) => <section key={id}>
-          <h2 id={id}>{version} Beta</h2>
-          {summary.map(text => <p className="entry" key={text}>{text}</p>)}
-          <details className="np-changelog-versions">
-            <summary>{language === "zh" ? `查看 ${entries.length} 个版本的记录` : `View notes for ${entries.length} versions`}</summary>
-            {([true, false] as const).map(verified => {
-              const items = entries.filter(entry => Boolean(entry.releaseUrl) === verified);
-              if (!items.length) return null;
-              return <div key={String(verified)}>
-                <h3 className="np-changelog-archive-label">{verified
-                  ? (language === "zh" ? "GitHub 已发布" : "Published on GitHub")
-                  : (language === "zh" ? "历史记录" : "Historical notes")}</h3>
-                {items.map(entry => <details key={entry.id} id={entry.id}>
-                  <summary><span>Beta {entry.beta}</span><span title={language === "zh" ? "记录日期" : "Notes date"}>{entry.notes[0].date}</span></summary>
-                  {entry.releaseUrl && <a className="np-changelog-release-link" href={entry.releaseUrl}>{language === "zh" ? "打开 GitHub 发布页" : "Open GitHub release"} →</a>}
-                  {entry.notes.map((note, index) => <div key={index}>
-                    {entry.notes.length > 1 && <h4>{note.date}</h4>}
-                    <ComponentNotes categories={note.categories} />
-                  </div>)}
-                </details>)}
-              </div>;
-            })}
-          </details>
-        </section>) : selected.map(day => <section key={day.id}>
-          <h2 id={day.id}>{day.date}</h2>
-          {day.components.map(({ component, categories }, index) => <div key={index}>
-            <h3>{component}</h3><ComponentNotes categories={categories} />
-          </div>)}
-        </section>)}
-      </article>
-      <aside className="np-changelog-toc">
-        <nav className="np-changelog-desktop-toc" aria-label={tocLabel}>
-          <span>{language === "zh" ? "本页内容" : "ON THIS PAGE"}</span>
-          {tocLinks}
-        </nav>
-      </aside>
-    </div>
+    <article>
+      <h1>{title}</h1>
+      <div className="np-changelog-channels" role="group" aria-label={language === "zh" ? "发布渠道" : "Release channels"}>
+        {channels.map(key => <button type="button" key={key} aria-pressed={channel === key} onClick={() => chooseChannel(key)}>{labels[key]}</button>)}
+      </div>
+      <details className="np-changelog-toc">
+        <summary>{channel === "beta" ? (language === "zh" ? "跳到版本" : "Jump to a version") : (language === "zh" ? "跳到日期" : "Jump to a date")}</summary>
+        <nav aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>{tocLinks}</nav>
+      </details>
+      {channel === "beta" ? beta.map(({ version, id, entries }) => {
+        const latest = entries[0];
+        const active = entries.find(entry => entry.id === target) ?? latest;
+        return <details className="np-changelog-item" key={id} id={id}>
+          <summary className="np-changelog-summary">
+            <strong>{version} Beta</strong>
+            <span className="np-changelog-summary-line">{changelogSummary(latest.notes[0], language, latest.notes[0].date)}</span>
+            <span className="np-changelog-details-label" aria-hidden="true">{detailsLabel}</span>
+          </summary>
+          <div className="np-changelog-detail-body">
+            <div className="np-changelog-version-toolbar">
+              <label>{language === "zh" ? "版本" : "Version"} <select value={active.id} onChange={event => chooseVersion(event.target.value)}>
+                {entries.map(entry => <option key={entry.id} value={entry.id}>Beta {entry.beta} · {entry.notes[0].date}</option>)}
+              </select></label>
+              {active.releaseUrl && <a href={active.releaseUrl}>{language === "zh" ? "打开 GitHub 发布页" : "Open GitHub release"}</a>}
+            </div>
+            <div id={active.id}>
+              {active.notes.map((note, index) => <div key={index}>
+                {active.notes.length > 1 && <h3>{note.date}</h3>}
+                <ComponentNotes categories={note.categories} />
+              </div>)}
+            </div>
+          </div>
+        </details>;
+      }) : selected.map(day => <section className="np-changelog-day" key={day.id}>
+        <h2 id={day.id}>{day.date}</h2>
+        {day.components.map((note, index) => <details className="np-changelog-item" key={index}>
+          <summary className="np-changelog-summary">
+            <strong>{componentLabel(note.component, language)}</strong>
+            <span className="np-changelog-summary-line">{changelogSummary(note, language, day.date)}</span>
+            <span className="np-changelog-details-label" aria-hidden="true">{detailsLabel}</span>
+          </summary>
+          <div className="np-changelog-detail-body"><ComponentNotes categories={note.categories} /></div>
+        </details>)}
+      </section>)}
+    </article>
   </main>;
 }

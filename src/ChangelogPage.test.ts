@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import realChangelog from "../CHANGELOG.md?raw";
-import ChangelogPage, { filterChangelogDates, getChangelogChannel, groupChangelogBetas, localizeChangelog, parseStructuredChangelog, resolveChangelogLanguage, splitWebChannels } from "./ChangelogPage";
+import ChangelogPage, { changelogSummary, filterChangelogDates, getChangelogChannel, groupChangelogBetas, localizeChangelog, parseStructuredChangelog, resolveChangelogLanguage, splitWebChannels } from "./ChangelogPage";
 
 describe("localizeChangelog", () => {
   const legacySource = [
@@ -283,25 +283,28 @@ describe("channel navigation markup", () => {
   it("offers named, native keyboard buttons with one selected channel", () => {
     const html = renderToStaticMarkup(createElement(ChangelogPage));
     expect(html).toContain('role="group" aria-label="Release channels"');
-    for (const label of ["Desktop", "Desktop Beta", "Web &amp; Cloud", "Plugins &amp; Themes", "Integrations", "All"]) {
+    for (const label of ["Stable", "Beta", "Web &amp; Cloud", "Plugins", "Integrations", "All"]) {
       expect(html).toContain(`>${label}</button>`);
     }
-    expect(html).toContain('aria-pressed="true">Desktop</button>');
-    expect(html).not.toContain('aria-pressed="true">Desktop Beta</button>');
+    expect(html).toContain('aria-pressed="true">Stable</button>');
+    expect(html).not.toContain('aria-pressed="true">Beta</button>');
   });
 
   it("exposes verified release links and accessible native Beta disclosure controls", () => {
     vi.stubGlobal("window", { location: { search: "?channel=beta&lang=en", hash: "" } });
     try {
       const html = renderToStaticMarkup(createElement(ChangelogPage));
-      expect(html).toContain('aria-pressed="true">Desktop Beta</button>');
-      expect(html).toContain('id="release-beta-2-2-2-5"');
+      expect(html).toContain('aria-pressed="true">Beta</button>');
+      expect(html).toContain('id="release-beta-2-2-2-11"');
+      expect(html).toContain('value="release-beta-2-2-2-5"');
+      expect(html).toContain('You can schedule time by dragging a project onto the timeline');
+      expect(html).toContain('value="release-beta-1-7-0-148"');
       expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.11");
-      expect(html).toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
+      expect(html).not.toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
       expect(html).not.toContain('id="release-beta-2-2-2-4"');
-      expect(html).toContain('Historical notes');
-      expect(html).toContain('Published on GitHub');
-      expect(html).toContain('>Beta 5</span>');
+      expect(html).not.toContain('Historical notes');
+      expect(html).not.toContain('Published on GitHub');
+      expect(html).toContain('>Beta 5 · 2026-12-16</option>');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -322,4 +325,23 @@ it("keeps dated website, app, Cloud, and ambiguous Web notes distinct without de
     ["Web history", ["Restored browser behavior", "Updated the official website and the web app"]],
     ["Cloud services", ["Sync stability"]],
   ]);
+});
+
+it("gives current releases one accurate sentence and never cuts an older entry mid-clause", () => {
+  const zh = parseStructuredChangelog(realChangelog, "zh");
+  const b11 = zh.dates.flatMap(day => day.components).find(note => note.component === "Desktop · 2.2.2 Beta 11")!;
+  expect(changelogSummary(b11, "zh")).toBe("你可以把项目拖到时间轴上安排时间");
+  const source = { component:"Desktop · 1.0.0", categories: [{ category:"Fixed", entries:["This keeps the title and date aligned for users. A second sentence stays in the details."] }] };
+  expect(changelogSummary(source, "en")).toBe("This keeps the title and date aligned for users.");
+  const long = "This detailed release note will not be shortened in the middle of a sentence because the original information remains important to the user.";
+  expect(changelogSummary({ ...source, categories:[{category:"Fixed",entries:[long]}] }, "en")).toBe(long);
+});
+
+it("describes older visible releases in plain language without losing the preview qualifier", () => {
+  const dates = parseStructuredChangelog(realChangelog, "zh").dates;
+  const notes = dates.flatMap(day => day.components);
+  const summary = (component: string) => changelogSummary(notes.find(note => note.component === component)!, "zh");
+  expect(summary("Desktop · 1.7.0")).toBe("关闭统计面板不再崩溃");
+  expect(summary("Desktop · 2.2.1 Beta 7")).toBe("Navo AI 统一了界面图标");
+  expect(summary("Desktop · 1.7.0 Beta 153")).toBe("预览版的每日概览会自动刷新任务和日程");
 });
