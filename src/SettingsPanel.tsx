@@ -54,7 +54,7 @@ import { MobileSheetDismissHandle } from "./WorkspacePresentation";
 
 import { AboutPanel } from "./settings/AboutPanel";
 import { ExternalCalendarManager, calendarFeedErrorMessage } from "./settings/AccountControls";
-import { AccountDataSettings } from "./settings/AccountDataSettings";
+const AccountDataSettings = lazy(() => import("./settings/AccountDataSettings").then((module) => ({ default: module.AccountDataSettings })));
 import { AppearanceSettings } from "./settings/AppearanceSettings";
 import { GeneralSettings } from "./settings/GeneralSettings";
 import { uploadAvatar } from "./settings/ProfileAndTransfer";
@@ -791,32 +791,34 @@ function SettingsShell({
                         </Suspense>
                       )}
                       {settingsTarget.category === "account-data" && (
-                        <AccountDataSettings
-                          {...{
-                            lang,
-                            settings,
-                            data,
-                            onSave,
-                            onSaveData,
-                            isCurrentWorkspace,
-                            onSignOut,
-                            onDeleteAccount,
-                            onShowAbout,
-                            cloudReady,
-                            cloudLogin,
-                            checkCloudAvailability,
-                            offlineCopy,
-                            onOpenDeviceWorkspace,
-                            onMergeDeviceWorkspace,
-                            isManualSyncing,
-                            onSyncNow,
-                            profileHero,
-                            isDesktopRuntime,
-                            navigateSettings,
-                            setError,
-                            setNotice,
-                          }}
-                        />
+                        <Suspense fallback={null}>
+                          <AccountDataSettings
+                            {...{
+                              lang,
+                              settings,
+                              data,
+                              onSave,
+                              onSaveData,
+                              isCurrentWorkspace,
+                              onSignOut,
+                              onDeleteAccount,
+                              onShowAbout,
+                              cloudReady,
+                              cloudLogin,
+                              checkCloudAvailability,
+                              offlineCopy,
+                              onOpenDeviceWorkspace,
+                              onMergeDeviceWorkspace,
+                              isManualSyncing,
+                              onSyncNow,
+                              profileHero,
+                              isDesktopRuntime,
+                              navigateSettings,
+                              setError,
+                              setNotice,
+                            }}
+                          />
+                        </Suspense>
                       )}
                     </>
                   )}
