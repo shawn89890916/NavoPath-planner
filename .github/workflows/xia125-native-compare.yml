@@ -1,0 +1,32 @@
+name: XIA125 native projection comparison
+on:
+  push:
+    branches: [qa/xia125-projection-stream-ab]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Compare baseline and candidate on identical machine and fixture
+        shell: pwsh
+        env:
+          NAVOPATH_METRICS_BENCHMARK: '1'
+          NAVOPATH_METRICS_SAMPLES: '5'
+        run: |
+          foreach ($rev in @('028034136d98db12a26715ea081995262cb568f1','aba06e626c460e142cb0a4392eec77aaadd630cc')) {
+            git checkout $rev -- src/metrics/activityStore.ts
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            Write-Host "Exact code: $rev"
+            node scripts/metrics-storage-browser.cjs
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
