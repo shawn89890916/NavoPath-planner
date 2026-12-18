@@ -8,21 +8,20 @@ from playwright.sync_api import sync_playwright
 arg=argparse.ArgumentParser(description=__doc__)
 arg.add_argument('--exe',type=pathlib.Path,required=True)
 arg.add_argument('--hour',type=int,choices=[0,6,9],default=6)
-arg.add_argument('--headless-linux',action='store_true')
 args=arg.parse_args()
 exe=args.exe.resolve(strict=True)
 fixture='week07-synthetic'
 fmt=lambda d: d.strftime('%Y-%m-%d')
 
-def run(pw, profile):
+def run(pw, profile, saved=None):
     # Only the random endpoint written by this newly created package/profile is used.
     cmd=[str(exe),f'--user-data-dir={profile}','--remote-debugging-port=0',
          '--remote-debugging-address=127.0.0.1','--disable-background-networking','--disable-gpu',
          '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost','--proxy-server=127.0.0.1:9']
-    if args.headless_linux: cmd+=['--ozone-platform=headless','--no-sandbox']
+    portfile=profile/'DevToolsActivePort'
+    portfile.unlink(missing_ok=True)  # only this test's temporary directory
     proc=subprocess.Popen(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
-        portfile=profile/'DevToolsActivePort'
         end=time.monotonic()+60
         while not portfile.exists():
             assert proc.poll() is None, f'app exited: {proc.returncode}'
@@ -40,6 +39,17 @@ def run(pw, profile):
         page.set_default_timeout(30000)
         page.wait_for_function('window.desktopApi?.isDesktop?.() === true')
         ctx.route('**/*',lambda r:r.abort() if r.request.url.startswith(('http:','https:')) else r.continue_())
+        block=page.locator('.df-time-block[data-task-id]').filter(has_text='Week 07 synthetic midnight')
+        read="""()=>JSON.parse(localStorage.getItem('navopath-local-workspace-data')).tasks.find(t=>t.id==='week07-synthetic').timelineRecords"""
+        if saved is not None:
+            # A new native process with the SAME temporary profile. No fixture re-seeding.
+            records,expected=saved
+            block.wait_for(state='attached')
+            assert page.evaluate(read)==records,'cold restart changed persisted schedule'
+            top=block.evaluate('e=>parseFloat(e.style.top)')
+            assert abs(top-expected)<1,('cold restart',top,expected)
+            print('PASS: separate packaged process retained the saved record and top',top,flush=True)
+            return
         renderer_date=page.evaluate('''() => {const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()]}''')
         day=dt.date(*renderer_date)
         day0,day1=fmt(day),fmt(day+dt.timedelta(days=1))
@@ -51,7 +61,6 @@ def run(pw, profile):
                    dayStartTime=f'{args.hour:02d}:00',continuousCrossDayScroll=True,extensions={'autoCheckUpdates':False})
         page.evaluate('''([data,settings])=>{localStorage.setItem('navopath-local-workspace-data',JSON.stringify(data));localStorage.setItem('navopath-local-workspace-settings',JSON.stringify(settings));}''',[data,prefs])
         page.reload()
-        block=page.locator('.df-time-block[data-task-id]').filter(has_text=task['title'])
         block.wait_for(state='attached')
         block.evaluate("""e=>e.scrollIntoView({block:'center',behavior:'instant'})""")
         page.wait_for_timeout(450)
@@ -70,7 +79,6 @@ def run(pw, profile):
         page.mouse.move(outside,y,steps=7)
         page.mouse.move(x,target_y,steps=8)
         page.mouse.up()
-        read="""()=>JSON.parse(localStorage.getItem('navopath-local-workspace-data')).tasks.find(t=>t.id==='week07-synthetic').timelineRecords"""
         page.wait_for_function('('+read+')()[0].scheduledStart !== "23:00"')
         records=page.evaluate(read)
         result={k:records[0].get(k) for k in ('id','scheduledDate','scheduledStart','scheduledEndDate','scheduledEnd')}
@@ -83,12 +91,24 @@ def run(pw, profile):
             top=get_top()
             assert abs(top-expected)<1,(phase,top,expected)
         print('PASS: actual packaged desktop; out-and-back; next calendar date; same record and 45 minutes; saved and re-rendered top',expected,flush=True)
+        # CDP's browser-close requests the app to quit; localStorage is flushed by Chromium.
+        # The next process verifies disk state and can never pass by reading the old renderer.
+        try:
+            browser.new_browser_cdp_session().send('Browser.close')
+        except Exception:
+            pass  # completion can race transport disconnection
+        try:
+            proc.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            pass
+        return records,expected
     finally:
-        proc.terminate()
+        if proc.poll() is None:proc.terminate()
         try:proc.wait(timeout=10)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
 
 with tempfile.TemporaryDirectory(prefix='navopath-week07-',ignore_cleanup_errors=True) as tmp, sync_playwright() as pw:
     profile=pathlib.Path(tmp)
     (profile/'automatic-update-checks.json').write_text('{"skipAutomaticUpdateChecks":true}')
-    run(pw,profile)
+    saved=run(pw,profile)
+    run(pw,profile,saved)
