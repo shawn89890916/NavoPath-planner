@@ -11277,7 +11277,7 @@ if (cached?.data && cached?.settings) {
                 })()}
               </div>}
               {!productPresentation && !compactLayout && <>
-                <button disabled={isOverlayPanelOpen} className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
+                <button disabled={isOverlayPanelOpen && overlayFillsWorkspace} className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
                 <button disabled={isOverlayPanelOpen} className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} onClick={() => shiftTimeline(1)}>›</button>
               </>}
               <div className="df-timeline-content">
