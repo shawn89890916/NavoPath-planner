@@ -1,3 +1,4 @@
+import { MetricsHeaderSlot } from "./MetricsPanelShell";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { IconButton } from "../components/UiPrimitives";
 import { UiChevronLeftIcon, UiChevronRightIcon, UiRotateCcwIcon } from "../components/UiIcons";
@@ -146,23 +147,10 @@ function ScopedMetricsInsights(props:Props) {
   function changeOrder(delta:number){const at=savedViews.findIndex(x=>x.id===selectedSaved),to=at+delta;if(at<0||to<0||to>=savedViews.length)return;const next=[...savedViews];[next[at],next[to]]=[next[to],next[at]];persistViews(next);}
   const action=(label:string,fn:()=>void,disabled=false)=><button type="button" className="df-metrics-text-action" disabled={disabled} onClick={fn}>{label}</button>;
   return <>
-    <div className="df-metric-insight-actions">
+    <MetricsHeaderSlot slot="views"><div className="df-metric-navigation">
     <SegmentedControl label={t("统计视图","Metrics views")} value={view} items={tabs.map(([value,label])=>({value,label}))}
       tabs={{idPrefix:tabsId,panelId}} onChange={setView} />
-    {p.scope&&!p.projectScoped&&<details className="df-metric-saved-views"><summary>{t("保存的统计视图","Saved metrics views")}</summary><div className="df-metric-insight-actions">
-      <select aria-label={t("选择统计视图","Select a saved view")} value={selectedSaved} onChange={e=>{const saved=savedViews.find(x=>x.id===e.target.value);if(saved)applySaved(saved);else {setSelectedSaved("");setViewName("");}}}><option value="">{t("自定义视图","Custom view")}</option>{savedViews.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
-      <input aria-label={t("视图名称","View name")} placeholder={t("视图名称","View name")} maxLength={80} value={viewName} onChange={e=>setViewName(e.target.value)}/>
-      {action(t("保存为新视图","Save as new"),saveCurrent,!viewName.trim()||savedViews.length>=50)}
-      {action(t("更新所选视图","Update selected"),()=>persistViews(savedViews.map(x=>x.id===selectedSaved?{...x,name:viewName.trim(),view,chart:timeChart,grain,query:p.query}:x)),!selectedSaved||!viewName.trim())}
-      {action(t("上移","Move up"),()=>changeOrder(-1),savedViews.findIndex(x=>x.id===selectedSaved)<=0)}
-      {action(t("下移","Move down"),()=>changeOrder(1),!selectedSaved||savedViews.findIndex(x=>x.id===selectedSaved)>=savedViews.length-1)}
-      {action(t("删除视图","Delete view"),()=>{persistViews(savedViews.filter(x=>x.id!==selectedSaved));setSelectedSaved("");setViewName("");},!selectedSaved)}
-      {action(t("每日复盘","Daily review"),()=>{setView("execution");p.onApplyQuery({...p.query,range:"today",completion:"all"});})}
-      {action(t("本周时间","Weekly time"),()=>{setView("time");setTimeChart("trend");p.onApplyQuery({...p.query,range:"thisWeek",completion:"all"});})}
-      {action(t("本月投入度","Monthly engagement"),()=>{setView("engagement");p.onApplyQuery({...p.query,range:"thisMonth",completion:"all"});})}
-      {saveViewError&&<span role="alert">{t("无法保存视图","Could not save view")}</span>}
-    </div></details>}
-    </div>
+    </div></MetricsHeaderSlot>
     <div id={panelId} role="tabpanel" aria-labelledby={tabsId+"-"+view} tabIndex={0}>
     <section className="df-metric-insight-content">
       {view==="overview" && rhythm && rhythmLabels && <React.Suspense fallback={<p role="status">{t("正在加载一周节奏…","Loading weekly rhythm…")}</p>}>
@@ -195,15 +183,28 @@ function ScopedMetricsInsights(props:Props) {
       {((view==="engagement"&&p.engagementEnabled)||view==="projects")&&allocation&&result&&<React.Suspense fallback={<p role="status">{t("正在加载统计…","Loading breakdown…")}</p>}><MetricsBreakdown engagementEnabled={engagementEnabled} key={view} view={view} data={p.data} allocation={allocation} result={result} dayStartMinutes={dayStartMinutes} lang={p.lang} query={p.query} onApplyQuery={p.onApplyQuery}/></React.Suspense>}
       {view==="history"&&<><h3>{t("本机详细记录","Local detailed history")}</h3>
         {!p.scope?<p>{t("演示模式不记录活动。","Demo mode does not record activity.")}</p>:<>
-          <p>{t("主动启用后记录本机任务、排程、计时及属性变化，包括部分撤销、插件、系统操作和计时器状态。远端变化只记录观察时间，不推断操作者。不上传云端，不追踪应用外活动。","Opt in to local task, schedule, time-entry and property changes, including supported undo, plugin, system and timer transitions. Remote changes are observations, not attributed to an actor. No new cloud upload or external activity tracking.")}</p>
+          <p>{t("仅在开启后记录；历史保存在这台设备上。","Recording is opt-in. History stays on this device.")}</p>
           {preference?.since&&<p>{t("开始记录","Recording started")}: {new Date(preference.since).toLocaleString()}{preference.hasGaps&&" · "+t("历史记录存在覆盖缺口","History has coverage gaps")}</p>}
           <div className="df-metric-insight-actions">{!p.projectScoped&&action(preference?.enabled?t("暂停记录","Pause recording"):t("启用记录","Enable recording"),()=>{try{setAnalyticsEnabled(p.scope!,!preference?.enabled);if(!preference?.enabled){void recoverAnalytics(p.scope!);captureDailyPlan(p.scope!,p.data,new Date().toISOString(),p.dayStartTime,analyticsPreference(p.scope!).generation);}setError(false);}catch{setError(true);}},Boolean(preference?.purgePending))}{action(t("导出显示的历史","Export visible history"),()=>downloadJson({schemaVersion:1,exportedAt:new Date().toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,range:{start:new Date(historyStart).toISOString(),end:new Date(historyEnd).toISOString()},filters:{projectIds:p.projectIds,source:historySource||null,entity:historyEntity||null},page:trail.length,limited:trail.length>1||events.length>historyLimit,events:historyRows}),!historyRows.length)}{!p.projectScoped&&action(confirmClear?t("确认清除并暂停","Confirm clear & pause"):t("清除本机历史","Clear local history"),()=>{if(!confirmClear){setConfirmClear(true);return;}setConfirmClear(false);void clearAnalytics(p.scope!).catch(()=>setError(true));})}{confirmClear&&action(t("取消","Cancel"),()=>setConfirmClear(false))}</div>
           {(error||preference?.purgePending||analyticsError(p.scope)||historyState==="error")&&<p role="alert">{preference?.purgePending?t("历史清除尚未完成，完成前暂停记录。","History clearing is incomplete; recording stays paused until it finishes."):t("历史记录写入或读取未完成；任务操作不受影响。","History storage or recovery is incomplete; task operations are unaffected.")} {action(t("重试恢复","Retry recovery"),()=>{setError(false);void recoverAnalytics(p.scope!);setRevision(n=>n+1);})}</p>}
           <div className="df-metric-insight-actions df-metric-history-filters"><label>{t("来源","Source")} <select value={historySource} onChange={e=>setHistorySource(e.target.value)}>{[["",t("全部","All")],["client",t("本机","Local")],["ai",t("AI 已确认操作","AI confirmed action")],["plugin",t("插件","Plugin")],["sync",t("同步","Sync")],["system",t("系统","System")],["undo",t("撤销","Undo")],["remote-observed",t("远端观察","Remote observation")]].map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><label>{t("记录类型","Entity")} <select value={historyEntity} onChange={e=>setHistoryEntity(e.target.value)}>{[["",t("全部","All")],["task",t("任务","Task")],["subtask",t("子任务","Subtask")],["execution",t("排程","Execution")],["timeEntry",t("计时","Time entry")],["timer",t("计时状态","Timer")],["habit",t("习惯","Habit")],["project",t("项目","Project")]].map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label></div>
-          {historyState==="loading"?<p aria-live="polite">{t("读取中…","Loading…")}</p>:historyState==="ready"&&<><p>{t("显示所选范围及筛选条件的本机历史，每页 50 条。","Local history for the selected range and filters, 50 per page.")}</p>{!historyRows.length?<p>{t("暂无已记录的变化","No recorded changes")}</p>:<div className="df-metric-insight-history">{historyRows.map(e=><details key={e.id}><summary>{new Date(e.occurredAt).toLocaleString()} · {e.entityType} · {e.action} · {e.source}</summary><p>{taskTitles.get(e.taskId||"")||e.entityId}</p><pre>{JSON.stringify({before:e.before,after:e.after},null,2)}</pre></details>)}</div>}<div className="df-metric-insight-actions">{action(t("上一页","Previous"),()=>setHistoryPage({key:pageKey,trail:trail.slice(0,-1)}),trail.length<=1)}<span>{t("第","Page ")}{trail.length}{t("页","")}</span>{action(t("下一页","Next"),()=>{const last=historyRows[historyRows.length-1];if(last)setHistoryPage({key:pageKey,trail:[...trail,{occurredAt:last.occurredAt,id:last.id}]});},events.length<=historyLimit)}</div></>}
+          {historyState==="loading"?<p aria-live="polite">{t("读取中…","Loading…")}</p>:historyState==="ready"&&<>{!historyRows.length?<p>{t("暂无已记录的变化","No recorded changes")}</p>:<div className="df-metric-insight-history">{historyRows.map(e=><details key={e.id}><summary>{new Date(e.occurredAt).toLocaleString()} · {e.entityType} · {e.action} · {e.source}</summary><p>{taskTitles.get(e.taskId||"")||e.entityId}</p><pre>{JSON.stringify({before:e.before,after:e.after},null,2)}</pre></details>)}</div>}{(trail.length>1 || events.length>historyLimit)&&<div className="df-metric-insight-actions">{action(t("上一页","Previous"),()=>setHistoryPage({key:pageKey,trail:trail.slice(0,-1)}),trail.length<=1)}<span>{t("第","Page ")}{trail.length}{t("页","")}</span>{action(t("下一页","Next"),()=>{const last=historyRows[historyRows.length-1];if(last)setHistoryPage({key:pageKey,trail:[...trail,{occurredAt:last.occurredAt,id:last.id}]});},events.length<=historyLimit)}</div>}</>}
         </>}
       </>}
     </section>
     </div>
+    {p.scope&&!p.projectScoped&&<details className="df-metric-saved-views df-metric-saved-presets"><summary>{t("保存的统计视图","Saved metrics views")}</summary><div className="df-metric-insight-actions">
+      <select aria-label={t("选择统计视图","Select a saved view")} value={selectedSaved} onChange={e=>{const saved=savedViews.find(x=>x.id===e.target.value);if(saved)applySaved(saved);else {setSelectedSaved("");setViewName("");}}}><option value="">{t("自定义视图","Custom view")}</option>{savedViews.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
+      <input aria-label={t("视图名称","View name")} placeholder={t("视图名称","View name")} maxLength={80} value={viewName} onChange={e=>setViewName(e.target.value)}/>
+      {action(t("保存为新视图","Save as new"),saveCurrent,!viewName.trim()||savedViews.length>=50)}
+      {action(t("更新所选视图","Update selected"),()=>persistViews(savedViews.map(x=>x.id===selectedSaved?{...x,name:viewName.trim(),view,chart:timeChart,grain,query:p.query}:x)),!selectedSaved||!viewName.trim())}
+      {action(t("上移","Move up"),()=>changeOrder(-1),savedViews.findIndex(x=>x.id===selectedSaved)<=0)}
+      {action(t("下移","Move down"),()=>changeOrder(1),!selectedSaved||savedViews.findIndex(x=>x.id===selectedSaved)>=savedViews.length-1)}
+      {action(t("删除视图","Delete view"),()=>{persistViews(savedViews.filter(x=>x.id!==selectedSaved));setSelectedSaved("");setViewName("");},!selectedSaved)}
+      {action(t("每日复盘","Daily review"),()=>{setView("execution");p.onApplyQuery({...p.query,range:"today",completion:"all"});})}
+      {action(t("本周时间","Weekly time"),()=>{setView("time");setTimeChart("trend");p.onApplyQuery({...p.query,range:"thisWeek",completion:"all"});})}
+      {action(t("本月投入度","Monthly engagement"),()=>{setView("engagement");p.onApplyQuery({...p.query,range:"thisMonth",completion:"all"});})}
+      {saveViewError&&<span role="alert">{t("无法保存视图","Could not save view")}</span>}
+    </div></details>}
   </>;
 }

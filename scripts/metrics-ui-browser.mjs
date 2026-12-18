@@ -75,11 +75,14 @@ export async function exerciseUi(){
   rhythmDay.click();
   const rhythmDetailId=rhythmDay.getAttribute("aria-controls");
   await wait(()=>rhythmDay.getAttribute("aria-expanded")==="true"&&document.getElementById(rhythmDetailId)?.textContent.includes(taskName),"Rhythm day details did not show the task");
-  await selectView("Execution","First observed daily plan");await wait(()=>document.querySelector(".df-metric-insight-scatter circle"),"Observed execution scatter missing");
+  await selectView("Execution","Observed plan changes");
+  const compareFold=await wait(()=>[...document.querySelectorAll(".df-metric-fold>summary")].find(el=>el.textContent==="Scheduled vs measured time"),"Missing scheduled/actual comparison");
+  compareFold.click();assert(compareFold.parentElement.open,"Native disclosure did not open");
+  await wait(()=>document.querySelector(".df-metric-insight-scatter circle"),"Observed execution scatter missing");
   const circle=document.querySelector(".df-metric-insight-scatter circle"),cx=circle.getAttribute("cx");
   await click("Last observed schedule");await wait(()=>button("Last observed schedule")?.getAttribute("aria-checked")==="true","Scatter reference did not switch");assert(cx===document.querySelector(".df-metric-insight-scatter circle").getAttribute("cx"),"Unchanged schedule should have identical point");checkGeometry();
   await selectView("History","Local detailed history");await wait(()=>document.querySelector(".df-metric-insight-history details"),"Recorded history not visible");
-  const saved=document.querySelector(".df-metric-saved-views");saved.open=true;const input=saved.querySelector("input");
+  const saved=document.querySelector(".df-metric-saved-presets");saved.open=true;const input=saved.querySelector("input");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Fixture only");input.dispatchEvent(new Event("input",{bubbles:true}));
   await wait(()=>!button("Save as new",saved).disabled,"Saved-view input not accepted");await click("Save as new",saved);await wait(()=>readSavedViews(scope).some(v=>v.name==="Fixture only"),"Saved view not persisted");
   await selectView("Time","Time trend");await click("Completed schedule heatmap");
@@ -91,7 +94,7 @@ export async function exerciseUi(){
   picker.value="";picker.dispatchEvent(new Event("change",{bubbles:true}));
   picker.value=preset.id;picker.dispatchEvent(new Event("change",{bubbles:true}));
   await wait(()=>button("Time")?.getAttribute("aria-selected")==="true"&&button("Completed schedule heatmap")?.getAttribute("aria-checked")==="true","Restored view/chart selections did not follow the preset");
-  window.metricsFixture.setAccount(other);await wait(()=>document.querySelector(".df-metric-saved-views select")?.options.length===1,"Account switch leaked saved view");
+  window.metricsFixture.setAccount(other);await wait(()=>document.querySelector(".df-metric-saved-presets select")?.options.length===1,"Account switch leaked saved view");
   await selectView("Projects","Project comparison");
   const keyButton=await wait(()=>button("Time",document.querySelector("[role=tablist][data-np-segmented]")),"Keyboard target missing");keyButton.focus();
   window.verifyMetricsKeyboard=async()=>{await wait(()=>heading("Time trend"),"Keyboard did not activate Time tab");checkGeometry();return true;};

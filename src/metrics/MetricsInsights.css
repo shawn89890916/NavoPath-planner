@@ -59,3 +59,24 @@
 .df-metric-saved-views :is(button,summary,select,input):focus-visible,
 .df-metric-insight-table:focus-visible { outline:2px solid var(--accent-active); outline-offset:2px; }
 .df-metric-insight-table:focus-visible { outline-offset:-2px; }
+
+/* Quiet hierarchy inside the statistics panel; keep navigation reachable on
+   a narrow workspace without wrapping every label onto a separate line. */
+.df-metric-navigation { min-width:0; overflow-x:auto; padding:3px 2px 5px; }
+.df-metric-navigation > .np-segmented { width:max-content; max-width:none; }
+.df-metric-navigation .np-segmented-option { white-space:nowrap; min-height:36px; }
+.df-metric-fold, .df-metric-saved-views { padding:0; border:0; border-top:1px solid var(--paper-rule); margin-block:8px 0; }
+.df-metric-fold > summary, .df-metric-saved-views > summary {
+  display:list-item; cursor:pointer; padding:11px 2px; line-height:1.4; color:var(--text-main); font-size:14px;
+}
+.df-metric-fold[open] > summary { font-weight:600; }
+.df-metric-insight-content { padding-top:10px; }
+.df-metric-insight-content p, .df-metric-insight-table table, .df-metric-insight-row { font-size:13px; }
+.df-metric-insight-content .df-metric-insight-stats span { font-size:13px; }
+.df-metric-insight-stats { gap:12px 16px; padding-block:12px 16px; }
+.df-metric-insight-stats strong { font-size:clamp(20px, 1.4em, 26px); line-height:1.15; }
+.df-metric-chart-key { display:flex; flex-wrap:wrap; gap:6px 12px; list-style:none; padding:0; margin:12px 0 0; color:var(--text-muted); font-size:13px; }
+.df-metric-chart-key li { display:flex; gap:6px; align-items:center; }
+.df-metric-chart-key i { width:9px; height:9px; background:var(--paper-rule-strong); }
+.df-metric-chart-key [data-series="1"] { background:var(--accent-active); }
+.df-metric-chart-key [data-series="2"] { background:var(--text-muted); }

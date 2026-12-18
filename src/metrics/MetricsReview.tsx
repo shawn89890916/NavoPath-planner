@@ -85,21 +85,22 @@ export default function MetricsReview(p:Props){
   return <>
     <h3>{t("所选范围概览","Selected range")}</h3>
     <div className="df-metric-insight-stats">{rows.slice(0,6).map(row=><div key={row.label}><span>{row.label}</span><strong>{row.format(row.read(r))}</strong></div>)}</div>
-    <p>{t("汇总包含所选范围的当前排程；实际计时只含秒表、手动记录和空闲调整，无记录显示 —。","Measured time uses timer, manual and idle-adjusted records. A dash means no measurement.")}</p>
+
     {externalMinutes!==null&&<p>{t("外部记录（不计入实际计时）","Imported time (not included in measured time)")}: {duration(externalMinutes)}</p>}
     {(r.allDayEstimated>0||r.projectedScheduled>0)&&<p>{t("其中全天估时","All-day estimates")}: {duration(r.allDayEstimated)} · {t("重复预测","Recurring projections")}: {duration(r.projectedScheduled)}。{t("全天估时不计入定时占用。","All-day estimates are excluded from timed occupancy.")}</p>}
-    <h3>{t("等长周期对比","Matched-period comparison")}</h3>
+    <details className="df-metric-fold"><summary>{t("与上期对比","Compare with previous period")}</summary>
     {!comparison?<p>{t("请选取有限且已开始的日期范围进行对比。","Choose a finite date range that has started.")}</p>:<>
-      <p>{t("以下是对比用日期；未必覆盖时间页的完整范围。","These are the comparison dates; the Time view can cover a longer range.")}</p>
+
       <p>{stamp(comparison.windows.current.start)} – {stamp(comparison.windows.current.end)} / {stamp(comparison.windows.previous.start)} – {stamp(comparison.windows.previous.end)}</p>
       <p>{comparison.windows.partial?t("当前周期尚未结束，双方只对比相同的已过去时长。","Current period is partial; both windows cover equal elapsed time."):t("对比前一段同等时长；跨夏令时按实际经过时间匹配。","Compared with the preceding equal-duration window; DST is matched by elapsed time.")}</p>
       <div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("指标","Metric")}</th><th>{t("本期","Current")}</th><th>{t("前期","Previous")}</th><th>{t("变化","Change")}</th></tr></thead><tbody>{rows.map(row=>{const a=row.read(comparison.current),b=row.read(comparison.previous),delta=a===null||b===null?null:a-b;return <tr key={row.label}><td>{row.label}</td><td>{row.format(a)}</td><td>{row.format(b)}</td><td>{delta===null?"—":(delta>0?"+":"")+(row.unit==="pp"?delta.toFixed(1)+" pp":Math.round(delta)+(row.unit==="min"?" min":""))}</td></tr>})}</tbody></table></div>
       <RecordedTimeProjects comparison={comparison.recorded} data={p.data} t={t} current={comparison.current.trackedEntries}
         previous={comparison.previous.trackedEntries} stamp={stamp}/>
-      <p>{t("排程以当前数据为准，不代表当时保存的原始计划。","Schedule comparisons use current data, not historical plan snapshots.")}</p>
+
     </>}
-    <h3>{t("当前项目完成进度","Current project progress")}</h3>
+    </details><details className="df-metric-fold"><summary>{t("当前项目完成进度","Current project progress")}</summary>
     <p>{t("不受统计日期与完成状态筛选影响；估时进度仅使用有正数估时的任务。","Independent of date and completion filters; estimate-weighted progress uses only tasks with positive estimates.")}</p>
     {progress.length?<div className="df-metric-insight-table" tabIndex={0} role="region" aria-label={t("统计数据表","Statistics table")}><table><thead><tr><th>{t("项目","Project")}</th><th>{t("任务完成","Tasks done")}</th><th>{t("估时进度","Estimate-weighted")}</th><th>{t("估时覆盖","Estimate coverage")}</th></tr></thead><tbody>{progress.map(g=><tr key={g.id}><td><button type="button" className="df-metrics-text-action" onClick={()=>p.onApplyQuery({...p.query,projects:p.query.projects.length===1&&p.query.projects[0]===g.id?[]:[g.id]})}>{g.id==="__unassigned__"?t("未归属","Unassigned"):g.title}</button></td><td>{g.completed}/{g.total} · {ratio(g.completed/g.total*100)}</td><td>{ratio(g.estimated?g.estimatedCompleted/g.estimated*100:null)}</td><td>{g.estimateCount}/{g.total}</td></tr>)}</tbody></table></div>:<p>{t("暂无任务","No tasks")}</p>}
+    </details>
   </>;
 }

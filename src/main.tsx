@@ -26,6 +26,7 @@ import { recordLocalAnalyticsChange, recordTimerTransition, recoverAnalytics, ca
 import type { AnalyticsOperationLink, AnalyticsSource, TimerTransition } from "./metrics/activityEvents";
 import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
 import { ExtensionMount } from "./extensions/ExtensionMount";
+import { MetricsPanelShell } from "./metrics/MetricsPanelShell";
 import { RightUtilityPanel } from "./components/RightUtilityPanel";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay";
 import { normalizePomodoroClockFont, POMODORO_EXTENSION_KEY } from "./widget/pomodoroAppearance";
@@ -10684,7 +10685,7 @@ if (cached?.data && cached?.settings) {
             onCreateHabit={createHabit} onConvertTo={openHabitConvert} />
         </Suspense>
       )}
-      {utilityPanel === "metrics" && metricsAvailable && <RightUtilityPanel label={metricsTitle} closeLabel={t(lang, "settings.close")} className="df-metrics-utility" onClose={() => closeUtilityPanel()}>
+      {utilityPanel === "metrics" && metricsAvailable && <MetricsPanelShell label={metricsTitle} closeLabel={t(lang, "settings.close")} className="df-metrics-utility" onClose={() => closeUtilityPanel()}>
         <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "指标面板" : "Metrics"} resetKey="metrics">
           <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
             <PlanningViewLazy {...planningViewProps} viewMode="metrics" metricsProjectId={metricsProjectId} readingLibrary={!metricsProjectId && readingEnabled ? reading.library ?? undefined : undefined} tasks={tasks} analyticsScope={productDemo?undefined:authState?.user?.id||"preview"} dayStartTime={settings.dayStartTime} weekStartsOn={settings.weekStartsOn}
@@ -10694,7 +10695,7 @@ if (cached?.data && cached?.settings) {
               metricsCustomEnd={settings.metricsCustomEnd} onMetricsSettingsChange={(patch) => void saveSettings(patch)} />
           </Suspense>
         </ModuleErrorBoundary>
-      </RightUtilityPanel>}
+      </MetricsPanelShell>}
       {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "设置" : "Settings"} resetKey={utilityPanel}><Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
           void saveSettings(ONBOARDING_START);

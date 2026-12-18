@@ -95,6 +95,7 @@ export default function WeeklyRhythmOverview({ rhythm, language, tasks, projects
     description = sum > 0 ? (current === "completed" ? i18n.completedSummary(sum) : i18n.trackedSummary(i18n.time(sum))) : undefined;
     detail = entries.find(entry => entry.key === active && !entry.future);
     chart = <div className="df-rhythm-composition" style={shades}>
+      {current === "tracked" && sum > 0 && <span className="df-rhythm-chart-unit">{i18n.unit}</span>}
       {sum > 0 ? <div className="df-rhythm-week" role="group" aria-label={current === "tracked" ? `${i18n.tracked} (${i18n.unit})` : i18n.completed}>
         {entries.map((entry, i) => {
           const total = measure(entry.rows);
@@ -175,7 +176,7 @@ export default function WeeklyRhythmOverview({ rhythm, language, tasks, projects
   return <section className="df-rhythm" aria-labelledby={headingId}>
     <header className="df-rhythm-header">
       <div className="df-rhythm-heading">
-        <h3 id={headingId}>{i18n.title}</h3>
+        <h3 id={headingId}>{current === "projects" && !rhythm.plannedByTask.length ? i18n.projects : i18n.title}</h3>
         {(current !== "projects" || rhythm.plannedByTask.length > 0) && dates && <p>{dates}</p>}
       </div>
       <div className="df-rhythm-tools">
@@ -190,7 +191,7 @@ export default function WeeklyRhythmOverview({ rhythm, language, tasks, projects
         </select>}
       </div>
     </header>
-    {description ? <p className="df-rhythm-summary">{description}{current === "tracked" && <span> · {i18n.unit}</span>}</p> : <h4 className="df-rhythm-summary">{i18n[current]}</h4>}
+    {description ? <p className="df-rhythm-summary">{description}</p> : current === "plan" && options.length === 1 ? <h4 className="df-rhythm-summary">{i18n.plan}</h4> : null}
     {chart}
     <div id={detailId} aria-live="polite">
       {detail && <div className="df-rhythm-detail" key={detail.key}>

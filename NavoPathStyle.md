@@ -465,6 +465,11 @@ official plugin surfaces, and widgets.
   after checking their other callers. Verify the same user flow and agent
   entry point after the layout changes.
 
+On Statistics, put the view switcher in the title bar and the filter next to Close.
+Lead with the result and its unit; a label such as “Measured time” replaces a
+paragraph explaining that planned time is not measured time. Expand source or
+calculation details on demand; leave errors and important consent visible.
+
 Use the Tasks empty state with its nearby add action, the Planning view
 settings link to plugin management, and the current AI conversation row
 as references for these patterns.

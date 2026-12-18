@@ -1693,3 +1693,49 @@ html.product-demo-fullscreen #root .df-app .df-planning .df-plan-task-node { wid
 .df-archived-projects { margin-block: 8px; }
 .df-archived-projects > summary { cursor: pointer; }
 .df-archived-projects > button { display: block; }
+
+/* The live panel owns one title bar: [title · views] [filter] [close]. */
+#root .df-app .df-metrics-utility > .df-utility-head {
+  display:grid; grid-template-columns:max-content minmax(0,1fr) auto auto; gap:6px;
+  align-items:center; position:relative; z-index:3; margin:0; overflow:visible;
+}
+#root .df-app .df-metrics-utility > .df-utility-head h2 {
+  min-width:0; max-width:clamp(78px,20vw,160px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.df-metric-head-views { min-width:0; }
+.df-metric-head-filters, .df-metric-filter-anchor { display:flex; align-items:center; }
+.df-metric-filter-anchor { position:relative; }
+#root .df-app .df-metric-filter-trigger {
+  display:inline-flex; width:40px; min-height:40px; align-items:center; justify-content:center;
+  padding:0; color:var(--text-main); background:transparent; border:0; border-radius:var(--radius-control); position:relative;
+}
+.df-metric-filter-trigger b { position:absolute; inset:0 0 auto auto; color:var(--accent-active); font-size:11px; }
+#root .df-app .df-metric-filter-trigger:is(:hover,[aria-expanded="true"]) { background:var(--paper-note); }
+#root .df-app .df-metric-filter-trigger:focus-visible { outline:2px solid var(--accent-active); outline-offset:-2px; }
+#root .df-app .df-metric-filter-popover {
+  position:absolute; z-index:10; inset:auto 0 auto auto; top:calc(100% + 3px);
+  display:grid; grid-template-columns:minmax(90px,.85fr) minmax(0,1.15fr); gap:3px;
+  width:min(365px,calc(100vw - 78px)); max-height:min(420px,64dvh); overflow:auto; padding:5px;
+}
+.df-metric-filter-categories,.df-metric-filter-choices { min-width:0; }
+#root .df-app .df-metric-filter-choices .df-filter-option {
+  position:relative; display:flex; align-items:center; gap:8px; color:var(--text-main);
+  width:100%; box-sizing:border-box; min-height:34px; margin:0; padding:6px 10px; white-space:normal;
+  background:transparent; border:0; border-radius:var(--radius-control); box-shadow:none; line-height:1.3; cursor:pointer;
+}
+.df-metric-filter-choices .df-filter-option input { width:15px; height:15px; margin:0; accent-color:var(--accent-active); }
+.df-metric-filter-choices :is(.df-filter-option-dot,.df-filter-option input) { flex:none; }
+#root .df-app .df-metric-filter-popover :is(.df-filter-option:hover,.df-filter-option:focus-within,button[aria-pressed="true"]) { background:var(--paper-note); }
+.df-metric-filter-choices .df-metrics-custom-dates { display:grid; gap:6px; }
+.df-metric-filter-choices input[type=date] { width:100%; box-sizing:border-box; max-width:100%; color:inherit; font:inherit; background:transparent; border:0; border-bottom:1px solid var(--paper-rule); }
+#root .df-app .df-metrics-utility .df-utility-body { padding:0; }
+#root .df-app .df-metrics-utility .df-planning :is(.df-planning-main,.df-planning-content,.df-tree-wrap,.df-metrics-view) {
+  background:transparent; box-shadow:none; border:0; border-radius:0;
+}
+#root .df-app .df-metrics-utility .df-planning .df-tree-wrap { padding:0; grid-column:1/-1; }
+#root .df-app .df-metrics-utility .df-planning .df-metrics-view { padding:12px clamp(14px,2.5vw,30px) 28px; width:100%; box-sizing:border-box; }
+@media (pointer:coarse),(max-width:620px) {
+  #root .df-app .df-metrics-utility > .df-utility-head { gap:2px; }
+  #root .df-app .df-metric-filter-trigger, #root .df-app .df-metric-filter-popover :is(.ui-button,.df-filter-option) { min-height:44px; }
+  #root .df-app .df-metric-filter-trigger { min-width:44px; }
+}
