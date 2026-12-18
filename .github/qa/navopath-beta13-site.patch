@@ -1,0 +1,110 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e31f208530a7bd6949373262888a5519594d5eb9..97f69db8bc4c49c2135aceaefc91f7646097991a 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,18 @@
+ 
+ ## 2026-12-18
+ 
++### Desktop · 2.2.2 Beta 13
++
++#### 改进
++
++- 统计页把视图与筛选收进顶栏，点图表可看明细。
++- 竖屏从左边拖回任务区，撤销提示与按钮同一行。
++- 任务区的项目名和收起箭头与习惯、阅读对齐。
++- 设置、统计和插件面板加上细描边，打开时仍可在左侧悬停切换日期。
++- 设置标题与返回键对齐，插件设置平滑展开，连接步骤可按需查看。
++- 发现应用支持多选分类，从「添加」可直接打开外部日历、共享日历、Webhook 和 MCP。
++- 应用内下拉与右键菜单样式统一，按 Esc 不会误关后面的面板。
++
+ ### Desktop · 2.2.2 Beta 12
+ 
+ #### 改进
+@@ -4159,6 +4171,18 @@
+ 
+ ## 2026-12-18
+ 
++### Desktop · 2.2.2 Beta 13
++
++#### Improved
++
++- Switch views and filter in the statistics toolbar; select a chart to see its details.
++- In portrait, drag tasks back at the left edge and undo without breaking the button row.
++- Project names and collapse arrows in the task list now match Habits and Reading.
++- Settings, statistics, and plugin panels have a subtle outline and keep the exposed left date control usable.
++- Settings headings and Back controls align, plugin settings expand smoothly, and connection steps open on demand.
++- Filter apps by multiple categories and open external calendars, shared calendars, Webhook, or MCP from Add in Connections.
++- Workspace dropdowns match the context menu; Escape dismisses the picker without closing its editor.
++
+ ### Desktop · 2.2.2 Beta 12
+ 
+ #### Improved
+diff --git a/src/ChangelogPage.test.ts b/src/ChangelogPage.test.ts
+index 6e29987aab1845fe9a07ee6b526796e825550666..160e98fd3545136c67484be7a8f06839b9b44f9a 100644
+--- a/src/ChangelogPage.test.ts
++++ b/src/ChangelogPage.test.ts
+@@ -267,7 +267,7 @@ describe("release channels", () => {
+       expect(filterChangelogDates(dates, "desktop").flatMap(day => day.components).every(c => /^Desktop · \d+\.\d+\.\d+$/.test(c.component))).toBe(true);
+       const groups = groupChangelogBetas(dates);
+       const current = groups.find(group => group.version === "2.2.2")!;
+-      expect(current.entries.map(entry => entry.beta)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
++      expect(current.entries.map(entry => entry.beta)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
+       expect(current.entries.find(entry => entry.beta === 5)?.releaseUrl).toMatch(/v2\.2\.2-beta\.5$/);
+       const older = groups.find(group => group.version === "1.7.0")!;
+       const repeated = older.entries.filter(entry => entry.beta === 148);
+@@ -296,12 +296,13 @@ describe("channel navigation markup", () => {
+     try {
+       const html = renderToStaticMarkup(createElement(ChangelogPage));
+       expect(html).toContain('aria-pressed="true">Beta</button>');
+-      expect(html).toContain('id="release-beta-2-2-2-12"');
++      expect(html).toContain('id="release-beta-2-2-2-13"');
++      expect(html).toContain('value="release-beta-2-2-2-12"');
+       expect(html).toContain('value="release-beta-2-2-2-11"');
+       expect(html).toContain('value="release-beta-2-2-2-5"');
+-      expect(html).toContain('Load statistics faster when there is a large history');
++      expect(html).toContain('Switch views and filter in the statistics toolbar');
+       expect(html).toContain('value="release-beta-1-7-0-148"');
+-      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.12");
++      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.13");
+       expect(html).not.toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
+       expect(html).not.toContain('id="release-beta-2-2-2-4"');
+       expect(html).not.toContain('Historical notes');
+@@ -350,9 +351,9 @@ it("describes older visible releases in plain language without losing the previe
+ 
+ describe("official desktop release archive", () => {
+   it("lists every verified binary release in both languages without losing the historical baseline", () => {
+-    expect(verifiedDesktopReleaseVersions.size).toBeGreaterThanOrEqual(316);
++    expect(verifiedDesktopReleaseVersions.size).toBe(317);
+     const publishedBetas = [...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta."));
+-    expect(publishedBetas.length).toBeGreaterThanOrEqual(235);
++    expect(publishedBetas).toHaveLength(236);
+     expect(archivedDesktopReleases.length).toBe(41);
+     for (const language of ["zh", "en"] as const) {
+       const canonical = parseStructuredChangelog(realChangelog, language).dates;
+@@ -372,6 +373,12 @@ describe("official desktop release archive", () => {
+       ]);
+       const beta = groupChangelogBetas(filterChangelogDates(complete, "beta")).flatMap(series => series.entries);
+       expect(beta.filter(entry => entry.releaseUrl)).toHaveLength(publishedBetas.length);
++      const beta13 = beta.filter(entry => entry.id === "release-beta-2-2-2-13");
++      expect(beta13).toHaveLength(1);
++      expect(beta13[0].notes).toHaveLength(1);
++      expect(beta13[0].notes[0].archive).toBeUndefined();
++      expect(beta13[0].notes[0].categories.flatMap(category => category.entries)).toHaveLength(7);
++      expect(beta13[0].releaseUrl).toBe("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.13");
+       expect(beta.find(entry => entry.id === "release-beta-2-0-0-44")?.releaseUrl).toMatch(/v2\.0\.0-beta\.44$/);
+       expect(beta.find(entry => entry.id === "release-beta-1-6-4-2")?.notes[0].archive).toBe("tag");
+       expect(beta.filter(entry => entry.id === "release-beta-1-7-0-148")).toHaveLength(1);
+diff --git a/src/changelogReleaseIndex.ts b/src/changelogReleaseIndex.ts
+index f206020186d4e1c9bc10bdb56a9ced9a3111ed8c..bd21549d8a901834c7936bac86ae9efd9477e269 100644
+--- a/src/changelogReleaseIndex.ts
++++ b/src/changelogReleaseIndex.ts
+@@ -24,7 +24,7 @@ const betaNumbers: Record<string, string> = {
+   "2.0.1": "1-2,4-5",
+   "2.2.0": "1-12,14-25",
+   "2.2.1": "2-7",
+-  "2.2.2": "1-2,5-12",
++  "2.2.2": "1-2,5-13",
+ };
+ 
+ function versions(families: Record<string, string>, separator: string) {

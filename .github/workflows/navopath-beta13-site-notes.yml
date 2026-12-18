@@ -1,0 +1,55 @@
+name: Verify NavoPath Beta 13 website notes only
+on:
+  push:
+    branches: [qa/navopath-beta13-site-notes]
+permissions:
+  contents: write
+jobs:
+  notes:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/qa/navopath-beta13-site-notes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE: f5720ffbff94005d767f8061da6fc556cf9abef2
+      TARGET_TREE: 99f7bb15b7ee37f1d937d7dfdefa039b530c6817
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact three-file patch and public Beta
+        run: |
+          set -euo pipefail
+          cp .github/qa/navopath-beta13-site.patch "$RUNNER_TEMP/notes.patch"
+          printf '%s  %s\n' '401f1b525e0a03c129a303830ef8eb8f6b395a9c62cd6ece66242e9aeb941f55' "$RUNNER_TEMP/notes.patch" | sha256sum -c -
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$BASE"
+          gh api repos/shawn89890916/NavoPath-planner/releases/tags/v2.2.2-beta.13 --jq '[.draft,.prerelease]|join(" ")' | grep -Fx 'false true'
+          gh api repos/shawn89890916/NavoPath-planner/releases/latest --jq '.tag_name' | grep -Fx 'v2.2.1'
+          git checkout --detach "$BASE"
+          git apply --check --index "$RUNNER_TEMP/notes.patch"
+          git apply --index "$RUNNER_TEMP/notes.patch"
+          test "$(git diff --cached --name-only | LC_ALL=C sort | tr '\n' ' ')" = 'CHANGELOG.md src/ChangelogPage.test.ts src/changelogReleaseIndex.ts '
+          test "$(git write-tree)" = "$TARGET_TREE"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify bilingual release index
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test scripts/changelog-maintain.test.mjs
+          npx --no-install vitest run src/ChangelogPage.test.ts
+          test "$(git write-tree)" = "$TARGET_TREE"
+          test -z "$(git diff --name-only)"
+      - name: Publish only the QA source ref
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$BASE"
+          test -z "$(git ls-remote origin refs/heads/qa/navopath-beta13-site-source)"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'docs: publish verified Beta 13 changelog in both languages'
+          test "$(git rev-parse HEAD^)" = "$BASE"
+          test "$(git rev-parse HEAD^{tree})" = "$TARGET_TREE"
+          gh auth setup-git --hostname github.com
+          git push --force-with-lease=refs/heads/qa/navopath-beta13-site-source: origin HEAD:refs/heads/qa/navopath-beta13-site-source
+          git rev-parse HEAD
