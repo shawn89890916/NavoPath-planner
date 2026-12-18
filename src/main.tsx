@@ -10153,12 +10153,17 @@ if (cached?.data && cached?.settings) {
                         data-candidate-project-id={gid === "__unassigned__" ? "" : gid}
                       >
                         <div className="df-project-group-header" data-project-progress-source={project?.id} {...projectMenu(project,collapsed=>setCollapsedCandidateProjects(new Set(collapsed?groups.map(([key])=>key):[])))} onPointerDown={project && !productDemo ? event => beginProjectHeaderDrag(event, project) : undefined}>
-                          <span className="df-project-group-dot" style={{ background: projectColorInk(projectColor) }} />
-                          {project ? <button type="button" data-project-title className="df-project-group-name df-project-group-toggle" onClick={() => { if (!suppressBlockClickRef.current) openProjectEdit(project); }}>{projectTitle}</button>
-                            : <span className="df-project-group-name">{projectTitle}</span>}
-                          <IconButton className="df-project-group-action" aria-expanded={!collapsed}
-                            icon={<UiChevronDownIcon size={14} style={{ transform: collapsed ? "rotate(-90deg)" : undefined }} />}
-                            label={collapsed ? t(lang, "planning.expandProject") : t(lang, "planning.collapseProject")} onClick={() => setManualCandidateFold(gid, !collapsed)} />
+                          <span className="df-task-group-title">
+                            <span className="df-project-group-dot" style={{ background: projectColorInk(projectColor) }} />
+                            <span className="df-shelf-project-heading">
+                              {project ? <button type="button" data-project-title className="df-shelf-project-title" onClick={() => { if (!suppressBlockClickRef.current) openProjectEdit(project); }}>{projectTitle}</button>
+                                : <span className="df-shelf-project-title">{projectTitle}</span>}
+                              <IconButton className="df-shelf-project-fold" aria-expanded={!collapsed}
+                                label={collapsed ? t(lang, "planning.expandProject") : t(lang, "planning.collapseProject")}
+                                icon={<UiChevronDownIcon size={14} style={{ transform: collapsed ? "rotate(-90deg)" : undefined }} />}
+                                onClick={() => setManualCandidateFold(gid, !collapsed)} />
+                            </span>
+                          </span>
                           {!productAiPresentation && <span className="df-project-group-actions">
                             {!compactLayout && <IconButton
                               className="df-project-group-action"

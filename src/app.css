@@ -7276,6 +7276,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   box-shadow: none;
   background: transparent;
 }
+#root .df-app .df-shelf-project-heading > .df-shelf-project-title,
 #root .df-app .df-project-group-toggle > span,
 .df-project-group-toggle > span {
   overflow: hidden;
@@ -7284,6 +7285,40 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   min-width: 0;
   color: var(--text-main);
   font: 600 13px/1.25 var(--paper-sans);
+}
+/* Keep project names aligned with Habits/Reading, but give editing and
+   folding separate targets. Empty header space remains a drag handle. */
+.df-shelf-project-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+#root .df-app .df-shelf-project-heading > button {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+#root .df-app .df-shelf-project-heading > .df-shelf-project-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 0 0 24px;
+  height: 24px;
+  color: var(--text-muted);
+}
+#root .df-app .df-shelf-project-fold:hover { color: var(--text-main); }
+#root .df-app .df-shelf-project-heading > button:focus-visible {
+  outline: 2px solid var(--navo-action-focus, var(--border-focus, currentColor));
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  #root .df-app .df-shelf-project-heading > button { min-height: 44px; }
+  #root .df-app .df-shelf-project-heading > .df-shelf-project-fold { flex-basis: 44px; }
 }
 .df-project-group-toggle svg {
   flex: none;
