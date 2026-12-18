@@ -32,7 +32,8 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
     if(typeof d!=="string"||typeof s!=="string"||typeof f!=="string")return null;
     const ed=typeof e==="string"?e:"";
     const key=d.indexOf("|")<0&&s.indexOf("|")<0&&ed.indexOf("|")<0&&f.indexOf("|")<0?d+"|"+s+"|"+ed+"|"+f:JSON.stringify([d,s,e,f]);
-    if(durations.has(key))return durations.get(key)!;
+    const cached=durations.get(key);
+    if(cached!==undefined)return cached;
     const result=observedScheduleMinutes(v);
     if(durations.size<2048)durations.set(key,result);
     return result;
@@ -43,8 +44,8 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
     if(t.timelineRecords?.length===1)singleExecutionTasks.add(t.id);
     for(const r of t.timelineRecords||[])if(r.executionStatus==="completed")completedRecords.add(recordKey(t.id,r.id));
   }
-  const collect=(e:ObservedPlanEvent,selected=true):[string,Group]=>{
-    const key=recordKey(e.taskId,e.entityId),uncertain=isUncertain(e)||!selected;
+  const collect=(e:ObservedPlanEvent,uncertain:boolean):Group=>{
+    const key=recordKey(e.taskId,e.entityId);
     let group=groups.get(key);
     if(group){
       if(e.occurredAt<group.first.occurredAt){group.first=endpoint(e);group.firstAmbiguous=false;}
@@ -58,20 +59,21 @@ export function createObservedPlanAccumulator(data:PlannerData,range:{start:Date
       group={first:point,last:point,observed:!uncertain,uncertain,firstAmbiguous:false,lastAmbiguous:false,moved:false,resized:false};
       groups.set(key,group);
     }
-    return [key,group];
+    return group;
   };
   let moveCount=0,resizeCount=0,movedExecutions=0,resizedExecutions=0,created=0,removed=0,taskCompleted=0,taskReopened=0;
   function add(e:ObservedPlanEvent){
     const selected=!projects.size||projects.has(e.projectId||"__unassigned__");
     if(selected)eventCount++;
-    if(!selected||isUncertain(e)){if(e.entityType==="execution"){collect(e,selected);}return;}
+    if(!selected||isUncertain(e)){if(e.entityType==="execution"){collect(e,true);}return;}
     if(e.entityType==="task"&&e.action==="changed"){if(e.before?.completed===false&&e.after?.completed===true)taskCompleted++;if(e.before?.completed===true&&e.after?.completed===false)taskReopened++;}
     if(e.entityType!=="execution")return;
-    const [,group]=collect(e);
+    const group=collect(e,false);
     if(e.action==="created")created++;if(e.action==="removed")removed++;
     if(e.action!=="changed"||!e.before||!e.after)return;
-    if(e.before.scheduledDate!==e.after.scheduledDate||e.before.scheduledStart!==e.after.scheduledStart){if(!group.moved){group.moved=true;movedExecutions++;}moveCount++;}
-    if(e.before.scheduledDate!==e.after.scheduledDate||e.before.scheduledStart!==e.after.scheduledStart||e.before.scheduledEndDate!==e.after.scheduledEndDate||e.before.scheduledEnd!==e.after.scheduledEnd){
+    const startChanged=e.before.scheduledDate!==e.after.scheduledDate||e.before.scheduledStart!==e.after.scheduledStart;
+    if(startChanged){if(!group.moved){group.moved=true;movedExecutions++;}moveCount++;}
+    if(startChanged||e.before.scheduledEndDate!==e.after.scheduledEndDate||e.before.scheduledEnd!==e.after.scheduledEnd){
       const before=duration(e.before),after=duration(e.after);
       if(before!==null&&after!==null&&before!==after){if(!group.resized){group.resized=true;resizedExecutions++;}resizeCount++;}
     }
