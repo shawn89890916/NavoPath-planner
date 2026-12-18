@@ -717,7 +717,7 @@ function SettingsShell({
                             errorMessage={calendarFeedErrorMessage}
                             caldav={<CalDavManager lang={lang} errorMessage={calendarFeedErrorMessage} />}
                             externalCalendar={<ExternalCalendarManager lang={lang} />}
-                            mcp={<McpTokenManager lang={lang} />}
+                            mcp={<McpTokenManager lang={lang} signedIn={Boolean(cloudReady)} />}
                             bridge={<SyncBridgeManager lang={lang} />}
                           />
                         </Suspense>

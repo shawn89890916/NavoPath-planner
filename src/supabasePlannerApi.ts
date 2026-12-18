@@ -1,4 +1,5 @@
 import { connectionGateway } from "./connectionGateway";
+import { canManageChatGptMcpInApp, configuredChatGptMcp, createChatGptMcpActions } from "./mcpChatGptConnection";
 import { cloudEmailCallback, publishedDesktopCloud } from "./desktopCloudConfig";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
@@ -824,6 +825,15 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         if (channel) void supabase.removeChannel(channel);
       };
     },
+    chatGptMcp: canManageChatGptMcpInApp(configuredChatGptMcp(), pageUrl, upstreamOrigin, desktop)
+      ? createChatGptMcpActions(pageUrl, async () => {
+        const accountVersion = authVersion;
+        const { data, error } = await supabase.auth.getSession();
+        const session = data.session;
+        if (error || !session) return null;
+        return { accessToken: session.access_token, isCurrent: () => authVersion === accountVersion && cachedUser?.id === session.user.id };
+      }, nativeFetch)
+      : undefined,
     listMcpTokens: async () => {
       await requireUser();
       const { data, error } = await retryTransientRequest(() => supabase.rpc("list_mcp_tokens"), { retryAuthRejection: true });

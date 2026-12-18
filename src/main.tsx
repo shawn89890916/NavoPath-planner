@@ -5853,6 +5853,9 @@ if (cached?.data && cached?.settings) {
   }
 
   function continuousPointerTarget(clientX: number, clientY: number, gridElement: HTMLElement) {
+    // A daily band can span two civil dates when it starts after midnight.
+    // Keep the shared daily date/time, but preserve this API's column index.
+    if (timelineColumnCount === 1) return { ...dailyTargetFromPointer(clientY), dayIndex: 0 };
     const rect = gridElement.getBoundingClientRect();
     const columnWidth = rect.width / timelineColumnCount;
     const columnIndex = Math.min(Math.max(Math.floor((clientX - rect.left) / columnWidth), 0), timelineColumnCount - 1);

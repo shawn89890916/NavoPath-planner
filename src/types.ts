@@ -1,3 +1,4 @@
+import type { ChatGptMcpActions } from "./mcpChatGptConnection";
 import type { PluginMcpAccess } from "../shared/pluginMcp";
 import type { ExtensionPreferences } from "./extensions/model";
 import type { WorkspaceGuideStep } from "./onboarding";
@@ -779,6 +780,7 @@ export interface PlannerApi {
   resetSeed: () => Promise<PlannerData>;
   getSettings: () => Promise<Settings>;
   saveSettings: (settings: Partial<Settings>) => Promise<Settings>;
+  chatGptMcp?: ChatGptMcpActions;
   listMcpTokens?: () => Promise<McpTokenMetadata[]>;
   createMcpToken?: (name: string) => Promise<{ token: string; metadata: McpTokenMetadata }>;
   revokeMcpToken?: (id: string) => Promise<void>;

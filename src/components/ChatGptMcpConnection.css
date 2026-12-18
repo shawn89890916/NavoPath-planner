@@ -1,0 +1,50 @@
+.df-chatgpt-mcp {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-block-end: 14px;
+  border-block-end: 1px solid var(--paper-rule);
+}
+.df-chatgpt-mcp-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.df-chatgpt-mcp-head h3 { margin: 0; font-size: 15px; line-height: 1.4; }
+.df-chatgpt-mcp-head span { color: var(--text-muted); font-size: 13px; }
+.df-chatgpt-mcp-head span[data-authorized] { color: var(--accent-active); }
+.df-chatgpt-mcp-endpoint { display: grid; gap: 5px; min-width: 0; }
+.df-chatgpt-mcp-endpoint > span { color: var(--text-muted); font-size: 13px; }
+.df-chatgpt-mcp-endpoint > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 8px;
+}
+.df-chatgpt-mcp-endpoint code {
+  align-content: center;
+  padding: 6px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  border: 1px solid var(--paper-rule);
+  border-radius: var(--radius-control);
+  background: var(--surface-main);
+  color: var(--text-main);
+  font: 500 12px/1.4 var(--paper-mono);
+}
+.df-chatgpt-mcp-endpoint code:focus-visible { outline: 2px solid var(--accent-active); outline-offset: 1px; }
+.df-chatgpt-mcp-endpoint .ui-button { white-space: nowrap; }
+.df-chatgpt-mcp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.df-chatgpt-mcp-actions:empty { display: none; }
+.df-chatgpt-mcp-actions a { display: inline-flex; align-items: center; text-decoration: none; }
+.df-chatgpt-mcp-confirm { display: grid; gap: 8px; padding-block: 6px; }
+.df-chatgpt-mcp-steps { margin-block: 0; padding-inline-start: 20px; font-size: 13px; line-height: 1.55; }
+.df-chatgpt-mcp-steps li + li { margin-block-start: 6px; }
+.df-chatgpt-mcp .df-chatgpt-mcp-eligibility { margin-block: 8px 12px; }
+@media (pointer: coarse) {
+  .df-chatgpt-mcp-endpoint code,
+  .df-chatgpt-mcp .ui-button { min-height: 44px; }
+}

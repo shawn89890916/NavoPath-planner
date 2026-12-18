@@ -1,13 +1,16 @@
 import { SettingDisclosure } from "./SettingsControls";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Language, McpTokenMetadata } from "../types";
 import { EmptyState } from "./EmptyState";
 import { Button, Input } from "./UiPrimitives";
 
 import { mcpEndpoint as MCP_ENDPOINT } from "../connectionGateway";
+import { configuredChatGptMcp } from "../mcpChatGptConnection";
 
-export default function McpTokenManager({ lang }: { lang: Language }) {
+const ChatGptMcpConnection = lazy(() => import("./ChatGptMcpConnection"));
+
+export default function McpTokenManager({ lang, signedIn = false }: { lang: Language; signedIn?: boolean }) {
   const [tokens, setTokens] = useState<McpTokenMetadata[]>([]);
   const [name, setName] = useState("");
   const [rawToken, setRawToken] = useState("");
@@ -16,6 +19,7 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const api = window.plannerApi;
+  const chatGpt = configuredChatGptMcp();
   const supported = Boolean(api.listMcpTokens && api.createMcpToken && api.revokeMcpToken);
   const refresh = useCallback(async () => {
     if (!api.listMcpTokens) { setLoading(false); return; }
@@ -79,14 +83,15 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
 
   return (
     <section className="df-mcp-settings">
+      {chatGpt && <Suspense fallback={null}><ChatGptMcpConnection lang={lang} {...chatGpt} actions={api.chatGptMcp} signedIn={signedIn} /></Suspense>}
       <header className="df-mcp-overview">
         <div>
-          <strong>{lang === "zh" ? "连接你的 Agent" : "Connect your agent"}</strong>
+          <strong>{chatGpt ? (lang === "zh" ? "其他 MCP 客户端" : "Other MCP clients") : (lang === "zh" ? "连接你的 Agent" : "Connect your agent")}</strong>
           <p>{supported
             ? (lang === "zh" ? "创建专用访问令牌，再复制一段已带入 Skill 和账户连接信息的提示词。" : "Create a dedicated token, then copy a prompt with the Skill and account connection details included.")
             : (lang === "zh" ? "登录云端账户后可管理 MCP 令牌。" : "Sign in to a cloud account to manage MCP tokens.")}</p>
         </div>
-        <a className="df-mcp-guide-link" href="/plugin-guide#mcp">{lang === "zh" ? "配置教程 ↗" : "Setup guide ↗"}</a>
+        {!chatGpt && <a className="df-mcp-guide-link" href="/plugin-guide#mcp">{lang === "zh" ? "配置教程 ↗" : "Setup guide ↗"}</a>}
       </header>
 
       {supported && <ol className="df-mcp-steps">
