@@ -26,6 +26,7 @@
 
 #### 改进
 
+- 官网更新日志可直接打开 Beta 12 的安装包发布页。
 - 官网更新日志补齐了可查到安装包的历史版本。
 - 官网更新日志现在先显示一句摘要，展开可看原始记录。
 - 官网更新日志可按发布渠道筛选；桌面 Beta 按版本系列归档，保留各版本原始记录。
@@ -4182,6 +4183,7 @@
 
 #### Improved
 
+- Open the Beta 12 download release directly from the website changelog.
 - The website changelog now lists older versions with verified installers.
 - The website changelog shows a one-sentence summary before the original notes.
 - Filter the website changelog by release channel. Desktop Beta notes are grouped by version series without changing the original entries.
