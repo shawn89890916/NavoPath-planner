@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-18
+
+### Web
+
+#### 改进
+
+- 官网更新日志可按发布渠道筛选；桌面 Beta 按版本系列归档，保留各版本原始记录。
+
 ## 2026-12-17
 
 ### Web
@@ -7,6 +15,76 @@
 #### 改进
 
 - 官网插件市场可以悬停或轻点展开插件，按用途筛选，再查看详情和支持的平台
+
+## 2026-12-16
+
+### Desktop · 2.2.2 Beta 10
+
+#### 改进
+
+- 连接 Linear 等应用后可直接选择导入位置并预览任务。确认后显示导入状态，按需修改范围。密钥、重新授权和断开连接收进高级设置，隐藏内部账号编号。
+
+### Desktop · 2.2.2 Beta 9
+
+#### 新增
+
+- Todoist 支持按项目、标签筛选，预览新增数量，暂停和恢复导入。重新授权读写并确认范围后，可双向同步普通任务的标题、日期和完成状态，冲突时选择保留哪一版。
+- 使用自己的只读密钥预览并导入 GitHub 议题、Linear 工单和 Notion 页面。新增 Google 日历、Outlook 和 TickTick 的订阅指引。
+
+### Desktop · 2.2.2 Beta 8
+
+#### 新增
+
+- 新版云端账号可在「设置 → 连接 → Todoist」中直接授权，无需填写应用密钥。预览后可将未完成任务导入选定项目，保留截止日期和原文链接，不自动排程。
+
+### Desktop · 2.2.2 Beta 7
+
+#### 修复
+
+- 修复已发布到桌面端的定时公告不显示的问题。
+
+### Desktop · 2.2.2 Beta 6
+
+#### 修复
+
+- 更新检查仅使用已公开、具备安装包和更新清单的版本，跳过未发布的标签。检查失败时不再显示内部报错详情。
+
+### Desktop · 2.2.2 Beta 5
+
+#### 新增
+
+- 横屏和窄屏的顶栏都可显示定时公告。关闭后不会重复出现，发布新版公告时才会再次显示。
+
+### Desktop · 2.2.2 Beta 4
+
+#### 新增
+
+- 横屏和窄屏的顶栏都可显示定时公告。关闭后不会重复出现，发布新版公告时才会再次显示。
+
+### Desktop · 2.2.2 Beta 3
+
+#### 新增
+
+- 顶栏可显示定时公告。关闭后不会重复出现，发布新版公告时才会再次显示。
+
+### Desktop · 2.2.2 Beta 2
+
+#### 新增
+
+- 在设置的「连接」中搜索和筛选应用，查看授权方式、连接状态和插件入口。
+- 新云端用户可通过 Webhook 将邮件或消息转为待安排任务，并在 n8n 和 Make 中配置工作流。
+
+#### 安全与兼容性
+
+- 根据账号所在的云端显示任务导入的可用性，保留原有日历、MCP 和 Super Productivity 的连接地址。
+
+### Desktop · 2.2.2 Beta 1
+
+#### 改进
+
+- 优化 Navo AI 输入框、上下文菜单和 @ 引用，建议可参考当前工作区和课表。
+- 优化时间轴视图切换、日期定位与日视图全屏显示。
+- 优化桌面注册验邮后的返回流程，首次同步仅在云端工作区为空时导入本机数据。
 
 ## 2026-12-15
 
@@ -33,6 +111,155 @@
 - app.navopath.com 和主站 /app 使用新云端账户注册与同步。旧账号不自动迁移，原设备可先导出备份再导入新工作区。新账号可跨端同步私有插件包和插件数据。
 - 网页版本次同步至 2.2.0 Beta 24，包含设置悬停修复；下一正式版发布后恢复只跟随正式版。
 
+### Desktop · 2.2.1 Beta 7
+
+#### 改进
+
+- 统一 Navo AI 的欢迎标志、登录前标识与助手头像为工作区底栏同款 Navo AI 图标。
+- 将输入栏左下角权限与模型切换及「＋」菜单中的「权限与模型」入口统一改为与工作区右键菜单一致的轻量弹出菜单，并对齐底部输入区与欢迎区在水平、垂直中心上的像素位置。
+- 优化学习与课程场景的智能建议：能够识别已通过「课表」插件导入时间轴的固定课程，已导入课程后不再重复提示添加或导入课表，改为优先结合今日课程节数与紧迫任务生成规划建议。
+
+### Desktop · 2.2.1 Beta 6
+
+#### 新增
+
+- Navo AI 采用极简对话工作区布局，新增居中的自适应欢迎页、贴合输入栏顶部的「此工作区」上下文托盘、左下角快捷权限切换（智能批准、完全访问、每次询问），以及集成文件添加、权限与插件引导的「＋」浮动菜单。
+- 支持输入 `@` 或点击上下文托盘引用工作区中的任务、项目、习惯、笔记与插件，并向 AI 开放完整工作区上下文。
+- 新增后台自动总结与个性化推荐（默认开启，可在 Navo AI 设置中关闭）：结合使用习惯自适应欢迎语与候选问题，并在检测到课程或考试场景时引导启用课表插件与导入课程表。
+
+#### 改进
+
+- 重构 AI 操作确认卡片为单层简洁卡片，将内部字段与项目标识自动转换为可读的任务名称、所属项目、时间范围与时长。
+- 统一浅色与深色模式下的三层炭黑表面层级、无描边按钮状态、发送按钮与权限标签对比度，并优化移动端单行输入提示与菜单样式。
+
+#### 修复
+
+- 修复 AI 待确认操作后立即触发云端对话同步或后台摘要保存、导致点击「确认并执行」提示工作区已变化而失败的问题，并在计划过期时提供一键重新生成操作。
+- 修复部分账号保存的模型未在下拉列表中显示、导致左下角模型名称空白的问题。
+- 修复桌面端对话打开时底部提示条遮挡输入框，以及窄屏桌面与平板宽度下 AI 面板底部被导航栏遮挡的问题。
+
+### Desktop · 2.2.1 Beta 5
+
+#### 改进
+
+- 优化 Navo AI 登录前引导与内联登录流程：精简未登录顶栏入口、分层展示登录及自带接口与 MCP 选项，并保持深浅色模式与移动端的输入框和切换按钮对齐。
+- 改进对话阅读与输入体验：新对话建议列表、思考与流式输出状态、消息悬停操作与复制确认、长对话一键回到底部按钮、粘贴或拖拽添加附件，以及无描边按钮与轻柔过渡动效。
+
+### Desktop · 2.2.1 Beta 4
+
+#### 改进
+
+- 切换天、三天、周和月视图或翻页时，共有的日期和可见任务会平滑移到新位置。时间刻度、全天标签和当前时间标记也会随布局移动，同月翻天时月份保持稳定。
+
+### Desktop · 2.2.1 Beta 3
+
+#### 改进
+
+- 天视图也能全屏使用。收起左侧任务栏后点击全屏按钮，按 Esc 或点击右上角按钮即可退出。
+
+#### 修复
+
+- 切换动画尚未结束时，重复点击当前视图不再触发原地缩放。月历加载期间点回当前视图可取消切换。
+- 在不支持原生视图转场的浏览器中，连续切换视图也能重新播放动画。
+
+### Desktop · 2.2.1 Beta 2
+
+#### 改进
+
+- 在天、三天、周和月视图间切换时，日程围绕焦点日期平滑展开或收拢。点击列头或月历日期可直接展开当天，切换时保留时间位置，首次打开月历不再闪白。即使当天没有任务，打开日期后标题也会停留在所选日期。
+- 按 1、2、3、4 分别切换到天、三天、周、月。三天视图的快捷键由 3 调整为 2，D、W、M 仍可用。
+
+### Desktop · 2.2.1 Beta 1
+
+#### 修复
+
+- 从桌面版发起的注册，确认邮件后回到桌面端完成登录。网页注册确认仍留在网页。
+- 仅在新账号的云端工作区为空且未被修改时，才自动上传本机规划。登录已有账号先读取云端，有本机规划时可选择合并，本机副本保留。
+- AI 与设置、插件共用同一面板位置，可在 AI 页直接登录或注册。隐藏 AI 后添加任务按钮补到右下角，可在插件设置中恢复 AI 入口。
+
+### Desktop · 2.2.0 Beta 25
+
+#### 修复
+
+- 桌面版连接新云端，恢复邮箱注册、登录及工作区同步。旧账号不自动迁移；请先在原设备导出备份，再在新账号中导入。
+
+### Desktop · 2.2.0 Beta 24
+
+#### 修复
+
+- 统一设置页的悬停反馈：导航只变文字和图标，不盖住选中项；表单控件保留键盘焦点，触屏点按后不残留悬停底色。
+
+### Desktop · 2.2.0 Beta 23
+
+#### 修复
+
+- 设置折叠项在收起或展开时，悬停都不再出现多余的深色底块，保留键盘焦点提示。
+
+### Desktop · 2.2.0 Beta 22
+
+#### 修复
+
+- 在新设备首次配置时登录已有账号，原有语言、外观和已启用的社区插件会保留。
+- 免费对话次数用完后，API Key、MCP 和配置教程入口会留在对话底部。
+- 保存或清除 API Key 后，Navo AI 设置会立即显示当前使用的服务。
+
+### Desktop · 2.2.0 Beta 21
+
+#### 改进
+
+- 桌面端检测到新版本后直接在后台静默下载，不再弹出阻塞确认框；下载完成后在顶栏右侧显示可关闭的「重启并更新 →」提示。macOS 客户端在顶栏右侧提示「下载更新 →」，悬停及「应用更新」设置中均附有 `.dmg` 替换安装指引。
+- 更新完成后不再弹出居中模态窗，改为在右上角顶栏展示短暂的「已更新至…」横幅；悬停可展开更新详情，底部小进度条会在悬停时重置并暂停，离开后重新开始倒计时并自动消失。
+
+### Desktop · 2.2.0 Beta 20
+
+#### 改进
+
+- 首次配置精简为基础偏好、插件和登录三步。空工作区可用三条示例任务练习排程，跳过后不再提示。
+- 官方番茄钟整合倒计时与心流计时，保留已有计时偏好。
+- Navo AI 显示本周剩余对话次数，可直接设置自有密钥或查看外部 AI 连接教程。
+
+### Desktop · 2.2.0 Beta 19
+
+#### 新增
+
+- 插件栏最右侧新增「＋」按钮，可直接打开添加插件页面。
+- 右键点插件图标可直达该插件的设置，插件还可提供自己的快捷操作。
+- 已启用的桌面小组件可从桌面端顶栏直接打开，右键可关闭或前往设置。
+
+#### 修复
+
+- 桌面工作区底板完整包住任务区，左、右、下三边留白一致；打开设置或插件时不再有阴影落在底板上。
+
+### Desktop · 2.2.0 Beta 18
+
+#### 修复
+
+- 桌面时间轴和左侧任务区共用一张连续底板；打开设置或插件面板时，时间轴内容让位，底板不移动、不截短。
+
+### Desktop · 2.2.0 Beta 17
+
+#### 改进
+
+- 精简贴边栏和通知设置，统一设置项与控件的对齐方式。
+- 将自动检查更新开关放到「应用更新」顶部；关闭后仍可手动检查，安装前仍需确认。
+- 在账号入口明确显示「登录或注册」，让邮箱与密码框等宽、找回密码入口紧贴密码区域。云端关闭注册时，会给出明确提示。
+
+#### 修复
+
+- 移除展开后的设置标题悬停时出现的深色背景，保留键盘焦点提示。
+
+### Desktop · 2.2.0 Beta 16
+
+#### 改进
+
+- 为右键菜单、候选栏及详情抽屉中的「更多」动作菜单、AI 附件与会话菜单、全局搜索分类标签、配置向导中的场景与模块选项，以及界面模式、实体类型、计时模式和统计图表等高语义分段切换器统一补齐了克制的线形前置图标，并让同一分组内的文字左缘对齐。
+- 新用户首次打开工作区配置向导时默认选中包含习惯与 Navo AI 的「极简执行」起点组合，并统一「完整规划」「心流计时」与「桌面小组件」的中文命名；月视图下的首次排程引导文案同步适配日历格。
+
+#### 修复
+
+- 修复「继续配置」清单条目、已排程候选任务的时间链接以及工作区配置向导中的步骤标签与选项卡片出现多余内层描边的问题，恢复单层纸面边界与清晰的任务标题排版。
+- 修复完成工作区配置向导时文档外观短暂闪回旧主题、预览区每日规划时段色带与时间刻度错位，以及「继续配置」清单中 Navo AI 与账户同步项仅点击浏览即被误标为已完成的问题。
+
 ## 2026-12-14
 
 ### Web
@@ -47,6 +274,143 @@
 - 网页版临时同步 2.2.0 Beta 6，默认、Liquid Glass 和新拟物主题使用 32 px 默认圆角；下一正式版发布后恢复正式版同步。
 - 网页版一次性更新至 2.2.0 Beta 15，加入首次工作区配置与引导；日、三日和周视图的当前时线显示实时钟点。下一正式版发布后继续自动跟随正式版。
 
+### Desktop · 2.2.0 Beta 15
+
+#### 改进
+
+- 日、三日和周视图的当前时线现在显示具体时间，并随分钟自动更新。
+
+### Desktop · 2.2.0 Beta 14
+
+#### 新增
+
+- macOS 客户端在默认安装包之外，同时提供 Apple 芯片与 Intel 独立安装包供按需下载。
+
+### Desktop · 2.2.0 Beta 13
+
+#### 新增
+
+- 首次在本地工作区（未登录）或新云端账号打开 NavoPath 时，自动进入 4 步工作区配置向导（外观、每日节奏、模块装配与启动内容），并在右侧实时预览纸面效果；已有数据、已保存设置或老账号不会误触发，每一步均支持随时跳过。
+- 在配置向导中支持按场景预设（极简执行、学生与自学、项目与深度工作、全能工作台）或自由勾选，一键装配官方内置插件与精选纸面主题，桌面端同时提供桌面小组件与开机自启开关，并可选择添加 3 条轻量示例任务以立即体验拖拽排程。
+- 新增可收起、可永久关闭的轻量化「继续配置」清单，在工作区完成引导后承接 Navo AI、日历订阅与 MCP、云同步、桌面小组件及更多插件等延后配置项。
+
+#### 改进
+
+- 将工作区内的实操引导精简为“添加任务（若无示例）→ 安排到时间轴”核心步骤，移除原有多步阻塞提示；在「设置 → 通用 → 帮助」中重新开始时可再次进入 4 步配置向导，已有任务时不会重复添加示例任务。
+
+### Desktop · 2.2.0 Beta 12
+
+#### 改进
+
+- macOS 客户端合并为通用安装包（同时原生支持 Apple 芯片与 Intel Mac），下载和更新时无需再手动区分芯片型号。
+
+### Desktop · 2.2.0 Beta 11
+
+#### 修复
+
+- 修复习惯总览和编辑页与任务列表叠在一起的问题；习惯面板现在在独立的工作区面板中打开。
+
+### Desktop · 2.2.0 Beta 10
+
+#### 新增
+
+- 在通用设置中可单独开关任务开始提醒。保持工作区打开，即使未登录、离线或关闭 Navo AI，也会按本机排程时间提醒。恢复运行时会补提醒过去五分钟内开始的任务。改期、完成或取消任务后，不会再按旧时间提醒。
+
+### Desktop · 2.2.0 Beta 9
+
+#### 改进
+
+- 工作区顶部现在会明确提示插件受限模式、离线副本和本机存储空间不足状态，并提供一键恢复插件、跳转账户设置或导出备份入口。
+- 未登录账户打开 Navo AI 时会直接显示清晰的登录引导与隐藏选项，不再发出会失败的请求；AI 请求失败时的错误提示会根据当前语言显示。
+- 在账户与同步、主动助理设置中明确展示本机或云端工作区状态，并将开发者实验项收进折叠分组中。
+- 全局搜索面板支持方向键、Home/End 与回车快速选择结果，并新增新建任务、回到现在、打开插件市场和备份数据等快捷操作。
+- 桌面端首次关闭主窗口最小化到托盘时，会弹出一条温和提示说明应用仍在托盘运行及退出方式。
+- 应用某块区域或页面加载异常时支持局部重试，桌面端主窗口异常中断后会自动重载或提供安全模式重启恢复页。
+
+#### 修复
+
+- 修复桌面端在主动助理中补记空档并新建任务时无响应的问题，并把日历订阅、同步撤销与桌面小组件模式切换的确认改为应用内或组件内交互。
+- 修复打开弹窗或搜索框时仍误触单键快捷键、以及按钮或勾选框获得焦点时按空格键误切换计时器的问题。
+- 修复「收工前确认」在无 AI 时仍默认选择 AI 安排、且同一任务有多个未完成时间块时选项互相覆盖的问题。
+- 修复手动拉取云端数据时重复请求一次云端、以及 AI 长时间处理时进度提示倒退循环的问题。
+
+### Desktop · 2.2.0 Beta 8
+
+#### 新增
+
+- 新增 macOS 桌面客户端（同时提供 Apple 芯片与 Intel 安装包），支持标准应用菜单与快捷键、菜单栏常驻、悬浮小组件与侧边贴边停靠。首次打开如遇系统安全提示，请在“系统设置 → 隐私与安全性”中选择“仍要打开”。
+- macOS 客户端支持自动检查稳定版与 Beta 更新并展示更新亮点，确认后将在浏览器下载对应芯片的新版安装包覆盖安装。
+
+### Desktop · 2.2.0 Beta 7
+
+#### 修复
+
+- 设置分类整行可点击，悬停高亮覆盖整行，图标、文字与分隔线仍保持对齐。
+
+### Desktop · 2.2.0 Beta 6
+
+#### 改进
+
+- 设置分组展开和收起时，内容和箭头同步过渡，连续点击可随时反向。搜索会等分组展开后再定位到设置项。
+- 操作提示和保存状态轻弹出现、平滑收起，提示消失前保留文字。关闭动效或开启系统减少动态效果后，直接切换状态。
+
+### Desktop · 2.2.0 Beta 5
+
+#### 改进
+
+- 手机上的“已修改的设置”紧跟搜索框，快速设置中的强调色选择框也更清晰。使用主题默认色时，外观页会隐藏“恢复默认”按钮。
+
+#### 修复
+
+- 调整手机上头像编辑图标的位置，避免遮住姓名首字母。
+
+### Desktop · 2.2.0 Beta 4
+
+#### 改进
+
+- 设置保留右侧面板，把字体、排程、桌面窗口和 AI 模型等低频选项收进可展开的分组。手机上的快速设置和分类入口更紧凑。
+- 在“已修改的设置”中对照当前值和默认值，按项或按分类恢复账户偏好。重置保留密钥、插件配置和设备设置。
+
+#### 修复
+
+- 搜索设置支持方向键和回车，可直接展开并定位到主动助理、贴边栏等选项。按 Esc 先取消当前编辑或关闭最上层确认框。恢复偏好后，键盘焦点留在设置内。
+- AI 高级配置格式有误时会保留草稿并提示未保存。
+
+### Desktop · 2.2.0 Beta 3
+
+#### 修复
+
+- 深色模式下，任务和时间轴的完成勾选标记、面板复选框的边框更清晰，浅色模式不变。
+- Windows 快捷方式和任务栏使用 NavoPath 的 N 图标。便携版固定到任务栏后仍指向原启动文件。
+- 缩小时间轴任务块上下调整条的触发范围。单击或轻微抖动不会再改动开始或结束时间，拖动后才调整。
+
+### Desktop · 2.2.0 Beta 2
+
+#### 修复
+
+- 日、三日和周视图的当前时间线不会再被任务块遮住，仍可正常点击或拖动任务。
+- 外观预设默认统一为 32 px，Retro 98 保留直角。已有的 64 px 设置会在升级时调整为 32 px，其他自定义值不变。
+
+### Desktop · 2.2.0 Beta 1
+
+#### 新增
+
+- 从本地备份或 JSON 恢复时，会还原插件清单、启用状态和设置，并自动下载缺失的对应版本。新备份也保存可用的阅读书库、进度和能容纳的本地插件包，不保存登录凭据。
+
+#### 改进
+
+- 浅色模式保留暖纸面，深色模式改用中性炭灰。任务卡片与左侧任务列表更易区分，时间轴的交替小时带更清晰，项目树和统计图表的描边更柔和。
+- 浅色和深色模式都可以自选强调色。深色模式会自动柔化颜色，选择「主题默认」即可恢复当前主题的配色。
+- 主窗口和紧凑窗口从启动时就使用所选的浅色或深色外观。选择「跟随系统」后，窗口底色和原生控件会随本机系统切换。
+- 桌面小组件的默认深色背景改为中性炭灰，计时和超时提示更易区分。已自定义的颜色保持不变。
+
+#### 修复
+
+- 默认主题的界面圆角从 64 px 改为 32 px，与液态玻璃和新拟态一致。已有的自定义圆角不变。
+- 登录、找回密码、授权和弹窗界面会沿用当前外观，深色启动时不再短暂显示浅色背景。
+- 切换时间轴视图时，Navo AI 入口不再短暂消失。打开 Navo AI 后，悬浮按钮不再遮挡发送键。
+- 选择「跟随系统」后，在一台设备上切换系统外观不再改变其他设备的显示模式。
+
 ## 2026-12-13
 
 ### Web
@@ -59,6 +423,62 @@
 #### 修复
 
 - 收到正式版发布后网页可自动更新，不必等下一轮定时检查；Beta 不会替换网页版。
+
+### Desktop · 2.1.1 Beta 1
+
+#### 新增
+
+- 从本地备份或 JSON 恢复时，会还原插件清单、启用状态和设置，并自动下载缺失的对应版本。新备份也保存可用的阅读书库、进度和能容纳的本地插件包，不保存登录凭据。
+
+#### 修复
+
+- 默认主题的界面圆角从 64 px 改为 32 px，与液态玻璃和新拟态一致。已有的自定义圆角不变。
+
+### Desktop · 2.0.1 Beta 5
+
+#### 修复
+
+- 右键菜单中按右方向键只会展开子菜单，不会执行删除等操作。月视图中按 Tab 可直接聚焦日期按钮。
+- 删除已排程任务前会请求确认，删除后可一步撤销。批量操作只统计实际改动，选中多个子任务时不再误标项目和截止日期。
+- 看板、四象限和列表在触控或紧凑布局中提供更多操作按钮。桌面全天任务的项目选择已收进右键菜单。
+- 复制日历事件或课程信息后会提示结果。时间块每次增加 15 分钟时，最长可调至 24 小时。
+
+### Desktop · 2.0.1 Beta 4
+
+#### 新增
+
+- 在任务、时间块或项目分组上右键，可直接安排、改期或更换项目。在时间轴空白处右键，可按所点时间新建任务、放入待安排任务，或为当天应用模板。
+- 聚焦任务或项目后，按 Shift+F10 或菜单键可打开右键菜单。用方向键浏览，按 Enter 执行，按 Esc 返回。
+- 按住 Ctrl 或 Command 点选多个任务，或按住 Shift 连选。右键可批量修改、安排或删除，一次撤销即可恢复整批改动。
+- 项目树、看板、四象限、列表和月视图支持任务右键与多选。子任务可批量设置截止日期，月份中的空白日期格可直接新建任务或智能安排当天。
+- 在习惯行上右键可打卡、查看概览、转换或归档。桌面小组件可通过右键切换置顶和计时模式、重置计时、隐藏小组件或打开主窗口。
+
+#### 改进
+
+- 桌面时间块悬停时收起项目按钮，任务列表仍可直接调整估时和安排时间。
+
+#### 修复
+
+- 在时间轴上按右键不再触发拖动新建任务。
+
+### Desktop · 2.0.1 Beta 3
+
+#### 修复
+
+- 微信读书的阅读时间不再因同步时间戳短暂延迟或精度差异而少记，重试不会重复记录，也不需要重新连接。
+
+### Desktop · 2.0.1 Beta 2
+
+#### 改进
+
+- 周视图可直接勾选任务。悬停或点击重叠组即可查看所属项目、时段和完成状态，展开后也能逐项勾选。项目色条沿展开列表的左侧外轮廓连续显示，各段颜色与对应任务对齐。
+- 在时间轴上新建时使用通用任务块，输入标题后可直接勾选完成。手动排程支持补记过去的时间，自动推荐仍优先使用可用的未来时段。
+- 日视图缩小日期标题并对齐星期，拖动时在任务块内或时间轴下方显示时间。操作提示并入空状态，全天栏留给全天安排。
+- 习惯行与普通任务对齐，可通过日历按钮安排今天的时间或定位已安排的习惯。
+
+#### 修复
+
+- 在时间轴上新建任务时，其他时段的重叠组保持折叠。展开列表内的勾选框与项目名分开显示，去掉每一行的重复描边。
 
 ## 2026-12-12
 
@@ -85,6 +505,40 @@
 #### 修复
 
 - 云服务暂不可用时，若此浏览器保留了可识别的原账号和缓存，可继续打开原工作区的离线副本，不覆盖访客数据或云端。
+
+### Desktop · 2.0.1 Beta 1
+
+#### 改进
+
+- 新建本机工作区时跟随系统语言，保留已有的语言选择。本地预览标明示例，时间轴增加排程提示。任务和习惯统一时长字号，逾期任务同时显示预计时长和原安排时间。
+- 日视图在宽屏上提供更多排程空间，标题显示月份，跨日分隔线标明日期。拖动任务或调整时长时可查看起止时间、时长、重叠情况及可用时段，也可一键移至当天的空闲时段。窄列中重叠的安排可展开查看完整标题和时间。
+
+#### 修复
+
+- 连续调整任务时间后，撤回按钮可还原最近一步。切换周视图后返回日视图或三日视图会保留原先查看的日期。
+- 扩大鼠标调整时长的操作区域，减少拖动卡片边缘时误移整项任务的情况。
+
+### Desktop · 2.0.0 Beta 47
+
+#### 改进
+
+- 登录和注册共用邮箱、密码和「登录」按钮。密码右侧可点眼睛查看，忘记密码与密码框对齐。邮箱验证仍保留，隐私政策移到按钮下方。
+
+#### 修复
+
+- 旧用户更新后遇到云服务中断时，会打开与原账号匹配的本机副本。访客数据和原云端工作区保持独立；无法识别原账号时，可直接前往查看本机备份。
+
+### Desktop · 2.0.0 Beta 46
+
+#### 新增
+
+- 首次打开无需登录，可直接在本机规划与备份。登录移到「设置 → 账户与数据 → 云同步」；云服务中断不妨碍本机使用，原账户和已有备份保留。
+
+### Desktop · 2.0.0 Beta 45
+
+#### 改进
+
+- 设置和插件在右侧磨砂面板中打开，保留时间轴的滚动位置。宽窗口中，任务候选区和露出的时间轴均衡分配宽度，长任务标题可以显示两行。仍可直接滚动时间轴、打开日程和拖拽排期。关闭面板后恢复任务栏宽度。
 
 ## 2026-12-09
 
@@ -122,6 +576,45 @@
 #### 新增
 
 - 社区主题市场新增 Retro 98：经典灰蓝、方角与立体边缘，带夜间配色。可手动下载，不随应用预装。
+
+### Desktop · 2.0.0 Beta 44
+
+#### 新增
+
+- 用 Ctrl+Z 从活动历史撤回上一步操作，输入时仍撤回文字。本地自动备份保留最近 50 份，连续编辑时批量写入，不影响手动备份。
+
+#### 改进
+
+- 设置短选项用分段按钮，社区外观直接显示。圆角移到「高级外观」：新拟态默认 32 px，Retro 98 默认 0 px，已自定义的值不变。
+- 任务项目重启后保持收起，项目名悬停不再出现灰框。工作区采用单层底色；统一习惯任务块，时间线不再挡住勾选框。设置移除重复提示。
+
+### Desktop · 2.0.0 Beta 43
+
+#### 新增
+
+- 更新后首次打开桌面版会显示最多三条改动。关闭后仍可在「应用更新」回看。
+
+### Desktop · 2.0.0 Beta 42
+
+#### 新增
+
+- 桌面更新提示直接展示本次版本的三条以内要点，设置页保留完整发布说明入口，当前版本的圆角要点可直接跳到设置。
+
+#### 改进
+
+- 液态玻璃默认圆角改为 32 px，上限仍为 80 px，已有自定义值不变。
+
+### Desktop · 2.0.0 Beta 41
+
+#### 改进
+
+- 统一按钮、分段切换、开关与勾选框的圆角；各主题预设可独立保存。
+- 液态玻璃分段切换和开关沿用控件形状，普通按钮不再使用新拟态下压效果。
+- 统一 Dock 与横屏候选任务的紧凑样式，保留触控命中区域。
+
+#### 修复
+
+- 修正右下角添加按钮的加号位置，使其在不同字体和缩放下保持居中。
 
 ## 2026-12-08
 
@@ -3518,6 +4011,14 @@
 
 # NavoPath Changelog
 
+## 2026-12-18
+
+### Web
+
+#### Improved
+
+- Filter the website changelog by release channel. Desktop Beta notes are grouped by version series without changing the original entries.
+
 ## 2026-12-17
 
 ### Web
@@ -3525,6 +4026,76 @@
 #### Improved
 
 - Hover or tap to expand plugins on the website, filter by purpose, and check details and supported platforms
+
+## 2026-12-16
+
+### Desktop · 2.2.2 Beta 10
+
+#### Improved
+
+- After connecting Linear or another task app, choose a destination and preview tasks. Once confirmed, check import status or edit the scope. Internal account IDs are hidden. Find keys, reauthorization and disconnect options in Advanced settings.
+
+### Desktop · 2.2.2 Beta 9
+
+#### Added
+
+- Filter Todoist by project and label, preview new tasks, and pause or resume imports. Grant read/write access and confirm scope to sync titles, dates and completion for ordinary tasks. Choose which version to keep on conflict.
+- Preview and import GitHub issues, Linear issues and Notion pages with your own read-only keys. Find subscription instructions for Google Calendar, Outlook and TickTick.
+
+### Desktop · 2.2.2 Beta 8
+
+#### Added
+
+- New cloud accounts can authorize Todoist in Settings → Connections without entering app credentials. Preview open tasks and import them into a project with due dates and source links, without scheduling them.
+
+### Desktop · 2.2.2 Beta 7
+
+#### Fixed
+
+- Scheduled announcements appear in the desktop app when they are published for desktop.
+
+### Desktop · 2.2.2 Beta 6
+
+#### Fixed
+
+- Update checks skip unpublished tags and only use public releases with the required installer and update manifest. Failures no longer show internal error details.
+
+### Desktop · 2.2.2 Beta 5
+
+#### Added
+
+- Scheduled announcements appear in the top bar on wide and narrow layouts. Closing an announcement keeps it hidden until an updated version is published.
+
+### Desktop · 2.2.2 Beta 4
+
+#### Added
+
+- Scheduled announcements appear in the top bar on wide and narrow layouts. Closing an announcement keeps it hidden until an updated version is published.
+
+### Desktop · 2.2.2 Beta 3
+
+#### Added
+
+- Scheduled announcements appear in the top bar. Closing an announcement keeps it hidden until an updated version is published.
+
+### Desktop · 2.2.2 Beta 2
+
+#### Added
+
+- Search and filter apps in Settings → Connections, inspect connection status and access methods, and open plugin settings.
+- Users of the new cloud can turn messages or emails into unscheduled tasks via Webhook and configure workflows in n8n and Make.
+
+#### Security & Compatibility
+
+- Show task import availability for the signed-in cloud account and preserve existing calendar, MCP and Super Productivity endpoints.
+
+### Desktop · 2.2.2 Beta 1
+
+#### Improved
+
+- Refined the Navo AI composer, context menus, and @ mentions. Suggestions can account for the current workspace and class schedule.
+- Improved timeline view transitions, date positioning, and full-screen day view.
+- Refined the return from desktop signup verification. First sync imports device data only into an empty cloud workspace.
 
 ## 2026-12-15
 
@@ -3551,6 +4122,155 @@
 - app.navopath.com and the main site’s /app route now use the new cloud service for registration and sync. Existing cloud accounts are not moved automatically; you can export a backup from the original device and import it into the new workspace. New accounts can sync private extension packages and settings across devices.
 - The web workspace temporarily uses 2.2.0 Beta 24, including the settings hover fix. The next stable release restores automatic stable-only updates.
 
+### Desktop · 2.2.1 Beta 7
+
+#### Improved
+
+- Unified the Navo AI welcome mark, pre-login badge, and assistant avatar with the workspace bottom-bar AI icon.
+- Replaced the permission and model pickers in both the composer bar and the add menu with the workspace context-menu surface, and aligned the bottom composer and welcome canvas cleanly on both horizontal and vertical centers.
+- Improved adaptive suggestions to recognize fixed courses already imported from the Class Timetable plugin so they no longer prompt to enable or import the timetable again, focusing instead on today's class schedule and urgent tasks.
+
+### Desktop · 2.2.1 Beta 6
+
+#### Added
+
+- Redesigned Navo AI with a minimalist workspace layout featuring a centered adaptive welcome canvas, a tucked context shelf above the composer, an inline access switcher (Approve, Full access, Ask first), and a floating add-and-plugins menu.
+- Added `@` mentions and context selection for tasks, projects, habits, notes, and plugins with full workspace awareness.
+- Added adaptive personalization and idle background habit summarization (on by default, configurable in Navo AI settings) to tailor starter prompts and suggest relevant plugins such as Class Timetable for coursework and exams.
+
+#### Improved
+
+- Simplified AI confirmation cards into a single clean surface that translates operation titles, project names, time ranges, and durations into human-readable rows.
+- Refined light and dark charcoal surface elevation, borderless button states, send button and access badge contrast, single-line mobile placeholder fit, and dropdown styling.
+
+#### Fixed
+
+- Fixed premature conversation syncing and background summary writes invalidating pending AI confirmation runs with a workspace-changed error, and added a one-click regenerate action if a plan expires.
+- Fixed the inline model selector rendering blank when the saved model was absent from the current preset list.
+- Fixed desktop toast banners overlapping the AI composer and narrow-screen or tablet overlay sheets being occluded by the bottom navigation dock.
+
+### Desktop · 2.2.1 Beta 5
+
+#### Improved
+
+- Refined the pre-login and inline sign-in flow in Navo AI by hiding unused header controls before sign-in, organizing sign-in alongside API key and MCP options, and fixing input contrast and password toggle alignment across light, dark, and mobile layouts.
+- Improved AI conversation readability and input ergonomics with clean starter suggestions, calm thinking and streaming indicators, hover message actions with copy confirmation, a scroll-to-bottom button, paste and drag-and-drop attachments, and borderless controls with subtle transitions.
+
+### Desktop · 2.2.1 Beta 4
+
+#### Improved
+
+- Shared dates and visible tasks move smoothly into place when switching between day, three-day, week and month views or paging through dates. Hour marks, the all-day label and the current time follow the layout. The month stays steady when paging within it in day view.
+
+### Desktop · 2.2.1 Beta 3
+
+#### Improved
+
+- Day view now supports full screen. Collapse the task sidebar and click the full-screen button. Press Esc or click the upper-right button to exit.
+
+#### Fixed
+
+- Clicking the active view again while a transition settles no longer triggers a zoom in place. Selecting the current view while the month loads cancels the switch.
+- Rapid view changes now replay the animation in browsers without native view transitions.
+
+### Desktop · 2.2.1 Beta 2
+
+#### Improved
+
+- Day, three-day, week and month views now expand or contract around the focused date. Click a column heading or calendar date to open that day. Switching views preserves your time position and avoids a blank flash when first opening the month. The heading stays on the chosen date even when the day is empty.
+- Press 1, 2, 3 or 4 for day, three-day, week or month. The three-day shortcut moves from 3 to 2. D, W and M still work.
+
+### Desktop · 2.2.1 Beta 1
+
+#### Fixed
+
+- Email confirmation for a registration started in the desktop app now returns to the app and signs in there. Confirmation for web registration stays on the web.
+- Device plans are uploaded automatically only to an unchanged, empty workspace belonging to a newly confirmed account. Signing in to an existing account loads the cloud first and offers an optional merge, keeping the device copy.
+- AI shares the location of the Settings and Plugins panels and supports sign-in and registration without leaving AI. Hiding AI moves Add Task to the bottom-right slot; the AI shortcut can be restored in plugin settings.
+
+### Desktop · 2.2.0 Beta 25
+
+#### Fixed
+
+- The desktop app connects to the new cloud for email sign-up, login, and workspace sync. Old accounts are not migrated automatically; export a backup from the original device before importing it into a new account.
+
+### Desktop · 2.2.0 Beta 24
+
+#### Fixed
+
+- Settings navigation changes text and icon color on hover without covering the selected item. Controls retain keyboard focus and no longer leave hover tints behind after touch.
+
+### Desktop · 2.2.0 Beta 23
+
+#### Fixed
+
+- Expandable settings rows no longer show an extra shaded background on hover, whether collapsed or expanded. Keyboard focus remains visible.
+
+### Desktop · 2.2.0 Beta 22
+
+#### Fixed
+
+- Signing in during setup on a new device now preserves your existing language, appearance and enabled community plugins.
+- When you run out of free chats, links to API key settings, MCP and the setup guide stay visible below the conversation.
+- Navo AI settings now show the active provider as soon as you save or clear your API key.
+
+### Desktop · 2.2.0 Beta 21
+
+#### Improved
+
+- Desktop updates now download silently in the background once detected without an interrupting modal dialog, and display a dismissible “Restart to update →” prompt on the right side of the top bar. On macOS, a dismissible “Download update →” prompt appears instead, with step-by-step `.dmg` replacement instructions on hover and in App updates settings.
+- Replaced the post-update modal dialog with a brief top-right top-bar banner that auto-dismisses via a small bottom progress bar; hovering expands update highlights while resetting and pausing the progress bar, and leaving restarts the countdown.
+
+### Desktop · 2.2.0 Beta 20
+
+#### Improved
+
+- Set up preferences, plugins and sign-in in three steps. Practice scheduling with three sample tasks in an empty workspace or skip setup to dismiss all prompts.
+- The official Pomodoro plugin combines countdown and Flowtime while keeping existing timer preferences.
+- Navo AI shows remaining weekly chats with shortcuts to personal API keys and external AI guides.
+
+### Desktop · 2.2.0 Beta 19
+
+#### Added
+
+- A plus button at the far right of the plugin toolbar opens the Add Plugins page directly.
+- Right-click a plugin launcher to open its settings. Plugins can also supply their own shortcuts.
+- Open the enabled desktop widget directly from the desktop toolbar, or right-click to close it or open its settings.
+
+#### Fixed
+
+- The desktop workspace paper extends evenly around the task area and keeps equal gaps to the window on the left, right, and bottom. Settings and Plugins no longer cast a shadow onto that paper.
+
+### Desktop · 2.2.0 Beta 18
+
+#### Fixed
+
+- The desktop timeline and task area now share one continuous background. Opening Settings or a plugin moves the timeline content without moving or shortening the background.
+
+### Desktop · 2.2.0 Beta 17
+
+#### Improved
+
+- Simplified Dock and notification settings and aligned controls consistently.
+- Put automatic update checks at the top of App updates. Manual checks remain available, and installation still asks for confirmation.
+- Labeled the account entry “Sign in or register,” aligned the email and password fields, and moved password recovery closer to the password field. The form explains when cloud registration is closed.
+
+#### Fixed
+
+- Removed the dark hover background from expanded settings headers while preserving keyboard focus indicators.
+
+### Desktop · 2.2.0 Beta 16
+
+#### Improved
+
+- Added restrained line icons across context menus, "More" action menus in the candidate panel and detail drawer, AI conversation and attachment menus, global search category badges, setup wizard presets and module toggles, and high-semantic segmented switchers (appearance mode, entity type, timer mode, and metrics chart types), with consistent left-edge text alignment across menu groups.
+- New users now start the workspace setup wizard on the "Minimal focus" preset (including Habits and Navo AI) with unified Chinese naming for Complete planner, Flowtime, and Desktop Widget; the first-schedule guide prompt also adapts when Month view is active.
+
+#### Fixed
+
+- Fixed extra nested borders on Setup checklist rows, scheduled candidate task time links, and setup wizard step tabs and option cards, restoring single-layer paper boundaries and clean task title layout.
+- Fixed a brief theme flash when finishing the workspace setup wizard, misaligned daily planning window shading against the preview hour ticks, and Setup checklist items for Navo AI and account sync being marked complete merely on click before actually configured.
+
 ## 2026-12-14
 
 ### Web
@@ -3565,6 +4285,143 @@
 - The web app temporarily follows 2.2.0 Beta 6, with 32 px default corners in the default, Liquid Glass and Neumorphic themes. Stable-only updates resume with the next stable release.
 - The web app now runs 2.2.0 Beta 15 as a one-time update, with first-run workspace setup and a live clock on the current-time line in Day, 3-Day, and Week views. Automatic syncing resumes with the next stable release.
 
+### Desktop · 2.2.0 Beta 15
+
+#### Improved
+
+- The current-time line in Day, 3-Day, and Week views now shows the exact time and updates every minute.
+
+### Desktop · 2.2.0 Beta 14
+
+#### Added
+
+- macOS releases now provide separate Apple Silicon and Intel installers alongside the default installer.
+
+### Desktop · 2.2.0 Beta 13
+
+#### Added
+
+- Opening NavoPath on a brand-new local workspace or new cloud account now launches a 4-step setup wizard (Appearance, Rhythm, Modules, Ready) with a live editorial paper preview; existing users, saved settings, and existing data are unaffected, and every step can be skipped.
+- Added scenario presets (`Minimal focus`, `Study & learning`, `Deep work & projects`, `Complete planner`) and individual toggles to install and enable built-in plugins and curated paper themes in one step, desktop toggles for Desktop Widget and launch at login, and an optional toggle to add 3 lightweight starter tasks for immediate drag-to-schedule practice.
+- Added a collapsible, permanently dismissible Setup checklist after onboarding to follow up on Navo AI, calendar feeds and MCP, cloud sync, Desktop Widget, and additional plugins.
+
+#### Improved
+
+- Streamlined the in-workspace guide to the core flow (add a task if empty, then schedule it onto the timeline) by removing the multi-step follow-up tour; restarting the guide from Settings → General → Help reopens the 4-step setup wizard while preserving existing tasks without duplicating starter tasks.
+
+### Desktop · 2.2.0 Beta 12
+
+#### Improved
+
+- Combined macOS downloads into a single universal installer supporting both Apple Silicon and Intel Macs natively, removing the need to pick a chip architecture.
+
+### Desktop · 2.2.0 Beta 11
+
+#### Fixed
+
+- Fixed the habits overview and editor overlapping the task list. Both now open in their own workspace panel.
+
+### Desktop · 2.2.0 Beta 10
+
+#### Added
+
+- Control task start reminders in General settings. Keep the workspace open for reminders at the scheduled local time, including while signed out, offline, or using NavoPath with Navo AI disabled. Resuming the workspace catches starts from the past five minutes. Rescheduled, completed, or canceled tasks no longer trigger a reminder at the old time.
+
+### Desktop · 2.2.0 Beta 9
+
+#### Improved
+
+- The workspace header now surfaces clear status notices for plugin restricted mode, offline account copies, and full local browser storage, with quick actions to resume plugins, open account settings, or export backups.
+- Opening Navo AI while signed out now shows clear sign-in guidance and an option to hide AI instead of sending requests that fail; AI request errors follow your selected language.
+- Account & Sync and Proactive Assistant settings now clearly show whether you are in a local, offline-copy, or cloud workspace, and developer preview toggles live inside an expandable section.
+- Command search now supports arrow keys, Home/End, and Enter selection along with quick actions to create a task, jump to now, browse plugins, or open backups.
+- Closing the desktop window to the tray for the first time shows a one-time notice explaining that NavoPath stays running in the tray and how to quit.
+- Isolated section errors so a failing view or plugin can retry independently, and added automatic reload or safe-mode recovery if the desktop window fails to load or exits unexpectedly.
+
+#### Fixed
+
+- Fixed logging an unplanned gap as a new task in Proactive Assistant doing nothing on Desktop, and replaced native browser confirmation popups in calendar subscriptions, sync undo, and the floating widget with in-app controls.
+- Fixed single-key shortcuts firing while dialogs or overlays are open, and Spacebar hijacking focused buttons or checkboxes to toggle the timer.
+- Fixed the end-of-day unfinished check-in defaulting to AI when AI is unavailable and colliding when the same task had multiple incomplete blocks.
+- Fixed manual cloud pull fetching remote data twice and AI thinking progress labels looping backwards during longer requests.
+
+### Desktop · 2.2.0 Beta 8
+
+#### Added
+
+- Added the macOS desktop app with both Apple Silicon and Intel installers, including the standard application menu and shortcuts, menu bar tray, floating widget, and edge docking. On first launch, if macOS blocks the unsigned app, allow it in System Settings → Privacy & Security → Open Anyway.
+- Added automatic stable and Beta update checks with release highlights on macOS; confirming an update downloads the matching installer in your browser to replace the app.
+
+### Desktop · 2.2.0 Beta 7
+
+#### Fixed
+
+- Settings categories can be opened by clicking anywhere on the row. Hover highlights fill the row without moving its icon, label or divider.
+
+### Desktop · 2.2.0 Beta 6
+
+#### Improved
+
+- Settings groups now open and close with the arrow moving in sync. Click again to reverse the motion. Search waits for groups to expand before focusing the matching setting.
+- Action banners and save status now spring gently into view and shrink away with their text intact. Turning motion off or enabling reduced motion switches states immediately.
+
+### Desktop · 2.2.0 Beta 5
+
+#### Improved
+
+- On mobile, “Modified settings” now sits directly below search, and the accent color picker is easier to spot. Appearance shows “Reset to default” only when you choose your own accent.
+
+#### Fixed
+
+- The edit icon no longer covers the initial on mobile profile pictures.
+
+### Desktop · 2.2.0 Beta 4
+
+#### Improved
+
+- Settings stays in the right panel. Expand grouped options for typography, scheduling, desktop windows, and AI models. Quick settings and category links take up less space on phones.
+- Compare current and default values in Modified settings and reset account preferences individually or by category. Resets preserve keys, plugin configuration, and device settings.
+
+#### Fixed
+
+- Use the arrow keys and Enter in settings search to reveal options such as the proactive assistant and Dock. Escape cancels the current edit or closes the top confirmation first. Keyboard focus stays in Settings after a reset.
+- Invalid advanced AI configuration now keeps the draft and shows that it was not saved.
+
+### Desktop · 2.2.0 Beta 3
+
+#### Fixed
+
+- Dark mode now shows clearer completion marks on task and timeline checkboxes and more visible checkbox outlines in panels. Light mode is unchanged.
+- Windows shortcuts and taskbar entries use the NavoPath N icon. Pinning the portable app now keeps its original launcher.
+- Timeline task resize handles take up less space. Clicking or slight pointer movement no longer changes the start or end time; drag the handle to adjust it.
+
+### Desktop · 2.2.0 Beta 2
+
+#### Fixed
+
+- The current-time line stays visible over task blocks in Day, 3-Day, and Week views without blocking clicks or dragging.
+- Appearance presets now default to 32 px, except Retro 98, which keeps its square corners. Existing 64 px settings move to 32 px on upgrade; other custom values stay as they are.
+
+### Desktop · 2.2.0 Beta 1
+
+#### Added
+
+- Restoring a local or JSON backup restores installed plugins, enabled states and settings, and downloads missing package versions. New backups also save the available reading library and progress and local packages that fit, without sign-in credentials.
+
+#### Improved
+
+- Light mode keeps its warm paper background. Dark mode now uses neutral charcoal. Task cards stand out from the task list on the left, alternating hour bands are clearer on the timeline, and the project tree and charts have softer outlines.
+- You can choose an accent color in both light and dark modes. Dark mode softens it automatically. Select Theme default to restore the active theme’s colors.
+- The main and compact windows use your selected light or dark appearance from startup. With System selected, window backgrounds and native controls follow this device’s appearance.
+- Desktop widgets now use a neutral charcoal background in dark mode by default. Timer and overrun colors are easier to distinguish. Your custom colors stay unchanged.
+
+#### Fixed
+
+- The Default theme now starts at 32 px instead of 64 px, matching Liquid Glass and Neumorphic. Saved corner radii stay unchanged.
+- Sign-in, password recovery, authorization screens and dialogs follow your current appearance. A light background no longer flashes when starting in dark mode.
+- The Navo AI shortcut no longer disappears briefly when switching timeline views. Floating buttons no longer cover the send button when Navo AI is open.
+- With System selected, changing the system appearance on one device no longer changes the display mode on other devices.
+
 ## 2026-12-13
 
 ### Web
@@ -3577,6 +4434,62 @@
 #### Fixed
 
 - The web app now checks for an update as soon as a release finishes, without waiting for the scheduled check. Beta versions still do not replace the web app.
+
+### Desktop · 2.1.1 Beta 1
+
+#### Added
+
+- Restoring a local or JSON backup restores installed plugins, enabled states and settings, and downloads missing package versions. New backups also save the available reading library and progress and local packages that fit, without sign-in credentials.
+
+#### Fixed
+
+- The Default theme now starts at 32 px instead of 64 px, matching Liquid Glass and Neumorphic. Saved corner radii stay unchanged.
+
+### Desktop · 2.0.1 Beta 5
+
+#### Fixed
+
+- In context menus, the right arrow only opens submenus and can no longer trigger actions such as Delete. In month view, Tab goes directly to date buttons.
+- Deleting scheduled tasks now asks for confirmation and offers one-step undo. Batch counts reflect actual changes, and selecting multiple subtasks no longer shows misleading project or due date checkmarks.
+- Boards, the matrix and lists now include a More button on touch devices and in compact layouts. On desktop, use the context menu to change an all-day task’s project.
+- Copying calendar event or class details now reports the result. Adding 15 minutes to a time block stops at 24 hours.
+
+### Desktop · 2.0.1 Beta 4
+
+#### Added
+
+- Right-click a task, time block or project group to schedule, reschedule or change projects. Right-click an empty timeline slot to create a task, place an unscheduled task there or apply a template to that day.
+- With a task or project in focus, press Shift+F10 or the Menu key to open its menu. Use the arrow keys to navigate, Enter to choose an action and Esc to go back.
+- Ctrl-click or Command-click to select multiple tasks, or Shift-click to select a range. Right-click to edit, schedule or delete the selection. Undo restores the whole batch in one step.
+- Right-click and select multiple tasks in the project tree, board, matrix, list and month views. Set due dates for several subtasks together, or right-click an empty day in the month to create a task or auto-schedule that day.
+- Right-click a habit to check in, view its overview, convert it or archive it. Right-click the desktop widget to toggle always-on-top, switch timer modes, reset the timer, hide the widget or open the main window.
+
+#### Improved
+
+- Desktop time blocks hide the project button on hover. Estimates and scheduling remain available directly in the task list.
+
+#### Fixed
+
+- Right-clicking the timeline no longer starts dragging a new task.
+
+### Desktop · 2.0.1 Beta 3
+
+#### Fixed
+
+- WeRead no longer undercounts reading time when its timestamp briefly lags or rounds down. Retries do not duplicate activity, and you do not need to reconnect.
+
+### Desktop · 2.0.1 Beta 2
+
+#### Improved
+
+- Check off tasks directly in Week view. Hover over or click an overlap group to see projects, times and completion status and check off individual items. Project colors form a continuous stripe along the rounded outside edge of the list, aligned with each task.
+- New timeline tasks use the standard task block. Enter a title and mark it complete immediately. Manual scheduling accepts past times for logging work, while automatic suggestions still favor available future slots.
+- Day view pairs a smaller date with a centered weekday. During dragging, times appear inside the block or near the bottom of the timeline. Empty-state guidance leaves the all-day row free.
+- Habit rows align with tasks. Use the calendar button to schedule a habit for today or locate its existing time.
+
+#### Fixed
+
+- Creating a timeline task keeps overlap groups in other time slots collapsed. Expanded rows separate checkboxes from project names and remove redundant borders.
 
 ## 2026-12-12
 
@@ -3603,6 +4516,40 @@
 #### Fixed
 
 - When cloud service is unavailable, a locally recognized account can open its existing browser cache without overwriting guest or cloud data.
+
+### Desktop · 2.0.1 Beta 1
+
+#### Improved
+
+- New local workspaces follow the system language and existing language choices are preserved. Local previews identify sample data and the timeline provides scheduling tips. Tasks and habits use consistent duration text, and overdue tasks show both the estimate and the original schedule.
+- Day view uses more space on wide screens, shows the month in the heading and labels date boundaries. Dragging or resizing shows the time range, duration, overlaps and available times. Move a conflicting item to a free slot on the same day in one click. Expand overlapping items in narrow columns to see their full titles and times.
+
+#### Fixed
+
+- Undo restores the latest change after consecutive schedule adjustments. Returning from Week to Day or 3-Day keeps the date you were viewing.
+- Larger mouse targets on the edges of scheduled items reduce accidental moves while resizing.
+
+### Desktop · 2.0.0 Beta 47
+
+#### Improved
+
+- Sign-in and registration share one email and password form. The eye icon reveals the password, password reset sits beside the field, and the privacy policy appears below the button. New accounts still verify their email.
+
+#### Fixed
+
+- During a cloud outage, returning users can open a local copy matched to their previous account. Guest data stays separate and cloud data is not overwritten. If the original account cannot be identified, users can open their device backups.
+
+### Desktop · 2.0.0 Beta 46
+
+#### Added
+
+- Start planning and backing up on this device without signing in. Sign in from Settings → Account & Data → Cloud Sync. Cloud outages no longer block local use, and existing accounts and backups are preserved.
+
+### Desktop · 2.0.0 Beta 45
+
+#### Improved
+
+- Settings and plugins open in a frosted panel on the right and keep the timeline at its current scroll position. On wide windows, the task sidebar and the exposed timeline share the available space, and long task titles can wrap to two lines. Scroll the timeline, open scheduled items, and drag tasks onto the timeline while the panel is open. Closing the panel restores the task sidebar width.
 
 ## 2026-12-09
 
@@ -3640,6 +4587,45 @@
 #### Added
 
 - Retro 98 joins the theme marketplace with classic gray and blue surfaces, square corners, crisp bevels, and a dark variant. Download it separately; it is not preinstalled.
+
+### Desktop · 2.0.0 Beta 44
+
+#### Added
+
+- Undo the latest action through Activity history with Ctrl+Z. Text fields retain normal text undo. Keep the latest 50 automatic local backups, written in batches during continuous edits without affecting manual backups.
+
+#### Improved
+
+- Short Settings choices use segmented controls, and community themes appear directly in Appearance. Corner radius moves to Advanced Appearance, with defaults of 32 px for Neumorphic and 0 px for Retro 98; custom values are kept.
+- Task projects stay collapsed after restart, and project names no longer show a grey box on hover. The workspace uses one background layer, habit cards match task cards, and the timeline marker no longer covers checkboxes. Settings omit redundant hints.
+
+### Desktop · 2.0.0 Beta 43
+
+#### Added
+
+- See up to three highlights after updating. Revisit them any time in App Updates.
+
+### Desktop · 2.0.0 Beta 42
+
+#### Added
+
+- Desktop update prompts show up to three highlights for the offered version, with full release notes and a shortcut to corner settings in Settings.
+
+#### Improved
+
+- Liquid Glass now defaults to a 32 px corner radius. The 80 px limit and saved choices are unchanged.
+
+### Desktop · 2.0.0 Beta 41
+
+#### Improved
+
+- Use a shared corner radius for buttons, segmented controls, switches, and checkboxes, configurable per theme preset.
+- Align Liquid Glass switch and segment animation with the control outline, and remove the old neumorphic press effect from standard buttons.
+- Align the compact candidate rows in Dock and desktop views without reducing touch targets.
+
+#### Fixed
+
+- Keep the floating Add icon centered regardless of font or zoom.
 
 ## 2026-12-08
 

@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
 import realChangelog from "../CHANGELOG.md?raw";
-import { localizeChangelog, parseStructuredChangelog, resolveChangelogLanguage } from "./ChangelogPage";
+import ChangelogPage, { filterChangelogDates, getChangelogChannel, groupChangelogBetas, localizeChangelog, parseStructuredChangelog, resolveChangelogLanguage, splitWebChannels } from "./ChangelogPage";
 
 describe("localizeChangelog", () => {
   const legacySource = [
@@ -246,4 +248,77 @@ describe("resolveChangelogLanguage", () => {
     expect(resolveChangelogLanguage("", storage, "zh-Hans")).toBe("zh");
     expect(resolveChangelogLanguage("", storage, "fr-FR")).toBe("en");
   });
+});
+
+describe("release channels", () => {
+  it("defaults to stable, preserves original fragments and restores Beta details links", () => {
+    expect(getChangelogChannel("")).toBe("desktop");
+    expect(getChangelogChannel("?lang=en", "#release-2026-12-16")).toBe("all");
+    expect(getChangelogChannel("?lang=en", "#release-beta-2-2-2-5")).toBe("beta");
+    expect(getChangelogChannel("?channel=web&lang=en")).toBe("web");
+  });
+
+  it("preserves the full source history, hides known tag-only builds from Beta, and groups duplicate exact versions", () => {
+    for (const language of ["en", "zh"] as const) {
+      const dates = parseStructuredChangelog(realChangelog, language).dates;
+      expect(filterChangelogDates(dates, "all")).toEqual(dates);
+      expect(filterChangelogDates(dates, "all").flatMap(day => day.components).map(c => c.component)).toContain("Desktop · 2.2.2 Beta 4");
+      expect(filterChangelogDates(dates, "desktop").flatMap(day => day.components).every(c => /^Desktop · \d+\.\d+\.\d+$/.test(c.component))).toBe(true);
+      const groups = groupChangelogBetas(dates);
+      const current = groups.find(group => group.version === "2.2.2")!;
+      expect(current.entries.map(entry => entry.beta)).toEqual([10, 9, 8, 7, 6, 5, 2, 1]);
+      expect(current.entries.find(entry => entry.beta === 5)?.releaseUrl).toMatch(/v2\.2\.2-beta\.5$/);
+      const older = groups.find(group => group.version === "1.7.0")!;
+      const repeated = older.entries.filter(entry => entry.beta === 148);
+      expect(repeated).toHaveLength(1);
+      expect(repeated[0].notes).toHaveLength(2);
+      expect(repeated[0].releaseUrl).toMatch(/v1\.7\.0-beta\.148$/);
+      const unpublishedEvidence = groups.find(group => group.version === "2.1.1")?.entries[0];
+      expect(unpublishedEvidence?.releaseUrl).toBeUndefined();
+    }
+  });
+});
+
+describe("channel navigation markup", () => {
+  it("offers named, native keyboard buttons with one selected channel", () => {
+    const html = renderToStaticMarkup(createElement(ChangelogPage));
+    expect(html).toContain('role="group" aria-label="Release channels"');
+    for (const label of ["Desktop", "Desktop Beta", "Web &amp; Cloud", "Plugins &amp; Themes", "Integrations", "All"]) {
+      expect(html).toContain(`>${label}</button>`);
+    }
+    expect(html).toContain('aria-pressed="true">Desktop</button>');
+    expect(html).not.toContain('aria-pressed="true">Desktop Beta</button>');
+  });
+
+  it("exposes verified release links and accessible native Beta disclosure controls", () => {
+    vi.stubGlobal("window", { location: { search: "?channel=beta&lang=en", hash: "" } });
+    try {
+      const html = renderToStaticMarkup(createElement(ChangelogPage));
+      expect(html).toContain('aria-pressed="true">Desktop Beta</button>');
+      expect(html).toContain('id="release-beta-2-2-2-5"');
+      expect(html).toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
+      expect(html).not.toContain('id="release-beta-2-2-2-4"');
+      expect(html).toContain('Historical notes');
+      expect(html).toContain('Published on GitHub');
+      expect(html).toContain('>Beta 5</span>');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+it("keeps dated website, app, Cloud, and ambiguous Web notes distinct without deleting any", () => {
+  const line = (component: string, entries: string[]) => ({ component, categories: [{ category: "Improved", entries }] });
+  const data = [{ id: "release-day", date: "2026-12-18", components: [
+    line("Web", ["Improved the download page", "Fixed app.navopath.com startup", "Restored browser behavior", "Updated the official website and the web app"]),
+    line("Cloud", ["Sync stability"]),
+  ] }];
+  const [day] = splitWebChannels(data, [], "en");
+  expect(day.id).toBe("release-day");
+  expect(day.components.map(c => [c.component, c.categories[0].entries])).toEqual([
+    ["Product website", ["Improved the download page"]],
+    ["Web app", ["Fixed app.navopath.com startup"]],
+    ["Web history", ["Restored browser behavior", "Updated the official website and the web app"]],
+    ["Cloud services", ["Sync stability"]],
+  ]);
 });

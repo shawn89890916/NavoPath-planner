@@ -45,3 +45,27 @@ html.changelog-page { color-scheme:light; --cl-paper:#f4efe5; --cl-ink:#27231e; 
   .np-changelog-mobile-toc summary { cursor:pointer; font:600 12px/1.5 ui-monospace,monospace; letter-spacing:.06em; }
   .np-changelog-mobile-toc nav { max-height:45vh; margin-top:12px; }
 }
+
+.np-changelog h1 { margin-bottom:32px; }
+.np-changelog-channels { display:flex; flex-wrap:wrap; gap:0 14px; border-bottom:1px solid var(--cl-rule); }
+.np-changelog-channels button { color:inherit; border:0; border-bottom:2px solid transparent; border-radius:0; margin-bottom:-1px; padding:6px 3px; min-height:44px; background:transparent; font:500 13px/1.4 system-ui,sans-serif; cursor:pointer; }
+.np-changelog-channels button:hover { text-decoration:underline; text-underline-offset:4px; }
+.np-changelog-channels button[aria-pressed="true"] { border-bottom-color:currentColor; font-weight:700; }
+.np-changelog-channels button:focus-visible,
+.np-changelog-versions summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.np-changelog p.np-changelog-channel-note { margin:14px 0; font-size:13px; }
+.np-changelog-versions { margin-top:20px; }
+.np-changelog-versions details { border-top:1px solid var(--cl-rule); padding:0 0 8px; scroll-margin-top:24px; }
+.np-changelog-versions summary { display:flex; gap:12px; align-items:center; min-height:44px; cursor:pointer; font:650 14px/1.3 system-ui,sans-serif; }
+.np-changelog-versions summary > span:last-child { margin-inline-start:auto; font-weight:400; }
+.np-changelog-versions summary::before { content:"›"; display:inline-block; }
+.np-changelog-versions details[open] summary::before { transform:rotate(90deg); }
+@media (max-width:600px) {
+  .np-changelog article { margin-top:40px; }
+  .np-changelog h1 { margin-bottom:24px; }
+  .np-changelog-channels { gap:0 10px; }
+}
+.np-changelog-versions > summary { border-top:1px solid var(--cl-rule); }
+.np-changelog-versions:not([open]) > summary { border-bottom:1px solid var(--cl-rule); }
+.np-changelog-release-link { font:500 13px/1.4 system-ui,sans-serif; }
+.np-changelog h3.np-changelog-archive-label { margin:12px 0; font:650 13px/1.4 system-ui,sans-serif; }
