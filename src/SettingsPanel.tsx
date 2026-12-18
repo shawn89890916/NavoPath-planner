@@ -372,7 +372,7 @@ function SettingsShell({
     settingsTarget.category === "integrations" && settingsTarget.anchor !== "connections"
       ? SETTINGS_SEARCH_ENTRIES.find((item) => item.id === settingsTarget.anchor)
       : undefined;
-  const advancedConnection = ["mcp", "calendar-feed"].includes(settingsTarget.anchor ?? "");
+  const advancedConnection = settingsTarget.anchor === "calendar-feed";
   const categoryTitle = settingsCategoryLabel(settingsTarget.category, lang);
   const title = modifiedOnly
     ? modifiedTitle

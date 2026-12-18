@@ -30,8 +30,7 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
   }, [api]);
   useEffect(() => { if (supported) void refresh(); else setLoading(false); }, [refresh, supported]);
 
-  const configToken = rawToken || "nvp_REPLACE_ME";
-  const codexConfig = `[mcp_servers.navopath]\nurl = "${MCP_ENDPOINT}"\nhttp_headers = { Authorization = "Bearer ${configToken}" }`;
+  const codexConfig = `[mcp_servers.navopath]\nurl = "${MCP_ENDPOINT}"\nhttp_headers = { Authorization = "Bearer ${rawToken}" }`;
   const copyText = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -83,11 +82,29 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
         <div>
           <strong>{lang === "zh" ? "连接你的 Agent" : "Connect your agent"}</strong>
           <p>{supported
-            ? (lang === "zh" ? "创建专用访问令牌，再复制一段已带入 Skill 和账户连接信息的提示词。" : "Create a dedicated token, then copy a prompt with the Skill and account connection details included.")
+            ? (lang === "zh" ? "在 ChatGPT 中使用下方配置教程；其他支持请求头的客户端可以生成专用令牌。" : "For ChatGPT, follow the guide below. For clients that support custom headers, generate a dedicated token.")
             : (lang === "zh" ? "登录云端账户后可管理 MCP 令牌。" : "Sign in to a cloud account to manage MCP tokens.")}</p>
         </div>
         <a className="df-mcp-guide-link" href="/plugin-guide#mcp">{lang === "zh" ? "配置教程 ↗" : "Setup guide ↗"}</a>
       </header>
+
+      {error && <p className="df-mcp-status error" role="alert">{error}</p>}
+      {notice && <p className="df-mcp-status" role="status">{notice}</p>}
+
+      <SettingDisclosure title={lang === "zh" ? "用 ChatGPT 连接" : "Connect with ChatGPT"}>
+        <div className="df-mcp-docs">
+          <p>{lang === "zh" ? "ChatGPT 的授权目前未开放。下面是开放后可用的配置步骤；现在请勿改选「无需认证」。需要立即连接，请用支持 Bearer 请求头的客户端。" : "ChatGPT authorization is not available yet. Use these steps once it opens; do not switch to No authentication. To connect now, use a client that supports Bearer headers."}</p>
+          <ol>
+            <li>{lang === "zh" ? "在网页版 ChatGPT 打开「插件」，点 + → 添加自定义 MCP 服务器。如果没有这个选项，请检查工作区权限。" : "In ChatGPT on the web, open Plugins and select + → Add custom MCP server. If it is missing, check your workspace permissions."}</li>
+            <li>{lang === "zh" ? "名称填 NavoPath，复制下面的服务地址，粘贴到 Server URL。" : "Enter NavoPath as the name. Copy the endpoint below into Server URL."}</li>
+            <li>{lang === "zh" ? "选择 OAuth。如果要求手填客户端密钥，请联系管理员；不要填设备令牌，也不要把令牌发到聊天里。" : "Choose OAuth. If a client secret is required, contact your administrator. Never substitute a device token or paste it into chat."}</li>
+            <li>{lang === "zh" ? "确认权限后创建并安装插件。授权成功后在新对话选择 @NavoPath，问「只读列出今天的任务」，与应用里今天的任务核对。" : "Review permissions, create and install the plugin. After authorization succeeds, select @NavoPath in a new chat and ask it to list today's tasks without changes. Compare the result with your planner."}</li>
+          </ol>
+          <code>{MCP_ENDPOINT}</code>
+          <Button variant="ghost" onClick={() => void copyText(MCP_ENDPOINT)}>{lang === "zh" ? "复制服务地址" : "Copy server URL"}</Button>
+          <a href="https://developers.openai.com/api/docs/guides/custom-mcp-server" target="_blank" rel="noreferrer">{lang === "zh" ? "ChatGPT 官方教程 ↗" : "ChatGPT setup guide ↗"}</a>
+        </div>
+      </SettingDisclosure>
 
       {supported && <ol className="df-mcp-steps">
         <li>
@@ -100,8 +117,6 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
               <Input id="mcp-token-name" value={name} onChange={(event) => setName(event.target.value)} placeholder={lang === "zh" ? "例如：Claude Code" : "e.g. Claude Code"} autoComplete="off" />
               <Button variant="primary" type="submit" disabled={busy}>{busy ? (lang === "zh" ? "生成中…" : "Generating…") : (lang === "zh" ? "生成令牌" : "Generate token")}</Button>
             </form>
-            {error && <p className="df-mcp-status error" role="alert">{error}</p>}
-            {notice && <p className="df-mcp-status" role="status">{notice}</p>}
             {rawToken && <div className="df-mcp-token">
               <small>{lang === "zh" ? "请立即保存；离开此页面后无法再次查看。" : "Save this now; it cannot be viewed again after you leave this page."}</small>
               <code>{rawToken}</code>
@@ -129,8 +144,8 @@ export default function McpTokenManager({ lang }: { lang: Language }) {
           <div className="df-mcp-doc-head"><span>{lang === "zh" ? "服务地址" : "Server endpoint"}</span><Button variant="ghost" onClick={() => void copyText(MCP_ENDPOINT)}>{lang === "zh" ? "复制" : "Copy"}</Button></div>
           <code>{MCP_ENDPOINT}</code>
           {MCP_ENDPOINT.startsWith("https://connect.navopath.com/") && <p>{lang === "zh" ? "使用设备令牌连接，仅可读取。暂不支持 OAuth 或修改数据。" : "Connect with a device token for read-only access. OAuth and edits are not available yet."}</p>}
-          <div className="df-mcp-doc-head"><span>{lang === "zh" ? "客户端配置" : "Client configuration"}</span><Button variant="ghost" onClick={() => void copyText(codexConfig)}>{lang === "zh" ? "复制配置" : "Copy config"}</Button></div>
-          <pre>{codexConfig}</pre>
+          <div className="df-mcp-doc-head"><span>{lang === "zh" ? "客户端配置" : "Client configuration"}</span><Button variant="ghost" disabled={!rawToken} onClick={() => void copyText(codexConfig)}>{lang === "zh" ? "复制配置" : "Copy config"}</Button></div>
+          {rawToken ? <pre>{codexConfig}</pre> : <p>{lang === "zh" ? "先生成令牌，才会显示可复制的客户端配置。" : "Generate a token first to reveal the copyable client configuration."}</p>}
           <small>{lang === "zh" ? "连接方式：Streamable HTTP。令牌通过 Authorization: Bearer 请求头发送。" : "Transport: Streamable HTTP. Send the token in the Authorization: Bearer header."}</small>
         </div>
       </SettingDisclosure>

@@ -13,6 +13,8 @@
 
 #### 改进
 
+- 在「连接」首页打开 MCP，即可复制服务地址并查看 ChatGPT 配置步骤。
+
 - 任务和项目的右键菜单各保留一项「转换为」，展开后再选择要转成的类型。
 - 规划任务行只保留「更多」操作按钮，安排和修改预估时长收进菜单；时长仍显示。
 
@@ -4022,6 +4024,8 @@
 - Engagement is now built in and off by default. When enabled, ratings count only after you set them; displaying the default 80% does not count.
 
 #### Improved
+
+- Open MCP from Connections to copy the server URL and view the ChatGPT setup steps.
 
 - Task and project context menus now use a single Convert to submenu for choosing the target type.
 - Planning task rows keep a single More button for scheduling and editing estimates, while still showing the estimated duration.

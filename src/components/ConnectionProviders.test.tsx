@@ -49,6 +49,19 @@ function installed() {
   mocks.snapshot.settingsPages = [{ id: "page", owner: "official:super-productivity-sync", name: "Super Productivity Sync" }];
 }
 describe("compact connection navigation", () => {
+  it("opens MCP directly from Connections without listing it twice", async () => {
+    await view();
+    expect(output()).toContain("Connect ChatGPT or another assistant");
+    // Exercise the unique navigation callback independent of translated button text.
+    const rows = renderer!.root.findAll(node => node.props.description === "Connect ChatGPT or another assistant" && Boolean(node.props.control));
+    expect(rows.length).toBeGreaterThan(0);
+    await act(async () => rows[0].props.control.props.onClick());
+    expect(navigate).toHaveBeenLastCalledWith("mcp");
+    await view("mcp");
+    expect(output()).toContain("MCP SETTINGS");
+    await view("connection-advanced");
+    expect(output()).not.toContain("MCP");
+  });
   it("shows paired apps, shows available providers and keeps credentials separate", async () => {
     installed();
     await view();
