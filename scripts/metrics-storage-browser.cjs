@@ -158,7 +158,8 @@ async function runRenderer() {
       await win.loadURL(url+"?phase=exerciseConnections");
       const result=await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<250;i++){if(window.metricsResult)return await window.metricsResult;await new Promise(r=>setTimeout(r,20));}throw Error('Connections test bootstrap missing');})()");
       if(!result||result.error)throw Error(result?.error||"Connections UI fixture did not initialize");
-      console.log("Connections Chromium UI: "+JSON.stringify(result.value));
+      const nativeAdd=await exerciseNativeConnectionAdd(win,width<height);
+      console.log("Connections Chromium UI: "+JSON.stringify({...result.value,nativeAdd}));
     }
     for (const [width,height] of [[1440,900],[620,840],[420,840],[300,640]]) {
       win.setContentSize(width,height);
@@ -239,6 +240,51 @@ async function runRenderer() {
     }
   } finally { win.destroy(); }
   app.exit(0);
+}
+
+async function exerciseNativeConnectionAdd(win, touch) {
+  const cdp=win.webContents.debugger;
+  const js=source=>win.webContents.executeJavaScript(source);
+  const wait=expression=>js(`(async()=>{for(let i=0;i<100;i++){if(${expression})return true;await new Promise(r=>setTimeout(r,20));}return false;})()`);
+  cdp.attach("1.3");
+  try {
+    const {result}=await cdp.sendCommand("Runtime.evaluate",{expression:"document.querySelector(window.connectionNative.addSelector)"});
+    if(!result.objectId)throw Error("Connections Add summary is missing");
+    const {nodes}=await cdp.sendCommand("Accessibility.getPartialAXTree",{objectId:result.objectId,fetchRelatives:false});
+    const accessible=nodes[0];
+    if(accessible?.ignored||accessible?.name?.value!=="Add"||!["DisclosureTriangle","button"].includes(accessible?.role?.value))throw Error("Connections Add is not exposed as a named disclosure: "+JSON.stringify(accessible));
+    if(touch){
+      await cdp.sendCommand("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
+      const tap=async(selectorKey)=>{
+        const point=await js(`(()=>{const r=document.querySelector(window.connectionNative.${selectorKey})?.getBoundingClientRect();return r&&{x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+        if(!point)throw Error("Connections Add touch target missing: "+selectorKey);
+        await cdp.sendCommand("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+        await cdp.sendCommand("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+      };
+      await tap("addSelector");
+      if(!await wait('window.connectionNative.expanded()==="true"'))throw Error("Touch could not open Connections Add");
+      await tap("addOptionSelector");
+      if(!await wait("window.connectionNative.mcpOpen()"))throw Error("Touch could not select MCP from Connections Add");
+    }else{
+      const key=async(key,code,windowsVirtualKeyCode)=>{
+        for(const type of ["keyDown","keyUp"]){
+          const text=type==="keyDown"&&code==="Enter"?"\r":"";
+          await cdp.sendCommand("Input.dispatchKeyEvent",{type,key,code,windowsVirtualKeyCode,text});
+        }
+      };
+      await key("Enter","Enter",13);
+      if(!await wait('window.connectionNative.expanded()==="true"'))throw Error("Enter could not open Connections Add");
+      await key("Escape","Escape",27);
+      if(!await wait('window.connectionNative.expanded()==="false"&&window.connectionNative.focused()'))throw Error("Escape did not close Connections Add and restore focus");
+    }
+    if(await js("window.connectionNative.credentialWrites()")!==0)throw Error("Connections native input must not create or revoke links");
+    return {mode:touch?"touch":"keyboard",accessibleName:accessible.name.value,role:accessible.role.value,credentialWrites:0};
+  }finally{
+    if(cdp.isAttached()){
+      if(touch)await cdp.sendCommand("Emulation.setTouchEmulationEnabled",{enabled:false});
+      cdp.detach();
+    }
+  }
 }
 
 async function exerciseSharedRenderers(BrowserWindow, primary, url, options) {
