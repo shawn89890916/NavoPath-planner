@@ -94,8 +94,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/prepare-desktop-release.mjs --check-policy
           npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/prepare-desktop-release.mjs --check-policy
           receipt="$RUNNER_TEMP/beta13-receipt"
           staging="$RUNNER_TEMP/beta13-native-assets"
           mkdir "$staging"
