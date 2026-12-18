@@ -1,0 +1,42 @@
+name: XIA125 independent Beta12 package receipts
+on:
+  push:
+    branches: [qa/xia125-beta12-receipt]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dfac48c74d366098a849164ae1dea31ccc00947e
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Download the exact artifact-only run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run watch 50242907041 --exit-status --interval 25
+          gh run view 50242907041 --json headSha,conclusion,jobs | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8")); if(s.headSha!=="de60c4b99fa7482621bb9f090bfad7e8655c9a4b"||s.conclusion!=="success"||s.jobs.length!==2||!s.jobs.every(j=>["build-macos","build-windows"].includes(j.name))) process.exit(1);'
+          gh run download 50242907041 --name desktop-assets-windows --dir "$RUNNER_TEMP/staged-win"
+          gh run download 50242907041 --name desktop-assets-macos --dir "$RUNNER_TEMP/staged-mac"
+      - name: Seal installer digests and verify duplicate channel manifests independently
+        run: |
+          set -euo pipefail
+          export NAVOPATH_DESKTOP_OUTPUT="$RUNNER_TEMP/staged-win"
+          cmp "$NAVOPATH_DESKTOP_OUTPUT/beta.yml" "$NAVOPATH_DESKTOP_OUTPUT/latest.yml"
+          grep -q '^version: 2.2.2-beta.12$' "$NAVOPATH_DESKTOP_OUTPUT/beta.yml"
+          sha256sum "$NAVOPATH_DESKTOP_OUTPUT"/*
+          node scripts/prepare-desktop-release.mjs --platform=win32
+          export NAVOPATH_DESKTOP_OUTPUT="$RUNNER_TEMP/staged-mac"
+          cmp "$NAVOPATH_DESKTOP_OUTPUT/beta-mac.yml" "$NAVOPATH_DESKTOP_OUTPUT/latest-mac.yml"
+          grep -q '^version: 2.2.2-beta.12$' "$NAVOPATH_DESKTOP_OUTPUT/beta-mac.yml"
+          sha256sum "$NAVOPATH_DESKTOP_OUTPUT"/*
+          node scripts/prepare-desktop-release.mjs --platform=darwin
