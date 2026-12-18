@@ -9,8 +9,9 @@ type PackedEvent = [
 ];
 type ProjectionRow = { id: string; scope: string; occurredAt: "" };
 type TimeBounds = { earliest: string; latest: string };
-export type ExecutionProjection = ProjectionRow & TimeBounds & { version: 1; generation: string; events: number };
+export type ExecutionProjection = ProjectionRow & TimeBounds & { version: 2; generation: string; events: number };
 export const executionProjectionBlockSize = 512;
+export const executionProjectionVersion = 2;
 
 const prefix = (scope: string) => "\0observed-plan:" + JSON.stringify(scope) + ":";
 const blocks = (scope: string) => prefix(scope) + "chunk:";
@@ -54,10 +55,44 @@ function decodeExecutionRow([id, occurredAt, taskId, entityId, projectId, entity
 
 export type PackedExecutionBlock = PackedEvent[];
 
+type IndexedEvent = PackedEvent extends [...infer Head, unknown, unknown] ? [...Head, number | null, number | null] : never;
+
+export function serializeExecutionBlock(rows: PackedExecutionBlock): string {
+  const snapshots: PackedSnapshot[] = [];
+  const indexes = new Map<string, number>();
+  function intern(snapshot: PackedSnapshot | null | undefined): number | null {
+    if (snapshot == null) return null;
+    const key = JSON.stringify(snapshot);
+    const index = indexes.get(key);
+    if (index !== undefined) return index;
+    indexes.set(key, snapshots.length);
+    snapshots.push(snapshot);
+    return snapshots.length - 1;
+  }
+  const encoded: IndexedEvent[] = rows.map(([a,b,c,d,e,f,g,h,i,j,k]) => [a,b,c,d,e,f,g,h,i,intern(j),intern(k)]);
+  return JSON.stringify([snapshots, encoded]);
+}
+
 export function parseExecutionBlock(packed: string): PackedExecutionBlock {
-  const rows = JSON.parse(packed) as PackedEvent[];
-  if (!Array.isArray(rows)) throw Error("Invalid execution projection block");
-  return rows;
+  const decoded = JSON.parse(packed);
+  if (!Array.isArray(decoded) || decoded.length !== 2 || !Array.isArray(decoded[0]) || !Array.isArray(decoded[1])) {
+    throw Error("Invalid execution projection block");
+  }
+  const [snapshots, rows] = decoded as [PackedSnapshot[], IndexedEvent[]];
+  const unpack = (index: number | null) => {
+    if (index === null) return undefined;
+    if (!Number.isInteger(index) || index < 0 || index >= snapshots.length) throw Error("Invalid snapshot reference");
+    const found = snapshots[index];
+    if (!found || typeof found !== "object" || Array.isArray(found)) throw Error("Invalid projection snapshot");
+    return found;
+  };
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 11) throw Error("Invalid execution projection entry");
+    const unpacked = row as unknown as PackedEvent;
+    unpacked[9] = unpack(row[9]);
+    unpacked[10] = unpack(row[10]);
+  }
+  return rows as unknown as PackedExecutionBlock;
 }
 
 export function visitParsedExecutionBlock(
@@ -94,7 +129,7 @@ function storeBlock(store: IDBObjectStore, scope: string, index: number, packed:
 }
 
 function storeMetadata(store: IDBObjectStore, scope: string, generation: string, events: number, bounds: TimeBounds) {
-  store.put({ id: metadataKey(scope), scope, occurredAt: "", version: 1, generation, events, ...bounds } satisfies ExecutionProjection);
+  store.put({ id: metadataKey(scope), scope, occurredAt: "", version: executionProjectionVersion, generation, events, ...bounds } satisfies ExecutionProjection);
 }
 
 export function replaceExecutionProjection(
@@ -113,7 +148,7 @@ export function extendExecutionProjection(
   const put = (events: PackedEvent[]) => {
     for (let i = 0; i < events.length; i += executionProjectionBlockSize) {
       storeBlock(store, scope, blockIndex + i / executionProjectionBlockSize,
-        JSON.stringify(events.slice(i, i + executionProjectionBlockSize)));
+        serializeExecutionBlock(events.slice(i, i + executionProjectionBlockSize)));
     }
     let { earliest, latest } = meta;
     for (const [, occurredAt] of additions) {
@@ -129,7 +164,7 @@ export function extendExecutionProjection(
   const tail = store.get(idOf(scope, blockIndex));
   tail.onsuccess = () => {
     let previous: PackedEvent[];
-    try { previous = JSON.parse(tail.result.packed); }
+    try { previous = parseExecutionBlock(tail.result.packed); }
     catch { return; }
     if (previous.length === offset) put(previous.concat(additions));
   };
