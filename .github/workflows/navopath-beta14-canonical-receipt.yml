@@ -1,0 +1,204 @@
+name: NavoPath Beta 14 independent native artifact receipt
+on:
+  push:
+    branches: [qa/navopath-beta14-canonical-receipt]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  seal:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/qa/navopath-beta14-canonical-receipt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      REPOSITORY: shawn89890916/NavoPath-planner
+      BUILD_RUN: '50277166144'
+      BUILD_WORKFLOW_ID: '459103446'
+      BUILD_ATTEMPT: '1'
+      BUILD_HEAD: 32dd27c66217b1771848c81e6443d6de38e8c407
+      BUILD_BRANCH: qa/navopath-beta14-mcp-canonical-artifacts
+      BUILD_WORKFLOW_BLOB: 30023d7b9aa1fc69b5a11ec97a0bf542f399a772
+      WINDOWS_JOB: '155073907359'
+      MACOS_JOB: '155073907855'
+      WINDOWS_ARCHIVE_ID: '17217267986'
+      WINDOWS_ARCHIVE_SIZE: '185862935'
+      WINDOWS_ARCHIVE_SHA256: 58984695e24033b78869cb018b3479305ce8eb1405dd6e3373009e0340771afa
+      MACOS_ARCHIVE_ID: '17218971048'
+      MACOS_ARCHIVE_SIZE: '456569339'
+      MACOS_ARCHIVE_SHA256: 11512b5f6dd5a273147ba069ba2c717db19877901c4fdd9d934b11717e8a5f27
+      SOURCE_BUNDLE_SHA256: 69e32c936d4ba4b9340e69b2ac12baff9e890f3f40a57114e77137acfad63869
+      SOURCE_COMMIT: 8879623fa8258702d44355c37595ea4d5a75c12c
+      SOURCE_TREE: a773b52ae8d508cf7dd2435c57e9b5ab5aca2e0c
+      BASE_BETA: fca013afd6cc2d5b706e3a1e325ccf0932fa549b
+      VERSION: 2.2.2-beta.14
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 32dd27c66217b1771848c81e6443d6de38e8c407
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Independently reproduce the source pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BUILD_HEAD"
+          test "$(git rev-parse HEAD:.github/workflows/navopath-beta14-mcp-canonical-artifacts.yml)" = "$BUILD_WORKFLOW_BLOB"
+          bundle="$RUNNER_TEMP/beta14-source.bundle"
+          cp .github/qa/navopath-beta14-mcp-canonical-source.bundle "$bundle"
+          printf '%s  %s\n' "$SOURCE_BUNDLE_SHA256" "$bundle" | sha256sum -c -
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" refs/heads/preview/desktop-beta14-mcp-canonical
+          test "$(git rev-parse FETCH_HEAD)" = "$SOURCE_COMMIT"
+          git merge-base --is-ancestor "$BASE_BETA" FETCH_HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          test "$(git rev-parse HEAD^)" = "$BASE_BETA"
+      - name: Validate the exact completed build run and both successful native jobs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          receipt="$RUNNER_TEMP/beta14-receipt"
+          mkdir "$receipt"
+          api="repos/$REPOSITORY/actions/runs/$BUILD_RUN"
+          for attempt in $(seq 1 84); do
+            gh api "$api" > "$receipt/build-run.json"
+            jq -e '.id==($ENV.BUILD_RUN|tonumber) and .head_sha==$ENV.BUILD_HEAD and .head_branch==$ENV.BUILD_BRANCH and .run_attempt==($ENV.BUILD_ATTEMPT|tonumber) and .workflow_id==($ENV.BUILD_WORKFLOW_ID|tonumber) and .repository.full_name==$ENV.REPOSITORY and .event=="push" and .path==".github/workflows/navopath-beta14-mcp-canonical-artifacts.yml"' "$receipt/build-run.json" >/dev/null
+            if jq -e '.status=="completed"' "$receipt/build-run.json" >/dev/null; then break; fi
+            sleep 20
+          done
+          jq -e '.status=="completed" and .conclusion=="success"' "$receipt/build-run.json" >/dev/null
+          gh api "$api/attempts/$BUILD_ATTEMPT/jobs?per_page=100" > "$receipt/build-jobs.json"
+          jq -e '
+            .total_count==2 and (.jobs|length)==2 and
+            ([.jobs[].id]|sort)==([$ENV.WINDOWS_JOB,$ENV.MACOS_JOB]|map(tonumber)|sort) and
+            all(.jobs[];
+              .head_sha==$ENV.BUILD_HEAD and .run_id==($ENV.BUILD_RUN|tonumber) and
+              .status=="completed" and .conclusion=="success" and
+              any(.steps[];.name=="Verify and check out the sealed exact source" and .conclusion=="success")) and
+            any(.jobs[];.id==($ENV.WINDOWS_JOB|tonumber) and .name=="build-windows" and any(.steps[];.name=="Verify the prerelease version, policy, and bilingual release notes" and .conclusion=="success") and any(.steps[];.name=="Confirm branded self-service configuration in packaged renderer" and .conclusion=="success") and any(.steps[];.name=="Build Windows desktop release without publishing" and .conclusion=="success") and any(.steps[];.name=="Inspect Windows signing and print exact package hashes" and .conclusion=="success") and any(.steps[];.name=="Upload Windows release assets" and .conclusion=="success")) and
+            any(.jobs[];.id==($ENV.MACOS_JOB|tonumber) and .name=="build-macos" and any(.steps[];.name=="Verify the prerelease version, policy, and bilingual release notes" and .conclusion=="success") and any(.steps[];.name=="Confirm branded self-service configuration in packaged renderer" and .conclusion=="success") and any(.steps[];.name=="Build macOS desktop release without publishing" and .conclusion=="success") and any(.steps[];.name=="Inspect macOS signing and print exact package hashes" and .conclusion=="success") and any(.steps[];.name=="Upload macOS release assets" and .conclusion=="success"))
+          ' "$receipt/build-jobs.json" >/dev/null
+          gh api "$api/artifacts?per_page=100" > "$receipt/build-artifacts.json"
+          jq -e '
+            .total_count==2 and (.artifacts|length)==2 and (([.artifacts[].name]|sort)==["desktop-assets-macos","desktop-assets-windows"]) and
+            all(.artifacts[]; .expired==false and .workflow_run.id==($ENV.BUILD_RUN|tonumber) and .workflow_run.head_sha==$ENV.BUILD_HEAD) and
+            any(.artifacts[]; .name=="desktop-assets-windows" and .id==($ENV.WINDOWS_ARCHIVE_ID|tonumber) and .size_in_bytes==($ENV.WINDOWS_ARCHIVE_SIZE|tonumber) and .digest==( "sha256:"+$ENV.WINDOWS_ARCHIVE_SHA256 )) and
+            any(.artifacts[]; .name=="desktop-assets-macos" and .id==($ENV.MACOS_ARCHIVE_ID|tonumber) and .size_in_bytes==($ENV.MACOS_ARCHIVE_SIZE|tonumber) and .digest==( "sha256:"+$ENV.MACOS_ARCHIVE_SHA256 ))
+          ' "$receipt/build-artifacts.json" >/dev/null
+          for os in windows macos; do
+            entry=$(jq -c --arg n "desktop-assets-$os" '.artifacts[]|select(.name==$n)' "$receipt/build-artifacts.json")
+            id=$(jq -r '.id' <<< "$entry")
+            digest=$(jq -r '.digest|sub("^sha256:";"")' <<< "$entry")
+            archive="$RUNNER_TEMP/beta14-$os.zip"
+            gh api "repos/$REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(stat -c %s "$archive")" = "$(jq -r .size_in_bytes <<< "$entry")"
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+          done
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify package formats, installer checksums and bilingual updater manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/prepare-desktop-release.mjs --check-policy
+          receipt="$RUNNER_TEMP/beta14-receipt"
+          staging="$RUNNER_TEMP/beta14-native-assets"
+          mkdir "$staging"
+          python3 - "$staging" "$RUNNER_TEMP/beta14-windows.zip" "$RUNNER_TEMP/beta14-macos.zip" <<'PY'
+          from pathlib import Path
+          from shutil import copyfileobj
+          import stat, sys, zipfile
+          maxima = (
+              {'NavoPath-Setup.exe':112_000_000, 'NavoPath-Portable.exe':112_000_000,
+               'NavoPath-Setup.exe.blockmap':8_000_000, 'beta.yml':128_000, 'latest.yml':128_000},
+              {'NavoPath-macOS-universal.dmg':260_000_000, 'NavoPath-macOS-arm64.dmg':150_000_000,
+               'NavoPath-macOS-x64.dmg':150_000_000, 'beta-mac.yml':128_000, 'latest-mac.yml':128_000},
+          )
+          directory=Path(sys.argv[1])
+          for archive, allowed in zip(sys.argv[2:],maxima,strict=True):
+              with zipfile.ZipFile(archive) as z:
+                  entries=z.infolist()
+                  assert len(entries)==5 and set(e.filename for e in entries)==set(allowed), 'unexpected archive entries'
+                  for e in entries:
+                      assert not e.is_dir() and not stat.S_ISLNK(e.external_attr>>16) and not e.flag_bits&1
+                      assert 0<e.file_size<=allowed[e.filename]
+                      with z.open(e) as src,(directory/e.filename).open('xb') as dst:
+                          copyfileobj(src,dst,length=1024*1024)
+                      assert (directory/e.filename).stat().st_size==e.file_size
+          PY
+          node --input-type=module - "$staging" "$receipt" <<'JS'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { createReadStream } from 'node:fs';
+          import { open, stat, readdir, readFile, writeFile } from 'node:fs/promises';
+          import { createRequire } from 'node:module';
+          import { join } from 'node:path';
+          import { gunzipSync } from 'node:zlib';
+          import { extractDesktopHighlightCandidates } from './scripts/changelog-maintain.mjs';
+          const require=createRequire(import.meta.url);
+          const { load }=require('js-yaml');
+          const { normalizeUpdateHighlights }=require('./electron/update-highlights.cjs');
+          const [dir,receipt]=process.argv.slice(2);
+          const win=['NavoPath-Setup.exe'];
+          const mac=['NavoPath-macOS-universal.dmg','NavoPath-macOS-arm64.dmg','NavoPath-macOS-x64.dmg'];
+          const groups=[[['latest.yml','beta.yml'],win],[['latest-mac.yml','beta-mac.yml'],mac]];
+          const assetNames=[...win,'NavoPath-Portable.exe','NavoPath-Setup.exe.blockmap',...mac,...groups.flatMap(group=>group[0])].sort();
+          assert.deepEqual((await readdir(dir)).sort(),assetNames);
+          const result={source:process.env.SOURCE_COMMIT,source_tree:process.env.SOURCE_TREE,version:process.env.VERSION,build_run:Number(process.env.BUILD_RUN),build_attempt:Number(process.env.BUILD_ATTEMPT),build_head:process.env.BUILD_HEAD,receipt_run:Number(process.env.GITHUB_RUN_ID),receipt_head:process.env.GITHUB_SHA,assets:{}};
+          await Promise.all(assetNames.map(async name=>{
+            const file=join(dir,name), size=(await stat(file)).size, h256=createHash('sha256'), h512=createHash('sha512');
+            for await(const bytes of createReadStream(file)) { h256.update(bytes); h512.update(bytes); }
+            result.assets[name]={size,sha256:h256.digest('hex'),sha512:h512.digest('base64')};
+          }));
+          const expected=normalizeUpdateHighlights(extractDesktopHighlightCandidates(await readFile('CHANGELOG.md','utf8'),`v${process.env.VERSION}`));
+          assert(expected?.zh?.length&&expected?.en?.length);
+          for(const [[a,b],files] of groups){
+            const pair=await Promise.all([a,b].map(name=>readFile(join(dir,name))));
+            assert(pair[0].equals(pair[1]),`${a}/${b} channel copies differ`);
+            const manifest=load(pair[0].toString('utf8'));
+            assert.equal(manifest.version,process.env.VERSION);
+            assert.deepEqual(manifest.navoReleaseHighlights,expected);
+            assert.deepEqual(manifest.files.map(f=>f.url).sort(),[...files].sort());
+            for(const f of manifest.files){
+              assert.equal(f.size,result.assets[f.url].size);
+              assert.equal(f.sha512,result.assets[f.url].sha512);
+            }
+            assert(files.includes(manifest.path));
+            assert.equal(manifest.sha512,result.assets[manifest.path].sha512);
+          }
+          for(const name of [...win,'NavoPath-Portable.exe']){
+            const handle=await open(join(dir,name));
+            try {
+              const header=Buffer.alloc(64); assert.equal((await handle.read(header,0,64,0)).bytesRead,64);
+              assert.equal(header.subarray(0,2).toString('ascii'),'MZ');
+              const pe=header.readUInt32LE(0x3c); assert(pe>=64&&pe+6<result.assets[name].size);
+              const signature=Buffer.alloc(6); assert.equal((await handle.read(signature,0,6,pe)).bytesRead,6);
+              assert.equal(signature.subarray(0,4).toString('hex'),'50450000');
+              assert([0x014c,0x8664].includes(signature.readUInt16LE(4)), 'unexpected Windows PE architecture');
+            } finally { await handle.close(); }
+          }
+          const blockmap=JSON.parse(gunzipSync(await readFile(join(dir,'NavoPath-Setup.exe.blockmap')),{maxOutputLength:16_000_000}));
+          assert(Array.isArray(blockmap.files)&&blockmap.files.length>0);
+          for(const name of mac){
+            const handle=await open(join(dir,name));
+            try {
+              const trailer=Buffer.alloc(512); assert.equal((await handle.read(trailer,0,512,result.assets[name].size-512)).bytesRead,512);
+              assert.equal(trailer.subarray(0,4).toString('ascii'),'koly');
+            } finally { await handle.close(); }
+          }
+          const seal=assetNames.map(name=>`${result.assets[name].sha256}  ${name}`).join('\n')+'\n';
+          await writeFile(join(receipt,'SHA256SUMS'),seal);
+          await writeFile(join(receipt,'native-receipt.json'),JSON.stringify(result,null,2)+'\n');
+          process.stdout.write(seal);
+          JS
+          { printf '### Native asset verification\n\nExact source `%s`, run `%s` attempt `%s`.\n\n```text\n' "$SOURCE_COMMIT" "$BUILD_RUN" "$BUILD_ATTEMPT"; cat "$receipt/SHA256SUMS"; printf '```\n'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navopath-beta14-native-receipt
+          path: ${{ runner.temp }}/beta14-receipt
+          retention-days: 7
+          if-no-files-found: error
