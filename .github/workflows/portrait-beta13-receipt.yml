@@ -1,0 +1,51 @@
+name: Portrait independent Beta13 package receipts
+on:
+  push:
+    branches: [qa/xia-portrait-beta13-receipt]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: bafb89d36d5b875a89e8392ee9671401e9a5b202
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Download the exact artifact-only run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 66); do
+            state=$(gh run view 50247077514 --json status --jq .status)
+            if [ "$state" = "completed" ]; then break; fi
+            sleep 25
+          done
+          test "$state" = "completed"
+          gh run view 50247077514 --json headSha,conclusion,jobs | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8")); if(s.headSha!=="06ca3941eb825907a5310ef7cab16d37cb9b8b2a"||s.conclusion!=="success"||s.jobs.length!==2||!s.jobs.every(j=>["build-macos","build-windows"].includes(j.name))) process.exit(1);'
+          gh run download 50247077514 --name desktop-assets-windows --dir "$RUNNER_TEMP/staged-win"
+          gh run download 50247077514 --name desktop-assets-macos --dir "$RUNNER_TEMP/staged-mac"
+      - name: Seal installer digests and verify duplicate channel manifests independently
+        run: |
+          set -euo pipefail
+          export NAVOPATH_DESKTOP_OUTPUT="$RUNNER_TEMP/staged-win"
+          cmp "$NAVOPATH_DESKTOP_OUTPUT/beta.yml" "$NAVOPATH_DESKTOP_OUTPUT/latest.yml"
+          grep -q '^version: 2.2.2-beta.13$' "$NAVOPATH_DESKTOP_OUTPUT/beta.yml"
+          sha256sum "$NAVOPATH_DESKTOP_OUTPUT"/*
+          node scripts/prepare-desktop-release.mjs --platform=win32
+          export NAVOPATH_DESKTOP_OUTPUT="$RUNNER_TEMP/staged-mac"
+          cmp "$NAVOPATH_DESKTOP_OUTPUT/beta-mac.yml" "$NAVOPATH_DESKTOP_OUTPUT/latest-mac.yml"
+          grep -q '^version: 2.2.2-beta.13$' "$NAVOPATH_DESKTOP_OUTPUT/beta-mac.yml"
+          sha256sum "$NAVOPATH_DESKTOP_OUTPUT"/*
+          node scripts/prepare-desktop-release.mjs --platform=darwin
+
+          file "$RUNNER_TEMP/staged-win"/*.exe
+          for f in "$RUNNER_TEMP/staged-win"/*.exe; do file "$f" | grep -Fq 'PE32'; done
+          for f in "$RUNNER_TEMP/staged-mac"/*.dmg; do test "$(tail -c 512 "$f" | head -c 4)" = "koly"; done
