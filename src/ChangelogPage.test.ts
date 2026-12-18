@@ -267,7 +267,7 @@ describe("release channels", () => {
       expect(filterChangelogDates(dates, "desktop").flatMap(day => day.components).every(c => /^Desktop · \d+\.\d+\.\d+$/.test(c.component))).toBe(true);
       const groups = groupChangelogBetas(dates);
       const current = groups.find(group => group.version === "2.2.2")!;
-      expect(current.entries.map(entry => entry.beta)).toEqual([11, 10, 9, 8, 7, 6, 5, 2, 1]);
+      expect(current.entries.map(entry => entry.beta)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
       expect(current.entries.find(entry => entry.beta === 5)?.releaseUrl).toMatch(/v2\.2\.2-beta\.5$/);
       const older = groups.find(group => group.version === "1.7.0")!;
       const repeated = older.entries.filter(entry => entry.beta === 148);
@@ -296,11 +296,12 @@ describe("channel navigation markup", () => {
     try {
       const html = renderToStaticMarkup(createElement(ChangelogPage));
       expect(html).toContain('aria-pressed="true">Beta</button>');
-      expect(html).toContain('id="release-beta-2-2-2-11"');
+      expect(html).toContain('id="release-beta-2-2-2-12"');
+      expect(html).toContain('value="release-beta-2-2-2-11"');
       expect(html).toContain('value="release-beta-2-2-2-5"');
-      expect(html).toContain('You can schedule time by dragging a project onto the timeline');
+      expect(html).toContain('Load statistics faster when there is a large history');
       expect(html).toContain('value="release-beta-1-7-0-148"');
-      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.11");
+      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.12");
       expect(html).not.toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
       expect(html).not.toContain('id="release-beta-2-2-2-4"');
       expect(html).not.toContain('Historical notes');
