@@ -130,7 +130,7 @@ export default {
           const summary = document.createElement('summary');
           const swatch = document.createElement('span');
           swatch.className = 'navopath-class-timetable-swatch';
-          swatch.style.backgroundColor = group.color;
+          swatch.style.backgroundColor = group.color || '#8a8173';
           const groupName = document.createElement('span');
           groupName.textContent = title;
           const groupCount = document.createElement('span');
@@ -157,7 +157,7 @@ export default {
           };
           const color = document.createElement('input');
           color.type = 'color';
-          color.value = group.color;
+          color.value = group.color || '#8a8173';
           color.setAttribute('aria-label', zh ? '课表颜色' : 'Timetable color');
           color.onchange = () => {
             const next = color.value;
