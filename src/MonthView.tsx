@@ -141,6 +141,7 @@ export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgro
                       variant={isCourse ? "course" : "compact"} appearance={isCourse ? undefined : "calm"}
                       checked={!isCourse && !isExternalEvent && Boolean(task?.completed)}
                       projectColor={isCourse ? "#8A8173" : projects.find((project) => project.id === task?.projectId)?.color || projectColor(task!)}
+                      style={isCourse ? { "--df-course-color": item.timetableColor } as React.CSSProperties : undefined}
                       accent={isCourse ? <></> : undefined}
                       className={`df-month-task${isExternalEvent ? " is-event" : ""}${isCourse ? " df-month-course-background" : ""}`}
                       dataAttrs={{ kind: isCourse ? "course" : isExternalEvent ? "event" : "task", "task-id": isCourse ? undefined : item.id, "course-id": isCourse ? item.sourceEventId : undefined }}

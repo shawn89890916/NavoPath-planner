@@ -3006,19 +3006,19 @@ body:has(:active)::-webkit-scrollbar-thumb {
   gap: 2px;
   overflow: hidden;
   padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, #8A8173 28%, var(--border-soft));
-  border-left: 3px solid #8A8173;
+  border: 1px solid color-mix(in srgb, var(--df-course-color, #8A8173) 28%, var(--border-soft));
+  border-left: 3px solid var(--df-course-color, #8A8173);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--surface-raised) 86%, #8A8173 14%);
+  background: color-mix(in srgb, var(--surface-raised) 86%, var(--df-course-color, #8A8173) 14%);
   color: var(--text-main);
   box-shadow: none;
   pointer-events: none;
   z-index: 0;
 }
 #root .df-app.theme-dark .df-task-block.df-course-background {
-  border-color: color-mix(in srgb, #A79D8C 28%, var(--border-soft));
-  border-left-color: #A79D8C;
-  background: color-mix(in srgb, var(--surface-raised) 84%, #A79D8C 16%);
+  border-color: color-mix(in srgb, var(--df-course-color, #A79D8C) 28%, var(--border-soft));
+  border-left-color: var(--df-course-color, #A79D8C);
+  background: color-mix(in srgb, var(--surface-raised) 84%, var(--df-course-color, #A79D8C) 16%);
 }
 #root .df-app .df-course-background .df-course-background-title {
   display: block;
@@ -3043,14 +3043,14 @@ body:has(:active)::-webkit-scrollbar-thumb {
 .df-course-background-meta small { font-size: inherit; }
 
 #root .df-app .df-month-task.df-month-course-background {
-  background: color-mix(in srgb, var(--surface-raised) 86%, #8A8173 14%);
-  border-left: 2px solid #8A8173;
+  background: color-mix(in srgb, var(--surface-raised) 86%, var(--df-course-color, #8A8173) 14%);
+  border-left: 2px solid var(--df-course-color, #8A8173);
   color: var(--text-main);
   pointer-events: none;
 }
 #root .df-app.theme-dark .df-month-task.df-month-course-background {
-  background: color-mix(in srgb, var(--surface-raised) 84%, #A79D8C 16%);
-  border-left-color: #A79D8C;
+  background: color-mix(in srgb, var(--surface-raised) 84%, var(--df-course-color, #A79D8C) 16%);
+  border-left-color: var(--df-course-color, #A79D8C);
 }
 .df-event-blocks-layer {
   position: absolute;

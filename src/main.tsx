@@ -8,7 +8,7 @@ import type { Scope } from "./utils/taskSelection";
 import type { Command } from "./utils/contextMenuBuilders";
 import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor";
 import { isCalendarBackgroundVisible } from "./extensions/calendarBackgrounds";
-import { blockingCalendarEvents, expandCourseBackgrounds, hasCourseOverlap } from "./utils/courseBackground";
+import { blockingCalendarEvents, computeCourseConflictLayout, expandCourseBackgrounds, hasCourseOverlap } from "./utils/courseBackground";
 import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
@@ -4252,6 +4252,8 @@ if (cached?.data && cached?.settings) {
     () => expandCourseBackgrounds(events, visibleTimelineDates),
     [events, visibleTimelineDates],
   );
+
+  const courseConflictLayout = useMemo(() => computeCourseConflictLayout(courseBackgrounds), [courseBackgrounds]);
 
   const eventVisibleTimeline = useMemo(
     () => expandExternalCalendarOccurrences(visibleTimelineDates),
@@ -11585,6 +11587,7 @@ if (cached?.data && cached?.settings) {
                                   const dayIndex = continuousTimelineEnabled ? ((dayOffset % timelineColumnCount) + timelineColumnCount) % timelineColumnCount : threeDates.indexOf(background.scheduledDate);
                                   if (dayIndex === -1) return null;
                                   const bounds = timelineColumnBounds(multiColWidth, dayIndex, multiTimedEndGap);
+                                  const track = computeConflictStyle(background.id, courseConflictLayout, bounds.width, bounds.left, timelineView === "weekly" ? 3 : 4, timelineView);
                                   return (
                                     <CourseBackgroundBlock
                                       key={background.id}
@@ -11593,7 +11596,7 @@ if (cached?.data && cached?.settings) {
                                       lang={lang}
                                       dayStartHour={dayStartHour}
                                       hourHeight={timelineHourHeight}
-                                      extraStyle={{ position: "absolute", ...bounds, top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
+                                      extraStyle={{ position: "absolute", ...bounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
                                     />
                                   );
                                 })}
@@ -11931,7 +11934,10 @@ if (cached?.data && cached?.settings) {
                           getTop={continuousTimelineEnabled ? time => continuousTimedTop(today, time) : undefined}
                           dayStartHour={dayStartHour} hourHeight={timelineHourHeight} />}
                         {guideSlotHint}
-                        {courseBackgrounds.filter(background => background.scheduledStart && background.scheduledEnd).map(background => (
+                        {courseBackgrounds.filter(background => background.scheduledStart && background.scheduledEnd).map(background => {
+                          const width = Number(dailyTimedBounds.width) || 0;
+                          const track = width > 0 ? computeConflictStyle(background.id, courseConflictLayout, width, Number(dailyTimedBounds.left) || 0, compactLayout ? 2 : 4) : null;
+                          return (
                           <CourseBackgroundBlock
                             key={background.id}
                             background={background}
@@ -11939,9 +11945,10 @@ if (cached?.data && cached?.settings) {
                             lang={lang}
                             dayStartHour={dayStartHour}
                             hourHeight={timelineHourHeight}
-                            extraStyle={{ ...dailyTimedBounds, top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
+                            extraStyle={{ ...dailyTimedBounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
                           />
-                        ))}
+                          );
+                        })}
                         {hoverSlot && drag && !drag.outsideTimeline && <SnappedTimelineDragBlock showRange={inlineRange} task={draggedTask} startTime={hoverSlot} duration={drag.duration} projectName={draggedTask ? projectName(draggedTask) : ""} projects={projects} viewMode="daily" lang={lang} dayStartHour={dayStartHour} hourHeight={timelineHourHeight} extraStyle={{ ...previewBounds(dailyTimedBounds), top: continuousTimelineEnabled ? continuousTimedTop(dragTargetDateRef.current || timelineWindowAnchorDate, hoverSlot) : undefined }} />}
                         {placementPreviewTask && placementPreview && placementChoices.filter((choice) => continuousTimelineDates.includes(choice.date)).map((choice) => (
                           <PreviewBlock

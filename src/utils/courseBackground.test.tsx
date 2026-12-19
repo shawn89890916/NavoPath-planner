@@ -3,8 +3,8 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CourseBackgroundBlock, TimeBlock, themeVars } from "../WorkspacePresentation";
-import { blockingCalendarEvents, expandCourseBackgrounds, hasCourseOverlap, isUneditedMigratedCourse, normalizeCourseOverlapOpacity } from "./courseBackground";
-import { computeConflictLayout, scheduledTaskIntervalsOnDate } from "./conflictLayout";
+import { blockingCalendarEvents, computeCourseConflictLayout, expandCourseBackgrounds, hasCourseOverlap, isUneditedMigratedCourse, normalizeCourseOverlapOpacity } from "./courseBackground";
+import { computeConflictLayout, computeConflictStyle, scheduledTaskIntervalsOnDate } from "./conflictLayout";
 import { getVisibleDays } from "../timelineGeometry";
 import { normalizeData } from "../browserFallback";
 import { getFreeSlots } from "../autoSchedule";
@@ -138,5 +138,45 @@ describe("course backgrounds", () => {
 
   it("preserves the actual height of a fifteen-minute course", () => {
     expect(courseMarkup("weekly", "09:15")).toContain("height:15px");
+  });
+});
+
+describe("overlapping timetable backgrounds", () => {
+  it("reuses task lane widths in timed views and preserves the vertical geometry", () => {
+    const events = [course, { ...course, id: "second", startTime: "09:15", timetableColor: "#6255AA" }];
+    const slices = expandCourseBackgrounds(events, [date]);
+    const layout = computeCourseConflictLayout(slices);
+    for (const mode of ["daily", "3day", "weekly"] as const) {
+      const gap = mode === "weekly" ? 3 : 4;
+      const [first, second] = slices.map(slice => computeConflictStyle(slice.id, layout, 200, 8, gap, mode)!);
+      expect(first.width).toBe((200 - gap) / 2);
+      expect(second.width).toBe(first.width);
+      expect(second.left).toBe(first.left + first.width + gap);
+      expect(second.left + second.width).toBe(208);
+      const html = renderToStaticMarkup(<CourseBackgroundBlock background={slices[1]} viewMode={mode} lang="zh" dayStartHour={6} hourHeight={60} extraStyle={{ ...second, top: 195 }} />);
+      expect(html).toContain("--df-course-color:#6255AA");
+      expect(html).toContain("top:195px;height:45px");
+      expect(html).toContain("pointer-events:none");
+    }
+  });
+
+  it("packs three courses, skips hidden/all-day courses, and gives independent dates and later slots full width", () => {
+    const next = "2099-01-06";
+    const slices = expandCourseBackgrounds([
+      { ...course, id: "first", startTime: "05:30", endTime: "06:30" },
+      { ...course, id: "second", startTime: "05:45", endTime: "06:00" },
+      { ...course, id: "third", startTime: "05:55", endTime: "06:10" },
+      { ...course, id: "later", startTime: "06:30", endTime: "07:00" },
+      { ...course, id: "next", date: next, startTime: "05:45", endTime: "06:00" },
+      { ...course, id: "all", startTime: undefined, endTime: undefined },
+      { ...course, id: "hidden", timetableHidden: true },
+    ], [date, next]);
+    const layout = computeCourseConflictLayout(slices);
+    const bySource = (id: string) => slices.find(s => s.sourceEventId === id)!;
+    expect(["first", "second", "third"].map(id => layout.get(bySource(id).id))).toEqual([
+      { index: 0, count: 3 }, { index: 1, count: 3 }, { index: 2, count: 3 },
+    ]);
+    for (const id of ["later", "next", "all"]) expect(layout.has(bySource(id).id)).toBe(false);
+    expect(bySource("hidden")).toBeUndefined();
   });
 });

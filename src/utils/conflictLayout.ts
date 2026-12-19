@@ -56,7 +56,9 @@ export function scheduledTaskIntervalsOnDate(
   return intervals;
 }
 
-function scheduledInterval(task: Task): ScheduledInterval | null {
+type ConflictBlock = Pick<Task, "id" | "scheduledStart" | "scheduledEnd" | "fixedCourse">;
+
+function scheduledInterval(task: ConflictBlock): ScheduledInterval | null {
   if (!task.scheduledStart || !task.scheduledEnd) return null;
   const startMinutes = minutesOfDay(task.scheduledStart);
   const endMinutes = startMinutes + clockTimeSpanMinutes(task.scheduledStart, task.scheduledEnd);
@@ -67,7 +69,7 @@ function scheduledInterval(task: Task): ScheduledInterval | null {
  * Assigns overlapping tasks on one schedule date to side-by-side columns.
  * End times at or before their start are treated as crossing midnight.
  */
-export function computeConflictLayout(tasks: Task[], maxColumns = Infinity, groupIds?: Map<string, string[]>): ConflictLayout {
+export function computeConflictLayout(tasks: ConflictBlock[], maxColumns = Infinity, groupIds?: Map<string, string[]>): ConflictLayout {
   if (tasks.length <= 1) return new Map();
 
   const intervals = tasks

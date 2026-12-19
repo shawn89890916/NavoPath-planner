@@ -1,5 +1,5 @@
 import type { CalendarEvent, Task } from "../types";
-import { scheduledDateTimesOverlap } from "./conflictLayout";
+import { computeConflictLayout, scheduledDateTimesOverlap, type ConflictLayout } from "./conflictLayout";
 import { expandTimedCalendarEvent } from "./calendarEventSlices";
 import { enumerateRecurrenceDates } from "./recurrence";
 
@@ -9,6 +9,7 @@ export interface TimelineBackgroundSlice {
   id: string;
   sourceEventId: string;
   title: string;
+  timetableColor?: string;
   scheduledDate: string;
   scheduledStart?: string;
   scheduledEnd?: string;
@@ -19,11 +20,12 @@ export function expandCourseBackgrounds(events: CalendarEvent[], visibleDates: I
   if (!dates.length) return [];
   const expanded: TimelineBackgroundSlice[] = [];
   for (const event of events) {
-    if (!event.fixedCourse) continue;
+    if (!event.fixedCourse || event.timetableHidden) continue;
+    const timetableColor = /^#[0-9a-f]{6}$/i.test(event.timetableColor || "") ? event.timetableColor : undefined;
     if (event.startTime) {
       for (const slice of expandTimedCalendarEvent(event, dates)) {
         expanded.push({
-          kind: "course", id: slice.id, sourceEventId: event.id, title: event.title,
+          kind: "course", id: slice.id, sourceEventId: event.id, title: event.title, timetableColor,
           scheduledDate: slice.date, scheduledStart: slice.startTime, scheduledEnd: slice.endTime,
         });
       }
@@ -41,6 +43,22 @@ export function expandCourseBackgrounds(events: CalendarEvent[], visibleDates: I
   }
   return expanded.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)
     || (a.scheduledStart || "").localeCompare(b.scheduledStart || "") || a.id.localeCompare(b.id));
+}
+
+/** Reuse task lane packing, independently for each visible calendar date. */
+export function computeCourseConflictLayout(backgrounds: TimelineBackgroundSlice[]): ConflictLayout {
+  const dates = new Map<string, TimelineBackgroundSlice[]>();
+  for (const background of backgrounds) {
+    if (!background.scheduledStart || !background.scheduledEnd) continue;
+    const sameDate = dates.get(background.scheduledDate);
+    if (sameDate) sameDate.push(background);
+    else dates.set(background.scheduledDate, [background]);
+  }
+  const layout: ConflictLayout = new Map();
+  for (const day of dates.values()) {
+    for (const [id, lane] of computeConflictLayout(day)) layout.set(id, lane);
+  }
+  return layout;
 }
 
 /** True only when a scheduled task and a timed course slice intersect in real time. */

@@ -784,7 +784,7 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
   return (
     <TaskBlock as="div" variant="course" className="df-course-background" accent={<></>}
       dataAttrs={{ kind: "course", "course-id": background.sourceEventId, "view-mode": viewMode }}
-      style={{ position: "absolute", ...extraStyle, top: suppliedTop ?? top, height, bottom: "auto", pointerEvents: "none", zIndex: 0 } as CSSProperties}>
+      style={{ position: "absolute", ...extraStyle, "--df-course-color": background.timetableColor, top: suppliedTop ?? top, height, bottom: "auto", pointerEvents: "none", zIndex: 0 } as CSSProperties}>
       <span className="df-course-background-title">{background.title}</span>
       <span className="df-course-background-meta"><time>{start}–{end}</time><small>{lang === "zh" ? "课程" : "Class"}</small></span>
     </TaskBlock>
