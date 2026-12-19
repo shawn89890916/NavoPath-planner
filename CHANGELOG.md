@@ -2,6 +2,12 @@
 
 ## 2026-12-19
 
+### Desktop · 2.2.2 Beta 16
+
+#### 修复
+
+- 快速添加任务时，项目名保持单行，长名称缩略显示。
+
 ### Desktop · 2.2.2 Beta 15
 
 #### 新增
@@ -4047,6 +4053,12 @@
 # NavoPath Changelog
 
 ## 2026-12-19
+
+### Desktop · 2.2.2 Beta 16
+
+#### Fixed
+
+- Quick-add project names stay on one line, with long names truncated.
 
 ### Desktop · 2.2.2 Beta 15
 
