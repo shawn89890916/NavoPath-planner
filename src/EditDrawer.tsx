@@ -72,10 +72,11 @@ export default function EditDrawer(props: {
   onProjectArchive?: (projectId: string, archived: boolean) => void;
   onAddProjectTask?: (projectId: string, title: string) => void;
   onToggleProjectTask?: (taskId: string) => void;
+  onOccurrenceOutcome: (taskId: string, occurrence: EditingOccurrence, outcome: "unfinished-return" | "unfinished-stay" | "skipped-return" | "skipped-stay") => void;
   menuRepeat?: boolean;
   engagementEnabled?: boolean;
   habitsEnabled: boolean;
-  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
+  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
   onEditSchedule: (taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) => string | undefined; weekStartsOn: 0 | 1;
   editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onReplanOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
@@ -489,6 +490,10 @@ export default function EditDrawer(props: {
         executionLane: showInPlanning ? "candidate" : undefined,
       };
       setIncompleteMenuOpen(false);
+      if (props.editingOccurrence) {
+        props.onOccurrenceOutcome(props.task.id, props.editingOccurrence, outcome);
+        return;
+      }
       if (props.editingRecordId && props.data && props.saveData) {
         const now = workspaceNow().toISOString();
         const incompleteData = setTaskCompletion(props.data, props.editingRecordId, false, now);
@@ -527,7 +532,7 @@ export default function EditDrawer(props: {
     };
     const recurrenceEditor = recurrenceDraft || fixedRecurrence;
     const setCandidateReschedule = (date: string) => {
-      props.onQuickReschedule(props.task!.id, date, activeRecord?.id);
+      props.onQuickReschedule(props.task!.id, date, activeRecord?.id, props.editingOccurrence || undefined);
       setRescheduleOpen(false);
       setQuickActionMenu(null);
     };
@@ -574,7 +579,7 @@ export default function EditDrawer(props: {
         </section>
 
         <EditorActionRow className="df-editor-action-row--equal">
-          <button className={`df-detail-pill-trevor action ${props.task.completed ? "green" : ""}`} onClick={props.onToggleDone}>
+          <button className={`df-detail-pill-trevor action ${props.task.completed || recordStatus === "completed" ? "green" : ""}`} onClick={props.onToggleDone}>
             <UiCheckIcon size={13} />
             <span>{t(props.lang, "drawer.complete")}</span>
           </button>
@@ -639,7 +644,13 @@ export default function EditDrawer(props: {
               <button type="button" role="menuitem" onClick={() => { setQuickActionMenu(null); setRescheduleDate(props.task!.plannedForDate || props.today); setRescheduleOpen(true); }}><UiCalendarDaysIcon size={15} /><span>{props.lang === "zh" ? "选择日期…" : "Choose a date…"}</span></button>
             </div>}
           </div>
-          {isScheduled && <button className="df-detail-pill-trevor action" onClick={() => props.onTaskUpdate(props.task!.id, { scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: (props.task!.timelineRecords || []).filter((record) => record.executionStatus !== "scheduled") })}>
+          {isScheduled && <button className="df-detail-pill-trevor action" onClick={() => {
+              if (isRecurringScheduledTask(props.task!) && activeOccurrence) {
+                props.onCancelOccurrence(props.task!.id, activeOccurrence);
+                return;
+              }
+              props.onTaskUpdate(props.task!.id, { scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: (props.task!.timelineRecords || []).filter((record) => record.executionStatus !== "scheduled") });
+            }}>
               <UiCalendarXIcon size={13} />
               <span>{t(props.lang, "drawer.cancelSchedule")}</span>
           </button>}

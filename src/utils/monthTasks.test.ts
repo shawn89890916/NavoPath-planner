@@ -89,7 +89,7 @@ describe("month schedules", () => {
   });
 
   it("moves a recurring occurrence without shifting the recurrence rule", () => {
-    const recurring = { ...task, timelineRecords: [], recurrence: { enabled: true, mode: "scheduled" as const, frequency: "daily" as const,
+    const recurring = { ...task, timelineRecords: [], recurrence: { enabled: true, mode: "scheduled" as const, frequency: "weekly" as const,
       interval: 1, startDate: "2026-10-09", startTime: "09:00", durationMinutes: 60 } };
     const display = { ...recurring, id: "occ_t1_2026-10-09", scheduledDate: "2026-10-09", scheduledStart: "09:00" };
     const moved = moveMonthTask(recurring, display, "2026-10-15", display.id, now);
@@ -98,5 +98,16 @@ describe("month schedules", () => {
       { scheduledDate: "2026-10-09", executionStatus: "cancelled" },
       { scheduledDate: "2026-10-15", scheduledStart: "09:00", scheduledEnd: "10:00", executionStatus: "scheduled" },
     ]);
+    expect(moveMonthTask(recurring, display, "2026-10-16", display.id, now)).toBe(recurring);
+    const movedAgain = moveMonthTask(moved, { ...display, id: moved.timelineRecords![1].id, scheduledDate: "2026-10-15" }, "2026-10-16", moved.timelineRecords![1].id, now);
+    expect(movedAgain).toBe(moved);
+  });
+
+  it("suppresses the original recurrence when moving an edited occurrence again", () => {
+    const recurring = { ...task, timelineRecords: [{ ...record, scheduledDate: "2026-10-09", scheduledStart: "10:00", scheduledEnd: "11:00", scheduledEndDate: undefined }],
+      recurrence: { enabled: true, mode: "scheduled" as const, frequency: "weekly" as const, interval: 1, startDate: "2026-10-09", startTime: "09:00", durationMinutes: 60 } };
+    const display = expandTaskTimelineSlices([recurring], dates).tasks[0];
+    const moved = moveMonthTask(recurring, display, "2026-10-15", record.id, now);
+    expect(moved.timelineRecords).toMatchObject([{ scheduledDate: "2026-10-15" }, { scheduledDate: "2026-10-09", executionStatus: "cancelled" }]);
   });
 });
