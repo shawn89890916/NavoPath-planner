@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-19
+
+### Desktop · 2.2.2 Beta 15
+
+#### 新增
+
+- 从顶栏课表按钮导入和管理多套课表，可分别设色，时间重叠的课程在时间轴并排显示。
+
 ## 2026-12-18
 
 ### Desktop · 2.2.2 Beta 14
@@ -4037,6 +4045,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-19
+
+### Desktop · 2.2.2 Beta 15
+
+#### Added
+
+- Import and manage multiple timetables from the toolbar, choose a color for each, and see overlapping classes side by side on the timeline.
 
 ## 2026-12-18
 
