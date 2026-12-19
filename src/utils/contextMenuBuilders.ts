@@ -439,6 +439,36 @@ export function buildMonthDayContextMenu(ctx: Base & { date: string; past: boole
     action(t("智能安排该日", "Auto-schedule this day"), "plan", undefined, { disabled: ctx.past, icon: UiSparklesIcon }),
   ];
 }
+function expansionAction(ctx: Base & { expanded: boolean }): Item {
+  const { t, action } = kit(ctx);
+  return action(
+    ctx.expanded ? t("收起", "Collapse") : t("展开", "Expand"),
+    ctx.expanded ? "collapse" : "expand", undefined,
+    { icon: ctx.expanded ? UiChevronsDownUpIcon : UiChevronsUpDownIcon },
+  );
+}
+export function buildHabitGroupContextMenu(ctx: Base & { expanded: boolean }): Item[] {
+  const { t, action } = kit(ctx);
+  return [
+    action(t("习惯概览", "Habit overview"), "overview", undefined, { icon: UiMetricsIcon }),
+    expansionAction(ctx),
+  ];
+}
+export function buildReadingGroupContextMenu(ctx: Base & { expanded: boolean; canOpen: boolean }): Item[] {
+  const { t, action } = kit(ctx);
+  return [
+    action(t("打开书架", "Open library"), "view", undefined, { disabled: !ctx.canOpen, icon: UiFolderIcon }),
+    expansionAction(ctx),
+  ];
+}
+export function buildReadingBookContextMenu(ctx: Base & { busy: boolean; expanded: boolean; canAdd: boolean }): Item[] {
+  const { t, action } = kit(ctx);
+  return [
+    action(ctx.expanded ? t("收起详情", "Hide details") : t("查看详情", "View details"), "view", undefined, { icon: UiListChecksIcon }),
+    action(t("编辑进度", "Edit progress"), "details", undefined, { disabled: ctx.busy, icon: UiPencilIcon }),
+    ...(ctx.canAdd ? [action(t("添加阅读任务", "Add reading task"), "new", undefined, { disabled: ctx.busy, icon: UiPlusIcon })] : []),
+  ];
+}
 export function buildHabitContextMenu(ctx: Base & { done: boolean; available: boolean }): Item[] {
   const { t, action } = kit(ctx);
   return [

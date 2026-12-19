@@ -298,6 +298,7 @@ export function TaskGroup({
   onToggleExpand,
   onClick,
   ariaLabel,
+  headerMenu,
 }: {
   children?: ReactNode;
   className?: string;
@@ -308,11 +309,12 @@ export function TaskGroup({
   onToggleExpand?: () => void;
   onClick?: React.MouseEventHandler<HTMLElement>;
   ariaLabel?: string;
+  headerMenu?: Pick<React.HTMLAttributes<HTMLElement>, "tabIndex" | "onContextMenu" | "onKeyDown">;
 }) {
   return (
     <section className={["df-task-group", className || ""].filter(Boolean).join(" ")} onClick={onClick} aria-label={ariaLabel}>
       {(title != null || count != null) && (
-        <header className="df-task-group-header">
+        <header className="df-task-group-header" {...headerMenu}>
           {title != null ? (
             <span className="df-task-group-title">
               {dotColor && <span className="df-project-group-dot" style={{ background: dotColor }} />}

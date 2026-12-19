@@ -228,3 +228,12 @@ it("moves Planning row actions into its existing task menu without changing Exec
   expect(candidate.find(item => item.label === "Estimate")?.submenu?.some(item => item.label === "Custom duration…")).toBe(false);
   expect(candidate.some(item => item.label === "Schedule…")).toBe(false);
 });
+
+it("offers non-destructive actions for habit and reading groups and reading books", async () => {
+  const builders = await import("./contextMenuBuilders");
+  const base = { lang: "en" as const, run: vi.fn() };
+  expect(builders.buildHabitGroupContextMenu({ ...base, expanded: true }).map(item => item.label)).toEqual(["Habit overview", "Collapse"]);
+  expect(builders.buildReadingGroupContextMenu({ ...base, expanded: false, canOpen: true }).map(item => item.label)).toEqual(["Open library", "Expand"]);
+  expect(builders.buildReadingBookContextMenu({ ...base, expanded: false, canAdd: true, busy: false }).map(item => item.label)).toEqual(["View details", "Edit progress", "Add reading task"]);
+  expect(builders.buildReadingBookContextMenu({ ...base, expanded: true, canAdd: false, busy: true }).map(item => item.label)).toEqual(["Hide details", "Edit progress"]);
+});

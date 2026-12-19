@@ -41,6 +41,12 @@ export default function HabitCandidateCard(props: {
 
   return (
     <TaskGroup
+      headerMenu={menus?.bind(b => b.buildHabitGroupContextMenu({
+        lang: props.lang, expanded: !collapsed, run: cmd => {
+          if (cmd === "overview") props.onOpenOverview();
+          if (cmd === "expand" || cmd === "collapse") setCollapsed(cmd === "collapse");
+        },
+      }))}
       className="df-habit-candidate-card"
       dotColor="var(--accent-active)"
       title={(

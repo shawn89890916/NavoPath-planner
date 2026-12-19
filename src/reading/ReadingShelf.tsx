@@ -4,6 +4,7 @@ import WeReadShelfSync,{WeReadBookActions} from "./WeReadShelfSync";
 import { UiChevronDownIcon } from "../components/UiIcons";
 import type { Language, Task, TimeEntry } from "../types";
 import { Button, Input } from "../components/UiPrimitives";
+import { useMenuBindings } from "../components/WorkspaceMenus";
 import { TaskGroup } from "../components/TaskBlock";
 import { createBook, groupReadingBooks, readingTotals, undoReadingBookChange, updateBook, type ReadingBook, type ReadingLibrary, type ReadingProgress, type ReadingStatus } from "./model";
 import "./ReadingShelf.css";
@@ -37,9 +38,16 @@ function ReadingTaskComposer({ library, busy, error, lang, onCreateTask }: Props
 }
 
 export function ReadingTaskGroup(props: Props & { count: number; onOpenLibrary?: () => void; children: ReactNode }) {
+  const menus = useMenuBindings();
   const [expanded, setExpanded] = useState(true);
   const zh = props.lang === "zh";
   return <TaskGroup
+    headerMenu={menus?.bind(b => b.buildReadingGroupContextMenu({
+      lang: props.lang, expanded, canOpen: Boolean(props.onOpenLibrary), run: cmd => {
+        if (cmd === "view") props.onOpenLibrary?.();
+        if (cmd === "expand" || cmd === "collapse") setExpanded(cmd === "expand");
+      },
+    }))}
     className="df-reading-candidate-group"
     dotColor="var(--navo-sage)"
     title={zh ? "阅读" : "Reading"}
@@ -94,6 +102,7 @@ export default function ReadingShelf({ account, library, busy, error, lang, onCr
   const [editor, setEditor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [detail,setDetail]=useState<string|null>(null);
+  const menus = useMenuBindings();
   const [collapsed,setCollapsed]=useState<ReadingStatus[]>(["finished"]);
   if (!library) return <p className="reading-muted" role="status">{error ? (zh ? "无法读取书架，请重新打开窗口。" : "Library unavailable. Reopen the window.") : (zh ? "正在读取书架…" : "Loading library…")}</p>;
   const groups = groupReadingBooks(library);
@@ -124,7 +133,15 @@ export default function ReadingShelf({ account, library, busy, error, lang, onCr
       {!collapsed.includes(status)&&groups[status].map(item => {
         const totals = detail===item.id?readingTotals(library, item.id, tasks, entries, engagementEnabled):null;
         const progress = item.progress.unit === "percent" ? item.progress.current : item.progress.total ? item.progress.current / item.progress.total * 100 : null;
-        return <article className="reading-book" key={item.id}>
+        return <article className="reading-book" key={item.id}
+          {...menus?.bind(b => b.buildReadingBookContextMenu({
+            lang, busy, expanded: detail === item.id, canAdd: status !== "finished",
+            run: cmd => {
+              if (cmd === "view") setDetail(old => old === item.id ? null : item.id);
+              if (cmd === "details" && !busy) setEditor(item.id);
+              if (cmd === "new" && !busy && status !== "finished") run(() => onCreateTask(item.id));
+            },
+          }))}>
           <header className="reading-book-header">{item.weread?.cover&&!item.weread.private&&/^https:\/\/[^/]+\.(?:qq\.com|qpic\.cn)\//i.test(item.weread.cover)&&<img className="reading-cover" src={item.weread.cover} alt="" loading="lazy" referrerPolicy="no-referrer"/>}<button className="reading-book-title" type="button" onClick={() => setDetail(old=>old===item.id?null:item.id)} aria-expanded={detail===item.id}>{item.title}</button><span className="reading-muted">{item.weread?.managed&&item.weread.percent===undefined?(zh?"待同步":"Not synced"):progressText(item.progress, zh)}</span></header>
           <p className="reading-muted">{item.author}{item.weread?(zh?" · 微信读书":" · WeRead"):""}</p>
           {progress !== null && !(item.weread?.managed&&item.weread.percent===undefined) && <progress aria-label={zh ? "阅读进度" : "Reading progress"} max={100} value={progress} />}
