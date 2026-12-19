@@ -1,0 +1,62 @@
+name: NavoPath Beta MCP compile type-only verification
+on:
+  push:
+    branches: [qa/navopath-beta-mcp-types-only]
+    paths: [.github/workflows/navopath-beta-mcp-types-qa.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      SOURCE: 177d152ffe7e5f0015c810d52bf74c4763cabfa5
+      BASE: 2e4d0a1ffb24b37b4f948195471a36978cae023a
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 177d152ffe7e5f0015c810d52bf74c4763cabfa5
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix mcp-worker --no-audit --no-fund
+      - name: Reproduce baseline compile failure, then verify type-only changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^)" = "$BASE"
+          printf '%s\n' 'mcp-worker/tsconfig.json' 'src/mcpChatGptConnection.ts' | diff - <(git diff --name-only "$BASE" "$SOURCE")
+          git show "$BASE:src/mcpChatGptConnection.ts" > "$RUNNER_TEMP/mcp-original.ts"
+          node - "$RUNNER_TEMP/mcp-original.ts" <<'JS'
+          const assert = require('node:assert/strict'), fs = require('node:fs'), ts = require('typescript');
+          const transpile = filename => ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+            compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+          }).outputText;
+          assert.equal(transpile(process.argv[2]), transpile('src/mcpChatGptConnection.ts'));
+          console.log('Identical emitted JavaScript for browser/worker shared request helper');
+          JS
+          git restore --source="$BASE" -- mcp-worker/tsconfig.json src/mcpChatGptConnection.ts
+          set +e
+          npm run typecheck --prefix mcp-worker > "$RUNNER_TEMP/mcp-before.txt" 2>&1
+          result=$?
+          set -e
+          git restore --source="$SOURCE" -- mcp-worker/tsconfig.json src/mcpChatGptConnection.ts
+          test "$result" != 0
+          grep -F "Property 'env' does not exist on type 'ImportMeta'." "$RUNNER_TEMP/mcp-before.txt"
+          grep -F "'cache' does not exist in type 'RequestInit" "$RUNNER_TEMP/mcp-before.txt"
+          npm run typecheck --prefix mcp-worker
+      - name: Verify Worker suite
+        run: npm test --prefix mcp-worker
+      - name: Verify browser MCP behavior and updater routing
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx vitest run src/mcpChatGptConnection.test.ts
+          node --test electron/published-update-feeds.test.cjs scripts/prepare-desktop-release.test.mjs
+          npm run build:navopath
