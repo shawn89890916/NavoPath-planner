@@ -1,0 +1,1 @@
+Approved desktop-only v2.2.2-beta.15 source=3ad9febafcfae4dbca5a0a7d5a646382cbf0d058 build=50420919495 receipt=50421519120 seals=3c577287d4de9f6e69ef1e585884401b50934384d2a803c0ba3ebad7b96aae7a; multi-timetable desktop and portrait verified independently; stable/latest and web unchanged.
