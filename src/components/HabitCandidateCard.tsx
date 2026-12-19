@@ -5,7 +5,7 @@ import type { V2RecurrenceRules } from "../extensions/sdkV2";
 import { workspaceNow } from "../workspaceEnvironment";
 import { AnchoredNarrowMenu } from "./AnchoredNarrowMenu";
 import { Button, IconButton } from "./UiPrimitives";
-import { UiCalendarClockIcon, UiCheckIcon } from "./UiIcons";
+import { UiCalendarClockIcon, UiCheckIcon, UiChevronDownIcon } from "./UiIcons";
 import { habitDragTaskId } from "../utils/habits";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox, TaskGroup } from "./TaskBlock";
 
@@ -22,6 +22,7 @@ export default function HabitCandidateCard(props: {
   onFocusScheduled: (recordId: string) => void;
   onEditHabit: (habitId: string) => void;
   onOpenOverview: () => void;
+  onCreateHabit: () => void;
   onArchive?: (id:string)=>void;
   onConvert?: (habit:Habit,type:"task"|"project")=>void;
   isClickSuppressed?: () => boolean;
@@ -37,24 +38,34 @@ export default function HabitCandidateCard(props: {
     .filter((habit) => !habit.archived)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
   const completed = active.filter((habit) => props.recurrence.includesDate(habit, props.today) && props.habitDailyStates.some((state) => state.habitId === habit.id && state.date === props.today && state.completed)).length;
-  if (active.length === 0) return null;
 
   return (
     <TaskGroup
       className="df-habit-candidate-card"
       dotColor="var(--accent-active)"
-      title={zh ? "习惯" : "Habits"}
+      title={(
+        <span className="df-shelf-project-heading">
+          <button type="button" className="df-shelf-project-title"
+            onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onOpenOverview(); }}>
+            {zh ? "习惯" : "Habits"}
+          </button>
+          <button type="button" className="df-shelf-project-fold" aria-expanded={!collapsed}
+            aria-label={collapsed ? (zh ? "展开习惯" : "Expand habits") : (zh ? "收起习惯" : "Collapse habits")}
+            onClick={(event) => { event.stopPropagation(); setCollapsed((value) => !value); }}>
+            <UiChevronDownIcon size={14} style={{ transform: collapsed ? "rotate(-90deg)" : undefined }} />
+          </button>
+        </span>
+      )}
       expanded={!collapsed}
-      onToggleExpand={() => setCollapsed((value) => !value)}
       count={(
-        <button
-          type="button"
-          className="df-group-inline-action"
-          onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onOpenOverview(); }}
-          aria-label={zh ? "习惯概览" : "Habits overview"}
-        >
-          {`${completed}/${active.length}`}
-        </button>
+        <span style={{ display: "inline-flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}>
+          <span>{`${completed}/${active.length}`}</span>
+          <button type="button" className="df-group-inline-action"
+            aria-label={zh ? "添加习惯" : "Add habit"}
+            onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onCreateHabit(); }}>
+            {zh ? "添加" : "Add"}
+          </button>
+        </span>
       )}
       ariaLabel={zh ? "习惯" : "Habits"}
     >

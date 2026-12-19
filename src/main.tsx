@@ -11199,6 +11199,7 @@ if (cached?.data && cached?.settings) {
                   onFocusScheduled={focusHabitSchedule}
                   onEditHabit={openHabitDetail}
                   onOpenOverview={openHabitOverview}
+                  onCreateHabit={createHabit}
                   isClickSuppressed={() => suppressBlockClickRef.current}
                   draggedHabitId={drag?.source === "candidate" ? drag.taskId : null}
                 /></Suspense>
