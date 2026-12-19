@@ -23,6 +23,7 @@ import {
   readRasterDimensions,
 } from "./imageSafety";
 import type { PlannerData, Project, Settings, Task } from "./types";
+import { preparePlannerDataRestore } from "./syncMerge";
 
 function task(id: string, title: string, projectId?: string): Task {
   return {
@@ -61,6 +62,30 @@ function plannerData(tasks: Task[], projects: Project[] = []): PlannerData {
 }
 
 describe("planner backup export", () => {
+  it("restores archived projects, overnight progress and recurring exceptions with notes", () => {
+    const stamp = "2026-12-20T08:00:00.000Z";
+    const project: Project = { id: "p1", title: "Archived", category: "project", notes: "Project notes",
+      completed: false, archivedAt: stamp, createdAt: stamp, updatedAt: stamp };
+    const recurring: Task = { ...task("t1", "Recurring", project.id), notes: "Task notes",
+      recurrence: { mode: "scheduled", frequency: "weekly", startDate: "2026-12-20", startTime: "23:30", durationMinutes: 90 },
+      timelineRecords: [{ id: "r1", taskId: "t1", scheduledDate: "2026-12-27", scheduledStart: "23:30",
+        scheduledEndDate: "2026-12-28", scheduledEnd: "01:00", executionStatus: "skipped", createdAt: stamp },
+        { id: "r2", taskId: "t1", scheduledDate: "2027-01-03", scheduledStart: "23:30",
+          scheduledEndDate: "2027-01-04", scheduledEnd: "01:00", executionStatus: "cancelled", createdAt: stamp }] };
+    const data = plannerData([recurring], [project]);
+    data.projectProgressBlocks = [{ id: "b1", projectId: project.id, projectTitle: project.title, notes: "Block notes",
+      scheduledDate: "2026-12-20", scheduledStart: "23:45", scheduledEndDate: "2026-12-21", scheduledEnd: "00:15",
+      createdAt: stamp, updatedAt: stamp }];
+    data.notes = [{ id: "n1", content: "Standalone notes", tags: ["fixture"], createdAt: stamp }];
+    const parsed = parsePlannerBackupJson(buildPlannerBackupJson(data, { language: "zh" } as Settings, stamp));
+    const restored = preparePlannerDataRestore(parsed.data, plannerData([]), stamp);
+    expect(restored.projects[0]).toMatchObject({ id: "p1", archivedAt: stamp, notes: "Project notes" });
+    expect(restored.tasks[0]).toMatchObject({ projectId: "p1", notes: "Task notes", recurrence: recurring.recurrence });
+    expect(restored.tasks[0].timelineRecords).toEqual(recurring.timelineRecords);
+    expect(restored.projectProgressBlocks?.[0]).toMatchObject(data.projectProgressBlocks[0]);
+    expect(restored.notes[0]).toMatchObject(data.notes[0]);
+  });
+
   it("limits backup and CSV files before reading them", () => {
     expect(isImportFileSizeAllowed(MAX_BACKUP_IMPORT_BYTES, "backup")).toBe(true);
     expect(isImportFileSizeAllowed(MAX_BACKUP_IMPORT_BYTES + 1, "backup")).toBe(false);
@@ -126,6 +151,18 @@ describe("planner backup export", () => {
     expect(backup.settings.panelWidths).toEqual({ left: 360, right: 390 });
     expect(backup.settings.widgetTimerPreferences?.mode).toBe("stopwatch");
     expect(backup.settings.widgetTimerPreferences?.countdownSeconds).toBe(1500);
+  });
+
+  it("rejects structurally invalid and newer backups before restoration", () => {
+    for (const backup of [null, [], {}, { unknown: true }, { data: {}, settings: {} },
+      { data: { tasks: [null], projects: [] }, settings: {} },
+      { data: { tasks: [], projects: [{ id: "p1" }] }, settings: {} },
+      { version: 2, data: plannerData([]), settings: {} },
+      { data: { ...plannerData([]), version: 2 }, settings: {} },
+      { data: { ...plannerData([]), version: "future" }, settings: {} }]) {
+      expect(() => parsePlannerBackupJson(JSON.stringify(backup))).toThrow();
+    }
+    expect(() => parsePlannerBackupJson(JSON.stringify({ data: plannerData([]), settings: {} }))).not.toThrow();
   });
 
   it("rejects backups with excessive nesting before normalization", () => {

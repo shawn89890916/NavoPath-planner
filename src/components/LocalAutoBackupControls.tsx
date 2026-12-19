@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Language, PlannerData, Settings } from "../types";
-import { exportDataAsJson, isImportFileSizeAllowed, parsePlannerBackupJson } from "../dataExport";
+import { exportDataAsJson, isImportFileSizeAllowed, parsePlannerBackupJson, UnsupportedPlannerBackupVersionError } from "../dataExport";
 import {
   listLocalBackupSnapshots,
   openLocalBackupDirectory,
@@ -137,8 +137,10 @@ export function LocalAutoBackupControls({
           await refresh();
           setStatus(backupRestoreMessage(result, lang));
         }
-      } catch {
-        setStatus(lang === "zh" ? "未能恢复此备份，请检查文件或本地存储后重试。" : "Could not restore this backup. Check the file or local storage and retry.");
+      } catch (error) {
+        setStatus(error instanceof UnsupportedPlannerBackupVersionError
+          ? (lang === "zh" ? "此备份版本不受支持，请使用兼容的 NavoPath 版本恢复。" : "This backup version is unsupported. Restore it with a compatible NavoPath version.")
+          : (lang === "zh" ? "未能恢复此备份，请检查文件或本地存储后重试。" : "Could not restore this backup. Check the file or local storage and retry."));
       } finally {
         setBusy(false);
       }

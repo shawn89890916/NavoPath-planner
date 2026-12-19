@@ -105,4 +105,23 @@ describe("LocalAutoBackupControls", () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ language: "en" }));
     act(() => tree.unmount());
   });
+
+  it("rejects a newer backup before asking to replace the workspace", async () => {
+    const data = emptyData(), settings = getDefaultSettings();
+    const onSave = vi.fn(), onSaveData = vi.fn(), confirm = vi.fn();
+    const file = { size: 100, text: async () => JSON.stringify({ version: 99, data, settings }) };
+    const input = { files: [file], click: vi.fn(), onchange: undefined as (() => Promise<void>) | undefined };
+    vi.stubGlobal("window", { desktopApi: { listSnapshots: async () => ({ ok: true, snapshots: [] }) } });
+    vi.stubGlobal("document", { createElement: () => input });
+    vi.stubGlobal("confirm", confirm);
+    let tree!: ReactTestRenderer;
+    await act(async () => { tree = create(<LocalAutoBackupControls data={data} settings={settings} lang="zh" onSave={onSave} onSaveData={onSaveData} />); });
+    const button = tree.root.findAllByType("button").find(item => item.children.includes("导入"))!;
+    await act(async () => { button.props.onClick(); await input.onchange?.(); });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(onSaveData).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(JSON.stringify(tree.toJSON())).toContain("此备份版本不受支持");
+    act(() => tree.unmount());
+  });
 });

@@ -12,6 +12,8 @@ export const MAX_TASK_CSV_TEXT_LENGTH = 10_000;
 export const MAX_TASK_CSV_METADATA_LENGTH = 200;
 export const MAX_BACKUP_STRUCTURE_DEPTH = 64;
 export const MAX_BACKUP_STRUCTURE_NODES = 500_000;
+const SUPPORTED_PLANNER_BACKUP_VERSION = 1;
+export class UnsupportedPlannerBackupVersionError extends Error {}
 const MIN_TASK_ESTIMATED_HOURS = 0.25;
 const MAX_TASK_ESTIMATED_HOURS = 24;
 
@@ -110,15 +112,26 @@ export function parsePlannerBackupJson(content: string): { data: PlannerData; se
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid planner backup envelope.");
   }
-  const { data, settings } = parsed as { data?: unknown; settings?: unknown };
+  const { data, settings, version } = parsed as { data?: unknown; settings?: unknown; version?: unknown };
   if (!data || typeof data !== "object" || Array.isArray(data) || !settings || typeof settings !== "object" || Array.isArray(settings)) {
     throw new Error("Planner backup is missing data or settings.");
   }
   const candidate = data as Partial<PlannerData>;
+  for (const value of [version, candidate.version]) {
+    if (value !== undefined && (!Number.isInteger(value) || (value as number) < 0 || (value as number) > SUPPORTED_PLANNER_BACKUP_VERSION)) {
+      throw new UnsupportedPlannerBackupVersionError("Unsupported planner backup version.");
+    }
+  }
   if (!Array.isArray(candidate.tasks) || !Array.isArray(candidate.projects)) {
     throw new Error("Planner backup is missing required collections.");
   }
   assertSafeBackupStructure(parsed);
+  const invalidItem = (item: unknown) => !item || typeof item !== "object"
+    || typeof (item as { id?: unknown }).id !== "string" || !(item as { id: string }).id.trim()
+    || typeof (item as { title?: unknown }).title !== "string";
+  if (candidate.tasks.some(invalidItem) || candidate.projects.some(invalidItem)) {
+    throw new Error("Planner backup contains invalid tasks or projects.");
+  }
   return {
     data: normalizeData(candidate as PlannerData),
     settings: normalizeSettings(settings),
