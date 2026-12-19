@@ -59,7 +59,12 @@ jobs:
           tmp="$RUNNER_TEMP/stable222-promotion"
           mkdir -p "$tmp/assets"
           api="repos/$REPOSITORY/actions/runs"
-          gh api "$api/$RECEIPT_RUN" > "$tmp/receipt-run.json"
+          for attempt in $(seq 1 80); do
+            gh api "$api/$RECEIPT_RUN" > "$tmp/receipt-run.json"
+            jq -e '.id==($ENV.RECEIPT_RUN|tonumber) and .head_sha==$ENV.RECEIPT_HEAD and .head_branch==$ENV.RECEIPT_BRANCH and .run_attempt==1 and .workflow_id==($ENV.RECEIPT_WORKFLOW|tonumber) and .repository.full_name==$ENV.REPOSITORY and .path==".github/workflows/stable-222-beta17-seal.yml"' "$tmp/receipt-run.json" > /dev/null
+            if jq -e '.status=="completed"' "$tmp/receipt-run.json" > /dev/null; then break; fi
+            sleep 15
+          done
           jq -e '.id==($ENV.RECEIPT_RUN|tonumber) and .head_sha==$ENV.RECEIPT_HEAD and .head_branch==$ENV.RECEIPT_BRANCH and .run_attempt==1 and .workflow_id==($ENV.RECEIPT_WORKFLOW|tonumber) and .repository.full_name==$ENV.REPOSITORY and .path==".github/workflows/stable-222-beta17-seal.yml" and .event=="push" and .status=="completed" and .conclusion=="success"' "$tmp/receipt-run.json" > /dev/null
           gh api "$api/$RECEIPT_RUN/attempts/1/jobs?per_page=100" |
             jq -e '.total_count==1 and all(.jobs[];.name=="seal" and .head_sha==$ENV.RECEIPT_HEAD and .conclusion=="success" and any(.steps[];.name=="Verify package formats, installer checksums and bilingual updater manifests" and .conclusion=="success"))' > /dev/null
