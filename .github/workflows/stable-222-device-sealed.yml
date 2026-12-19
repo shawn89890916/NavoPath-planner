@@ -1,0 +1,104 @@
+name: Sealed device build
+on:
+  push:
+    branches: [qa/stable-222-device-sealed]
+    paths: [.github/workflows/stable-222-device-sealed.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/qa/stable-222-device-sealed'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      SOURCE: e15d6ada9f8f3880b70501b13c1ebb7020e47150
+      SOURCE_TREE: 71841a7d6614a0e4f8de9cee126f42f20b28dd73
+      VERSION: '2.2.2'
+      IOS_BUILD: '222'
+      AGE_RECIPIENT: age1pq1lavevq2mn00qyc2mlxjl9j7g88pnxjd9f457gam0y7m4v2f9d7nhelm6crk98tkt8w3h82nm4eppkhdjp5mxgcs4d2wdysqtgrvrzhkrhevr8x7npfz6eyrfw9kg7lyz809t0rzr3z4t5772vgwxu3g6j98m8nf84pzpg5gyvv593saurszpy4pt3vs793424ug8p83hecjzndm0a3ln9aj4g7c2xzv93jt6gqdjs2dtyfjyfny2857hjt9xxuzdsu47hd6r2yy5ng8qcl4ewnj9cge5ujtl5e5x3xt32l9fxvlj24tdfeu6lq4qkat8h9eyk7ykty8m4aemver2cynnhwmjdtxcqkgwupcuzxf8jgct5svm5agxkx5c3nyhaavxr04p5kurs40tq4tvxd2l8yyrkey4day9x3f8cfce6p47g6ashrau9h6lhflp5fd56u9zv9fkx5mssmnmwy9j5dyq3wzjgeg4ngqc5x4lxv4f6vqnldvd2lne9w5t9g4ggjfcqap52a5ws4qz06f4sr4gkf98q6cnsejgsevgzhfv0arexyaug5z4z74w97f2d29n9tsjqd8xqe43yuyws0zmsd3j2cnqv9vvlq528g7fyddkt3fpvx2nwf2as42ntjmeg34zuqxtjxt8w42j2dlgzuvcwra69vw4xtfr40534qfpwze6a3nryehfve2r3zlsjxs5a2y6xy56sa33qm6xkv305s3m47qtjn3rzq42ft0vv3hrp9gjnhp3ehzgjtn8fcp53zv03qa5fenczpvkf3pfrkwqxnnnj9vctm9frfgyv7t4h9fsvv34dzt6rcx226mpz0mnttyw9fltfrpcv4p9r46h52wkel0v2y8lg56e2fsjw659ndvgde94juqwjz7j5v6dthuvrcxvw3lm9fl3q6qr6vk026r855q2sswck8zuulrp6vdddlfjjs9mspavzklmj6qhszjwe5ygnngs35z4pvzspnpwnujltdzuq2jzpg8q2ygzzq84xe40fep3fuazh4am2fqpfvapqpss4cq2j2uyn2ylesvhm8ppdxq7ryum6xmqsslx0nj7256rlj9pv53xmdqkk3fkwu7jxg7m74t57m4zgkru04ku4qwvucnw09jeh7usjx7crw3y8tnue388azj9f4svvrncw9l9ze2vvcwx73vqr2re4ncf37lp24l2qxh4y3372favfumgw5f0rndty3pg3ayk724s2wpzz3q85hmu7vhlqx3kx93yzdqz2kgeyw2gsxjalzcvgq98qr3mdj9u92gqtwmsxsj749d5n836yg3qpgu5sdqy0hyf8c7teexpt9dksdyxqysyp9f9vra3f50t9hl2gcqg5prgqgyws7rgc682477yw6dquaqgpzdhkjgy6l8nsgyfghky9x3mg67yzdp94alukshn5pvagkkm3qad409m4vcv5j9d2scdxr9v2vzr2rmjahey9gk980ne8f8pzumhz5yz7j6vs69w38ph0z6vhuul45dhx3mgsfqv8tk0we38mf4l0h28m8yveug6d8l355jsz3u4ss22da22p54ls4yn9quqwetey0ek9xaprp8fcpdlsxr6exc0sm5f0fmjrh5sz6ph2s4kaw47pms8mwjj8xeqq9gtewv3p23jqpqy2e8vvfpqtpu52yksg75c3h32yjxn9wphytgsrzfjs63vjk2y0n8cfv0ys2vrx3ypqvcc5s965kphq2tshsc3ye8lvxxtspjc6fvvwufwrfmh4f7k06e6zn4j2wgeygp3w2yemq2a9pdjpve28fezzwqtsyehwym6c2m3prmvqklj424cxwmn3texaq8998n53z4a7d4hj0xvmylxguwjauva9hml8n2u3ktckzgmm8p5p6clg3e3x643leu4dudtlnn7rsf75ry8
+      AGE_PIN: '1.4.0'
+      AGE_SHA256: 4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: e15d6ada9f8f3880b70501b13c1ebb7020e47150
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify exact stable source and prepare iOS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
+          test "$(git rev-parse 'refs/tags/v2.2.2^{commit}')" = "$SOURCE"
+          test "$(node -p "require('./package.json').version")" = "$VERSION"
+          npm ci --no-audit --no-fund
+          npm run ios:sync
+          npm run ios:check
+      - name: Verify age transport binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = arm64
+          d="$RUNNER_TEMP/private-transport"
+          mkdir -m 700 "$d"
+          curl -fLsS --proto '=https' --max-time 45 "https://github.com/FiloSottile/age/releases/download/v$AGE_PIN/age-v$AGE_PIN-darwin-arm64.tar.gz" -o "$d/age.tar.gz"
+          printf '%s  %s\n' "$AGE_SHA256" "$d/age.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$d/age.tar.gz" -C "$d" age/age
+          "$d/age/age" --version
+      - name: Build arm64 iPhoneOS without signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          xcodebuild -version
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/device-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 \
+            "MARKETING_VERSION=$VERSION" "CURRENT_PROJECT_VERSION=$IOS_BUILD" build
+      - name: Validate the device package and export authenticated ciphertext only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          app="$RUNNER_TEMP/device-build/Build/Products/Release-iphoneos/App.app"
+          info="$app/Info.plist"
+          test -f "$info"
+          plist() { /usr/libexec/PlistBuddy -c "Print $1" "$info"; }
+          executable="$(plist CFBundleExecutable)"
+          test "$executable" = App
+          test "$(plist CFBundleIdentifier)" = com.navopath.app
+          test "$(plist CFBundleShortVersionString)" = "$VERSION"
+          test "$(plist CFBundleVersion)" = "$IOS_BUILD"
+          test "$(plist CFBundleSupportedPlatforms:0)" = iPhoneOS
+          test "$(xcrun lipo -archs "$app/$executable")" = arm64
+          xcrun vtool -show-build "$app/$executable" | grep -Eq 'platform[[:space:]]+IOS$'
+          test ! -e "$app/embedded.mobileprovision"
+          test ! -e "$app/_CodeSignature"
+          test -f "$app/public/index.html"
+          test -z "$(find "$app" -name '*.appex')"
+          pack=$(mktemp -d "$RUNNER_TEMP/pack.XXXXXXXX")
+          trap 'rm -rf "$pack"' EXIT
+          mkdir -m 700 "$pack/Payload" "$RUNNER_TEMP/sealed"
+          ditto "$app" "$pack/Payload/NavoPath.app"
+          (
+            cd "$pack"
+            ditto -c -k --norsrc --keepParent Payload "$pack/app.ipa"
+            unzip -tq "$pack/app.ipa" >/dev/null
+            unzip -Z1 "$pack/app.ipa" | grep -x 'Payload/NavoPath.app/Info.plist' >/dev/null
+          )
+          "$RUNNER_TEMP/private-transport/age/age" -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/sealed/package.age" "$pack/app.ipa"
+          test "$(head -n1 "$RUNNER_TEMP/sealed/package.age")" = 'age-encryption.org/v1'
+          test -s "$RUNNER_TEMP/sealed/package.age"
+          printf '%s\n' 'Verified arm64 iPhoneOS bundle; only encrypted transport is staged'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: device-build-sealed
+          path: ${{ runner.temp }}/sealed/package.age
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
