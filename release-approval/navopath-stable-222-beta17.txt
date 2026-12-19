@@ -1,0 +1,1 @@
+Publish v2.2.2 from e15d6ada9f8f3880b70501b13c1ebb7020e47150; build 50435998482; receipt 50436124086; Windows and macOS stable; approved owner request.
