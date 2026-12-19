@@ -31,7 +31,6 @@ export default function CommandPalette({
   const searchLabel = zh ? "搜索工作区" : "Search workspace";
   const closeLabel = zh ? "关闭搜索" : "Close search";
   const inputRef = useRef<HTMLInputElement>(null);
-  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => {
     setActiveIndex(0);
   }, [query, results.length]);
@@ -42,7 +41,7 @@ export default function CommandPalette({
     if (!results.length) return;
     const bounded = (next + results.length) % results.length;
     setActiveIndex(bounded);
-    itemRefs.current[bounded]?.scrollIntoView?.({ block: "nearest" });
+    document.getElementById(`cmd-opt-${bounded}`)?.scrollIntoView?.({ block: "nearest" });
   };
   const kindLabel = (kind: CommandSearchResult["kind"]) =>
     zh ? ({ action: "操作", task: "任务", project: "项目", habit: "习惯", setting: "设置", note: "备注" } as const)[kind]
@@ -82,7 +81,6 @@ export default function CommandPalette({
             <button
               key={result.id}
               id={`cmd-opt-${idx}`}
-              ref={(node) => { itemRefs.current[idx] = node; }}
               role="option"
               aria-selected={idx === activeIndex}
               type="button"
@@ -96,11 +94,10 @@ export default function CommandPalette({
               </span>
             </button>
           ))}
-          {results.length === 0 && (query.trim()
-            ? <EmptyState compact announce title={zh ? "没有匹配结果" : "No matching results"}>
-                <Button onClick={() => { onQuery(""); inputRef.current?.focus(); }}>{zh ? "清除搜索" : "Clear search"}</Button>
-              </EmptyState>
-            : <EmptyState compact title={zh ? "搜索任务、项目或设置" : "Find tasks, projects, or settings"} />)}
+          {results.length === 0 && <EmptyState compact announce={!!query.trim()}
+            title={query.trim() ? (zh ? "没有匹配结果" : "No matching results") : (zh ? "搜索任务、项目或设置" : "Find tasks, projects, or settings")}>
+            {query.trim() && <Button onClick={() => { onQuery(""); inputRef.current?.focus(); }}>{zh ? "清除搜索" : "Clear search"}</Button>}
+          </EmptyState>}
         </div>
       </section>
     </>
