@@ -268,6 +268,10 @@ export interface CalendarEvent {
   caldav?: { file: string; uid: string; ics: string; projection: string; endDate?: string; endTime?: string };
   updatedAt?: string;
   fixedCourse?: boolean;
+  timetableId?: string;
+  timetableName?: string;
+  timetableColor?: string;
+  timetableHidden?: boolean;
   id: string;
   title: string;
   date: string;

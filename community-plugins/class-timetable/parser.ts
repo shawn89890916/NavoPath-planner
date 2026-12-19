@@ -62,6 +62,8 @@ export function mergeTimetable(data: PlannerData, imported: CalendarEvent[], gro
       ...(group ? { timetableId: id, timetableName: group.name.trim().slice(0, 120), timetableColor: group.color, timetableHidden: group.hidden === true } : {}),
     });
   }
+  // Match the host event limit; reject the whole import rather than truncate.
+  if (additions.length && data.events.length + additions.length > 5_000) throw Error("Too many timetable events (maximum 5000)");
   return additions.length ? { ...data, events: [...data.events, ...additions] } : data;
 }
 
