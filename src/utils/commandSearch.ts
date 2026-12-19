@@ -4,7 +4,6 @@ import { focusTargetForRecord, type TimelineFocusTarget } from "./timelineRecord
 import { archivedProjectIds, isArchivedProjectTask } from "./projectVisibility";
 
 export type CommandKind = "action" | "task" | "project" | "note" | "habit" | "setting";
-export type CommandAction = "open" | "focus" | "complete" | "start_timer" | "add_today" | "schedule_now";
 
 export type CommandSearchResult = {
   id: string;
@@ -12,7 +11,6 @@ export type CommandSearchResult = {
   title: string;
   subtitle: string;
   text: string;
-  actions: CommandAction[];
   focusTarget?: TimelineFocusTarget;
   settingsTarget?: SettingsTarget;
 };
@@ -27,7 +25,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
       title: zh ? "新建任务" : "New task",
       subtitle: zh ? "快捷操作" : "Quick action",
       text: "add create new task 新建 添加 任务",
-      actions: ["open"],
     },
     {
       id: "action:today",
@@ -35,7 +32,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
       title: zh ? "回到现在" : "Back to now",
       subtitle: zh ? "快捷操作" : "Quick action",
       text: "today now jump 今天 回到现在",
-      actions: ["open"],
     },
     {
       id: "action:plugins",
@@ -44,7 +40,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
       subtitle: zh ? "设置 → 插件" : "Settings → Plugins",
       settingsTarget: { category: "plugins", anchor: "plugin-market" },
       text: "plugin market extension 插件 市场 扩展",
-      actions: ["open"],
     },
     {
       id: "action:backup",
@@ -53,7 +48,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
       subtitle: zh ? "设置 → 数据与备份" : "Settings → Data & Backup",
       settingsTarget: { category: "account-data", anchor: "data-backup" },
       text: "backup restore export json 备份 恢复 导出",
-      actions: ["open"],
     },
   ];
   const archivedIds = archivedProjectIds(data.projects || []);
@@ -66,7 +60,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
       title: task.title,
       subtitle: [isArchivedProjectTask(task, archivedIds) ? archivedLabel : "", task.dueDate].filter(Boolean).join(" · "),
       text: `${task.title} ${task.notes || ""}`.toLowerCase(),
-      actions: record ? ["open", "focus", "complete", "start_timer"] : ["open", "add_today", "schedule_now", "start_timer"],
       focusTarget: record ? focusTargetForRecord(record) : undefined,
     };
   });
@@ -76,7 +69,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     title: project.title,
     subtitle: project.archivedAt ? archivedLabel : project.completed ? (language === "zh" ? "已完成" : "Completed") : "",
     text: `${project.title} ${project.notes || ""}`.toLowerCase(),
-    actions: ["open"],
   }));
   const habitResults = (data.habits || []).filter((habit) => !habit.archived).map((habit): CommandSearchResult => ({
     id: `habit:${habit.id}`,
@@ -84,7 +76,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     title: habit.title,
     subtitle: "",
     text: habit.title.toLowerCase(),
-    actions: ["open", "schedule_now"],
   }));
   const settingResults: CommandSearchResult[] = SETTINGS_SEARCH_ENTRIES.map((item) => ({
     id: `setting:${item.id}`,
@@ -93,7 +84,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     subtitle: settingsSearchPath(item, language),
     settingsTarget: item.target,
     text: [item.labelZh, item.labelEn, item.descriptionZh, item.descriptionEn, item.keywords].filter(Boolean).join(" ").toLowerCase(),
-    actions: ["open"],
   }));
   return [...quickActionResults, ...taskResults, ...projectResults, ...habitResults, ...settingResults];
 }

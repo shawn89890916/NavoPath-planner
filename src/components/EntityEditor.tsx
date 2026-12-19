@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { observeAnchor, viewportBounds } from "../motion/anchor";
 import { t } from "../i18n";
 import type { Language } from "../types";
 import { isIsoDate } from "../utils/localDate";
@@ -71,6 +72,17 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
   const [draft, setDraft] = useState<string | null>(null);
   const [expandedDraft, setExpandedDraft] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    if (!expanded || !overlay) return;
+    return observeAnchor([], () => {
+      const { top, left, right, bottom } = viewportBounds();
+      for (const [key, value] of Object.entries({ top, left, width: right - left, height: bottom - top })) {
+        overlay.style.setProperty(`--modal-viewport-${key}`, `${value}px`);
+      }
+    });
+  }, [expanded]);
   const editing = draft !== null;
   const notes = t(lang, "drawer.notes");
   const expandLabel = lang === "zh" ? "放大备注" : "Expand notes";
@@ -100,7 +112,7 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
         if (!onCommit) onChange(event.target.value);
       }} />
     </div> : value && <div className="df-notes-preview df-notes-preview--readonly"><p>{value}</p></div>}
-    <Modal open={expanded} fitVisualViewport label={notes} portalContainer={typeof document === "undefined" ? undefined : document.querySelector?.(".df-app")}
+    <Modal open={expanded} overlayRef={overlayRef} label={notes} portalContainer={typeof document === "undefined" ? undefined : document.querySelector?.(".df-app")}
       className="df-dialog df-notes-editor-modal" onClose={() => setExpanded(false)} onKeyDown={(event) => {
         if (event.key === "Escape") { event.stopPropagation(); setExpanded(false); }
       }}>

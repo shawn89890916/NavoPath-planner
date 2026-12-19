@@ -317,7 +317,7 @@ describe("compact side workspace", () => {
     expect(editor).toContain("useSheetViewport(drawerRef");
     expect(sheet).toContain("observeAnchor([],");
     expect(sheet).toContain('active.scrollIntoView({ block: "nearest" })');
-    expect(primitives).toContain('data-fit-visual-viewport={fitVisualViewport || undefined}');
+    expect(primitives).toContain('data-fit-visual-viewport={Boolean(overlayRef) || undefined}');
     expect(appCss).toMatch(/\.df-notes-editor-modal textarea\s*\{[^}]*min-height:\s*48px;[^}]*flex:\s*0 1 auto;/);
   });
 
