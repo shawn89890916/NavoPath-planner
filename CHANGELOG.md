@@ -2,6 +2,13 @@
 
 ## 2026-12-20
 
+### Desktop · 2.2.3 Beta 5
+
+#### 修复
+
+- 归档项目的任务会从候选任务区移除，仍可通过搜索找到并恢复项目。
+- 改善短视口和软键盘下的任务详情与备注操作，输入法组合时按 Esc 不会误关闭详情。
+
 ### Desktop · 2.2.3 Beta 4
 
 #### 修复
@@ -4084,6 +4091,13 @@
 # NavoPath Changelog
 
 ## 2026-12-20
+
+### Desktop · 2.2.3 Beta 5
+
+#### Fixed
+
+- Archived project tasks no longer appear in candidate lists. Search can still find them and their projects can be restored.
+- Improved task details and notes in short viewports and with the on-screen keyboard. Escape no longer closes details during IME composition.
 
 ### Desktop · 2.2.3 Beta 4
 
