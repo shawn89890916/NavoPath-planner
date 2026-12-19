@@ -27,6 +27,9 @@ describe("CommandPalette", () => {
   it("supports ArrowDown, ArrowUp, Home, End, and Enter keyboard selection", async () => {
     reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
     vi.stubGlobal("window", { setTimeout, clearTimeout });
+    const scrollIntoView = vi.fn();
+    const getElementById = vi.fn(() => ({ scrollIntoView }));
+    vi.stubGlobal("document", { getElementById });
     const onChoose = vi.fn();
     let renderer!: ReactTestRenderer;
     try {
@@ -54,6 +57,8 @@ describe("CommandPalette", () => {
         input.props.onKeyDown({ key: "ArrowDown", preventDefault: () => {} });
       });
       expect(renderer.root.findAllByProps({ role: "option" })[1].props["aria-selected"]).toBe(true);
+      expect(getElementById).toHaveBeenCalledWith("cmd-opt-1");
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
 
       await act(async () => {
         input.props.onKeyDown({ key: "End", preventDefault: () => {} });
