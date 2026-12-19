@@ -485,6 +485,26 @@ function normalizeTaskDuration(value: unknown, fallback = 60) {
   return Math.max(SLOT_MINUTES, Math.min(1440, Math.round(safe / SLOT_MINUTES) * SLOT_MINUTES));
 }
 
+function normalizeAiRecurrence(value: unknown, date: string, startTime?: string, durationMinutes?: number): TaskRecurrence | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const frequencies: RecurrenceFrequency[] = ["daily", "weekdays", "weekends", "weekly", "biweekly", "monthly", "quarterly"];
+  if (!frequencies.includes(raw.frequency as RecurrenceFrequency)) return undefined;
+  const normalizedStart = validIsoDate(raw.startDate) ? String(raw.startDate) : date;
+  const normalizedTime = validTime(raw.startTime) ? String(raw.startTime) : validTime(startTime) ? startTime : "";
+  return {
+    mode: normalizedTime ? "scheduled" : "flexible",
+    frequency: raw.frequency as RecurrenceFrequency,
+    startDate: normalizedStart,
+    startTime: normalizedTime || undefined,
+    durationMinutes: normalizedTime
+      ? Math.max(SLOT_MINUTES, Math.round((Number(raw.durationMinutes) || durationMinutes || 60) / SLOT_MINUTES) * SLOT_MINUTES)
+      : undefined,
+    endDate: validIsoDate(raw.endDate) ? String(raw.endDate) : undefined,
+    count: Number.isFinite(Number(raw.count)) && Number(raw.count) > 0 ? Number(raw.count) : undefined,
+  };
+}
+
 function hourLabel(minutes: number) {
   const h = Math.floor(minutes / 60);
   if (h === 24) return "";
@@ -8397,13 +8417,6 @@ if (cached?.data && cached?.settings) {
       .map((action, index) => ({ ...action, ...(patches[index] || {}) } as AiAction))
       .filter((_, index) => message?.selectedActions?.[index] !== false);
     if (selected.length === 0) return;
-    const workspace = loadedWorkspaceKeyRef.current;
-    const normalizeRecurrence = selected.some(action => action.type === "import_schedule_item")
-      ? await import("./aiAdaptiveSuggestions").then(module => module.normalizeAiRecurrence).catch(() => undefined) : undefined;
-    if (workspace !== loadedWorkspaceKeyRef.current || (selected.some(action => action.type === "import_schedule_item") && !normalizeRecurrence)) {
-      showToast(lang === "zh" ? "无法加载 AI 导入，请重试。" : "Could not load AI import. Please retry.");
-      return;
-    }
     const currentData = dataRef.current;
     if (!currentData) return;
     const now = workspaceNow().toISOString();
@@ -8425,7 +8438,7 @@ if (cached?.data && cached?.settings) {
         continue;
       }
       if (action.type === "import_schedule_item" && action.title && action.date) {
-        const task = buildImportedTask(action, nextTasks, normalizeRecurrence?.(action.recurrence, action.date, action.startTime, action.durationMinutes));
+        const task = buildImportedTask(action, nextTasks);
         nextTasks.push(task);
         addedTaskIds.push(task.id);
         const startTime = action.startTime || task.recurrence?.startTime;
@@ -9044,7 +9057,7 @@ if (cached?.data && cached?.settings) {
     }
   }
 
-  function buildImportedTask(action: Extract<AiAction, { type: "import_schedule_item" }>, existingTasks: Task[], recurrence?: TaskRecurrence): Task {
+  function buildImportedTask(action: Extract<AiAction, { type: "import_schedule_item" }>, existingTasks: Task[]): Task {
     const { title = "", date = today, startTime, endTime, endDate } = action;
     const projectId = projects.find((project) => project.id === action.projectId)?.id;
     const recurrence = normalizeAiRecurrence(action.recurrence, date, startTime, action.durationMinutes);
@@ -9087,7 +9100,7 @@ if (cached?.data && cached?.settings) {
     }
     if (action.type === "import_schedule_item" && action.title && action.date) {
       const task = buildImportedTask(action, currentData.tasks);
-      await saveData({ ...latest, tasks: [...latest.tasks, task] },"ai");
+      await saveData({ ...currentData, tasks: [...currentData.tasks, task] },"ai");
       if (messageId) removeAiMessageAction(messageId, action, actionIndex);
       return;
     }
