@@ -67,7 +67,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     id: `project:${project.id}`,
     kind: "project",
     title: project.title,
-    subtitle: project.archivedAt ? archivedLabel : project.completed ? (language === "zh" ? "已完成" : "Completed") : "",
+    subtitle: project.archivedAt ? archivedLabel : project.completed ? (zh ? "已完成" : "Completed") : "",
     text: `${project.title} ${project.notes || ""}`.toLowerCase(),
   }));
   const habitResults = (data.habits || []).filter((habit) => !habit.archived).map((habit): CommandSearchResult => ({
@@ -80,7 +80,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
   const settingResults: CommandSearchResult[] = SETTINGS_SEARCH_ENTRIES.map((item) => ({
     id: `setting:${item.id}`,
     kind: "setting",
-    title: language === "zh" ? item.labelZh : item.labelEn,
+    title: zh ? item.labelZh : item.labelEn,
     subtitle: settingsSearchPath(item, language),
     settingsTarget: item.target,
     text: [item.labelZh, item.labelEn, item.descriptionZh, item.descriptionEn, item.keywords].filter(Boolean).join(" ").toLowerCase(),

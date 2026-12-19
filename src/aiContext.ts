@@ -263,3 +263,11 @@ export function mergeAiMemories(data: PlannerData, patches: AiMemoryPatch[], sou
   const archived = merged.filter((memory) => memory.archived);
   return [...archived, ...active.slice(-60)];
 }
+
+export function completeAiMemoryUpdate(data: PlannerData, message: string, result: AiAssistantResponse, enabled: boolean, lang: Language) {
+  const patches = [...extractLocalMemories(message), ...(result.memories || [])];
+  const memories = enabled ? mergeAiMemories(data, patches, "auto") : data.aiMemories || [];
+  const count = Math.min(patches.length, 4);
+  const notice = count && enabled ? (lang === "zh" ? `已记住 ${count} 条偏好` : `Saved ${count} memory item${count === 1 ? "" : "s"}`) : undefined;
+  return { memories, notice };
+}

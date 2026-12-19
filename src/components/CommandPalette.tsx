@@ -65,14 +65,9 @@ export default function CommandPalette({
               if (event.key === "Escape") {
                 event.preventDefault();
                 onClose();
-              } else if (!results.length) {
-                return;
-              } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              } else if (results.length && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
                 event.preventDefault();
-                moveActive(activeIndex + (event.key === "ArrowDown" ? 1 : -1));
-              } else if (event.key === "Home" || event.key === "End") {
-                event.preventDefault();
-                moveActive(event.key === "End" ? -1 : 0);
+                moveActive(event.key === "Home" ? 0 : event.key === "End" ? -1 : activeIndex + (event.key === "ArrowDown" ? 1 : -1));
               } else if (event.key === "Enter" && activeResult) {
                 event.preventDefault();
                 onChoose(activeResult);

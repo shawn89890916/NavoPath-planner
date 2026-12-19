@@ -491,4 +491,33 @@ export async function prepareSendAiRequest(params: {
     },
   };
 }
-export { isValidAiAction } from "./utils/aiActionValidation";
+import type { AiAction, AiAssistantResponse } from "./aiAssistantApi";
+import { isValidAiAction } from "./utils/aiActionValidation";
+
+export function normalizeAiActions(actions: AiAction[] = []) {
+  return actions.map(action => action.type === "import_schedule_item" ? { ...action, kind: "task" as const } : action)
+    .filter(isValidAiAction);
+}
+
+export function normalizeAiResponse(result: AiAssistantResponse) {
+  const actions = normalizeAiActions(result.actions);
+  const agent = result.agent ? {
+    ...result.agent,
+    decisionState: result.agent.pending.length ? "pending" as const : result.agent.decisionState,
+  } : undefined;
+  return {
+    actions, agent,
+    selectedActions: Object.fromEntries(actions.map((_, index) => [index, true])),
+    actionState: actions.length ? "pending" as const : undefined,
+  };
+}
+
+export function streamingAiMessage(result: AiAssistantResponse, lang: Language, normalized: ReturnType<typeof normalizeAiResponse>) {
+  return {
+    status: "thinking" as const, streaming: true, content: "",
+    steps: [...(result.steps?.length ? result.steps : [{ label: lang === "zh" ? "已读取工作区" : "Workspace read", status: "done" as const }]),
+      { label: lang === "zh" ? "正在生成答案" : "Generating answer", status: "running" as const }],
+    ...normalized, intent: result.intent, plan: result.plan, clarifications: result.clarifications,
+    format: result.format || "markdown" as const,
+  };
+}

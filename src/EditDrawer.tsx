@@ -4,7 +4,7 @@ import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor"
 import { uid } from "./utils/ids";
 import { setTaskCompletion } from "./utils/taskCompletion";
 import { workspaceNow } from "./workspaceEnvironment";
-import { applyRecurringOccurrenceOutcome, type OccurrenceOutcomeBuilder } from "./utils/recurringOccurrenceOutcome";
+import { applyRecurringOccurrenceOutcome, cancelOccurrence, type OccurrenceOutcomeBuilder } from "./utils/recurringOccurrenceOutcome";
 import { SettingColorInput } from "./components/SettingsControls";
 import { SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, categories, addMinutes, taskDuration, recurrenceOptions, recurrenceLabel, formatMinutes, formatDuration, ProjectChoice, ProjectCreateRow } from "./WorkspacePresentation";
 import React, { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -73,13 +73,13 @@ export default function EditDrawer(props: {
   onProjectArchive?: (projectId: string, archived: boolean) => void;
   onAddProjectTask?: (projectId: string, title: string) => void;
   onToggleProjectTask?: (taskId: string) => void;
-  onOccurrenceOutcome: (build: OccurrenceOutcomeBuilder) => void;
+  onOccurrenceOutcome: (build: OccurrenceOutcomeBuilder, cancelled?: boolean) => void;
   menuRepeat?: boolean;
   engagementEnabled?: boolean;
   habitsEnabled: boolean;
   type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
   onEditSchedule: (taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) => string | undefined; weekStartsOn: 0 | 1;
-  editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onReplanOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
+  editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
   const dialog = useInAppDialog(props.lang);
   const drawerRef = useRef<HTMLElement>(null);
@@ -669,7 +669,8 @@ export default function EditDrawer(props: {
           </div>
           {isScheduled && <button className="df-detail-pill-trevor action" onClick={() => {
               if (isRecurringScheduledTask(props.task!) && activeOccurrence) {
-                props.onCancelOccurrence(props.task!.id, activeOccurrence);
+                const id = props.task!.id;
+                props.onOccurrenceOutcome(current => cancelOccurrence(current, id, activeOccurrence, workspaceNow().toISOString()), true);
                 return;
               }
               props.onTaskUpdate(props.task!.id, { scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: (props.task!.timelineRecords || []).filter((record) => record.executionStatus !== "scheduled") });

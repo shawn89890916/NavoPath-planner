@@ -6350,44 +6350,13 @@ if (cached?.data && cached?.settings) {
     } as TimelineRecord;
   }
 
-  function setRecurringOccurrenceOutcome(build: OccurrenceOutcomeBuilder) {
+  function setRecurringOccurrenceOutcome(build: OccurrenceOutcomeBuilder, cancelled = false) {
     const current = dataRef.current;
     const result = current && build(current);
     if (!result) return;
     void saveTaskOperation(result.data, "edit");
     setEditingRecordId(result.recordId);
     setEditingOccurrence(null);
-  }
-
-  function cancelRecurringOccurrence(taskId: string, occurrence: EditingOccurrence) {
-    if (!data || !occurrence) return;
-    const now = workspaceNow().toISOString();
-    const task = data.tasks.find(item => item.id === taskId);
-    if (!task) return;
-    const existing = task.timelineRecords?.find(record => matchesOccurrence(record, occurrence.scheduledDate, occurrence.scheduledStart));
-    const cancelled = existing || createOccurrenceExceptionRecord(task, occurrence.scheduledDate, occurrence.scheduledStart, "cancelled");
-    void saveTaskOperation({
-      ...data,
-      tasks: data.tasks.map((task) => {
-        if (task.id !== taskId) return task;
-        const records = task.timelineRecords || [];
-        const hasExisting = records.some((record) => matchesOccurrence(record, occurrence.scheduledDate, occurrence.scheduledStart));
-        return {
-          ...task,
-          timelineRecords: hasExisting
-            ? records.map((record) =>
-                matchesOccurrence(record, occurrence.scheduledDate, occurrence.scheduledStart)
-                  ? { ...record, executionStatus: "cancelled" as const }
-                  : record
-              )
-            : [...records, cancelled],
-          updatedAt: now,
-        };
-      }),
-    });
-    setEditingRecordId(cancelled.id);
-    setEditingOccurrence(null);
-    showToast(t(lang, "toast.cancelledPlan"));
   }
 
   function editTaskSchedule(taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence, fromTimeline = false) {
@@ -6428,52 +6397,6 @@ if (cached?.data && cached?.settings) {
       setEditingOccurrence(null);
     }
     return undefined;
-  }
-
-  function replanRecurringOccurrence(taskId: string, occurrence: EditingOccurrence) {
-    if (!data || !occurrence) return;
-    const sourceTask = data.tasks.find((task) => task.id === taskId);
-    if (!sourceTask) return;
-    const now = workspaceNow().toISOString();
-    const candidateTask: Task = {
-      ...sourceTask,
-      id: uid("task"),
-      recurrence: undefined,
-      completed: false,
-      plannedForDate: today,
-      executionLane: "candidate",
-      dueDate: occurrence.scheduledDate,
-      scheduledDate: undefined,
-      scheduledStart: undefined,
-      scheduledEnd: undefined,
-      executionStatus: undefined,
-      timelineRecords: [],
-      parentTaskId: sourceTask.id,
-      createdAt: now,
-      updatedAt: now,
-    };
-    void saveTaskOperation({
-      ...data,
-      tasks: data.tasks.map((task) => {
-        if (task.id !== taskId) return task;
-        const records = task.timelineRecords || [];
-        const hasExisting = records.some((record) => matchesOccurrence(record, occurrence.scheduledDate, occurrence.scheduledStart));
-        return {
-          ...task,
-          timelineRecords: hasExisting
-            ? records.map((record) =>
-                matchesOccurrence(record, occurrence.scheduledDate, occurrence.scheduledStart)
-                  ? { ...record, executionStatus: "cancelled" as const }
-                  : record
-              )
-            : [...records, createOccurrenceExceptionRecord(task, occurrence.scheduledDate, occurrence.scheduledStart, "cancelled")],
-          updatedAt: now,
-        };
-      }).concat(candidateTask),
-    });
-    setEditingRecordId(undefined);
-    setEditingOccurrence(null);
-    showToast(t(lang, "toast.oneTimeCandidateCreated"));
   }
 
   function cancelAllRecurringFuture(taskId: string, cutoffDate: string) {
@@ -7948,7 +7871,7 @@ if (cached?.data && cached?.settings) {
         await flushPendingSettings({ urgent: true });
       }
       if (trigger !== "manual") await refreshExternalCalendarLayer("force");
-      const { prepareSendAiRequest, isValidAiAction, normalizeAiReply } = await import("./aiAdaptiveSuggestions");
+      const { prepareSendAiRequest, normalizeAiResponse, normalizeAiReply, streamingAiMessage } = await import("./aiAdaptiveSuggestions");
       const { requestMessage, context: richContext } = await prepareSendAiRequest({
         msg,
         mentions,
@@ -7988,36 +7911,18 @@ if (cached?.data && cached?.settings) {
         } : message));
         return false;
       }
-      const validActions = (result.actions || [])
-        .map((action) => action.type === "import_schedule_item" ? { ...action, kind: "task" as const } : action)
-        .filter(isValidAiAction);
-      const agent = result.agent ? {
-        ...result.agent,
-        decisionState: result.agent.pending.length ? "pending" as const : result.agent.decisionState,
-      } : undefined;
+      const normalized = normalizeAiResponse(result);
+      const { actions: validActions, agent } = normalized;
       if ((agent?.applied.length || 0) > 0) {
         queuedRemoteRefreshRef.current = true;
         await refreshQueuedRemote();
       }
       applyAgentClientActions(agent);
       const displayReply = normalizeAiReply(result.reply);
-      setAiMessages((current) => current.map((message) => message.id === assistantId ? {
-        ...message,
-        status: "thinking",
-        streaming: true,
-        content: "",
-        steps: [...(result.steps && result.steps.length > 0 ? result.steps : [{ label: lang === "zh" ? "已读取工作区" : "Workspace read", status: "done" as const }]), { label: lang === "zh" ? "正在生成答案" : "Generating answer", status: "running" as const }],
-        actions: validActions,
-        selectedActions: Object.fromEntries(validActions.map((_, index) => [index, true])),
-        actionState: validActions.length ? "pending" : undefined,
-        intent: result.intent,
-        plan: result.plan,
-        clarifications: result.clarifications,
-        format: result.format || "markdown",
-        agent,
-      } : message));
+      const messagePatch = streamingAiMessage(result, lang, normalized);
+      setAiMessages((current) => current.map((message) => message.id === assistantId ? { ...message, ...messagePatch } : message));
       await streamAiReply(assistantId, displayReply);
-      const { completeAiConversationTurn, extractLocalMemories, mergeAiMemories } = await import("./aiContext");
+      const { completeAiConversationTurn, completeAiMemoryUpdate } = await import("./aiContext");
       const currentData = dataRef.current;
       if (currentData) {
         const nextConversations = completeAiConversationTurn({
@@ -8027,14 +7932,8 @@ if (cached?.data && cached?.settings) {
         });
         const activeConversation = nextConversations.find((conversation) => conversation.id === conversationId);
         const nextChat = (activeConversation?.messages || []).slice(-40);
-        const memoryPatches = [...extractLocalMemories(msg), ...(result.memories || [])];
-        const nextMemories = settingsRef.current?.aiMemoryEnabled === false
-          ? currentData.aiMemories || []
-          : mergeAiMemories(currentData, memoryPatches, "auto");
-        if (memoryPatches.length > 0 && settingsRef.current?.aiMemoryEnabled !== false) {
-          const savedCount = Math.min(memoryPatches.length, 4);
-          setAiMemoryNotice(lang === "zh" ? `已记住 ${savedCount} 条偏好` : `Saved ${savedCount} memory item${savedCount === 1 ? "" : "s"}`);
-        }
+        const { memories: nextMemories, notice } = completeAiMemoryUpdate(currentData, msg, result, settingsRef.current?.aiMemoryEnabled !== false, lang);
+        if (notice) setAiMemoryNotice(notice);
         const nextData: PlannerData = { ...currentData, chat: nextChat, aiConversations: nextConversations, activeAiConversationId: conversationId, aiMemories: nextMemories };
         if (cloud && agent?.pending.length) {
           const deferredConversation = nextConversations.find((conversation) => conversation.id === conversationId);
@@ -12029,7 +11928,7 @@ if (cached?.data && cached?.settings) {
       /></div>, document.body)}
 
       {drawerOpen && (!(compactLayout && mobileTaskSummary) || candidateDrawerOpen) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
-      {drawerOpen && <Suspense fallback={null}><EditDrawer onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId ? projectProgressBlocks?.find(block => block.id === editingProjectProgressId && block.projectId === editingId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} onOccurrenceOutcome={setRecurringOccurrenceOutcome} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => toggleTaskDone(editingOccurrence ? buildRecurrenceOccurrenceId(editingOccurrence.taskId, editingOccurrence.scheduledDate, editingOccurrence.scheduledStart) : editingRecordId || editingId)} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
+      {drawerOpen && <Suspense fallback={null}><EditDrawer onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId ? projectProgressBlocks?.find(block => block.id === editingProjectProgressId && block.projectId === editingId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} onOccurrenceOutcome={setRecurringOccurrenceOutcome} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => toggleTaskDone(editingOccurrence ? buildRecurrenceOccurrenceId(editingOccurrence.taskId, editingOccurrence.scheduledDate, editingOccurrence.scheduledStart) : editingRecordId || editingId)} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}

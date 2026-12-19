@@ -1,11 +1,30 @@
 import type { PlannerData, TimelineRecord } from "../types";
 import { uid } from "./ids";
-import { hasRecurrenceOccurrenceOnDate } from "./recurrence";
+import { hasRecurrenceOccurrenceOnDate, matchesOccurrence } from "./recurrence";
 import { calculateTimelineRecordEnd } from "./timelineRecords";
 import { taskDuration } from "../WorkspacePresentation";
 
 export type OccurrenceOutcome = "unfinished-return" | "unfinished-stay" | "skipped-return" | "skipped-stay";
 export type OccurrenceOutcomeBuilder = (current: PlannerData) => { data: PlannerData; recordId: string } | undefined;
+
+export function cancelOccurrence(
+  current: PlannerData, taskId: string, occurrence: { scheduledDate: string; scheduledStart: string }, now: string,
+): ReturnType<OccurrenceOutcomeBuilder> {
+  const task = current.tasks.find(item => item.id === taskId);
+  if (!task) return;
+  const matches = (record: TimelineRecord) => matchesOccurrence(record, occurrence.scheduledDate, occurrence.scheduledStart);
+  const records = task.timelineRecords || [];
+  const cancelled: TimelineRecord = records.find(matches) || {
+    id: `${task.id}_occ_cancelled_${Date.now().toString(36)}`, taskId,
+    scheduledDate: occurrence.scheduledDate, scheduledStart: occurrence.scheduledStart,
+    ...calculateTimelineRecordEnd(occurrence.scheduledDate, occurrence.scheduledStart, task.recurrence?.durationMinutes || taskDuration(task)),
+    executionStatus: "cancelled", createdAt: now,
+  };
+  const timelineRecords = records.some(matches)
+    ? records.map(record => matches(record) ? { ...record, executionStatus: "cancelled" as const } : record)
+    : [...records, cancelled];
+  return { data: { ...current, tasks: current.tasks.map(item => item.id === taskId ? { ...item, timelineRecords, updatedAt: now } : item) }, recordId: cancelled.id };
+}
 
 export function applyRecurringOccurrenceOutcome(
   current: PlannerData, taskId: string, occurrence: { scheduledDate: string; scheduledStart: string },

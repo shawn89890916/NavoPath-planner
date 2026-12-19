@@ -2,6 +2,13 @@
 
 ## 2026-12-20
 
+### Desktop · 2.2.3 Beta 6
+
+#### 修复
+
+- 移动、调整或取消重复日程时，仅修改选中的一次，保留其他日期的安排。
+- 从键盘搜索切换任务时，保存当前编辑并将焦点移至目标任务。
+
 ### Desktop · 2.2.3 Beta 5
 
 #### 修复
@@ -4094,6 +4101,13 @@
 # NavoPath Changelog
 
 ## 2026-12-20
+
+### Desktop · 2.2.3 Beta 6
+
+#### Fixed
+
+- Moving, adjusting or cancelling a recurring schedule changes only the selected occurrence and preserves other dates.
+- Switching tasks through keyboard search saves the current edits and moves focus to the target task.
 
 ### Desktop · 2.2.3 Beta 5
 
