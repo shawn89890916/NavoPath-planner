@@ -84,6 +84,7 @@ import { appendAiSubtasks, getAiSubtaskSuggestions } from "./utils/aiSubtasks";
 import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, moveTreeNode, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
+import { archivedProjectIds, isArchivedProjectTask } from "./utils/projectVisibility";
 import { reconcileOverdueTasks } from "./utils/overdueTasks";
 import { useInAppDialog } from "./InAppDialog";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox } from "./components/TaskBlock";
@@ -3885,6 +3886,7 @@ if (cached?.data && cached?.settings) {
   const isViewingToday = timelineWindowAnchorDate === today;
   const projects = data?.projects || [];
   const tasks = data?.tasks || [];
+  const archivedIds = useMemo(() => archivedProjectIds(projects), [projects]);
   const [backgroundRevision, refreshBackgrounds] = useState(0);
   useEffect(()=>{ const off=subscribePluginEvent("calendar:backgrounds-changed",()=>refreshBackgrounds(v=>v+1)); return ()=>{void off();}; },[]);
   // The timeline only renders fixed timetable backgrounds from the event store.
@@ -4337,6 +4339,7 @@ if (cached?.data && cached?.settings) {
 
   const todayCandidates = useMemo(
     () => tasks.filter((task) => {
+      if (isArchivedProjectTask(task, archivedIds)) return false;
       if (task.completed) return false;
       const lane = getExecutionLane(task);
       if (lane === "queued") return false;
@@ -4345,7 +4348,7 @@ if (cached?.data && cached?.settings) {
       if (hasRecurrenceOccurrenceOnDate(task, today)) return false;
       return task.plannedForDate === today || Boolean(task.plannedForDate && task.plannedForDate < today);
     }).sort((a, b) => (a.order || 0) - (b.order || 0)),
-    [tasks, today]
+    [tasks, today, archivedIds]
   );
   const dailyCapacityRisk = useMemo(() => {
     const start = timeToMinutes(settings?.scheduleDayStartTime || "08:00");
@@ -4411,16 +4414,17 @@ if (cached?.data && cached?.settings) {
   };
 
   const unscheduledShelfTasks = useMemo(() => tasks.filter((task) =>
-    !task.completed && !hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)
-  ), [tasks, today]);
+    !isArchivedProjectTask(task, archivedIds) && !task.completed && !hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)
+  ), [tasks, today, archivedIds]);
   const visibleCandidates = useMemo(() => {
     const candidateTasks = productDemo ? (showCompletedCandidates ? [...todayCandidates, ...completedCandidates] : todayCandidates) :
       tasks.filter((task) =>
         (showCompletedCandidates || !task.completed) &&
         (showScheduledCandidates || (!hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)))
       );
-    return [...candidateTasks].sort((first, second) => (first.order || 0) - (second.order || 0));
-  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates]);
+    return candidateTasks.filter(task => !isArchivedProjectTask(task, archivedIds))
+      .sort((first, second) => (first.order || 0) - (second.order || 0));
+  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, archivedIds]);
   function focusCandidateSchedule(schedule: CandidateScheduleSummary) {
     setCompactExecuteView("schedule");
     setTimelineView("daily");

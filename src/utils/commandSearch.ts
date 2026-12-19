@@ -1,6 +1,7 @@
 import type { PlannerData, Settings } from "../types";
 import { SETTINGS_SEARCH_ENTRIES, settingsSearchPath, type SettingsTarget } from "../settingsNavigation";
 import { focusTargetForRecord, type TimelineFocusTarget } from "./timelineRecords";
+import { archivedProjectIds, isArchivedProjectTask } from "./projectVisibility";
 
 export type CommandKind = "action" | "task" | "project" | "note" | "habit" | "setting";
 export type CommandAction = "open" | "focus" | "complete" | "start_timer" | "add_today" | "schedule_now";
@@ -55,13 +56,15 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
       actions: ["open"],
     },
   ];
+  const archivedIds = archivedProjectIds(data.projects || []);
+  const archivedLabel = zh ? "已归档项目" : "Archived project";
   const taskResults = (data.tasks || []).map((task): CommandSearchResult => {
     const record = (task.timelineRecords || []).find((item) => item.executionStatus === "scheduled");
     return {
       id: `task:${task.id}`,
       kind: "task",
       title: task.title,
-      subtitle: task.dueDate || "",
+      subtitle: [isArchivedProjectTask(task, archivedIds) ? archivedLabel : "", task.dueDate].filter(Boolean).join(" · "),
       text: `${task.title} ${task.notes || ""}`.toLowerCase(),
       actions: record ? ["open", "focus", "complete", "start_timer"] : ["open", "add_today", "schedule_now", "start_timer"],
       focusTarget: record ? focusTargetForRecord(record) : undefined,
@@ -71,7 +74,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     id: `project:${project.id}`,
     kind: "project",
     title: project.title,
-    subtitle: project.completed ? (language === "zh" ? "已完成" : "Completed") : "",
+    subtitle: project.archivedAt ? archivedLabel : project.completed ? (language === "zh" ? "已完成" : "Completed") : "",
     text: `${project.title} ${project.notes || ""}`.toLowerCase(),
     actions: ["open"],
   }));

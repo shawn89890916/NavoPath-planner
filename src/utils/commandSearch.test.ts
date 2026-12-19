@@ -20,6 +20,16 @@ const data = {
 } as PlannerData;
 
 describe("command search", () => {
+  it("keeps archived projects and their tasks searchable for recovery", () => {
+    const archived = { id: "p", title: "Archived project", category: "project" as const, notes: "", completed: false,
+      archivedAt: "2026-07-01", createdAt: "now", updatedAt: "now" };
+    const input = { ...data, projects: [archived], tasks: [{ ...data.tasks[0], projectId: "p" }] };
+    const index = buildCommandSearchIndex(input, { language: "en" } as Settings);
+    expect(searchCommands(index, "Archived project")[0]).toMatchObject({ id: "project:p", subtitle: "Archived project" });
+    expect(searchCommands(index, "ESAT")[0].subtitle).toContain("Archived project");
+    const restored = buildCommandSearchIndex({ ...input, projects: [{ ...archived, archivedAt: undefined }] }, { language: "en" } as Settings);
+    expect(searchCommands(restored, "ESAT")[0].subtitle).not.toContain("Archived project");
+  });
   it("finds scheduled tasks and exposes focus target", () => {
     const result = searchCommands(buildCommandSearchIndex(data, {} as Settings), "esat")[0];
     expect(result.title).toBe("Read ESAT notes");
