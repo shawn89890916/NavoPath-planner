@@ -1,5 +1,28 @@
 import type { ContextMenuItem } from "./components/ContextMenu";
 import type { AiUserSummary, CalendarEvent, Language, PlannerData, Settings, Task } from "./types";
+import type { RecurrenceFrequency, TaskRecurrence } from "./types";
+import { SLOT_MINUTES } from "./utils/presentationMinutes";
+import { validIsoDate, validTime } from "./utils/taskEditorFields";
+
+export function normalizeAiRecurrence(value: unknown, date: string, startTime?: string, durationMinutes?: number): TaskRecurrence | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const frequencies: RecurrenceFrequency[] = ["daily", "weekdays", "weekends", "weekly", "biweekly", "monthly", "quarterly"];
+  if (!frequencies.includes(raw.frequency as RecurrenceFrequency)) return undefined;
+  const normalizedStart = validIsoDate(raw.startDate) ? String(raw.startDate) : date;
+  const normalizedTime = validTime(raw.startTime) ? String(raw.startTime) : validTime(startTime) ? startTime : "";
+  return {
+    mode: normalizedTime ? "scheduled" : "flexible",
+    frequency: raw.frequency as RecurrenceFrequency,
+    startDate: normalizedStart,
+    startTime: normalizedTime || undefined,
+    durationMinutes: normalizedTime
+      ? Math.max(SLOT_MINUTES, Math.round((Number(raw.durationMinutes) || durationMinutes || 60) / SLOT_MINUTES) * SLOT_MINUTES)
+      : undefined,
+    endDate: validIsoDate(raw.endDate) ? String(raw.endDate) : undefined,
+    count: Number.isFinite(Number(raw.count)) && Number(raw.count) > 0 ? Number(raw.count) : undefined,
+  };
+}
 export { normalizeAiReply } from "./utils/aiReply";
 
 export type AiMentionKind = "task" | "project" | "habit" | "note" | "plugin";

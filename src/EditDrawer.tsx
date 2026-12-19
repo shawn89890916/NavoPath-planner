@@ -4,12 +4,13 @@ import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor"
 import { uid } from "./utils/ids";
 import { setTaskCompletion } from "./utils/taskCompletion";
 import { workspaceNow } from "./workspaceEnvironment";
+import { applyRecurringOccurrenceOutcome, type OccurrenceOutcomeBuilder } from "./utils/recurringOccurrenceOutcome";
 import { SettingColorInput } from "./components/SettingsControls";
 import { SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, categories, addMinutes, taskDuration, recurrenceOptions, recurrenceLabel, formatMinutes, formatDuration, ProjectChoice, ProjectCreateRow } from "./WorkspacePresentation";
 import React, { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { lazy, Suspense } from "react";
-import type { Habit, Language, PlannerData, Priority, Project, ProjectProgressBlock, RecurrenceFrequency, Subtask, Task, TaskLevel, TaskRecurrence } from "./types";
+import type { Habit, Language, PlannerData, Priority, Project, ProjectProgressBlock, RecurrenceFrequency, Subtask, Task, TaskLevel, TaskRecurrence, TimelineRecord } from "./types";
 import { t } from "./i18n";
 import { taskMetaPatch } from "./utils/productivityModel";
 import { addDays, buildRecurrenceOccurrenceId, isRecurringScheduledTask } from "./utils/recurrence";
@@ -72,11 +73,11 @@ export default function EditDrawer(props: {
   onProjectArchive?: (projectId: string, archived: boolean) => void;
   onAddProjectTask?: (projectId: string, title: string) => void;
   onToggleProjectTask?: (taskId: string) => void;
-  onOccurrenceOutcome: (taskId: string, occurrence: EditingOccurrence, outcome: "unfinished-return" | "unfinished-stay" | "skipped-return" | "skipped-stay") => void;
+  onOccurrenceOutcome: (build: OccurrenceOutcomeBuilder) => void;
   menuRepeat?: boolean;
   engagementEnabled?: boolean;
   habitsEnabled: boolean;
-  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
+  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
   onEditSchedule: (taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) => string | undefined; weekStartsOn: 0 | 1;
   editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onReplanOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
@@ -491,7 +492,9 @@ export default function EditDrawer(props: {
       };
       setIncompleteMenuOpen(false);
       if (props.editingOccurrence) {
-        props.onOccurrenceOutcome(props.task.id, props.editingOccurrence, outcome);
+        const { id } = props.task;
+        const occurrence = props.editingOccurrence;
+        props.onOccurrenceOutcome(current => applyRecurringOccurrenceOutcome(current, id, occurrence, outcome, props.today, workspaceNow().toISOString()));
         return;
       }
       if (props.editingRecordId && props.data && props.saveData) {
@@ -532,7 +535,18 @@ export default function EditDrawer(props: {
     };
     const recurrenceEditor = recurrenceDraft || fixedRecurrence;
     const setCandidateReschedule = (date: string) => {
-      props.onQuickReschedule(props.task!.id, date, activeRecord?.id, props.editingOccurrence || undefined);
+      const taskId = props.task!.id;
+      const occurrence = props.editingOccurrence || undefined;
+      props.onQuickReschedule(taskId, date, activeRecord?.id, occurrence, (duration, record) => {
+        const sourceDate = occurrence?.scheduledDate || record!.scheduledDate;
+        const start = occurrence?.scheduledStart || record!.scheduledStart;
+        const end = calculateTimelineRecordEnd(sourceDate, start, duration);
+        const nextEnd = calculateTimelineRecordEnd(date, start, duration);
+        return props.onEditSchedule(taskId,
+          { date: sourceDate, start, endDate: end.scheduledEndDate || sourceDate, end: end.scheduledEnd },
+          { date, start, endDate: nextEnd.scheduledEndDate || date, end: nextEnd.scheduledEnd },
+          duration, record?.id, occurrence);
+      });
       setRescheduleOpen(false);
       setQuickActionMenu(null);
     };
