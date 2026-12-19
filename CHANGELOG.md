@@ -2,6 +2,13 @@
 
 ## 2026-12-19
 
+### Desktop · 2.2.2 Beta 17
+
+#### 改进
+
+- 习惯标题打开管理，箭头单独折叠，计数旁可直接添加。
+- 习惯与阅读支持右键菜单，习惯详情不再留空档。
+
 ### Desktop · 2.2.2 Beta 16
 
 #### 修复
@@ -4053,6 +4060,13 @@
 # NavoPath Changelog
 
 ## 2026-12-19
+
+### Desktop · 2.2.2 Beta 17
+
+#### Improved
+
+- Open habit management from the title, collapse with the arrow, or add a habit beside the count.
+- Habits and Reading now have context menus; habit details no longer leave a gap.
 
 ### Desktop · 2.2.2 Beta 16
 
