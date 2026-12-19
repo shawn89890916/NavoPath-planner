@@ -1,0 +1,189 @@
+name: NavoPath 2.2.2 candidate builds (no publication)
+on:
+  push:
+    branches: [qa/navopath-stable-222-beta17-receipt]
+    paths: [.github/workflows/stable-222-beta17-candidate.yml]
+permissions:
+  contents: read
+env:
+  VITE_CHATGPT_MCP_RESOURCE_URL: https://connect.navopath.com/mcp
+  VITE_CHATGPT_MCP_MANAGEMENT_URL: https://mcp-beta.navopath.com/app/mcp/manage
+  VITE_CHATGPT_MCP_AUTH_ORIGIN: https://qbfqiruwgyaxbzdyshdf.supabase.co
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: e15d6ada9f8f3880b70501b13c1ebb7020e47150
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check changelog and release notes
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "v$($pkg.version)" }
+          node scripts/changelog-maintain.mjs --check --release-tag="$releaseTag" --baseline-ref=HEAD^ --audit-migration-if-legacy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check desktop release policy and tag
+        shell: pwsh
+        run: |
+          node scripts/prepare-desktop-release.mjs --check-policy
+          if ($LASTEXITCODE -ne 0) { throw "Desktop release policy validation failed" }
+          $version = node -p "require('./package.json').version"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Release tag must match package.json version v$version"
+          }
+
+
+      - name: Verify product tests and CSS
+        env:
+          EXTENSION_CATALOG_REF: desktop-beta
+        run: |
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run css:check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run extensions:check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test mcp-worker/src/superProductivitySync.node-test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check integrations/super-productivity-navopath/plugin.js
+
+      - name: Verify native Chromium Metrics storage
+        run: node scripts/metrics-storage-browser.cjs
+
+      - name: Verify native Chromium intent
+        run: node scripts/metrics-storage-browser.cjs
+        env:
+          NAVOPATH_INTENT_ONLY: "1"
+
+      - name: Build Windows desktop release
+        env:
+          VITE_NAVO_ANNOUNCEMENT_URL: https://qbfqiruwgyaxbzdyshdf.supabase.co
+          VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY: ${{ vars.NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY }}
+        run: |
+          node scripts/check-desktop-announcement-config.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-packaged-desktop-announcement.mjs
+
+      - name: Verify Windows upgrade from 2.2.1
+        shell: pwsh
+        run: ./scripts/post-update-installer-smoke.ps1 -PreviousVersion '2.2.1'
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-windows
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            D:/navopath-build/latest.yml
+            D:/navopath-build/beta.yml
+            D:/navopath-build/NavoPath-Setup.exe
+            D:/navopath-build/NavoPath-Setup.exe.blockmap
+            D:/navopath-build/NavoPath-Portable.exe
+
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: e15d6ada9f8f3880b70501b13c1ebb7020e47150
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check desktop release policy and tag
+        shell: bash
+        run: |
+          node scripts/prepare-desktop-release.mjs --check-policy
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Release tag must match package.json version v$version" >&2
+            exit 1
+          fi
+
+
+      - name: Verify Electron and release script tests on macOS
+        run: node --test "electron/*.test.cjs" "scripts/prepare-desktop-release.test.mjs"
+
+      - name: Build macOS desktop release
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          VITE_NAVO_ANNOUNCEMENT_URL: https://qbfqiruwgyaxbzdyshdf.supabase.co
+          VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY: ${{ vars.NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY }}
+        run: |
+          node scripts/check-desktop-announcement-config.mjs
+          npm run dist:mac
+
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-macos
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            release-build/latest-mac.yml
+            release-build/beta-mac.yml
+            release-build/NavoPath-macOS-universal.dmg
+            release-build/NavoPath-macOS-arm64.dmg
+            release-build/NavoPath-macOS-x64.dmg
+
+  check-web-adapter:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: e15d6ada9f8f3880b70501b13c1ebb7020e47150
+          fetch-depth: 0
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@v7
+        with:
+          ref: 28501f29cf0929e0cb4188a5e89c07c390e5bd55
+          persist-credentials: false
+          path: site
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Verify the existing production web adapter against exact stable source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "e15d6ada9f8f3880b70501b13c1ebb7020e47150"
+          test "$(git -C candidate rev-parse HEAD^)" = 072459e4b7281f1e07339b68812d137c23532f76
+          node site/deploy/stable-web/adapt-release.mjs candidate v2.2.2
+          npm ci --prefix candidate --no-audit --no-fund
+          npm run build:navopath --prefix candidate -- --base=/stable-app/ --outDir "$RUNNER_TEMP/candidate-web"
+          test -s "$RUNNER_TEMP/candidate-web/index.html"
+          grep -F '/stable-app/assets/' "$RUNNER_TEMP/candidate-web/index.html"
