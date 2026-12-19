@@ -1,0 +1,53 @@
+name: NavoPath iPhone personal test package
+on:
+  push:
+    branches: [qa/ios-personal-beta15-artifact]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3ad9febafcfae4dbca5a0a7d5a646382cbf0d058
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ios:sync && npm run ios:check
+      - name: Build arm64 iPhoneOS bundle without signing
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "3ad9febafcfae4dbca5a0a7d5a646382cbf0d058"
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/navopath-ios" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
+      - name: Validate and package device IPA
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/navopath-ios/Build/Products/Release-iphoneos/App.app"
+          test -f "$app/Info.plist"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = com.navopath.app
+          test "$(xcrun lipo -archs "$app/$executable")" = arm64
+          xcrun vtool -show-build "$app/$executable" | grep -E 'platform[[:space:]]+IOS$'
+          test ! -e "$app/embedded.mobileprovision"
+          test -f "$app/public/index.html"
+          test -z "$(find "$app" -name '*.appex')"
+          mkdir -p "$RUNNER_TEMP/packing/Payload" "$RUNNER_TEMP/upload"
+          ditto "$app" "$RUNNER_TEMP/packing/Payload/NavoPath.app"
+          cd "$RUNNER_TEMP/packing"
+          ditto -c -k --norsrc --keepParent Payload "$RUNNER_TEMP/upload/NavoPath-iPhone-Beta15.ipa"
+          cd "$RUNNER_TEMP/upload"
+          unzip -tq NavoPath-iPhone-Beta15.ipa
+          unzip -Z1 NavoPath-iPhone-Beta15.ipa | grep -x 'Payload/NavoPath.app/Info.plist'
+          shasum -a 256 NavoPath-iPhone-Beta15.ipa | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NavoPath-iPhone-Beta15-personal-test
+          path: ${{ runner.temp }}/upload/*
+          if-no-files-found: error
+          retention-days: 3
