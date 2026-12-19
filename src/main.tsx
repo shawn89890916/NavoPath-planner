@@ -9657,6 +9657,19 @@ if (cached?.data && cached?.settings) {
   function chooseCommand(result: CommandSearchResult) {
     setCommandOpen(false);
     setCommandQuery("");
+    if (drawerOpen) {
+      if (!editingId || addType !== "task") {
+        showToast(lang === "zh" ? "请先保存或关闭当前编辑器。" : "Save or close the current editor first.");
+        return;
+      }
+      saveDrawerTaskChanges(editingId);
+      dismissTaskDrawer(() => window.setTimeout(() => openCommandResult(result), 0));
+      return;
+    }
+    openCommandResult(result);
+  }
+
+  function openCommandResult(result: CommandSearchResult) {
     if (result.focusTarget) {
       showTimelineWorkspace();
       setSelectedDate(result.focusTarget.date);
@@ -9709,6 +9722,11 @@ if (cached?.data && cached?.settings) {
       if (event.isComposing || (event.target as Element)?.closest?.(".ui-context-root")) return;
       const shortcut = matchShortcut(event);
       if (!shortcut) return;
+      if (commandOpen && shortcut.id === "command-search") {
+        event.preventDefault();
+        document.querySelector<HTMLInputElement>(".df-command-palette input")?.focus();
+        return;
+      }
       if (shortcut.id === "undo-task-operation") {
         if (drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || habitPanel || drag || dragCreate
           || dragOverlay || mobilePlacement || commandOpen || scheduleTemplateOpen || dialog.host || unfinishedNotification || notificationCenterOpen || document.querySelector('[aria-modal="true"]')

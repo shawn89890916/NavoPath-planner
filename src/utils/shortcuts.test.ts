@@ -19,6 +19,19 @@ describe("shortcuts", () => {
     expect(isTypingContext({ tagName: "button" } as unknown as EventTarget)).toBe(false);
   });
 
+  it("opens search from text fields while leaving text undo and composition native", () => {
+    const target = { tagName: "textarea" } as unknown as EventTarget;
+    const event = (key: string, patch: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: true, target, ...patch }) as KeyboardEvent;
+    expect(matchShortcut(event("k"))?.id).toBe("command-search");
+    expect(matchShortcut(event("k", { ctrlKey: false, metaKey: true }))?.id).toBe("command-search");
+    for (const patch of [{ isComposing: true }, { altKey: true }, { shiftKey: true }, { repeat: true }]) {
+      expect(matchShortcut(event("k", patch))).toBeNull();
+    }
+    expect(matchShortcut(event("z"))).toBeNull();
+    expect(matchShortcut(event("Backspace", { ctrlKey: false }))).toBeNull();
+    expect(matchShortcut(event("Delete", { ctrlKey: false }))).toBeNull();
+  });
+
   it("matches Ctrl or Cmd+Z only for fresh, unhandled non-editing events", () => {
     const input = { tagName: "input" } as unknown as EventTarget;
     const editor = { tagName: "span", isContentEditable: true } as unknown as EventTarget;

@@ -65,12 +65,14 @@ export function groupShortcutsByScope(shortcuts: ShortcutDefinition[] = SHORTCUT
 }
 
 export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinition[] = SHORTCUTS): ShortcutDefinition | null {
-  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || isTypingContext(event.target)) return null;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return null;
+  const searchInText = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toUpperCase() === "K";
+  if (isTypingContext(event.target) && !searchInText) return null;
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const hasPrimary = event.ctrlKey || event.metaKey;
   return shortcuts.find((shortcut) => shortcut.keys.some((combo) => {
     if (combo === "Ctrl/Cmd+Z") return hasPrimary && !event.shiftKey && !event.altKey && !event.repeat && key === "Z";
-    if (combo === "Ctrl/Cmd+K") return hasPrimary && key === "K";
+    if (combo === "Ctrl/Cmd+K") return hasPrimary && !event.altKey && !event.shiftKey && !event.repeat && key === "K";
     if (combo.toUpperCase() === "SPACE") {
       return !event.ctrlKey && !event.metaKey && !event.altKey && !isInteractiveControl(event.target) && (event.key === " " || key.toUpperCase() === "SPACE");
     }

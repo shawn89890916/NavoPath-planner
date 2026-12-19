@@ -114,6 +114,15 @@ export default function EditDrawer(props: {
   const selectedProject = props.projects.find((project) => String(project.id) === String(f.projectId));
   const selectedProjectTitle = selectedProject?.title || (zh ? "未归属" : "Unassigned");
   useEffect(() => {
+    if (!props.editing || !props.task?.id || props.compactSummary) return;
+    const timer = window.setTimeout(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLTextAreaElement>(".df-drawer .df-detail-title-trevor")?.focus({ preventScroll: true });
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [props.editing, props.task?.id, props.compactSummary]);
+  useEffect(() => {
     setRecurrenceOpen(!!props.menuRepeat);
     setRecurrenceDraft(null);
     setRescheduleOpen(false);
