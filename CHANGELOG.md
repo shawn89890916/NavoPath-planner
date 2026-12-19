@@ -9,6 +9,11 @@
 - 移动、调整或取消重复日程时，仅修改选中的一次，保留其他日期的安排。
 - 从键盘搜索切换任务时，保存当前编辑并将焦点移至目标任务。
 - 恢复备份前检查版本和任务、项目数据，避免无效备份覆盖工作区。
+- 归档项目的任务从候选区移除，仍可通过搜索找到并恢复项目。
+- 改善短视口和软键盘下的任务详情与备注操作，输入法组合时按 Esc 不会误关闭详情。
+- 移动习惯安排浮层不再遮挡操作，任务勾选框间距更清晰。
+- 项目推进块和跨日续段可拖动到目标时间，删除推进块时保留真实子任务。
+- 关闭或保存任务抽屉时保留已独立保存的字段，避免多余撤销。
 
 ### Desktop · 2.2.3 Beta 5
 
@@ -4110,6 +4115,11 @@
 - Moving, adjusting or cancelling a recurring schedule changes only the selected occurrence and preserves other dates.
 - Switching tasks through keyboard search saves the current edits and moves focus to the target task.
 - Backup restoration checks the version and task and project data before replacing the workspace.
+- Archived project tasks leave candidate lists. Search can still find them and restore their projects.
+- Task details and notes work better in short viewports and with the on-screen keyboard. Escape keeps details open during IME composition.
+- Habit scheduling menus no longer cover mobile controls, and task checkboxes have clearer spacing.
+- Project progress blocks and overnight continuations can be dragged to the intended time. Removing a progress block preserves its actual subtasks.
+- Closing or saving the task drawer preserves independently saved fields and avoids unnecessary undo entries.
 
 ### Desktop · 2.2.3 Beta 5
 
