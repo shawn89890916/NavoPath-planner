@@ -150,6 +150,13 @@ export function hasRecurrenceOccurrenceOnDate(task: Task, date: string) {
   return enumerateRecurrenceDates(task.recurrence, new Set([date])).includes(date);
 }
 
+/** A moved occurrence must not replace another occurrence or execution. */
+export function canMoveRecurringOccurrence(task: Task, date: string, recordId?: string) {
+  const records = task.timelineRecords || [];
+  if (records.some(record => record.id !== recordId && record.scheduledDate === date && record.executionStatus !== "cancelled")) return false;
+  return !hasRecurrenceOccurrenceOnDate(task, date) || records.some(record => record.scheduledDate === date);
+}
+
 export function matchesOccurrence(record: TimelineRecord, scheduledDate: string, scheduledStart?: string) {
   if (record.scheduledDate !== scheduledDate) return false;
   if (!scheduledStart) return true;
