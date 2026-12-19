@@ -23,7 +23,7 @@ export default defineConfig({
     minify: "terser",
     terserOptions: {
       ecma: 2020,
-      compress: { passes: 3 },
+      compress: { passes: 5, hoist_vars: true },
       format: { comments: false },
     },
     rollupOptions: {

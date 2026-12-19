@@ -1,6 +1,10 @@
-import type { Task, TaskRecurrence, TimelineRecord } from "../types";
+import type { RecurrenceFrequency, Task, TaskRecurrence, TimelineRecord } from "../types";
 
 const RECURRENCE_OCCURRENCE_MARKER = "__occ__";
+
+export function isRecurrenceFrequency(value: unknown): value is RecurrenceFrequency {
+  return ["daily", "weekdays", "weekends", "weekly", "biweekly", "monthly", "quarterly"].includes(value as string);
+}
 
 function localIso(date: Date) {
   const year = date.getFullYear();

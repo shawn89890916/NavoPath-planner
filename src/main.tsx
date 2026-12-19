@@ -43,7 +43,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { Suspense, lazy } from "react";
-import type { AgentAuditEntry, AgentRunState, AiConversation, CalendarEvent, Category, ExecutionLane, ExternalCalendarOccurrence, ExternalCalendarSource, Habit, Language, NullablePriority, PlannerApi, PlannerData, Priority, Project, RecurrenceFrequency, Settings, Subtask, Task, TaskLevel, TaskRecurrence, TimelineRecord, WidgetAction, WidgetSnapshot, WidgetTimerRuntime } from "./types";
+import type { AgentAuditEntry, AgentRunState, AiConversation, CalendarEvent, Category, ExecutionLane, ExternalCalendarOccurrence, ExternalCalendarSource, Habit, Language, NullablePriority, PlannerApi, PlannerData, Priority, Project, Settings, Subtask, Task, TaskLevel, TaskRecurrence, TimelineRecord, WidgetAction, WidgetSnapshot, WidgetTimerRuntime } from "./types";
 import { callAiAssistant, decideAgentRun, listAgentAuditRuns, type AiAction } from "./aiAssistantApi";
 
 
@@ -56,7 +56,7 @@ import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
-import { installBrowserFallback, createLocalWorkspaceApi, getCloudAuthenticationApi, forceLocalPreviewMode, usesLocalPreview, STORAGE_WRITE_ERROR_EVENT, reportStorageWriteError } from "./browserFallback";
+import { installBrowserFallback, createLocalWorkspaceApi, getCloudAuthenticationApi, forceLocalPreviewMode, usesLocalPreview, STORAGE_WRITE_ERROR_EVENT, reportStorageWriteError, persistedCategory as validCategory, normalizeTaskRecurrence } from "./browserFallback";
 import { isWorkspaceOutage } from "./legacyWorkspace";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { getVisibleDays, pointerToDateTime, timeBlockTop, timeBlockHeight, HOUR_HEIGHT, timelineColumnBounds, timelineHourSlots } from "./timelineGeometry";
@@ -463,16 +463,6 @@ const LOCAL_BOOTSTRAP_PREFIX = "navopath-bootstrap";
 
 
 
-function validCategory(value: unknown): Category {
-  return ["exam", "uk", "us", "essay", "materials", "project", "personal"].includes(String(value))
-    ? value as Category
-    : "personal";
-}
-
-function validPriority(value: unknown): NullablePriority {
-  return normalizeTaskPriority(value);
-}
-
 
 
 function normalizeTaskStartTime(value: unknown, fallback = "09:00") {
@@ -484,26 +474,6 @@ function normalizeTaskDuration(value: unknown, fallback = 60) {
   const minutes = Number(value);
   const safe = Number.isFinite(minutes) && minutes > 0 ? minutes : fallback;
   return Math.max(SLOT_MINUTES, Math.min(1440, Math.round(safe / SLOT_MINUTES) * SLOT_MINUTES));
-}
-
-function normalizeAiRecurrence(value: unknown, date: string, startTime?: string, durationMinutes?: number): TaskRecurrence | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const raw = value as Record<string, unknown>;
-  const frequencies: RecurrenceFrequency[] = ["daily", "weekdays", "weekends", "weekly", "biweekly", "monthly", "quarterly"];
-  if (!frequencies.includes(raw.frequency as RecurrenceFrequency)) return undefined;
-  const normalizedStart = validIsoDate(raw.startDate) ? String(raw.startDate) : date;
-  const normalizedTime = validTime(raw.startTime) ? String(raw.startTime) : validTime(startTime) ? startTime : "";
-  return {
-    mode: normalizedTime ? "scheduled" : "flexible",
-    frequency: raw.frequency as RecurrenceFrequency,
-    startDate: normalizedStart,
-    startTime: normalizedTime || undefined,
-    durationMinutes: normalizedTime
-      ? Math.max(SLOT_MINUTES, Math.round((Number(raw.durationMinutes) || durationMinutes || 60) / SLOT_MINUTES) * SLOT_MINUTES)
-      : undefined,
-    endDate: validIsoDate(raw.endDate) ? String(raw.endDate) : undefined,
-    count: Number.isFinite(Number(raw.count)) && Number(raw.count) > 0 ? Number(raw.count) : undefined,
-  };
 }
 
 function hourLabel(minutes: number) {
@@ -4082,13 +4052,8 @@ if (cached?.data && cached?.settings) {
         const computedStartMinutes = timeToMinutes(scheduledStart);
         const actualDuration = computedEndMinutes - computedStartMinutes;
         if (durationMinutes > 0 && actualDuration > durationMinutes * 3) {
-          console.warn("[timeline] short task rendered too tall", {
-            taskId: task.id,
-            title: task.title,
-            durationMinutes,
-            actualDuration,
-            scheduledStart,
-            scheduledEnd,
+          if (import.meta.env.DEV) console.warn("[timeline] short task rendered too tall", {
+            taskId: task.id, title: task.title, durationMinutes, actualDuration, scheduledStart, scheduledEnd,
           });
           scheduledEnd = addMinutes(scheduledStart, durationMinutes);
         }
@@ -6817,7 +6782,7 @@ if (cached?.data && cached?.settings) {
   }
 
   /** Apply a timeline gesture to one occurrence using the same rules as the schedule editor. */
-  function rescheduleRecurringTimelineBlock(displayId: string, date: string, start: string, duration: number): boolean {
+  function rescheduleRecurringTimelineBlock(displayId: string, date: string | undefined, start: string, duration?: number): boolean {
     const current = dataRef.current;
     if (!current) return false;
     const occurrence = parseRecurrenceOccurrenceId(displayId);
@@ -6831,6 +6796,8 @@ if (cached?.data && cached?.settings) {
     if (!sourceDate || !sourceStart) return true;
     const sourceEnd = record ? normalizeTimelineRecord(record)
       : calculateTimelineRecordEnd(sourceDate, sourceStart, owner.recurrence?.durationMinutes || taskDuration(owner));
+    date ||= sourceDate;
+    duration ||= record ? timelineRecordDurationMinutes(record) : owner.recurrence?.durationMinutes || taskDuration(owner);
     const nextEnd = calculateTimelineRecordEnd(date, start, duration);
     const error = editTaskSchedule(owner.id,
       { date: sourceDate, start: sourceStart, endDate: sourceEnd.scheduledEndDate || sourceDate, end: sourceEnd.scheduledEnd },
@@ -6842,12 +6809,7 @@ if (cached?.data && cached?.settings) {
 
   /** Move a TimelineRecord to a new start time, preserving duration. */
   function moveTimelineRecord(recordId: string, newStart: string, newDate?: string, durationMinutes?: number) {
-    const occurrence = parseRecurrenceOccurrenceId(recordId);
-    const owner = occurrence ? dataRef.current?.tasks.find(task => task.id === occurrence.taskId) : undefined;
-    const record = recordByIdMap.get(recordId);
-    const date = newDate || record?.scheduledDate || occurrence?.scheduledDate;
-    const minutes = durationMinutes || (record ? timelineRecordDurationMinutes(record) : owner?.recurrence?.durationMinutes);
-    if (date && minutes && rescheduleRecurringTimelineBlock(recordId, date, newStart, minutes)) return;
+    if (rescheduleRecurringTimelineBlock(recordId, newDate, newStart, durationMinutes)) return;
     const current = dataRef.current;
     if (!current) return;
     const sourceRecordId = resolveTimelineRecordId(recordId);
@@ -7841,10 +7803,10 @@ if (cached?.data && cached?.settings) {
     const conversationId = activeAiConversationId || dataForHistory.activeAiConversationId || conversationsBefore[0]?.id || uid("conversation");
     if (!activeAiConversationId) setActiveAiConversationId(conversationId);
 
-    const requestController = new AbortController();
-    const progressPhases = aiAttachment
-      ? (lang === "zh" ? ["正在读取附件", "正在读取工作区", "正在分析请求", "正在准备执行", "正在整理答案"] : ["Reading attachment", "Reading workspace", "Analyzing request", "Preparing actions", "Organizing answer"])
-      : (lang === "zh" ? ["正在连接 AI", "正在读取工作区", "正在分析请求", "正在准备执行", "正在整理答案"] : ["Connecting to AI", "Reading workspace", "Analyzing request", "Preparing actions", "Organizing answer"]);
+    const { controller: requestController, owns: ownsRequest, check: checkRequest } = beginAiRequest();
+    const progressPhases = lang === "zh"
+      ? [aiAttachment ? "正在读取附件" : "正在连接 AI", "正在读取工作区", "正在分析请求", "正在准备执行", "正在整理答案"]
+      : [aiAttachment ? "Reading attachment" : "Connecting to AI", "Reading workspace", "Analyzing request", "Preparing actions", "Organizing answer"];
     let progressIndex = 0;
     const progressTimer = window.setInterval(() => {
       progressIndex = Math.min(progressIndex + 1, progressPhases.length - 1);
@@ -7852,15 +7814,6 @@ if (cached?.data && cached?.settings) {
         ? { ...message, steps: [{ label: progressPhases[progressIndex], status: "running" }] }
         : message));
     }, 1600);
-    aiAbortRef.current?.abort();
-    aiAbortRef.current = requestController;
-    const requestWorkspace = loadedWorkspaceKeyRef.current;
-    const ownsRequest = () => ownsAiRequest(requestController, requestWorkspace, aiAbortRef.current, loadedWorkspaceKeyRef.current);
-    const checkRequest = () => {
-      if (!ownsRequest() || requestController.signal.aborted) {
-        throw new Error(lang === "zh" ? "请求已取消。" : "Request cancelled.");
-      }
-    };
     try {
       if (cloud) {
         await flushPendingSettings({ urgent: true }).catch(() => undefined);
@@ -8188,6 +8141,17 @@ if (cached?.data && cached?.settings) {
 
   function cancelAi() {
     aiAbortRef.current?.abort();
+  }
+
+  function beginAiRequest() {
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    const workspace = loadedWorkspaceKeyRef.current;
+    aiAbortRef.current = controller;
+    const owns = () => ownsAiRequest(controller, workspace, aiAbortRef.current, loadedWorkspaceKeyRef.current);
+    const active = () => owns() && !controller.signal.aborted;
+    const check = () => { if (!active()) throw new Error(); };
+    return { controller, owns, active, check };
   }
 
   function stopAiRequest() {
@@ -8941,12 +8905,7 @@ if (cached?.data && cached?.settings) {
     const messageIndex = aiMessages.findIndex((message) => message.id === messageId);
     const existing = messageIndex >= 0 ? aiMessages[messageIndex]?.agent : undefined;
     if ((!isAiActive() && decision === "approve") || !existing?.runId || aiBusy) return false;
-    const request = new AbortController();
-    const workspace = loadedWorkspaceKeyRef.current;
-    aiAbortRef.current?.abort();
-    aiAbortRef.current = request;
-    const owns = () => ownsAiRequest(request, workspace, aiAbortRef.current, loadedWorkspaceKeyRef.current);
-    const active = () => owns() && !request.signal.aborted;
+    const { controller: request, owns, active } = beginAiRequest();
     setAiBusy(true);
     try {
       const mode = decision === "approve" ? "agent_confirm" : decision === "reject" ? "agent_reject" : "agent_undo";
@@ -8997,7 +8956,7 @@ if (cached?.data && cached?.settings) {
   function buildImportedTask(action: Extract<AiAction, { type: "import_schedule_item" }>, existingTasks: Task[]): Task {
     const { title = "", date = today, startTime, endTime, endDate } = action;
     const projectId = projects.find((project) => project.id === action.projectId)?.id;
-    const recurrence = normalizeAiRecurrence(action.recurrence, date, startTime, action.durationMinutes);
+    const recurrence = normalizeTaskRecurrence(action.recurrence, { date, startTime, durationMinutes: action.durationMinutes });
     const span = startTime && endTime
       ? endDate && validIsoDate(endDate) && endDate > date
         ? calendarDateTimeSpanMinutes(date, startTime, endDate, endTime)
@@ -9007,7 +8966,7 @@ if (cached?.data && cached?.settings) {
     const task: Task = {
       ...makeSmartTask({ ...defaultForm("task"), title, projectId: projectId || "", dueDate: date, estimatedHours: duration / 60 }),
       category: validCategory(action.category),
-      priority: validPriority(action.priority),
+      priority: normalizeTaskPriority(action.priority),
       notes: action.notes || "",
       recurrence,
     };
@@ -9052,7 +9011,7 @@ if (cached?.data && cached?.settings) {
         id: `ai_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 8)}`,
         title: action.title,
         category: "personal",
-        priority: validPriority(a.priority),
+        priority: normalizeTaskPriority(a.priority),
         importance: null,
         urgency: null,
         notes: (a.reason as string) || "",
@@ -9642,28 +9601,26 @@ if (cached?.data && cached?.settings) {
       openSettingsSection(result.settingsTarget || "general");
       return;
     }
+    const id = result.id.slice(result.kind.length + 1);
     if (result.kind === "task") {
-      const taskId = result.id.replace("task:", "");
-      const task = tasks.find((item) => item.id === taskId);
+      const task = tasks.find((item) => item.id === id);
       if (task) openTaskEdit(task);
       return;
     }
     if (result.kind === "project") {
-      const projectId = result.id.replace("project:", "");
-      const project = projects.find((item) => item.id === projectId);
+      const project = projects.find((item) => item.id === id);
       if (project) openProjectEdit(project);
       return;
     }
     if (result.kind === "habit") {
-      const habitId = result.id.replace("habit:", "");
-      const scheduled = (dataRef.current?.habitDailyStates || []).find((item) => item.habitId === habitId && item.date === today && item.timelineRecordId);
+      const scheduled = (dataRef.current?.habitDailyStates || []).find((item) => item.habitId === id && item.date === today && item.timelineRecordId);
       if (scheduled?.timelineRecordId) {
         focusHabitSchedule(scheduled.timelineRecordId);
         return;
       }
       const now = workspaceNow();
       const rounded = Math.floor((now.getHours() * 60 + now.getMinutes()) / SLOT_MINUTES) * SLOT_MINUTES;
-      scheduleHabitAt(habitId, today, minutesToTime(rounded));
+      scheduleHabitAt(id, today, minutesToTime(rounded));
     }
   }
 

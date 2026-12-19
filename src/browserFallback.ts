@@ -9,6 +9,9 @@ import { isUneditedMigratedCourse } from "./utils/courseBackground";
 import type { AgentRunState, AiAction, AiPersonalizationProfile, ChatMessage, HabitDailyState, PlannerApi, PlannerData, Settings, Subtask, Task, TaskAiInference, TaskRecurrence, TimelineRecord } from "./types";
 import { normalizeSettings } from "./defaultSettings";
 import { normalizeTaskPriority } from "./utils/taskDefaults";
+import { isRecurrenceFrequency } from "./utils/recurrence";
+import { validIsoDate, validTime } from "./utils/taskEditorFields";
+import { SLOT_MINUTES } from "./utils/presentationMinutes";
 import { normalizeEngagement } from "./utils/engagement";
 import { normalizeTreeOrder } from "./utils/treeOrder";
 import { inferWorkflowStatus, normalizeTimeEntry } from "./utils/productivity";
@@ -158,7 +161,7 @@ function persistedDate(value: unknown) {
     : undefined;
 }
 
-function persistedCategory(value: unknown): Task["category"] {
+export function persistedCategory(value: unknown): Task["category"] {
   return ["exam", "uk", "us", "essay", "materials", "project", "personal"].includes(String(value))
     ? value as Task["category"]
     : "personal";
@@ -315,18 +318,19 @@ function normalizeAiInference(
   return duration || project ? { duration, project } : undefined;
 }
 
-function normalizeTaskRecurrence(value: unknown): TaskRecurrence | undefined {
+export function normalizeTaskRecurrence(value: unknown, imported?: { date: string; startTime?: string; durationMinutes?: number }): TaskRecurrence | undefined {
   if (!isRecord(value)) return undefined;
-  const frequencies: TaskRecurrence["frequency"][] = [
-    "daily", "weekdays", "weekends", "weekly", "biweekly", "monthly", "quarterly",
-  ];
-  if (!frequencies.includes(value.frequency as TaskRecurrence["frequency"])) return undefined;
-  const startDate = persistedDate(value.startDate);
+  if (!isRecurrenceFrequency(value.frequency)) return undefined;
+  const startDate = imported ? validIsoDate(value.startDate) ? String(value.startDate) : imported.date : persistedDate(value.startDate);
   if (!startDate) return undefined;
-  const startTime = persistedTime(value.startTime, "");
-  const mode = value.mode === "scheduled" && startTime ? "scheduled" : "flexible";
-  const endDate = persistedDate(value.endDate);
-  const count = typeof value.count === "number" && Number.isFinite(value.count) && value.count > 0
+  const startTime = imported
+    ? validTime(value.startTime) ? String(value.startTime) : validTime(imported.startTime) ? imported.startTime : ""
+    : persistedTime(value.startTime, "");
+  const mode = (imported ? startTime : value.mode === "scheduled" && startTime) ? "scheduled" : "flexible";
+  const endDate = imported ? validIsoDate(value.endDate) ? String(value.endDate) : undefined : persistedDate(value.endDate);
+  const count = imported
+    ? Number.isFinite(Number(value.count)) && Number(value.count) > 0 ? Number(value.count) : undefined
+    : typeof value.count === "number" && Number.isFinite(value.count) && value.count > 0
     ? boundedInteger(value.count, 1, MAX_RECURRENCE_COUNT, 1)
     : undefined;
   return {
@@ -335,9 +339,11 @@ function normalizeTaskRecurrence(value: unknown): TaskRecurrence | undefined {
     startDate,
     startTime: mode === "scheduled" ? startTime : undefined,
     durationMinutes: mode === "scheduled"
-      ? boundedInteger(value.durationMinutes, 5, MAX_RECURRENCE_DURATION_MINUTES, 60)
+      ? imported
+        ? Math.max(SLOT_MINUTES, Math.round((Number(value.durationMinutes) || imported.durationMinutes || 60) / SLOT_MINUTES) * SLOT_MINUTES)
+        : boundedInteger(value.durationMinutes, 5, MAX_RECURRENCE_DURATION_MINUTES, 60)
       : undefined,
-    endDate: endDate && endDate >= startDate ? endDate : undefined,
+    endDate: imported || endDate && endDate >= startDate ? endDate : undefined,
     count,
   };
 }
