@@ -155,7 +155,8 @@ describe("overlapping timetable backgrounds", () => {
       expect(second.left + second.width).toBe(208);
       const html = renderToStaticMarkup(<CourseBackgroundBlock background={slices[1]} viewMode={mode} lang="zh" dayStartHour={6} hourHeight={60} extraStyle={{ ...second, top: 195 }} />);
       expect(html).toContain("--df-course-color:#6255AA");
-      expect(html).toContain("top:195px;height:45px");
+      expect(html).toContain("top:195px");
+      expect(html).toContain("height:45px");
       expect(html).toContain("pointer-events:none");
     }
   });
