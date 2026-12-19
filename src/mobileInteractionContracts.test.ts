@@ -309,6 +309,13 @@ describe("portrait timeline and Planning control contracts", () => {
 
 
 describe("compact side workspace", () => {
+  it("keeps floating actions clear of menus and reserves space for candidate checkboxes", () => {
+    const styles = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
+    expect(styles).toMatch(/body:has\(\.ui-narrow-menu-layer\) \.df-mobile-floating-actions\s*\{[^}]*visibility:\s*hidden;/);
+    expect(styles).toMatch(/\.is-mobile-candidates \.df-task-card \.df-candidate-row\s*\{[^}]*grid-template-columns:\s*max\(44px,/);
+    expect(styles).toMatch(/\.is-mobile-candidates \.df-task-card\.overdue \.df-candidate-row\s*\{[^}]*grid-template-columns:\s*max\(44px,/);
+  });
+
   it("keeps the timeline live and does not close Tasks when candidate dragging begins", () => {
     const controls = readFileSync(resolve(__dirname, "components/MobileExecutionControls.tsx"), "utf8");
     const styles = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
