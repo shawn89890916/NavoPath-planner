@@ -13,6 +13,7 @@ import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
 import { captureTaskUndo, hasTaskUndo, refreshTaskCreationUndo } from "./utils/taskUndo";
+import { taskFormChanges } from "./utils/taskFormChanges";
 import { latestUndoableTaskOperation, recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
 import type { TaskOperation, TaskOperationKind } from "./components/TaskOperationHistory";
 import { MobileQuickAddButton } from "./components/MobileQuickAddButton";
@@ -7375,7 +7376,7 @@ if (cached?.data && cached?.settings) {
       scheduledStart: occurrence.scheduledStart,
     } : null);
     setMobileTaskSummary(compactLayout);
-    setForm({
+    const initialForm: FormState = {
       title: realTask.title,
       projectId: realTask.projectId || "",
       projectColor: DEFAULT_PROJECT_COLOR,
@@ -7389,7 +7390,9 @@ if (cached?.data && cached?.settings) {
       urgency: realTask.urgency !== undefined ? realTask.urgency : null,
       estimatedHours: realTask.estimatedHours || 0.5,
       details: realTask.notes || ""
-    });
+    };
+    drawerInitialFormRef.current = initialForm;
+    setForm(initialForm);
     setDrawerOpen(true);
   }
 
@@ -7468,40 +7471,18 @@ if (cached?.data && cached?.settings) {
     setDrawerOpen(true);
   }
 
+  function saveDrawerTaskChanges(taskId: string) {
+    const initial = drawerInitialFormRef.current;
+    const task = dataRef.current?.tasks.find(item => item.id === taskId);
+    if (!initial || !task) return;
+    const changes = taskFormChanges(initial, form);
+    const patch = Object.fromEntries(Object.entries(changes).filter(([key, value]) => task[key as keyof Task] !== value)) as Partial<Task>;
+    if (Object.keys(patch).length) void updateTask(taskId, patch);
+  }
+
   function saveForm() {
     if (!data || !form.title.trim() || (addType === "habit" && !habitsEnabled)) return;
     const now = workspaceNow().toISOString();
-    const buildUpdatedTask = (task: Task): Task => {
-      const title = form.title.trim();
-      const estimatedHours = Math.max(form.estimatedHours || 0.25, 0.25);
-      const projectId = form.projectId || undefined;
-      const titleChanged = title !== task.title;
-      const durationChanged = estimatedHours !== task.estimatedHours;
-      const projectChanged = projectId !== task.projectId;
-      const durationInference = durationChanged
-        ? { minutes: Math.round(estimatedHours * 60), confidence: 1, source: "user" as const, inferredAt: now, modelVersion: "user", userOverridden: true }
-        : titleChanged && !task.aiInference?.duration?.userOverridden ? undefined : task.aiInference?.duration;
-      const projectInference = projectChanged
-        ? { projectId: projectId || "", confidence: 1, source: "user" as const, inferredAt: now, modelVersion: "user", userOverridden: true }
-        : titleChanged && !task.aiInference?.project?.userOverridden ? undefined : task.aiInference?.project;
-      return {
-        ...task,
-        title,
-        dueDate: form.dueDate,
-        dueDateSource: form.dueDate ? "manual" : undefined,
-        category: form.category,
-        priority: form.priority,
-        projectId,
-        estimatedHours,
-        importance: form.importance,
-        urgency: form.urgency,
-        notes: form.details,
-        aiInference: durationInference || projectInference
-          ? { duration: durationInference, project: projectInference }
-          : undefined,
-        updatedAt: now,
-      };
-    };
     if (editingId) {
       const editingTask = data.tasks.find((task) => task.id === editingId);
       const editingProject = data.projects.find((project) => project.id === editingId);
@@ -7583,14 +7564,8 @@ if (cached?.data && cached?.settings) {
         };
         void saveTaskOperation({ ...data, projects: [...data.projects, converted], habits: (data.habits || []).filter((habit) => habit.id !== editingHabit.id) });
       } else if (addType === "task") {
-        const updatedTask = data.tasks.find((task) => task.id === editingId);
-        if (!updatedTask) return;
-        const enrichedCandidate = buildUpdatedTask(updatedTask);
-        void saveTaskOperation({
-          ...data,
-          tasks: data.tasks.map((task) => task.id === editingId ? enrichedCandidate : task)
-        }, "edit");
-        void enrichTaskInBackground(enrichedCandidate);
+        if (!data.tasks.some((task) => task.id === editingId)) return;
+        saveDrawerTaskChanges(editingId);
       } else if (addType === "project") {
         void saveTaskOperation({ ...data, projects: data.projects.map((project) => project.id === editingId ? { ...project, title: form.title.trim(), dueDate: form.dueDate || undefined, category: form.category, color: form.projectColor || categories[form.category].color, notes: form.details, importance: form.importance, updatedAt: now } : project) });
       } else if (addType === "habit") {
@@ -7685,26 +7660,8 @@ if (cached?.data && cached?.settings) {
     const autoSave = options?.autoSave ?? false;
     const current = dataRef.current;
     if (autoSave && current && editingId && addType === "task") {
-      const now = workspaceNow().toISOString();
       const currentTask = current.tasks.find((task) => task.id === editingId);
-      if (currentTask) {
-        const safeTitle = form.title.trim() || currentTask.title;
-        void saveTaskOperation({
-          ...current,
-          tasks: current.tasks.map((task) => task.id === editingId ? {
-            ...task,
-            title: safeTitle,
-            category: form.category,
-            priority: form.priority,
-            projectId: form.projectId || undefined,
-            estimatedHours: Math.max(form.estimatedHours || 0.25, 0.25),
-            importance: form.importance,
-            urgency: form.urgency,
-            notes: form.details,
-            updatedAt: now,
-          } : task),
-        });
-      }
+      if (currentTask) saveDrawerTaskChanges(editingId);
     }
     dismissTaskDrawer();
   }
