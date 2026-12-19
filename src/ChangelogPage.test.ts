@@ -296,14 +296,15 @@ describe("channel navigation markup", () => {
     try {
       const html = renderToStaticMarkup(createElement(ChangelogPage));
       expect(html).toContain('aria-pressed="true">Beta</button>');
-      expect(html).toContain('id="release-beta-2-2-2-14"');
+      expect(html).toContain('id="release-beta-2-2-2-17"');
+      expect(html).toContain('value="release-beta-2-2-2-14"');
       expect(html).toContain('value="release-beta-2-2-2-13"');
       expect(html).toContain('value="release-beta-2-2-2-12"');
       expect(html).toContain('value="release-beta-2-2-2-11"');
       expect(html).toContain('value="release-beta-2-2-2-5"');
-      expect(html).toContain('Set up ChatGPT in Connections → MCP');
+      expect(html).toContain('Open habit management from the title');
       expect(html).toContain('value="release-beta-1-7-0-148"');
-      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.14");
+      expect(html).toContain("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.17");
       expect(html).not.toContain('https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.5');
       expect(html).not.toContain('id="release-beta-2-2-2-4"');
       expect(html).not.toContain('Historical notes');

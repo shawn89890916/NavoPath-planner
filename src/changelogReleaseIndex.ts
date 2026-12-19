@@ -1,4 +1,4 @@
-// Verified public GitHub Desktop releases (2026-12-18), excluding source-only tags and plugin assets.
+// Verified public GitHub Desktop releases (2026-12-19), excluding source-only tags and plugin assets.
 // Official listing: https://api.github.com/repos/shawn89890916/NavoPath-planner/releases
 // Numeric ranges encode only versions with a public EXE or DMG, not just Git refs.
 export const officialReleaseRoot = "https://github.com/shawn89890916/NavoPath-planner/releases";
@@ -12,7 +12,7 @@ const stablePatches: Record<string, string> = {
   "1.6": "0-3",
   "2.0": "0",
   "2.1": "0",
-  "2.2": "0-1",
+  "2.2": "0-2",
 };
 const betaNumbers: Record<string, string> = {
   "1.5.2": "1-2",
@@ -24,7 +24,7 @@ const betaNumbers: Record<string, string> = {
   "2.0.1": "1-2,4-5",
   "2.2.0": "1-12,14-25",
   "2.2.1": "2-7",
-  "2.2.2": "1-2,5-14",
+  "2.2.2": "1-2,5-17",
 };
 
 function versions(families: Record<string, string>, separator: string) {

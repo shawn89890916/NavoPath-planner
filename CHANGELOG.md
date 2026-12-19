@@ -1,5 +1,43 @@
 # NavoPath 更新日志
 
+## 2026-12-19
+
+### Desktop · 2.2.2
+
+#### 新增
+
+- 把项目拖到时间轴安排时间，从项目详情管理任务、状态和下一步。
+- 导入多套课表并分别设色，重叠课程自动并排。
+
+#### 改进
+
+- 统计页按周显示节奏，点图表查看明细；设置和筛选入口更清楚。
+- 习惯标题可以打开管理，计数旁可添加；习惯和阅读支持右键菜单。
+- 后续桌面 Beta 只发布 Windows 版，正式版继续支持 Windows 和 macOS。
+
+#### 修复
+
+- 自定义一天的开始时间后，跨午夜拖动的任务保存到正确日期。
+
+### Desktop · 2.2.2 Beta 17
+
+#### 改进
+
+- 习惯标题打开管理，箭头单独折叠，计数旁可直接添加。
+- 习惯与阅读支持右键菜单，习惯详情不再留空档。
+
+### Desktop · 2.2.2 Beta 16
+
+#### 修复
+
+- 快速添加任务时，项目名保持单行，长名称缩略显示。
+
+### Desktop · 2.2.2 Beta 15
+
+#### 新增
+
+- 从顶栏课表按钮导入和管理多套课表，可分别设色，时间重叠的课程在时间轴并排显示。
+
 ## 2026-12-18
 
 ### Desktop · 2.2.2 Beta 14
@@ -4178,6 +4216,44 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-19
+
+### Desktop · 2.2.2
+
+#### Added
+
+- Drag a project onto the timeline to schedule focused work, and manage its tasks, status, and next step in one place.
+- Import multiple timetables, give each its own color, and see overlapping classes side by side.
+
+#### Improved
+
+- Review your weekly rhythm in Statistics and click a chart for details. Settings and filters are easier to find.
+- Click the Habits heading to manage habits or the plus button to add one; right-click for options in Habits and Reading.
+- Future desktop betas target Windows. Stable releases continue to support Windows and macOS.
+
+#### Fixed
+
+- Tasks dragged across midnight retain the correct date with a custom day start.
+
+### Desktop · 2.2.2 Beta 17
+
+#### Improved
+
+- Open habit management from the title, collapse with the arrow, or add a habit beside the count.
+- Habits and Reading now have context menus; habit details no longer leave a gap.
+
+### Desktop · 2.2.2 Beta 16
+
+#### Fixed
+
+- Quick-add project names stay on one line, with long names truncated.
+
+### Desktop · 2.2.2 Beta 15
+
+#### Added
+
+- Import and manage multiple timetables from the toolbar, choose a color for each, and see overlapping classes side by side on the timeline.
 
 ## 2026-12-18
 
