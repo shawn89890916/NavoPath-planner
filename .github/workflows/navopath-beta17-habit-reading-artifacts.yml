@@ -1,0 +1,213 @@
+name: NavoPath Beta 17 habit and reading artifacts only
+on:
+  push:
+    branches: [qa/navopath-beta17-habit-reading-artifacts]
+permissions:
+  contents: read
+env:
+  SOURCE: 072459e4b7281f1e07339b68812d137c23532f76
+  TREE: cbadc16b9d5e8b2bee69808d839b54485626376d
+  PARENT: b04548f606aa58f2878fc00dc4dea590a11888b5
+  BASE: 59e17a38792844f780ed878925dd56a39ef554d8
+  BUNDLE_SHA: dfadd05a0e18f0d0b25be049865ca47a92c3b99eafa7cf317ca9dec463ccf441
+  VERSION: 2.2.2-beta.17
+  VITE_CHATGPT_MCP_RESOURCE_URL: https://connect.navopath.com/mcp
+  VITE_CHATGPT_MCP_MANAGEMENT_URL: https://mcp-beta.navopath.com/app/mcp/manage
+  VITE_CHATGPT_MCP_AUTH_ORIGIN: https://qbfqiruwgyaxbzdyshdf.supabase.co
+jobs:
+  build-windows:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/qa/navopath-beta17-habit-reading-artifacts'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and check out the sealed exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/navopath-beta17-habit-reading-source.bundle"
+          cp .github/qa/navopath-beta17-habit-reading-source.bundle "$bundle"
+          printf '%s  %s\n' "$BUNDLE_SHA" "$bundle" | sha256sum -c -
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" refs/heads/preview/desktop-beta17-habit-reading
+          test "$(git rev-parse FETCH_HEAD)" = "$SOURCE"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          test "$(git rev-parse HEAD^)" = "$PARENT"
+          git merge-base --is-ancestor "$BASE" HEAD
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify the prerelease version, policy, and bilingual release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTENSION_CATALOG_REF=desktop-beta npm run extensions:check
+          test "$(node -p 'require("./package.json").version')" = "$VERSION"
+          node scripts/prepare-desktop-release.mjs --check-policy
+          node scripts/changelog-maintain.mjs --check --release-tag="v$VERSION" --baseline-ref="$BASE" --audit-migration-if-legacy
+      - name: Build Windows desktop release without publishing
+        shell: pwsh
+        env:
+          VITE_NAVO_ANNOUNCEMENT_URL: https://qbfqiruwgyaxbzdyshdf.supabase.co
+          VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY: ${{ vars.NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY }}
+        run: |
+          node scripts/check-desktop-announcement-config.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-packaged-desktop-announcement.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run size:check
+      - name: Confirm branded self-service configuration in packaged renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e '
+            const asar = require("@electron/asar"), path = require("node:path"), a = process.argv[1];
+            const fs = require("node:fs");
+            for (const file of ["extensions/catalog.json", "extensions/packages/class-timetable.navopackage.json"]) {
+              const packaged = asar.extractFile(a, path.normalize("dist/" + file));
+              if (!packaged.equals(fs.readFileSync("public/" + file))) throw new Error("Packaged extension differs from source: " + file);
+            }
+            const shipped = JSON.parse(asar.extractFile(a, path.normalize("dist/extensions/packages/class-timetable.navopackage.json")).toString("utf8"));
+            if (shipped.manifest.id !== "class-timetable" || shipped.manifest.version !== "1.1.0") throw new Error("Expected bundled Class Timetable 1.1.0");
+            const names = asar.listPackage(a).filter(name => /[\\/]dist[\\/]assets[\\/](?:mcpChatGptConnection|ChatGptMcpConnection)-[^\\/]+\.js$/.test(name));
+            if (names.length !== 2) throw new Error("Missing precise self-service renderer assets");
+            const js = names.map(name => asar.extractFile(a, path.normalize(name.replace(/^[\\/]+/, ""))).toString("utf8")).join("\n");
+            for (const key of ["VITE_CHATGPT_MCP_RESOURCE_URL", "VITE_CHATGPT_MCP_MANAGEMENT_URL", "VITE_CHATGPT_MCP_AUTH_ORIGIN"]) {
+              if (!process.env[key] || !js.includes(process.env[key])) throw new Error("Missing packaged " + key);
+            }
+            if (!js.includes("check_connection") || /invite-only|example\.test|workers\.dev/.test(js)) throw new Error("Expected self-service-only setup, not an invitation or test host");
+            console.log("Verified branded ChatGPT MCP self-service setup in packaged renderer (not live OAuth verification).");
+          ' "D:/navopath-build/win-unpacked/resources/app.asar"
+      - name: Inspect Windows signing and print exact package hashes
+        shell: pwsh
+        run: |
+          $root = 'D:/navopath-build'
+          $assets = @('NavoPath-Setup.exe','NavoPath-Portable.exe','NavoPath-Setup.exe.blockmap','beta.yml','latest.yml')
+          foreach ($installer in $assets[0..1]) {
+            $signature = Get-AuthenticodeSignature (Join-Path $root $installer)
+            Write-Output "$installer Authenticode: $($signature.Status)"
+            if ($signature.Status.ToString() -notin @('NotSigned','Valid')) { throw "Unexpected invalid Windows signature: $installer" }
+          }
+          foreach ($asset in $assets) {
+            $path = Join-Path $root $asset
+            if ((Get-Item $path -ErrorAction Stop).Length -le 0) { throw "Empty asset: $asset" }
+            $digest = (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            Write-Output "$digest  $asset"
+          }
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-windows
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            D:/navopath-build/latest.yml
+            D:/navopath-build/beta.yml
+            D:/navopath-build/NavoPath-Setup.exe
+            D:/navopath-build/NavoPath-Setup.exe.blockmap
+            D:/navopath-build/NavoPath-Portable.exe
+  build-macos:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/qa/navopath-beta17-habit-reading-artifacts'
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and check out the sealed exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/navopath-beta17-habit-reading-source.bundle"
+          cp .github/qa/navopath-beta17-habit-reading-source.bundle "$bundle"
+          printf '%s  %s\n' "$BUNDLE_SHA" "$bundle" | shasum -a 256 -c -
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" refs/heads/preview/desktop-beta17-habit-reading
+          test "$(git rev-parse FETCH_HEAD)" = "$SOURCE"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          test "$(git rev-parse HEAD^)" = "$PARENT"
+          git merge-base --is-ancestor "$BASE" HEAD
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify the prerelease version, policy, and bilingual release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTENSION_CATALOG_REF=desktop-beta npm run extensions:check
+          test "$(node -p 'require("./package.json").version')" = "$VERSION"
+          node scripts/prepare-desktop-release.mjs --check-policy
+          node scripts/changelog-maintain.mjs --check --release-tag="v$VERSION" --baseline-ref="$BASE" --audit-migration-if-legacy
+      - name: Build macOS desktop release without publishing
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          VITE_NAVO_ANNOUNCEMENT_URL: https://qbfqiruwgyaxbzdyshdf.supabase.co
+          VITE_NAVO_ANNOUNCEMENT_PUBLIC_KEY: ${{ vars.NAVOPATH_ANNOUNCEMENT_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          node scripts/check-desktop-announcement-config.mjs
+          npm run dist:mac
+      - name: Confirm branded self-service configuration in packaged renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e '
+            const asar = require("@electron/asar"), path = require("node:path"), a = process.argv[1];
+            const fs = require("node:fs");
+            for (const file of ["extensions/catalog.json", "extensions/packages/class-timetable.navopackage.json"]) {
+              const packaged = asar.extractFile(a, path.normalize("dist/" + file));
+              if (!packaged.equals(fs.readFileSync("public/" + file))) throw new Error("Packaged extension differs from source: " + file);
+            }
+            const shipped = JSON.parse(asar.extractFile(a, path.normalize("dist/extensions/packages/class-timetable.navopackage.json")).toString("utf8"));
+            if (shipped.manifest.id !== "class-timetable" || shipped.manifest.version !== "1.1.0") throw new Error("Expected bundled Class Timetable 1.1.0");
+            const names = asar.listPackage(a).filter(name => /[\\/]dist[\\/]assets[\\/](?:mcpChatGptConnection|ChatGptMcpConnection)-[^\\/]+\.js$/.test(name));
+            if (names.length !== 2) throw new Error("Missing precise self-service renderer assets");
+            const js = names.map(name => asar.extractFile(a, path.normalize(name.replace(/^[\\/]+/, ""))).toString("utf8")).join("\n");
+            for (const key of ["VITE_CHATGPT_MCP_RESOURCE_URL", "VITE_CHATGPT_MCP_MANAGEMENT_URL", "VITE_CHATGPT_MCP_AUTH_ORIGIN"]) {
+              if (!process.env[key] || !js.includes(process.env[key])) throw new Error("Missing packaged " + key);
+            }
+            if (!js.includes("check_connection") || /invite-only|example\.test|workers\.dev/.test(js)) throw new Error("Expected self-service-only setup, not an invitation or test host");
+            console.log("Verified branded ChatGPT MCP self-service setup in packaged renderer (not live OAuth verification).");
+          ' "release-build/mac-universal/NavoPath.app/Contents/Resources/app.asar"
+      - name: Inspect macOS signing and print exact package hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-build
+          count=0
+          for app in mac*/NavoPath.app; do
+            [[ -d "$app" ]] || continue
+            codesign --display --verbose=2 "$app" 2>&1 | grep '^Signature=adhoc$'
+            codesign --verify --deep --strict "$app"
+            count=$((count + 1))
+          done
+          [[ "$count" -ge 1 ]]
+          echo "Verified ad-hoc application signing ($count staged bundle(s)); this is not notarization."
+          shasum -a 256 NavoPath-macOS-universal.dmg NavoPath-macOS-arm64.dmg NavoPath-macOS-x64.dmg beta-mac.yml latest-mac.yml
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets-macos
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            release-build/latest-mac.yml
+            release-build/beta-mac.yml
+            release-build/NavoPath-macOS-universal.dmg
+            release-build/NavoPath-macOS-arm64.dmg
+            release-build/NavoPath-macOS-x64.dmg
