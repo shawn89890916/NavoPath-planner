@@ -1,5 +1,6 @@
 import type { ContextMenuItem } from "./components/ContextMenu";
 import type { AiUserSummary, CalendarEvent, Language, PlannerData, Settings, Task } from "./types";
+export { normalizeAiReply } from "./utils/aiReply";
 
 export type AiMentionKind = "task" | "project" | "habit" | "note" | "plugin";
 

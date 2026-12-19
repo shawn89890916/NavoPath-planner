@@ -67,7 +67,6 @@ import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
 import { aiLauncherPending, nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
 import type { ReadingSession } from "./reading/wereadActivity";
-import { normalizeAiReply } from "./utils/aiReply";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { localIsoDate } from "./utils/localDate";
 import { mobilePlacementVersion } from "./utils/mobilePlacement";
@@ -7893,7 +7892,7 @@ if (cached?.data && cached?.settings) {
         await flushPendingSettings({ urgent: true });
       }
       if (trigger !== "manual") await refreshExternalCalendarLayer("force");
-      const { prepareSendAiRequest, isValidAiAction } = await import("./aiAdaptiveSuggestions");
+      const { prepareSendAiRequest, isValidAiAction, normalizeAiReply } = await import("./aiAdaptiveSuggestions");
       const { requestMessage, context: richContext } = await prepareSendAiRequest({
         msg,
         mentions,
