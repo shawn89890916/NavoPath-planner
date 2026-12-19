@@ -2,7 +2,6 @@ import type { Task, TimelineRecord } from "../types";
 import type { TimelineBackgroundSlice } from "./courseBackground";
 import { addIsoDays } from "./monthWindow";
 import { calculateTimelineRecordEnd, rescheduleTimelineRecord } from "./timelineRecords";
-import { canMoveRecurringOccurrence, hasRecurrenceOccurrenceOnDate, hasRecurringRule } from "./recurrence";
 
 export type MonthDisplayItem = Task | TimelineBackgroundSlice;
 
@@ -48,24 +47,15 @@ export function moveMonthTask(task: Task, display: Task, date: string, recordId:
   const sourceDate = display.scheduledDate || display.plannedForDate || display.dueDate;
   if (sourceDate === date && display.scheduledDate) return task;
   const record = task.timelineRecords?.find((item) => item.id === recordId);
-  const dayOffset = record ? Math.round((Date.parse(`${record.scheduledDate}T00:00:00Z`) - Date.parse(`${sourceDate}T00:00:00Z`)) / 86_400_000) : 0;
-  const targetDate = addIsoDays(date, dayOffset);
-  if (hasRecurringRule(task) && !canMoveRecurringOccurrence(task, targetDate, record?.id)) return task;
   if (record) {
+    const dayOffset = Math.round((Date.parse(`${record.scheduledDate}T00:00:00Z`) - Date.parse(`${sourceDate}T00:00:00Z`)) / 86_400_000);
+    const targetDate = addIsoDays(date, dayOffset);
     const moved = record.scheduledStart
       ? rescheduleTimelineRecord(record, targetDate, record.scheduledStart)
       : { ...record, scheduledDate: targetDate, scheduledEndDate: undefined };
-    const records = task.timelineRecords!.map((item) => item.id === record.id ? moved : item);
-    if (targetDate !== record.scheduledDate && hasRecurrenceOccurrenceOnDate(task, record.scheduledDate)
-      && !records.some(item => item.scheduledDate === record.scheduledDate)) {
-      const start = task.recurrence!.startTime!;
-      records.push({ id: `${record.id}_cancelled_${now}`, taskId: task.id, scheduledDate: record.scheduledDate,
-        scheduledStart: start, ...calculateTimelineRecordEnd(record.scheduledDate, start, task.recurrence!.durationMinutes || 30),
-        executionStatus: "cancelled", createdAt: now });
-    }
     return { ...task, updatedAt: now,
       plannedForDate: task.plannedForDate === sourceDate ? date : task.plannedForDate,
-      timelineRecords: records };
+      timelineRecords: task.timelineRecords!.map((item) => item.id === record.id ? moved : item) };
   }
   if (task.recurrence?.startTime && display.id !== task.id && display.scheduledDate) {
     const start = display.scheduledStart || task.recurrence.startTime;

@@ -78,7 +78,7 @@ import { matchShortcut } from "./utils/shortcuts";
 import { buildTaskMetaBadges } from "./utils/taskMetaBadges";
 import { computeConflictLayout, computeConflictStyle, scheduleOverlap, scheduledDateTimesOverlap, scheduledTaskIntervalsOnDate } from "./utils/conflictLayout";
 import { expandTaskAllDayRecords, expandTaskTimelineSlices } from "./utils/taskTimelineSlices";
-import { addDays, addMonths, buildRecurrenceOccurrenceId, canMoveRecurringOccurrence, enumerateRecurrenceDates, hasRecurrenceOccurrenceOnDate, hasRecurringRule, isRecurringScheduledTask, matchesOccurrence, parseRecurrenceOccurrenceId, startOfWeekIso } from "./utils/recurrence";
+import { addDays, addMonths, buildRecurrenceOccurrenceId, enumerateRecurrenceDates, hasRecurrenceOccurrenceOnDate, hasRecurringRule, isRecurringScheduledTask, matchesOccurrence, parseRecurrenceOccurrenceId, startOfWeekIso } from "./utils/recurrence";
 import { appendAiSubtasks, getAiSubtaskSuggestions } from "./utils/aiSubtasks";
 import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, moveTreeNode, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
@@ -4692,8 +4692,6 @@ if (cached?.data && cached?.settings) {
       if (!realTask) return;
       const recurrence = realTask.recurrence;
       if (!recurrence?.startTime) return;
-      const existing = realTask.timelineRecords?.find(record => matchesOccurrence(record, occurrenceMeta.scheduledDate, occurrenceMeta.scheduledStart));
-      if (existing) { toggleTaskDone(existing.id); return; }
       const duration = recurrence.durationMinutes || taskDuration(realTask);
       const completedRecord: TimelineRecord = {
         id: `${realTask.id}_rec_done_${occurrenceMeta.scheduledDate}_${occurrenceMeta.scheduledStart}`.replace(/[^a-zA-Z0-9_:-]/g, "_"),
@@ -4710,10 +4708,6 @@ if (cached?.data && cached?.settings) {
           ? { ...task, timelineRecords: [...(task.timelineRecords || []), completedRecord], updatedAt: completedRecord.createdAt }
           : task),
       }, "complete");
-      if (drawerOpen && editingOccurrence?.taskId === realTask.id && editingOccurrence.scheduledDate === occurrenceMeta.scheduledDate) {
-        setEditingRecordId(completedRecord.id);
-        setEditingOccurrence(null);
-      }
       return;
     }
 
@@ -5743,33 +5737,20 @@ if (cached?.data && cached?.settings) {
     return minutesToTime(Math.max(TIMELINE_START * 60, latestStart));
   }
 
-  function quickRescheduleTask(taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence) {
+  function quickRescheduleTask(taskId: string, date: string, recordId?: string) {
     const current = dataRef.current;
     const task = current?.tasks.find((item) => item.id === taskId);
     if (!current || !task) return;
     const record = (task.timelineRecords || []).find((item) => item.id === recordId)
-      || (!occurrence ? (task.timelineRecords || []).find((item) => item.executionStatus === "scheduled") : undefined);
-    const duration = record ? timelineRecordDurationMinutes(record) : occurrence ? task.recurrence?.durationMinutes || taskDuration(task) : taskDuration(task);
-    const startTime = occurrence?.scheduledStart || record?.scheduledStart || task.scheduledStart || task.recurrence?.startTime || "09:00";
+      || (task.timelineRecords || []).find((item) => item.executionStatus === "scheduled");
+    const duration = record ? timelineRecordDurationMinutes(record) : taskDuration(task);
+    const startTime = record?.scheduledStart || task.scheduledStart || task.recurrence?.startTime || "09:00";
     const dates = new Set<string>([addDays(date, -1)]);
     const endDate = calculateTimelineRecordEnd(date, startTime, duration).scheduledEndDate || date;
     for (let cursor = date; cursor <= endDate; cursor = addDays(cursor, 1)) dates.add(cursor);
     const targetTimelineTasks = expandConflictTimelineTasks(dates);
     if (hasScheduleConflict(date, startTime, addMinutes(startTime, duration), record?.id || taskId, targetTimelineTasks)) {
       showToast(lang === "zh" ? "这段时间已有安排，请调整时间" : "This time is already booked. Adjust the time.");
-      return;
-    }
-
-    if (hasRecurringRule(task) && (occurrence || record)) {
-      const sourceDate = occurrence?.scheduledDate || record!.scheduledDate;
-      const sourceStart = occurrence?.scheduledStart || record!.scheduledStart;
-      const end = calculateTimelineRecordEnd(sourceDate, sourceStart, duration);
-      const nextEnd = calculateTimelineRecordEnd(date, sourceStart, duration);
-      const error = editTaskSchedule(taskId,
-        { date: sourceDate, start: sourceStart, endDate: end.scheduledEndDate || sourceDate, end: end.scheduledEnd },
-        { date, start: sourceStart, endDate: nextEnd.scheduledEndDate || date, end: nextEnd.scheduledEnd },
-        duration, record?.id, occurrence, !(drawerOpen && editingId === taskId));
-      if (error) showToast(error);
       return;
     }
 
@@ -6362,35 +6343,9 @@ if (cached?.data && cached?.settings) {
     } as TimelineRecord;
   }
 
-  function setRecurringOccurrenceOutcome(taskId: string, occurrence: EditingOccurrence, outcome: "unfinished-return" | "unfinished-stay" | "skipped-return" | "skipped-stay") {
-    const current = dataRef.current;
-    const task = current?.tasks.find(item => item.id === taskId);
-    if (!current || !task || !occurrence || outcome === "unfinished-stay"
-      || !hasRecurrenceOccurrenceOnDate(task, occurrence.scheduledDate)
-      || task.timelineRecords?.some(record => record.scheduledDate === occurrence.scheduledDate)) return;
-    const now = workspaceNow().toISOString();
-    const status = outcome.startsWith("skipped") ? "skipped" : "returned_unfinished";
-    const record = createOccurrenceExceptionRecord(task, occurrence.scheduledDate, occurrence.scheduledStart, status);
-    const tasks = current.tasks.map(item => item.id === taskId
-      ? { ...item, timelineRecords: [...(item.timelineRecords || []), record], updatedAt: now } : item);
-    if (outcome.endsWith("return")) {
-      tasks.push({ ...task, id: uid("task"), recurrence: undefined, completed: false, completedAt: undefined,
-        plannedForDate: today, executionLane: "candidate", dueDate: occurrence.scheduledDate,
-        scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, executionStatus: undefined,
-        timelineRecords: [], parentTaskId: task.id, createdAt: now, updatedAt: now });
-    }
-    void saveTaskOperation({ ...current, tasks }, "edit");
-    setEditingRecordId(record.id);
-    setEditingOccurrence(null);
-  }
-
   function cancelRecurringOccurrence(taskId: string, occurrence: EditingOccurrence) {
     if (!data || !occurrence) return;
     const now = workspaceNow().toISOString();
-    const task = data.tasks.find(item => item.id === taskId);
-    if (!task) return;
-    const existing = task.timelineRecords?.find(record => matchesOccurrence(record, occurrence.scheduledDate, occurrence.scheduledStart));
-    const cancelled = existing || createOccurrenceExceptionRecord(task, occurrence.scheduledDate, occurrence.scheduledStart, "cancelled");
     void saveTaskOperation({
       ...data,
       tasks: data.tasks.map((task) => {
@@ -6405,17 +6360,17 @@ if (cached?.data && cached?.settings) {
                   ? { ...record, executionStatus: "cancelled" as const }
                   : record
               )
-            : [...records, cancelled],
+            : [...records, createOccurrenceExceptionRecord(task, occurrence.scheduledDate, occurrence.scheduledStart, "cancelled")],
           updatedAt: now,
         };
       }),
     });
-    setEditingRecordId(cancelled.id);
+    setEditingRecordId(undefined);
     setEditingOccurrence(null);
     showToast(t(lang, "toast.cancelledPlan"));
   }
 
-  function editTaskSchedule(taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence, fromTimeline = false) {
+  function editTaskSchedule(taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) {
     const current = dataRef.current;
     const task = current?.tasks.find((item) => item.id === taskId);
     if (!current || !task) return lang === "zh" ? "找不到此任务。" : "This task is no longer available.";
@@ -6428,8 +6383,9 @@ if (cached?.data && cached?.settings) {
       || (occurrence && (!hasRecurrenceOccurrenceOnDate(task, occurrence.scheduledDate) || records.some((item) => item.scheduledDate === occurrence.scheduledDate)))) {
       return lang === "zh" ? "日程已更新，请关闭弹窗后重试。" : "This schedule changed. Close the editor and try again.";
     }
-    if (next.date !== source.date && hasRecurringRule(task) && !canMoveRecurringOccurrence(task, next.date, recordId)) {
-      return lang === "zh" ? "这天已有此任务的日程，请选另一天。" : "This task already has a schedule on that date. Choose another date.";
+    if (next.date !== source.date && hasRecurrenceOccurrenceOnDate(task, next.date)
+      && !records.some((item) => item.scheduledDate === next.date)) {
+      return lang === "zh" ? "这天已有此任务的重复日程，请选另一天。" : "This task already repeats on that date. Choose another date.";
     }
     const moved = record
       ? rescheduleTimelineRecord(record, next.date, next.start, duration)
@@ -6448,10 +6404,8 @@ if (cached?.data && cached?.settings) {
       updatedAt: workspaceNow().toISOString(),
     };
     void saveTaskOperation({ ...current, tasks: current.tasks.map((item) => item.id === taskId ? updated : item) }, "reschedule", { slot: { id: moved.id, date: next.date, start: next.start, minutes: duration }, toast: lang === "zh" ? "已改期" : "Rescheduled" });
-    if (!fromTimeline) {
-      setEditingRecordId(moved.id);
-      setEditingOccurrence(null);
-    }
+    setEditingRecordId(moved.id);
+    setEditingOccurrence(null);
     return undefined;
   }
 
@@ -6916,38 +6870,8 @@ if (cached?.data && cached?.settings) {
     return { gridEl: timelineCanvasRef.current, scrollEl: timelineRef.current, visDays };
   }
 
-  /** Apply a timeline gesture to one occurrence using the same rules as the schedule editor. */
-  function rescheduleRecurringTimelineBlock(displayId: string, date: string, start: string, duration: number): boolean {
-    const current = dataRef.current;
-    if (!current) return false;
-    const occurrence = parseRecurrenceOccurrenceId(displayId);
-    const recordId = resolveTimelineRecordId(displayId);
-    const owner = occurrence ? current.tasks.find(task => task.id === occurrence.taskId)
-      : current.tasks.find(task => task.timelineRecords?.some(record => record.id === recordId));
-    if (!owner || !hasRecurringRule(owner)) return false;
-    const record = occurrence ? undefined : owner.timelineRecords?.find(item => item.id === recordId);
-    const sourceDate = record?.scheduledDate || occurrence?.scheduledDate;
-    const sourceStart = record?.scheduledStart || occurrence?.scheduledStart;
-    if (!sourceDate || !sourceStart) return true;
-    const sourceEnd = record ? normalizeTimelineRecord(record)
-      : calculateTimelineRecordEnd(sourceDate, sourceStart, owner.recurrence?.durationMinutes || taskDuration(owner));
-    const nextEnd = calculateTimelineRecordEnd(date, start, duration);
-    const error = editTaskSchedule(owner.id,
-      { date: sourceDate, start: sourceStart, endDate: sourceEnd.scheduledEndDate || sourceDate, end: sourceEnd.scheduledEnd },
-      { date, start, endDate: nextEnd.scheduledEndDate || date, end: nextEnd.scheduledEnd },
-      duration, record?.id, occurrence, true);
-    if (error) showToast(error);
-    return true;
-  }
-
   /** Move a TimelineRecord to a new start time, preserving duration. */
   function moveTimelineRecord(recordId: string, newStart: string, newDate?: string, durationMinutes?: number) {
-    const occurrence = parseRecurrenceOccurrenceId(recordId);
-    const owner = occurrence ? dataRef.current?.tasks.find(task => task.id === occurrence.taskId) : undefined;
-    const record = recordByIdMap.get(recordId);
-    const date = newDate || record?.scheduledDate || occurrence?.scheduledDate;
-    const minutes = durationMinutes || (record ? timelineRecordDurationMinutes(record) : owner?.recurrence?.durationMinutes);
-    if (date && minutes && rescheduleRecurringTimelineBlock(recordId, date, newStart, minutes)) return;
     const current = dataRef.current;
     if (!current) return;
     const sourceRecordId = resolveTimelineRecordId(recordId);
@@ -7317,11 +7241,6 @@ if (cached?.data && cached?.settings) {
       const { nextStart, nextEnd, nextDuration, nextStartDate } = computeResize(upEvent.clientX, upEvent.clientY);
       if (nextStart === origStart && nextDuration === origDuration && nextStartDate === taskAnchorDate) {
         abort();
-        return;
-      }
-      if (rescheduleRecurringTimelineBlock(task.id, nextStartDate, nextStart, nextDuration)) {
-        setResizePreview(null);
-        cleanup();
         return;
       }
       const durationHours = nextDuration / 60;
@@ -12064,7 +11983,7 @@ if (cached?.data && cached?.settings) {
       /></div>, document.body)}
 
       {drawerOpen && (!(compactLayout && mobileTaskSummary) || candidateDrawerOpen) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
-      {drawerOpen && <Suspense fallback={null}><EditDrawer onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId ? projectProgressBlocks?.find(block => block.id === editingProjectProgressId && block.projectId === editingId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} onOccurrenceOutcome={setRecurringOccurrenceOutcome} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => toggleTaskDone(editingOccurrence ? buildRecurrenceOccurrenceId(editingOccurrence.taskId, editingOccurrence.scheduledDate, editingOccurrence.scheduledStart) : editingRecordId || editingId)} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
+      {drawerOpen && <Suspense fallback={null}><EditDrawer onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId ? projectProgressBlocks?.find(block => block.id === editingProjectProgressId && block.projectId === editingId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => updateTask(editingId, { completed: !tasks.find((task) => task.id === editingId)?.completed })} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelOccurrence={cancelRecurringOccurrence} onReplanOccurrence={replanRecurringOccurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
