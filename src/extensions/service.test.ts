@@ -127,7 +127,7 @@ describe("official plugin update recovery", () => {
     const bundled = getBundledExtension("class-timetable")!;
     const key = "official:class-timetable";
     const installed = { ...bundled, key, enabled: false, installedAt: "2026-11-24T00:00:00Z",
-      sha256: "a".repeat(64), manifest: { ...bundled.manifest, version: "1.0.3" } };
+      sha256: "a".repeat(64), manifest: { ...bundled.manifest, version: "1.0.4" } };
     const f = fixture("catalog-market", { ...defaultExtensionPreferences(), installed: { [key]: installed }, autoUpdate: true });
     await current.configure(f.host);
     const fetchCatalog = vi.fn(async () => Response.json({ version: 1, packages: [bundled] }));
@@ -142,30 +142,35 @@ describe("official plugin update recovery", () => {
     unsubscribe();
 
     expect(freshVersions.length).toBeGreaterThan(0);
-    expect(freshVersions.every(version => version === "1.0.4")).toBe(true);
-    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("1.0.3");
+    expect(freshVersions.every(version => version === bundled.manifest.version)).toBe(true);
+    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("1.0.4");
     expect(fetchCatalog).toHaveBeenCalledOnce();
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("/") ? fetchBundled(url)
       : Response.json({ version: 1, packages: [bundled] })));
 
+    const classes = [{ id: "old-course", fixedCourse: true }] as ReturnType<typeof f.host.getData>["events"];
+    await f.host.saveData({ ...f.host.getData(), events: classes });
+    await f.host.saveSettings({ extensionConfigs: { [key]: { overlapTaskOpacity: 90 } } });
     await current.setPreference({ autoUpdate: false });
     await current.checkUpdates();
-    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("1.0.3");
-    await current.update(key);
     expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("1.0.4");
+    await current.update(key);
+    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe(bundled.manifest.version);
     expect(current.getSnapshot().updates[key]).toBeUndefined();
+    expect(f.host.getData().events).toEqual(classes);
+    expect(f.settings().extensionConfigs[key]).toEqual({ overlapTaskOpacity: 90 });
   });
   it("keeps only previously validated results after a malformed online response", async () => {
     const bundled = getBundledExtension("class-timetable")!;
     const key = "official:class-timetable";
     const installed = { ...bundled, key, enabled: false, installedAt: "2026-11-24T00:00:00Z",
-      sha256: "a".repeat(64), manifest: { ...bundled.manifest, version: "1.0.3" } };
+      sha256: "a".repeat(64), manifest: { ...bundled.manifest, version: "1.0.4" } };
     await current.configure(fixture("catalog-malformed", { ...defaultExtensionPreferences(), installed: { [key]: installed } }).host);
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [bundled] })));
     await current.checkUpdates();
     const previous = current.getSnapshot();
     expect(previous.catalogStatus).toBe("fresh");
-    expect(previous.updates[key]?.manifest.version).toBe("1.0.4");
+    expect(previous.updates[key]?.manifest.version).toBe(bundled.manifest.version);
 
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ version: 1, packages: [{ ...bundled, sha256: "bad" }] })));
     await current.checkUpdates();

@@ -146,10 +146,10 @@ describe("extension settings surfaces", () => {
     expect(onSelectPage).toHaveBeenCalledWith(null);
   });
 
-  it("exposes and saves overlap opacity for the actual 1.0.4 package with no settings declaration", async () => {
+  it("exposes and saves overlap opacity for the bundled package with no settings declaration", async () => {
     const { default: installedPackage } = await import("../../public/extensions/packages/class-timetable.navopackage.json");
     const key = "official:class-timetable";
-    expect(installedPackage.manifest.version).toBe("1.0.4");
+    expect(installedPackage.manifest.id).toBe("class-timetable");
     expect(installedPackage.manifest).not.toHaveProperty("settingsOptions");
     state.snapshot.preferences.installed[key] = {
       ...state.snapshot.preferences.installed["official:plugin"], key,
