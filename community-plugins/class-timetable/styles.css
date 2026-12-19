@@ -208,3 +208,57 @@
   color: var(--text-muted);
   font: 600 12px/1.2 var(--paper-mono, monospace);
 }
+
+.navopath-class-timetable-groups {
+  display: grid;
+  gap: 8px;
+}
+
+.navopath-class-timetable-group {
+  min-width: 0;
+  border: 1px solid var(--paper-rule, var(--border-soft));
+  border-radius: var(--radius-control, 8px);
+  padding: 8px 10px;
+}
+
+.navopath-class-timetable-group summary {
+  min-height: 30px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.navopath-class-timetable-group summary > span {
+  margin-inline-start: 7px;
+}
+
+.navopath-class-timetable-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--paper-rule-strong, var(--border-soft));
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.navopath-class-timetable-group-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px;
+}
+
+.navopath-class-timetable-group-options input:is([type="text"], [type="color"]) {
+  box-sizing: border-box;
+  min-height: 34px;
+  min-width: 0;
+  border: 1px solid var(--paper-rule, var(--border-soft));
+  border-radius: var(--radius-control, 8px);
+  color: var(--text-main);
+  background: var(--surface-card, var(--surface-main));
+}
+
+.navopath-class-timetable-group-options input[type="text"] {
+  flex: 1 1 120px;
+  padding-inline: 8px;
+}
