@@ -2,7 +2,7 @@
 
 ## 2026-12-19
 
-### Desktop · 2.2.3 Beta 1
+### Desktop · 2.2.3 Beta 2
 
 #### 改进
 
@@ -4068,7 +4068,7 @@
 
 ## 2026-12-19
 
-### Desktop · 2.2.3 Beta 1
+### Desktop · 2.2.3 Beta 2
 
 #### Improved
 

@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.2.3-beta.1",
+  "version": "2.2.3-beta.2",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -55,6 +55,7 @@
         "dist/assets/AiClarificationQuestions-*.js",
         "dist/assets/WidgetApp-*.js",
         "dist/assets/MobileTaskSummary-*.js",
+        "dist/assets/CandidateDurationMenu-*.js",
         "dist/assets/MobileExecutionControls-*.js",
         "dist/assets/mobilePlacement-*.js",
         "dist/assets/SelectionIndicator-*.js"

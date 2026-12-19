@@ -8,6 +8,7 @@ import { normalizeEngagement } from "./utils/engagement";
 import React, { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Suspense, lazy } from "react";
+import { DURATION_OPTIONS, SLOT_MINUTES, formatMinutes } from "./utils/presentationMinutes";
 import type { AgentAuditEntry, AgentRunState, AiConversation, Category, Language, NullablePriority, Project, RecurrenceFrequency, Settings, Subtask, Task, TaskRecurrence } from "./types";
 import { type AiAction, type AiClarification, type AiStep } from "./aiAssistantApi";
 import type { ParsedAttachment } from "./fileParser";
@@ -29,9 +30,7 @@ import { projectColorInk } from "./utils/presentationColor";
 // Canonical product presentation: the workspace and isolated demos share these components.
 export const COMPACT_LAYOUT_MEDIA_QUERY = "(orientation: portrait), (max-width: 980px) and (orientation: landscape)";
 
-export const SLOT_MINUTES = 15;
-
-export const DURATION_OPTIONS = Array.from({ length: 16 }, (_, index) => (index + 1) * 15);
+export { DURATION_OPTIONS, SLOT_MINUTES, formatMinutes } from "./utils/presentationMinutes";
 
 export const ATTACHMENT_ACCEPT = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp";
 
@@ -409,15 +408,7 @@ export function candidateQuickScheduleOptions(focusDate: string, lang: Language,
   });
 }
 
-export function CandidateDurationMenu({ open, anchorRef, onClose, lang, minutes, draft, onDraft, onCommit }: {
-  open: boolean; anchorRef: React.RefObject<HTMLButtonElement | null>; onClose: () => void; lang: Language;
-  minutes: number; draft: string; onDraft: (value: string) => void; onCommit: (minutes: number) => void;
-}) {
-  return <AnchoredNarrowMenu open={open} anchorRef={anchorRef} onClose={onClose} placement="below" label={t(lang, "taskCard.adjustDuration")} className="df-candidate-duration-menu">
-    <label><span>{lang === "zh" ? "分钟" : "Minutes"}</span><input type="number" min={SLOT_MINUTES} max={1440} step={SLOT_MINUTES} value={draft} onChange={(event) => onDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onCommit(Number(draft)); }} /></label>
-    {DURATION_OPTIONS.map((value) => <button key={value} type="button" className={minutes === value ? "active" : ""} onClick={() => onCommit(value)}>{formatMinutes(value)}</button>)}
-  </AnchoredNarrowMenu>;
-}
+const CandidateDurationMenu = lazy(() => import("./components/CandidateDurationMenu"));
 
 export function TaskMoreButton({ task, lang, menu }: {
   task: Task;
@@ -737,7 +728,7 @@ export function TaskCard({
         </div>)}
       </CandidateTaskCard>
 
-      <CandidateDurationMenu open={popoverOpen === "duration"} anchorRef={durationTriggerRef} onClose={() => setPopoverOpen(null)} lang={lang} minutes={Math.round((task.estimatedHours || 0.5) * 60)} draft={durationDraft} onDraft={setDurationDraft} onCommit={commitDuration} />
+      {popoverOpen === "duration" && <Suspense fallback={null}><CandidateDurationMenu open anchorRef={durationTriggerRef} onClose={() => setPopoverOpen(null)} lang={lang} minutes={Math.round((task.estimatedHours || 0.5) * 60)} draft={durationDraft} onDraft={setDurationDraft} onCommit={commitDuration} /></Suspense>}
 
       <AnchoredNarrowMenu open={popoverOpen === "deadline"} anchorRef={deadlineTriggerRef} onClose={() => setPopoverOpen(null)} label={lang === "zh" ? "设置截止日期" : "Set due date"} className="df-candidate-deadline-menu">
         <label><input type="date" value={draftDueDate} onChange={(event) => setDraftDueDate(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { onSaveDueDate(draftDueDate); setPopoverOpen(null); } }} /></label>
@@ -768,13 +759,7 @@ export function TaskCard({
   );
 }
 
-export function formatMinutes(minutes: number) {
-  const rounded = Math.max(0, Math.round(minutes));
-  if (rounded < 60) return `${rounded}m`;
-  const hours = Math.floor(rounded / 60);
-  const rest = rounded % 60;
-  return rest ? `${hours}h${rest}m` : `${hours}h`;
-}
+
 
 export function formatDuration(hours: number) {
   return formatMinutes(Math.round(hours * 60));
