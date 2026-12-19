@@ -112,6 +112,7 @@ export async function exerciseSideWorkspace(){
           list.scrollTop=120;
           flushSync(()=>setDockFeedback(message));
           const feedback=pick("[data-dock-task-feedback]");
+          await Promise.all(feedback.getAnimations().map(animation=>animation.finished.catch(()=>{})));
           const rect=feedback.getBoundingClientRect();
           close(idleHeight-list.clientHeight,rect.height+parseFloat(getComputedStyle(feedback).marginTop),"Dock did not reserve just the notice space");
           assert(rect.top>=list.getBoundingClientRect().bottom,"Dock feedback covers the task list");
