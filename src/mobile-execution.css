@@ -217,6 +217,34 @@
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group-header {
     min-height: 36px; padding: 0 22px 0 2px; gap: 4px; border-bottom: 0;
   }
+  /* The fixed workspace contains the menu portal. Keep its menu above the
+     body-level dock and drawer toggle (1001) on short portrait screens. */
+  #root .df-app[data-workspace-layout="portrait"]:has(.ui-context-root:not([data-motion-closing])) {
+    z-index: 1002;
+  }
+  #root .df-app[data-workspace-layout="portrait"] .df-project-group-header .df-shelf-project-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  #root .df-app[data-workspace-layout="portrait"] .df-time-card-row:has(> .df-task-more) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding-inline-end: 0;
+    column-gap: 4px;
+  }
+  #root .df-app.mode-execute[data-workspace-layout="portrait"] .df-task-block .df-task-block-row > button.df-task-more.ui-icon-button {
+    min-height: 0;
+    height: 32px;
+    max-height: 100%;
+    align-self: center;
+  }
+  #root .df-app[data-workspace-layout="portrait"] .df-task-more.ui-icon-button {
+    width: 32px;
+    min-width: 32px;
+    padding: 0;
+    margin-inline-start: auto;
+  }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group-toggle {
     display: flex; align-items: center; gap: 4px; padding: 0; border: 0;
     background: transparent; text-align: start; font-size: 13px; cursor: pointer;

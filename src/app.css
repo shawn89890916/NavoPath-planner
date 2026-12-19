@@ -7227,6 +7227,10 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   z-index: 6;
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(64px, 29%, 128px) max-content;
+  @media (orientation: landscape) {
+    grid-template-columns: minmax(0, 1fr) fit-content(min(32%, 128px)) max-content;
+    & .df-quick-project-trigger { padding-inline: 6px; }
+  }
   align-items: center;
   gap: 10px;
   margin: 8px -8px -12px; padding: 3px 0; border-top: 1px solid var(--paper-rule);
@@ -17580,20 +17584,22 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   color: var(--accent-active);
 }
 #root .df-app.mode-execute .df-overdue-time {
-  min-height: 32px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  color: var(--danger-ink, #b4232f);
+  font: 650 11px/1.2 var(--paper-mono);
+}
+#root .df-app.mode-execute button.df-overdue-time {
+  min-height: 32px;
   padding: 0 3px;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--danger-ink, #b4232f);
   box-shadow: none;
-  font: 650 11px/1.2 var(--paper-mono);
   white-space: nowrap;
 }
-#root .df-app.mode-execute .df-overdue-time:hover,
+#root .df-app.mode-execute button.df-overdue-time:hover,
 #root .df-app.mode-execute .df-overdue-time:focus-visible,
 #root .df-app.mode-execute .df-overdue-time.is-previewing {
   border: 0;

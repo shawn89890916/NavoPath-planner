@@ -2,6 +2,13 @@
 
 ## 2026-12-19
 
+### Desktop · 2.2.3 Beta 1
+
+#### 改进
+
+- 竖屏下，从任务的「更多」菜单调整时长或安排时间，长项目名会自动换行。
+- 横屏快速添加任务时，项目选择框随名称宽度调整，减少留白。
+
 ### Desktop · 2.2.2 Beta 17
 
 #### 改进
@@ -4060,6 +4067,13 @@
 # NavoPath Changelog
 
 ## 2026-12-19
+
+### Desktop · 2.2.3 Beta 1
+
+#### Improved
+
+- In portrait view, change the duration or schedule a task from its More menu. Long project names wrap onto the next line.
+- In landscape view, the project picker fits its label when you quick-add a task, removing extra space.
 
 ### Desktop · 2.2.2 Beta 17
 

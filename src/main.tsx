@@ -3,7 +3,7 @@ import { cleanProjectNextTasks } from "./utils/projectPrototype";
 import { expandProjectProgressBlocks, projectProgressDisplayTask, PROJECT_PROGRESS_MINUTES } from "./utils/projectProgress";
 
 import { getExecutionLane,validIsoDate } from "./utils/taskEditorFields";
-import { copyMenuText, MenuLayer, WorkspaceMenus, useCompactMenu, useWorkspaceMenus } from "./components/WorkspaceMenus";
+import { type CandidateActions, copyMenuText, MenuLayer, WorkspaceMenus, useCompactMenu, useWorkspaceMenus } from "./components/WorkspaceMenus";
 import type { Scope } from "./utils/taskSelection";
 import type { Command } from "./utils/contextMenuBuilders";
 import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor";
@@ -34,7 +34,7 @@ import type { ExtensionContribution } from "./extensions/types";
 import { DailyTimelineGrid, TimelineDayBoundaries } from "./components/ExecutionSharedLayout";
 import { applyDocumentTheme, getThemePreference, resolveEffectiveTheme, resolveInitialBootTheme, subscribeSystemTheme, systemIsDark } from "./utils/theme";
 import { themeVars } from "./WorkspacePresentation";
-import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TimeBlock, CourseBackgroundBlock, PreviewBlock, ProjectColorPicker, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
+import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TaskMoreButton, TimeBlock, CourseBackgroundBlock, PreviewBlock, ProjectColorPicker, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
 export { ProductIcon } from "./WorkspacePresentation";
 import React, { Activity, type CSSProperties, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -10326,6 +10326,7 @@ if (cached?.data && cached?.settings) {
   const copyText = (text: string) => copyMenuText(text, lang, showToast);
   const menuBindings = {
     compact: compactMenu,
+    portrait: workspaceLayout === "portrait",
     copyText,
     editSubtasks: (prepare: (data: PlannerData) => ReturnType<typeof import("./utils/menuOperations").prepareSubtasks>) => {
       const current = dataRef.current;
@@ -10342,7 +10343,7 @@ if (cached?.data && cached?.settings) {
         (collapsed) => setCollapsedBranches(new Set(collapsed ? [...projects.map((p) => p.id), "unassigned"] : [])),
         true,
       ),
-    task: (display: Task, scope: Exclude<Scope, "subtasks">) => {
+    task: (display: Task, scope: Exclude<Scope, "subtasks">, candidate?: CandidateActions) => {
       const owner = resolveOwningTask(display) || display;
       const readonly =
         isEventDisplayTask(display) ||
@@ -10369,10 +10370,12 @@ if (cached?.data && cached?.settings) {
           const id = owner.id;
           if (command === "details") return openTaskEdit(task);
           if (!batch && scope === "planning" && command === "planningSchedule") return openShelfTaskPlacement(owner);
-          if (!batch && scope === "planning" && command === "customDuration") {
+          if (!batch && candidate && command === "candidateSchedule") return candidate.schedule();
+          if (!batch && candidate && command === "duration") return candidate.duration(Number(value));
+          if (!batch && (scope === "planning" || candidate) && command === "customDuration") {
             const workspace = loadedWorkspaceKeyRef.current;
             const draft = await dialog.prompt(lang === "zh" ? "预估时长（分钟）" : "Estimated duration (minutes)",
-              String(taskDuration(owner)));
+              String(candidate ? Math.round((owner.estimatedHours || 0.5) * 60) : taskDuration(owner)));
             if (!draft?.trim() || workspace !== loadedWorkspaceKeyRef.current || !dataRef.current?.tasks.some(item => item.id === id)) return;
             const minutes = Number(draft);
             if (!Number.isFinite(minutes)) return;
@@ -10473,7 +10476,8 @@ if (cached?.data && cached?.settings) {
               : scope === "candidates"
                 ? "candidate"
                 : scope,
-          minutes: record?.scheduledStart ? timelineRecordDurationMinutes(record) : taskDuration(task),
+          candidate,
+          minutes: candidate ? Math.round((owner.estimatedHours || 0.5) * 60) : record?.scheduledStart ? timelineRecordDurationMinutes(record) : taskDuration(task),
           running,
           recommendation: proposal?.startTime,
           fixed: isRecurringScheduledTask(owner),
@@ -10641,7 +10645,7 @@ if (cached?.data && cached?.settings) {
     });
   }
   const renderAllDayBlock = (task: Task) => (
-    <AllDayBlock compactMenu={compactMenu} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
+    <AllDayBlock compactMenu={compactMenu && !menuBindings.portrait} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} dragging={drag?.source === "allDay" && drag.taskId === task.id} projectName={projectName(task)} projects={projects} onEdit={() => { if (!suppressBlockClickRef.current) openTaskEdit(task); }} onToggleDone={() => toggleTaskDone(task.id)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => createProjectForTask(task.id, title)} onPointerDragStart={(event) => beginShelfDrag(event, task, "allDay")} lang={lang} />
   );
   const renderScheduledBlock = (task: Task, isPreview: boolean, style: CSSProperties, viewMode: "daily" | "3day" | "weekly") => (
     <TimeBlock showRange={inlineRange && resizePreview?.taskId === task.id} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={compactMenu} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
@@ -12422,6 +12426,7 @@ function AllDayBlock({ compactMenu, task, resolvedUnfinished, engagementEnabled,
         <TaskBlockContent className="df-all-day-main" title={task.title}>
           {isExternalEvent && <span className="df-external-calendar-label">{lang === "zh" ? "外部日历" : "External"}</span>}
         </TaskBlockContent>
+        {!isEvent && !dragging && <TaskMoreButton task={task} lang={lang} />}
         {compactMenu && !isEvent && hovered && <TaskActions className="df-all-day-actions" onClick={(event) => event.stopPropagation()}>
           <button ref={projectBtnRef} className="df-block-project" title={projectName} onClick={(event) => { event.stopPropagation(); setProjectOpen((open) => !open); }}># {projectName}</button>
         </TaskActions>}

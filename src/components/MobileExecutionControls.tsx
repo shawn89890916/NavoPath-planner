@@ -38,7 +38,7 @@ export default function MobileExecutionControls({ lang, count, title, time, noSl
     if (keyboardOpened) panel?.querySelector<HTMLButtonElement>(".df-shelf-title-button")?.focus({ preventScroll: true });
     else triggerRef.current?.blur();
     const key = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest("details[open], .df-workspace-overlay[data-state=open]")) return;
+      if (event.target instanceof Element && event.target.closest(".ui-context-root, details[open], .df-workspace-overlay[data-state=open]")) return;
       if (document.querySelector(".df-shelf-view-menu, .df-shelf-more-menu, .df-project-filter-anchor [aria-expanded=true], .df-drawer-backdrop, .df-drawer, .df-mobile-short-sheet, .df-modal-backdrop")) return;
       if (document.body.classList.contains("df-timeline-pointer-drag") || document.documentElement.hasAttribute("data-side-workspace-gesture")) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); onClose(); }

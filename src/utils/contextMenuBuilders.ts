@@ -53,6 +53,7 @@ export type Command =
   | "move"
   | "duration"
   | "customDuration"
+  | "candidateSchedule"
   | "planningSchedule"
   | "project"
   | "priority"
@@ -90,6 +91,7 @@ export type TaskKind = "candidate" | "scheduled" | "allDay" | "planning" | "mont
 type TaskContext = Common & {
   task: Task;
   kind: TaskKind;
+  candidate?: { label: string; options: number[] };
   minutes: number;
   running?: boolean;
   recommendation?: string;
@@ -141,9 +143,9 @@ function options(ctx: Common, task?: Task) {
   ];
   const moves = (offsets: number[]) =>
     offsets.map((i) => action(dates[i], "move", i === 5 ? addMonths(ctx.today, 1) : date(i === 4 ? 7 : i)));
-  const durations = (current?: number) =>
-    [15, 30, 45, 60, 90, 120].map((m) =>
-      action(m < 60 ? m + "m" : m / 60 + "h", "duration", String(m), {
+  const durations = (current?: number, choices = [15, 30, 45, 60, 90, 120]) =>
+    choices.map((m) =>
+      action(m < 60 || m % 30 ? m + "m" : m / 60 + "h", "duration", String(m), {
         checked: current === undefined ? undefined : current === m,
       }),
     );
@@ -258,7 +260,8 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
         ),
       );
   } else {
-    if (!ctx.scheduled)
+    if (ctx.candidate) items.push(action(ctx.candidate.label, "candidateSchedule", undefined, { icon: UiCalendarClockIcon }));
+    if (!ctx.scheduled && !ctx.candidate)
       items.push(
         action(
           ctx.recommendation ? t("安排到 ", "Schedule at ") + ctx.recommendation : t("快速安排", "Quick schedule"),
@@ -268,9 +271,9 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
         ),
         sub(t("安排到", "Schedule on"), o.moves([1, 2, 3, 4, 5]), false, UiCalendarClockIcon),
       );
-    else items.push(sub(t("改期", "Reschedule"), o.moves([0, 1, 2, 4]), fixed, UiCalendarClockIcon));
-    const estimates = o.durations(minutes);
-    if (kind === "planning") estimates.push(action(t("自定义时长…", "Custom duration…"), "customDuration", undefined, { icon: UiClockIcon }));
+    else if (ctx.scheduled) items.push(sub(t("改期", "Reschedule"), o.moves([0, 1, 2, 4]), fixed, UiCalendarClockIcon));
+    const estimates = o.durations(minutes, ctx.candidate?.options);
+    if (kind === "planning" || ctx.candidate) estimates.push(action(t("自定义时长…", "Custom duration…"), "customDuration", undefined, { icon: UiClockIcon }));
     items.push(sub(t("预估时长", "Estimate"), estimates, false, UiClockIcon), o.due);
   }
   if (ctx.scheduled) items.push(action(t("取消安排", "Unschedule"), "unschedule", undefined, { icon: UiCalendarXIcon }));

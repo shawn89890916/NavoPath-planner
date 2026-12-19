@@ -419,6 +419,18 @@ export function CandidateDurationMenu({ open, anchorRef, onClose, lang, minutes,
   </AnchoredNarrowMenu>;
 }
 
+export function TaskMoreButton({ task, lang, menu }: {
+  task: Task;
+  lang: Language;
+  menu?: ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["task"]>;
+}) {
+  const menus = useMenuBindings();
+  if (!menus?.portrait) return null;
+  const trigger = menu ?? menus.task(task, "timeline");
+  return <IconButton className="df-task-more" icon={<UiMoreIcon size={16} />} label={t(lang, "planning.more")}
+    aria-haspopup="menu" onPointerDown={event => event.stopPropagation()} onClick={trigger.onContextMenu} />;
+}
+
 export function TaskCard({
   demo = false,
   task,
@@ -592,8 +604,8 @@ export function TaskCard({
   }}>{isPlacementLocated ? (lang === "zh" ? "返回" : "Back") : (lang === "zh" ? "定位" : "Locate")}</button>;
 
   useEffect(() => cancelQueuedPlacementPreview, []);
-  const toggleSchedulePanel = (event: React.MouseEvent) => {
-    event.stopPropagation();
+  const toggleSchedulePanel = (event?: React.MouseEvent) => {
+    event?.stopPropagation();
     cancelQueuedPlacementPreview();
     setPopoverOpen(null);
     const next = !schedulePanelOpen;
@@ -608,9 +620,21 @@ export function TaskCard({
     setPopoverOpen(null);
   };
 
+  const menus = useMenuBindings();
+  const portraitMenu = menus?.portrait && onMobileSchedule && !isEvent
+    ? menus.task(task, "candidates", {
+        label: scheduleSummary
+          ? (lang === "zh" ? "定位到时间轴 " : "Show on timeline ") + scheduleSummary.label
+          : isOverdueCandidate ? (lang === "zh" ? "处理未完成任务" : "Review unfinished task") : lang === "zh" ? "安排" : "Plan",
+        schedule: scheduleSummary ? () => onFocusSchedule?.(scheduleSummary) : isOverdueCandidate ? toggleSchedulePanel : onMobileSchedule,
+        duration: commitDuration,
+        options: DURATION_OPTIONS,
+      })
+    : undefined;
+
   return (
     <>
-      <CandidateTaskCard menuTask={task} menuScope="candidates"
+      <CandidateTaskCard selectionBindings={dragState ? undefined : portraitMenu} menuTask={task} menuScope="candidates"
         task={task}
         lang={lang}
         ref={cardRef}
@@ -620,7 +644,7 @@ export function TaskCard({
         selected={Boolean(schedulePanelOpen || isPlacementArmed)}
         dragState={dragState}
         projectColor={cardAccentColor}
-        className={`${isOverdueCandidate && !isEvent ? "overdue" : ""} ${task.completed && !isEvent ? "completed" : ""} ${schedulePanelOpen ? "expanded" : ""} ${isPlacementArmed ? "placement-armed" : ""} ${isEvent ? "is-event" : ""}`}
+        className={`${isOverdueCandidate && !isEvent && !portraitMenu ? "overdue" : ""} ${task.completed && !isEvent ? "completed" : ""} ${schedulePanelOpen ? "expanded" : ""} ${isPlacementArmed ? "placement-armed" : ""} ${isEvent ? "is-event" : ""}`}
         dataAttrs={{ "placement-card": task.id, kind: isEvent ? "event" : "task", "candidate-layout": "inline" }}
         onPointerDown={isEvent ? undefined : onPointerDragStart}
         onMouseLeave={isOverdueCandidate && !isEvent ? () => {
@@ -650,13 +674,17 @@ export function TaskCard({
           {isEvent ? <span className="df-task-block-check df-candidate-kind" aria-hidden="true" /> : null}
           <TaskBlockContent className="df-candidate-main" title={displayTitle}>
             {isEvent ? <span className="df-candidate-kind">EVENT</span> : null}
+            {portraitMenu && isOverdueCandidate && <span className="df-overdue-time">
+              <UiCalendarClockIcon size={12} />{overdueDisplayTime}
+            </span>}
           </TaskBlockContent>
-          {!isEvent && <TaskBlockDuration>
+          {portraitMenu ? <TaskActions><TaskMoreButton task={task} lang={lang} menu={portraitMenu} /></TaskActions> : !isEvent && <>
+          <TaskBlockDuration>
             {scheduleSummary ? <button type="button" className="df-candidate-schedule-link" title={lang === "zh" ? `跳转到时间轴：${scheduleSummary.date} ${scheduleSummary.startTime}` : `Show on timeline: ${scheduleSummary.date} ${scheduleSummary.startTime}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onFocusSchedule?.(scheduleSummary); }}>{scheduleSummary.label}</button>
               : <button ref={durationTriggerRef} className="df-duration-pill" title={t(lang, "taskCard.adjustDuration")} aria-expanded={popoverOpen === "duration"} onClick={(event) => { event.stopPropagation(); setPopoverOpen((current) => current === "duration" ? null : "duration"); }}>{formatDuration(task.estimatedHours || 0.5)}</button>}
-          </TaskBlockDuration>}
+          </TaskBlockDuration>
 
-          {!isEvent && <TaskActions>
+          <TaskActions>
             {isOverdueCandidate && !scheduleSummary && <button type="button" aria-expanded={schedulePanelOpen} className={`df-overdue-time${isPlacementArmed ? " is-previewing" : ""}`} title={lang === "zh" ? "原安排时间保持不变；悬停可在时间轴预览建议位置" : "Keeps the original time; hover to preview a suggestion on the timeline"} onMouseEnter={queuePlacementPreview} onMouseLeave={cancelQueuedPlacementPreview} onBlur={cancelQueuedPlacementPreview} onFocus={previewPlacement} onClick={toggleSchedulePanel}>
                 <UiCalendarClockIcon size={15} />
                 <span>{overdueDisplayTime}</span>
@@ -671,7 +699,8 @@ export function TaskCard({
             {isOverdueCandidate && !scheduleSummary && isPlacementArmed && <div className="df-candidate-schedule-actions" onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview();
             }}>{renderPlacementLocateAction()}</div>}
-          </TaskActions>}
+          </TaskActions>
+          </>}
           {suggestedProject && <span className="df-ai-project-suggestion" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
             <button type="button" className="df-ai-project-suggestion-accept" title={lang === "zh" ? `建议归入「${suggestedProject.title}」` : `Suggested project: ${suggestedProject.title}`} onClick={() => onProjectChange(suggestedProject.id)}>↗ {suggestedProject.title}</button>
             <CloseButton label={lang === "zh" ? "关闭项目建议" : "Dismiss project suggestion"} onClick={() => { setDismissedProjectId(suggestedProject.id); window.requestAnimationFrame(() => durationTriggerRef.current?.focus()); }} />
@@ -792,7 +821,8 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
 }
 
 export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engagementEnabled, preview, projectName, projects, hovered, showResizeHint = false, projectInteractive = true, mouseOptimized = false, onHover, onSelect, onEdit, onToggleDone, onTaskUpdate, onProjectChange, onProjectColorChange, onCreateProject, onDragStart, onResizeStart, resizeEdges, extraStyle, onAcceptPreview, onCancelPreview, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, dragState, courseOverlap = false }: { task: Task; showRange?: boolean; blockRef?: React.Ref<HTMLElement>; resolvedUnfinished?: boolean; engagementEnabled?: boolean; preview: ResizePreview; projectName: string; projects: Project[]; hovered: boolean; showResizeHint?: boolean; projectInteractive?: boolean; mouseOptimized?: boolean; onHover: React.Dispatch<React.SetStateAction<string>>; onSelect: (event: React.MouseEvent) => void; onEdit: () => void; onToggleDone: () => void; onTaskUpdate?: (patch: Partial<Task>) => void; onProjectChange: (projectId: string) => void; onProjectColorChange: (projectId: string, color: string) => void; onCreateProject: (title: string) => void; onDragStart: (event: React.PointerEvent) => void; onResizeStart: (event: React.PointerEvent, edge: "start" | "end") => void; resizeEdges?: { start: boolean; end: boolean }; extraStyle?: CSSProperties; onAcceptPreview?: () => void; onCancelPreview?: () => void; viewMode?: "daily" | "3day" | "weekly"; lang: Language; dayStartHour?: number; hourHeight?: number; dragState?: TaskBlockDragState; courseOverlap?: boolean }) {
-  const compactMenu = useMenuBindings()?.compact ?? true;
+  const menus = useMenuBindings();
+  const compactMenu = !menus?.portrait && (menus?.compact ?? true);
   const [projectOpen, setProjectOpen] = useState(false);
   const [newProjectTitle, setNewProjectTitle] = useState("");
   const projectBtnRef = useRef<HTMLButtonElement>(null);
@@ -875,6 +905,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
           {isExternalEvent && <span className="df-external-calendar-label">{lang === "zh" ? "外部日历" : "External"}</span>}
           {next && <span className="df-next df-time-card-next">{t(lang, "timeBlock.nextStep")}：{next}</span>}
         </TaskBlockContent>
+        {!isEvent && !projectProgress && !isPreview && !dragState && !preview && <TaskMoreButton task={task} lang={lang} />}
         {showRange && <TaskBlockDuration className="df-drag-range">{start}–{end} · {formatMinutes(durationMinutes)}</TaskBlockDuration>}
       </TaskBlockRow>
       </div>

@@ -21,6 +21,20 @@ const ctx = {
   scheduled: false,
   run: vi.fn(),
 };
+it("uses portrait placement and duration choices while retaining conversion", () => {
+  const run = vi.fn();
+  const items = buildTaskContextMenu({ ...ctx, run, kind: "candidate", recommendation: "14:30",
+    candidate: { label: "Plan", options: [15, 30, 75, 240] } });
+  expect(items.map(item => item.label)).not.toContain("Schedule at 14:30");
+  items.find(item => item.label === "Plan")?.action?.();
+  expect(run).toHaveBeenCalledWith("candidateSchedule", undefined);
+  const estimates = items.find(item => item.label === "Estimate")?.submenu;
+  estimates?.find(item => item.label === "75m")?.action?.();
+  expect(run).toHaveBeenCalledWith("duration", "75");
+  estimates?.find(item => item.label === "Custom duration…")?.action?.();
+  expect(run).toHaveBeenCalledWith("customDuration", undefined);
+  expect(items.some(item => item.label?.startsWith("Convert"))).toBe(true);
+});
 it("distinguishes candidate, scheduled and read-only rows", () => {
   const items = buildTaskContextMenu({ ...ctx, kind: "candidate", recommendation: "14:30" });
   expect(items.map((i) => i.label)).toContain("Schedule at 14:30");

@@ -135,6 +135,8 @@ export function useWorkspaceMenus(resetKey: string, blocked: boolean) {
   return { loaded, taskProps, bind, open, menu, close, selection, clear };
 }
 type Menus = ReturnType<typeof useWorkspaceMenus>;
+export type CandidateActions = { schedule: () => void; duration: (minutes: number) => void; label: string; options: number[] };
+
 export const WorkspaceMenus = createContext<{
   bind: Menus["bind"];
   selectable: Menus["taskProps"];
@@ -142,7 +144,8 @@ export const WorkspaceMenus = createContext<{
   copyText: (text: string) => Promise<void>;
   project: (project: Project) => ReturnType<Menus["bind"]>;
   clear: () => void;
-  task: (task: Task, scope: Exclude<Scope, "subtasks">) => ReturnType<Menus["taskProps"]>;
+  portrait?: boolean;
+  task: (task: Task, scope: Exclude<Scope, "subtasks">, candidate?: CandidateActions) => ReturnType<Menus["taskProps"]>;
   compact: boolean;
 } | null>(null);
 export const useMenuBindings = () => useContext(WorkspaceMenus);
