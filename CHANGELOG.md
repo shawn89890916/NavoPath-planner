@@ -1,5 +1,15 @@
 # NavoPath 更新日志
 
+## 2026-12-20
+
+### Desktop · 2.2.3 Beta 4
+
+#### 修复
+
+- 移动端习惯安排浮层不再遮挡操作，任务勾选框间距更清晰。
+- 项目推进块和跨日续段可拖动到目标时间，删除推进块时保留真实子任务。
+- 关闭或保存任务抽屉时保留已独立保存的字段，避免产生多余的撤销记录。
+
 ## 2026-12-19
 
 ### Desktop · 2.2.3 Beta 3
@@ -4072,6 +4082,16 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-20
+
+### Desktop · 2.2.3 Beta 4
+
+#### Fixed
+
+- Habit scheduling menus no longer cover mobile controls, and task checkboxes have clearer spacing.
+- Project progress blocks and overnight continuations can be dragged to the intended time. Removing a progress block preserves its actual subtasks.
+- Closing or saving the task drawer preserves independently saved fields and avoids unnecessary undo entries.
 
 ## 2026-12-19
 

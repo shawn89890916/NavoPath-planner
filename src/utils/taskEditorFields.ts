@@ -22,3 +22,8 @@ export function validIsoDate(value: unknown) {
     !Number.isNaN(new Date(`${value}T00:00:00`).getTime())
   );
 }
+import { SLOT_MINUTES } from "./presentationMinutes";
+
+export function validTime(value: unknown) {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) && Number(value.slice(3)) % SLOT_MINUTES === 0;
+}

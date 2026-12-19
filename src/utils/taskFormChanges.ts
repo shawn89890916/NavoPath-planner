@@ -3,7 +3,7 @@ import type { Task } from "../types";
 
 /** Only apply fields the user changed in this drawer. Other controls can save
  * independently while the drawer is open. */
-export function taskFormChanges(initial: FormState, form: FormState): Partial<Task> {
+export function taskFormChanges(initial: FormState, form: FormState, task?: Task): Partial<Task> | undefined {
   const patch: Partial<Task> = {};
   if (form.title !== initial.title && form.title.trim()) patch.title = form.title.trim();
   if (form.dueDate !== initial.dueDate) {
@@ -17,5 +17,7 @@ export function taskFormChanges(initial: FormState, form: FormState): Partial<Ta
   if (form.importance !== initial.importance) patch.importance = form.importance;
   if (form.urgency !== initial.urgency) patch.urgency = form.urgency;
   if (form.details !== initial.details) patch.notes = form.details;
-  return patch;
+  if (!task) return patch;
+  const changes = Object.fromEntries(Object.entries(patch).filter(([key, value]) => task[key as keyof Task] !== value));
+  return Object.keys(changes).length ? changes : undefined;
 }

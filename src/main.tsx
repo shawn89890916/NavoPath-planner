@@ -2,7 +2,7 @@ import type { ProjectProgressMutation } from "./utils/projectProgressActions";
 import { cleanProjectNextTasks } from "./utils/projectPrototype";
 import { expandProjectProgressBlocks, projectProgressDisplayTask, PROJECT_PROGRESS_MINUTES } from "./utils/projectProgress";
 
-import { getExecutionLane,validIsoDate } from "./utils/taskEditorFields";
+import { getExecutionLane,validIsoDate,validTime } from "./utils/taskEditorFields";
 import { type CandidateActions, copyMenuText, MenuLayer, WorkspaceMenus, useCompactMenu, useWorkspaceMenus } from "./components/WorkspaceMenus";
 import type { Scope } from "./utils/taskSelection";
 import type { Command } from "./utils/contextMenuBuilders";
@@ -474,16 +474,6 @@ function validPriority(value: unknown): NullablePriority {
 
 
 
-function validTime(value: unknown) {
-  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) && Number(value.slice(3)) % SLOT_MINUTES === 0;
-}
-
-function validScheduleDuration(value: unknown) {
-  if (value === undefined || value === null || value === "") return true;
-  const minutes = Number(value);
-  return Number.isFinite(minutes) && minutes >= SLOT_MINUTES && minutes <= 1440 && minutes % SLOT_MINUTES === 0;
-}
-
 function normalizeTaskStartTime(value: unknown, fallback = "09:00") {
   const source = typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : fallback;
   return minutesToTime(Math.min(24 * 60 - SLOT_MINUTES, Math.max(0, Math.round(timeToMinutes(source) / SLOT_MINUTES) * SLOT_MINUTES)));
@@ -513,24 +503,6 @@ function normalizeAiRecurrence(value: unknown, date: string, startTime?: string,
     endDate: validIsoDate(raw.endDate) ? String(raw.endDate) : undefined,
     count: Number.isFinite(Number(raw.count)) && Number(raw.count) > 0 ? Number(raw.count) : undefined,
   };
-}
-
-function isValidAiAction(action: AiAction) {
-  const raw = action as Record<string, unknown>;
-  if (action.type === "import_schedule_item") {
-    return raw.kind === "task" &&
-      typeof raw.title === "string" && raw.title.trim().length > 0 &&
-      validIsoDate(raw.date) &&
-      (!raw.startTime || validTime(raw.startTime)) &&
-      (!raw.endTime || validTime(raw.endTime)) &&
-      validScheduleDuration(raw.durationMinutes);
-  }
-  if (action.type === "create_scheduled_task" || action.type === "create_task" || action.type === "schedule_task") {
-    return (!raw.start || validTime(raw.start)) &&
-      (!raw.end || validTime(raw.end)) &&
-      validScheduleDuration(raw.durationMinutes);
-  }
-  return true;
 }
 
 function hourLabel(minutes: number) {
@@ -7484,9 +7456,8 @@ if (cached?.data && cached?.settings) {
     const initial = drawerInitialFormRef.current;
     const task = dataRef.current?.tasks.find(item => item.id === taskId);
     if (!initial || !task) return;
-    const changes = taskFormChanges(initial, form);
-    const patch = Object.fromEntries(Object.entries(changes).filter(([key, value]) => task[key as keyof Task] !== value)) as Partial<Task>;
-    if (Object.keys(patch).length) void updateTask(taskId, patch);
+    const patch = taskFormChanges(initial, form, task);
+    if (patch) void updateTask(taskId, patch);
   }
 
   function saveForm() {
@@ -7573,7 +7544,6 @@ if (cached?.data && cached?.settings) {
         };
         void saveTaskOperation({ ...data, projects: [...data.projects, converted], habits: (data.habits || []).filter((habit) => habit.id !== editingHabit.id) });
       } else if (addType === "task") {
-        if (!data.tasks.some((task) => task.id === editingId)) return;
         saveDrawerTaskChanges(editingId);
       } else if (addType === "project") {
         void saveTaskOperation({ ...data, projects: data.projects.map((project) => project.id === editingId ? { ...project, title: form.title.trim(), dueDate: form.dueDate || undefined, category: form.category, color: form.projectColor || categories[form.category].color, notes: form.details, importance: form.importance, updatedAt: now } : project) });
@@ -7666,12 +7636,7 @@ if (cached?.data && cached?.settings) {
       }
       if (save !== false) return;
     }
-    const autoSave = options?.autoSave ?? false;
-    const current = dataRef.current;
-    if (autoSave && current && editingId && addType === "task") {
-      const currentTask = current.tasks.find((task) => task.id === editingId);
-      if (currentTask) saveDrawerTaskChanges(editingId);
-    }
+    if (options?.autoSave && editingId && addType === "task") saveDrawerTaskChanges(editingId);
     dismissTaskDrawer();
   }
 
@@ -7924,7 +7889,7 @@ if (cached?.data && cached?.settings) {
         await flushPendingSettings({ urgent: true });
       }
       if (trigger !== "manual") await refreshExternalCalendarLayer("force");
-      const { prepareSendAiRequest } = await import("./aiAdaptiveSuggestions");
+      const { prepareSendAiRequest, isValidAiAction } = await import("./aiAdaptiveSuggestions");
       const { requestMessage, context: richContext } = await prepareSendAiRequest({
         msg,
         mentions,
@@ -11586,7 +11551,7 @@ if (cached?.data && cached?.settings) {
                                     const top = continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate!, start) : timeBlockTop(start, dayStartHour, timelineHourHeight);
                                     const height = Math.max(timelineSlotHeight, ...items.map(item =>
                                       (timeToMinutes(item.scheduledStart!) - timeToMinutes(start) + clockTimeSpanMinutes(item.scheduledStart!, item.scheduledEnd!)) * timelineHourHeight / 60));
-                                    return <OverlapMenu key={task.id} items={items} projects={projects} onToggle={toggleTaskDone} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} />;
+                                    return <OverlapMenu items={items} projects={projects} onToggle={toggleTaskDone} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} />;
                                   }
                                   const isPreview = previewIdByClonedId.has(task.id);
                                   return (
