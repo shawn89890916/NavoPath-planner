@@ -12359,9 +12359,9 @@ function QuickProjectPicker(props: {
 
   return (
     <div ref={pickerRef} className="df-quick-project-picker" onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-      <button type="button" className="df-quick-project-trigger" aria-expanded={props.open} onClick={() => props.onOpenChange(!props.open)}>
+      <button type="button" className="df-quick-project-trigger" title={selected?.title || t(props.lang, "timeBlock.unassigned")} aria-label={selected ? `# ${selected.title}` : t(props.lang, "timeBlock.unassigned")} aria-expanded={props.open} onClick={() => props.onOpenChange(!props.open)}>
         <span className="df-project-color-dot" style={{ "--project-color": projectColorInk(selectedColor) } as CSSProperties} />
-        <span>{selected ? `# ${selected.title}` : "#"}</span><UiChevronDownIcon size={12} />
+        <span className="df-quick-project-label">{selected ? `# ${selected.title}` : "#"}</span><UiChevronDownIcon size={12} />
       </button>
       {props.open && <div className="df-project-popover df-quick-project-popover up ui-divided-list">
         <button type="button" onClick={() => { props.onChange(""); props.onOpenChange(false); }}>{t(props.lang, "timeBlock.unassigned")}</button>

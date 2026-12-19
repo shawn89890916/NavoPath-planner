@@ -3717,7 +3717,8 @@ body:has(:active)::-webkit-scrollbar-thumb {
 .df-quick-project-trigger:hover {
   background: color-mix(in srgb, var(--accent-active) 10%, var(--bg-surface));
 }
-.df-quick-project-trigger span:last-child {
+.df-quick-project-trigger > .df-quick-project-label {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -7225,7 +7226,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   flex: 0 0 auto;
   z-index: 6;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 58px 72px;
+  grid-template-columns: minmax(0, 1fr) clamp(64px, 29%, 128px) max-content;
   align-items: center;
   gap: 10px;
   margin: 8px -8px -12px; padding: 3px 0; border-top: 1px solid var(--paper-rule);
@@ -17005,7 +17006,6 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   #root .df-app .df-candidate-panel .df-quick-add {
     margin: 0 -14px -12px;
     padding: 8px 14px 13px;
-    grid-template-columns: minmax(0, 1fr) 64px max-content;
     border-top: 0;
   }
   #root .df-app .df-candidate-panel .df-quick-add::before { display: none; }
