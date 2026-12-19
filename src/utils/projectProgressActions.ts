@@ -1,10 +1,12 @@
 import type { Language, PlannerData, ProjectProgressBlock } from "../types";
 import { createProjectProgressBlock, isProjectProgressBlock, removeProjectProgressBlock, writeProjectProgressBlock } from "./projectProgress";
 import { uid } from "./ids";
+import { calculateTimelineRecordEnd, calendarDateTimeSpanMinutes } from "./timelineRecords";
 
 export type ProjectProgressMutation =
   | { kind: "schedule"; projectId: string; date: string; start: string }
   | { kind: "edit"; block: ProjectProgressBlock }
+  | { kind: "move"; id: string; date: string; start: string }
   | { kind: "delete"; id: string };
 
 export function mutateProjectProgress(host: {
@@ -35,6 +37,20 @@ export function mutateProjectProgress(host: {
   const existing = current.projectProgressBlocks?.find(item => item.id === id);
   if (!existing) return;
   const newerThan = (timestamp?: string) => new Date(Math.max(host.now().getTime(), Date.parse(timestamp || "") + 1 || 0)).toISOString();
+  if (mutation.kind === "move") {
+    const duration = calendarDateTimeSpanMinutes(existing.scheduledDate, existing.scheduledStart,
+      existing.scheduledEndDate || existing.scheduledDate, existing.scheduledEnd);
+    const moved = { ...existing, scheduledDate: mutation.date, scheduledStart: mutation.start,
+      ...calculateTimelineRecordEnd(mutation.date, mutation.start, duration), updatedAt: newerThan(existing.updatedAt) };
+    if (!isProjectProgressBlock(moved) || (existing.scheduledDate === mutation.date && existing.scheduledStart === mutation.start)) return;
+    host.save(writeProjectProgressBlock(current, moved));
+    host.undo(zh ? "项目时间块已改期" : "Project block rescheduled", () => {
+      const latest = host.current();
+      if (!latest?.projectProgressBlocks?.some(item => item.id === id && item.updatedAt === moved.updatedAt)) return;
+      host.save(writeProjectProgressBlock(latest, { ...existing, updatedAt: newerThan(moved.updatedAt) }));
+    });
+    return;
+  }
   if (mutation.kind === "edit") {
     const block = mutation.block;
     if (!isProjectProgressBlock(block)) return;

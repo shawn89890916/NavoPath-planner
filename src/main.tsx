@@ -6951,10 +6951,16 @@ if (cached?.data && cached?.settings) {
       document.elementFromPoint(x, y)?.closest("[data-portrait-return-target]"),
     );
     const owningRecord = recordByIdMap.get(task.id);
-    const duration = owningRecord ? timelineRecordDurationMinutes(owningRecord) : taskDuration(task);
+    const progressBlock = task.projectProgressBlockId ? dataRef.current?.projectProgressBlocks?.find(item => item.id === task.projectProgressBlockId) : undefined;
+    const duration = owningRecord ? timelineRecordDurationMinutes(owningRecord) : progressBlock
+      ? calendarDateTimeSpanMinutes(progressBlock.scheduledDate, progressBlock.scheduledStart, progressBlock.scheduledEndDate || progressBlock.scheduledDate, progressBlock.scheduledEnd) : taskDuration(task);
     const rect = event.currentTarget.getBoundingClientRect();
     const offsetPx = Math.min(Math.max(event.clientY - rect.top, 0), rect.height);
-    const offsetMinutes = Math.max(Math.round((offsetPx / timelineSlotHeight) * SLOT_MINUTES), 0);
+    const sourceDate = owningRecord?.scheduledDate || progressBlock?.scheduledDate;
+    const sourceStart = owningRecord?.scheduledStart || progressBlock?.scheduledStart;
+    const sliceOffset = sourceDate && sourceStart && task.scheduledDate && task.scheduledStart
+      ? calendarDateTimeSpanMinutes(sourceDate, sourceStart, task.scheduledDate, task.scheduledStart) : 0;
+    const offsetMinutes = sliceOffset + Math.max(Math.round((offsetPx / timelineSlotHeight) * SLOT_MINUTES), 0);
     let active = false;
     let holdCancelled = false;
     let holdReady = !compactLayout || event.pointerType !== "touch";
@@ -7075,7 +7081,7 @@ if (cached?.data && cached?.settings) {
         // Check if dropped on all-day bar first
         const alldayEl = document.querySelector<HTMLElement>(".df-timeline-allday, .df-timeline-3day-allday");
         const onReturnRail = overReturn(upEvent.clientX, upEvent.clientY);
-        if (alldayEl && !onReturnRail) {
+        if (alldayEl && !onReturnRail && !task.projectProgressBlockId) {
           const alldayRect = alldayEl.getBoundingClientRect();
           const pad = 6;
           if (upEvent.clientX >= alldayRect.left - pad && upEvent.clientX <= alldayRect.right + pad && upEvent.clientY >= alldayRect.top - pad && upEvent.clientY <= alldayRect.bottom + pad) {
@@ -7114,7 +7120,9 @@ if (cached?.data && cached?.settings) {
         const dropElement = document.elementFromPoint(upEvent.clientX, upEvent.clientY);
         const droppedOnCandidatePanel = Boolean(dropElement?.closest(".df-candidate-panel, .df-mobile-candidates-trigger"));
         const droppedOutsideTimeline = pointerOutsideTimeline(upEvent.clientX, upEvent.clientY);
-        if (onReturnRail || droppedOnCandidatePanel) {
+        if ((onReturnRail || droppedOnCandidatePanel) && task.projectProgressBlockId) {
+          // Project blocks require a time slot; retain the existing placement.
+        } else if (onReturnRail || droppedOnCandidatePanel) {
           returnTimelineTaskToCandidates(task.id, today);
         } else if (droppedOutsideTimeline) {
           // Outside either drop target, retain the existing time block.
@@ -7125,10 +7133,11 @@ if (cached?.data && cached?.settings) {
           if (pointerTarget) {
             const adjusted = subtractOffsetFromDateTime(pointerTarget.date, pointerTarget.startTime, offsetMinutes);
             dragTargetDateRef.current = adjusted.date;
-            moveTimelineRecord(task.id, adjusted.startTime, adjusted.date, duration);
+            if (task.projectProgressBlockId) runProjectProgressMutation({ kind: "move", id: task.projectProgressBlockId, date: adjusted.date, start: adjusted.startTime });
+            else moveTimelineRecord(task.id, adjusted.startTime, adjusted.date, duration);
           } else {
             const nextStart = slotFromPointer(upEvent.clientY, offsetMinutes, upEvent.clientX);
-            moveTimelineRecord(task.id, nextStart);
+            if (!task.projectProgressBlockId) moveTimelineRecord(task.id, nextStart);
           }
         }
       }

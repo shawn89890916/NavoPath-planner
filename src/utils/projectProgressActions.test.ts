@@ -15,6 +15,27 @@ function makeHost(target: PlannerData = { ...emptyLocalWorkspace(), projects: [p
   return { host, read: () => current, undo: () => undo(), clear: () => { current = null; } };
 }
 describe("deferred project time block actions", () => {
+  it("moves a cross-midnight block without changing its identity, duration or notes, and undoes the move", () => {
+    const h = makeHost();
+    mutateProjectProgress(h.host, { kind: "schedule", projectId: project.id, date: today, start: "23:45" });
+    const original = h.read()!.projectProgressBlocks![0];
+    mutateProjectProgress(h.host, { kind: "move", id: original.id, date: "2026-12-31", start: "23:50" });
+    expect(h.read()!.projectProgressBlocks).toHaveLength(1);
+    expect(h.read()!.projectProgressBlocks![0]).toMatchObject({ id: original.id, scheduledDate: "2026-12-31",
+      scheduledStart: "23:50", scheduledEndDate: "2027-01-01", scheduledEnd: "00:20", createdAt: original.createdAt });
+    h.undo();
+    expect(h.read()!.projectProgressBlocks![0]).toMatchObject({ id: original.id, scheduledDate: today, scheduledStart: "23:45", scheduledEnd: "00:15" });
+  });
+
+  it("does not undo a move after a subsequent edit", () => {
+    const h = makeHost();
+    mutateProjectProgress(h.host, { kind: "schedule", projectId: project.id, date: today, start: "09:00" });
+    const id = h.read()!.projectProgressBlocks![0].id;
+    mutateProjectProgress(h.host, { kind: "move", id, date: "2026-12-19", start: "10:00" });
+    mutateProjectProgress(h.host, { kind: "edit", block: { ...h.read()!.projectProgressBlocks![0], notes: "Updated" } });
+    h.undo();
+    expect(h.read()!.projectProgressBlocks![0]).toMatchObject({ scheduledDate: "2026-12-19", notes: "Updated" });
+  });
   it("restores only the deleted block and respects strict tombstone times", () => {
     const h = makeHost();
     mutateProjectProgress(h.host, { kind: "schedule", projectId: project.id, date: today, start: "09:00" });
