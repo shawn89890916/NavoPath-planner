@@ -168,3 +168,15 @@ docs/       Deployment notes
 ## Status
 
 NavoPath is an actively evolving project focused on bridging long-range planning and day-level execution in a single workflow.
+
+## License
+
+The original NavoPath source code covered by this notice is licensed under the GNU General Public License, version 3 only (SPDX: `GPL-3.0-only`). See [LICENSE](LICENSE).
+
+Third-party code and separately licensed plugins, themes, dependencies, and assets retain their respective notices and licenses. This grant does not include the NavoPath name, logos, or brand artwork; it grants no trademark rights. This notice does not retroactively relicense previously published releases or their installers.
+
+## 许可证
+
+本声明覆盖的 NavoPath 原创源代码采用 GNU 通用公共许可证第 3 版（仅第 3 版，SPDX：`GPL-3.0-only`），全文见 [LICENSE](LICENSE)。
+
+第三方代码，以及另行许可的插件、主题、依赖和素材，沿用各自的许可证及版权声明。NavoPath 名称、标识和品牌图形另行管理，此声明不授予商标使用权，也不追溯更改此前版本及其安装包的许可。
