@@ -1,5 +1,6 @@
 import type { PlannerData, TimelineRecord } from "../types";
 import { uid } from "./ids";
+import { cloneTaskSubtasks } from "./cloneTaskSubtasks";
 import { hasRecurrenceOccurrenceOnDate, matchesOccurrence } from "./recurrence";
 import { calculateTimelineRecordEnd } from "./timelineRecords";
 import { taskDuration } from "../WorkspacePresentation";
@@ -43,10 +44,15 @@ export function applyRecurringOccurrenceOutcome(
   const tasks = current.tasks.map(item => item.id === taskId
     ? { ...item, timelineRecords: [...(item.timelineRecords || []), record], updatedAt: now } : item);
   if (outcome.endsWith("return")) {
-    tasks.push({ ...task, id: uid("task"), recurrence: undefined, completed: false, completedAt: undefined,
-      plannedForDate: today, executionLane: "candidate", dueDate: occurrence.scheduledDate,
-      scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, executionStatus: undefined,
-      timelineRecords: [], parentTaskId: task.id, createdAt: now, updatedAt: now });
+    tasks.push({
+      id: uid("task"), title: task.title, category: task.category, priority: task.priority,
+      notes: task.notes, goalId: task.goalId, projectId: task.projectId,
+      importance: task.importance, urgency: task.urgency, estimatedHours: task.estimatedHours,
+      engagement: task.engagement, subtasks: cloneTaskSubtasks(task.subtasks),
+      completed: false, workflowStatus: "backlog", plannedForDate: today, executionLane: "candidate",
+      dueDate: occurrence.scheduledDate, parentTaskId: task.id, timelineRecords: [],
+      createdAt: now, updatedAt: now,
+    });
   }
   return { data: { ...current, tasks }, recordId: record.id };
 }

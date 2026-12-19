@@ -5,6 +5,7 @@ import { engagementPatch } from "./engagement";
 import { hasActiveTaskSchedule, rescheduleTimelineRecord } from "./timelineRecords";
 import { isRecurringScheduledTask } from "./recurrence";
 import { uid } from "./ids";
+import { cloneTaskSubtasks } from "./cloneTaskSubtasks";
 import { addDays, minutesToTime, timeToMinutes } from "../timelineGeometry";
 
 type Change = { command: Command; value?: string; recordId?: string; today: string; now: string };
@@ -149,21 +150,12 @@ export function prepareTaskChange(data: PlannerData, ids: Set<string>, change: C
   if (command === "copy") {
     const task = data.tasks.find((t) => ids.has(t.id));
     if (!task) return { next: data, titles };
-    function cloneChildren(items?: Subtask[]): Subtask[] | undefined {
-      return items?.map((item) => ({
-        ...item,
-        id: uid("subtask"),
-        treeTaskSnapshot: undefined,
-        plannedTaskId: undefined,
-        subtasks: cloneChildren(item.subtasks),
-      }));
-    }
     const copy: Task = {
       ...task,
       id: uid("task"),
       caldav: undefined,
       parentTaskId: undefined,
-      subtasks: cloneChildren(task.subtasks),
+      subtasks: cloneTaskSubtasks(task.subtasks),
       completed: false,
       completedAt: undefined,
       workflowStatus: "backlog",
