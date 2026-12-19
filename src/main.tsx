@@ -80,7 +80,7 @@ import { computeConflictLayout, computeConflictStyle, scheduleOverlap, scheduled
 import { expandTaskAllDayRecords, expandTaskTimelineSlices } from "./utils/taskTimelineSlices";
 import { addDays, addMonths, buildRecurrenceOccurrenceId, canMoveRecurringOccurrence, enumerateRecurrenceDates, hasRecurrenceOccurrenceOnDate, hasRecurringRule, isRecurringScheduledTask, matchesOccurrence, parseRecurrenceOccurrenceId, startOfWeekIso } from "./utils/recurrence";
 import { appendAiSubtasks, getAiSubtaskSuggestions } from "./utils/aiSubtasks";
-import { ownsAiRequest } from "./utils/aiRequestOwnership";
+import { loadOwnedAiAudit, ownsAiRequest } from "./utils/aiRequestOwnership";
 import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, moveTreeNode, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
@@ -503,12 +503,6 @@ function continuousTimelineDayCount(columnCount: number) {
 
 function isAllDayTask(task: Task): boolean {
   return !!task.scheduledDate && !task.scheduledStart && !task.scheduledEnd;
-}
-
-function replaceNextAction(notes: string, nextAction: string) {
-  const line = `下一步：${nextAction.trim()}`;
-  if (/下一步[:：]/.test(notes)) return notes.replace(/下一步[:：].*(?:\n|$)/, `${line}\n`).trim();
-  return [line, notes].filter(Boolean).join("\n");
 }
 
 function getDropTargetFromPointer({
@@ -1017,6 +1011,8 @@ function App() {
   const [aiAuditRuns, setAiAuditRuns] = useState<AgentAuditEntry[]>([]);
   const [aiAuditLoading, setAiAuditLoading] = useState(false);
   const [aiAuditError, setAiAuditError] = useState("");
+  const aiAuditRequestRef = useRef<AbortController | null>(null);
+  const aiAuditOpenRef = useRef(false);
   const [aiMemoryNotice, setAiMemoryNotice] = useState("");
   const [aiActionPatches, setAiActionPatches] = useState<Record<string, Record<number, Record<string, unknown>>>>({});
   const [aiAttachment, setAiAttachment] = useState<ParsedAttachment | null>(null);
@@ -1213,7 +1209,6 @@ function App() {
   const [savedSidebarWidth, setSavedSidebarWidth] = useState(loadCandidatePanelWidth);
   const [simpleView, setSimpleView] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [clarifyLoading, setClarifyLoading] = useState(false);
   const [subtaskAiBusyId, setSubtaskAiBusyId] = useState("");
   const [subtaskAiRevealIds, setSubtaskAiRevealIds] = useState<string[]>([]);
   const subtaskAiRevealTimeoutRef = useRef<number | null>(null);
@@ -2128,6 +2123,7 @@ function App() {
 
   function resetWorkspaceUi() {
     stopAiRequest();
+    resetAiAuditHistory();
     timerRecordRef.current=undefined;
     workspaceLoadVersionRef.current += 1;
     pendingDataSaveRef.current = null;
@@ -8161,22 +8157,31 @@ if (cached?.data && cached?.settings) {
     setAiBusy(false);
   }
 
-  async function toggleAiAuditHistory() {
-    if (aiAuditOpen) {
-      setAiAuditOpen(false);
-      return;
-    }
-    setAiConversationListOpen(false);
-    setAiAuditOpen(true);
-    setAiAuditLoading(true);
+  function resetAiAuditHistory() {
+    aiAuditRequestRef.current?.abort();
+    aiAuditRequestRef.current = null;
+    aiAuditOpenRef.current = false;
+    setAiAuditOpen(false);
+    setAiAuditRuns([]);
     setAiAuditError("");
-    try {
-      setAiAuditRuns(await listAgentAuditRuns());
-    } catch (error) {
-      setAiAuditError(error instanceof Error ? error.message : (lang === "zh" ? "暂时无法读取审计记录" : "Could not load audit history"));
-    } finally {
-      setAiAuditLoading(false);
-    }
+    setAiAuditLoading(false);
+  }
+
+  function refreshAiAuditHistory() {
+    setAiAuditError("");
+    return loadOwnedAiAudit(aiAuditRequestRef, () => loadedWorkspaceKeyRef.current, listAgentAuditRuns, {
+      loading: setAiAuditLoading,
+      result: setAiAuditRuns,
+      error: error => setAiAuditError(error instanceof Error ? error.message : (lang === "zh" ? "暂时无法读取审计记录" : "Could not load audit history")),
+    });
+  }
+
+  function toggleAiAuditHistory() {
+    if (aiAuditOpenRef.current) return resetAiAuditHistory();
+    setAiConversationListOpen(false);
+    aiAuditOpenRef.current = true;
+    setAiAuditOpen(true);
+    void refreshAiAuditHistory();
   }
 
   async function handleAiAttachment(file: File) {
@@ -8942,7 +8947,7 @@ if (cached?.data && cached?.settings) {
       };
       setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, agent: nextAgent } : message));
       persistAiMessage(messageId, { agent: nextAgent });
-      if (aiAuditOpen) void listAgentAuditRuns().then(setAiAuditRuns).catch(() => undefined);
+      if (aiAuditOpenRef.current) void refreshAiAuditHistory();
       showToast(result.reply);
       return true;
     } finally {
@@ -9078,30 +9083,6 @@ if (cached?.data && cached?.settings) {
 
   function dismissAiAction(action: AiAction, messageId: string, actionIndex?: number) {
     removeAiMessageAction(messageId, action, actionIndex);
-  }
-
-  async function generateNextAction() {
-    if (productDemo || !isAiActive()) return;
-    const task = editingId ? tasks.find((item) => item.id === editingId) : null;
-    setClarifyLoading(true);
-    try {
-      const result = await callAiAssistant({
-        mode: "parse_task",
-        model: settings?.model,
-        message: t(lang, "toast.clarifyPrompt"),
-        context: { title: form.title, project: projects.find((project) => project.id === form.projectId)?.title, date: form.dueDate, estimatedHours: form.estimatedHours, notes: form.details, subtasks: task?.subtasks || [] },
-      });
-      if (!isAiActive()) return;
-      if (!result.ok) throw new Error(result.error.message);
-      const nextAction = result.reply || t(lang, "toast.clarifyHintGeneric");
-      setForm((current) => ({ ...current, details: replaceNextAction(current.details, nextAction) }));
-      showToast(lang === "zh" ? "已生成下一步建议" : "Next action generated");
-    } catch {
-      setForm((current) => ({ ...current, details: replaceNextAction(current.details, `${t(lang, "toast.clarifyHint").replace("%TITLE%", current.title)}`) }));
-      showToast(lang === "zh" ? "生成失败，已使用默认提示" : "Generation failed, using default hint");
-    } finally {
-      setClarifyLoading(false);
-    }
   }
 
   async function planMyDay(overrides?: Partial<AiPlanPrefs>, sourceTasksOverride?: Task[], planDate = today) {
@@ -9929,7 +9910,7 @@ if (cached?.data && cached?.settings) {
     title: pref?.manifest?.name || key.replace(/^official:/, ""),
     enabled: Boolean(pref?.enabled),
   }));
-  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel byok={!!localAiConfig.apiKey} openSettings={openSettingsSection} workspace={workspaceChatPanel} embedded={workspaceChatPanel} closing={!workspaceChatPanel && aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string, mentions?: import("./aiAdaptiveSuggestions").AiMention[]) => sendAi(message, "manual", mentions)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { setAiAuditOpen(false); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-adaptive-personalization" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => { setAuthError(""); setAuthNotice(null); setAiSignInOpen(true); }} loginForm={aiSignInOpen && !authState?.user ? cloudAuthForm(true) : undefined} onCloseSignIn={() => setAiSignInOpen(false)} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); showToastWithAction(lang === "zh" ? "已隐藏 AI，可在插件设置中恢复" : "AI hidden. Restore it in plugin settings.", lang === "zh" ? "恢复" : "Restore", () => void saveSettings({ hideAi: false })); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} habitList={(data.habits || []).filter((h) => !h.archived).map((h) => ({ id: h.id, title: h.title }))} noteList={(data.notes || []).slice(-24).map((n) => ({ id: n.id, content: n.content }))} pluginList={installedPluginEntries} adaptivePersonalizationEnabled={settings.aiAdaptivePersonalization !== false} workspaceData={data} onEnablePlugin={enableRecommendedPlugin} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
+  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel byok={!!localAiConfig.apiKey} openSettings={openSettingsSection} workspace={workspaceChatPanel} embedded={workspaceChatPanel} closing={!workspaceChatPanel && aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string, mentions?: import("./aiAdaptiveSuggestions").AiMention[]) => sendAi(message, "manual", mentions)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { resetAiAuditHistory(); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-adaptive-personalization" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => { setAuthError(""); setAuthNotice(null); setAiSignInOpen(true); }} loginForm={aiSignInOpen && !authState?.user ? cloudAuthForm(true) : undefined} onCloseSignIn={() => setAiSignInOpen(false)} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); showToastWithAction(lang === "zh" ? "已隐藏 AI，可在插件设置中恢复" : "AI hidden. Restore it in plugin settings.", lang === "zh" ? "恢复" : "Restore", () => void saveSettings({ hideAi: false })); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} habitList={(data.habits || []).filter((h) => !h.archived).map((h) => ({ id: h.id, title: h.title }))} noteList={(data.notes || []).slice(-24).map((n) => ({ id: n.id, content: n.content }))} pluginList={installedPluginEntries} adaptivePersonalizationEnabled={settings.aiAdaptivePersonalization !== false} workspaceData={data} onEnablePlugin={enableRecommendedPlugin} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
 
   const planningViewProps = {
     lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, onSetProjectFold: setManualBranchFold, onRevealProject: revealPlanningBranch,

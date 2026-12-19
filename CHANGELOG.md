@@ -16,6 +16,7 @@
 - 关闭或保存任务抽屉时保留已独立保存的字段，避免多余撤销。
 - 重复日程返回候选区时保留独立的子任务清单，避免关联原任务的日历资源。
 - 切换工作区或对话时停止旧的 AI 请求，避免旧结果写入当前工作区。
+- 切换工作区后清空 AI 审计记录，延迟响应不会覆盖当前面板。
 
 ### Desktop · 2.2.3 Beta 5
 
@@ -4124,6 +4125,7 @@
 - Closing or saving the task drawer preserves independently saved fields and avoids unnecessary undo entries.
 - Returning a recurring occurrence creates an independent checklist without linking the original calendar resource.
 - Switching workspaces or conversations stops old AI requests from writing into the current workspace.
+- Switching workspaces clears AI audit history and prevents delayed responses from overwriting the current panel.
 
 ### Desktop · 2.2.3 Beta 5
 
