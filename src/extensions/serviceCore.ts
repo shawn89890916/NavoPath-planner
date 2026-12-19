@@ -13,9 +13,19 @@ import type { CompactPluginPlacement } from "./model";
 type PendingValue = { owner: string; key: string; value: unknown; remove: boolean; id: string };
 const retiredCoreIds = new Set(["tree", "activity-history", "countdown", "flowtime"]);
 const toolPageMigrations = new Set(["list", "weather", "pomodoro", "schedule-templates", "daily-overview", "quick-capture", "class-timetable"]);
-const OFFICIAL_RAW = "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/main/public/extensions/";
+const OFFICIAL_RAW_REPO = "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/";
+const OFFICIAL_RAW = OFFICIAL_RAW_REPO + "main/public/extensions/";
 const OFFICIAL_MIRROR = "https://navopath.com/extensions/";
+// Current published official catalogs also use desktop-beta and pinned commits.
+function approvedPagesPackageMirror(address: string): string | undefined {
+  if (!address.startsWith(OFFICIAL_RAW_REPO)) return undefined;
+  const suffix = new URL(address).pathname.split("/").slice(3).join("/");
+  const match = /^(?:main|desktop-beta|[a-f0-9]{40})\/public\/extensions\/packages\/([a-zA-Z0-9._-]+\.navopackage(?:\.json)?)$/.exec(suffix);
+  return match ? OFFICIAL_MIRROR + "packages/" + match[1] : undefined;
+}
 const SYNC_PLUGIN_ID = "super-productivity-sync";
+const DAILY_UPDATE_CHECK = 86_400_000;
+const UPGRADE_UPDATE_RETRY = 300_000;
 const RUNTIME_V2_PREVIEW_KEY = "account:preview:plugin-runtime-v2";
 // Only exact hashes of previously published official packages are eligible for
 // cross-source adoption. Manifest author/repository strings alone are not proof.
@@ -55,11 +65,14 @@ export class ExtensionService {
   private lastCheck = 0;
   private catalogRequest?: { signature: string; promise: Promise<void> };
   private updateRequest?: Promise<void>;
+  private automaticCheckRequest?: Promise<void>;
+  private desktopRunningRelease?: string;
+  private freshCatalogSources = new Set<string>();
   private batchRequest?: Promise<void>;
   private snapshot: ExtensionSnapshot = { preferences: defaultExtensionPreferences(), catalog: [], updates: {}, status: {}, busy: false, error: "", safeMode: false, catalogStatus: "idle", settingsPages: [], views: [], launcherStatus: {} };
   constructor() {
     if (typeof window !== "undefined") {
-      window.addEventListener("online", () => { void this.flushQueue(); void this.restorePackages(); });
+      window.addEventListener("online", () => { void this.flushQueue(); void this.restorePackages(); this.queueAutomaticCheck(true); });
       window.addEventListener("storage", (event: StorageEvent) => {
         if (event.key === RUNTIME_V2_PREVIEW_KEY) void this.syncRuntimeV2Preview().catch(() => {});
       });
@@ -68,17 +81,58 @@ export class ExtensionService {
         const key = [e.ctrlKey || e.metaKey ? "mod" : "", e.altKey ? "alt" : "", e.shiftKey ? "shift" : "", e.key.toLowerCase()].filter(Boolean).join("+");
         for (const command of this.commands.values()) if (command.shortcut?.toLowerCase() === key) { e.preventDefault(); void Promise.resolve(command.run()).catch(error => this.setSnapshot({ error: errorText(error) })); break; }
       });
-      window.addEventListener("focus", () => { void this.flushQueue(); if (this.snapshot.preferences.autoCheckUpdates && Date.now() - this.lastCheck > 86400_000) void this.checkUpdates().catch(() => {}); });
+      window.addEventListener("focus", () => { void this.flushQueue(); this.queueAutomaticCheck(); });
       window.setInterval?.(() => {
         if (!this.host || document.visibilityState === "hidden") return;
         void this.flushQueue();
         if ((this.failed.size || this.backupPackageRetries.size) && navigator.onLine) void this.restorePackages();
-        if (this.snapshot.preferences.autoCheckUpdates && Date.now() - this.lastCheck > 86400_000) void this.checkUpdates().catch(() => {});
+        this.queueAutomaticCheck();
       }, 30_000);
     }
   }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   getSnapshot = () => this.snapshot;
+  /**
+   * Check the version actually running (never a downloaded/announced version).
+   * Keep the successful check receipt on this device and workspace. On an
+   * offline launch or partial failure the new version remains pending.
+   */
+  private queueAutomaticCheck(reconnected = false) {
+    if (!this.host || !this.ready || this.snapshot.safeMode || !this.snapshot.preferences.autoCheckUpdates || this.automaticCheckRequest) return;
+    const generation = this.generation;
+    const request = Promise.resolve().then(async () => {
+      const desktop = window.desktopApi;
+      let release = this.desktopRunningRelease;
+      if (!release && desktop?.isDesktop?.()) {
+        try {
+          const version = (await desktop.getUpdateState()).currentVersion;
+          if (/^v?\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(version) && version.length < 100) release = version;
+        } catch { /* Older host or transient IPC: keep ordinary update checks. */ }
+      }
+      const active = () => generation === this.generation && this.host && !this.snapshot.safeMode && this.snapshot.preferences.autoCheckUpdates;
+      if (!active()) return;
+      this.desktopRunningRelease = release;
+      const receiptKey = this.scope() + "desktop-plugin-update-check";
+      let receipt: string | null = null;
+      try { if (release) receipt = localStorage.getItem(receiptKey); } catch { /* use session throttling */ }
+      const [checkedRelease, lastSuccess] = (receipt || "").split("|");
+      const upgradePending = !!release && checkedRelease !== release;
+      const latestCheck = Math.max(this.lastCheck, upgradePending ? 0 : Number(lastSuccess) || 0);
+      const interval = upgradePending ? UPGRADE_UPDATE_RETRY : DAILY_UPDATE_CHECK;
+      if (latestCheck && Date.now() - latestCheck < interval && !(upgradePending && reconnected)) return;
+      // A foreground batch is not an update check; wait for it rather than
+      // stamping this new release with evidence from an older catalog refresh.
+      if (this.batchRequest) await this.batchRequest.catch(() => {});
+      if (!active()) return;
+      await this.checkUpdates();
+      if (release && generation === this.generation && this.snapshot.catalogStatus === "fresh") {
+        try { localStorage.setItem(receiptKey, release + "|" + Date.now()); } catch { /* storage unavailable */ }
+      }
+    }).catch(() => { /* The update service has already recorded the error; retry later. */ }).finally(() => {
+      if (this.automaticCheckRequest === request) this.automaticCheckRequest = undefined;
+    });
+    this.automaticCheckRequest = request;
+  }
   getPluginIcon = (key: string) => this.loaded.get(key)?.plugin.iconUrl;
   isReady = () => this.ready;
   private setSnapshot(patch: Partial<ExtensionSnapshot>) { this.snapshot = { ...this.snapshot, ...patch }; for (const listener of this.listeners) listener(); }
@@ -131,7 +185,7 @@ export class ExtensionService {
     if (account !== this.account) {
       const generation = ++this.generation;
       this.ready = false; this.bridgeDiscoveryChecked = false; this.account = account;
-      this.catalogRequest = undefined; this.updateRequest = undefined; this.batchRequest = undefined; this.lastCheck = 0;
+      this.catalogRequest = undefined; this.updateRequest = undefined; this.automaticCheckRequest = undefined; this.desktopRunningRelease = undefined; this.batchRequest = undefined; this.lastCheck = 0; this.freshCatalogSources.clear();
       for (const { plugin } of this.loaded.values()) await plugin.dispose(); this.loaded.clear();
       await this.themeCleanup(); this.themeSignature = ""; this.themePackageSignature = "";
       await this.unbindStorage();
@@ -233,8 +287,10 @@ export class ExtensionService {
       };
       try { raw = await load(OFFICIAL_MIRROR + "catalog.json"); }
       catch {
-        try { raw = await load(OFFICIAL_RAW + "catalog.json"); }
-        catch { raw = (await import("./officialCatalog")).officialCatalog; offline = true; warning = "无法访问在线插件市场，当前显示离线目录，可能不是最新版。 / Online plugin catalog unavailable; showing bundled versions."; }
+        try {
+          raw = await load(OFFICIAL_RAW + "catalog.json");
+          warning = "官网插件目录暂不可用，备用目录可能不是最新版。 / The official site is unavailable; its backup catalog may be older.";
+        } catch { raw = (await import("./officialCatalog")).officialCatalog; offline = true; warning = "无法访问在线插件市场，当前显示离线目录，可能不是最新版。 / Online plugin catalog unavailable; showing bundled versions."; }
       }
     } else raw = JSON.parse(new TextDecoder().decode(await this.download(url, true)));
     if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.packages) || raw.packages.length > 1000) throw new Error("Invalid extension catalog");
@@ -319,26 +375,28 @@ export class ExtensionService {
     const request = { signature, promise: Promise.resolve().then(async () => {
       const catalog: CatalogEntry[] = [], errors: string[] = [], warnings: string[] = [];
       const results = await Promise.allSettled(sources.map(s => this.readCatalog(s.url, s.id)));
-      let onlineSuccessfulSources = 0, offlineFallback = false;
+      const onlineSources = new Set<string>();
+      let offlineFallback = false;
       results.forEach((result, index) => {
         if (result.status === "fulfilled") {
           if (result.value.offline) offlineFallback = true;
-          else onlineSuccessfulSources++;
+          else onlineSources.add(sources[index].id);
           catalog.push(...result.value.entries);
           if (result.value.warning) warnings.push(`${sources[index].name}: ${result.value.warning}`);
         } else errors.push(`${sources[index].name}: ${errorText(result.reason)}`);
       });
-      const status: ExtensionCatalogStatus = onlineSuccessfulSources === 0
+      const status: ExtensionCatalogStatus = onlineSources.size === 0
         ? offlineFallback ? "offline" : "error"
         : errors.length || warnings.length ? "partial" : "fresh";
-      const fullySuccessful = sources.length > 0 && onlineSuccessfulSources === sources.length && errors.length === 0 && warnings.length === 0;
+      const fullySuccessful = sources.length > 0 && onlineSources.size === sources.length && errors.length === 0 && warnings.length === 0;
       if (generation === this.generation && allowV2 === this.allowsV2Preview() &&
           JSON.stringify(sources) === JSON.stringify(this.snapshot.preferences.sources)) {
         const checkedAt = new Date().toISOString();
+        this.freshCatalogSources = onlineSources;
         if (fullySuccessful) this.saveCatalogLastSuccessAt(checkedAt);
         // Only validated entries may replace the last usable catalog. A bundled
         // fallback is useful on first launch but must not replace a known catalog.
-        const usableCatalog = onlineSuccessfulSources > 0 || !this.snapshot.catalog.length ? catalog : this.snapshot.catalog;
+        const usableCatalog = onlineSources.size > 0 || !this.snapshot.catalog.length ? catalog : this.snapshot.catalog;
         this.setSnapshot({
           catalog: usableCatalog,
           // Publish availability with freshness; opening the market refreshes
@@ -375,13 +433,14 @@ export class ExtensionService {
     if (!bytes && account !== "preview" && navigator.onLine) { try { bytes = await getPrivatePackage(item.sha256, account); } catch { /* Public sources remain available offline after caching. */ } }
     if (!bytes && item.downloadUrl) {
       const address = item.downloadUrl;
-      if (address.startsWith(OFFICIAL_RAW + "packages/")) {
+      const mirror = approvedPagesPackageMirror(address);
+      if (mirror) {
         try {
-          const candidate = await this.download(address);
+          const candidate = await this.download(mirror, true);
           if (await sha256(candidate) === item.sha256) bytes = candidate;
-        } catch { /* Try the first-party deployment mirror. */ }
-        if (!bytes) bytes = await this.download(OFFICIAL_MIRROR + address.slice(OFFICIAL_RAW.length));
-      } else bytes = await this.download(address);
+        } catch { /* The exact official URL is also a valid fallback. */ }
+      }
+      if (!bytes) bytes = await this.download(address, true);
     }
     if (!bytes) throw new Error("Package unavailable; connect the device to restore it / 联网后重试恢复插件包");
     if (await sha256(bytes) !== item.sha256) throw new Error("Package integrity check failed / 插件包完整性校验失败");
@@ -480,11 +539,22 @@ export class ExtensionService {
       await this.refreshCatalogImpl();
       if (generation !== this.generation) return;
       this.lastCheck = Date.now();
-      if (this.snapshot.catalogStatus === "error" || this.snapshot.catalogStatus === "loading") return;
-      if (this.snapshot.preferences.autoUpdate) for (const key of Object.keys(this.snapshot.updates)) {
-        if (generation !== this.generation) return;
-        await this.update(key);
+      // Offline fallback/previous results remain useful for display, but are
+      // not proof that a package is still advertised by its source.
+      if (this.snapshot.catalogStatus !== "fresh" && this.snapshot.catalogStatus !== "partial") return;
+      const failures: string[] = [];
+      for (const [key, entry] of Object.entries(this.snapshot.updates)) {
+        if (generation !== this.generation || this.snapshot.safeMode || !this.snapshot.preferences.autoUpdate) return;
+        if (!this.freshCatalogSources.has(entry.sourceId)) continue;
+        try {
+          await this.operation(async () => {
+            if (generation === this.generation && !this.snapshot.safeMode && this.snapshot.preferences.autoUpdate && this.freshCatalogSources.has(entry.sourceId)) {
+              await this.applyUpdate(key, entry, generation);
+            }
+          });
+        } catch (error) { failures.push(errorText(error)); }
       }
+      if (failures.length) throw new Error(failures.join("\n"));
     }).catch(error => { if (generation === this.generation) this.setSnapshot({ error: errorText(error) }); throw error; }).finally(() => {
       if (this.updateRequest === request) { this.updateRequest = undefined; this.setSnapshot({ checkingUpdates: false }); }
     });
@@ -1182,7 +1252,7 @@ export class ExtensionService {
         window.dispatchEvent(new CustomEvent("navopath:extensions-ready"));
         if (firstReady) {
           void this.resumeBackupDownloads(generation, prefs).catch(() => {});
-          if (prefs.autoCheckUpdates) void this.checkUpdates().catch(() => {});
+          this.queueAutomaticCheck();
         }
       }
     }

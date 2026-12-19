@@ -2,6 +2,13 @@
 
 ## 2026-12-19
 
+### Desktop · 2.2.3 Beta 3
+
+#### 改进
+
+- 日程模板可直接新建或编辑，切换模板时不会挤压时间轴；编辑时只显示保存和取消。
+- 打开新版桌面端时会按现有设置检查插件更新，也可以在插件页单独检查。
+
 ### Desktop · 2.2.3 Beta 2
 
 #### 改进
@@ -4067,6 +4074,13 @@
 # NavoPath Changelog
 
 ## 2026-12-19
+
+### Desktop · 2.2.3 Beta 3
+
+#### Improved
+
+- Create or edit a schedule template directly. Switching templates keeps the timeline in place, and the editor shows Save and Cancel instead of Apply.
+- Opening a new desktop version checks for plugin updates according to your existing settings. You can also check from the Plugins page.
 
 ### Desktop · 2.2.3 Beta 2
 

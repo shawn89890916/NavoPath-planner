@@ -10600,12 +10600,16 @@ body.df-timeline-pointer-drag * {
 }
 .df-app .df-template-workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-2);
   min-height: 0;
   padding: var(--space-2) var(--space-3) 0;
 }
-#root .df-app .df-template-workspace > .df-timeline-panel {
+#root .df-app .df-template-utility > .df-utility-body > .df-template-panel > .df-template-workspace > section.df-timeline-panel {
+  transition: none;
+  grid-area: 2 / 1;
+  width: 100%;
   min-width: 0;
   min-height: 0;
   margin: 0;
@@ -10618,16 +10622,6 @@ body.df-timeline-pointer-drag * {
 }
 .df-app .df-template-panel .df-timeline-scroll { overscroll-behavior: contain; }
 
-@media (orientation: landscape) {
-  @container (min-width: 500px) {
-    .df-app .df-template-workspace[data-selector-open] {
-      grid-template-columns: minmax(190px, 0.62fr) minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr);
-      gap: var(--space-3);
-    }
-    .df-app .df-template-workspace[data-selector-open] .df-template-selector { align-self: stretch; max-height: none; }
-  }
-}
 .df-app .df-candidate-task-row {
   display: flex;
   min-height: 0;
@@ -10868,112 +10862,78 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   opacity: 1;
 }
 
-.df-app .df-template-selector {
+.df-app .df-template-command-row {
+  grid-area: 1 / 1;
   display: flex;
-  flex-direction: column;
-  align-self: start;
-  min-width: 0;
-  max-width: 264px;
-  max-height: min(48dvh, 420px);
-  overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
-}
-.df-app .df-template-workspace[data-selector-open] .df-template-selector { max-width: none; }
-.df-app :is(.df-template-picker-header, .df-template-picker-row) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  gap: var(--space-2);
   min-width: 0;
-  position: relative;
+  padding: 0 var(--space-1) var(--space-2);
 }
-#root .df-app .df-template-selector :is(.df-template-picker-title, .df-template-picker-name, .df-template-picker-new) {
+.df-app .df-template-command-row :is(.ui-button, .ui-input, .ui-icon-button) { min-height: 44px; }
+.df-app .df-template-command-row > .ui-icon-button { min-width: 44px; }
+.df-app .df-template-chooser { position: relative; flex: 1 1 0; min-width: 0; }
+#root .df-app .df-template-picker-title {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-width: 0;
-  min-height: 44px;
   padding-inline: var(--space-3);
-  border: 0;
-  border-radius: 0;
   text-align: start;
-}
-#root .df-app .df-template-selector .df-template-picker-title {
   color: var(--text-main);
   font-weight: 650;
+  border-color: var(--paper-rule);
 }
-.df-app .df-template-picker-title > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.df-app .df-template-picker-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .df-app .df-template-picker-title[aria-expanded="true"] > svg { rotate: 180deg; }
-#root .df-app .df-template-selector .df-template-picker-name {
+.df-app .df-template-picker-sheet {
+  position: absolute;
+  z-index: 12;
+  inset: calc(100% + 4px) auto auto 0;
+  width: max(100%, min(240px, 78cqw));
+  max-height: min(48dvh, 320px);
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-soft);
+}
+.df-app .df-template-picker-list { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-1); }
+.df-app .df-template-picker-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; }
+#root .df-app .df-template-picker-name {
   display: block;
+  padding-inline: var(--space-2);
+  text-align: start;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.df-app .df-template-picker-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-1) var(--space-2);
+#root .df-app .df-template-picker-name[aria-current="true"] {
+  font-weight: 650;
+  color: var(--accent-active);
+  background: var(--field-paper);
 }
-.df-app .df-template-picker-header .df-template-picker-actions { position: relative; }
-.df-app .df-template-picker-header .df-template-picker-actions::before {
-  content: "";
-  position: absolute;
-  inset-block: var(--space-2);
-  inset-inline-start: 0;
-  width: 1px;
-  background: var(--border-subtle);
-}
-#root .df-app .df-template-picker-actions > .ui-icon-button {
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-}
-.df-app .df-template-picker-body {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  position: relative;
-}
-.df-app .df-template-picker-list { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.df-app :is(.df-template-picker-body, .df-template-picker-row + .df-template-picker-row, .df-template-picker-list:not(:empty) + .df-template-picker-new)::before {
-  content: "";
-  position: absolute;
-  inset: 0 var(--space-3) auto;
-  height: 1px;
-  background: var(--border-subtle);
-  pointer-events: none;
-}
-#root .df-app .df-template-selector .df-template-picker-new { flex: none; position: relative; }
 .df-app .df-template-picker-row[data-insertion="before"] { box-shadow: inset 0 1px var(--accent-active); }
 .df-app .df-template-picker-row[data-insertion="after"] { box-shadow: inset 0 -1px var(--accent-active); }
-@media (hover: hover) and (pointer: fine) {
-  .df-app .df-template-picker-row:not(:hover):not(:focus-within) .df-template-picker-actions { visibility: hidden; }
-}
-.df-app :is(.df-template-selector, .df-template-edit-controls, .df-template-date-field) svg { display: block; flex-shrink: 0; }
-.df-app .df-template-edit-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-2) var(--space-2);
-}
-.df-app .df-template-name-inline { flex: 1 1 135px; min-width: 0; }
-.df-app .df-template-edit-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-#root .df-app :is(.df-template-edit-controls > .ui-button, .df-template-date-field.ui-button) {
+.df-app :is(.df-template-command-row, .df-template-date-field) svg { display: block; flex-shrink: 0; }
+.df-app .df-template-name-inline { flex: 1 1 0; min-width: 0; }
+#root .df-app :is(.df-template-add-period, .df-template-edit-button, .df-template-date-field.ui-button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
   white-space: nowrap;
 }
+.df-app .df-template-empty-overlay {
+  position: absolute;
+  inset: 10% 8% auto;
+  z-index: 2;
+  pointer-events: none;
+}
+.df-app .df-template-modal-actions > .df-template-duplicate { margin-inline-end: auto; }
+.df-app .df-template-modal-actions > .df-template-status:has(+ .df-template-duplicate) { flex: 1 0 100%; }
 .df-app .df-template-drag-row {
   padding: var(--space-2);
   border: 1px solid var(--border-default);

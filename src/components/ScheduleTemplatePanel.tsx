@@ -102,7 +102,6 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
   const gestureRef = useRef<Gesture | null>(null);
   const suppressTouchClick = useRef(false);
   const wasOpen = useRef(active);
-  const builtIn = editor.isBuiltIn(selection.key);
   const date = selectedDate < today ? today : selectedDate;
   const { available, skipped } = templateApplication(selection.periods, date, getIntervals, zh ? "模板时间段" : "Template block");
   const pixelsPerMinute = slotHeight / SLOT_MINUTES;
@@ -161,9 +160,19 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
     };
   }, [pickerOpen]);
 
+  useEffect(() => {
+    if (!selectorOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!selectorRef.current?.parentElement?.contains(event.target as Node)) setSelectorOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [selectorOpen]);
+
   function activate(next: Selection, editTemplate = false) {
     setTemplateEditing(editTemplate);
-    if (editTemplate) setSelectorOpen(false);
+    setSelectorOpen(false);
+    setPickerOpen(false);
     setSelection(next);
     setEditing(null);
     setNotice("");
@@ -172,6 +181,8 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
 
   function editCurrentTemplate() {
     setSelectorOpen(false);
+    setPickerOpen(false);
+    setNotice("");
     setTemplateEditing(true);
     nameRef.current?.focus({ preventScroll: true });
     nameRef.current?.select();
@@ -229,13 +240,13 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
       setTemplateEditing(false);
     }
     setNotice(zh ? "已保存模板。" : "Template saved.");
-    selectorRef.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => selectorRef.current?.focus({ preventScroll: true }));
   }
 
   function cancelTemplateEdit() {
     const saved = templates.find((item) => item.id === selection.key) ?? templates[0];
     activate(customSelection(saved));
-    selectorRef.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => selectorRef.current?.focus({ preventScroll: true }));
   }
 
   async function deleteTemplate(template: { id: string; title: string; updatedAt?: string }) {
@@ -380,70 +391,55 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
       else return;
       event.stopPropagation();
     }}>
-      <div className="df-template-workspace" data-selector-open={selectorOpen || undefined}>
-        <div className="df-template-selector">
-          <div className="df-template-picker-header">
+      <div className="df-template-workspace">
+        {templateEditing ? <div className="df-template-command-row">
+          <Input ref={nameRef} className="df-template-name-inline" value={selection.title}
+            onChange={(event) => { const title = event.target.value; setSelection((current) => ({ ...current, dirty: true, title })); setNotice(""); }}
+            onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) void persist(); }}
+            aria-label={zh ? "模板名称" : "Template name"} placeholder={zh ? "模板名称" : "Template name"} />
+          <Button className="df-template-add-period" variant="ghost" onClick={addPeriod}><UiPlusIcon size={16} /><span>{zh ? "添加时段" : "Add block"}</span></Button>
+        </div> : <div className="df-template-command-row">
+          <div className="df-template-chooser">
             <Button ref={selectorRef} variant="ghost" className="df-template-picker-title"
-              aria-expanded={selectorOpen} aria-controls={listId} title={selectedTitle}
+              aria-expanded={selectorOpen} aria-controls={selectorOpen ? listId : undefined} title={selectedTitle}
               onClick={() => setSelectorOpen((open) => !open)}>
               <span>{selectedTitle}</span><UiChevronDownIcon size={16} />
             </Button>
-            {selectorOpen && <div className="df-template-picker-actions">
-              <IconButton icon={<UiPencilIcon size={16} />} label={zh ? "编辑当前模板" : "Edit current template"} onClick={editCurrentTemplate} />
-              <IconButton icon={<UiTrashIcon size={16} />} label={zh ? "删除当前模板" : "Delete current template"}
-                disabled={builtIn || selection.key === "draft"} onClick={() => void deleteTemplate({ id: selection.key, title: selection.title, updatedAt: selection.updatedAt })} />
+            {selectorOpen && <div id={listId} className="df-template-picker-sheet">
+              <div className="df-template-picker-list">
+                {templates.map((template) => {
+                  const selected = template.id === selection.key;
+                  const draggable = !editor.isBuiltIn(template.id);
+                  const insertion = reorder.insertion?.id === template.id ? reorder.insertion.position : null;
+                  return <div key={template.id} className="df-template-picker-row"
+                    data-insertion={insertion || undefined} data-template-row-key={draggable ? template.id : undefined}>
+                    <Button variant="ghost" className="df-template-picker-name" title={template.title}
+                      aria-current={selected ? "true" : undefined}
+                      onPointerDown={draggable ? (event) => {
+                        if (event.pointerType !== "touch") reorder.beginDrag(event, template);
+                      } : undefined}
+                      onClick={() => { if (!reorder.suppressedRef.current) activate(customSelection(template)); }}>
+                      {template.title}
+                    </Button>
+                    {draggable && <IconButton icon={<UiTrashIcon size={16} />} label={(zh ? "删除 " : "Delete ") + template.title}
+                      onClick={() => void deleteTemplate(template)} />}
+                  </div>;
+                })}
+              </div>
             </div>}
           </div>
-          {selectorOpen && <div id={listId} className="df-template-picker-body">
-            {!templates.some((template) => !editor.isBuiltIn(template.id)) && selection.key !== "draft" && (
-              <EmptyState compact title={zh ? "还没有自定义模板" : "No custom templates yet"} />
-            )}
-            <div className="df-template-picker-list">
-              {templates.filter((template) => template.id !== selection.key).map((template) => {
-                const draggable = !editor.isBuiltIn(template.id);
-                const insertion = reorder.insertion?.id === template.id ? reorder.insertion.position : null;
-                return <div key={template.id} className="df-template-picker-row"
-                  data-insertion={insertion || undefined} data-template-row-key={draggable ? template.id : undefined}>
-                  <Button variant="ghost" className="df-template-picker-name" title={template.title}
-                    onPointerDown={draggable ? (event) => {
-                      if (event.pointerType !== "touch") reorder.beginDrag(event, template);
-                    } : undefined}
-                    onClick={() => { if (!reorder.suppressedRef.current) activate(customSelection(template)); }}>
-                    {template.title}
-                  </Button>
-                  <div className="df-template-picker-actions">
-                    <IconButton icon={<UiPencilIcon size={16} />} label={(zh ? "编辑 " : "Edit ") + template.title}
-                      onClick={() => activate(customSelection(template), true)} />
-                    <IconButton icon={<UiTrashIcon size={16} />} label={(zh ? "删除 " : "Delete ") + template.title}
-                      disabled={!draggable} onClick={() => void deleteTemplate(template)} />
-                  </div>
-                </div>;
-              })}
-            </div>
-            <Button variant="ghost" className="df-template-picker-new" onClick={createTemplate}>
-              <span>{zh ? "新建模板" : "New template"}</span><UiPlusIcon size={16} />
-            </Button>
-          </div>}
-        </div>
+          <Button variant="ghost" className="df-template-edit-button" onClick={editCurrentTemplate}>
+            <UiPencilIcon size={16} /><span>{zh ? "编辑" : "Edit"}</span>
+          </Button>
+          <IconButton icon={<UiPlusIcon size={18} />} label={zh ? "新建模板" : "New template"} onClick={createTemplate} />
+        </div>}
         <section className="df-timeline-panel" aria-label={zh ? "模板时间轴" : "Template timeline"}>
           <div className="df-timeline-body">
             <div className="df-timeline-content">
               <div className="df-timeline-daily">
                 {templateEditing && selection.periods.length === 0 && (
-                  <EmptyState compact title={zh ? "模板里还没有时段" : "No time blocks in this template"} />
+                  <div className="df-template-empty-overlay"><EmptyState compact title={zh ? "还没有时段" : "No time blocks yet"} /></div>
                 )}
-                {templateEditing && <div className="df-template-edit-toolbar">
-                  <Input ref={nameRef} className="df-template-name-inline" value={selection.title}
-                    onChange={(event) => { const title = event.target.value; setSelection((current) => ({ ...current, dirty: true, title })); setNotice(""); }}
-                    onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) void persist(); }}
-                    aria-label={zh ? "模板名称" : "Template name"} placeholder={zh ? "模板名称" : "Template name"} />
-                  <div className="df-template-edit-controls">
-                    <Button variant="ghost" onClick={addPeriod}><UiPlusIcon size={16} /><span>{zh ? "添加时段" : "Add block"}</span></Button>
-                    {selection.key !== "draft" && <IconButton icon={<UiCopyIcon size={16} />} label={zh ? "复制模板" : "Duplicate template"} onClick={copyTemplate} />}
-                    <Button variant="ghost" onClick={cancelTemplateEdit}>{zh ? "取消" : "Cancel"}</Button>
-                    <Button variant="primary" onClick={() => void persist()}>{zh ? "保存模板" : "Save template"}</Button>
-                  </div>
-                </div>}
                 <TimelineCanvas
                   scrollRef={scrollRef}
                   canvasRef={canvasRef}
@@ -474,7 +470,7 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
                       title={period.title}
                       timeRange={label}
                       style={positionBlock(period)}
-                      conflicting={skipped.has(period.id)}
+                      conflicting={!templateEditing && skipped.has(period.id)}
                       onPointerDown={templateEditing ? (event) => begin(event, period, "move") : undefined}
                       onEdit={templateEditing ? () => setEditing(period) : undefined}
                       onResizeStart={templateEditing ? (edge, event) => begin(event, period, edge) : undefined}
@@ -491,7 +487,13 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
       {reorder.drag && <TaskDragLayer pointer={reorder.drag.pointer} sourceRect={reorder.drag.sourceRect} offset={reorder.drag.offset}>
         <div className="df-template-drag-row">{reorder.drag.item.title}</div>
       </TaskDragLayer>}
-      <footer className="df-template-modal-actions">
+      <footer className="df-template-modal-actions" data-editing={templateEditing || undefined}>
+        {templateEditing ? <>
+          {notice && <div className="df-template-status" role="status">{notice}</div>}
+          {selection.key !== "draft" && <IconButton className="df-template-duplicate" icon={<UiCopyIcon size={16} />} label={zh ? "复制模板" : "Duplicate template"} onClick={copyTemplate} />}
+          <Button variant="ghost" onClick={cancelTemplateEdit}>{zh ? "取消" : "Cancel"}</Button>
+          <Button variant="primary" onClick={() => void persist()}>{zh ? "保存模板" : "Save template"}</Button>
+        </> : <>
         {(notice || skipped.size > 0) && <div className="df-template-status" role="status">
           {notice && <span>{notice}</span>}
           {skipped.size > 0 && <span>{zh ? skipped.size + " 个时间段与现有日程重叠，将跳过。" : skipped.size + (skipped.size === 1 ? " block overlaps" : " blocks overlap") + " the schedule and will be skipped."}</span>}
@@ -514,6 +516,7 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
         }}>
           {zh ? "应用" : "Apply"}{available.length > 0 && " (" + available.length + ")"}
         </Button>
+        </>}
       </footer>
       {active && editing && <TemplatePeriodEditor key={editing.id} period={editing} lang={lang}
         container={panelRef.current?.closest(".df-app") || null}

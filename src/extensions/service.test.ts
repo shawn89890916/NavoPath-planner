@@ -220,6 +220,30 @@ describe("official plugin update recovery", () => {
     expect(current.getSnapshot().error).toContain("Online plugin catalog unavailable");
   });
 
+  it("labels the GitHub backup as potentially stale, then propagates the live website update on a manual recheck", async () => {
+    const weather = getBundledExtension("weather")!;
+    const key = "official:weather";
+    const f = fixture("stale-backup", { ...defaultExtensionPreferences(), installed: { [key]: { ...weather, key, enabled: false, installedAt: "2026-12-01T00:00:00Z" } } });
+    let pagesOnline = false;
+    const newer = { ...weather, manifest: { ...weather.manifest, version: "1.1.0" } };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.startsWith("https://navopath.com/extensions/catalog.json?_nvp=")) {
+        if (!pagesOnline) throw new Error("website temporarily unavailable");
+        return Response.json({ version: 1, packages: [newer] });
+      }
+      if (url.startsWith("https://raw.githubusercontent.com/") && url.includes("catalog.json")) return Response.json({ version: 1, packages: [weather] });
+      throw new Error("unexpected network access");
+    }));
+    await current.configure(f.host);
+    await current.checkUpdates();
+    expect(current.getSnapshot()).toMatchObject({ catalogStatus: "partial", catalogLastSuccessAt: undefined, updates: {} });
+    expect(current.getSnapshot().error).toContain("backup catalog may be older");
+    pagesOnline = true;
+    await current.checkUpdates();
+    expect(current.getSnapshot()).toMatchObject({ catalogStatus: "fresh", catalogLastSuccessAt: expect.any(String) });
+    expect(current.getSnapshot().updates[key]?.manifest.version).toBe("1.1.0");
+  });
+
   it("preserves the last successful catalog and timestamp when every online source is unavailable", async () => {
     const defaults = defaultExtensionPreferences();
     const preferences = {
@@ -531,7 +555,11 @@ describe("extension installation and account reconciliation", () => {
       new Response(url === entry.downloadUrl ? weatherPackageBytes : "altered bundled bytes"));
     vi.stubGlobal("fetch", fetch);
     await current.install(entry);
-    expect(fetch.mock.calls).toEqual([["/extensions/packages/weather.navopackage.json", expect.anything()], [entry.downloadUrl, expect.anything()]]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/extensions/packages/weather.navopackage.json",
+      "https://navopath.com/extensions/packages/weather.navopackage.json",
+      entry.downloadUrl,
+    ]);
     expect(mocks.get).toHaveBeenCalledWith(entry.sha256, "missing-bundle");
     expect(mocks.get.mock.invocationCallOrder[0]).toBeGreaterThan(fetch.mock.invocationCallOrder[0]);
     expect(mocks.get.mock.invocationCallOrder[0]).toBeLessThan(fetch.mock.invocationCallOrder[1]);
@@ -874,5 +902,147 @@ describe("backup package recovery", () => {
     expect(await current.prefetchBackupPackages(opts(item), { [item.sha256]: "AQID" })).toEqual([installed.manifest.name]);
     expect(await current.prefetchBackupPackages(opts(item), { [item.sha256]: bytes.toString("base64") })).toEqual([]);
     expect(mocks.load).not.toHaveBeenCalled();
+  });
+});
+
+describe("plugin checks alongside an installed desktop upgrade", () => {
+  const key = "official:weather";
+  const account = "desktop-plugin-upgrade";
+  const receipt = "account:" + account + ":desktop-plugin-update-check";
+  const makeEntry = async (version: string, platforms = ["desktop", "web", "mobile"]) => {
+    const pkg = JSON.parse(weatherPackageText);
+    pkg.manifest = { ...pkg.manifest, version, platforms };
+    const bytes = new TextEncoder().encode(JSON.stringify(pkg));
+    const entry = { ...getBundledExtension("weather")!, manifest: pkg.manifest, sha256: await sha256(bytes), downloadUrl: "https://navopath.com/extensions/packages/weather.navopackage.json" };
+    return { entry, bytes };
+  };
+  async function setUp(autoCheckUpdates: boolean, autoUpdate: boolean, version = "2.2.3-beta.2") {
+    const previous = getBundledExtension("weather")!;
+    const installed = { ...previous, key, enabled: false, installedAt: "2026-12-01T00:00:00Z" };
+    const f = fixture(account, { ...defaultExtensionPreferences(), autoUpdate, installed: { [key]: installed } });
+    await f.host.saveSettings({ extensions: { ...f.settings().extensions, autoCheckUpdates }, extensionConfigs: { [key]: { city: "瑞安" } } });
+    const getUpdateState = vi.fn(async () => ({ currentVersion: version, availableVersion: "9.0.0" }));
+    Object.assign(window, { desktopApi: { isDesktop: () => true, getUpdateState } });
+    return { f, getUpdateState };
+  }
+  afterEach(async () => {
+    await current.configure(null);
+    for (const [key] of await cacheEntries("account:" + account + ":")) await cacheDelete(key);
+  });
+  it("checks a changed installed release even with a recent old receipt; updates only eligible installed plugins", async () => {
+    const updated = await makeEntry("5.0.0");
+    const incompatible = await makeEntry("6.0.0", ["web"]);
+    const older = await makeEntry("0.9.0");
+    const { f, getUpdateState } = await setUp(true, true);
+    localStorage.setItem(receipt, "2.2.2|" + Date.now());
+    const fetch = vi.fn(async (url: string) => {
+      if (url.startsWith("https://navopath.com/extensions/catalog.json?_nvp=")) return Response.json({ version: 1, packages: [incompatible.entry, updated.entry, older.entry, getBundledExtension("list")] });
+      if (url === updated.entry.downloadUrl) return new Response(updated.bytes);
+      throw new Error("unexpected address");
+    });
+    vi.stubGlobal("fetch", fetch);
+    await current.configure(f.host);
+    await vi.waitFor(() => expect(localStorage.getItem(receipt)).toMatch(/^2\.2\.3-beta\.2\|/));
+    expect(getUpdateState).toHaveBeenCalledOnce();
+    expect(Object.keys(f.settings().extensions.installed)).toEqual([key]);
+    expect(f.settings().extensions.installed[key]).toMatchObject({ enabled: false, manifest: { version: "5.0.0" } });
+    expect(f.settings().extensionConfigs[key]).toEqual({ city: "瑞安" });
+    expect(fetch.mock.calls.filter(([url]) => url === updated.entry.downloadUrl)).toHaveLength(1);
+    // Same running version relaunch respects the receipt; a manual check still runs.
+    await current.configure(null);
+    await current.configure(f.host);
+    await vi.waitFor(() => expect(getUpdateState).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls.filter(([url]) => url.includes("catalog.json"))).toHaveLength(1);
+    await current.checkUpdates();
+    expect(fetch.mock.calls.filter(([url]) => url.includes("catalog.json"))).toHaveLength(2);
+    expect(fetch.mock.calls.filter(([url]) => url === updated.entry.downloadUrl)).toHaveLength(1);
+  });
+  it("leaves the new version pending while offline and retries immediately on reconnection", async () => {
+    const updated = await makeEntry("5.1.0");
+    const { f } = await setUp(true, false);
+    const oldReceipt = "2.2.2|" + Date.now();
+    localStorage.setItem(receipt, oldReceipt);
+    let online = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (online && url.includes("catalog.json")) return Response.json({ version: 1, packages: [updated.entry] });
+      throw new Error("offline");
+    }));
+    await current.configure(f.host);
+    await vi.waitFor(() => expect(current.getSnapshot()).toMatchObject({ catalogStatus: "offline", checkingUpdates: false }));
+    expect(localStorage.getItem(receipt)).toBe(oldReceipt);
+    online = true;
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(current.getSnapshot().updates[key]?.manifest.version).toBe("5.1.0"));
+    await vi.waitFor(() => expect(localStorage.getItem(receipt)).toMatch(/^2\.2\.3-beta\.2\|/));
+    expect(f.settings().extensions.installed[key].manifest.version).not.toBe("5.1.0");
+    expect(f.settings().extensions.autoUpdate).toBe(false);
+  });
+  it("does not mark a failed download complete and safely retries the same release", async () => {
+    const updated = await makeEntry("5.4.0");
+    const { f } = await setUp(true, true);
+    let packageAvailable = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("catalog.json")) return Response.json({ version: 1, packages: [updated.entry] });
+      if (url === updated.entry.downloadUrl && packageAvailable) return new Response(updated.bytes);
+      throw new Error("Package temporarily inaccessible");
+    }));
+    await current.configure(f.host);
+    await vi.waitFor(() => expect(current.getSnapshot().error.length).toBeGreaterThan(0));
+    expect(localStorage.getItem(receipt)).toBeNull();
+    expect(f.settings().extensions.installed[key].manifest.version).not.toBe("5.4.0");
+    packageAvailable = true;
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(localStorage.getItem(receipt)).toMatch(/^2\.2\.3-beta\.2\|/));
+    expect(f.settings().extensions.installed[key].manifest.version).toBe("5.4.0");
+  });
+  it("keeps automatic review disabled while independent manual discovery still shows a fresh update", async () => {
+    const updated = await makeEntry("5.2.0");
+    const { f, getUpdateState } = await setUp(false, false);
+    const fetch = vi.fn(async () => Response.json({ version: 1, packages: [updated.entry] }));
+    vi.stubGlobal("fetch", fetch);
+    await current.configure(f.host);
+    window.dispatchEvent(new Event("focus"));
+    expect(getUpdateState).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    await current.checkUpdates();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(current.getSnapshot().updates[key]?.manifest.version).toBe("5.2.0");
+    expect(current.getSnapshot().catalogStatus).toBe("fresh");
+    expect(localStorage.getItem(receipt)).toBeNull();
+  });
+});
+
+describe("official package distribution mirror", () => {
+  const key = "official:weather";
+  const account = "official-package-mirror";
+  const docs = "https://navopath.com/extensions/packages/weather.navopackage.json";
+  const raw = (ref: string) => "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/" + ref + "/public/extensions/packages/weather.navopackage.json";
+  afterEach(async () => {
+    await current.configure(null);
+    for (const [key] of await cacheEntries("account:" + account + ":")) await cacheDelete(key);
+  });
+  it.each([
+    { ref: "desktop-beta", staleMirror: false },
+    { ref: "6a6694d9bc6bb4b562ee192cedd6f485343d37db", staleMirror: true },
+  ])("validates the Pages download for $ref and falls back if the mirror has stale bytes", async ({ ref, staleMirror }) => {
+    const bundled = getBundledExtension("weather")!;
+    const pkg = JSON.parse(weatherPackageText);
+    pkg.manifest.version = "5.3.0";
+    const bytes = new TextEncoder().encode(JSON.stringify(pkg));
+    const f = fixture(account, { ...defaultExtensionPreferences(), installed: { [key]: { ...bundled, key, enabled: false, installedAt: "2026-12-01T00:00:00Z" } } });
+    const entry = { ...bundled, manifest: pkg.manifest, sha256: await sha256(bytes), downloadUrl: raw(ref) };
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes("catalog.json")) return Response.json({ version: 1, packages: [entry] });
+      if (url === docs) return new Response(staleMirror ? weatherPackageBytes : bytes);
+      if (url === raw(ref) && staleMirror) return new Response(bytes);
+      throw new Error("official GitHub download not reachable");
+    });
+    vi.stubGlobal("fetch", fetch);
+    await current.configure(f.host);
+    await current.checkUpdates();
+    await current.update(key);
+    expect(current.getSnapshot().preferences.installed[key].manifest.version).toBe("5.3.0");
+    expect(fetch.mock.calls.filter(([url]) => url === docs)).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([url]) => url === raw(ref))).toHaveLength(staleMirror ? 1 : 0);
   });
 });
