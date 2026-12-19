@@ -1,9 +1,71 @@
 import { compactText } from "./utils/compactText";
-import type { AiChatMessage, AiMemoryPatch } from "./aiAssistantApi";
+import type { AiAction, AiAssistantResponse, AiChatMessage, AiMemoryPatch } from "./aiAssistantApi";
 import type { AiMention } from "./aiAdaptiveSuggestions";
-import type { AiMemory, Category, NullablePriority, PlannerData, Task } from "./types";
+import type { AiConversation, AiMemory, AgentRunState, Category, ChatMessage, Language, NullablePriority, PlannerData, Task } from "./types";
+import { removeEmptyAiConversations } from "./aiConversationHistory";
+import { normalizeAiReply } from "./utils/aiReply";
 import { addDays } from "./utils/recurrence";
 import { addMinutes, durationMinutes, SLOT_MINUTES } from "./timelineGeometry";
+
+function appendAiConversationTurn(
+  existing: AiConversation[] | undefined,
+  conversationId: string,
+  title: string,
+  userChat: ChatMessage,
+  assistantChat: ChatMessage,
+  createConversation: (title: string) => AiConversation,
+): AiConversation[] {
+  const conversations = removeEmptyAiConversations(existing || [], conversationId);
+  const updated = conversations.map((conversation) => {
+    if (conversation.id !== conversationId) return conversation;
+    return {
+      ...conversation,
+      title: conversation.messages.length === 0 || conversation.title === "新对话" ? title : conversation.title,
+      messages: [...(conversation.messages || []), userChat, assistantChat].slice(-80),
+      updatedAt: assistantChat.createdAt,
+    };
+  });
+  if (!updated.some((conversation) => conversation.id === conversationId)) {
+    updated.unshift({ ...createConversation(title), id: conversationId, messages: [userChat, assistantChat], updatedAt: assistantChat.createdAt });
+  }
+  return updated;
+}
+
+export function completeAiConversationTurn(params: {
+  conversations?: AiConversation[];
+  conversationId: string;
+  assistantId: string;
+  userId: string;
+  message: string;
+  userCreatedAt: string;
+  createdAt: string;
+  result: Extract<AiAssistantResponse, { ok: true }>;
+  actions: AiAction[];
+  agent?: AgentRunState;
+  lang: Language;
+  createConversation: (title: string) => AiConversation;
+}): AiConversation[] {
+  const { conversations, conversationId, assistantId, userId, message, userCreatedAt, createdAt, result, actions, agent, lang, createConversation } = params;
+  const assistantChat: ChatMessage = {
+    id: assistantId,
+    role: "assistant",
+    content: normalizeAiReply(result.reply),
+    createdAt,
+    saved: true,
+    status: "done",
+    steps: result.steps?.length ? result.steps : [{ label: lang === "zh" ? "安排已生成" : "Schedule prepared", status: "done" }],
+    actions,
+    selectedActions: Object.fromEntries(actions.map((_, index) => [index, true])),
+    actionState: actions.length ? "pending" : undefined,
+    intent: result.intent,
+    plan: result.plan,
+    clarifications: result.clarifications,
+    format: result.format || "markdown",
+    agent,
+  };
+  const userChat: ChatMessage = { id: userId, role: "user", content: message, createdAt: userCreatedAt, saved: true };
+  return appendAiConversationTurn(conversations, conversationId, compactText(message, 18) || "新对话", userChat, assistantChat, createConversation);
+}
 
 export type AiContextSummary = {
   currentViewDate: string;

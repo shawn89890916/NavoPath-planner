@@ -45,7 +45,6 @@ import { Suspense, lazy } from "react";
 import type { AgentAuditEntry, AgentRunState, AiConversation, CalendarEvent, Category, ExecutionLane, ExternalCalendarOccurrence, ExternalCalendarSource, Habit, Language, NullablePriority, PlannerApi, PlannerData, Priority, Project, RecurrenceFrequency, Settings, Subtask, Task, TaskLevel, TaskRecurrence, TimelineRecord, WidgetAction, WidgetSnapshot, WidgetTimerRuntime } from "./types";
 import { callAiAssistant, decideAgentRun, listAgentAuditRuns, type AiAction } from "./aiAssistantApi";
 
-import { compactText } from "./utils/compactText";
 
 import type { ParsedAttachment } from "./fileParser";
 import type { PlanningViewSession } from "./PlanningView";
@@ -760,11 +759,6 @@ function chatToSessionMessages(chat: PlannerData["chat"] = []): AiSessionMessage
     plan: message.plan,
     format: message.format,
   }));
-}
-
-function aiConversationTitle(message: string) {
-  const text = compactText(message, 18);
-  return text || "新对话";
 }
 
 function makeAiConversation(title = "新对话"): AiConversation {
@@ -7961,42 +7955,14 @@ if (cached?.data && cached?.settings) {
         agent,
       } : message));
       await streamAiReply(assistantId, displayReply);
-      const { extractLocalMemories, mergeAiMemories } = await import("./aiContext");
+      const { completeAiConversationTurn, extractLocalMemories, mergeAiMemories } = await import("./aiContext");
       const currentData = dataRef.current;
       if (currentData) {
-        const assistantChat = {
-          id: assistantId,
-          role: "assistant" as const,
-          content: normalizeAiReply(result.reply),
-          createdAt: workspaceNow().toISOString(),
-          saved: true,
-          status: "done" as const,
-          steps: result.steps && result.steps.length > 0 ? result.steps : [{ label: lang === "zh" ? "安排已生成" : "Schedule prepared", status: "done" as const }],
-          actions: validActions,
-          selectedActions: Object.fromEntries(validActions.map((_, index) => [index, true])),
-          actionState: validActions.length ? "pending" as const : undefined,
-          intent: result.intent,
-          plan: result.plan,
-          clarifications: result.clarifications,
-          format: result.format || "markdown" as const,
-          agent,
-        };
-        const userChat = { id: userMessage.id, role: "user" as const, content: msg, createdAt: userMessage.createdAt, saved: true };
-        const conversations = removeEmptyAiConversations(currentData.aiConversations || [], conversationId);
-        let nextConversations = conversations;
-        nextConversations = nextConversations.map((conversation) => {
-          if (conversation.id !== conversationId) return conversation;
-          const nextMessages = [...(conversation.messages || []), userChat, assistantChat].slice(-80);
-          return {
-            ...conversation,
-            title: conversation.messages.length === 0 || conversation.title === "新对话" ? aiConversationTitle(msg) : conversation.title,
-            messages: nextMessages,
-            updatedAt: assistantChat.createdAt,
-          };
+        const nextConversations = completeAiConversationTurn({
+          conversations: currentData.aiConversations, conversationId, assistantId, userId: userMessage.id,
+          message: msg, userCreatedAt: userMessage.createdAt, createdAt: workspaceNow().toISOString(),
+          result, actions: validActions, agent, lang, createConversation: makeAiConversation,
         });
-        if (!nextConversations.some((conversation) => conversation.id === conversationId)) {
-          nextConversations = [{ ...makeAiConversation(aiConversationTitle(msg)), id: conversationId, messages: [userChat, assistantChat], updatedAt: assistantChat.createdAt }, ...nextConversations];
-        }
         const activeConversation = nextConversations.find((conversation) => conversation.id === conversationId);
         const nextChat = (activeConversation?.messages || []).slice(-40);
         const memoryPatches = [...extractLocalMemories(msg), ...(result.memories || [])];
