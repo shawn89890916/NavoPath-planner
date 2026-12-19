@@ -8,6 +8,7 @@
 
 - 移动、调整或取消重复日程时，仅修改选中的一次，保留其他日期的安排。
 - 从键盘搜索切换任务时，保存当前编辑并将焦点移至目标任务。
+- 恢复备份前检查版本和任务、项目数据，避免无效备份覆盖工作区。
 
 ### Desktop · 2.2.3 Beta 5
 
@@ -4108,6 +4109,7 @@
 
 - Moving, adjusting or cancelling a recurring schedule changes only the selected occurrence and preserves other dates.
 - Switching tasks through keyboard search saves the current edits and moves focus to the target task.
+- Backup restoration checks the version and task and project data before replacing the workspace.
 
 ### Desktop · 2.2.3 Beta 5
 
