@@ -1,0 +1,253 @@
+name: Promote sealed NavoPath desktop Beta 17
+on:
+  push:
+    branches: [release-promote/navopath-beta17-habit-reading-approved-retry]
+    paths: [release-approval/navopath-beta17-habit-reading.txt]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: navopath-v2.2.2-beta.17-sealed-promotion
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'shawn89890916/NavoPath-planner' && github.ref == 'refs/heads/release-promote/navopath-beta17-habit-reading-approved-retry'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      REPOSITORY: shawn89890916/NavoPath-planner
+      GH_TOKEN: ${{ github.token }}
+      GH_PROMPT_DISABLED: '1'
+      GIT_TERMINAL_PROMPT: '0'
+      APPROVAL_FILE: release-approval/navopath-beta17-habit-reading.txt
+      TAG: v2.2.2-beta.17
+      VERSION: 2.2.2-beta.17
+      STABLE: v2.2.1
+      OLD_BETA: 59e17a38792844f780ed878925dd56a39ef554d8
+      SOURCE: 072459e4b7281f1e07339b68812d137c23532f76
+      SOURCE_TREE: cbadc16b9d5e8b2bee69808d839b54485626376d
+      SOURCE_BUNDLE_SHA: dfadd05a0e18f0d0b25be049865ca47a92c3b99eafa7cf317ca9dec463ccf441
+      BUILD_RUN: '50427544813'
+      BUILD_ATTEMPT: '1'
+      BUILD_WORKFLOW: '459943290'
+      BUILD_HEAD: 6086d4ffe8a9ab5b9dd01f429a6b88f6231b4221
+      BUILD_WORKFLOW_BLOB: b4d536c09366a9d8e1df9cd042e9e1d8f894c56d
+      BUILD_BRANCH: qa/navopath-beta17-habit-reading-artifacts
+      WIN_JOB: '155592721883'
+      MAC_JOB: '155592721596'
+      WIN_ARCHIVE: '17284632557'
+      WIN_ARCHIVE_SIZE: '185866559'
+      WIN_ARCHIVE_SHA: 7bee1ce3d3b69c5574a97dd13e2077da5ab9d9a105d717b92cfea9ff7e22689d
+      MAC_ARCHIVE: '17283939225'
+      MAC_ARCHIVE_SIZE: '456551377'
+      MAC_ARCHIVE_SHA: a38546c4fd0d6ebaa04aa7faae7b60ea0fb68975f5bcb9d95ddc9456c4680bb9
+      RECEIPT_RUN: '50428202381'
+      RECEIPT_JOB: '155594885113'
+      RECEIPT_HEAD: d0f52be3e761c68ce82bc9601dffc2eb73b9b69e
+      RECEIPT_WORKFLOW_BLOB: 3079f9549ffda07107163b3d189aabb336a5a024
+      RECEIPT_ARCHIVE: '17285590143'
+      RECEIPT_ARCHIVE_SIZE: '5527'
+      RECEIPT_ARCHIVE_SHA: 7e046156004c7f7c0b7f9d64bd30e6d93e6422e95a17f0adf75e4cb351312c01
+      ASSET_SEALS_SHA: 1880ffa7f0aa2551a72cfd425527878b62224442dc4e502e1fca64888f462f3f
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the reviewed approval marker and reproduce the exact candidate source
+        shell: bash
+        run: |
+          set -euo pipefail
+          for id in "$WIN_ARCHIVE" "$WIN_ARCHIVE_SIZE" "$MAC_ARCHIVE" "$MAC_ARCHIVE_SIZE" "$RECEIPT_RUN" "$RECEIPT_JOB" "$RECEIPT_ARCHIVE" "$RECEIPT_ARCHIVE_SIZE"; do [[ "$id" =~ ^[1-9][0-9]*$ ]]; done
+          for sha in "$RECEIPT_HEAD" "$RECEIPT_WORKFLOW_BLOB"; do [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; done
+          for sha in "$WIN_ARCHIVE_SHA" "$MAC_ARCHIVE_SHA" "$RECEIPT_ARCHIVE_SHA" "$ASSET_SEALS_SHA"; do [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; done
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = "$APPROVAL_FILE"
+          expect="Approved desktop-only $TAG source=$SOURCE build=$BUILD_RUN receipt=$RECEIPT_RUN seals=$ASSET_SEALS_SHA; habit and reading desktop and portrait verified independently; stable/latest and web unchanged."
+          printf '%s\n' "$expect" | cmp - "$APPROVAL_FILE"
+          git fetch --no-tags origin "$BUILD_HEAD" "$RECEIPT_HEAD"
+          test "$(git rev-parse "$BUILD_HEAD:.github/workflows/navopath-beta17-habit-reading-artifacts.yml")" = "$BUILD_WORKFLOW_BLOB"
+          test "$(git rev-parse "$RECEIPT_HEAD:.github/workflows/navopath-beta17-habit-reading-receipt.yml")" = "$RECEIPT_WORKFLOW_BLOB"
+          bundle="$RUNNER_TEMP/beta17-source.bundle"
+          git show "$BUILD_HEAD:.github/qa/navopath-beta17-habit-reading-source.bundle" > "$bundle"
+          printf '%s  %s\n' "$SOURCE_BUNDLE_SHA" "$bundle" | sha256sum -c -
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" refs/heads/preview/desktop-beta17-habit-reading
+          test "$(git rev-parse FETCH_HEAD)" = "$SOURCE"
+          git merge-base --is-ancestor "$OLD_BETA" FETCH_HEAD
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify the branded self-service routes are live before publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --fail --silent --show-error --max-time 20             https://connect.navopath.com/.well-known/oauth-protected-resource/mcp | jq -e '
+              .resource=="https://connect.navopath.com/mcp" and
+              .authorization_servers==["https://mcp-beta.navopath.com/mcp-connect"]' >/dev/null
+          curl --proto '=https' --fail --silent --show-error --max-time 20             https://mcp-beta.navopath.com/app/mcp/manage > "$RUNNER_TEMP/mcp-beta-management.html"
+          test -s "$RUNNER_TEMP/mcp-beta-management.html"
+      - name: Check release policy and canonical bilingual notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          test "$(node -p 'require("./package.json").version')" = "$VERSION"
+          node scripts/prepare-desktop-release.mjs --check-policy
+          node scripts/changelog-maintain.mjs --check --release-tag="$TAG" --baseline-ref="$OLD_BETA" --audit-migration-if-legacy
+          node scripts/changelog-maintain.mjs --extract-desktop="$TAG" --out="$RUNNER_TEMP/beta17-notes.md"
+          test -s "$RUNNER_TEMP/beta17-notes.md"
+      - name: Independently recheck original build, receipt, and byte seals
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/beta17-proof"
+          mkdir -p "$tmp/assets"
+          api="repos/$REPOSITORY/actions/runs"
+          gh api "$api/$BUILD_RUN" > "$tmp/build-run.json"
+          jq -e '.id==($ENV.BUILD_RUN|tonumber) and .workflow_id==($ENV.BUILD_WORKFLOW|tonumber) and .head_sha==$ENV.BUILD_HEAD and .head_branch==$ENV.BUILD_BRANCH and .run_attempt==($ENV.BUILD_ATTEMPT|tonumber) and .repository.full_name==$ENV.REPOSITORY and .path==".github/workflows/navopath-beta17-habit-reading-artifacts.yml" and .event=="push" and .status=="completed" and .conclusion=="success"' "$tmp/build-run.json" >/dev/null
+          gh api "$api/$BUILD_RUN/attempts/$BUILD_ATTEMPT/jobs?per_page=100" > "$tmp/build-jobs.json"
+          jq -e '.total_count==2 and (.jobs|length)==2 and all(.jobs[];.head_sha==$ENV.BUILD_HEAD and .run_id==($ENV.BUILD_RUN|tonumber) and .status=="completed" and .conclusion=="success" and any(.steps[];.name=="Verify and check out the sealed exact source" and .conclusion=="success")) and any(.jobs[];.id==($ENV.WIN_JOB|tonumber) and .name=="build-windows" and any(.steps[];.name=="Inspect Windows signing and print exact package hashes" and .conclusion=="success") and any(.steps[];.name=="Upload Windows release assets" and .conclusion=="success")) and any(.jobs[];.id==($ENV.MAC_JOB|tonumber) and .name=="build-macos" and any(.steps[];.name=="Inspect macOS signing and print exact package hashes" and .conclusion=="success") and any(.steps[];.name=="Upload macOS release assets" and .conclusion=="success"))' "$tmp/build-jobs.json" >/dev/null
+          export RECEIPT_WORKFLOW="$(gh api "repos/$REPOSITORY/actions/workflows/navopath-beta17-habit-reading-receipt.yml" --jq 'select(.path==".github/workflows/navopath-beta17-habit-reading-receipt.yml") | .id')"
+          [[ "$RECEIPT_WORKFLOW" =~ ^[1-9][0-9]*$ ]]
+          gh api "$api/$RECEIPT_RUN" > "$tmp/receipt-run.json"
+          jq -e '.id==($ENV.RECEIPT_RUN|tonumber) and .workflow_id==($ENV.RECEIPT_WORKFLOW|tonumber) and .head_sha==$ENV.RECEIPT_HEAD and .head_branch=="qa/navopath-beta17-habit-reading-receipt" and .run_attempt==1 and .repository.full_name==$ENV.REPOSITORY and .path==".github/workflows/navopath-beta17-habit-reading-receipt.yml" and .event=="push" and .status=="completed" and .conclusion=="success"' "$tmp/receipt-run.json" >/dev/null
+          gh api "$api/$RECEIPT_RUN/attempts/1/jobs?per_page=100" > "$tmp/receipt-jobs.json"
+          jq -e '.total_count==1 and (.jobs|length)==1 and all(.jobs[];.id==($ENV.RECEIPT_JOB|tonumber) and .name=="seal" and .head_sha==$ENV.RECEIPT_HEAD and .run_id==($ENV.RECEIPT_RUN|tonumber) and .status=="completed" and .conclusion=="success" and any(.steps[];.name=="Verify package formats, installer checksums and bilingual updater manifests" and .conclusion=="success"))' "$tmp/receipt-jobs.json" >/dev/null
+          fetch_archive() {
+            local id=$1 name=$2 size=$3 sum=$4 run=$5 head=$6 dest=$7
+            gh api "repos/$REPOSITORY/actions/artifacts/$id" > "$dest.json"
+            jq -e --arg name "$name" --arg id "$id" --arg size "$size" --arg sha "sha256:$sum" --arg run "$run" --arg head "$head" '.name==$name and (.id|tostring)==$id and (.size_in_bytes|tostring)==$size and .digest==$sha and .expired==false and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$head' "$dest.json" >/dev/null
+            gh api "repos/$REPOSITORY/actions/artifacts/$id/zip" > "$dest"
+            test "$(stat -c %s "$dest")" = "$size"
+            printf '%s  %s\n' "$sum" "$dest" | sha256sum -c -
+          }
+          fetch_archive "$WIN_ARCHIVE" desktop-assets-windows "$WIN_ARCHIVE_SIZE" "$WIN_ARCHIVE_SHA" "$BUILD_RUN" "$BUILD_HEAD" "$tmp/windows.zip"
+          fetch_archive "$MAC_ARCHIVE" desktop-assets-macos "$MAC_ARCHIVE_SIZE" "$MAC_ARCHIVE_SHA" "$BUILD_RUN" "$BUILD_HEAD" "$tmp/macos.zip"
+          fetch_archive "$RECEIPT_ARCHIVE" navopath-beta17-native-receipt "$RECEIPT_ARCHIVE_SIZE" "$RECEIPT_ARCHIVE_SHA" "$RECEIPT_RUN" "$RECEIPT_HEAD" "$tmp/receipt.zip"
+          python3 - "$tmp" <<'PY'
+          import re, json, zipfile, stat, sys, os
+          from pathlib import Path
+          from shutil import copyfileobj
+          from hashlib import sha256, sha512
+          tmp=Path(sys.argv[1]); e=os.environ
+          windows={'NavoPath-Setup.exe', 'NavoPath-Setup.exe.blockmap', 'NavoPath-Portable.exe', 'beta.yml', 'latest.yml'}
+          macos={'NavoPath-macOS-universal.dmg', 'NavoPath-macOS-arm64.dmg', 'NavoPath-macOS-x64.dmg', 'beta-mac.yml', 'latest-mac.yml'}
+          names=windows|macos
+          receipt_names={'SHA256SUMS','native-receipt.json','build-run.json','build-jobs.json','build-artifacts.json'}
+          with zipfile.ZipFile(tmp/'receipt.zip') as archive:
+              assert set(archive.namelist())==receipt_names and len(archive.infolist())==len(receipt_names)
+              assert all(0<info.file_size<2_000_000 and not stat.S_ISLNK(info.external_attr>>16) for info in archive.infolist())
+              seal=archive.read('SHA256SUMS'); receipt=json.loads(archive.read('native-receipt.json'))
+              earlier=json.loads(archive.read('build-artifacts.json'))
+          assert sha256(seal).hexdigest()==e['ASSET_SEALS_SHA']
+          assert {(a['id'],a['digest']) for a in earlier['artifacts']}=={(int(e['WIN_ARCHIVE']),'sha256:'+e['WIN_ARCHIVE_SHA']),(int(e['MAC_ARCHIVE']),'sha256:'+e['MAC_ARCHIVE_SHA'])}
+          for k,v in {'source':e['SOURCE'],'source_tree':e['SOURCE_TREE'],'version':e['VERSION'],'build_run':int(e['BUILD_RUN']),'build_attempt':int(e['BUILD_ATTEMPT']),'build_head':e['BUILD_HEAD'],'receipt_run':int(e['RECEIPT_RUN']),'receipt_head':e['RECEIPT_HEAD']}.items():
+              assert receipt[k]==v,(k,receipt[k],v)
+          assert set(receipt['assets'])==names
+          lines=seal.decode('ascii').splitlines()
+          assert len(lines)==10 and all(re.fullmatch('[0-9a-f]{64}  [A-Za-z0-9.-]+', line) for line in lines)
+          assert lines==[receipt['assets'][n]['sha256']+'  '+n for n in sorted(names)]
+          from base64 import b64encode
+          for bundle,allowed in [(tmp/'windows.zip',windows),(tmp/'macos.zip',macos)]:
+              with zipfile.ZipFile(bundle) as archive:
+                  assert set(archive.namelist())==allowed and len(archive.infolist())==len(allowed)
+                  for entry in archive.infolist():
+                      name=entry.filename; expected=receipt['assets'][name]
+                      assert 0<entry.file_size==expected['size']<300_000_000 and not stat.S_ISLNK(entry.external_attr>>16)
+                      path=tmp/'assets'/name
+                      with archive.open(entry) as f, path.open('xb') as dest: copyfileobj(f,dest,1024*1024)
+                      h=sha256(); h2=sha512()
+                      with path.open('rb') as f:
+                          for block in iter(lambda:f.read(1024*1024),b''): h.update(block);h2.update(block)
+                      assert h.hexdigest()==expected['sha256'] and b64encode(h2.digest()).decode()==expected['sha512'],name
+          (tmp/'SHA256SUMS').write_bytes(seal)
+          (tmp/'native-receipt.json').write_text(json.dumps(receipt))
+          PY
+          (cd "$tmp/assets" && sha256sum --strict -c "$tmp/SHA256SUMS")
+          cmp "$tmp/assets/beta.yml" "$tmp/assets/latest.yml"
+          cmp "$tmp/assets/beta-mac.yml" "$tmp/assets/latest-mac.yml"
+          node --input-type=module - "$tmp" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createRequire} from 'node:module';
+          import {extractDesktopHighlightCandidates} from './scripts/changelog-maintain.mjs';
+          const req=createRequire(import.meta.url),{load}=req('js-yaml'),{normalizeUpdateHighlights}=req('./electron/update-highlights.cjs');
+          const tmp=process.argv[2], receipt=JSON.parse(readFileSync(tmp+'/native-receipt.json','utf8'));
+          const notes=normalizeUpdateHighlights(extractDesktopHighlightCandidates(readFileSync('CHANGELOG.md','utf8'),process.env.TAG));
+          assert(notes?.zh?.length&&notes?.en?.length);
+          const groups=[['beta.yml',['NavoPath-Setup.exe']],['beta-mac.yml',['NavoPath-macOS-arm64.dmg','NavoPath-macOS-universal.dmg','NavoPath-macOS-x64.dmg']]];
+          for(const [name,assets] of groups){
+            const m=load(readFileSync(tmp+'/assets/'+name,'utf8'));
+            assert.equal(m.version,process.env.VERSION);assert.deepEqual(m.navoReleaseHighlights,notes);
+            assert.deepEqual(m.files.map(f=>f.url).sort(),[...assets].sort());
+            for(const f of m.files){assert.equal(f.size,receipt.assets[f.url].size);assert.equal(f.sha512,receipt.assets[f.url].sha512);}
+            assert(assets.includes(m.path));assert.equal(m.sha512,receipt.assets[m.path].sha512);
+          }
+          JS
+      - name: Lease exactly the new Beta tag and branch, then stage its draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git merge-base --is-ancestor "$OLD_BETA" "$SOURCE"
+          tmp="$RUNNER_TEMP/beta17-proof"
+          gh api --paginate "repos/$REPOSITORY/releases?per_page=100" | jq -s . > "$tmp/releases-before.json"
+          jq -e 'flatten | all(.[];.tag_name!=$ENV.TAG)' "$tmp/releases-before.json" >/dev/null
+          main_before="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          printf '%s\n' "$main_before" > "$tmp/main-before"
+          test "$(git ls-remote --exit-code origin refs/heads/desktop-beta | cut -f1)" = "$OLD_BETA"
+          tag_before="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          test -z "$tag_before"
+          gh api "repos/$REPOSITORY/releases/latest" --jq '[.tag_name,.draft,.prerelease]|join(" ")' | grep -Fx "$STABLE false false"
+          # The repository Actions token alone suppresses duplicate push/tag workflow triggers.
+          gh auth setup-git --hostname github.com
+          git push --atomic origin "$SOURCE:refs/heads/desktop-beta" "$SOURCE:refs/tags/$TAG"
+          test "$(git ls-remote --exit-code origin "refs/tags/$TAG" | cut -f1)" = "$SOURCE"
+          test "$(git ls-remote --exit-code origin refs/heads/desktop-beta | cut -f1)" = "$SOURCE"
+          mapfile -t filenames < <(cut -c67- "$tmp/SHA256SUMS")
+          test "${#filenames[@]}" -eq 10
+          files=(); for f in "${filenames[@]}"; do files+=("$tmp/assets/$f"); done
+          gh release create "$TAG" "${files[@]}" --repo "$REPOSITORY" --verify-tag --draft --prerelease --latest=false --title 'NavoPath 2.2.2 Beta 17' --notes-file "$RUNNER_TEMP/beta17-notes.md"
+      - name: Compare the uploaded release to the sealed bytes before making it public
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/beta17-proof"
+          cat > "$tmp/verify-hosted-release.py" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          tmp=Path(sys.argv[1]); expected_draft=sys.argv[2]=='true'
+          pages=json.loads(sys.stdin.read()); tag=os.environ['TAG']
+          releases=[r for page in pages for r in page if r.get('tag_name')==tag]
+          assert len(releases)==1
+          release=releases[0]; assert release['draft']==expected_draft and release['prerelease'] is True
+          assert release['name']=='NavoPath 2.2.2 Beta 17'
+          assert (release['body'] or '').rstrip()==(tmp.parent/'beta17-notes.md').read_text().rstrip()
+          expected=json.loads((tmp/'native-receipt.json').read_text())['assets']
+          assert {a['name'] for a in release['assets']}==set(expected) and len(release['assets'])==10
+          for asset in release['assets']:
+              k=asset['name']; spec=expected[k]
+              assert asset['state']=='uploaded' and asset['size']==spec['size'],k
+              assert asset['digest']=='sha256:'+spec['sha256'],k
+              if not expected_draft: assert '/releases/download/'+tag+'/' in asset['browser_download_url'],k
+          print('Verified exact upload digests and canonical notes for all ten assets.')
+          PY
+          gh api --paginate "repos/$REPOSITORY/releases?per_page=100" | jq -s . | python3 "$tmp/verify-hosted-release.py" "$tmp" true
+          node scripts/verify-release.mjs "$TAG" --draft --require-highlights --require-mac
+          gh api "repos/$REPOSITORY/releases/latest" --jq '[.tag_name,.draft,.prerelease]|join(" ")' | grep -Fx "$STABLE false false"
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$(cat "$tmp/main-before")"
+      - name: Promote only the verified desktop prerelease and confirm stable/latest remains unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/beta17-proof"
+          gh release edit "$TAG" --repo "$REPOSITORY" --draft=false --prerelease --latest=false
+          node scripts/verify-release.mjs "$TAG" --require-highlights --require-mac
+          gh api --paginate "repos/$REPOSITORY/releases?per_page=100" | jq -s . | python3 "$tmp/verify-hosted-release.py" "$tmp" false
+          test "$(git ls-remote --exit-code origin "refs/tags/$TAG" | cut -f1)" = "$SOURCE"
+          test "$(git ls-remote --exit-code origin refs/heads/desktop-beta | cut -f1)" = "$SOURCE"
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$(cat "$tmp/main-before")"
+          gh api "repos/$REPOSITORY/releases/latest" --jq '[.tag_name,.draft,.prerelease]|join(" ")' | grep -Fx "$STABLE false false"
