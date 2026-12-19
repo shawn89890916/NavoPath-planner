@@ -1,3 +1,4 @@
+import { PLANNER_DATA_VERSION } from "./plannerDataVersion";
 import { cleanProjectNextTasks, normalizeProjectLinks, validProjectPhase } from "./utils/projectPrototype";
 import { isProjectProgressBlock } from "./utils/projectProgress";
 import { configureConnectionGateway } from "./connectionGateway";
@@ -1049,7 +1050,7 @@ export function normalizeData(data: PlannerData): PlannerData {
         projectId: persistedId(draft.projectId) || "",
         details: boundedPersistedString(draft.details, MAX_PERSISTED_TEXT_LENGTH),
     })),
-    version: Math.max(safeData.version || 1, 2),
+    version: Math.max(safeData.version || 1, PLANNER_DATA_VERSION),
     events: safeData.events.filter(event => event.fixedCourse === true && event.calendarKind !== "appointment"),
     tasks: normalizedTasks,
   })));

@@ -3,6 +3,7 @@ import { normalizeData } from "./browserFallback";
 import { normalizeSettings } from "./defaultSettings";
 import { parsePortablePluginData, type PortablePluginData } from "./extensions/backup";
 import { isIsoDate } from "./utils/localDate";
+import { PLANNER_DATA_VERSION } from "./plannerDataVersion";
 
 export const MAX_BACKUP_IMPORT_BYTES = 20 * 1024 * 1024;
 export const MAX_TASK_CSV_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -12,7 +13,6 @@ export const MAX_TASK_CSV_TEXT_LENGTH = 10_000;
 export const MAX_TASK_CSV_METADATA_LENGTH = 200;
 export const MAX_BACKUP_STRUCTURE_DEPTH = 64;
 export const MAX_BACKUP_STRUCTURE_NODES = 500_000;
-const SUPPORTED_PLANNER_BACKUP_VERSION = 1;
 export class UnsupportedPlannerBackupVersionError extends Error {}
 const MIN_TASK_ESTIMATED_HOURS = 0.25;
 const MAX_TASK_ESTIMATED_HOURS = 24;
@@ -118,7 +118,7 @@ export function parsePlannerBackupJson(content: string): { data: PlannerData; se
   }
   const candidate = data as Partial<PlannerData>;
   for (const value of [version, candidate.version]) {
-    if (value !== undefined && (!Number.isInteger(value) || (value as number) < 0 || (value as number) > SUPPORTED_PLANNER_BACKUP_VERSION)) {
+    if (value !== undefined && (!Number.isInteger(value) || (value as number) < 0 || (value as number) > PLANNER_DATA_VERSION)) {
       throw new UnsupportedPlannerBackupVersionError("Unsupported planner backup version.");
     }
   }

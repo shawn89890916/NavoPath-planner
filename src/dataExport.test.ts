@@ -79,6 +79,8 @@ describe("planner backup export", () => {
     data.notes = [{ id: "n1", content: "Standalone notes", tags: ["fixture"], createdAt: stamp }];
     const parsed = parsePlannerBackupJson(buildPlannerBackupJson(data, { language: "zh" } as Settings, stamp));
     const restored = preparePlannerDataRestore(parsed.data, plannerData([]), stamp);
+    const reimported = parsePlannerBackupJson(buildPlannerBackupJson(restored, { language: "zh" } as Settings, stamp));
+    expect(reimported.data.version).toBe(restored.version);
     expect(restored.projects[0]).toMatchObject({ id: "p1", archivedAt: stamp, notes: "Project notes" });
     expect(restored.tasks[0]).toMatchObject({ projectId: "p1", notes: "Task notes", recurrence: recurring.recurrence });
     expect(restored.tasks[0].timelineRecords).toEqual(recurring.timelineRecords);
@@ -157,12 +159,26 @@ describe("planner backup export", () => {
     for (const backup of [null, [], {}, { unknown: true }, { data: {}, settings: {} },
       { data: { tasks: [null], projects: [] }, settings: {} },
       { data: { tasks: [], projects: [{ id: "p1" }] }, settings: {} },
-      { version: 2, data: plannerData([]), settings: {} },
-      { data: { ...plannerData([]), version: 2 }, settings: {} },
+      { version: 3, data: plannerData([]), settings: {} },
+      { data: { ...plannerData([]), version: 3 }, settings: {} },
       { data: { ...plannerData([]), version: "future" }, settings: {} }]) {
       expect(() => parsePlannerBackupJson(JSON.stringify(backup))).toThrow();
     }
     expect(() => parsePlannerBackupJson(JSON.stringify({ data: plannerData([]), settings: {} }))).not.toThrow();
+  });
+
+  it("accepts unversioned legacy backups and independently empty collections", () => {
+    for (const data of [
+      { tasks: [], projects: [] },
+      { tasks: [], projects: [{ id: "p1", title: "Project" }] },
+      { tasks: [{ id: "t1", title: "Task" }], projects: [] },
+    ]) {
+      const parsed = parsePlannerBackupJson(JSON.stringify({ data, settings: {} }));
+      expect(parsed.data.version).toBe(2);
+      expect(parsed.data.tasks).toHaveLength(data.tasks.length);
+      expect(parsed.data.projects).toHaveLength(data.projects.length);
+      expect(() => parsePlannerBackupJson(buildPlannerBackupJson(parsed.data, parsed.settings))).not.toThrow();
+    }
   });
 
   it("rejects backups with excessive nesting before normalization", () => {
