@@ -2,6 +2,23 @@
 
 ## 2026-12-19
 
+### Desktop · 2.2.2
+
+#### 新增
+
+- 把项目拖到时间轴安排时间，从项目详情管理任务、状态和下一步。
+- 导入多套课表并分别设色，重叠课程自动并排。
+
+#### 改进
+
+- 统计页按周显示节奏，点图表查看明细；设置和筛选入口更清楚。
+- 习惯标题可以打开管理，计数旁可添加；习惯和阅读支持右键菜单。
+- 后续桌面 Beta 只发布 Windows 版，正式版继续支持 Windows 和 macOS。
+
+#### 修复
+
+- 自定义一天的开始时间后，跨午夜拖动的任务保存到正确日期。
+
 ### Desktop · 2.2.2 Beta 17
 
 #### 改进
@@ -144,6 +161,22 @@
 - 优化桌面注册验邮后的返回流程，首次同步仅在云端工作区为空时导入本机数据。
 
 ## 2026-12-15
+
+### Desktop · 2.2.1
+
+#### 修复
+
+- 新云端账号支持只读 MCP（设备令牌、暂不支持 OAuth）、日历订阅、CalDAV 和 Super Productivity 1.1.3 配对。旧账号及原有连接不迁移。
+
+### Desktop · 2.2.0
+
+#### 改进
+
+- 桌面版接入新云端，恢复邮箱注册、登录和跨设备工作区同步。旧账号及仅存旧云端的数据不会自动迁移；可以先在原设备导出备份，再注册新账号并导入。
+- 时间轴显示当前时间，缩小调整条的触发范围，点击不会误改时长。
+- 任务开始提醒成为独立的本地基础功能，无需开启 Navo AI；番茄钟集中提供倒计时、心流计时和正计时。
+- 首次配置更精简，插件栏可添加插件、打开设置或启动桌面小组件。
+- 修复设置区悬停时的黑块和深色勾选框，Windows 安装包恢复 NavoPath 图标。
 
 ### Desktop · 2.2.1 Beta 7
 
@@ -4061,6 +4094,23 @@
 
 ## 2026-12-19
 
+### Desktop · 2.2.2
+
+#### Added
+
+- Drag a project onto the timeline to schedule focused work, and manage its tasks, status, and next step in one place.
+- Import multiple timetables, give each its own color, and see overlapping classes side by side.
+
+#### Improved
+
+- Review your weekly rhythm in Statistics and click a chart for details. Settings and filters are easier to find.
+- Click the Habits heading to manage habits or the plus button to add one; right-click for options in Habits and Reading.
+- Future desktop betas target Windows. Stable releases continue to support Windows and macOS.
+
+#### Fixed
+
+- Tasks dragged across midnight retain the correct date with a custom day start.
+
 ### Desktop · 2.2.2 Beta 17
 
 #### Improved
@@ -4203,6 +4253,22 @@
 - Refined the return from desktop signup verification. First sync imports device data only into an empty cloud workspace.
 
 ## 2026-12-15
+
+### Desktop · 2.2.1
+
+#### Fixed
+
+- New-cloud accounts support read-only MCP (device tokens only; no OAuth), calendar subscriptions, CalDAV and pairing with Super Productivity 1.1.3. Old accounts and existing connections are not migrated.
+
+### Desktop · 2.2.0
+
+#### Improved
+
+- The desktop app now uses the new cloud for email registration, sign-in and cross-device workspace sync. Old accounts and cloud-only data are not migrated automatically. Export a backup on the original device, then register again and import it.
+- The timeline shows the current time. Resize handles have smaller hit areas and clicking no longer changes task duration.
+- Task-start reminders work locally without Navo AI. The built-in Pomodoro includes countdown, flow and stopwatch modes.
+- Setup is simpler, and the toolbar can add plugins, open their settings and launch desktop widgets.
+- Fixed settings hover blocks and dark-mode checkboxes, and restored the NavoPath icon on Windows.
 
 ### Desktop · 2.2.1 Beta 7
 

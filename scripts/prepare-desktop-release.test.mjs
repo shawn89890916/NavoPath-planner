@@ -15,6 +15,8 @@ test("release policy accepts stable semver on latest and numbered Beta semver on
   assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "1.6.0" }));
   assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.0.0" }));
   assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.1.0" }));
+  assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.2.2" }));
+  assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.2.3" }), /not been explicitly approved/);
   assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.1.1" }), /not been explicitly approved/);
   assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.0.1" }), /not been explicitly approved/);
   assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "1.6.4" }), /not been explicitly approved/);
