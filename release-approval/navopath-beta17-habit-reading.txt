@@ -1,0 +1,1 @@
+Approved desktop-only v2.2.2-beta.17 source=072459e4b7281f1e07339b68812d137c23532f76 build=50427544813 receipt=50428202381 seals=1880ffa7f0aa2551a72cfd425527878b62224442dc4e502e1fca64888f462f3f; habit and reading desktop and portrait verified independently; stable/latest and web unchanged.
