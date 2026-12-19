@@ -7771,16 +7771,6 @@ if (cached?.data && cached?.settings) {
     }
   }
 
-  async function streamAiReply(messageId: string, reply: string) {
-    const chunkSize = 12;
-    for (let end = chunkSize; end < reply.length; end += chunkSize) {
-      const visible = reply.slice(0, end);
-      setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, streaming: true, content: visible } : message));
-      await new Promise((resolve) => window.setTimeout(resolve, 16));
-    }
-    setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, status: "done", streaming: false, content: reply, steps: message.steps?.map((step) => step.status === "running" ? { ...step, status: "done" as const } : step) } : message));
-  }
-
   function explicitAgentDecision(message: string): "approve" | "reject" | null {
     const compact = message.trim().toLowerCase().replace(/[\s。.!！,，、]+$/g, "");
     if (!compact || compact.length > 24) return null;
@@ -7871,7 +7861,7 @@ if (cached?.data && cached?.settings) {
         await flushPendingSettings({ urgent: true });
       }
       if (trigger !== "manual") await refreshExternalCalendarLayer("force");
-      const { prepareSendAiRequest, normalizeAiResponse, normalizeAiReply, streamingAiMessage } = await import("./aiAdaptiveSuggestions");
+      const { prepareSendAiRequest, normalizeAiResponse, normalizeAiReply, streamingAiMessage, streamAiReply } = await import("./aiAdaptiveSuggestions");
       const { requestMessage, context: richContext } = await prepareSendAiRequest({
         msg,
         mentions,
@@ -7921,7 +7911,7 @@ if (cached?.data && cached?.settings) {
       const displayReply = normalizeAiReply(result.reply);
       const messagePatch = streamingAiMessage(result, lang, normalized);
       setAiMessages((current) => current.map((message) => message.id === assistantId ? { ...message, ...messagePatch } : message));
-      await streamAiReply(assistantId, displayReply);
+      await streamAiReply(assistantId, displayReply, setAiMessages);
       const { completeAiConversationTurn, completeAiMemoryUpdate } = await import("./aiContext");
       const currentData = dataRef.current;
       if (currentData) {
