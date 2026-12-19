@@ -53,7 +53,7 @@ export function createChatGptMcpActions(
       return send(new URL(path, page.origin), {
         method, signal: requestSignal, cache: "no-store", credentials: "omit", redirect: "error",
         headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
-      });
+      } as RequestInit & { cache: "no-store" });
     }
     function failure(response: Response): ChatGptMcpConnectionStatus {
       if (response.status === 401) return "signed-out";
