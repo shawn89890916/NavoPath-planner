@@ -106,7 +106,11 @@ console.log(`${check ? 'Validated' : 'Built'} ${catalog.packages.length} extensi
 // Ship a standalone type-only SDK and self-contained references with each
 // copyable template. They are generated from the actual host contracts.
 const apiTypes = (await readFile(resolve(root, 'src/extensions/types.ts'), 'utf8')).replaceAll('\r\n','\n').replaceAll('"../types"', '"./models"').replaceAll('"./timers"', '"./timer"').replaceAll('"./model"', '"./extensions"').replaceAll('"./sdkV2"', '"./v2"');
-const modelTypes = (await readFile(resolve(root, 'src/types.ts'), 'utf8')).replaceAll('\r\n','\n').replaceAll('"./extensions/model"', '"./extensions"').replace('"../shared/pluginMcp"', '"./pluginMcp"');
+const modelTypes = (await readFile(resolve(root, 'src/types.ts'), 'utf8')).replaceAll('\r\n','\n').replaceAll('"./extensions/model"', '"./extensions"').replace('"../shared/pluginMcp"', '"./pluginMcp"')
+  // ChatGPT MCP account authorization belongs only to the first-party app.
+  // Its implementation/types are not part of the standalone plugin SDK.
+  .replace('import type { ChatGptMcpActions } from "./mcpChatGptConnection";\n', '')
+  .replace('  chatGptMcp?: ChatGptMcpActions;\n', '');
 const extensionTypes = (await readFile(resolve(root, 'src/extensions/model.ts'), 'utf8')).replaceAll('\r\n','\n').replace('"../../shared/pluginMcp"', '"./pluginMcp"');
 const pluginMcpTypes = (await readFile(resolve(root, 'shared/pluginMcp.ts'), 'utf8')).match(/^export type PluginMcp\w* = [^\r\n]+/gm)?.join('\n');
 if (!pluginMcpTypes) throw new Error('Plugin MCP type declarations are missing');
