@@ -80,6 +80,7 @@ import { computeConflictLayout, computeConflictStyle, scheduleOverlap, scheduled
 import { expandTaskAllDayRecords, expandTaskTimelineSlices } from "./utils/taskTimelineSlices";
 import { addDays, addMonths, buildRecurrenceOccurrenceId, canMoveRecurringOccurrence, enumerateRecurrenceDates, hasRecurrenceOccurrenceOnDate, hasRecurringRule, isRecurringScheduledTask, matchesOccurrence, parseRecurrenceOccurrenceId, startOfWeekIso } from "./utils/recurrence";
 import { appendAiSubtasks, getAiSubtaskSuggestions } from "./utils/aiSubtasks";
+import { ownsAiRequest } from "./utils/aiRequestOwnership";
 import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, moveTreeNode, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
@@ -2156,6 +2157,7 @@ function App() {
   }, [candidatePanelCollapsed, fullscreen, timelineView]);
 
   function resetWorkspaceUi() {
+    stopAiRequest();
     timerRecordRef.current=undefined;
     workspaceLoadVersionRef.current += 1;
     pendingDataSaveRef.current = null;
@@ -7852,16 +7854,28 @@ if (cached?.data && cached?.settings) {
     }, 1600);
     aiAbortRef.current?.abort();
     aiAbortRef.current = requestController;
+    const requestWorkspace = loadedWorkspaceKeyRef.current;
+    const ownsRequest = () => ownsAiRequest(requestController, requestWorkspace, aiAbortRef.current, loadedWorkspaceKeyRef.current);
+    const checkRequest = () => {
+      if (!ownsRequest() || requestController.signal.aborted) {
+        throw new Error(lang === "zh" ? "请求已取消。" : "Request cancelled.");
+      }
+    };
     try {
       if (cloud) {
         await flushPendingSettings({ urgent: true }).catch(() => undefined);
+        checkRequest();
         await flushPendingSave({ urgent: true }).catch(() => undefined);
       } else {
         await flushPendingSave({ urgent: true });
+        checkRequest();
         await flushPendingSettings({ urgent: true });
       }
+      checkRequest();
       if (trigger !== "manual") await refreshExternalCalendarLayer("force");
+      checkRequest();
       const { prepareSendAiRequest, normalizeAiResponse, normalizeAiReply, streamingAiMessage, streamAiReply } = await import("./aiAdaptiveSuggestions");
+      checkRequest();
       const { requestMessage, context: richContext } = await prepareSendAiRequest({
         msg,
         mentions,
@@ -7875,6 +7889,7 @@ if (cached?.data && cached?.settings) {
         installed: extensionSnapshot.preferences.installed || {},
         adaptiveEnabled: settings?.aiAdaptivePersonalization !== false,
       });
+      checkRequest();
       const result = await callAiAssistant({
         mode: cloud ? "agent" : "chat",
         model: settings?.model,
@@ -7888,6 +7903,7 @@ if (cached?.data && cached?.settings) {
         trigger,
         signal: requestController.signal,
       });
+      checkRequest();
       if (!result.ok) {
         const failureMessage = result.error.requestId
           ? `${result.error.message}\n\n${lang === "zh" ? "请求编号" : "Request ID"}: ${result.error.requestId}`
@@ -7906,13 +7922,16 @@ if (cached?.data && cached?.settings) {
       if ((agent?.applied.length || 0) > 0) {
         queuedRemoteRefreshRef.current = true;
         await refreshQueuedRemote();
+        checkRequest();
       }
       applyAgentClientActions(agent);
       const displayReply = normalizeAiReply(result.reply);
       const messagePatch = streamingAiMessage(result, lang, normalized);
       setAiMessages((current) => current.map((message) => message.id === assistantId ? { ...message, ...messagePatch } : message));
-      await streamAiReply(assistantId, displayReply, setAiMessages);
+      await streamAiReply(assistantId, displayReply, setAiMessages, requestController.signal);
+      checkRequest();
       const { completeAiConversationTurn, completeAiMemoryUpdate } = await import("./aiContext");
+      checkRequest();
       const currentData = dataRef.current;
       if (currentData) {
         const nextConversations = completeAiConversationTurn({
@@ -7941,24 +7960,30 @@ if (cached?.data && cached?.settings) {
         } else {
           deferredAiTurnRef.current = null;
           await saveData(nextData);
+          checkRequest();
         }
         if (agent?.pending.length) showToast(lang === "zh" ? `有 ${agent.pending.length} 项操作等待确认` : `${agent.pending.length} action(s) need confirmation`);
         else if (agent?.applied.length) showToast(lang === "zh" ? `AI 已执行 ${agent.applied.length} 项操作，可随时从消息下方撤回` : `AI applied ${agent.applied.length} action(s); use the undo button below the message anytime`);
       }
       return true;
     } catch (error) {
+      if (!ownsRequest()) return false;
       setAiInput((current) => current || msg);
       setAiMessages((current) => current.map((message) => message.id === assistantId ? {
         ...message,
         status: "error",
-        content: error instanceof Error ? error.message : "网络异常，请稍后重试。",
-        steps: [{ label: "请求失败", status: "error" }],
+        streaming: false,
+        content: requestController.signal.aborted ? (lang === "zh" ? "请求已取消。" : "Request cancelled.")
+          : error instanceof Error ? error.message : "网络异常，请稍后重试。",
+        steps: [{ label: requestController.signal.aborted ? (lang === "zh" ? "已取消" : "Cancelled") : (lang === "zh" ? "请求失败" : "Request failed"), status: "error" }],
       } : message));
       return false;
     } finally {
       window.clearInterval(progressTimer);
-      if (aiAbortRef.current === requestController) aiAbortRef.current = null;
-      setAiBusy(false);
+      if (ownsRequest()) {
+        aiAbortRef.current = null;
+        setAiBusy(false);
+      }
     }
   }
 
@@ -8165,6 +8190,13 @@ if (cached?.data && cached?.settings) {
     aiAbortRef.current?.abort();
   }
 
+  function stopAiRequest() {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    deferredAiTurnRef.current = null;
+    setAiBusy(false);
+  }
+
   async function toggleAiAuditHistory() {
     if (aiAuditOpen) {
       setAiAuditOpen(false);
@@ -8213,6 +8245,7 @@ if (cached?.data && cached?.settings) {
   async function startNewAiConversation() {
     const current = dataRef.current || data;
     if (!current) return;
+    stopAiRequest();
     clearAiAttachment();
     const conversation = makeAiConversation();
     const nextConversations = [conversation, ...removeEmptyAiConversations(current.aiConversations || [])];
@@ -8229,6 +8262,7 @@ if (cached?.data && cached?.settings) {
     if (!current) return;
     const conversation = (current.aiConversations || []).find((item) => item.id === conversationId);
     if (!conversation) return;
+    if (conversationId !== (activeAiConversationId || current.activeAiConversationId)) stopAiRequest();
     clearAiAttachment();
     setActiveAiConversationId(conversation.id);
     setAiMessages(chatToSessionMessages(conversation.messages || []));
@@ -8266,18 +8300,20 @@ if (cached?.data && cached?.settings) {
   }
 
   async function deleteAiConversation(conversationId: string) {
+    const workspace = loadedWorkspaceKeyRef.current;
     const beforeConfirm = dataRef.current || data;
     const target = beforeConfirm?.aiConversations?.find((conversation) => conversation.id === conversationId);
     if (!beforeConfirm || !target) return;
     const confirmed = await dialog.confirm(lang === "zh"
       ? `删除“${target.title || "未命名对话"}”？此操作无法撤销。`
       : `Delete “${target.title || "Untitled"}”? This cannot be undone.`);
-    if (!confirmed) return;
+    if (!confirmed || workspace !== loadedWorkspaceKeyRef.current) return;
 
     const current = dataRef.current || beforeConfirm;
     const remaining = (current.aiConversations || []).filter((conversation) => conversation.id !== conversationId);
     const currentActiveId = activeAiConversationId || current.activeAiConversationId || "";
     const deletingActive = currentActiveId === conversationId;
+    if (deletingActive) stopAiRequest();
     const nextActive = deletingActive
       ? sortAiConversations(remaining)[0]
       : remaining.find((conversation) => conversation.id === currentActiveId) || sortAiConversations(remaining)[0];
@@ -8905,10 +8941,17 @@ if (cached?.data && cached?.settings) {
     const messageIndex = aiMessages.findIndex((message) => message.id === messageId);
     const existing = messageIndex >= 0 ? aiMessages[messageIndex]?.agent : undefined;
     if ((!isAiActive() && decision === "approve") || !existing?.runId || aiBusy) return false;
+    const request = new AbortController();
+    const workspace = loadedWorkspaceKeyRef.current;
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = request;
+    const owns = () => ownsAiRequest(request, workspace, aiAbortRef.current, loadedWorkspaceKeyRef.current);
+    const active = () => owns() && !request.signal.aborted;
     setAiBusy(true);
     try {
       const mode = decision === "approve" ? "agent_confirm" : decision === "reject" ? "agent_reject" : "agent_undo";
-      const result = await decideAgentRun(mode, existing.runId);
+      const result = await decideAgentRun(mode, existing.runId, request.signal);
+      if (!active()) return false;
       if (!result.ok) {
         if (result.error.code === "AI_PLAN_EXPIRED" && decision === "approve") {
           const prevUserMessage = aiMessages.slice(0, Math.max(0, messageIndex)).reverse().find((message) => message.role === "user" && message.content.trim());
@@ -8925,8 +8968,10 @@ if (cached?.data && cached?.settings) {
       if (decision !== "reject") {
         queuedRemoteRefreshRef.current = true;
         await refreshQueuedRemote();
+        if (!active()) return false;
       }
       if (result.agent?.applied.some((action) => action.entity === "integration")) await refreshExternalCalendarLayer("none");
+      if (!active()) return false;
       applyAgentClientActions(result.agent);
       const nextAgent: AgentRunState = {
         ...(result.agent || existing),
@@ -8942,7 +8987,10 @@ if (cached?.data && cached?.settings) {
       showToast(result.reply);
       return true;
     } finally {
-      setAiBusy(false);
+      if (owns()) {
+        aiAbortRef.current = null;
+        setAiBusy(false);
+      }
     }
   }
 

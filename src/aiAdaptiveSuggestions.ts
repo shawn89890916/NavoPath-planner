@@ -525,13 +525,19 @@ export function streamingAiMessage(result: AiAssistantResponse, lang: Language, 
 export async function streamAiReply(
   messageId: string, reply: string,
   update: (transform: (messages: import("./WorkspacePresentation").AiSessionMessage[]) => import("./WorkspacePresentation").AiSessionMessage[]) => void,
+  signal?: AbortSignal,
 ) {
+  const checkCancelled = () => {
+    if (signal?.aborted) throw signal.reason || new Error("Request cancelled");
+  };
   const chunkSize = 12;
   for (let end = chunkSize; end < reply.length; end += chunkSize) {
+    checkCancelled();
     const visible = reply.slice(0, end);
     update(current => current.map(message => message.id === messageId ? { ...message, streaming: true, content: visible } : message));
     await new Promise(resolve => window.setTimeout(resolve, 16));
   }
+  checkCancelled();
   update(current => current.map(message => message.id === messageId ? {
     ...message, status: "done", streaming: false, content: reply,
     steps: message.steps?.map(step => step.status === "running" ? { ...step, status: "done" as const } : step),
