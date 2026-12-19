@@ -14,6 +14,8 @@
 - 移动习惯安排浮层不再遮挡操作，任务勾选框间距更清晰。
 - 项目推进块和跨日续段可拖动到目标时间，删除推进块时保留真实子任务。
 - 关闭或保存任务抽屉时保留已独立保存的字段，避免多余撤销。
+- 重复日程返回候选区时保留独立的子任务清单，避免关联原任务的日历资源。
+- 切换工作区或对话时停止旧的 AI 请求，避免旧结果写入当前工作区。
 
 ### Desktop · 2.2.3 Beta 5
 
@@ -4120,6 +4122,8 @@
 - Habit scheduling menus no longer cover mobile controls, and task checkboxes have clearer spacing.
 - Project progress blocks and overnight continuations can be dragged to the intended time. Removing a progress block preserves its actual subtasks.
 - Closing or saving the task drawer preserves independently saved fields and avoids unnecessary undo entries.
+- Returning a recurring occurrence creates an independent checklist without linking the original calendar resource.
+- Switching workspaces or conversations stops old AI requests from writing into the current workspace.
 
 ### Desktop · 2.2.3 Beta 5
 
