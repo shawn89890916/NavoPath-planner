@@ -267,7 +267,7 @@ describe("release channels", () => {
       expect(filterChangelogDates(dates, "desktop").flatMap(day => day.components).every(c => /^Desktop · \d+\.\d+\.\d+$/.test(c.component))).toBe(true);
       const groups = groupChangelogBetas(dates);
       const current = groups.find(group => group.version === "2.2.2")!;
-      expect(current.entries.map(entry => entry.beta)).toEqual([14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
+      expect(current.entries.map(entry => entry.beta)).toEqual([17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 2, 1]);
       expect(current.entries.find(entry => entry.beta === 5)?.releaseUrl).toMatch(/v2\.2\.2-beta\.5$/);
       const older = groups.find(group => group.version === "1.7.0")!;
       const repeated = older.entries.filter(entry => entry.beta === 148);
@@ -353,9 +353,9 @@ it("describes older visible releases in plain language without losing the previe
 
 describe("official desktop release archive", () => {
   it("lists every verified binary release in both languages without losing the historical baseline", () => {
-    expect(verifiedDesktopReleaseVersions.size).toBe(318);
+    expect(verifiedDesktopReleaseVersions.size).toBe(322);
     const publishedBetas = [...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta."));
-    expect(publishedBetas).toHaveLength(237);
+    expect(publishedBetas).toHaveLength(240);
     expect(archivedDesktopReleases.length).toBe(41);
     for (const language of ["zh", "en"] as const) {
       const canonical = parseStructuredChangelog(realChangelog, language).dates;
