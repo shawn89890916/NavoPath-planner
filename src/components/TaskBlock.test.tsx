@@ -423,6 +423,7 @@ describe("TaskBlock shared component contract", () => {
         onFocusScheduled={() => {}}
         onEditHabit={() => {}}
         onOpenOverview={() => {}}
+        onCreateHabit={() => {}}
         draggedHabitId={null}
       />
     );
@@ -432,6 +433,9 @@ describe("TaskBlock shared component contract", () => {
     expect(markup).toContain('aria-pressed="true"');
     expect(markup).toContain('aria-label="Jump to planned habit schedule"');
     expect(markup).toContain("icon-schedule");
+    expect(markup).toContain('aria-label="Collapse habits"');
+    expect(markup).toContain('aria-label="Add habit"');
+    expect(markup).toMatch(/1\/1<\/span>.*aria-label="Add habit"/);
     expect(markup).toContain(">30m</span>");
   });
 
