@@ -286,6 +286,13 @@
   padding: var(--space-3);
   background: var(--backdrop-scrim, rgb(39 35 30 / 16%));
 }
+
+.ui-modal-overlay[data-fit-visual-viewport] {
+  inset: var(--modal-viewport-top, 0px) auto auto var(--modal-viewport-left, 0px);
+  width: var(--modal-viewport-width, 100%);
+  height: var(--modal-viewport-height, 100dvh);
+  box-sizing: border-box;
+}
 .ui-modal-overlay[data-motion-closing],
 .ui-modal-overlay[data-motion-closing] .ui-modal {
   pointer-events: none;

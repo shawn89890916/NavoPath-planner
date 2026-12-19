@@ -100,7 +100,7 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
         if (!onCommit) onChange(event.target.value);
       }} />
     </div> : value && <div className="df-notes-preview df-notes-preview--readonly"><p>{value}</p></div>}
-    <Modal open={expanded} label={notes} portalContainer={typeof document === "undefined" ? undefined : document.querySelector?.(".df-app")}
+    <Modal open={expanded} fitVisualViewport label={notes} portalContainer={typeof document === "undefined" ? undefined : document.querySelector?.(".df-app")}
       className="df-dialog df-notes-editor-modal" onClose={() => setExpanded(false)} onKeyDown={(event) => {
         if (event.key === "Escape") { event.stopPropagation(); setExpanded(false); }
       }}>

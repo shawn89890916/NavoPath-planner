@@ -1,6 +1,7 @@
 import { EditorRemove } from "./components/EntityEditor";
 import { EngagementRating } from "./components/EngagementRating";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { useSheetViewport } from "./useSheetViewport";
 import type { Category, Language, NullablePriority, Project, Subtask, Task, TaskRecurrence, TimelineRecord } from "./types";
 import { clockTimeSpanMinutes, rescheduleTimelineRecord, timelineRecordDurationMinutes } from "./utils/timelineRecords";
 import { toggleSubtaskInTree } from "./utils/treeOrder";
@@ -57,26 +58,7 @@ export function MobileShortSheet(props: {
   useLayoutEffect(() => {
     if (props.autoFocus && !props.closing) panelRef.current?.querySelector<HTMLInputElement>(".df-mobile-summary-head input")?.focus({ preventScroll: true });
   }, [props.autoFocus, props.closing]);
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (!panel) return;
-    const align = () => {
-      const viewport = window.visualViewport;
-      const height = viewport?.height || window.innerHeight;
-      const bottom = Math.max(0, window.innerHeight - height - (viewport?.offsetTop || 0));
-      panel.style.setProperty("--mobile-viewport-bottom", `${bottom}px`);
-      panel.style.setProperty("--mobile-viewport-height", `${height}px`);
-    };
-    align();
-    window.visualViewport?.addEventListener("resize", align);
-    window.visualViewport?.addEventListener("scroll", align);
-    window.addEventListener("resize", align);
-    return () => {
-      window.visualViewport?.removeEventListener("resize", align);
-      window.visualViewport?.removeEventListener("scroll", align);
-      window.removeEventListener("resize", align);
-    };
-  }, []);
+  useSheetViewport(panelRef);
   const expand = () => {
     const rect = panelRef.current?.getBoundingClientRect();
     props.onMore?.(rect ? `${rect.top}px 0 ${Math.max(0, window.innerHeight - rect.bottom)}px` : "");

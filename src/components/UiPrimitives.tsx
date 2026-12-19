@@ -86,13 +86,25 @@ export function ActionDisclosure({ label, trigger, children }: { label: string; 
   );
 }
 
-export function Modal({ open = true, role = "dialog", label, labelledBy, onClose, className, children, portalContainer, ...props }: Omit<HTMLAttributes<HTMLElement>, "role"> & { open?: boolean; role?: "dialog" | "alertdialog"; portalContainer?: Element | null; label?: string; labelledBy?: string; onClose?: () => void; children?: ReactNode }) {
+export function Modal({ open = true, role = "dialog", label, labelledBy, onClose, className, children, portalContainer, fitVisualViewport = false, ...props }: Omit<HTMLAttributes<HTMLElement>, "role"> & { open?: boolean; role?: "dialog" | "alertdialog"; portalContainer?: Element | null; fitVisualViewport?: boolean; label?: string; labelledBy?: string; onClose?: () => void; children?: ReactNode }) {
   const presence = useMotionPresence(open);
   const ref = useRef<HTMLElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   useModalFocus(open, ref);
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    if (!open || !fitVisualViewport || !overlay) return;
+    return observeAnchor([], () => {
+      const bounds = viewportBounds();
+      overlay.style.setProperty("--modal-viewport-top", `${bounds.top}px`);
+      overlay.style.setProperty("--modal-viewport-left", `${bounds.left}px`);
+      overlay.style.setProperty("--modal-viewport-width", `${bounds.right - bounds.left}px`);
+      overlay.style.setProperty("--modal-viewport-height", `${bounds.bottom - bounds.top}px`);
+    });
+  }, [open, fitVisualViewport, presence.present]);
   if (!presence.present) return null;
   const modal = (
-    <div className="ui-modal-overlay" data-motion-closing={presence.closing || undefined} inert={presence.closing} role="presentation" onMouseDown={onClose}>
+    <div ref={overlayRef} className="ui-modal-overlay" data-fit-visual-viewport={fitVisualViewport || undefined} data-motion-closing={presence.closing || undefined} inert={presence.closing} role="presentation" onMouseDown={onClose}>
       <section
         {...props}
         ref={ref}

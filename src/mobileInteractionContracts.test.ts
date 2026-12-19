@@ -212,7 +212,7 @@ describe("portrait interaction contracts", () => {
   it("keeps candidate quick-add in the floating control and bounds task editing to the dynamic viewport", () => {
     expect(main).not.toContain("df-candidate-quick-add-top");
     expect(main).toContain('className="df-mobile-quick-add-fab"');
-    expect(appCss).toContain("max-height: calc(100dvh - 4dvh);");
+    expect(appCss).toContain("max-height: calc(var(--mobile-viewport-height, 100dvh) * .96);");
     expect(appCss).toContain("overflow-y: auto;");
   });
 
@@ -309,6 +309,18 @@ describe("portrait timeline and Planning control contracts", () => {
 
 
 describe("compact side workspace", () => {
+  it("keeps task editing within the visual viewport and ignores composing Escape", () => {
+    const sheet = readFileSync(resolve(__dirname, "useSheetViewport.ts"), "utf8");
+    const editor = readFileSync(resolve(__dirname, "EditDrawer.tsx"), "utf8");
+    const primitives = readFileSync(resolve(__dirname, "components/UiPrimitives.tsx"), "utf8");
+    expect(main).toContain('event.key !== "Escape" || event.isComposing || event.defaultPrevented');
+    expect(editor).toContain("useSheetViewport(drawerRef");
+    expect(sheet).toContain("observeAnchor([],");
+    expect(sheet).toContain('active.scrollIntoView({ block: "nearest" })');
+    expect(primitives).toContain('data-fit-visual-viewport={fitVisualViewport || undefined}');
+    expect(appCss).toMatch(/\.df-notes-editor-modal textarea\s*\{[^}]*min-height:\s*48px;[^}]*flex:\s*0 1 auto;/);
+  });
+
   it("keeps floating actions clear of menus and reserves space for candidate checkboxes", () => {
     const styles = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
     expect(styles).toMatch(/body:has\(\.ui-narrow-menu-layer\) \.df-mobile-floating-actions\s*\{[^}]*visibility:\s*hidden;/);

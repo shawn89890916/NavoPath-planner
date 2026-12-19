@@ -9952,13 +9952,27 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-notes-editor-modal {
   width: min(740px, 100%);
   max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
   overflow: auto;
   border-radius: var(--paper-radius-soft);
   box-shadow: var(--paper-float-shadow);
 }
+.ui-modal-overlay[data-fit-visual-viewport] > .df-notes-editor-modal {
+  max-height: calc(var(--modal-viewport-height, 100dvh) - 32px);
+}
+.df-notes-editor-modal .df-notes-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.df-notes-editor-modal :is(h2, .df-notes-editor-actions) {
+  flex: none;
+}
 .df-notes-editor-modal textarea {
   height: clamp(160px, 46dvh, 480px);
-  min-height: 0;
+  min-height: 48px;
+  flex: 0 1 auto;
   resize: none;
 }
 .df-notes-editor-modal textarea:focus-visible {
@@ -15925,7 +15939,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-task-detail.df-drawer {
     animation: navo-sheet-in var(--motion-layout) var(--motion-ease-settle) backwards;
     position: fixed;
-    inset: 4dvh 0 0;
+    inset: calc(var(--mobile-viewport-top, 0px) + var(--mobile-viewport-height, 100dvh) * .04) 0 var(--mobile-viewport-bottom, 0px);
     width: auto;
     max-width: none;
     padding: 30px 16px calc(18px + env(safe-area-inset-bottom));
@@ -15933,7 +15947,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
     border-radius: var(--radius-card) var(--radius-card) 0 0;
     height: auto;
     min-height: 0;
-    max-height: calc(100dvh - 4dvh);
+    max-height: calc(var(--mobile-viewport-height, 100dvh) * .96);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
@@ -15945,7 +15959,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   }
   @keyframes mobile-task-detail-expand {
     from { inset: var(--mobile-sheet-start-inset); }
-    to { inset: 4dvh 0 0; }
+    to { inset: calc(var(--mobile-viewport-top, 0px) + var(--mobile-viewport-height, 100dvh) * .04) 0 var(--mobile-viewport-bottom, 0px); }
   }
   #root .df-app .df-task-detail.df-drawer.is-closing,
   #root .df-app .df-task-detail.df-drawer[data-motion-closing] {

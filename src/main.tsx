@@ -2986,7 +2986,7 @@ if (cached?.data && cached?.settings) {
   useEffect(() => {
     if (!drawerOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest(".df-dialog")) return;
       if (drawerSaveConfirmRef.current) return;
       event.preventDefault();

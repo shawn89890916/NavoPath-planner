@@ -15,6 +15,7 @@ import { taskMetaPatch } from "./utils/productivityModel";
 import { addDays, buildRecurrenceOccurrenceId, isRecurringScheduledTask } from "./utils/recurrence";
 import { addSubtaskToTree } from "./utils/treeOrder";
 import { useInAppDialog } from "./InAppDialog";
+import { useSheetViewport } from "./useSheetViewport";
 import { TaskCheckbox } from "./components/TaskBlock";
 import { projectColorInk } from "./utils/presentationColor";
 import { ActionDisclosure, Button, CloseButton, IconButton } from "./components/UiPrimitives";
@@ -79,6 +80,8 @@ export default function EditDrawer(props: {
   editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onReplanOccurrence: (taskId: string, occurrence: EditingOccurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
   const dialog = useInAppDialog(props.lang);
+  const drawerRef = useRef<HTMLElement>(null);
+  useSheetViewport(drawerRef, !(props.compactSummary && props.editing && props.type === "task" && props.task));
   const [newProjectTitle, setNewProjectTitle] = useState("");
   const [editingProjectLinkId, setEditingProjectLinkId] = useState("");
   const [dirtyBlockId, setDirtyBlockId] = useState("");
@@ -384,7 +387,7 @@ export default function EditDrawer(props: {
       estimatedHours: current.dueTime && endTime ? Math.max(clockTimeSpanMinutes(current.dueTime, endTime), SLOT_MINUTES) / 60 : current.estimatedHours,
     }));
     return (
-      <aside className="df-drawer df-task-detail df-entity-editor df-create-editor" onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={drawerRef} className="df-drawer df-task-detail df-entity-editor df-create-editor" onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} onClick={props.onClose} />
         <SegmentedControl className="df-segment df-detail-type-segment"
           label={zh ? "选择添加类型" : "Choose what to add"} value={type}
@@ -547,7 +550,7 @@ export default function EditDrawer(props: {
     return (
       <>
       {dialog.host}
-      <aside className={`df-drawer df-task-detail df-entity-editor${summaryExpanded.current ? " is-expanded-from-summary" : ""}`} style={{ "--mobile-sheet-start-inset": summaryExpanded.current } as CSSProperties} onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={drawerRef} className={`df-drawer df-task-detail df-entity-editor${summaryExpanded.current ? " is-expanded-from-summary" : ""}`} style={{ "--mobile-sheet-start-inset": summaryExpanded.current } as CSSProperties} onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" type="button" label={t(props.lang, "form.close")} onClick={props.onClose} />
         {/* ── Hero title area ── */}
         <section className="df-detail-hero-trevor">
@@ -708,7 +711,7 @@ export default function EditDrawer(props: {
       || f.importance !== (project.importance ?? null));
     const cannotOpenMetrics = Boolean(unsavedProject || (props.projectProgress && dirtyBlockId === props.projectProgress.id));
     return (
-      <aside className="df-drawer df-task-detail df-project-detail df-entity-editor" onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={drawerRef} className="df-drawer df-task-detail df-project-detail df-entity-editor" onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} onClick={props.onClose} />
         <section className="df-detail-hero-trevor">
           <EditorTitle label={props.lang === "zh" ? "项目名称" : "Project name"} readOnly={!props.project && Boolean(props.projectProgress)} autoFocus value={f.title} onChange={(event) => set("title", event.target.value)} />
