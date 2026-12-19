@@ -1,0 +1,1 @@
+Approved desktop-only v2.2.2-beta.16 source=59e17a38792844f780ed878925dd56a39ef554d8 build=50426449698 receipt=50427073097 seals=cf1cb7e75c1790987194cbac0683333c8328a65570ea7f873fab8cc1c2d9f449; quick-add desktop and portrait verified independently; stable/latest and web unchanged.
