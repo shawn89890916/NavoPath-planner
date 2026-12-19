@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { extractDesktopHighlightCandidates } from "./changelog-maintain.mjs";
-import { resolveDesktopOutputDir } from "./prepare-desktop-release.mjs";
+import { assertDesktopReleasePlatform, resolveDesktopOutputDir } from "./prepare-desktop-release.mjs";
 import { normalizeUpdateHighlights } from "../electron/update-highlights.cjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -84,6 +84,7 @@ async function compressPayload(source) {
 try {
   // This file is packaged with the matching executable; no online fetch or release metadata trust is needed after upgrade.
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assertDesktopReleasePlatform(pkg, targetMac ? "darwin" : "win32");
   const { version } = pkg;
   const changelog = await readFile(new URL("../CHANGELOG.md", import.meta.url), "utf8");
   const highlights = normalizeUpdateHighlights(extractDesktopHighlightCandidates(changelog, "v" + version));

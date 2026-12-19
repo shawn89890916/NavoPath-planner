@@ -1,14 +1,6 @@
 # Desktop releases
 
-The owner explicitly approved stable release `1.6.3` on 2026-11-05. Stable
-releases use `x.x.x` semver and the `latest` channel. The build guard and
-workflow allow only the explicitly approved stable versions `1.6.0` and
-`1.6.3`. Every new stable version requires explicit owner approval and an update
-to the policy, build guard, workflow and tests. Beta
-releases use `x.x.x-beta.N` (for example `1.6.0-beta.1`), display `x.x.x Beta`
-in the release title and use the opt-in `beta` channel. Never overwrite an
-existing tag, release or asset; increment the Beta ordinal for another build of
-the same base version.
+Stable releases use `x.x.x` semver and require explicit owner approval in the release policy. The approved 2.2.2 release promotes the verified `v2.2.2-beta.17` source and builds Windows and macOS. Beginning with the next numbered Beta, only Windows artifacts are built and uploaded. Beta builds use `x.x.x-beta.N` and the opt-in `beta` channel. Do not overwrite an existing tag, release, or asset. Mac update discovery skips Windows-only releases.
 
 `npm run dist` validates the version/channel policy, builds without publishing,
 verifies the installer checksum and size, and prepares all five Windows assets
@@ -106,4 +98,4 @@ Installed-library integration tests exercise the GitHub Atom release selection,
 the real channel manifest URL and semver comparisons. These are offline fixtures;
 the post-publication verification checks real release metadata and assets.
 
-Stable release `1.6.3` is approved for publication as the next release.
+Stable release 2.2.2 uses the verified Beta 17 parent and retains both supported desktop platforms.

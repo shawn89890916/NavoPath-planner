@@ -9,13 +9,60 @@ on:
       draft_only:
         description: "Stop after verifying the staged release, without publishing"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
 
+env:
+  VITE_CHATGPT_MCP_RESOURCE_URL: https://connect.navopath.com/mcp
+  VITE_CHATGPT_MCP_MANAGEMENT_URL: https://mcp-beta.navopath.com/app/mcp/manage
+  VITE_CHATGPT_MCP_AUTH_ORIGIN: https://qbfqiruwgyaxbzdyshdf.supabase.co
+
 jobs:
+  release-plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      is_beta: ${{ steps.plan.outputs.is_beta }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identify the exact tag and permitted release lane
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          beta=false
+          if [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta\.[1-9][0-9]*$ ]]; then
+            beta=true
+          else
+            [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          else
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            if [[ "$beta" == true ]]; then
+              test "$GITHUB_REF_NAME" = desktop-beta
+            else
+              test "$version" = 2.2.2
+              test "$GITHUB_REF_NAME" = desktop-stable-2.2.2-beta17
+            fi
+          fi
+          if [[ "$version" == 2.2.2 ]]; then
+            expected=072459e4b7281f1e07339b68812d137c23532f76
+            test "$(git rev-parse 'refs/tags/v2.2.2-beta.17^{commit}')" = "$expected"
+            test "$(git rev-parse HEAD^)" = "$expected"
+          fi
+          printf 'is_beta=%s\n' "$beta" >> "$GITHUB_OUTPUT"
+
   build-windows:
+    needs: release-plan
     runs-on: windows-latest
 
     steps:
@@ -50,13 +97,11 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "Release tag must match package.json version v$version"
           }
-          if ($env:GITHUB_REF_TYPE -ne "tag" -and ($env:GITHUB_EVENT_NAME -ne "workflow_dispatch" -or $env:GITHUB_REF_NAME -ne "desktop-beta" -or $version -notmatch '-beta\.\d+$')) {
-            throw "Manual untagged releases must use desktop-beta and a new Beta version"
-          }
+
 
       - name: Verify product tests and CSS
         env:
-          EXTENSION_CATALOG_REF: ${{ (github.ref_name == 'desktop-beta' || contains(github.ref_name, '-beta.')) && 'desktop-beta' || 'main' }}
+          EXTENSION_CATALOG_REF: ${{ (github.ref_name == 'desktop-beta' || contains(github.ref_name, '-beta.') || github.ref_name == 'desktop-stable-2.2.2-beta17' || github.ref_name == 'v2.2.2') && 'desktop-beta' || 'main' }}
         run: |
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -87,6 +132,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/check-packaged-desktop-announcement.mjs
 
+      - name: Verify Windows upgrade from 2.2.1
+        if: github.ref_name == 'desktop-stable-2.2.2-beta17' || github.ref_name == 'v2.2.2'
+        shell: pwsh
+        run: ./scripts/post-update-installer-smoke.ps1 -PreviousVersion '2.2.1'
+
       - name: Upload Windows release assets
         uses: actions/upload-artifact@v4
         with:
@@ -101,6 +151,8 @@ jobs:
             D:/navopath-build/NavoPath-Portable.exe
 
   build-macos:
+    needs: release-plan
+    if: needs.release-plan.outputs.is_beta == 'false'
     runs-on: macos-latest
 
     steps:
@@ -127,12 +179,7 @@ jobs:
             echo "Release tag must match package.json version v$version" >&2
             exit 1
           fi
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
-            if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] || [ "$GITHUB_REF_NAME" != "desktop-beta" ] || [[ ! "$version" =~ -beta\.[0-9]+$ ]]; then
-              echo "Manual untagged releases must use desktop-beta and a new Beta version" >&2
-              exit 1
-            fi
-          fi
+
 
       - name: Verify Electron and release script tests on macOS
         run: node --test "electron/*.test.cjs" "scripts/prepare-desktop-release.test.mjs"
@@ -160,7 +207,8 @@ jobs:
             release-build/NavoPath-macOS-x64.dmg
 
   publish-release:
-    needs: [build-windows, build-macos]
+    needs: [release-plan, build-windows, build-macos]
+    if: ${{ !cancelled() && needs.release-plan.result == 'success' && needs.build-windows.result == 'success' && ((needs.release-plan.outputs.is_beta == 'true' && needs.build-macos.result == 'skipped') || (needs.release-plan.outputs.is_beta == 'false' && needs.build-macos.result == 'success')) }}
     runs-on: ubuntu-latest
 
     steps:
@@ -185,6 +233,7 @@ jobs:
           path: release-staging
 
       - name: Download macOS release assets
+        if: needs.release-plan.outputs.is_beta == 'false'
         uses: actions/download-artifact@v4
         with:
           name: desktop-assets-macos
@@ -204,12 +253,16 @@ jobs:
             "release-staging/NavoPath-Setup.exe"
             "release-staging/NavoPath-Setup.exe.blockmap"
             "release-staging/NavoPath-Portable.exe"
+          )
+          if [[ "$version" != *-beta.* ]]; then
+            assets+=(
             "release-staging/latest-mac.yml"
             "release-staging/beta-mac.yml"
             "release-staging/NavoPath-macOS-universal.dmg"
             "release-staging/NavoPath-macOS-arm64.dmg"
             "release-staging/NavoPath-macOS-x64.dmg"
-          )
+            )
+          fi
 
           for asset in "${assets[@]}"; do
             if [ ! -s "$asset" ]; then
@@ -233,29 +286,26 @@ jobs:
             create_flags+=("--prerelease")
           fi
 
-          # Only explicit manual runs from desktop-beta may create a tag.
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
-            remote_tag=$(git ls-remote --tags origin "refs/tags/$tag")
-            if [ -n "$remote_tag" ]; then
-              echo "Tag $tag already exists; use a new version" >&2
-              exit 1
-            fi
-            git tag "$tag" "$GITHUB_SHA"
-            git push origin "refs/tags/$tag"
-          fi
-
           notes_file="$RUNNER_TEMP/desktop-release-notes.md"
           node scripts/changelog-maintain.mjs --extract-desktop="$tag" --out="$notes_file"
-          gh release create "$tag" "${assets[@]}" --verify-tag --notes-file "$notes_file" "${create_flags[@]}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create "$tag" "${assets[@]}" --verify-tag --notes-file "$notes_file" "${create_flags[@]}"
+          else
+            test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
+            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --notes-file "$notes_file" "${create_flags[@]}"
+            gh release view "$tag" --json targetCommitish --jq .targetCommitish | grep -Fx "$GITHUB_SHA"
+            test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
+          fi
 
       - name: Verify staged desktop release
-        if: ${{ inputs.draft_only }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(node -p "require('./package.json').version")
-          node scripts/verify-release.mjs "v$version" --draft --require-highlights --require-mac
+          flags=(--require-highlights --require-mac)
+          [[ "$version" == *-beta.* ]] && flags=(--require-highlights --windows-only)
+          node scripts/verify-release.mjs "v$version" --draft "${flags[@]}"
 
       - name: Publish verified desktop release
         if: ${{ !inputs.draft_only }}
@@ -272,6 +322,15 @@ jobs:
             gh release edit "$tag" --draft=false --latest=true
           fi
 
+      - name: Verify published tag points to the exact build
+        if: ${{ !inputs.draft_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(node -p 'require("./package.json").version')"
+          git fetch origin "refs/tags/$tag:refs/tags/$tag"
+          test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$GITHUB_SHA"
+
       - name: Verify published desktop release
         if: ${{ !inputs.draft_only }}
         shell: bash
@@ -279,4 +338,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(node -p "require('./package.json').version")
-          node scripts/verify-release.mjs "v$version" --require-highlights --require-mac
+          flags=(--require-highlights --require-mac)
+          [[ "$version" == *-beta.* ]] && flags=(--require-highlights --windows-only)
+          node scripts/verify-release.mjs "v$version" "${flags[@]}"

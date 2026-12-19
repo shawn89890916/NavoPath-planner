@@ -22,6 +22,15 @@ test("Beta and stable select only matching published releases with uploaded GitH
   winOnly.assets = winOnly.assets.filter(x => !x.name.includes("mac"));
   assert.deepEqual(publishedFeeds([winOnly, stable], true, "darwin").map(x => x.version), ["2.2.1"]);
 });
+test("Windows-only Beta selects Windows, while opted-in Mac keeps the current stable installer", () => {
+  const winOnly = release("v2.2.3-beta.1");
+  winOnly.assets = winOnly.assets.filter(asset => !asset.name.includes("mac"));
+  const stable = release("v2.2.2");
+  const releases = [stable, winOnly];
+  assert.deepEqual(publishedFeeds(releases, true, "win32").map(f => f.version), ["2.2.3-beta.1", "2.2.2"]);
+  assert.deepEqual(publishedFeeds(releases, false, "win32").map(f => f.version), ["2.2.2"]);
+  assert.deepEqual(publishedFeeds(releases, true, "darwin").map(f => f.version), ["2.2.2"]);
+});
 test("a failing Beta listing gracefully falls back to a completed stable release", async () => {
   const feeds = await loadPublishedFeeds(true, "win32", async url => (
     url.endsWith("/latest") ? Response.json(release("v2.2.1")) : new Response(null, { status: 403 })

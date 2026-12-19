@@ -14,6 +14,7 @@ const tag = process.argv[2];
 const requireHighlights = process.argv.includes("--require-highlights");
 const draft = process.argv.includes("--draft");
 const requireMac = process.argv.includes("--require-mac");
+const windowsOnly = process.argv.includes("--windows-only");
 if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.[1-9]\d*)?$/.test(tag || "")) {
   console.error("Usage: node scripts/verify-release.mjs <tag> (e.g. v1.5.2-beta.1)");
   process.exit(1);
@@ -41,6 +42,7 @@ if (release.isPrerelease !== isBeta) fail(isBeta ? "Beta release must be marked 
 else ok(isBeta ? "Beta release is marked prerelease" : "stable release is not a prerelease");
 
 const hasMacAssets = release.assets.some((item) => macDesktopReleaseAssets.includes(item.name));
+if (windowsOnly && (requireMac || !isBeta || hasMacAssets)) fail("Windows-only is valid solely for a Beta with no Mac assets");
 const checkMac = requireMac || hasMacAssets;
 const required = [
   ...desktopReleaseAssets.filter((name) => isBeta || name !== "beta.yml"),

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { assertDesktopReleasePolicy, desktopReleaseAssets, macDesktopReleaseAssets, prepareDesktopRelease, resolveDesktopOutputDir } from "./prepare-desktop-release.mjs";
+import { assertDesktopReleasePolicy, assertDesktopReleasePlatform, desktopReleaseAssets, macDesktopReleaseAssets, prepareDesktopRelease, resolveDesktopOutputDir } from "./prepare-desktop-release.mjs";
 
 const betaPkg = { version: "1.6.0-beta.1", build: { publish: { provider: "github", releaseType: "prerelease", channel: "beta" } } };
 const stablePkg = { version: "1.6.3", build: { publish: { provider: "github", releaseType: "release", channel: "latest" } } };
@@ -15,6 +15,8 @@ test("release policy accepts stable semver on latest and numbered Beta semver on
   assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "1.6.0" }));
   assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.0.0" }));
   assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.1.0" }));
+  assert.doesNotThrow(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.2.2" }));
+  assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.2.3" }), /not been explicitly approved/);
   assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.1.1" }), /not been explicitly approved/);
   assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "2.0.1" }), /not been explicitly approved/);
   assert.throws(() => assertDesktopReleasePolicy({ ...stablePkg, version: "1.6.4" }), /not been explicitly approved/);
@@ -126,4 +128,13 @@ test("prepares matching macOS beta-mac.yml and latest-mac.yml for universal, arm
   await writeFile(path.join(directory, "NavoPath-macOS-arm64.dmg"), "tampered");
   await assert.rejects(prepareDesktopRelease(betaPkg, directory, highlights, { platform: "darwin" }), /size|checksum/);
   assert.ok(resolveDesktopOutputDir({ build: { directories: { output: "D:/navopath-build" } } }, "darwin", {}).endsWith("release-build"));
+});
+
+test("new desktop betas package only on Windows while macOS stays available on stable", () => {
+  for (const version of ["2.2.2-beta.18", "2.2.3-beta.1"]) {
+    assert.doesNotThrow(() => assertDesktopReleasePlatform({ ...betaPkg, version }, "win32"));
+    assert.throws(() => assertDesktopReleasePlatform({ ...betaPkg, version }, "darwin"), /Windows only/);
+  }
+  assert.doesNotThrow(() => assertDesktopReleasePlatform({ ...betaPkg, version: "2.2.2-beta.17" }, "darwin"));
+  assert.doesNotThrow(() => assertDesktopReleasePlatform({ ...stablePkg, version: "2.2.2" }, "darwin"));
 });
