@@ -50,7 +50,7 @@ export default function HabitPanel(props: {
     : (zh ? "习惯总览" : "Habits Overview");
 
   return (
-    <RightUtilityPanel className="df-habit-panel" label={label} closeLabel={zh ? "关闭" : "Close"} onClose={close} focusOnOpen={!creating}>
+    <RightUtilityPanel className={`df-habit-panel${props.mode === "detail" ? " df-habit-panel-detail" : ""}`} label={label} closeLabel={zh ? "关闭" : "Close"} onClose={close} focusOnOpen={!creating}>
       {props.mode === "overview" ? (
         <HabitOverviewBody recurrence={props.recurrence} metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
       ) : detailHabit ? (

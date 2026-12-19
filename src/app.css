@@ -10215,7 +10215,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   color: var(--accent-active);
 }
 /* ===== Habit Panel (overview + detail) ===== */
-.df-habit-panel { width: min(560px, 100vw); }
+.df-habit-panel:not(.df-habit-panel-detail) { width: min(560px, 100vw); }
 /* Legacy .df-habit-overview-list/row/title/dot/meta and .df-habit-archive-toggle
    removed — habit overview now uses the shared .df-habit-overview-* classes. */
 .df-habit-empty {
