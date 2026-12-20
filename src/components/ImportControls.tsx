@@ -24,9 +24,11 @@ export function ImportControls({
   change,
   projects,
   editing,
+  todoistExportAvailable = false,
   credentials = false,
 }: {
   editing: boolean;
+  todoistExportAvailable?: boolean;
   credentials?: boolean;
   id: string;
   zh: boolean;
@@ -252,7 +254,7 @@ export function ImportControls({
             {t("打开授权页，完成后返回", "Open consent page and return here")}
           </a>} />
       )}
-      {nativeWrite && link?.scope && !link.paused && !editing && (
+      {todoistExportAvailable && nativeWrite && link?.scope && !link.paused && !editing && (
         <>
           <SettingRow title={t("发送 NavoPath 任务到 Todoist", "Send a NavoPath task to Todoist")}
             description={t("只发送你选中的任务。链接后双向同步标题、日期和完成状态。",

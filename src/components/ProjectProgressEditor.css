@@ -32,3 +32,20 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
 }
+
+.df-project-editor-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.df-project-editor-task-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.df-project-editor-task-move {
+  max-width: 6.5rem;
+}

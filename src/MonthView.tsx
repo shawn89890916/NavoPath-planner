@@ -137,6 +137,7 @@ export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgro
                   const isExternalEvent = task ? isEvent(task) : false;
                   return (
                     <TaskBlock key={item.id} menuTask={activeDrag || task?.projectProgressBlockId ? undefined : task} menuScope="month"
+                      selectionBindings={!activeDrag && task?.projectProgressBlockId ? menus?.projectProgress?.(task) : undefined}
                       {...(isCourse && menus?.bind(b=>b.readOnlyText(lang,[item.title,date,item.scheduledStart,item.scheduledEnd].join(" "), menus.copyText)))} as={isCourse ? "div" : "button"} type={isCourse ? undefined : "button"}
                       variant={isCourse ? "course" : "compact"} appearance={isCourse ? undefined : "calm"}
                       checked={!isCourse && !isExternalEvent && Boolean(task?.completed)}

@@ -143,6 +143,7 @@ export const WorkspaceMenus = createContext<{
   editSubtasks: (prepare: (data: PlannerData) => ReturnType<Builders["prepareSubtasks"]>) => void;
   copyText: (text: string) => Promise<void>;
   project: (project: Project) => ReturnType<Menus["bind"]>;
+  projectProgress?: (task: Task) => ReturnType<Menus["bind"]>;
   clear: () => void;
   portrait?: boolean;
   task: (task: Task, scope: Exclude<Scope, "subtasks">, candidate?: CandidateActions) => ReturnType<Menus["taskProps"]>;

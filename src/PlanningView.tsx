@@ -26,7 +26,7 @@ import { findSubtaskInTree, addSubtaskToTree, countSubtasks, countDoneSubtasks, 
 import { TaskActions, TaskBlockContent, TaskBlockDuration, TaskCheckbox, TaskSubtaskShelf } from "./components/TaskBlock";
 import { EmptyState } from "./components/EmptyState";
 import { Button, IconButton } from "./components/UiPrimitives";
-import { UiCalendarCheckIcon, UiCheckIcon, UiFilterIcon } from "./components/UiIcons";
+import { UiCalendarCheckIcon, UiCheckIcon, UiFilterIcon, UiFolderIcon } from "./components/UiIcons";
 import { TaskDragLayer } from "./unifiedDrag";
 import { bindHeldTouchScroll } from "./useUnifiedDrag";
 import type { MetricCompletionFilter, MetricDisplayMetric, MetricGroupBy, MetricHabitMode, MetricRangePreset } from "./metrics/timeAllocation";
@@ -232,15 +232,16 @@ function PlanningCandidateCard({ task, lang, meta, actions, onToggle, children, 
     onToggle?: () => void;
   }) {
   const isEvent = isEventDisplayTask(task);
-  const done = !isEvent && normalizeWorkflowStatus(task) === "done";
-  return <CandidateTaskCard {...props} menuTask={task} menuScope="planning" task={task} lang={lang} checked={done} title={task.title} tabIndex={isEvent ? undefined : 0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }} row={<>
-    {isEvent ? <span className="df-task-block-check df-candidate-kind" aria-hidden="true" /> : <TaskCheckbox lang={lang} checked={done} tone={normalizeTaskCheckTone(task)} priority={task.priority}
+  const isProjectPreview = task.id.startsWith("project-preview:");
+  const done = !isEvent && !isProjectPreview && normalizeWorkflowStatus(task) === "done";
+  return <CandidateTaskCard {...props} menuTask={isProjectPreview ? undefined : task} menuScope="planning" task={task} lang={lang} checked={done} title={task.title} tabIndex={isEvent || isProjectPreview ? undefined : 0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }} row={<>
+    {isProjectPreview ? <UiFolderIcon size={14} /> : isEvent ? <span className="df-task-block-check df-candidate-kind" aria-hidden="true" /> : <TaskCheckbox lang={lang} checked={done} tone={normalizeTaskCheckTone(task)} priority={task.priority}
       ariaLabel={t(lang || "en", done ? "planning.markIncomplete" : "planning.markComplete")}
       onClick={onToggle && ((event) => { event.stopPropagation(); onToggle(); })} />}
     <TaskBlockContent className="df-candidate-main" title={task.title}>{isEvent ? <span className="df-candidate-kind">EVENT</span> : meta}</TaskBlockContent>
     {!isEvent && <>
       {task.estimatedHours !== 0 && <TaskBlockDuration>{formatDuration(task.estimatedHours || 0.5)}</TaskBlockDuration>}
-      {actions}
+      {!isProjectPreview && actions}
     </>}
   </>}>{children}</CandidateTaskCard>;
 }
@@ -600,7 +601,7 @@ export default function PlanningView(props: {
   onTouchScheduleDrag?: (event: React.PointerEvent, task: Task, subtaskId?: string) => void;
   onTimelineDrag?: (task: Task, point: { x: number; y: number } | null, subtaskId?: string) => void;
   showCompleted?: boolean;
-  onProjectTimelineDrag?: (project: Project, point: { x: number; y: number } | null) => void;
+  onProjectTimelineDrag?: (project: Project, point: { x: number; y: number } | null) => boolean | void;
   onProjectTimelineDrop?: (project: Project, point: { x: number; y: number }) => boolean;
   onTimelineDrop?: (task: Task, point: { x: number; y: number }, subtaskId?: string) => boolean;
   data: PlannerData;
@@ -734,6 +735,7 @@ export default function PlanningView(props: {
     sourceRect: { width: number; height: number };
     offset: { x: number; y: number };
     pointer: { x: number; y: number };
+    snapped?: boolean;
   } | null>(null);
   useTaskLayoutMotion({
     root: () => viewRef.current,
@@ -1236,7 +1238,10 @@ export default function PlanningView(props: {
         }
       }
       if (task) props.onTimelineDrag?.(task, { x, y }, subtaskId);
-      if (sourceProject) props.onProjectTimelineDrag?.(sourceProject, { x, y });
+      if (sourceProject) {
+        const snapped = Boolean(props.onProjectTimelineDrag?.(sourceProject, { x, y }));
+        setPlanningDragTask((current) => current && current.snapped !== snapped ? { ...current, snapped } : current);
+      }
     };
     const scrollAtEdge = () => {
       scrollFrame = 0;
@@ -1275,16 +1280,16 @@ export default function PlanningView(props: {
         if (sourceNode.kind === "project") {
           const project = sourceProject;
           overlayTask = project ? {
-            id: project.id,
+            id: `project-preview:${project.id}`,
             title: project.title,
-            category: "personal",
+            category: project.category || "project",
             priority: null,
             notes: project.notes || "",
             goalId: "",
             completed: Boolean(project.completed),
             dueDate: "",
             projectId: project.id === "__unassigned__" ? undefined : project.id,
-            estimatedHours: 0,
+            estimatedHours: 0.5,
             createdAt: project.createdAt || "",
             updatedAt: project.updatedAt || "",
           } : undefined;
@@ -1978,7 +1983,7 @@ export default function PlanningView(props: {
         </div>
       </section>
 
-      {planningDragTask && (
+      {planningDragTask && !planningDragTask.snapped && (
         <TaskDragLayer
           layerRef={bindDragLayer}
           pointer={planningDragTask.pointer}

@@ -413,7 +413,7 @@ const CandidateDurationMenu = lazy(() => import("./components/CandidateDurationM
 export function TaskMoreButton({ task, lang, menu }: {
   task: Task;
   lang: Language;
-  menu?: ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["task"]>;
+  menu?: ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["task"]> | ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["bind"]>;
 }) {
   const menus = useMenuBindings();
   if (!menus?.portrait) return null;
@@ -514,6 +514,7 @@ export function TaskCard({
   }));
   const overdue = task.dueDate && task.dueDate < focusDate ? dateDiff(task.dueDate, focusDate) : 0;
   const isEvent = isEventDisplayTask(task);
+  const isProjectPreview = task.id.startsWith("project-preview:");
   const cardAccentColor = isEvent
     ? categories[task.category]?.color || "var(--accent-active)"
     : projects.find((p) => String(p.id) === String(task.projectId || ""))?.color || "var(--accent-active)";
@@ -653,7 +654,7 @@ export function TaskCard({
         title={demo ? undefined : compact ? (lang === "zh" ? "长按后拖到时间轴排程" : "Long press, then drag to schedule") : t(lang, "taskCard.dragHint")}
         rowClassName={scheduleSummary ? "df-candidate-summary-row" : undefined}
         row={<>
-          {!isEvent && <TaskCheckbox lang={lang}
+          {!isEvent && (isProjectPreview ? <UiFolderIcon size={14} /> : <TaskCheckbox lang={lang}
             checked={task.completed}
             tone={normalizeTaskCheckTone(task)}
             priority={task.priority}
@@ -661,7 +662,7 @@ export function TaskCard({
             onClick={(event) => { event.stopPropagation(); onToggleDone(); }}
           >
             {task.completed ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-6" /></svg> : ""}
-          </TaskCheckbox>}
+          </TaskCheckbox>)}
           {isEvent ? <span className="df-task-block-check df-candidate-kind" aria-hidden="true" /> : null}
           <TaskBlockContent className="df-candidate-main" title={displayTitle}>
             {isEvent ? <span className="df-candidate-kind">EVENT</span> : null}
@@ -675,7 +676,7 @@ export function TaskCard({
               : <button ref={durationTriggerRef} className="df-duration-pill" title={t(lang, "taskCard.adjustDuration")} aria-expanded={popoverOpen === "duration"} onClick={(event) => { event.stopPropagation(); setPopoverOpen((current) => current === "duration" ? null : "duration"); }}>{formatDuration(task.estimatedHours || 0.5)}</button>}
           </TaskBlockDuration>
 
-          <TaskActions>
+          {!isProjectPreview && <TaskActions>
             {isOverdueCandidate && !scheduleSummary && <button type="button" aria-expanded={schedulePanelOpen} className={`df-overdue-time${isPlacementArmed ? " is-previewing" : ""}`} title={lang === "zh" ? "原安排时间保持不变；悬停可在时间轴预览建议位置" : "Keeps the original time; hover to preview a suggestion on the timeline"} onMouseEnter={queuePlacementPreview} onMouseLeave={cancelQueuedPlacementPreview} onBlur={cancelQueuedPlacementPreview} onFocus={previewPlacement} onClick={toggleSchedulePanel}>
                 <UiCalendarClockIcon size={15} />
                 <span>{overdueDisplayTime}</span>
@@ -690,7 +691,7 @@ export function TaskCard({
             {isOverdueCandidate && !scheduleSummary && isPlacementArmed && <div className="df-candidate-schedule-actions" onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !isPlacementLocated && !schedulePanelOpen) onCancelPlacementPreview();
             }}>{renderPlacementLocateAction()}</div>}
-          </TaskActions>
+          </TaskActions>}
           </>}
           {suggestedProject && <span className="df-ai-project-suggestion" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
             <button type="button" className="df-ai-project-suggestion-accept" title={lang === "zh" ? `建议归入「${suggestedProject.title}」` : `Suggested project: ${suggestedProject.title}`} onClick={() => onProjectChange(suggestedProject.id)}>↗ {suggestedProject.title}</button>
@@ -805,7 +806,7 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
   );
 }
 
-export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engagementEnabled, preview, projectName, projects, hovered, showResizeHint = false, projectInteractive = true, mouseOptimized = false, onHover, onSelect, onEdit, onToggleDone, onTaskUpdate, onProjectChange, onProjectColorChange, onCreateProject, onDragStart, onResizeStart, resizeEdges, extraStyle, onAcceptPreview, onCancelPreview, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, dragState, courseOverlap = false }: { task: Task; showRange?: boolean; blockRef?: React.Ref<HTMLElement>; resolvedUnfinished?: boolean; engagementEnabled?: boolean; preview: ResizePreview; projectName: string; projects: Project[]; hovered: boolean; showResizeHint?: boolean; projectInteractive?: boolean; mouseOptimized?: boolean; onHover: React.Dispatch<React.SetStateAction<string>>; onSelect: (event: React.MouseEvent) => void; onEdit: () => void; onToggleDone: () => void; onTaskUpdate?: (patch: Partial<Task>) => void; onProjectChange: (projectId: string) => void; onProjectColorChange: (projectId: string, color: string) => void; onCreateProject: (title: string) => void; onDragStart: (event: React.PointerEvent) => void; onResizeStart: (event: React.PointerEvent, edge: "start" | "end") => void; resizeEdges?: { start: boolean; end: boolean }; extraStyle?: CSSProperties; onAcceptPreview?: () => void; onCancelPreview?: () => void; viewMode?: "daily" | "3day" | "weekly"; lang: Language; dayStartHour?: number; hourHeight?: number; dragState?: TaskBlockDragState; courseOverlap?: boolean }) {
+export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engagementEnabled, preview, projectName, projects, hovered, showResizeHint = false, projectInteractive = true, mouseOptimized = false, onHover, onSelect, onEdit, onDeleteProjectProgress, onToggleDone, onTaskUpdate, onProjectChange, onProjectColorChange, onCreateProject, onDragStart, onResizeStart, resizeEdges, extraStyle, onAcceptPreview, onCancelPreview, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, dragState, courseOverlap = false }: { task: Task; showRange?: boolean; blockRef?: React.Ref<HTMLElement>; resolvedUnfinished?: boolean; engagementEnabled?: boolean; preview: ResizePreview; projectName: string; projects: Project[]; hovered: boolean; showResizeHint?: boolean; projectInteractive?: boolean; mouseOptimized?: boolean; onHover: React.Dispatch<React.SetStateAction<string>>; onSelect: (event: React.MouseEvent) => void; onEdit: () => void; onDeleteProjectProgress?: () => void; onToggleDone: () => void; onTaskUpdate?: (patch: Partial<Task>) => void; onProjectChange: (projectId: string) => void; onProjectColorChange: (projectId: string, color: string) => void; onCreateProject: (title: string) => void; onDragStart: (event: React.PointerEvent) => void; onResizeStart: (event: React.PointerEvent, edge: "start" | "end") => void; resizeEdges?: { start: boolean; end: boolean }; extraStyle?: CSSProperties; onAcceptPreview?: () => void; onCancelPreview?: () => void; viewMode?: "daily" | "3day" | "weekly"; lang: Language; dayStartHour?: number; hourHeight?: number; dragState?: TaskBlockDragState; courseOverlap?: boolean }) {
   const menus = useMenuBindings();
   const compactMenu = !menus?.portrait && (menus?.compact ?? true);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -837,6 +838,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
   const next = extractNextAction(task.notes);
   const stripeColor = projects.find((project) => String(project.id) === String(task.projectId || ""))?.color || categories[task.category].color;
   const isEvent = isEventDisplayTask(task);
+  const isProjectPreview = task.id.startsWith("project-preview:");
   const isExternalEvent = isExternalCalendarDisplayTask(task);
   const isPreview = Boolean(extraStyle && (extraStyle as Record<string, unknown>)["--df-preview" as string]);
   const currentRecordStatus =
@@ -854,8 +856,10 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
     !isPreview
   );
   const recurringTextColor = isLightColor(stripeColor) ? "#10212F" : "#F8FBFF";
-  const projectProgress = Boolean(task.projectProgressBlockId);
-  const canResize = !isEvent && !hasRecurringRule(task);
+  const isPersistedProjectProgress = Boolean(task.projectProgressBlockId);
+  const projectProgress = isPersistedProjectProgress || isProjectPreview;
+  const projectProgressMenu = isPersistedProjectProgress && !isPreview && !dragState ? menus?.projectProgress?.(task) : undefined;
+  const canResize = !isEvent && !hasRecurringRule(task) && (!projectProgress || isPersistedProjectProgress);
   const eventId = task.id;
   const sizeClass = height < 56 ? "short" : height >= 120 ? "tall" : "normal";
   const originalStart = task.scheduledStart || "09:00";
@@ -866,12 +870,17 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
     : suppliedTop ?? top;
 
   return (
-    <TaskBlock menuTask={isPreview || projectProgress ? undefined : task} menuScope="timeline" ref={blockRef} lang={lang} engagement={engagementEnabled && !isEvent && !projectProgress ? normalizeEngagement(task.engagement) : undefined} as="div" role={projectProgress ? "button" : undefined} tabIndex={projectProgress ? 0 : undefined} onKeyDown={projectProgress ? event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); onEdit(); } } : undefined} variant="scheduled" appearance="calm" priority={taskBlockPriorityFor(task.priority)} density={height < 56 ? "compact" : "normal"} checked={!isEvent && task.completed} selected={Boolean(showResizeHint || projectOpen || preview)} dragState={dragState} projectColor={stripeColor} className={`df-time-block priority-${task.priority} ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${preview ? "resizing" : ""} ${showResizeHint ? "show-resize-hint" : ""} ${projectOpen ? "project-open" : ""} ${isPreview ? "df-time-block-preview" : ""} ${isWeekView ? "df-time-block-week" : ""} ${isRecurring ? "recurring" : ""}`} dataAttrs={{ kind: projectProgress ? "project-progress" : isEvent ? "event" : "task", "project-progress-id": task.projectProgressBlockId, "resolved-unfinished": resolvedUnfinished ? "true" : undefined, preview: isPreview ? "true" : undefined, "view-mode": viewMode, "schedule-size": sizeClass, "timeline-event-id": eventId, "vt-date": task.scheduledDate, "task-id": task.id, "course-overlap": courseOverlap ? "true" : undefined, readonly: isExternalEvent ? "true" : undefined, "mouse-optimized": mouseOptimized ? "true" : undefined, "mouse-hovered": hovered && !preview ? "true" : undefined }} style={{ zIndex: 3, ...extraStyle, top: resolvedTop, height, bottom: "auto", "--recurring-text": recurringTextColor } as CSSProperties} onPointerEnter={(event) => { if (event.pointerType === "mouse") onHover(task.id); }} onPointerMove={hovered || isPreview ? undefined : event => { if (event.pointerType === "mouse" && !event.buttons) onHover(task.id); }} onPointerLeave={(event) => {
+    <TaskBlock selectionBindings={projectProgressMenu} menuTask={isPreview || projectProgress ? undefined : task} menuScope="timeline" ref={blockRef} lang={lang} engagement={engagementEnabled && !isEvent && !projectProgress ? normalizeEngagement(task.engagement) : undefined} as="div" role={isPersistedProjectProgress ? "button" : undefined} tabIndex={isPersistedProjectProgress ? 0 : undefined} onKeyDown={isPersistedProjectProgress ? event => {
+      projectProgressMenu?.onKeyDown(event);
+      if (event.defaultPrevented) return;
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); onEdit(); }
+      else if ((event.key === "Delete" || event.key === "Backspace") && onDeleteProjectProgress) { event.preventDefault(); event.stopPropagation(); onDeleteProjectProgress(); }
+    } : undefined} variant="scheduled" appearance="calm" priority={taskBlockPriorityFor(task.priority)} density={height < 56 ? "compact" : "normal"} checked={!isEvent && task.completed} selected={Boolean(showResizeHint || projectOpen || preview)} dragState={dragState} projectColor={stripeColor} className={`df-time-block priority-${task.priority} ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${preview ? "resizing" : ""} ${showResizeHint ? "show-resize-hint" : ""} ${projectOpen ? "project-open" : ""} ${isPreview ? "df-time-block-preview" : ""} ${isWeekView ? "df-time-block-week" : ""} ${isRecurring ? "recurring" : ""}`} dataAttrs={{ kind: projectProgress ? "project-progress" : isEvent ? "event" : "task", "project-progress-id": task.projectProgressBlockId, "resolved-unfinished": resolvedUnfinished ? "true" : undefined, preview: isPreview ? "true" : undefined, "view-mode": viewMode, "schedule-size": sizeClass, "timeline-event-id": eventId, "vt-date": task.scheduledDate, "task-id": task.id, "course-overlap": courseOverlap ? "true" : undefined, readonly: isExternalEvent ? "true" : undefined, "mouse-optimized": mouseOptimized ? "true" : undefined, "mouse-hovered": hovered && !preview ? "true" : undefined }} style={{ zIndex: 3, ...extraStyle, top: resolvedTop, height, bottom: "auto", "--recurring-text": recurringTextColor } as CSSProperties} onPointerEnter={(event) => { if (event.pointerType === "mouse") onHover(task.id); }} onPointerMove={hovered || isPreview ? undefined : event => { if (event.pointerType === "mouse" && !event.buttons) onHover(task.id); }} onPointerLeave={(event) => {
       if (event.pointerType === "mouse") onHover(current => current === task.id ? "" : current);
     }} onPointerDown={isExternalEvent || isSkipped ? undefined : onDragStart} onClick={(event) => { event.stopPropagation(); onSelect(event); }} onDoubleClick={projectInteractive ? (event) => { event.stopPropagation(); onEdit(); } : undefined} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? t(lang, "timeBlock.returnedHint") : undefined}>
       {isPreview && <span className="df-preview-badge">{t(lang, "timeBlock.pending")}</span>}
       <TaskRecurrenceIndicator recurrence={task.recurrence} lang={lang} />
-      {!projectProgress && canResize && (hovered || showResizeHint || preview) && resizeEdges?.start !== false && <button type="button" className="df-resize-dot top" aria-label={t(lang, "timeBlock.adjustStart")} onPointerDown={(event) => onResizeStart(event, "start")} onClick={(event) => event.stopPropagation()} />}
+      {canResize && !isPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.start !== false && <button type="button" className="df-resize-dot top" aria-label={t(lang, "timeBlock.adjustStart")} onPointerDown={(event) => onResizeStart(event, "start")} onClick={(event) => event.stopPropagation()} />}
       <div className="df-time-card-shell">
       <TaskBlockRow className="df-time-card-row" align="start">
         {projectProgress ? (
@@ -890,7 +899,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
           {isExternalEvent && <span className="df-external-calendar-label">{lang === "zh" ? "外部日历" : "External"}</span>}
           {next && <span className="df-next df-time-card-next">{t(lang, "timeBlock.nextStep")}：{next}</span>}
         </TaskBlockContent>
-        {!isEvent && !projectProgress && !isPreview && !dragState && !preview && <TaskMoreButton task={task} lang={lang} />}
+        {!isEvent && !isPreview && !dragState && !preview && (!projectProgress || isPersistedProjectProgress) && <TaskMoreButton task={task} lang={lang} menu={projectProgressMenu} />}
         {showRange && <TaskBlockDuration className="df-drag-range">{start}–{end} · {formatMinutes(durationMinutes)}</TaskBlockDuration>}
       </TaskBlockRow>
       </div>
@@ -906,7 +915,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
           setProjectOpen((open) => !open);
         }}># {projectName}</button> : <span className="df-block-project" title={projectName}># {projectName}</span>}
       </span>}
-      {!projectProgress && canResize && (hovered || showResizeHint || preview) && resizeEdges?.end !== false && <button type="button" className="df-resize-dot bottom" aria-label={t(lang, "timeBlock.adjustEnd")} onPointerDown={(event) => onResizeStart(event, "end")} onClick={(event) => event.stopPropagation()} />}
+      {canResize && !isPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.end !== false && <button type="button" className="df-resize-dot bottom" aria-label={t(lang, "timeBlock.adjustEnd")} onPointerDown={(event) => onResizeStart(event, "end")} onClick={(event) => event.stopPropagation()} />}
       {compactMenu && projectOpen && projectBtnRef.current && createPortal(
         <div style={{ position: 'fixed', inset: 0, zIndex: 99998 }} onClick={() => setProjectOpen(false)}>
           <div className="df-project-popover-portal ui-divided-list" onClick={(event) => event.stopPropagation()} style={{

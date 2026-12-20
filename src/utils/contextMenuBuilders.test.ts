@@ -251,3 +251,19 @@ it("offers non-destructive actions for habit and reading groups and reading book
   expect(builders.buildReadingBookContextMenu({ ...base, expanded: false, canAdd: true, busy: false }).map(item => item.label)).toEqual(["View details", "Edit progress", "Add reading task"]);
   expect(builders.buildReadingBookContextMenu({ ...base, expanded: true, canAdd: false, busy: true }).map(item => item.label)).toEqual(["Hide details", "Edit progress"]);
 });
+
+it("builds project progress timeline context menu in zh and en with open and remove actions", async () => {
+  const builders = await import("./contextMenuBuilders");
+  const onOpen = vi.fn();
+  const onDelete = vi.fn();
+  const en = builders.buildProjectProgressContextMenu({ lang: "en", onOpen, onDelete });
+  expect(en.filter(item => item.type === "action").map(item => item.label)).toEqual(["Project details", "Remove from timeline"]);
+  expect(en.find(item => item.label === "Remove from timeline")?.danger).toBe(true);
+  en.find(item => item.label === "Project details")?.action?.();
+  en.find(item => item.label === "Remove from timeline")?.action?.();
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(onDelete).toHaveBeenCalledTimes(1);
+
+  const zh = builders.buildProjectProgressContextMenu({ lang: "zh", onOpen, onDelete });
+  expect(zh.filter(item => item.type === "action").map(item => item.label)).toEqual(["项目详情", "从时间轴移除"]);
+});

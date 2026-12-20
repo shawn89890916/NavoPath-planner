@@ -472,6 +472,14 @@ export function buildReadingBookContextMenu(ctx: Base & { busy: boolean; expande
     ...(ctx.canAdd ? [action(t("添加阅读任务", "Add reading task"), "new", undefined, { disabled: ctx.busy, icon: UiPlusIcon })] : []),
   ];
 }
+export function buildProjectProgressContextMenu(ctx: { lang: Language; onOpen: () => void; onDelete: () => void }): Item[] {
+  const t = (zh: string, en: string) => (ctx.lang === "zh" ? zh : en);
+  return [
+    { type: "action", label: t("项目详情", "Project details"), icon: UiFolderIcon, action: ctx.onOpen },
+    separator,
+    { type: "action", label: t("从时间轴移除", "Remove from timeline"), icon: UiTrashIcon, danger: true, action: ctx.onDelete },
+  ];
+}
 export function buildHabitContextMenu(ctx: Base & { done: boolean; available: boolean }): Item[] {
   const { t, action } = kit(ctx);
   return [

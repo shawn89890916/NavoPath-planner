@@ -7,6 +7,7 @@ import { undoTaskChanges } from "./taskUndoRestore";
 import { removeHabit, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord } from "./habits";
 import { applyMobilePlacement } from "./mobilePlacement";
 import { withDeletionTombstones } from "../syncMerge";
+import { convertEditingEntity } from "./entityConversion";
 
 const date = "2026-10-13";
 const stamp = `${date}T09:00:00.000Z`;
@@ -197,5 +198,99 @@ describe("operation-scoped habit history", () => {
     expect(restored.habitDailyStates?.[0]).toMatchObject({ habitId, timelineRecordId: before.habitDailyStates?.[0].timelineRecordId, updatedAt: date + "T11:00:00.001Z" });
     expect(restored.tasks[0].notes).toBe("Unrelated edit");
     expect(withDeletionTombstones(stored, restored, later).sync?.deleted[`habits:${habitId}`]).toBeUndefined();
+  });
+
+  it("undoes project-to-task conversion with child tasks, child habits, and nextTaskId intact", () => {
+    const base = normalizeData({
+      ...createDemoData("en", "planning", 0),
+      habits: [{ id: habitId, title: "Daily review", startDate: date, frequencyRule: "daily", defaultDurationMinutes: 30, createdAt: started, updatedAt: started }],
+      habitDailyStates: [],
+    });
+    const project = base.projects[0];
+    const childTask: Task = { ...base.tasks[0], id: "child-task", title: "Child task", projectId: project.id, createdAt: started, updatedAt: started };
+    const projectWithNext = { ...project, nextTaskId: childTask.id };
+    const before = normalizeData({
+      ...base,
+      projects: [projectWithNext, ...base.projects.slice(1)],
+      tasks: [childTask, ...base.tasks.slice(1)],
+      habits: [{ ...base.habits![0], projectId: project.id }],
+    });
+    const result = convertEditingEntity(
+      before,
+      project.id,
+      "task",
+      {
+        title: project.title,
+        projectId: project.id,
+        projectColor: project.color || "#584D3D",
+        dueDate: date,
+        category: project.category,
+        priority: null,
+        importance: null,
+        urgency: null,
+        estimatedHours: 0.5,
+        details: project.notes,
+      },
+      later,
+      "zh",
+      () => "#584D3D",
+      15,
+    )!;
+    const after: PlannerData = result.next;
+    const converted = after.tasks.find(task => !before.tasks.some(existing => existing.id === task.id))!;
+    expect(converted.projectId).toBeUndefined();
+    expect(result.toast).toBe("已将项目转换为任务");
+
+    const undo = captureTaskUndo(before, after);
+    const optimistic = undoTaskChanges(after, undo, later);
+    expect(optimistic.projects.find(item => item.id === project.id)?.nextTaskId).toBe(childTask.id);
+    expect(optimistic.tasks.some(task => task.id === converted.id)).toBe(false);
+    expect(optimistic.tasks.find(task => task.id === childTask.id)?.projectId).toBe(project.id);
+    expect(optimistic.habits?.[0].projectId).toBe(project.id);
+
+    const persisted = normalizeData(withDeletionTombstones(before, after, stamp));
+    const restored = undoTaskChanges(persisted, undo, later);
+    expect(restored.projects.find(item => item.id === project.id)).toMatchObject({ id: project.id, nextTaskId: childTask.id });
+    expect(restored.tasks.some(task => task.id === converted.id)).toBe(false);
+    expect(restored.tasks.find(task => task.id === childTask.id)?.projectId).toBe(project.id);
+    expect(restored.habits?.[0].projectId).toBe(project.id);
+    expect(withDeletionTombstones(persisted, restored, later).sync?.deleted[`projects:${project.id}`]).toBeUndefined();
+  });
+
+  it("undoes empty project-to-task conversion and project-to-habit conversion", () => {
+    const emptyProject = { id: "empty-project", title: "Empty project", category: "project" as const, notes: "", completed: false, createdAt: started, updatedAt: started };
+    const before = normalizeData({
+      ...workspace(),
+      projects: [emptyProject],
+      tasks: workspace().tasks.map(task => ({ ...task, projectId: undefined })),
+    });
+    const form = {
+      title: emptyProject.title,
+      projectId: emptyProject.id,
+      projectColor: "#584D3D",
+      dueDate: "",
+      category: emptyProject.category,
+      priority: null,
+      importance: null,
+      urgency: null,
+      estimatedHours: 0.5,
+      details: "",
+    };
+    const taskResult = convertEditingEntity(before, emptyProject.id, "task", form, later, "en", () => "#584D3D", 15)!;
+    const afterTask = taskResult.next;
+    const convertedTask = afterTask.tasks.find(task => !before.tasks.some(existing => existing.id === task.id))!;
+    const taskUndo = captureTaskUndo(before, afterTask);
+    const restoredFromTask = undoTaskChanges(normalizeData(withDeletionTombstones(before, afterTask, stamp)), taskUndo, later);
+    expect(restoredFromTask.projects.map(p => p.id)).toEqual([emptyProject.id]);
+    expect(restoredFromTask.tasks.some(t => t.id === convertedTask.id)).toBe(false);
+
+    const habitResult = convertEditingEntity(before, emptyProject.id, "habit", form, later, "en", () => "#584D3D", 15)!;
+    const afterHabit = habitResult.next;
+    const convertedHabit = afterHabit.habits!.find(habit => !before.habits?.some(existing => existing.id === habit.id))!;
+    expect(convertedHabit.projectId).toBeUndefined();
+    const habitUndo = captureTaskUndo(before, afterHabit);
+    const restoredFromHabit = undoTaskChanges(normalizeData(withDeletionTombstones(before, afterHabit, stamp)), habitUndo, later);
+    expect(restoredFromHabit.projects.map(p => p.id)).toEqual([emptyProject.id]);
+    expect(restoredFromHabit.habits?.some(h => h.id === convertedHabit.id)).toBe(false);
   });
 });

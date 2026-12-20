@@ -3,7 +3,8 @@ import type { Language, Project, ProjectProgressBlock, Task } from "../types";
 import { PROJECT_LINK_LIMIT, normalizeProjectLinks, projectTaskProgress, sanitizeProjectLink } from "../utils/projectPrototype";
 import { isProjectProgressBlock } from "../utils/projectProgress";
 import { Button, Input } from "./UiPrimitives";
-import { TaskCheckbox } from "./TaskBlock";
+import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox } from "./TaskBlock";
+import { categories, formatDuration, taskBlockPriorityFor } from "../WorkspacePresentation";
 import { UiCheckIcon } from "./UiIcons";
 import "./ProjectProgressEditor.css";
 
@@ -47,23 +48,26 @@ export function ProjectProgressFields({ block, lang, onSave, onDelete, onDirty }
   </section>;
 }
 
-export function ProjectEditorTasks({ project, projects, tasks, lang, onToggle, onMove, onAdd, onPin }: {
+export function ProjectEditorTasks({ project, projects, tasks, lang, onToggle, onMove, onAdd, onPin, onOpenTask }: {
   project: Project; projects: readonly Project[]; tasks: readonly Task[]; lang: Language;
   onToggle: (id: string) => void; onMove: (id: string, projectId: string) => void; onAdd: (title: string) => void;
-  onPin?: (taskId: string) => void;
+  onPin?: (taskId: string) => void; onOpenTask?: (task: Task) => void;
 }) {
   const zh = lang === "zh";
   const [newTask, setNewTask] = useState("");
-  const [onlyRemaining, setOnlyRemaining] = useState(false);
+  const [onlyRemaining, setOnlyRemaining] = useState(true);
   const progress = projectTaskProgress(tasks);
   const visibleTasks = onlyRemaining ? progress.remaining : tasks;
   const nextTaskId = progress.remaining.some(task => task.id === project.nextTaskId) ? project.nextTaskId : "";
+  const projectAccent = project.color || categories[project.category].color;
   return <section className="df-project-progress-editor" aria-label={zh ? "项目任务" : "Project tasks"}>
     <div className="df-detail-section-head">
       <h3>{zh ? "项目任务" : "Project tasks"}</h3>
       <Button variant="text" onClick={() => setOnlyRemaining(current => !current)} aria-pressed={onlyRemaining}
         aria-label={onlyRemaining ? (zh ? "显示所有任务" : "Show all tasks") : (zh ? "只显示未完成任务" : "Show unfinished tasks")}>
-        {zh ? `${progress.completed}/${progress.total} 已完成` : `${progress.completed}/${progress.total} done`}
+        {onlyRemaining
+          ? (zh ? `未完成 ${progress.remaining.length}/${progress.total} · 显示全部` : `${progress.remaining.length}/${progress.total} open · Show all`)
+          : (zh ? `已完成 ${progress.completed}/${progress.total} · 仅看未完成` : `${progress.completed}/${progress.total} done · Open only`)}
       </Button>
     </div>
     {onPin && progress.remaining.length > 0 && <label className="df-project-next-task">
@@ -74,20 +78,62 @@ export function ProjectEditorTasks({ project, projects, tasks, lang, onToggle, o
       </select>
     </label>}
     {onlyRemaining && !visibleTasks.length && <p>{zh ? "没有未完成的任务" : "No unfinished tasks"}</p>}
-    {visibleTasks.length > 0 && <ul>{visibleTasks.map(task => <li key={task.id}>
-      <TaskCheckbox lang={lang} checked={task.completed} ariaLabel={zh
-        ? `${task.completed ? "重新打开" : "完成"}：${task.title}`
-        : `${task.completed ? "Reopen" : "Complete"}: ${task.title}`} onClick={() => onToggle(task.id)}>
-        {task.completed && <UiCheckIcon size={12} />}
-      </TaskCheckbox>
-      <span>{task.title}</span>
-      <select className="ui-input" aria-label={zh ? `移动任务：${task.title}` : `Move task: ${task.title}`}
-        value={project.id} onChange={event => onMove(task.id, event.currentTarget.value)}>
-        <option value={project.id}>{zh ? "移动" : "Move"}</option>
-        <option value="">{zh ? "未归属" : "Unassigned"}</option>
-        {projects.filter(item => item.id !== project.id && !item.archivedAt).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-      </select>
-    </li>)}</ul>}
+    {visibleTasks.length > 0 && <div className="df-project-editor-task-list" role="list">{visibleTasks.map(task => (
+      <div key={task.id} role="listitem">
+        <TaskBlock
+          as="article"
+          variant="candidate"
+          appearance="calm"
+          priority={taskBlockPriorityFor(task.priority)}
+          checked={task.completed}
+          projectColor={projectAccent}
+          className={`df-task-card df-project-editor-task${task.completed ? " completed" : ""}`}
+          dataAttrs={{ kind: "task" }}
+          lang={lang}
+          onClick={onOpenTask ? () => onOpenTask(task) : undefined}
+          tabIndex={onOpenTask ? 0 : undefined}
+          onKeyDown={onOpenTask ? event => {
+            if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              onOpenTask(task);
+            }
+          } : undefined}
+        >
+          <TaskBlockRow>
+            <TaskCheckbox
+              lang={lang}
+              checked={task.completed}
+              priority={task.priority}
+              ariaLabel={zh
+                ? `${task.completed ? "重新打开" : "完成"}：${task.title}`
+                : `${task.completed ? "Reopen" : "Complete"}: ${task.title}`}
+              onClick={event => {
+                event.stopPropagation();
+                onToggle(task.id);
+              }}
+            >
+              {task.completed && <UiCheckIcon size={12} />}
+            </TaskCheckbox>
+            <TaskBlockContent title={task.title}>
+              {task.dueDate ? <span className="df-project-editor-task-meta">{task.dueDate}</span> : null}
+            </TaskBlockContent>
+            {task.estimatedHours ? <TaskBlockDuration>{formatDuration(task.estimatedHours)}</TaskBlockDuration> : null}
+            <TaskActions onClick={event => event.stopPropagation()}>
+              <select
+                className="ui-input df-project-editor-task-move"
+                aria-label={zh ? `移动任务：${task.title}` : `Move task: ${task.title}`}
+                value={project.id}
+                onChange={event => onMove(task.id, event.currentTarget.value)}
+              >
+                <option value={project.id}>{zh ? "移动" : "Move"}</option>
+                <option value="">{zh ? "未归属" : "Unassigned"}</option>
+                {projects.filter(item => item.id !== project.id && !item.archivedAt).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+              </select>
+            </TaskActions>
+          </TaskBlockRow>
+        </TaskBlock>
+      </div>
+    ))}</div>}
     {!project.archivedAt && <form className="df-project-progress-add" onSubmit={event => {
       event.preventDefault();
       if (!newTask.trim()) return;

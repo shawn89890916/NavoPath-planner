@@ -60,4 +60,40 @@ describe("deferred project time block actions", () => {
     mutateProjectProgress(h.host, request);
     expect(h.read()).toBeNull();
   });
+
+  it("resizes start and end edges across midnight, enforces bounds, and undoes cleanly", () => {
+    const h = makeHost();
+    mutateProjectProgress(h.host, { kind: "schedule", projectId: project.id, date: today, start: "23:30" });
+    const id = h.read()!.projectProgressBlocks![0].id;
+    // End-edge resize across midnight to 90 minutes.
+    mutateProjectProgress(h.host, { kind: "resize", id, date: today, start: "23:30", duration: 90 });
+    expect(h.read()!.projectProgressBlocks![0]).toMatchObject({
+      scheduledDate: today, scheduledStart: "23:30", scheduledEndDate: "2026-12-19", scheduledEnd: "01:00",
+    });
+    // Start-edge resize shifting start backward 30 minutes (120 min total).
+    mutateProjectProgress(h.host, { kind: "resize", id, date: today, start: "23:00", duration: 120 });
+    expect(h.read()!.projectProgressBlocks![0]).toMatchObject({
+      scheduledDate: today, scheduledStart: "23:00", scheduledEndDate: "2026-12-19", scheduledEnd: "01:00",
+    });
+    // Reject > 1440m and <= 0m durations.
+    const beforeInvalid = h.read()!.projectProgressBlocks![0];
+    mutateProjectProgress(h.host, { kind: "resize", id, date: today, start: "23:00", duration: 1_455 });
+    mutateProjectProgress(h.host, { kind: "resize", id, date: today, start: "23:00", duration: 0 });
+    expect(h.read()!.projectProgressBlocks![0]).toEqual(beforeInvalid);
+    // Undo restores the previous 90-minute span.
+    h.undo();
+    expect(h.read()!.projectProgressBlocks![0]).toMatchObject({
+      scheduledDate: today, scheduledStart: "23:30", scheduledEndDate: "2026-12-19", scheduledEnd: "01:00",
+    });
+  });
+
+  it("does not undo a resize after a subsequent edit", () => {
+    const h = makeHost();
+    mutateProjectProgress(h.host, { kind: "schedule", projectId: project.id, date: today, start: "09:00" });
+    const id = h.read()!.projectProgressBlocks![0].id;
+    mutateProjectProgress(h.host, { kind: "resize", id, date: today, start: "09:00", duration: 60 });
+    mutateProjectProgress(h.host, { kind: "edit", block: { ...h.read()!.projectProgressBlocks![0], notes: "Kept" } });
+    h.undo();
+    expect(h.read()!.projectProgressBlocks![0]).toMatchObject({ scheduledStart: "09:00", scheduledEnd: "10:00", notes: "Kept" });
+  });
 });

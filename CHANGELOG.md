@@ -1,5 +1,21 @@
 # NavoPath 更新日志
 
+## 2026-12-21
+
+### Desktop · 2.2.3 Beta 8
+
+#### 改进
+
+- 连接页现在能区分暂时无法检查和服务尚未开放。
+- Beta 8 尚未开放将 NavoPath 任务发送到 Todoist，现有导入方式不变。
+- 项目编辑页默认只显示未完成任务，可一键切换查看全部任务，并使用与常规任务块一致的卡片样式展示任务；点击任务可直接打开任务详情。
+- 打开时间轴上的项目时间块详情时，时间块编辑与删除入口现在优先显示在面板顶部。
+
+#### 修复
+
+- 修复将项目转换为任务或习惯（以及其他实体类型转换）后缺少撤销提示、且撤销时原项目下的任务和习惯关联丢失的问题。
+- 修复项目整体拖到时间轴后无法移除、拖动时缺少预览卡片或吸附效果，以及时间块上下边缘没有调整时长拖拽条的问题。现在可拖回任务区、通过右键菜单或 Delete 键移除项目时间块，并支持直接拖拽上下边缘调整时长。
+
 ## 2026-12-20
 
 ### Desktop · 2.2.3 Beta 7
@@ -4114,6 +4130,22 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-21
+
+### Desktop · 2.2.3 Beta 8
+
+#### Improved
+
+- The Connections page now distinguishes a temporary check failure from a service that isn’t available.
+- Sending NavoPath tasks to Todoist isn’t enabled in Beta 8; existing imports are unchanged.
+- The project editor now defaults to showing unfinished tasks with a toggle to view all tasks, renders them with the same card style as regular task blocks, and opens task details when clicked.
+- Opening a project time block from the timeline now places its time-block editor and delete action at the top of the drawer.
+
+#### Fixed
+
+- Fixed converting a project to a task or habit (and other entity conversions) missing an undo option and losing child task and habit links when undone.
+- Fixed project time blocks on the timeline lacking removal controls, drag previews/snap feedback, and resize handles. You can now remove them by dragging back to the task panel, using the context menu or Delete key, and drag the top or bottom edge directly to adjust duration.
 
 ## 2026-12-20
 

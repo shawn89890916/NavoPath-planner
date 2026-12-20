@@ -76,7 +76,7 @@ export function taskBlockDataAttrs(options: TaskBlockClassOptions): Record<strin
 type TaskBlockProps = TaskBlockClassOptions & TaskBlockStyleOptions & {
   menuTask?: Task;
   menuScope?: Exclude<Scope,"subtasks">;
-  selectionBindings?: ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["selectable"]>;
+  selectionBindings?: ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["selectable"]> | (ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["bind"]> & { selected?: boolean });
   as?: "article" | "div" | "button" | "section";
   children?: ReactNode;
   leading?: ReactNode;

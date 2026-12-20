@@ -1,7 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConnectionProviders from "./ConnectionProviders";
-import { SettingActionButton, SettingToggle, SettingTextInput, SettingSelect, SettingDisclosure } from "./SettingsControls";
+import { SettingActionButton, SettingToggle, SettingTextInput, SettingSelect, SettingDisclosure, SettingRow } from "./SettingsControls";
 
 const mocks = vi.hoisted(() => ({
   snapshot: { preferences: { installed: {} as Record<string, unknown> }, catalog: [], settingsPages: [] as unknown[], safeMode: false, busy: false, status: {} },
@@ -92,13 +92,29 @@ describe("compact connection navigation", () => {
     expect(output()).not.toContain("Apple Calendar");
     expect(output()).toContain("Read-only calendar subscription");
   });
+  it("distinguishes Todoist eligibility from a failed directory lookup and private service rollout", async () => {
+    window.plannerApi.requestConnection = async () => { throw Error("temporary"); };
+    await view("connection-add");
+    const todoistStatus = () => renderer!.root.findAllByType(SettingRow).find(row => row.props.title?.props?.id === "todoist")?.props.control?.props?.children;
+    expect(todoistStatus()).toBe("Could not check");
+    window.plannerApi.requestConnection = async () => ({ enabled: [], links: [] });
+    await act(async () => renderer!.unmount()); renderer=undefined;
+    await view("connection-add");
+    expect(todoistStatus()).toBe("Unavailable");
+    window.plannerApi.requestConnection = async () => ({ enabled: ["todoist"], links: [
+      { provider: "todoist", account: "test", writable: true, scope: "all", rule: { write: true } },
+    ] });
+    await act(async () => renderer!.unmount()); renderer=undefined;
+    await view("connection-todoist");
+    expect(output()).not.toContain("Choose task");
+  });
   it("sends only the selected native task after explicit confirmation", async () => {
     const requests: import("../connectionsApi").ConnectionRequest[] = [];
     const task = { id: "native-1", title: "Water the plants", dueDate: "2026-12-20" };
     window.plannerApi.requestConnection = async request => {
       requests.push(request);
       if (request.action === "list")
-        return { enabled: ["todoist"], links: [{ provider: "todoist", writable: true, account: "test", scope: "all", rule: { write: true } }] };
+        return { enabled: ["todoist"], todoistExportAvailable: true, links: [{ provider: "todoist", writable: true, account: "test", scope: "all", rule: { write: true } }] };
       if (request.action === "exportPreview")
         return { exportDestination: "Todoist Inbox", exportTasks: [{ ...task, fingerprint: "snapshot" }] };
       return { exported: 1 };

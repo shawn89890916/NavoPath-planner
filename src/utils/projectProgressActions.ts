@@ -7,6 +7,7 @@ export type ProjectProgressMutation =
   | { kind: "schedule"; projectId: string; date: string; start: string }
   | { kind: "edit"; block: ProjectProgressBlock }
   | { kind: "move"; id: string; date: string; start: string }
+  | { kind: "resize"; id: string; date: string; start: string; duration: number }
   | { kind: "delete"; id: string };
 
 export function mutateProjectProgress(host: {
@@ -48,6 +49,22 @@ export function mutateProjectProgress(host: {
       const latest = host.current();
       if (!latest?.projectProgressBlocks?.some(item => item.id === id && item.updatedAt === moved.updatedAt)) return;
       host.save(writeProjectProgressBlock(latest, { ...existing, updatedAt: newerThan(moved.updatedAt) }));
+    });
+    return;
+  }
+  if (mutation.kind === "resize") {
+    const duration = calendarDateTimeSpanMinutes(existing.scheduledDate, existing.scheduledStart,
+      existing.scheduledEndDate || existing.scheduledDate, existing.scheduledEnd);
+    const resized = { ...existing, scheduledDate: mutation.date, scheduledStart: mutation.start,
+      ...calculateTimelineRecordEnd(mutation.date, mutation.start, mutation.duration), updatedAt: newerThan(existing.updatedAt) };
+    if (!Number.isFinite(mutation.duration) || mutation.duration <= 0 || mutation.duration > 1_440
+      || !isProjectProgressBlock(resized)
+      || (existing.scheduledDate === mutation.date && existing.scheduledStart === mutation.start && duration === mutation.duration)) return;
+    host.save(writeProjectProgressBlock(current, resized));
+    host.undo(zh ? "时长已调整" : "Duration adjusted", () => {
+      const latest = host.current();
+      if (!latest?.projectProgressBlocks?.some(item => item.id === id && item.updatedAt === resized.updatedAt)) return;
+      host.save(writeProjectProgressBlock(latest, { ...existing, updatedAt: newerThan(resized.updatedAt) }));
     });
     return;
   }

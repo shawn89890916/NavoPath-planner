@@ -1,3 +1,4 @@
+import { convertEditingEntity } from "./utils/entityConversion";
 import { PROJECT_LINK_LIMIT, projectDisplayedPhase, validProjectPhase } from "./utils/projectPrototype";
 import { ProjectEditorLinks, ProjectEditorTasks, ProjectProgressFields } from "./components/ProjectProgressEditor";
 import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor";
@@ -73,11 +74,12 @@ export default function EditDrawer(props: {
   onProjectArchive?: (projectId: string, archived: boolean) => void;
   onAddProjectTask?: (projectId: string, title: string) => void;
   onToggleProjectTask?: (taskId: string) => void;
+  onOpenProjectTask?: (task: Task) => void;
   onOccurrenceOutcome: (build: OccurrenceOutcomeBuilder, cancelled?: boolean) => void;
   menuRepeat?: boolean;
   engagementEnabled?: boolean;
   habitsEnabled: boolean;
-  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: () => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
+  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: (convert?: typeof convertEditingEntity) => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
   onEditSchedule: (taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) => string | undefined; weekStartsOn: 0 | 1;
   editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
@@ -322,7 +324,7 @@ export default function EditDrawer(props: {
               <header><strong>{t(props.lang, "drawer.assignProject")}</strong><span>{selectedProjectTitle}</span></header>
               <div className="df-drawer-project-list ui-divided-list">
                 <button onClick={() => chooseProject("")}>{t(props.lang, "drawer.unassigned")}</button>
-                {props.projects.map((project) => <ProjectChoice key={project.id} project={project} selected={selectedProject === project} onChoose={() => chooseProject(project.id)} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
+                {props.projects.filter((project) => !(props.editing && props.project && props.type !== "project" && project.id === props.project.id)).map((project) => <ProjectChoice key={project.id} project={project} selected={selectedProject === project} onChoose={() => chooseProject(project.id)} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
                 {allowCreate && <ProjectCreateRow lang={props.lang} value={newProjectTitle} onValueChange={setNewProjectTitle} onCreate={createAndSelectProject} />}
               </div>
             </section>
@@ -417,7 +419,7 @@ export default function EditDrawer(props: {
           <EditorTitle key={type} label={titlePlaceholder} autoFocus={!keepCreateChooserFocus.current} value={f.title} onChange={(event) => set("title", event.target.value)} onKeyDown={(event) => {
             if (!isTask && event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              props.onSave();
+              props.onSave(convertEditingEntity);
             }
           }} />
         </section>
@@ -438,7 +440,7 @@ export default function EditDrawer(props: {
         {!isProject && durationPopover(duration)}
         <EditorNotes key={type} lang={props.lang} value={f.details} onChange={(notes) => set("details", notes)} />
         <EditorActionRow className="df-create-editor-actions">
-          <Button className="df-editor-action" variant="primary" disabled={!f.title.trim()} onClick={props.onSave}><UiPlusIcon size={14} />{createLabel(type)}</Button>
+          <Button className="df-editor-action" variant="primary" disabled={!f.title.trim()} onClick={() => props.onSave(convertEditingEntity)}><UiPlusIcon size={14} />{createLabel(type)}</Button>
         </EditorActionRow>
       </aside>
     );
@@ -753,7 +755,7 @@ export default function EditDrawer(props: {
         </section>
         {(props.project || !props.projectProgress) && projectMetadata()}
         {(props.project || !props.projectProgress) && <EditorActionRow className="df-editor-action-row--equal">
-          <Button className="df-editor-action" variant="primary" onClick={props.onSave}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
+          <Button className="df-editor-action" variant="primary" onClick={() => props.onSave(convertEditingEntity)}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
           {props.project && <EditorRemove onClick={props.onDelete}>{props.projectProgress ? (zh ? "移除项目" : "Remove project") : t(props.lang, "drawer.remove")}</EditorRemove>}
           <ActionDisclosure label={props.lang === "zh" ? "更多" : "More"}>
             {props.project && !props.project.completed && <Button variant="ghost" onClick={() => props.onCompleteProject(props.project!.id)}><UiCheckIcon size={15} /><span>{zh ? "完成项目" : "Complete project"}</span></Button>}
@@ -766,14 +768,15 @@ export default function EditDrawer(props: {
             <EditorConversion targets={["task", "habit"]} lang={props.lang} onConvert={props.setType} />
           </ActionDisclosure>
         </EditorActionRow>}
+        {props.projectProgress && <ProjectProgressFields key={props.projectProgress.id} block={props.projectProgress} lang={props.lang}
+          onSave={block => props.onSaveProjectProgress?.(block)} onDelete={() => props.onDeleteProjectProgress?.(props.projectProgress!.id)} onDirty={updateDirtyBlock} />}
         {props.project && <ProjectEditorTasks key={props.project.id} project={props.project} projects={props.projects} lang={props.lang}
           tasks={(props.data?.tasks || []).filter(task => task.projectId === props.project!.id)}
           onToggle={id => props.onToggleProjectTask?.(id)}
           onMove={(id, projectId) => props.onTaskUpdate(id, { projectId: projectId || undefined })}
           onPin={props.onProjectUpdate ? id => props.onProjectUpdate!(props.project!.id, { nextTaskId: id || undefined }) : undefined}
+          onOpenTask={props.onOpenProjectTask}
           onAdd={title => props.onAddProjectTask?.(props.project!.id, title)} />}
-        {props.projectProgress && <ProjectProgressFields key={props.projectProgress.id} block={props.projectProgress} lang={props.lang}
-          onSave={block => props.onSaveProjectProgress?.(block)} onDelete={() => props.onDeleteProjectProgress?.(props.projectProgress!.id)} onDirty={updateDirtyBlock} />}
         {project && props.onOpenProjectMetrics && <Button variant="text"
           disabled={cannotOpenMetrics}
           title={cannotOpenMetrics ? (zh ? "先保存项目和时间块的更改" : "Save project and time-block changes first") : undefined}
