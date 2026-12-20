@@ -16,6 +16,8 @@ export interface ImportRule {
 }
 export interface ConnectionRequest {
   action:
+    | "exportPreview"
+    | "exportConfirm"
     | "options"
     | "pause"
     | "resolve"
@@ -36,6 +38,7 @@ export interface ConnectionRequest {
   provider?: string;
   project?: string;
   scope?: string;
+  exportTask?: { id: string; title: string; dueDate: string | null };
   fingerprint?: string;
 }
 export interface ConnectionLink {
@@ -64,6 +67,9 @@ export interface ConnectionResponse {
   url?: string;
   secret?: string;
   added?: number;
+  exported?: number;
+  exportDestination?: string;
+  exportTasks?: { id: string; title: string; dueDate: string | null; fingerprint: string }[];
   fingerprint?: string;
   tasks?: {
     title: string;

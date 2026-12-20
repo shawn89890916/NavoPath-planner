@@ -1,5 +1,6 @@
 import { keyProviders, identify, readIssues } from "./providerTasks.ts";
 import { keyOf, reconcile, writeTodoist } from "./connectorSync.ts";
+import { createTodoistCounterpart, eligibleOutbound, isOutboundEcho, outboundUuid, verifyTodoistDestination, type OutboundTask } from "./todoistOutbound.ts";
 import {
   prepareTask,
   remote,
@@ -35,9 +36,9 @@ const hex = (bytes: Uint8Array) =>
 const digest = async (s: string) =>
   hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encode(s))));
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-async function rpc(env: Env, op: string, args: Data) {
+async function rpc(env: Env, op: string, args: Data, name = "navopath_connect_v2") {
   const response = await fetch(
-    env.SUPABASE_URL + "/rest/v1/rpc/navopath_connect_v2",
+    env.SUPABASE_URL + "/rest/v1/rpc/" + name,
     {
       method: "POST",
       headers: { apikey: env.SUPABASE_KEY, "content-type": "application/json" },
@@ -116,7 +117,7 @@ async function exchange(env: Env, p: Native, grant: Record<string, string>) {
   if (!r.access_token) throw new Error("Missing access token");
   return {
     access: r.access_token,
-    granted: String(r.scope).split(/[ ,]+/).includes("data:read_write"),
+    granted: String(r.scope).split(/[\s,]+/).includes("data:read_write"),
     refresh: r.refresh_token || grant.refresh_token,
     expires: r.expires_in ? Date.now() + r.expires_in * 1000 : 0,
   };
@@ -190,6 +191,48 @@ async function sync(env: Env, link: Data, action: string, input: Data) {
       }
       throw Error("Too many projects");
     }
+    if (action === "exportPreview" || action === "exportConfirm") {
+      if (provider !== "todoist" || !claim.writable || !token.granted || !claim.scope || !claim.rule?.write)
+        return reply({ error: "Authorization required" }, 403);
+      const db = (op: string, data: Data = {}) =>
+        rpc(env, op, { ...args, ...data }, "navopath_todoist_outbound");
+      const rule = claim.rule;
+      const projectId = typeof rule.projectId === "string" ? rule.projectId : "";
+      const label = typeof rule.label === "string" ? rule.label : "";
+      const fingerprint = (task: OutboundTask) =>
+        digest(JSON.stringify([generation, claim.account, projectId, label, task.id, task.title, task.dueDate]));
+      if (action === "exportPreview") {
+        const destination = await verifyTodoistDestination(token.access, projectId);
+        const candidates = (await db("preview") as OutboundTask[]).filter(eligibleOutbound);
+        return reply({
+          exportDestination: destination,
+          exportTasks: await Promise.all(candidates.map(async (task) =>
+            ({ ...task, fingerprint: await fingerprint(task) }))),
+        });
+      }
+      const task = input.exportTask as OutboundTask | undefined;
+      if (!task || typeof task.id !== "string" || !task.id || task.id.length > 240 ||
+          (task.dueDate !== null && typeof task.dueDate !== "string") ||
+          !eligibleOutbound(task) || typeof input.fingerprint !== "string")
+        return reply({ error: "Invalid task" }, 400);
+      if (input.fingerprint !== await fingerprint(task))
+        return reply({ error: "Preview changed" }, 409);
+      await verifyTodoistDestination(token.access, projectId);
+      const snapshot = await digest(JSON.stringify([projectId, label, task.id, task.title, task.dueDate]));
+      const reservation = await db("reserve", {
+        taskId: task.id, expected: { id: task.id, title: task.title, dueDate: task.dueDate }, snapshot,
+      });
+      if (reservation.reservation !== "ok")
+        return reply({ error: "Preview changed" }, 409);
+      const id = outboundUuid(await digest(JSON.stringify(["navopath-todoist-export", uid, claim.account, task.id])));
+      const externalId = await createTodoistCounterpart(token.access, task, { projectId, label }, id, reservation.allowCreate === true);
+      const result = await db("link", {
+        externalId, key: keyOf({ source: "Todoist", externalId, title: task.title }),
+        taskId: task.id, snapshot, base: { title: task.title, dueDate: task.dueDate, completed: false },
+      });
+      if (!result.linked) return reply({ error: "Mapping conflict" }, 409);
+      return reply({ exported: 1 });
+    }
     const setup = action === "preview" || action === "confirm";
     const scope = setup ? input.scope : claim.scope;
     if (!["all", "dated"].includes(scope))
@@ -205,12 +248,13 @@ async function sync(env: Env, link: Data, action: string, input: Data) {
         : {};
     if (rule.write && !claim.writable)
       return reply({ error: "Authorization required" }, 403);
-    const tasks = keyProviders.includes(provider)
+    let tasks = keyProviders.includes(provider)
       ? (await readIssues(provider, token.access, claim.account)).filter(
           (x) => scope === "all" || x.dueDate,
         )
       : await readTasks(provider, token.access, scope, rule);
     const known = new Set(claim.mapping.map((m: Data) => m.key));
+    tasks = tasks.filter((x) => !isOutboundEcho(x) || known.has(keyOf(x)));
     if (setup) {
       tasks.sort((a, b) => a.externalId.localeCompare(b.externalId));
       const preview = tasks.map((x) => ({ ...x, known: known.has(keyOf(x)) }));
@@ -225,6 +269,7 @@ async function sync(env: Env, link: Data, action: string, input: Data) {
         ...(await readTasks("todoist", token.access, scope, rule, true)),
       );
     }
+    tasks = tasks.filter((x) => !isOutboundEcho(x) || known.has(keyOf(x)));
     const { writes, resolved, ...plan } = reconcile(
       tasks,
       claim.mapping,
@@ -245,7 +290,7 @@ async function sync(env: Env, link: Data, action: string, input: Data) {
     finished = true;
     return reply(result);
   } catch {
-    problem = "refresh";
+    if (action !== "exportPreview" && action !== "exportConfirm") problem = "refresh";
     return reply({ error: "Refresh failed" }, 502);
   } finally {
     if (!finished) await rpc(env, "release", { ...args, problem });
@@ -377,7 +422,7 @@ export async function handle(request: Request, env: Env) {
         }),
     });
   }
-  if (!["preview", "confirm", "refresh", "resolve", "options"].includes(action))
+  if (!["preview", "confirm", "refresh", "resolve", "options", "exportPreview", "exportConfirm"].includes(action))
     return reply({}, 400);
   const link = await rpc(env, "get", args);
   return link ? sync(env, link, action, body) : reply({}, 404);

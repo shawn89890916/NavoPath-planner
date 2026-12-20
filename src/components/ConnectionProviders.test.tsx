@@ -92,6 +92,32 @@ describe("compact connection navigation", () => {
     expect(output()).not.toContain("Apple Calendar");
     expect(output()).toContain("Read-only calendar subscription");
   });
+  it("sends only the selected native task after explicit confirmation", async () => {
+    const requests: import("../connectionsApi").ConnectionRequest[] = [];
+    const task = { id: "native-1", title: "Water the plants", dueDate: "2026-12-20" };
+    window.plannerApi.requestConnection = async request => {
+      requests.push(request);
+      if (request.action === "list")
+        return { enabled: ["todoist"], links: [{ provider: "todoist", writable: true, account: "test", scope: "all", rule: { write: true } }] };
+      if (request.action === "exportPreview")
+        return { exportDestination: "Todoist Inbox", exportTasks: [{ ...task, fingerprint: "snapshot" }] };
+      return { exported: 1 };
+    };
+    await view("connection-todoist");
+    expect(output()).not.toContain("Send selected task");
+    await click("Choose task");
+    expect(output()).toContain("Todoist Inbox");
+    const confirm = () => renderer!.root.findAllByType(SettingActionButton).find(x => x.props.children === "Send selected task")!;
+    expect(confirm().props.disabled).toBe(true);
+    expect(requests.filter(r => r.action === "exportConfirm")).toHaveLength(0);
+    const select = renderer!.root.findAllByType(SettingSelect).find(x => x.props.ariaLabel === "Task to send")!;
+    await act(async () => select.props.onChange(task.id));
+    expect(confirm().props.disabled).toBe(false);
+    await click("Send selected task");
+    expect(requests.filter(r => r.action === "exportConfirm")).toEqual([
+      expect.objectContaining({ provider: "todoist", exportTask: task, fingerprint: "snapshot" }),
+    ]);
+  });
   it("requires explicit write selection and a fresh preview when a label changes", async () => {
     const requests: import("../connectionsApi").ConnectionRequest[] = [];
     window.plannerApi.requestConnection = async request => {

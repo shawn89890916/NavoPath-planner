@@ -366,7 +366,7 @@ export function ConnectionDetail({
       return;
     }
     setConfirm("");
-    if (action !== "confirm") setResult({});
+    if (action !== "confirm" && action !== "exportConfirm") setResult({});
     setBusy(true);
     setError("");
     setStatus("");
@@ -392,14 +392,15 @@ export function ConnectionDetail({
         setEditingScope(false);
         setAdvanced(false);
       }
-      if (action !== "preview" && action !== "authorize") await cloud.reload();
+      if (action !== "preview" && action !== "exportPreview" && action !== "authorize") await cloud.reload();
       setResult(response);
+      if (response.exported === 1) setStatus(t("已发送到 Todoist", "Sent to Todoist"));
       if (response.added !== undefined)
         setStatus(
           t("新增任务 " + response.added, "Tasks added: " + response.added),
         );
     } catch (e) {
-      if (action === "confirm") setResult({});
+      if (action === "confirm" || action === "exportConfirm") setResult({});
       setError(
         e instanceof Error && e.message === "PREVIEW_CHANGED"
           ? t("任务已变化，请重新预览。", "Tasks changed. Preview again.")

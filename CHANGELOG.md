@@ -2,6 +2,12 @@
 
 ## 2026-12-20
 
+### Desktop · 2.2.3 Beta 7
+
+#### 新增
+
+- 可将选中的 NavoPath 任务发送到 Todoist，并同步两边的修改。
+
 ### Desktop · 2.2.3 Beta 6
 
 #### 修复
@@ -4110,6 +4116,12 @@
 # NavoPath Changelog
 
 ## 2026-12-20
+
+### Desktop · 2.2.3 Beta 7
+
+#### Added
+
+- Send a selected NavoPath task to Todoist and keep edits in sync.
 
 ### Desktop · 2.2.3 Beta 6
 

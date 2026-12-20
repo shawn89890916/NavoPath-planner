@@ -42,9 +42,12 @@ export function ImportControls({
   projects: NonNullable<ConnectionResponse["projects"]>;
 }) {
   const [access, setAccess] = useState(""),
-    [sourceId, setSourceId] = useState("");
+    [sourceId, setSourceId] = useState(""),
+    [exportId, setExportId] = useState("");
   const t = (a: string, b: string) => (zh ? a : b);
   const td = id === "todoist";
+  const selectedExport = result.exportTasks?.find((x) => x.id === exportId);
+  const nativeWrite = !!(td && link?.writable && link.rule?.write);
   const keyed = ["notion", "github", "linear"].includes(id);
   const button = (
     title: string,
@@ -160,9 +163,9 @@ export function ImportControls({
         ) : (
           <>
             <SettingRow
-              title={t("只读授权", "Read-only access")}
+              title={link?.writable ? t("改为只读", "Switch to read-only") : t("只读授权", "Read-only access")}
               control={button(
-                link ? t("重新授权", "Reauthorize") : t("授权", "Authorize"),
+                link?.writable ? t("授权只读", "Grant read-only") : link ? t("重新授权", "Reauthorize") : t("授权", "Authorize"),
                 "authorize",
               )}
             />
@@ -199,7 +202,7 @@ export function ImportControls({
       {link?.scope && (
         <SettingRow
           title={
-            link.rule?.write
+            nativeWrite
               ? t("双向同步", "Two-way sync")
               : t("仅导入新增任务", "New tasks only")
           }
@@ -217,7 +220,7 @@ export function ImportControls({
                       "上次新增 " + summary.added + " 项",
                       "Last added " + summary.added,
                     ),
-                  link.rule?.write &&
+                  nativeWrite &&
                     summary &&
                     t(
                       "更新 " + (summary.updated ?? 0) + " · 写回 " + (summary.written ?? 0),
@@ -241,6 +244,35 @@ export function ImportControls({
             { paused: !link.paused },
           )}
         />
+      )}
+      {td && link?.scope && !link.paused && !link.writable && (
+        <SettingRow title={t("当前只能从 Todoist 导入", "Todoist import only")}
+          control={button(t("授权读写", "Grant read/write"), "authorize", { write: true })}
+          description={result.url && <a href={result.url} target="_blank" rel="noreferrer">
+            {t("打开授权页，完成后返回", "Open consent page and return here")}
+          </a>} />
+      )}
+      {nativeWrite && link?.scope && !link.paused && !editing && (
+        <>
+          <SettingRow title={t("发送 NavoPath 任务到 Todoist", "Send a NavoPath task to Todoist")}
+            description={t("只发送你选中的任务。链接后双向同步标题、日期和完成状态。",
+              "Only the task you choose is sent. Its title, date and completion then sync both ways.")}
+            control={button(t("选择任务", "Choose task"), "exportPreview")} />
+          {result.exportTasks && (result.exportTasks.length ? (
+            <SettingRow layout="stacked"
+              title={t("选一条任务", "Choose one task")}
+              description={t("发送到 ", "Send to ") + (result.exportDestination || "Todoist")}
+              control={<>
+                <SettingSelect disabled={busy} ariaLabel={t("要发送的任务", "Task to send")}
+                  value={selectedExport?.id || ""}
+                  options={[{value:"",label:t("选择…","Choose…")}, ...result.exportTasks.map((item) => ({
+                    value: item.id, label: item.title + (item.dueDate ? " · " + item.dueDate : ""),
+                  }))]} onChange={setExportId} />
+                {button(t("确认发送", "Send selected task"), "exportConfirm",
+                  { exportTask: selectedExport && { id: selectedExport.id, title: selectedExport.title, dueDate: selectedExport.dueDate }, fingerprint: selectedExport?.fingerprint }, !selectedExport)}
+              </>} />
+          ) : <p>{t("没有可发送的未完成任务。", "No eligible open tasks to send.")}</p>)}
+        </>
       )}
       {!link?.paused &&
         link?.conflicts?.map((c) => (
