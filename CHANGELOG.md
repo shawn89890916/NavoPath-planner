@@ -2,6 +2,14 @@
 
 ## 2026-12-20
 
+### Desktop · 2.2.3 Beta 8
+
+#### 改进
+
+- 连接页现在能区分暂时无法检查和服务尚未开放。
+- Beta 8 尚未开放将 NavoPath 任务发送到 Todoist，现有导入方式不变。
+
+
 ### Desktop · 2.2.3 Beta 7
 
 #### 新增
@@ -4116,6 +4124,14 @@
 # NavoPath Changelog
 
 ## 2026-12-20
+
+### Desktop · 2.2.3 Beta 8
+
+#### Improved
+
+- The Connections page now distinguishes a temporary check failure from a service that isn’t available.
+- Sending NavoPath tasks to Todoist isn’t enabled in Beta 8; existing imports are unchanged.
+
 
 ### Desktop · 2.2.3 Beta 7
 

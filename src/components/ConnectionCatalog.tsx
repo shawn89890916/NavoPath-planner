@@ -200,11 +200,16 @@ export function ConnectionCatalog({
     const native = ["feishu", "todoist", "linear", "github", "notion"].includes(
       p.id,
     );
-    const locked =
-      p.id === "pipedream" ||
-      (!connected && native && !cloud.data.enabled?.includes(p.id));
-    const action = locked
+    const locked = p.id === "pipedream" || (!connected && native &&
+      (cloud.state !== "ready" || !cloud.data.enabled?.includes(p.id)));
+    const unavailableLabel = p.id === "pipedream" || cloud.state === "ready"
       ? t("未开放", "Unavailable")
+      : cloud.state === "offline" ? t("暂时无法检查", "Could not check")
+      : cloud.state === "loading" ? t("正在检查", "Checking access")
+      : cloud.state === "legacy" ? t("需要新版云端", "Requires the new cloud")
+      : t("请先登录", "Sign in first");
+    const action = locked
+      ? unavailableLabel
       : connected
         ? t("管理", "Manage")
         : p.id === "weread" && !reading
@@ -440,6 +445,7 @@ export function ConnectionDetail({
       ? t("有截止日期", "With due dates")
       : t("全部未完成", "All open");
   const controls = {
+    todoistExportAvailable: cloud.data.todoistExportAvailable === true,
     id,
     zh,
     busy,

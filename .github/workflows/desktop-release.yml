@@ -5,6 +5,7 @@ on:
     tags:
       - "v*"
       - "!v2.2.3-beta.7"
+      - "!v2.2.3-beta.8"
   workflow_dispatch:
     inputs:
       draft_only:

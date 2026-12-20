@@ -63,6 +63,7 @@ export interface ConnectionLink {
 export interface ConnectionResponse {
   links?: ConnectionLink[];
   enabled?: string[];
+  todoistExportAvailable?: boolean;
   projects?: { id: string; title: string }[];
   url?: string;
   secret?: string;

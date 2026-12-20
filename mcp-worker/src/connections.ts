@@ -1,3 +1,4 @@
+import { privateTodoistDb, type PrivateTodoist, type PrivateTodoistBinding } from "./privateTodoistDb.ts";
 import { keyProviders, identify, readIssues } from "./providerTasks.ts";
 import { keyOf, reconcile, writeTodoist } from "./connectorSync.ts";
 import { createTodoistCounterpart, eligibleOutbound, isOutboundEcho, outboundUuid, verifyTodoistDestination, type OutboundTask } from "./todoistOutbound.ts";
@@ -9,6 +10,8 @@ import {
 } from "./connectorTasks.ts";
 
 type Env = {
+  TODOIST_OUTBOUND_DB?: PrivateTodoistBinding;
+  TODOIST_OUTBOUND_ENABLED?: string;
   GATEWAY_KEY: string;
   TOKEN_KEY: string;
   SUPABASE_URL: string;
@@ -28,6 +31,7 @@ const headers = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
 };
+const todoistExportAvailable = (env: Env) => env.TODOIST_OUTBOUND_ENABLED === "1" && Boolean(env.TODOIST_OUTBOUND_DB?.connectionString);
 const reply = (data: unknown, status = 200) =>
   Response.json(data, { status, headers });
 const encode = (s: string) => new TextEncoder().encode(s);
@@ -36,9 +40,9 @@ const hex = (bytes: Uint8Array) =>
 const digest = async (s: string) =>
   hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encode(s))));
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-async function rpc(env: Env, op: string, args: Data, name = "navopath_connect_v2") {
+async function rpc(env: Env, op: string, args: Data) {
   const response = await fetch(
-    env.SUPABASE_URL + "/rest/v1/rpc/" + name,
+    env.SUPABASE_URL + "/rest/v1/rpc/navopath_connect_v2",
     {
       method: "POST",
       headers: { apikey: env.SUPABASE_KEY, "content-type": "application/json" },
@@ -153,8 +157,12 @@ async function callback(env: Env, url: URL, p: Native) {
     { headers: { ...headers, "content-type": "text/plain;charset=utf-8" } },
   );
 }
-async function sync(env: Env, link: Data, action: string, input: Data) {
+async function sync(env: Env, link: Data, action: string, input: Data,
+  manual?: { verifiedUid: string; outboundDb: PrivateTodoist }) {
   const { uid, provider, generation } = link;
+  const outbound = action === "exportPreview" || action === "exportConfirm";
+  if (outbound && (!manual || manual.verifiedUid !== uid)) return reply({}, 403);
+  if (outbound && !todoistExportAvailable(env)) return reply({ error: "Connection unavailable" }, 503);
   const claim = await rpc(env, "claim", { uid, provider, generation });
   if (!claim) return reply({ error: "Busy or paused" }, 409);
   const args = { uid, provider, generation, lease: claim.lease };
@@ -194,8 +202,8 @@ async function sync(env: Env, link: Data, action: string, input: Data) {
     if (action === "exportPreview" || action === "exportConfirm") {
       if (provider !== "todoist" || !claim.writable || !token.granted || !claim.scope || !claim.rule?.write)
         return reply({ error: "Authorization required" }, 403);
-      const db = (op: string, data: Data = {}) =>
-        rpc(env, op, { ...args, ...data }, "navopath_todoist_outbound");
+      const db = (op: "preview" | "reserve" | "link", data: Data = {}) =>
+        manual!.outboundDb(env.TODOIST_OUTBOUND_DB!, { uid: manual!.verifiedUid, generation, lease: claim.lease }, op, data);
       const rule = claim.rule;
       const projectId = typeof rule.projectId === "string" ? rule.projectId : "";
       const label = typeof rule.label === "string" ? rule.label : "";
@@ -227,8 +235,7 @@ async function sync(env: Env, link: Data, action: string, input: Data) {
       const id = outboundUuid(await digest(JSON.stringify(["navopath-todoist-export", uid, claim.account, task.id])));
       const externalId = await createTodoistCounterpart(token.access, task, { projectId, label }, id, reservation.allowCreate === true);
       const result = await db("link", {
-        externalId, key: keyOf({ source: "Todoist", externalId, title: task.title }),
-        taskId: task.id, snapshot, base: { title: task.title, dueDate: task.dueDate, completed: false },
+        externalId, taskId: task.id, snapshot,
       });
       if (!result.linked) return reply({ error: "Mapping conflict" }, 409);
       return reply({ exported: 1 });
@@ -296,7 +303,7 @@ async function sync(env: Env, link: Data, action: string, input: Data) {
     if (!finished) await rpc(env, "release", { ...args, problem });
   }
 }
-export async function handle(request: Request, env: Env) {
+export async function handle(request: Request, env: Env, outboundDb: PrivateTodoist = privateTodoistDb) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS")
     return new Response(null, { status: 204, headers });
@@ -368,6 +375,7 @@ export async function handle(request: Request, env: Env) {
     return reply({
       ...(await rpc(env, "list", { uid })),
       enabled: enabled(env),
+      todoistExportAvailable: enabled(env).includes("todoist") && todoistExportAvailable(env),
     });
   if (action === "disconnect") return reply(await rpc(env, "disconnect", args));
   if (action === "rotate" && p === "webhook") {
@@ -425,7 +433,7 @@ export async function handle(request: Request, env: Env) {
   if (!["preview", "confirm", "refresh", "resolve", "options", "exportPreview", "exportConfirm"].includes(action))
     return reply({}, 400);
   const link = await rpc(env, "get", args);
-  return link ? sync(env, link, action, body) : reply({}, 404);
+  return link ? sync(env, link, action, body, { verifiedUid: uid, outboundDb }) : reply({}, 404);
 }
 export default {
   async fetch(request: Request, env: Env) {
