@@ -859,7 +859,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
   const isPersistedProjectProgress = Boolean(task.projectProgressBlockId);
   const projectProgress = isPersistedProjectProgress || isProjectPreview;
   const projectProgressMenu = isPersistedProjectProgress && !isPreview && !dragState ? menus?.projectProgress?.(task) : undefined;
-  const canResize = !isEvent && !hasRecurringRule(task) && (!projectProgress || isPersistedProjectProgress);
+  const canResize = !isEvent && !hasRecurringRule(task);
   const eventId = task.id;
   const sizeClass = height < 56 ? "short" : height >= 120 ? "tall" : "normal";
   const originalStart = task.scheduledStart || "09:00";
@@ -880,7 +880,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
     }} onPointerDown={isExternalEvent || isSkipped ? undefined : onDragStart} onClick={(event) => { event.stopPropagation(); onSelect(event); }} onDoubleClick={projectInteractive ? (event) => { event.stopPropagation(); onEdit(); } : undefined} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? t(lang, "timeBlock.returnedHint") : undefined}>
       {isPreview && <span className="df-preview-badge">{t(lang, "timeBlock.pending")}</span>}
       <TaskRecurrenceIndicator recurrence={task.recurrence} lang={lang} />
-      {canResize && !isPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.start !== false && <button type="button" className="df-resize-dot top" aria-label={t(lang, "timeBlock.adjustStart")} onPointerDown={(event) => onResizeStart(event, "start")} onClick={(event) => event.stopPropagation()} />}
+      {canResize && !isPreview && !isProjectPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.start !== false && <button type="button" className="df-resize-dot top" aria-label={t(lang, "timeBlock.adjustStart")} onPointerDown={(event) => onResizeStart(event, "start")} onClick={(event) => event.stopPropagation()} />}
       <div className="df-time-card-shell">
       <TaskBlockRow className="df-time-card-row" align="start">
         {projectProgress ? (
@@ -915,7 +915,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
           setProjectOpen((open) => !open);
         }}># {projectName}</button> : <span className="df-block-project" title={projectName}># {projectName}</span>}
       </span>}
-      {canResize && !isPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.end !== false && <button type="button" className="df-resize-dot bottom" aria-label={t(lang, "timeBlock.adjustEnd")} onPointerDown={(event) => onResizeStart(event, "end")} onClick={(event) => event.stopPropagation()} />}
+      {canResize && !isPreview && !isProjectPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.end !== false && <button type="button" className="df-resize-dot bottom" aria-label={t(lang, "timeBlock.adjustEnd")} onPointerDown={(event) => onResizeStart(event, "end")} onClick={(event) => event.stopPropagation()} />}
       {compactMenu && projectOpen && projectBtnRef.current && createPortal(
         <div style={{ position: 'fixed', inset: 0, zIndex: 99998 }} onClick={() => setProjectOpen(false)}>
           <div className="df-project-popover-portal ui-divided-list" onClick={(event) => event.stopPropagation()} style={{

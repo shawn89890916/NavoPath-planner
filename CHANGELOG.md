@@ -4,6 +4,10 @@
 
 ### Desktop · 2.2.3 Beta 8
 
+#### 新增
+
+- 我们很高兴NavoPath已成功在Microsoft Store上线。
+
 #### 改进
 
 - 连接页现在能区分暂时无法检查和服务尚未开放。
@@ -4134,6 +4138,10 @@
 ## 2026-12-21
 
 ### Desktop · 2.2.3 Beta 8
+
+#### Added
+
+- We’re excited to share that NavoPath is now available on the Microsoft Store.
 
 #### Improved
 
