@@ -2,6 +2,12 @@
 
 ## 2026-12-21
 
+### Desktop · 2.2.3 Beta 13
+
+#### 新增
+
+- 支持在 AI 设置中使用 ChatGPT 账号登录，直接通过个人 ChatGPT Plus / Pro / Business 订阅额度驱动 NavoPath AI（无需填写 API Key），令牌通过系统安全存储加密保存在本机，并支持自动刷新可用模型列表。
+
 ### Desktop · 2.2.3 Beta 12
 
 #### 改进
@@ -12,7 +18,17 @@
 
 - 同步保留 Apple 日历与时间轴时间块之间的独立关联字段，防止旧设备同步时覆盖或恢复已取消的日程安排。
 
+### Web
+
+#### 新增
+
+- AI 提供商设置新增 ChatGPT 账号登录选项，预留浏览器 OAuth 接入能力，并引导网页端用户前往桌面端直连或使用 API Key / MCP。
+
 ### Cloud
+
+#### 新增
+
+- 云端 AI 网关现已支持通过 ChatGPT 账号授权令牌调用 OpenAI Responses API。
 
 #### 修复
 
@@ -4184,6 +4200,12 @@
 
 ## 2026-12-21
 
+### Desktop · 2.2.3 Beta 13
+
+#### Added
+
+- Added ChatGPT account sign-in in AI settings so desktop users can power NavoPath AI directly with their ChatGPT Plus / Pro / Business subscription quota without entering an API key, with OS-encrypted local token storage and live model discovery.
+
 ### Desktop · 2.2.3 Beta 12
 
 #### Improved
@@ -4194,7 +4216,17 @@
 
 - Preserved per-schedule Apple Calendar binding metadata during workspace sync so older devices cannot overwrite or restore cancelled schedule blocks.
 
+### Web
+
+#### Added
+
+- Added the ChatGPT account option to AI provider settings on the web, pre-wired for browser OAuth when configured and guiding web users to sign in on NavoPath Desktop or use an API key / MCP.
+
 ### Cloud
+
+#### Added
+
+- Cloud AI gateway now supports OpenAI Responses API requests authenticated with ChatGPT account OAuth tokens.
 
 #### Fixed
 

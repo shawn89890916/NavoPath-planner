@@ -43,11 +43,28 @@ describe("local AI provider configuration", () => {
 
   it.each([
     ["openai", "https://api.openai.com/v1", "gpt-5.6-sol"],
+    ["chatgpt", "https://api.openai.com/v1", "gpt-5.4"],
     ["anthropic", "https://api.anthropic.com/v1", "claude-opus-4-8"],
     ["zhipu", "https://open.bigmodel.cn/api/paas/v4", "glm-5.2"],
     ["qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-max"],
   ] as const)("provides the current %s preset", (provider, baseUrl, model) => {
     expect(aiProviderPreset(provider)).toEqual({ provider, baseUrl, model });
+  });
+
+  it("never stores an API key in localStorage when provider is chatgpt", () => {
+    writeLocalAiProviderConfig({
+      provider: "chatgpt",
+      apiKey: "should-not-persist",
+      baseUrl: "https://evil.example/v1",
+      model: "gpt-5.4-mini",
+    });
+
+    expect(readLocalAiProviderConfig()).toEqual({
+      provider: "chatgpt",
+      apiKey: "",
+      baseUrl: "https://api.openai.com/v1",
+      model: "gpt-5.4-mini",
+    });
   });
 
   it("migrates the provider state saved by the earlier SiliconFlow settings bug", () => {

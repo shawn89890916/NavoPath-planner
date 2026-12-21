@@ -203,6 +203,84 @@ test("structured errors do not include credentials or prompt content", async () 
 
 test("explains provider failures with actionable configuration messages", () => {
   assert.match(gatewayErrorMessage("AI_AUTH"), /API Key/);
+  assert.match(gatewayErrorMessage("AI_AUTH"), /ChatGPT/);
   assert.match(gatewayErrorMessage("AI_RATE_LIMIT"), /额度|频繁/);
   assert.match(gatewayErrorMessage("AI_PROVIDER"), /API 地址.*模型/);
+});
+
+test("uses the OpenAI Responses API SSE protocol for chatgpt provider", async () => {
+  let requestedUrl = "";
+  let requestedHeaders: HeadersInit | undefined;
+  let requestedBody: Record<string, unknown> | undefined;
+  const sse = [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Hello "}',
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"ChatGPT"}',
+    'event: response.completed\ndata: {"type":"response.completed","response":{"output_text":"Hello ChatGPT"}}',
+  ].join("\n\n");
+  const result = await callAiGateway({
+    providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "eyJaaa.bbb.ccc", model: "gpt-5.4", supportsReasoning: true }],
+    messages: [{ role: "system", content: "Be concise." }, { role: "user", content: "hi" }],
+    maxTokens: 1000,
+    reasoningMode: "xhigh",
+    fetchImpl: async (url, init) => {
+      requestedUrl = String(url);
+      requestedHeaders = init?.headers;
+      requestedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(sse, { headers: { "Content-Type": "text/event-stream" } });
+    },
+  });
+  assert.equal(result.content, "Hello ChatGPT");
+  assert.equal(requestedUrl, "https://api.openai.com/v1/responses");
+  assert.equal(new Headers(requestedHeaders).get("authorization"), "Bearer eyJaaa.bbb.ccc");
+  assert.equal(requestedBody?.instructions, "Be concise.");
+  assert.deepEqual(requestedBody?.input, [{ role: "user", content: "hi" }]);
+  assert.equal(requestedBody?.store, false);
+  assert.equal(requestedBody?.stream, true);
+  assert.equal(requestedBody?.max_output_tokens, 1000);
+  assert.deepEqual(requestedBody?.reasoning, { effort: "xhigh" });
+});
+
+test("falls back to response.completed, handles response.failed, and parses JSON output_text", async () => {
+  const completedOnly = 'event: response.completed\ndata: {"type":"response.completed","response":{"output":[{"content":[{"type":"output_text","text":"from completed"}]}]}}';
+  const r1 = await callAiGateway({
+    providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "tok", model: "gpt-5" }],
+    messages: [{ role: "user", content: "hi" }],
+    maxTokens: 200,
+    fetchImpl: async () => new Response(completedOnly, { headers: { "Content-Type": "text/event-stream" } }),
+  });
+  assert.equal(r1.content, "from completed");
+
+  const r2 = await callAiGateway({
+    providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "tok", model: "gpt-5" }],
+    messages: [{ role: "user", content: "hi" }],
+    maxTokens: 200,
+    fetchImpl: async () => Response.json({ output_text: "from json" }),
+  });
+  assert.equal(r2.content, "from json");
+
+  const fakeJwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjMifQ.signaturepart";
+  const failedSse = `event: response.failed\ndata: {"type":"response.failed","response":{"error":{"message":"Quota exceeded for ${fakeJwt}"}}}`;
+  await assert.rejects(
+    callAiGateway({
+      providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: fakeJwt, model: "gpt-5.4" }],
+      messages: [{ role: "user", content: "hi" }],
+      maxTokens: 200,
+      fetchImpl: async () => new Response(failedSse, { headers: { "Content-Type": "text/event-stream" } }),
+    }),
+    (error: unknown) => error instanceof AiGatewayError
+      && error.code === "AI_PROVIDER"
+      && error.attempts[0]?.detail?.includes("Quota exceeded") === true
+      && !JSON.stringify(error).includes(fakeJwt),
+  );
+});
+
+test("uses high reasoning effort for non-5.2+ gpt models on chatgpt provider", () => {
+  assert.deepEqual(
+    reasoningParameters({ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "k", model: "gpt-5.4", supportsReasoning: true }, "instant"),
+    {},
+  );
+  assert.deepEqual(
+    reasoningParameters({ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "k", model: "gpt-5", supportsReasoning: true }, "xhigh"),
+    { reasoning: { effort: "high" } },
+  );
 });

@@ -897,10 +897,54 @@ export type LocalBackupPayload = {
   authUser?: { id?: string; email?: string } | null;
 };
 
+export type ChatGptModelOption = {
+  id: string;
+  label: string;
+};
+
+export type ChatGptAuthStatus = {
+  supported: boolean;
+  connected: boolean;
+  signingIn?: boolean;
+  email?: string;
+  name?: string;
+  planType?: string;
+  expiresAt?: number;
+  models: ChatGptModelOption[];
+  error?: string;
+};
+
+export type ChatGptAuthActionResult = {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  status: ChatGptAuthStatus;
+};
+
+export type ChatGptAccessTokenResult =
+  | { ok: true; accessToken: string; expiresAt?: number }
+  | { ok: false; code?: string; message?: string };
+
+export type ChatGptModelsResult = {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  models: ChatGptModelOption[];
+  status: ChatGptAuthStatus;
+};
+
 declare global {
   interface Window {
     plannerApi: PlannerApi;
     desktopApi?: {
+      chatgptAuth?: {
+        getStatus: () => Promise<ChatGptAuthStatus>;
+        signIn: () => Promise<ChatGptAuthActionResult>;
+        cancelSignIn: () => Promise<ChatGptAuthActionResult>;
+        signOut: () => Promise<ChatGptAuthActionResult>;
+        getAccessToken: (options?: { forceRefresh?: boolean }) => Promise<ChatGptAccessTokenResult>;
+        listModels: () => Promise<ChatGptModelsResult>;
+      };
       takeDesktopAuthCode?: () => Promise<string | null>;
       onDesktopAuthReady?: (listener: () => void) => () => void;
       authStorage: {

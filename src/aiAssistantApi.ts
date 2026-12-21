@@ -229,16 +229,19 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
     const currentDate = localIsoDate();
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const context = { ...((params.context as Record<string, unknown>) || {}), currentDate, timezone };
-    const invoke = () => client.functions.invoke("ai-assistant", {
-      body: { ...params, providerConfig: params.providerConfig || readLocalAiProviderConfig(), context, signal: undefined, timeoutMs: undefined },
+    const cfg = params.providerConfig || readLocalAiProviderConfig();
+    const invoke = (providerConfig: typeof cfg) => client.functions.invoke("ai-assistant", {
+      body: { ...params, providerConfig, context, signal: undefined, timeoutMs: undefined },
       signal: controller.signal,
       timeout: timeoutMs,
     });
-    let invocation = await invoke();
+    let invocation = cfg.provider === "chatgpt"
+      ? await (await import("./chatgptAuth")).invokeWithChatGptAuth(cfg, lang, invoke)
+      : await invoke(cfg);
     const authStatus = (invocation.error as { context?: Response } | null)?.context?.status;
-    if (authStatus === 401 && typeof client.auth?.refreshSession === "function") {
+    if (cfg.provider !== "chatgpt" && authStatus === 401 && typeof client.auth?.refreshSession === "function") {
       const { error: refreshError } = await client.auth.refreshSession();
-      if (!refreshError) invocation = await invoke();
+      if (!refreshError) invocation = await invoke(cfg);
     }
     const { data, error } = invocation;
     if (error) return failure(await readFunctionError(error, lang));
@@ -292,7 +295,12 @@ export function watchAiQuota(listener: (quota: AiQuota) => void) {
   return () => { quotaListeners.delete(listener); };
 }
 export async function fetchAiQuota(signedIn: boolean) {
-  if (!signedIn || readLocalAiProviderConfig().apiKey) return;
+  const cfg = readLocalAiProviderConfig();
+  if (!signedIn || cfg.apiKey) return;
+  if (cfg.provider === "chatgpt") {
+    const { refreshChatGptAuthStatus } = await import("./chatgptAuth");
+    if ((await refreshChatGptAuthStatus()).connected) return;
+  }
   return (await requestAssistant({ mode: "quota" })).quota;
 }
 export async function callAiAssistant(params: Parameters<typeof invokeAiAssistant>[1]): Promise<AiAssistantResponse> {

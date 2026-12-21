@@ -36,3 +36,72 @@ it("updates the provider description on save and clear without reopening setting
   expect(onSave).toHaveBeenCalledWith({ aiAdaptivePersonalization: false });
   act(() => tree.unmount());
 });
+
+it("switches to ChatGPT sign-in, populates live models, and updates provider description", async () => {
+  const { resetChatGptAuthCacheForTests } = await import("../chatgptAuth");
+  resetChatGptAuthCacheForTests();
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  });
+  const connectedStatus = {
+    supported: true,
+    connected: true,
+    email: "ada@example.com",
+    planType: "plus",
+    models: [{ id: "gpt-5.4-codex", label: "GPT-5.4 Codex" }],
+  };
+  const bridge = {
+    getStatus: vi.fn().mockResolvedValue({ supported: true, connected: false, models: [] }),
+    signIn: vi.fn().mockResolvedValue({ ok: true, status: connectedStatus }),
+    cancelSignIn: vi.fn().mockResolvedValue({ ok: true, status: { supported: true, connected: false, models: [] } }),
+    signOut: vi.fn().mockResolvedValue({ ok: true, status: { supported: true, connected: false, models: [] } }),
+    getAccessToken: vi.fn().mockResolvedValue({ ok: true, accessToken: "tok" }),
+    listModels: vi.fn().mockResolvedValue({ ok: true, models: connectedStatus.models, status: connectedStatus }),
+  };
+  const listeners = new Map<string, Set<(event: Event) => void>>();
+  vi.stubGlobal("window", {
+    desktopApi: { chatgptAuth: bridge },
+    addEventListener: (type: string, fn: (event: Event) => void) => {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type)!.add(fn);
+    },
+    removeEventListener: (type: string, fn: (event: Event) => void) => {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent: (event: Event) => {
+      listeners.get(event.type)?.forEach((fn) => fn(event));
+      return true;
+    },
+  });
+  const onSave = vi.fn();
+  const props = { lang: "en", settings: getDefaultSettings(), data: {}, onSave } as unknown as ComponentProps<typeof AiSettings>;
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(<AiSettings {...props} />);
+    await import("../components/AiProviderSettings");
+  });
+  const description = () => tree.root.findByProps({ anchor: "ai-provider" }).props.description;
+  await act(async () => {
+    tree.root.findByProps({ ariaLabel: "Provider" }).props.onChange("chatgpt");
+  });
+  expect(description()).toContain("NavoPath hosts");
+  const signInBtn = tree.root.findAllByType("button").find((b) => b.children.includes("Sign in with ChatGPT"));
+  expect(signInBtn).toBeDefined();
+  await act(async () => {
+    await signInBtn!.props.onClick();
+  });
+  expect(description()).toContain("Using your ChatGPT subscription");
+  const modelSelect = tree.root.findByProps({ ariaLabel: "Model list" });
+  expect(modelSelect.props.options.some((opt: { value: string }) => opt.value === "gpt-5.4-codex")).toBe(true);
+  expect(JSON.stringify(onSave.mock.calls)).not.toContain("tok");
+  const disconnectBtn = tree.root.findAllByType("button").find((b) => b.children.includes("Disconnect"));
+  await act(async () => {
+    await disconnectBtn!.props.onClick();
+  });
+  expect(description()).toContain("NavoPath hosts");
+  resetChatGptAuthCacheForTests();
+  act(() => tree.unmount());
+});

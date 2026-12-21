@@ -1,5 +1,5 @@
 export type LocalAiProviderConfig = {
-  provider: "deepseek" | "siliconflow" | "openai" | "anthropic" | "zhipu" | "qwen" | "openai-compatible";
+  provider: "deepseek" | "siliconflow" | "openai" | "chatgpt" | "anthropic" | "zhipu" | "qwen" | "openai-compatible";
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -21,6 +21,12 @@ export const AI_PROVIDER_MODELS: Record<LocalAiProviderConfig["provider"], reado
     { id: "gpt-5.6-sol", zh: "GPT-5.6 Sol", en: "GPT-5.6 Sol" },
     { id: "gpt-5.6-terra", zh: "GPT-5.6 Terra", en: "GPT-5.6 Terra" },
     { id: "gpt-5.6-luna", zh: "GPT-5.6 Luna", en: "GPT-5.6 Luna" },
+  ],
+  chatgpt: [
+    { id: "gpt-5.4", zh: "GPT-5.4", en: "GPT-5.4" },
+    { id: "gpt-5.4-mini", zh: "GPT-5.4 Mini", en: "GPT-5.4 Mini" },
+    { id: "gpt-5.3-codex", zh: "GPT-5.3 Codex", en: "GPT-5.3 Codex" },
+    { id: "gpt-5", zh: "GPT-5", en: "GPT-5" },
   ],
   anthropic: [
     { id: "claude-opus-4-8", zh: "Claude Opus 4.8", en: "Claude Opus 4.8" },
@@ -46,6 +52,7 @@ export const AI_PROVIDER_MODELS: Record<LocalAiProviderConfig["provider"], reado
 };
 
 const STORAGE_KEY = "navopath.ai-provider-config.v1";
+const OPENAI_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_CONFIG = {
   provider: "deepseek" as const,
   baseUrl: "https://api.deepseek.com",
@@ -59,7 +66,8 @@ export function aiProviderPreset(provider: LocalAiProviderConfig["provider"]): P
   if (provider === "siliconflow") {
     return { provider, baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V4-Flash" };
   }
-  if (provider === "openai") return { provider, baseUrl: "https://api.openai.com/v1", model: "gpt-5.6-sol" };
+  if (provider === "openai") return { provider, baseUrl: OPENAI_BASE_URL, model: "gpt-5.6-sol" };
+  if (provider === "chatgpt") return { provider, baseUrl: OPENAI_BASE_URL, model: "gpt-5.4" };
   if (provider === "anthropic") return { provider, baseUrl: "https://api.anthropic.com/v1", model: "claude-opus-4-8" };
   if (provider === "zhipu") return { provider, baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-5.2" };
   if (provider === "qwen") return { provider, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3.8-max" };
@@ -67,7 +75,7 @@ export function aiProviderPreset(provider: LocalAiProviderConfig["provider"]): P
 }
 
 function isLocalAiProvider(value: unknown): value is LocalAiProviderConfig["provider"] {
-  return value === "deepseek" || value === "siliconflow" || value === "openai" || value === "anthropic" || value === "zhipu" || value === "qwen" || value === "openai-compatible";
+  return value === "deepseek" || value === "siliconflow" || value === "openai" || value === "chatgpt" || value === "anthropic" || value === "zhipu" || value === "qwen" || value === "openai-compatible";
 }
 
 export function readLocalAiProviderConfig(): LocalAiProviderConfig {
@@ -77,11 +85,12 @@ export function readLocalAiProviderConfig(): LocalAiProviderConfig {
     const storedProvider = isLocalAiProvider(parsed?.provider) ? parsed.provider : DEFAULT_CONFIG.provider;
     const provider = storedProvider === "deepseek" && /api\.siliconflow\.cn/i.test(storedBaseUrl) ? "siliconflow" : storedProvider;
     const storedModel = typeof parsed?.model === "string" ? parsed.model.trim() : "";
+    const isChatGpt = provider === "chatgpt";
     return {
       ...DEFAULT_CONFIG,
       provider,
-      apiKey: typeof parsed?.apiKey === "string" ? parsed.apiKey.trim() : "",
-      baseUrl: storedBaseUrl || DEFAULT_CONFIG.baseUrl,
+      apiKey: isChatGpt ? "" : (typeof parsed?.apiKey === "string" ? parsed.apiKey.trim() : ""),
+      baseUrl: isChatGpt ? OPENAI_BASE_URL : (storedBaseUrl || DEFAULT_CONFIG.baseUrl),
       model: provider === "siliconflow" && storedModel === "deepseek-v4-flash" ? "deepseek-ai/DeepSeek-V4-Flash" : provider === "deepseek" && storedModel === "deepseek-v4-flash" ? DEFAULT_CONFIG.model : storedModel || DEFAULT_CONFIG.model,
     };
   } catch {
@@ -91,10 +100,12 @@ export function readLocalAiProviderConfig(): LocalAiProviderConfig {
 
 export function writeLocalAiProviderConfig(config: Partial<LocalAiProviderConfig>) {
   const current = readLocalAiProviderConfig();
+  const provider = isLocalAiProvider(config.provider) ? config.provider : current.provider;
+  const isChatGpt = provider === "chatgpt";
   const next: LocalAiProviderConfig = {
-    provider: isLocalAiProvider(config.provider) ? config.provider : current.provider,
-    apiKey: typeof config.apiKey === "string" ? config.apiKey.trim() : current.apiKey,
-    baseUrl: typeof config.baseUrl === "string" && config.baseUrl.trim() ? config.baseUrl.trim() : current.baseUrl,
+    provider,
+    apiKey: isChatGpt ? "" : (typeof config.apiKey === "string" ? config.apiKey.trim() : current.apiKey),
+    baseUrl: isChatGpt ? OPENAI_BASE_URL : (typeof config.baseUrl === "string" && config.baseUrl.trim() ? config.baseUrl.trim() : current.baseUrl),
     model: typeof config.model === "string" && config.model.trim() ? config.model.trim() : current.model,
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
