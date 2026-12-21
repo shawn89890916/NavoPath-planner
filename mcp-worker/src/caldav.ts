@@ -10,6 +10,8 @@ const APPLE = "http://apple.com/ns/ical/";
 const ROOT = "/caldav/";
 const LIMIT = 65_536;
 const METHODS = "OPTIONS, PROPFIND, REPORT, GET, HEAD, PUT, DELETE";
+// 改变日历收录规则时更新此版本，让已有客户端重新读取日历。
+const COLLECTION_VERSION = "native-tasks-1";
 const COMMON = { DAV: "1, calendar-access", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const XML = '<?xml version="1.0" encoding="utf-8"?>';
 const NAMESPACES = 'xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:a="http://apple.com/ns/ical/"';
@@ -210,7 +212,7 @@ function collectionProperties(path: string, account: CalDavAccount, revision?: n
     set(properties, CAL, "calendar-description", "NavoPath");
     set(properties, CAL, "max-resource-size", String(LIMIT));
     set(properties, APPLE, "calendar-color", "#584D3DFF");
-    if (revision !== undefined) set(properties, CS, "getctag", String(revision));
+    if (revision !== undefined) set(properties, CS, "getctag", `${COLLECTION_VERSION}-${revision}`);
   }
   return properties;
 }
@@ -413,7 +415,7 @@ async function writeResource(request: Request, store: Store, account: CalDavAcco
 
 export async function handleCalDav(request: Request, store: Store): Promise<Response> {
   const path = new URL(request.url).pathname;
-  if (request.method === "OPTIONS") return response(200, null, { Allow: METHODS });
+  if (request.method === "OPTIONS") return response(200, null, { Allow: METHODS, "NavoPath-Calendar-Version": COLLECTION_VERSION });
   const auth = credentials(request.headers.get("Authorization"));
   try {
     const account = auth && await store.authenticate(auth.username, auth.password);
@@ -438,7 +440,8 @@ export async function handleCalDav(request: Request, store: Store): Promise<Resp
       const wanted = root ? requestedProperties(root) : undefined;
       const namesOnly = root && children(root).some(node => node.namespaceURI === DAV && node.localName === "propname");
       const profile = file || folder === collection || (folder === home && depth === "1") ? await store.load(account.userId) : null;
-      const events = profile ? await appointments(profile, account.timezone) : [];
+      const events = profile && (file || (folder === collection && depth === "1"))
+        ? await appointments(profile, account.timezone) : [];
       if (file) {
         const event = events.find(item => eventFile(item) === file);
         const result = event && await eventResponse(event, collection, account.timezone, wanted, Boolean(namesOnly));

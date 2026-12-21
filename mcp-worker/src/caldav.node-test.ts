@@ -75,6 +75,9 @@ test("discovers a private CalDAV calendar and lists only appointments", async ()
   assert.match(await home.text(), /<c:calendar\/>/);
   const query = await api.request("PROPFIND", calendar, undefined, { Depth: "1" });
   const xml = await query.text();
+  const version = options.headers.get("NavoPath-Calendar-Version");
+  assert.ok(version);
+  assert.match(xml, new RegExp(`<cs:getctag>${version}-4</cs:getctag>`));
   assert.match(xml, /event-native\.ics/);
   assert.doesNotMatch(xml, /event-course\.ics/);
   const crossAccount = await api.request("GET", calendar.replace(user, otherUser) + "event-native.ics");
