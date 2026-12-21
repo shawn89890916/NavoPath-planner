@@ -2,6 +2,23 @@
 
 ## 2026-12-21
 
+### Desktop · 2.2.3 Beta 12
+
+#### 改进
+
+- 更新连接设置与开发者文档中新版云端 MCP 的说明，现准确标明 OAuth 2.1（含动态客户端注册，如 Muse、ChatGPT）与设备令牌均支持任务和日程的双向读写。
+
+#### 修复
+
+- 同步保留 Apple 日历与时间轴时间块之间的独立关联字段，防止旧设备同步时覆盖或恢复已取消的日程安排。
+
+### Cloud
+
+#### 修复
+
+- Apple 日历双向同步已正式上线到新版连接域名，支持导出 NavoPath 原生任务与时间轴排程，并修复将 Apple 日历原有日程切换至 NavoPath 日历后无法同步的问题。
+- 新版云端 MCP 与 OAuth 授权现已支持所有兼容 OAuth 2.1 动态注册的应用（包括 Muse 与 ChatGPT）以及设备令牌的双向任务与日程读写。
+
 ### Desktop · 2.2.3 Beta 11
 
 #### 改进
@@ -4166,6 +4183,23 @@
 # NavoPath Changelog
 
 ## 2026-12-21
+
+### Desktop · 2.2.3 Beta 12
+
+#### Improved
+
+- Updated Connection settings and developer docs for the current cloud MCP endpoint to reflect that both OAuth 2.1 (including dynamic client registration for clients like Muse and ChatGPT) and device tokens support two-way task and schedule read/write access.
+
+#### Fixed
+
+- Preserved per-schedule Apple Calendar binding metadata during workspace sync so older devices cannot overwrite or restore cancelled schedule blocks.
+
+### Cloud
+
+#### Fixed
+
+- Deployed two-way Apple Calendar sync to the current connection gateway, exporting native NavoPath tasks and timeline schedules and fixing events originally created in Apple Calendar failing to sync after being moved to the NavoPath calendar.
+- Enabled two-way task and schedule read/write access across OAuth 2.1 dynamic-registration clients (including Muse and ChatGPT) and device tokens on the current cloud MCP endpoint.
 
 ### Desktop · 2.2.3 Beta 11
 

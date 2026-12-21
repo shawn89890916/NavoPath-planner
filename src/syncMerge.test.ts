@@ -36,6 +36,24 @@ function data(tasks: Task[], deleted: Record<string, string> = {}): PlannerData 
 }
 
 describe("sync deletion tombstones", () => {
+  it("保留 Apple 回写后的任务和时间块关联，并防止旧客户端恢复已取消的安排", () => {
+    const original = task("calendar-task", "2026-07-26T09:00:00.000Z");
+    original.timelineRecords = [{
+      id: "slot", taskId: original.id, scheduledDate: "2026-07-26", scheduledStart: "10:00",
+      scheduledEndDate: "2026-07-26", scheduledEnd: "11:00", executionStatus: "scheduled",
+      createdAt: original.createdAt,
+    }];
+    const resource = { file: "slot.ics", uid: "slot@navopath.app", ics: "original Apple payload", projection: "[]" };
+    const remote = data([{ ...original, updatedAt: "2026-07-26T11:00:00.000Z",
+      caldav: { ...resource, recordId: "slot" },
+      timelineRecords: [{ ...original.timelineRecords[0], executionStatus: "cancelled", caldav: resource }],
+    }]);
+    const merged = mergePlannerData(remote, data([original]), "2026-07-26T12:00:00.000Z");
+    expect(merged.tasks[0].caldav).toEqual({ ...resource, recordId: "slot" });
+    expect(merged.tasks[0].timelineRecords?.[0].caldav).toEqual(resource);
+    expect(merged.tasks[0].timelineRecords?.[0].executionStatus).toBe("cancelled");
+    expect(merged.tasks).toHaveLength(1);
+  });
   it("records objects removed from the previous complete profile", () => {
     const deletedAt = "2026-07-26T10:00:00.000Z";
     const next = withDeletionTombstones(
