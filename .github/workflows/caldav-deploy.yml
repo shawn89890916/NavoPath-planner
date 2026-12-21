@@ -42,6 +42,18 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check calendar domains
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers"
+          curl --silent --show-error --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$api/domains" |
+            jq -c 'if .success then [.result[] | select(.hostname == "connect.navopath.com" or .hostname == "navopath.com") | {hostname,service,environment}] else {errors: [.errors[] | {code,message}]} end'
+          curl --silent --show-error --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$api/scripts" |
+            jq -c 'if .success then [.result[] | select(.id | startswith("navopath")) | .id] else {errors: [.errors[] | {code,message}]} end'
+
       - name: Deploy calendar service
         run: npm run deploy --prefix mcp-worker
         env:
