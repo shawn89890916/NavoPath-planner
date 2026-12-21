@@ -1,0 +1,57 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "navopath-mcp-selfserve",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-18",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "4e14df00c33d441a82e3914fb8fbf17c"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RECEIPTS",
+        "class_name": "Receipt"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Receipt"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "binding": "MCP_TASK_SERVICE",
+      "service": "navopath-connect",
+      "entrypoint": "McpTaskDataEntrypoint"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LIMIT",
+      "namespace_id": "2026121802",
+      "simple": {
+        "limit": 15,
+        "period": 60
+      }
+    }
+  ],
+  "vars": {
+    "CANONICAL_TASKS": "enabled",
+    "ISSUER": "https://mcp-beta.navopath.com/mcp-connect",
+    "RESOURCE": "https://connect.navopath.com/mcp",
+    "PUBLIC_SELF_SERVICE": "enabled",
+    "MODE": "multi-client",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_DnuiXiQgN4wL1UnkZHo22Q_leznkhKr"
+  }
+}

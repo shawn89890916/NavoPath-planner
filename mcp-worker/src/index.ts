@@ -32,7 +32,10 @@ import {
   type CloudAssistantEnv,
 } from "./cloudAssistant";
 
-interface Env extends CloudAssistantEnv {
+export interface Env extends CloudAssistantEnv {
+  CONNECTIONS_ONLY?: string;
+  SCOPED_OAUTH_DATA_ENABLED?: string;
+  OAUTH_ISSUER?: string;
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
@@ -58,10 +61,15 @@ const tokenLookupUnavailableResponse = () => new Response(JSON.stringify({ error
   headers: { "content-type": "application/json", "cache-control": "no-store" },
 });
 
-async function db(env: Env, path: string, init?: RequestInit) {
+export async function db(env: Env, path: string, init?: RequestInit) {
   return fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
-    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "content-type": "application/json", ...(init?.headers || {}) },
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      ...(env.SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_secret_") ? {} : { authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` }),
+      "content-type": "application/json",
+      ...(init?.headers || {}),
+    },
   });
 }
 
@@ -129,7 +137,7 @@ async function calendarHistoryLinkApi(request: Request, env: Env) {
 }
 
 async function authenticateSuperProductivityToken(token: string, env: Env, ctx: ExecutionContext) {
-  if (!/^nvs_[a-f0-9]{64}$/.test(token)) return null;
+  if (!(env.CONNECTIONS_ONLY === "true" ? /^nvs_v2_[a-f0-9]{64}$/ : /^nvs_[a-f0-9]{64}$/).test(token)) return null;
   const response = await db(env, `navopath_sp_sync_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   if (!response.ok) return null;
   const match = (await response.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
@@ -161,7 +169,7 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
   try { if (rawBody) body = JSON.parse(rawBody); } catch { return syncResponse({ error: "Invalid JSON" }, 400); }
   if (url.pathname.endsWith("/exchange")) {
     if (request.method !== "POST" || typeof body.code !== "string" || body.code.length < 30 || body.code.length > 100) return syncResponse({ error: "Invalid pairing code" }, 400);
-    const token = `nvs_${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
+    const token = `nvs_${env.CONNECTIONS_ONLY === "true" ? "v2_" : ""}${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
     let response: Response;
     try {
       response = await db(env, "rpc/exchange_navopath_sp_pairing_code", { method: "POST", body: JSON.stringify({ pairing_code_hash: await sha256(body.code), new_token_hash: await sha256(token), new_token_prefix: token.slice(0, 12) }) });
@@ -355,17 +363,17 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ projects: (data.projects || []).length, openTasks: tasks.filter((task: Json) => !task.completed).length, completedTasks: tasks.filter((task: Json) => task.completed).length });
     });
 
-    this.server.registerTool("sync_get_snapshot", { description: "Read the complete workspace for a user-owned folder sync bridge. The result contains private planner data; keep it in the user's chosen sync folder only.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_get_snapshot", { description: "Read the complete workspace for a user-owned folder sync bridge. The result contains private planner data; keep it in the user's chosen sync folder only.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
       return result(snapshot(await getProfile(this.env, this.userId()), this.userId()));
     });
 
-    this.server.registerTool("sync_merge_snapshot", { description: "Merge a versioned folder snapshot into this workspace by record modification time and deletion tombstones.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_merge_snapshot", { description: "Merge a versioned folder snapshot into this workspace by record modification time and deletion tombstones.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: {
       version: z.literal(1), accountId: z.string(), updatedAt: z.string(), data: z.record(z.string(), z.unknown()), settings: z.record(z.string(), z.unknown()),
     } }, async (input) => {
       return result(await mergeSyncSnapshot(this.env, this.userId(), input));
     });
 
-    this.server.registerTool("sync_report_status", { description: "Report the health of a local folder sync bridge.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_report_status", { description: "Report the health of a local folder sync bridge.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: {
       deviceId: z.string(), deviceName: z.string(), folderPath: z.string(), status: z.enum(["running", "error", "stopped"]), lastSuccessAt: z.string().optional(), error: z.string().optional(),
     } }, async (input) => {
       return result(await reportSyncBridgeStatus(this.env, this.userId(), input));
@@ -561,19 +569,19 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result(await confirmChange(this.env, this.userId(), changeSetId));
     });
 
-    this.server.registerTool("get_workspace_events", { description: "Read this account's uploaded Obsidian/workspace file changes and bounded excerpts. Omit cursor for a recent baseline, then use next_cursor to read only newer events. This does not access live iCloud files or unuploaded note contents.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(), limit: z.number().int().min(1).max(10).default(5) } }, async ({ cursor, limit }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("get_workspace_events", { description: "Read this account's uploaded Obsidian/workspace file changes and bounded excerpts. Omit cursor for a recent baseline, then use next_cursor to read only newer events. This does not access live iCloud files or unuploaded note contents.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(), limit: z.number().int().min(1).max(10).default(5) } }, async ({ cursor, limit }) => {
       return result(await getWorkspaceEvents(this.env, this.userId(), cursor, limit));
     });
 
-    this.server.registerTool("ingest_workspace_event", { description: "Ingest an incremental workspace change event. Duplicate dedupe_key values are ignored and only bounded excerpts are accepted.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { changed_files: z.array(z.union([z.string().max(500), z.object({ path: z.string().max(500), change_type: z.string().max(32).optional(), content_hash: z.string().max(128).optional() })])).max(100), fragments: z.array(z.object({ path: z.string().max(500), excerpt: z.string().max(4000), content_hash: z.string().max(128).optional() })).max(20).optional(), summary: z.string().max(4000), schedule_impact: z.string().max(2000), timestamp: z.string().max(64), dedupe_key: z.string().min(8).max(200) } }, async (payload) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("ingest_workspace_event", { description: "Ingest an incremental workspace change event. Duplicate dedupe_key values are ignored and only bounded excerpts are accepted.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { changed_files: z.array(z.union([z.string().max(500), z.object({ path: z.string().max(500), change_type: z.string().max(32).optional(), content_hash: z.string().max(128).optional() })])).max(100), fragments: z.array(z.object({ path: z.string().max(500), excerpt: z.string().max(4000), content_hash: z.string().max(128).optional() })).max(20).optional(), summary: z.string().max(4000), schedule_impact: z.string().max(2000), timestamp: z.string().max(64), dedupe_key: z.string().min(8).max(200) } }, async (payload) => {
       return result(await ingestWorkspaceEvent(this.env, this.userId(), payload));
     });
 
-    this.server.registerTool("send_notification", { description: "Queue an in-app notification, respecting quiet hours except urgent deadline risk.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { kind: z.enum(["summary", "material_change", "deadline_risk", "weather", "needs_input"]), title: z.string().min(1).max(160), body: z.string().min(1).max(2000), urgency: z.enum(["normal", "urgent"]).default("normal"), idempotency_key: z.string().min(8).max(240) } }, async (payload) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("send_notification", { description: "Queue an in-app notification, respecting quiet hours except urgent deadline risk.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { kind: z.enum(["summary", "material_change", "deadline_risk", "weather", "needs_input"]), title: z.string().min(1).max(160), body: z.string().min(1).max(2000), urgency: z.enum(["normal", "urgent"]).default("normal"), idempotency_key: z.string().min(8).max(240) } }, async (payload) => {
       return result(await sendNotification(this.env, this.userId(), payload));
     });
 
-    this.server.registerTool("configure_cloud_assistant", { description: "Opt the current account into or out of the 08:30/20:30 Asia/Shanghai cloud assistant and optional email delivery.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { enabled: z.boolean(), email_enabled: z.boolean().default(false) } }, async ({ enabled, email_enabled }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("configure_cloud_assistant", { description: "Opt the current account into or out of the 08:30/20:30 Asia/Shanghai cloud assistant and optional email delivery.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { enabled: z.boolean(), email_enabled: z.boolean().default(false) } }, async ({ enabled, email_enabled }) => {
       return result(await configureCloudAssistant(this.env, this.userId(), enabled, email_enabled));
     });
 
@@ -636,10 +644,15 @@ function protectedResourceMetadata(request: Request, env: Env) {
     headers.set("allow", "GET, OPTIONS");
     return new Response("Method not allowed", { status: 405, headers });
   }
+  const useScopedIssuer = Boolean(env.OAUTH_ISSUER) || env.CONNECTIONS_ONLY === "true";
+  const authServer = useScopedIssuer
+    ? (env.OAUTH_ISSUER || "https://mcp-beta.navopath.com/mcp-connect")
+    : fromSupabaseUrl(env.SUPABASE_URL);
   headers.set("content-type", "application/json; charset=utf-8");
   return new Response(JSON.stringify({
     resource: new URL(request.url).origin + "/mcp",
-    authorization_servers: [fromSupabaseUrl(env.SUPABASE_URL)],
+    authorization_servers: [authServer],
+    ...(useScopedIssuer ? { scopes_supported: ["planner:tasks-schedule"] } : {}),
     bearer_methods_supported: ["header"],
   }), { headers });
 }

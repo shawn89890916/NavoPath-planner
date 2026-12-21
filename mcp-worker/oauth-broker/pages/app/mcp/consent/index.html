@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>连接 NavoPath</title>
+  <link rel="stylesheet" href="/preview.css">
+</head>
+<body>
+  <main>
+    <h1>连接 NavoPath</h1>
+    <p id="purpose">仅支持新版 NavoPath 云端账号。登录后可以选择是否允许应用读取和修改你自己的任务与日程。</p>
+    <p id="status" role="status"></p>
+    <form id="login" hidden>
+      <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">登录 NavoPath</button>
+    </form>
+    <div id="actions" hidden>
+      <button id="allow" type="button"></button>
+      <button id="deny" type="button" hidden>拒绝</button>
+    </div>
+  </main>
+  <script type="module" src="/preview.js"></script>
+</body>
+</html>

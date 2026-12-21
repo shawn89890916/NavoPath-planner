@@ -7,6 +7,13 @@ on:
     paths:
       - '.github/workflows/caldav-deploy.yml'
       - 'mcp-worker/src/caldav*.ts'
+      - 'mcp-worker/src/connect.ts'
+      - 'mcp-worker/src/plannerPrivate.ts'
+      - 'mcp-worker/src/index.ts'
+      - 'mcp-worker/src/cloudAssistant.ts'
+      - 'mcp-worker/wrangler.connect.jsonc'
+      - 'mcp-worker/wrangler.jsonc'
+      - 'mcp-worker/oauth-broker/**'
 
 permissions:
   contents: read
@@ -32,27 +39,57 @@ jobs:
         run: |
           npm ci
           npm ci --prefix mcp-worker
+          npm ci --prefix mcp-worker/oauth-broker
 
-      - name: Check calendar service
+      - name: Check calendar and OAuth services
         run: |
           npm run typecheck --prefix mcp-worker
           npm run test --prefix mcp-worker
+          npm run typecheck --prefix mcp-worker/oauth-broker
+          npm run test --prefix mcp-worker/oauth-broker
           npx vitest run src/caldavTasks.test.ts src/syncMerge.test.ts
 
       - name: Build
         run: npm run build
 
-      - name: Check calendar domains
+      - name: Smoke-test navopath-connect bundle
+        run: |
+          cd mcp-worker
+          npx wrangler deploy --config wrangler.connect.jsonc --dry-run --outdir ../.connect-build
+          node test-connect.mjs ../.connect-build/connect.js
+          rm -rf ../.connect-build
+
+      - name: Deploy navopath-connect
+        working-directory: mcp-worker
+        run: npx wrangler deploy --config wrangler.connect.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy navopath-mcp
+        run: npm run deploy --prefix mcp-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy navopath-mcp-selfserve Worker
+        working-directory: mcp-worker/oauth-broker
+        run: npx wrangler deploy --config wrangler.oauth-broker.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy navopath-mcp-selfserve Pages
+        working-directory: mcp-worker/oauth-broker
+        run: npx wrangler pages deploy pages --project-name navopath-mcp-selfserve --branch main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify live endpoints
         run: |
           set -euo pipefail
-          api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers"
-          for name in navopath-connect navopath-mcp-selfserve navopath-mcp-canonical-edge navopath-mcp; do
-            echo "Worker: $name"
-            curl --silent --show-error --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$api/scripts/$name/settings" |
-              jq -c 'if .success then {compatibility_date: .result.compatibility_date, bindings: [.result.bindings[] | {type,name,service,script_name,class_name}]} else {errors: [.errors[] | {code,message}]} end'
-          done
-          curl --silent --show-error --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$api/scripts/navopath-connect" |
-            { grep -oE 'navopath-[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev' || true; } | sort -u
+          connect_headers="$(curl -sS -D - -o /dev/null -X OPTIONS https://connect.navopath.com/caldav/)"
+          echo "$connect_headers" | grep -iq '^navopath-calendar-version: native-tasks-2'
+          as_meta="$(curl -fsS https://mcp-beta.navopath.com/.well-known/oauth-authorization-server/mcp-connect)"
+          echo "$as_meta" | jq -e '.registration_endpoint == "https://mcp-beta.navopath.com/mcp-connect/register" and .client_id_metadata_document_supported == true'

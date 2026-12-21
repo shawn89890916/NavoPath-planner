@@ -9,6 +9,8 @@
 - Apple 日历双向同步现在包含 NavoPath 新建的未完成任务和各条时间轴安排；未安排的任务按计划日、截止日或创建日显示为全天任务。在 Apple 日历中改动一个时间块只会更新对应安排，保留其他安排、任务截止日、子任务和执行记录。
 - 在 Apple 日历中删除时间块会取消对应安排并保留任务；删除未安排的全天任务或整组重复任务会同步删除任务。现有日历账户可继续使用，其他 iCloud 日历中的事件不受影响。
 - 已有 Apple 日历账户刷新时会重新读取同步内容，使新增支持的原生任务和时间轴安排出现在日历中。
+- 修复将 Apple 日历中原有日程（包含组织者、参与者、发布标记、嵌入时区或零时长事件）切换至 NavoPath 日历后无法同步到 NavoPath 的问题，并保留原有的日程详情与提醒。
+- 新版云端 MCP 与 OAuth 授权现已向所有兼容 OAuth 2.1 动态注册与设备令牌的应用开放（包括 Muse 与 ChatGPT），支持跨应用的任务和日程双向读写（新建、修改、改期与删除）。
 
 ### Desktop · 2.2.3 Beta 10
 
@@ -4317,6 +4319,8 @@
 - Two-way Apple Calendar sync now includes newly created incomplete NavoPath tasks and individual timeline schedules. Unscheduled tasks appear as all-day events on their planned, due or creation date. Editing one time block in Apple Calendar changes only that schedule and preserves other schedules, task deadlines, subtasks and execution history.
 - Deleting a scheduled event in Apple Calendar cancels its schedule and keeps the task; deleting an unscheduled all-day task or an entire recurring task series deletes the task in both apps. Existing calendar accounts continue to work, and events in other iCloud calendars are unaffected.
 - Existing Apple Calendar accounts reload their calendar on refresh so they can see newly supported native tasks and timeline schedules.
+- Fixed events originally created in Apple Calendar (including organizer, attendee, publish metadata, embedded time zones, or zero-duration events) failing to sync to NavoPath after moving them to the NavoPath calendar, while preserving original details and reminders.
+- The current cloud MCP endpoint and OAuth authorization now support all compatible OAuth 2.1 dynamic-registration clients and device tokens (including Muse and ChatGPT) with two-way task and schedule read/write access (create, edit, reschedule, and delete).
 
 ### Desktop · 2.2.3 Beta 10
 

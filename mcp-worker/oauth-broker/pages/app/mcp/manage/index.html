@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>管理 NavoPath 授权</title>
+  <link rel="stylesheet" href="/preview.css">
+</head>
+<body>
+  <main>
+    <h1>管理 NavoPath 授权</h1>
+    <p id="purpose">登录后可查看并撤销当前账号的所有 MCP 应用授权。</p>
+    <p id="status" role="status"></p>
+    <form id="login" hidden>
+      <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">登录 NavoPath</button>
+    </form>
+    <div id="actions" hidden>
+      <button id="allow" type="button"></button>
+      <button id="deny" type="button" hidden>拒绝</button>
+    </div>
+  </main>
+  <script type="module" src="/preview.js"></script>
+</body>
+</html>

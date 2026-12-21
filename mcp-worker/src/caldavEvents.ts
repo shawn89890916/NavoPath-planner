@@ -75,7 +75,7 @@ function recurrenceFromIcs(component: Component, start: Time, date: string, endD
   if (!(rule instanceof ICAL.Recur)) return;
   const parts = rule.parts;
   const days = (parts.BYDAY || []).slice().sort().join(",");
-  if (Object.keys(parts).some(key => !["BYDAY", "BYMONTHDAY", "BYSETPOS"].includes(key)) || (rule.count && rule.until)) throw new Error("Unsupported recurrence pattern");
+  if (Object.keys(parts).some(key => !["BYDAY", "BYMONTHDAY", "BYSETPOS", "WKST"].includes(key)) || (rule.count && rule.until)) throw new Error("Unsupported recurrence pattern");
   const interval = rule.interval || 1;
   let frequency: RecurrenceFrequency | undefined;
   const monthDays = (parts.BYMONTHDAY || []).map(Number);
@@ -112,15 +112,27 @@ export function readAppointment(ics: string, timezone: string) {
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(ics)) throw new Error("Invalid calendar text");
   const calendar = new ICAL.Component(ICAL.parse(ics));
   const items = calendar.getAllSubcomponents("vevent");
-  if (calendar.name !== "vcalendar" || calendar.hasProperty("method") ||
+  const method = String(calendar.getFirstPropertyValue("method") || "").trim().toLowerCase();
+  if (calendar.name !== "vcalendar" || (method && method !== "publish") ||
     items.length !== 1 || calendar.getAllSubcomponents().some(item => !["vevent", "vtimezone"].includes(item.name))) {
     throw new Error("Expected a single calendar event");
+  }
+  const vtzMap = new Map<string, InstanceType<typeof ICAL.Timezone>>();
+  for (const vtz of calendar.getAllSubcomponents("vtimezone")) {
+    const tzid = vtz.getFirstPropertyValue("tzid");
+    if (typeof tzid === "string" && tzid) {
+      try {
+        vtzMap.set(tzid, new ICAL.Timezone(vtz));
+      } catch {
+        // Ignore malformed embedded timezone definitions; fall back below.
+      }
+    }
   }
   const component = items[0];
   const event = new ICAL.Event(component);
   const { startDate: start, endDate: end, uid } = event;
   if (!uid || uid.length > 512 || !(start instanceof ICAL.Time) || !(end instanceof ICAL.Time) ||
-    start.isDate !== end.isDate || component.hasProperty("organizer") || component.hasProperty("attendee")) {
+    start.isDate !== end.isDate) {
     throw new Error("Unsupported calendar event");
   }
   for (const property of ["dtstart", "dtend"]) {
@@ -128,7 +140,25 @@ export function readAppointment(ics: string, timezone: string) {
     const tzid = source?.getParameter("tzid");
     const value = property === "dtstart" ? start : end;
     if (tzid && value.zone === ICAL.Timezone.localTimezone) {
-      const utc = ICAL.Time.fromJSDate(new Date(localEpoch(value.toString(), String(tzid))), true);
+      const tzName = String(tzid);
+      let utc: Time | undefined;
+      const customZone = vtzMap.get(tzName);
+      if (customZone) {
+        try {
+          utc = ICAL.Timezone.convert_time(value, customZone, ICAL.Timezone.utcTimezone);
+        } catch {
+          utc = undefined;
+        }
+      }
+      if (!utc) {
+        let epoch: number;
+        try {
+          epoch = localEpoch(value.toString(), tzName);
+        } catch {
+          epoch = localEpoch(value.toString(), timezone);
+        }
+        utc = ICAL.Time.fromJSDate(new Date(epoch), true);
+      }
       if (property === "dtstart") start.resetTo(utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second, utc.zone);
       else end.resetTo(utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second, utc.zone);
     }
@@ -137,11 +167,22 @@ export function readAppointment(ics: string, timezone: string) {
   const last = wallTime(end, timezone);
   const date = first.slice(0, 10);
   const startTime = start.isDate ? undefined : first.slice(11, 16);
-  const endTime = end.isDate ? undefined : last.slice(11, 16);
-  const endDate = start.isDate ? shiftDate(last.slice(0, 10), -1) : last.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || endDate < date ||
-    (!start.isDate && (last <= first || (date === endDate && endTime === startTime)))) {
+  let endTime = end.isDate ? undefined : last.slice(11, 16);
+  let endDate = start.isDate ? shiftDate(last.slice(0, 10), -1) : last.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new Error("Invalid calendar event dates");
+  }
+  if (start.isDate) {
+    if (endDate < date) endDate = date;
+  } else {
+    if (last < first) {
+      throw new Error("Invalid calendar event dates");
+    }
+    if (last === first || (date === endDate && endTime === startTime)) {
+      const plus15 = new Date(Date.parse(first.slice(0, 19) + "Z") + 15 * 60_000).toISOString();
+      endDate = plus15.slice(0, 10);
+      endTime = plus15.slice(11, 16);
+    }
   }
   const fields: EventFields = {
     title: event.summary || "Untitled event",

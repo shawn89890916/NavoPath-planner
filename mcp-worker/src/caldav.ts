@@ -8,10 +8,10 @@ const CAL = "urn:ietf:params:xml:ns:caldav";
 const CS = "http://calendarserver.org/ns/";
 const APPLE = "http://apple.com/ns/ical/";
 const ROOT = "/caldav/";
-const LIMIT = 65_536;
+const LIMIT = 262_144;
 const METHODS = "OPTIONS, PROPFIND, REPORT, GET, HEAD, PUT, DELETE";
 // 改变日历收录规则时更新此版本，让已有客户端重新读取日历。
-const COLLECTION_VERSION = "native-tasks-1";
+const COLLECTION_VERSION = "native-tasks-2";
 const COMMON = { DAV: "1, calendar-access", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const XML = '<?xml version="1.0" encoding="utf-8"?>';
 const NAMESPACES = 'xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:a="http://apple.com/ns/ical/"';
@@ -251,7 +251,7 @@ function taskFromAppointment(event: CalendarEvent, existing?: Task): Task {
     taskId: event.id,
     scheduledDate: date,
     scheduledStart: "",
-    scheduledEndDate: date,
+    scheduledEndDate: endDate,
     scheduledEnd: "",
     executionStatus: "scheduled" as const,
     createdAt: event.createdAt,

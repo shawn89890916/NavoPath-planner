@@ -1,0 +1,22 @@
+{
+  "name": "navopath-mcp-selfserve",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "wrangler deploy --config wrangler.oauth-broker.jsonc --dry-run --outdir .broker-build && node test-oauth-broker.mjs .broker-build/worker.js && node -e \"require('fs').rmSync('.broker-build',{recursive:true,force:true})\"",
+    "deploy": "wrangler deploy --config wrangler.oauth-broker.jsonc",
+    "deploy:pages": "wrangler pages deploy pages --project-name navopath-mcp-selfserve --branch main"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "@supabase/server": "1.8.1",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260617.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.101.0"
+  }
+}

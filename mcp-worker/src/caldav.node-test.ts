@@ -76,7 +76,7 @@ test("discovers a private CalDAV calendar and lists only appointments", async ()
   const query = await api.request("PROPFIND", calendar, undefined, { Depth: "1" });
   const xml = await query.text();
   const version = options.headers.get("NavoPath-Calendar-Version");
-  assert.ok(version);
+  assert.equal(version, "native-tasks-2");
   assert.match(xml, new RegExp(`<cs:getctag>${version}-4</cs:getctag>`));
   assert.match(xml, /event-native\.ics/);
   assert.doesNotMatch(xml, /event-course\.ics/);
@@ -312,4 +312,105 @@ test("cancels a legacy schedule without reusing its deleted calendar URL", async
   const [allDay] = await nativeResources(api);
   assert.notEqual(allDay.path, legacy.path);
   assert.equal(allDay.parsed.fields.startTime, undefined);
+});
+
+test("accepts iCloud-originated events moved to NavoPath with organizer, attendee, METHOD:PUBLISH, VTIMEZONE, and preserves Apple fields", async () => {
+  const api = fixture();
+  const movedEvent = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Apple Inc.//Mac OS X 15.0//EN",
+    "METHOD:PUBLISH",
+    "BEGIN:VTIMEZONE",
+    "TZID:GMT+0800",
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:+0800",
+    "TZOFFSETTO:+0800",
+    "TZNAME:GMT+8",
+    "DTSTART:19700101T000000",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:icloud-moved-event-1",
+    "DTSTAMP:20261221T010000Z",
+    "DTSTART;TZID=GMT+0800:20261221T140000",
+    "DTEND;TZID=GMT+0800:20261221T153000",
+    "SUMMARY:Moved from iCloud",
+    "DESCRIPTION:Original notes",
+    "LOCATION:Study Room",
+    "X-APPLE-STRUCTURED-LOCATION;VALUE=URI:geo:31.2304,121.4737",
+    'ORGANIZER;CN="Owner":mailto:owner@icloud.com',
+    "ATTENDEE;CN=Guest;PARTSTAT=ACCEPTED:mailto:guest@example.com",
+    "BEGIN:VALARM",
+    "TRIGGER:-PT10M",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Alert",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+  const movedPath = calendar + "icloud-moved-event-1.ics";
+  const created = await api.request("PUT", movedPath, movedEvent, { "If-None-Match": "*" });
+  assert.equal(created.status, 201);
+  const stored = api.profile.data.tasks!.at(-1)!;
+  assert.equal(stored.title, "Moved from iCloud");
+  assert.equal(stored.timelineRecords?.[0].scheduledDate, "2026-12-21");
+  assert.equal(stored.timelineRecords?.[0].scheduledStart, "14:00");
+  assert.equal(stored.timelineRecords?.[0].scheduledEnd, "15:30");
+
+  // Rename in NavoPath and confirm Apple metadata survives round-trip
+  stored.title = "Renamed in NavoPath";
+  stored.updatedAt = "2026-12-21T02:00:00Z";
+  const fetched = await api.request("GET", movedPath);
+  assert.equal(fetched.status, 200);
+  const text = await fetched.text();
+  assert.match(text, /SUMMARY:Renamed in NavoPath/);
+  assert.match(text, /ORGANIZER/);
+  assert.match(text, /ATTENDEE/);
+  assert.match(text, /X-APPLE-STRUCTURED-LOCATION/);
+  assert.match(text, /BEGIN:VALARM/);
+});
+
+test("accepts zero-duration timed events, all-day events without DTEND, and WEEKLY with WKST while rejecting YEARLY", async () => {
+  const api = fixture();
+  const zeroTimed = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Apple//iPad//EN", "BEGIN:VEVENT",
+    "UID:zero-duration", "DTSTAMP:20261221T010000Z",
+    "DTSTART:20261221T155000Z", "DTEND:20261221T155000Z",
+    "SUMMARY:Milestone", "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+  const zeroRes = await api.request("PUT", calendar + "zero.ics", zeroTimed, { "If-None-Match": "*" });
+  assert.equal(zeroRes.status, 201);
+  const zeroTask = api.profile.data.tasks!.at(-1)!;
+  assert.equal(zeroTask.timelineRecords?.[0].scheduledDate, "2026-12-21");
+  assert.equal(zeroTask.timelineRecords?.[0].scheduledStart, "23:50");
+  assert.equal(zeroTask.timelineRecords?.[0].scheduledEndDate, "2026-12-22");
+  assert.equal(zeroTask.timelineRecords?.[0].scheduledEnd, "00:05");
+
+  const allDayNoEnd = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Apple//iPad//EN", "BEGIN:VEVENT",
+    "UID:all-day-no-end", "DTSTAMP:20261221T010000Z",
+    "DTSTART;VALUE=DATE:20261222",
+    "SUMMARY:Single Day", "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+  const dayRes = await api.request("PUT", calendar + "day.ics", allDayNoEnd, { "If-None-Match": "*" });
+  assert.equal(dayRes.status, 201);
+  const dayTask = api.profile.data.tasks!.at(-1)!;
+  assert.equal(dayTask.timelineRecords?.[0].scheduledDate, "2026-12-22");
+  assert.equal(dayTask.timelineRecords?.[0].scheduledEndDate, "2026-12-22");
+
+  const wkstWeekly = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Apple//iPad//EN", "BEGIN:VEVENT",
+    "UID:wkst-weekly", "DTSTAMP:20261221T010000Z",
+    "DTSTART:20261221T070000Z", "DTEND:20261221T080000Z",
+    "RRULE:FREQ=WEEKLY;WKST=SU",
+    "SUMMARY:Weekly Sync", "END:VEVENT", "END:VCALENDAR", "",
+  ].join("\r\n");
+  const wkstRes = await api.request("PUT", calendar + "wkst.ics", wkstWeekly, { "If-None-Match": "*" });
+  assert.equal(wkstRes.status, 201);
+  assert.equal(api.profile.data.tasks!.at(-1)!.recurrence?.frequency, "weekly");
+
+  const yearly = wkstWeekly.replace("wkst-weekly", "yearly-bad").replace("FREQ=WEEKLY;WKST=SU", "FREQ=YEARLY");
+  assert.equal((await api.request("PUT", calendar + "yearly.ics", yearly, { "If-None-Match": "*" })).status, 403);
 });
