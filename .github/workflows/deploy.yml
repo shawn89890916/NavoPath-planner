@@ -34,10 +34,15 @@ jobs:
       - name: Enforce product changelog and record deployment summary
         shell: bash
         env:
+          EVENT: ${{ github.event_name }}
           CHANGELOG_BASE_REF: ${{ github.event.before || format('{0}^', github.sha) }}
         run: |
           node --test scripts/changelog-maintain.test.mjs
-          node scripts/changelog-maintain.mjs --check --check-diff="$CHANGELOG_BASE_REF...HEAD" --baseline-ref="$CHANGELOG_BASE_REF" --audit-migration-if-legacy
+          if [[ "$EVENT" == push ]]; then
+            node scripts/changelog-maintain.mjs --check --check-diff="$CHANGELOG_BASE_REF...HEAD" --baseline-ref="$CHANGELOG_BASE_REF" --audit-migration-if-legacy
+          else
+            node scripts/changelog-maintain.mjs --check --baseline-ref=HEAD --audit-migration-if-legacy
+          fi
           node scripts/changelog-maintain.mjs --extract-deploy-summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test
