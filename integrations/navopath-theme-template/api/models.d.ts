@@ -712,6 +712,16 @@ export interface PlannerApi {
     message?: string;
   }>;
   signOut?: () => Promise<void>;
+  /** Multi-account management: sign in an additional account without signing out active accounts. */
+  addAccount?: (email: string, password: string) => Promise<{ needsEmailCheck: boolean; user?: { id: string; email?: string } | null }>;
+  /** Switch active cloud session to another simultaneously signed-in account. */
+  switchAccount?: (accountId: string) => Promise<{ user: { id: string; email?: string } | null }>;
+  /** Sign out a single account without disconnecting other accounts or ChatGPT login. */
+  signOutAccount?: (accountId: string) => Promise<{ switchedToAccountId?: string | null }>;
+  /** Fetch a simultaneously signed-in secondary account's workspace snapshot without switching active sync. */
+  getSecondaryAccountWorkspace?: (accountId: string, options?: { force?: boolean }) => Promise<{ accountId: string; data: PlannerData; settings: Settings; revision: number }>;
+  /** Persist a targeted task update to a simultaneously signed-in secondary account's cloud workspace. */
+  saveSecondaryAccountData?: (accountId: string, data: PlannerData) => Promise<PlannerData>;
   deleteAccount?: () => Promise<void>;
   sendPasswordResetEmail?: (email: string) => Promise<void>;
   completePasswordRecovery?: () => Promise<boolean>;
@@ -817,6 +827,27 @@ export type WidgetAction =
   | { type: "updateWidgetAppearance"; patch: Partial<WidgetAppearance> }
   | { type: "resetPosition" };
 
+export interface ChatGptAuthStatus {
+  connected: boolean;
+  email?: string;
+  name?: string;
+  planType?: string;
+  accountId?: string;
+  expiresAt?: number;
+  source?: "desktop-oauth" | "web-token";
+}
+
+export interface StoredAccountSummary {
+  id: string;
+  email: string;
+  displayName?: string;
+  avatarDataUrl?: string;
+  label?: string;
+  color?: string;
+  addedAt: string;
+  lastActiveAt: string;
+}
+
 declare global {
   interface Window {
     plannerApi: PlannerApi;
@@ -825,6 +856,14 @@ declare global {
         getItem: (key: string) => Promise<string | null>;
         setItem: (key: string, value: string) => Promise<void>;
         removeItem: (key: string) => Promise<void>;
+      };
+      chatgptAuth?: {
+        getStatus: () => Promise<ChatGptAuthStatus>;
+        signIn: () => Promise<ChatGptAuthStatus>;
+        cancelSignIn: () => Promise<{ cancelled: boolean }>;
+        signOut: () => Promise<{ connected: boolean }>;
+        getAccessToken: () => Promise<string | null>;
+        refreshModels: () => Promise<string[]>;
       };
       getUpdateState: () => Promise<DesktopUpdateState>;
       getAcceptBetaUpdates: () => Promise<boolean>;

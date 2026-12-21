@@ -8,6 +8,12 @@
 
 - 云端 MCP 与日历订阅现在会缓存未变更的工作区快照，减少重复云端数据传输，同时在任务或日程更新后立即同步最新内容。
 
+### Integration · navopath-plugin-api · 1.0.0
+
+#### 改进
+
+- 同步插件开发类型定义，补充多账号工作区与 ChatGPT 独立登录相关接口说明。
+
 ## 2026-12-21
 
 ### Cloud
@@ -4362,6 +4368,12 @@
 #### Improved
 
 - Cloud MCP and calendar feeds now cache unchanged workspace snapshots to cut redundant cloud transfer while keeping task and schedule edits immediately up to date.
+
+### Integration · navopath-plugin-api · 1.0.0
+
+#### Improved
+
+- Updated plugin developer type definitions to include multi-account workspace and independent ChatGPT login interfaces.
 
 ## 2026-12-21
 
