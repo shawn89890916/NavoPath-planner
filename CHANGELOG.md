@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-22
+
+### Cloud
+
+#### 改进
+
+- 云端 MCP 与日历订阅现在会缓存未变更的工作区快照，减少重复云端数据传输，同时在任务或日程更新后立即同步最新内容。
+
 ## 2026-12-21
 
 ### Cloud
@@ -4346,6 +4354,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-22
+
+### Cloud
+
+#### Improved
+
+- Cloud MCP and calendar feeds now cache unchanged workspace snapshots to cut redundant cloud transfer while keeping task and schedule edits immediately up to date.
 
 ## 2026-12-21
 

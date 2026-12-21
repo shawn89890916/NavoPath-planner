@@ -1,4 +1,5 @@
 import { setEngagement } from "./engagement.ts";
+import { loadCachedProfile } from "./profileCache.ts";
 
 export type Json = Record<string, any>;
 
@@ -501,9 +502,7 @@ function applyInverseOperations(data: Json, input: unknown) {
 }
 
 export async function getCloudProfile(env: CloudAssistantEnv, userId: string): Promise<Profile> {
-  const rows = await dbJson<Profile[]>(env, `dayflow_profiles?select=data,settings,revision&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
-  if (!rows[0]) throw new Error("Workspace not found");
-  return rows[0];
+  return loadCachedProfile<Json, Json>(env.SUPABASE_URL, (path, init) => serviceDb(env, path, init), userId);
 }
 
 export async function batchUpdateTasks(env: CloudAssistantEnv, userId: string, params: { operations: unknown; dryRun: boolean; commit: boolean; idempotencyKey: string; source?: "cloud_assistant" | "mcp" | "workspace_event" | "manual"; summary?: string; reason?: string }) {

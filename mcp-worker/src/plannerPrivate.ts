@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { previewTaskOperations } from "./cloudAssistant.ts";
+import { loadCachedProfile } from "./profileCache.ts";
 
 export const CANONICAL_RESOURCE = "https://connect.navopath.com/mcp";
 export const CANONICAL_ISSUER = "https://mcp-beta.navopath.com/mcp-connect";
@@ -151,9 +152,9 @@ function createStore(supabaseUrl: string, requestDb: DbFetch) {
   return {
     async load(userId: string) {
       assertUser(userId);
-      const res = await requestDb(`dayflow_profiles?select=data,settings,revision&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
-      if (!res.ok) throw new Error("Workspace unavailable");
-      const [row] = await res.json() as Array<{ data?: Json; settings?: Json; revision?: unknown }>;
+      const row = await loadCachedProfile<Json, Json>(supabaseUrl, requestDb, userId, {
+        notFoundMessage: "Workspace unavailable",
+      });
       if (!row?.data || !row?.settings || !Number.isSafeInteger(Number(row.revision))) {
         throw new Error("Workspace unavailable");
       }

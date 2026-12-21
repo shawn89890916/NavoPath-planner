@@ -8,6 +8,7 @@ on:
       - '.github/workflows/caldav-deploy.yml'
       - 'mcp-worker/src/caldav*.ts'
       - 'mcp-worker/src/connect.ts'
+      - 'mcp-worker/src/profileCache.ts'
       - 'mcp-worker/src/plannerPrivate.ts'
       - 'mcp-worker/src/index.ts'
       - 'mcp-worker/src/cloudAssistant.ts'

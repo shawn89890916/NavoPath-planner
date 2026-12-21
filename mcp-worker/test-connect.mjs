@@ -9,6 +9,8 @@ const origin = "https://connect.navopath.com";
 const fake = "sb_secret_fixture";
 const bad = [];
 let lookups = 0;
+let fullProfileReads = 0;
+let metaProfileReads = 0;
 
 let profileState = {
   data: {
@@ -33,6 +35,7 @@ let profileState = {
   },
   settings: {},
   revision: 7,
+  updated_at: "2026-12-21T13:26:26Z",
 };
 
 const mf = new Miniflare({
@@ -49,7 +52,15 @@ const mf = new Miniflare({
       bad.push(`wrong project/headers: ${u.origin} auth=${r.headers.has("authorization")}`);
     }
     const table = u.pathname.slice("/rest/v1/".length);
-    if (table === "dayflow_profiles") return Response.json([profileState]);
+    if (table === "dayflow_profiles") {
+      const select = u.searchParams.get("select") || "";
+      if (select.includes("data")) {
+        fullProfileReads++;
+        return Response.json([profileState]);
+      }
+      metaProfileReads++;
+      return Response.json([{ revision: profileState.revision, updated_at: profileState.updated_at }]);
+    }
     if (table === "rpc/save_dayflow_profile_as_service_ack") {
       const body = await r.json();
       if (body.expected_revision !== profileState.revision) {
@@ -59,6 +70,7 @@ const mf = new Miniflare({
         data: body.next_data,
         settings: body.next_settings,
         revision: profileState.revision + 1,
+        updated_at: new Date(Date.parse(profileState.updated_at) + 1000).toISOString(),
       };
       return Response.json([{ revision: profileState.revision }]);
     }
@@ -68,6 +80,7 @@ const mf = new Miniflare({
         ...profileState,
         data: body.next_data,
         revision: profileState.revision + 1,
+        updated_at: new Date(Date.parse(profileState.updated_at) + 1000).toISOString(),
       };
       return Response.json([{ id: "change-1", revision: profileState.revision }]);
     }
@@ -101,8 +114,10 @@ try {
   const feed = await req(path);
   assert.equal(feed.status, 200);
   assert.match(await feed.text(), /SUMMARY:Preview/);
+  const fullBeforeHead = fullProfileReads;
   assert.equal((await req(path, { method: "HEAD" })).status, 200);
   assert.equal((await req(path, { headers: { "if-none-match": feed.headers.get("etag") } })).status, 304);
+  assert.equal(fullProfileReads, fullBeforeHead, "HEAD and 304 must not fetch full profile data");
 
   const options = await req("/caldav/", { method: "OPTIONS" });
   assert.equal(options.headers.get("NavoPath-Calendar-Version"), "native-tasks-2");
@@ -166,16 +181,26 @@ try {
   for (const excluded of ["sync_get_snapshot", "sync_merge_snapshot", "sync_report_status", "get_workspace_events", "ingest_workspace_event", "send_notification", "configure_cloud_assistant"]) {
     assert(!names.has(excluded), `Unexpected infra tool ${excluded}`);
   }
+  const fullBeforeSummary = fullProfileReads;
   const summary = await rpc("tools/call", { name: "get_workspace_summary", arguments: {} });
   assert(!summary.isError);
+  const fullAfterFirstSummary = fullProfileReads;
+  const summaryRepeat = await rpc("tools/call", { name: "get_workspace_summary", arguments: {} });
+  assert(!summaryRepeat.isError);
+  assert.equal(fullProfileReads, fullAfterFirstSummary, "Repeated MCP read at unchanged revision must hit cache");
+  assert.ok(fullAfterFirstSummary <= fullBeforeSummary + 1, "First MCP read should fetch at most once");
   const created = await rpc("tools/call", {
     name: "create_task",
     arguments: { title: "MCP Write Test", date: "2026-12-22", startTime: "10:00", durationMinutes: 30, idempotency_key: "test-connect-create-1" },
   });
   assert(!created.isError, JSON.stringify(created));
   assert.ok(profileState.data.tasks.some((t) => t.title === "MCP Write Test"));
+  const summaryAfterWrite = await rpc("tools/call", { name: "get_workspace_summary", arguments: {} });
+  assert(!summaryAfterWrite.isError);
+  const summaryText = summaryAfterWrite.content?.[0]?.text || "";
+  assert.match(summaryText, /"openTasks"\s*:\s*3/, `Expected bumped revision cache miss to show 3 openTasks, got: ${summaryText}`);
   assert.deepEqual(bad, []);
-  console.log("PASS MCP bidirectional tools, create_task write, isolated apikey-only fetch", lookups);
+  console.log("PASS MCP bidirectional tools, profile cache hit & invalidation, isolated apikey-only fetch", { lookups, fullProfileReads, metaProfileReads });
 } finally {
   await mf.dispose();
 }

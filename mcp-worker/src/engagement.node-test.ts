@@ -97,11 +97,13 @@ test("engagement commit and undo reuse the authenticated caller, revision, idemp
     const outcome = await batchUpdateTasks(env, "verified-caller", { operations: [{ type: "set_engagement", taskId: "task-1", recordId: "first", engagement: 90, user_id: "attacker" }], dryRun: false, commit: true, idempotencyKey: "test-engagement-1", source: "mcp" });
     assert.equal(outcome.applied, true);
     assert.match(calls[0].url, /user_id=eq.verified-caller/);
-    assert.equal(calls[1].body.target_user_id, "verified-caller");
-    assert.equal(calls[1].body.expected_revision, 5);
-    assert.equal(calls[1].body.next_idempotency_key, "test-engagement-1");
-    assert.equal(calls[1].body.next_data.tasks[0].timelineRecords[0].engagement, 90);
-    assert.equal(calls[1].body.next_inverse_operations[0].task.timelineRecords[0].engagement, 50);
+    const applyCall = calls.find((call) => call.url.includes("rpc/apply_navopath_cloud_change_set"));
+    assert.ok(applyCall);
+    assert.equal(applyCall.body.target_user_id, "verified-caller");
+    assert.equal(applyCall.body.expected_revision, 5);
+    assert.equal(applyCall.body.next_idempotency_key, "test-engagement-1");
+    assert.equal(applyCall.body.next_data.tasks[0].timelineRecords[0].engagement, 90);
+    assert.equal(applyCall.body.next_inverse_operations[0].task.timelineRecords[0].engagement, 50);
     await undoChange(env, "verified-caller", "change-1");
     assert.equal(calls.at(-1).body.target_user_id, "verified-caller");
     assert.deepEqual(calls.at(-1).body.next_data.tasks[0], original);

@@ -14,6 +14,7 @@ import { createScheduleTemplate, listScheduleTemplates, templateId, templateSlot
 import { validatePluginPreferences } from "./extensions";
 import { applySyncSnapshot, buildActions, confirmInitialSync, createInitialPreview, emptySyncState, normalizeSyncSnapshot, resolveSyncConflict, restoreSyncEntity, type SyncSide, type SyncState } from "./superProductivitySync";
 import { checkSyncBridgeRevision, lookupSpSyncState, parseKnownRevision, saveProfileAsServiceAck, saveSpSyncState, shouldTouchLastUsedAt } from "./syncHttp";
+import { loadCachedProfile, loadProfileMeta, type ProfileMeta } from "./profileCache";
 import {
   batchUpdateTasks,
   confirmChange,
@@ -264,11 +265,17 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
   return syncResponse({ error: "Not found" }, 404);
 }
 
-async function getProfile(env: Env, userId: string): Promise<Profile> {
-  const response = await db(env, `dayflow_profiles?select=data,settings,revision,updated_at&user_id=eq.${userId}&limit=1`);
-  const rows = await response.json() as Profile[];
-  if (!response.ok || !rows[0]) throw new Error("Workspace not found");
-  return rows[0];
+async function getProfile(
+  env: Env,
+  userId: string,
+  options?: { knownMeta?: ProfileMeta; waitUntil?: (promise: Promise<unknown>) => void },
+): Promise<Profile> {
+  return loadCachedProfile<Json, Json>(
+    env.SUPABASE_URL,
+    (path, init) => db(env, path, init),
+    userId,
+    options,
+  );
 }
 
 class ProfileConflictError extends Error {}
@@ -673,7 +680,7 @@ export default {
           const [row] = await lookup.json() as { user_id: string; timezone: string }[];
           return row ? { userId: row.user_id, timezone: row.timezone } : null;
         },
-        load: (userId) => getProfile(env, userId),
+        load: (userId) => getProfile(env, userId, { waitUntil: (promise) => ctx.waitUntil(promise) }),
         async save(userId, profile, data) {
           try {
             await saveProfile(env, userId, profile, { data });
@@ -692,9 +699,9 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
       const userId = historyMatch ? await authenticateCalendarHistoryToken(historyMatch[1], env, ctx) : await authenticateCalendarToken(calendarMatch![1], env, ctx);
       if (!userId) return new Response("Calendar subscription not found", { status: 404, headers: { "cache-control": "no-store" } });
-      const profile = await getProfile(env, userId);
+      const meta = await loadProfileMeta((path, init) => db(env, path, init), userId);
       const history = Boolean(historyMatch || calendarMatch?.[2]);
-      const etag = `W/"navopath-calendar-${history ? "history-" : ""}${profile.revision}"`;
+      const etag = `W/"navopath-calendar-${history ? "history-" : ""}${meta.revision}"`;
       const headers = {
         "content-type": "text/calendar; charset=utf-8",
         "content-disposition": history ? "inline; filename=navopath-history.ics" : "inline; filename=navopath.ics",
@@ -704,7 +711,9 @@ export default {
         etag,
       };
       if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
-      return new Response(request.method === "HEAD" ? null : history ? buildSuperProductivityHistoryFeed(profile.data) : buildCalendarFeed(profile.data), { headers });
+      if (request.method === "HEAD") return new Response(null, { status: 200, headers });
+      const profile = await getProfile(env, userId, { knownMeta: meta, waitUntil: (promise) => ctx.waitUntil(promise) });
+      return new Response(history ? buildSuperProductivityHistoryFeed(profile.data) : buildCalendarFeed(profile.data), { headers });
     }
     if (url.pathname === "/api/workspace-events") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
