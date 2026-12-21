@@ -10,6 +10,14 @@
 - 在 Apple 日历中删除时间块会取消对应安排并保留任务；删除未安排的全天任务或整组重复任务会同步删除任务。现有日历账户可继续使用，其他 iCloud 日历中的事件不受影响。
 - 已有 Apple 日历账户刷新时会重新读取同步内容，使新增支持的原生任务和时间轴安排出现在日历中。
 
+### Desktop · 2.2.3 Beta 10
+
+#### 修复
+
+- 修复设置或插件面板打开时，时间轴任务块与新建时间草稿的调整时长手柄被右侧面板遮挡、无法拖动调整时长的问题。现在调整手柄和内容会保留在可见区域内。
+- 修复设置或插件面板打开时无法拖动调整左侧任务区宽度的问题。现在在宽屏下可直接调整宽度，关闭面板后会恢复原来的任务区宽度。
+- 修复设置或插件面板打开时，拖动时间轴任务块、全天任务、规划视图任务或调整时长时右侧面板不会避让，导致遮挡预览与落点的问题。
+
 ### Desktop · 2.2.3 Beta 9
 
 #### 改进
@@ -4309,6 +4317,14 @@
 - Two-way Apple Calendar sync now includes newly created incomplete NavoPath tasks and individual timeline schedules. Unscheduled tasks appear as all-day events on their planned, due or creation date. Editing one time block in Apple Calendar changes only that schedule and preserves other schedules, task deadlines, subtasks and execution history.
 - Deleting a scheduled event in Apple Calendar cancels its schedule and keeps the task; deleting an unscheduled all-day task or an entire recurring task series deletes the task in both apps. Existing calendar accounts continue to work, and events in other iCloud calendars are unaffected.
 - Existing Apple Calendar accounts reload their calendar on refresh so they can see newly supported native tasks and timeline schedules.
+
+### Desktop · 2.2.3 Beta 10
+
+#### Fixed
+
+- Fixed resize handles on timeline blocks and inline time drafts being covered by the right-hand Settings or Plugin panel so durations could not be dragged. Resize handles and block content now stay within the exposed area.
+- Fixed the task panel width being locked while Settings or a Plugin panel is open. On wide windows you can resize the task panel directly, and closing the overlay restores your resting width.
+- Fixed the Settings or Plugin panel failing to move aside when dragging timeline blocks, all-day tasks, planning items, or active resizes, which blocked previews and drop targets.
 
 ### Desktop · 2.2.3 Beta 9
 
