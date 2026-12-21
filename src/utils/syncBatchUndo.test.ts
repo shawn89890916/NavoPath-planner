@@ -40,4 +40,15 @@ describe("synchronization batch activity undo", () => {
     expect(restored.projects.some(p=>p.id===project.id)).toBe(true);
     expect(restored.tasks.find(t=>t.id===task.id)?.projectId).toBe(project.id);
   });
+  it("restores project.nextTaskId via sync.projects without double-checking undo.projects", () => {
+    const {after,project,task} = fixture();
+    const withNext = {...after,projects:after.projects.map(p=>p.id===project.id?{...p,nextTaskId:task.id}:p)};
+    const deleted = {...withNext,tasks:withNext.tasks.filter(t=>t.id!==task.id)};
+    const {undo,sync} = captureSyncBatch(withNext,deleted,pairId);
+    expect(undo.projects).toBeUndefined();
+    expect(sync.projects.find(p=>p.id===project.id)?.before?.nextTaskId).toBe(task.id);
+    const restored = undoSyncBatch(normalizeData(deleted),undo,sync,now)!;
+    expect(restored.projects.find(p=>p.id===project.id)?.nextTaskId).toBe(task.id);
+    expect(restored.tasks.some(t=>t.id===task.id)).toBe(true);
+  });
 });

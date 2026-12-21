@@ -23,6 +23,7 @@ type Props = Pick<
   | "data"
   | "onSave"
   | "onSaveData"
+  | "onSaveOperation"
   | "isCurrentWorkspace"
   | "onSignOut"
   | "onDeleteAccount"
@@ -49,6 +50,7 @@ export function AccountDataSettings({
   data,
   onSave,
   onSaveData,
+  onSaveOperation,
   isCurrentWorkspace,
   onSignOut,
   onDeleteAccount,
@@ -174,7 +176,7 @@ export function AccountDataSettings({
             title={lang === "zh" ? "导入任务 CSV" : "Import tasks CSV"}
             description={lang === "zh" ? "把 CSV 中的任务合并到当前数据。" : "Merge tasks from a CSV file into the current data."}
             control={
-              <SettingActionButton onClick={() => importTasksFromCsv({ lang, data, onSaveData, setError, setNotice })}>
+              <SettingActionButton onClick={() => importTasksFromCsv({ lang, data, onSaveData, onSaveOperation, setError, setNotice })}>
                 {lang === "zh" ? "导入 CSV" : "Import CSV"}
               </SettingActionButton>
             }

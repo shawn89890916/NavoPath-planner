@@ -18,8 +18,8 @@ describe("shared AI import undo", () => {
     const initial = createDemoData("en", "ai", 1);
     const first = scheduleDemoTask(initial, "content", DEMO_DATE, "09:30");
     const changed = scheduleDemoTask(first, "content", DEMO_DATE, "14:00");
-    const undone = undoAiImportData(changed, { previousTasks: [first.tasks[0]], addedTaskIds: [], addedEventIds: [] });
-    expect(undone.tasks[0]).toBe(first.tasks[0]);
+    const undone = undoAiImportData(changed, { previousTasks: [first.tasks[0]], addedTaskIds: [], addedEventIds: [] }, "2026-12-21T01:00:00.000Z");
+    expect(undone.tasks[0]).toMatchObject({ ...first.tasks[0], updatedAt: "2030-10-07T08:00:00.001Z" });
     expect(changed.tasks[0].scheduledStart).toBe("14:00");
   });
 });

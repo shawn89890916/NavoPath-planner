@@ -13,7 +13,10 @@ import { blockingCalendarEvents, computeCourseConflictLayout, expandCourseBackgr
 import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
-import { captureTaskUndo, hasTaskUndo, refreshTaskCreationUndo } from "./utils/taskUndo";
+type TaskUndoModule = typeof import("./utils/taskUndo");
+let taskUndoMod: TaskUndoModule | null = null;
+let taskUndoPromise: Promise<TaskUndoModule> | null = null;
+const loadTaskUndo = () => taskUndoMod ? Promise.resolve(taskUndoMod) : (taskUndoPromise ??= import("./utils/taskUndo").then((mod) => (taskUndoMod = mod)));
 import { taskFormChanges } from "./utils/taskFormChanges";
 import { latestUndoableTaskOperation, recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
 import type { TaskOperation, TaskOperationKind } from "./components/TaskOperationHistory";
@@ -831,10 +834,13 @@ function App() {
   const [shelfViewId, setShelfViewId] = useState(productDemo?.feature === "planning" ? demoTreeView.id : "");
   const [taskOperations, setTaskOperations] = useState<TaskOperation[]>([]);
   const taskOperationsRef = useRef(taskOperations);
+  const pendingUndoRecordRef = useRef<Promise<void>>(Promise.resolve());
+  const lastOperationAtRef = useRef(0);
   const syncUndoLockRef = useRef(false);
   const shortcutUndoLockRef = useRef(false);
   const pausedSyncPairsRef = useRef(new Set<string>());
   taskOperationsRef.current = taskOperations;
+  useEffect(() => { if (workspaceLoaded) void loadTaskUndo(); }, [workspaceLoaded]);
   const [shelfMenuOpen, setShelfMenuOpen] = useState(false);
   const [shelfMoreOpen, setShelfMoreOpen] = useState(false);
   const shelfMoreRef = useRef<HTMLButtonElement>(null);
@@ -2163,6 +2169,8 @@ function App() {
     void localBackupQueue.then((queue) => queue.clear()).catch(() => undefined);
     setShelfViewId(productDemo?.feature === "planning" ? demoTreeView.id : "");
     setTaskOperations([]);
+    taskOperationsRef.current = [];
+    lastOperationAtRef.current = 0;
     dismissToast();
     planningSessionRef.current = null;
     setShelfMenuOpen(false);
@@ -2278,7 +2286,9 @@ function App() {
           for (const entry of current) {
             if (!byId.get(entry.id)?.undone) byId.set(entry.id, entry);
           }
-          return recentTaskOperations([...byId.values()], workspaceNow().getTime());
+          const next = recentTaskOperations([...byId.values()], workspaceNow().getTime());
+          taskOperationsRef.current = next;
+          return next;
         });
       }).catch((error) => console.warn("Activity history could not be loaded:", error));
     }
@@ -3180,10 +3190,21 @@ if (cached?.data && cached?.settings) {
     return extensionHostRef.current?.internal.services.saveData(next) ?? persistData(next);
   }
 
+  function nextOperationAt(): string {
+    const latestMs = Date.parse(taskOperationsRef.current[0]?.workspaceKey === loadedWorkspaceKeyRef.current
+      ? taskOperationsRef.current[0]?.at || ""
+      : "") || 0;
+    const nextMs = Math.max(workspaceNow().getTime(), lastOperationAtRef.current + 1, latestMs + 1);
+    lastOperationAtRef.current = nextMs;
+    return new Date(nextMs).toISOString();
+  }
+
   function changeTaskOperations(workspaceKey: string, update: (entries: TaskOperation[]) => TaskOperation[]) {
     if (workspaceKey !== loadedWorkspaceKeyRef.current) return;
     const now = workspaceNow().getTime();
-    setTaskOperations((entries) => recentTaskOperations(update(entries), now));
+    const next = recentTaskOperations(update(taskOperationsRef.current), now);
+    taskOperationsRef.current = next;
+    setTaskOperations(next);
     if (!productDemo) {
       void updateSavedTaskOperations(workspaceKey, update, now)
         .catch((error) => console.warn("Activity history could not be saved:", error));
@@ -3195,146 +3216,128 @@ if (cached?.data && cached?.settings) {
     if (!current) return;
     const next = moveTreeNode(current, source, target, workspaceNow().toISOString());
     if (next === current) return;
-    const scope = loadedWorkspaceKeyRef.current;
-    const operationId = uid("operation");
-    void saveData(next, "client", operationId);
-    showUndoToast(lang === "zh" ? "任务层级与顺序已更新" : "Task hierarchy and order updated", t(lang, "toast.undo"), () => {
-      void import("./utils/treeMoveUndo").then(({ captureTreeMoveUndo, undoTreeMove }) => {
-        const latest = dataRef.current;
-        if (scope !== loadedWorkspaceKeyRef.current) return;
-        const restored = latest && undoTreeMove(latest, captureTreeMoveUndo(current, next), workspaceNow().toISOString());
-        if (restored) {
-          void saveData(restored, "undo", undefined, { reversesOperationId: operationId });
-          showToast(t(lang, "toast.undone"));
-        } else showToast(lang === "zh" ? "相关任务后来有改动，暂时无法撤销。" : "The affected tasks have since changed. This action can’t be undone yet.");
-      }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+    const sourceTitle = source.kind === "project"
+      ? current.projects.find(item => item.id === source.id)?.title
+      : current.tasks.find(item => item.id === source.id)?.title;
+    void saveTaskOperation(next, "reorder", {
+      ...(sourceTitle ? { title: sourceTitle } : {}),
+      toast: lang === "zh" ? "任务层级与顺序已更新" : "Task hierarchy and order updated",
     });
   }
 
-  function saveTaskOperation(next: PlannerData, kind: TaskOperationKind = "edit", options?: { title?: string; titles?: string[]; toast?: string; slot?: { id: string; date: string; start: string; minutes: number }; source?:AnalyticsSource }) {
+  function saveTaskOperation(next: PlannerData, kind?: TaskOperationKind, options?: { title?: string; titles?: string[]; toast?: string; slot?: { id: string; date: string; start: string; minutes: number }; source?: AnalyticsSource; onRecorded?: (operation: TaskOperation) => void }) {
     const previous = dataRef.current;
-    const undo = previous && captureTaskUndo(previous, next);
     if (next === previous) return Promise.resolve();
-    if (!undo || !hasTaskUndo(undo)) return saveData(next, options?.source);
-    const operation: TaskOperation = {
-      id: uid("operation"),
-      workspaceKey: loadedWorkspaceKeyRef.current,
-      at: workspaceNow().toISOString(),
-      kind,
-      titles: options?.titles || (options?.title ? [options.title] : [...undo.added, ...undo.removed, ...undo.changes].map(({ title }) => title).concat((undo.projects || []).map(p=>p.after?.title || p.before?.title || ""))),
-      undo,
+    const workspaceKey = loadedWorkspaceKeyRef.current;
+    const operationId = uid("operation");
+    const at = nextOperationAt();
+    const commit = (mod: TaskUndoModule, precomputed?: ReturnType<TaskUndoModule["captureTaskUndo"]> | null) => {
+      const operation = mod.createTaskOperation(previous, next, {
+        id: operationId, workspaceKey, at, kind, title: options?.title, titles: options?.titles, precomputed,
+      });
+      if (!operation) return null;
+      changeTaskOperations(operation.workspaceKey, (current) => [operation, ...current]);
+      options?.onRecorded?.(operation);
+      if (operation.kind === "delete" && !options?.toast && operation.undo.removed.length) showToast(t(lang, "candidate.deletedTask"), "delete");
+      else if (options?.toast) {
+        const slot = options.slot;
+        const clash = slot && scheduleOverlap(scheduledTasks.filter(item => resolveTimelineRecordId(item.id) !== slot.id),
+          slot.date, slot.start, slot.minutes, slot.id);
+        const time = clash && slot && clash.next + slot.minutes <= 1440 ? minutesToTime(clash.next) : "";
+        const shift = time && slot ? {
+          label: (lang === "zh" ? "移至 " : "Move to ") + time,
+          onClick: () => {
+            if (loadedWorkspaceKeyRef.current !== operation.workspaceKey || dataRef.current?.tasks !== next.tasks) {
+              showToast(lang === "zh" ? "日程已更新，请重新选择时间" : "Schedule changed. Choose a time again.");
+              return;
+            }
+            moveTimelineRecord(slot.id, time, slot.date, slot.minutes);
+          },
+        } : undefined;
+        showNotice({ message: clash ? (lang === "zh" ? "时间重叠" : "Overlap") : options.toast,
+          candidateFeedback: operation.kind === "schedule", shift,
+          action: { label: t(lang, "toast.undo"), undo: true, onClick: () => void undoTaskOperation(operation) } });
+      }
+      return operation;
     };
-    const saving = saveData(next, options?.source, operation.id);
-    changeTaskOperations(operation.workspaceKey, (current) => [operation, ...current]);
-    if (kind === "delete" && !options?.toast && undo.removed.length) showToast(t(lang, "candidate.deletedTask"), "delete");
-    else if (options?.toast) {
-      const slot = options.slot;
-      const clash = slot && scheduleOverlap(scheduledTasks.filter(item => resolveTimelineRecordId(item.id) !== slot.id),
-        slot.date, slot.start, slot.minutes, slot.id);
-      const time = clash && slot && clash.next + slot.minutes <= 1440 ? minutesToTime(clash.next) : "";
-      const shift = time && slot ? {
-        label: (lang === "zh" ? "移至 " : "Move to ") + time,
-        onClick: () => {
-          if (loadedWorkspaceKeyRef.current !== operation.workspaceKey || dataRef.current?.tasks !== next.tasks) {
-            showToast(lang === "zh" ? "日程已更新，请重新选择时间" : "Schedule changed. Choose a time again.");
-            return;
-          }
-          moveTimelineRecord(slot.id, time, slot.date, slot.minutes);
-        },
-      } : undefined;
-      showNotice({ message: clash ? (lang === "zh" ? "时间重叠" : "Overlap") : options.toast,
-        candidateFeedback: kind === "schedule", shift,
-        action: { label: t(lang, "toast.undo"), undo: true, onClick: () => undoTaskOperation(operation) } });
+    if (taskUndoMod) {
+      const mod = taskUndoMod;
+      const undo = previous && mod.captureTaskUndo(previous, next);
+      if (!undo || !mod.hasTaskUndo(undo)) return saveData(next, options?.source);
+      const saving = saveData(next, options?.source, operationId);
+      commit(mod, undo);
+      return saving;
     }
-    return saving;
+    const saving = saveData(next, options?.source, operationId);
+    pendingUndoRecordRef.current = pendingUndoRecordRef.current
+      .then(() => loadTaskUndo().then((mod) => { commit(mod); }))
+      .catch(() => undefined);
+    return Promise.all([saving, pendingUndoRecordRef.current]).then(() => undefined);
   }
 
-  async function commitSyncBatch(pairId: string, before: Pick<PlannerData, "tasks" | "projects">, after: Pick<PlannerData, "tasks" | "projects">) {
-    const { captureSyncBatch } = await import("./utils/syncBatchUndo");
-    const current = dataRef.current;
-    if (!current || syncUndoLockRef.current || pausedSyncPairsRef.current.has(pairId) || current.tasks !== before.tasks || current.projects !== before.projects) throw new Error("Sync paused or workspace changed. Retry.");
-    const next = { ...current, ...after };
-    const { undo, sync } = captureSyncBatch(current, next, pairId);
-    if (!(undo.added.length || undo.removed.length || undo.changes.length || sync.projects.length)) return;
-    const operation: TaskOperation = { id: uid("operation"), workspaceKey: loadedWorkspaceKeyRef.current, at: workspaceNow().toISOString(), kind: "sync", titles: [...undo.added, ...undo.removed, ...undo.changes].map(({title}) => title), undo, sync };
-    const workspaceKey = operation.workspaceKey;
-    // Persist the inverse before the mutation; failed history storage prevents untracked imports.
-    if (!productDemo) await updateSavedTaskOperations(workspaceKey, entries => [operation, ...entries.filter(entry => entry.id !== operation.id)], workspaceNow().getTime());
-    try {
-      const latest = dataRef.current;
-      if (!latest || workspaceKey !== loadedWorkspaceKeyRef.current || syncUndoLockRef.current || pausedSyncPairsRef.current.has(pairId) || latest.tasks !== before.tasks || latest.projects !== before.projects) throw new Error("Sync paused or workspace changed. Retry.");
-      await saveData({ ...latest, ...after }, "sync", operation.id);
-    } catch (error) {
-      if (!productDemo) await updateSavedTaskOperations(workspaceKey, entries => entries.filter(entry => entry.id !== operation.id), workspaceNow().getTime());
-      throw error;
-    }
-    if (workspaceKey === loadedWorkspaceKeyRef.current) setTaskOperations(entries => recentTaskOperations([operation,...entries.filter(entry => entry.id !== operation.id)], workspaceNow().getTime()));
-    showUndoToast(lang === "zh" ? "已同步 Super Productivity，可在活动历史撤销" : "Super Productivity synced · undo in Activity history", t(lang,"toast.undo"), () => undoTaskOperation(operation));
+  function syncBatchHost(): import("./utils/syncBatchUndo").SyncBatchHost {
+    const api = window.plannerApi?.requestSuperProductivitySync;
+    return {
+      getData: () => dataRef.current, getWorkspaceKey: () => loadedWorkspaceKeyRef.current, now: workspaceNow,
+      nextOperationAt, lang, productDemo: Boolean(productDemo),
+      isLocked: () => syncUndoLockRef.current, setLocked: v => { syncUndoLockRef.current = v; },
+      pausedPairs: pausedSyncPairsRef.current,
+      getOperations: () => taskOperationsRef.current,
+      setOperations: entries => { taskOperationsRef.current = entries; setTaskOperations(entries); },
+      changeOperations: changeTaskOperations, saveData,
+      preserveViewport: preserveTimelineViewportOnNextDataChange, confirm: dialog.confirm,
+      showToast, showUndoToast, undoOperation: op => void undoTaskOperation(op),
+      pauseRemote: api ? pairId => api("/pause", "POST", { pairId }) : undefined,
+    };
   }
+  const commitSyncBatch = (pairId: string, before: Pick<PlannerData, "tasks" | "projects">, after: Pick<PlannerData, "tasks" | "projects">) =>
+    import("./utils/syncBatchUndo").then(({ runCommitSyncBatch }) => runCommitSyncBatch(syncBatchHost(), pairId, before, after));
+  const undoSyncOperation = (operation: TaskOperation, isStillTarget: () => boolean) =>
+    import("./utils/syncBatchUndo").then(({ runUndoSyncOperation }) => runUndoSyncOperation(syncBatchHost(), operation, isStillTarget));
 
-  async function undoSyncOperation(operation: TaskOperation, isStillTarget: () => boolean) {
-    const { undoSyncBatch } = await import("./utils/syncBatchUndo");
-    if (!operation.sync || !isStillTarget() || syncUndoLockRef.current || operation.workspaceKey !== loadedWorkspaceKeyRef.current) return;
-    const sync = operation.sync, workspaceKey = operation.workspaceKey;
-    const current = dataRef.current;
-    if (!current || !undoSyncBatch(current, operation.undo, sync, workspaceNow().toISOString())) { showToast(lang === "zh" ? "同步涉及的数据后来有改动，无法安全撤销。" : "Synced records have changed since this batch; undo is unsafe."); return; }
-    if (!await dialog.confirm(lang === "zh" ? "撤销本次同步对 NavoPath 的更改？将先暂停双向同步，保留 SP 原始数据。之后需重新配对。" : "Undo this batch in NavoPath? Sync will pause first, preserving SP data. Pair again to resume.")) return;
-    syncUndoLockRef.current = true;
-    try {
-      const api = window.plannerApi?.requestSuperProductivitySync;
-      if (!api) throw new Error("Cloud sync API unavailable");
-      const result = await api("/pause", "POST", { pairId: sync.pairId });
-      if (result.status !== "paused" || result.pairId !== sync.pairId) throw new Error("Sync pause was not confirmed");
-      pausedSyncPairsRef.current.add(sync.pairId);
-      const latest = dataRef.current;
-      if (!latest || workspaceKey !== loadedWorkspaceKeyRef.current) throw new Error("Workspace changed");
-      if (!isStillTarget()) throw new Error(lang === "zh" ? "同步已暂停，但已记录更新的操作，未撤销。" : "Sync paused, but a newer activity was recorded. Nothing was undone.");
-      const restored = undoSyncBatch(latest, operation.undo, sync, workspaceNow().toISOString());
-      if (!restored) throw new Error(lang === "zh" ? "同步已暂停，但相关数据有后续修改，未撤销。" : "Sync paused, but later edits prevent undo.");
-      preserveTimelineViewportOnNextDataChange();
-      await saveData(restored, "undo", undefined, { reversesOperationId: operation.id });
-      changeTaskOperations(workspaceKey, entries => entries.map(entry => entry.id === operation.id ? { ...entry, undone: true } : entry));
-      showToast(lang === "zh" ? "已撤销本次同步；连接已暂停" : "Sync batch undone; connection paused");
-    } catch (error) { showToast(error instanceof Error ? error.message : String(error)); }
-    finally { syncUndoLockRef.current = false; }
-  }
-
-  function undoTaskOperation(operation: TaskOperation, requireLatest = false) {
-    operation = taskOperationsRef.current.find((entry) => entry.id === operation.id) || operation;
+  function undoTaskOperation(operation: TaskOperation, requireLatest = false): Promise<boolean> {
+    const findOp = () => taskOperationsRef.current.find((entry) => entry.id === operation.id) || operation;
     const isStillTarget = () => !requireLatest || latestUndoableTaskOperation(
       taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime(),
     )?.id === operation.id;
-    const current = dataRef.current;
-    if (!current || !isStillTarget() || operation.undone || operation.workspaceKey !== loadedWorkspaceKeyRef.current
-      || Date.parse(operation.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
+    const canUndo = (op: TaskOperation) => Boolean(dataRef.current) && isStillTarget() && !op.undone
+      && op.workspaceKey === loadedWorkspaceKeyRef.current
+      && Date.parse(op.at) > workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS;
+    const fail = () => { showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."); return false; };
+    const isUndone = () => Boolean(findOp().undone);
+    operation = findOp();
+    if (!canUndo(operation)) return Promise.resolve(false);
     if (operation.externalActivity) {
-      return import("./reading/readingActivityHost").then(({ undoReadingActivity }) => undoReadingActivity(operation, {
-        getData: () => isStillTarget() ? dataRef.current : null,
-        getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
-        saveData: (next, source) => saveData(next, source, undefined, { reversesOperationId: operation.id }),
-        preserveTimelineViewport: preserveTimelineViewportOnNextDataChange,
-        markUndone: (workspaceKey, id) => changeTaskOperations(workspaceKey, entries => entries.map(entry => entry.id === id ? { ...entry, undone: true } : entry)),
-        showToast, lang,
-      })).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+      return import("./reading/readingActivityHost").then(async ({ undoReadingActivity }) => {
+        await undoReadingActivity(operation, {
+          getData: () => isStillTarget() ? dataRef.current : null,
+          getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+          saveData: (next, source) => saveData(next, source, undefined, { reversesOperationId: operation.id }),
+          preserveTimelineViewport: preserveTimelineViewportOnNextDataChange,
+          markUndone: (workspaceKey, id) => changeTaskOperations(workspaceKey, entries => entries.map(entry => entry.id === id ? { ...entry, undone: true } : entry)),
+          showToast, lang,
+        });
+        return isUndone();
+      }).catch(fail);
     }
-    if (operation.sync) {
-      return undoSyncOperation(operation, isStillTarget).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
-    }
+    if (operation.sync) return undoSyncOperation(operation, isStillTarget).then(isUndone).catch(fail);
     return import("./utils/taskUndoRestore").then(({ undoTaskChanges }) => {
-      const latest = dataRef.current;
-      const action = taskOperationsRef.current.find(entry => entry.id === operation.id) || operation;
-      if (!latest || !isStillTarget() || action.undone || action.workspaceKey !== loadedWorkspaceKeyRef.current
-        || Date.parse(action.at) <= workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS) return;
+      const latest = dataRef.current, action = findOp();
+      if (!latest || !canUndo(action)) return false;
       const next = undoTaskChanges(latest, action.undo, workspaceNow().toISOString());
       if (next === latest) {
         showToast(lang === "zh" ? "相关记录已有后续改动，暂时无法撤销。" : "Related records have since changed. This action can’t be undone yet.");
-        return;
+        return false;
       }
       preserveTimelineViewportOnNextDataChange();
       void saveData(next, "undo", undefined, { reversesOperationId: action.id });
       changeTaskOperations(action.workspaceKey, entries => entries.map(entry => entry.id === action.id ? { ...entry, undone: true } : entry));
+      setAiMessages((ms) => ms.some((m) => m.importCommit?.operationId === action.id)
+        ? ms.map((m) => m.importCommit?.operationId === action.id ? { ...m, actionState: "undone", importCommit: undefined } : m)
+        : ms);
       showToast(t(lang, "toast.undone"), action.kind === "schedule" ? "candidate" : undefined);
-    }).catch(() => showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."));
+      return true;
+    }).catch(fail);
   }
   async function persistData(next: PlannerData) {
     const skipBackup = replayingBackupData.current.delete(next) || next === dataRef.current;
@@ -3537,6 +3540,7 @@ if (cached?.data && cached?.settings) {
       };
       const workspaceKey = loadedWorkspaceKeyRef.current;
       await saveData(next);
+      const { refreshTaskCreationUndo } = await loadTaskUndo();
       changeTaskOperations(workspaceKey, (entries) => entries.map((entry) => {
         if (entry.undone) return entry;
         const undo = refreshTaskCreationUndo(entry.undo, currentTask, updatedTask, next);
@@ -3723,7 +3727,7 @@ if (cached?.data && cached?.settings) {
       void extensionService.configure(null); return;
     }
     if (!extensionHostRef.current) extensionHostRef.current = {
-      getData: () => dataRef.current!, saveData: next => saveData(next,"plugin"),
+      getData: () => dataRef.current!, saveData: next => saveTaskOperation(next, undefined, { source: "plugin" }),
       executePluginTask: async (owner, command, active) => {
         const scope = loadedWorkspaceKeyRef.current;
         const { executePluginTask } = await import("./extensions/pluginTaskCommands");
@@ -3881,7 +3885,7 @@ if (cached?.data && cached?.settings) {
         createdAt: now,
         updatedAt: now,
       };
-      void saveData({ ...currentData, timeEntries: [...(currentData.timeEntries || []), entry] });
+      void saveTaskOperation({ ...currentData, timeEntries: [...(currentData.timeEntries || []), entry] }, "edit", { title: task?.title || (lang === "zh" ? "专注计时" : "Focus timer") });
     }
     timerTaskRef.current = null;
     discardTimer();
@@ -4765,8 +4769,9 @@ if (cached?.data && cached?.settings) {
       return;
     }
     // Regular task deletion
-    if (!current.tasks.some((task) => task.id === taskId)) return;
-    void saveTaskOperation({ ...current, tasks: current.tasks.filter((task) => task.id !== taskId) }, "delete");
+    const deletedTask = current.tasks.find((task) => task.id === taskId);
+    if (!deletedTask) return;
+    void saveTaskOperation({ ...current, tasks: current.tasks.filter((task) => task.id !== taskId) }, "delete", { title: deletedTask.title });
   }
 
   function getTemplateIntervals(day: string, currentTasks = tasks) {
@@ -5031,7 +5036,7 @@ if (cached?.data && cached?.settings) {
     if (!extendedEnd) return;
     const updatedTask = extendActiveTimelineRecord(task, bounds.recordId, extendedEnd);
     if (updatedTask === task) return;
-    void saveData({ ...currentData, tasks: currentData.tasks.map((item) => item.id === task.id ? updatedTask : item) });
+    void saveTaskOperation({ ...currentData, tasks: currentData.tasks.map((item) => item.id === task.id ? updatedTask : item) }, "reschedule", { title: task.title });
   }
 
   function setPomodoroRuntime(runtime: WidgetTimerRuntime, now: number) {
@@ -5291,7 +5296,7 @@ if (cached?.data && cached?.settings) {
         const now = Date.now();
         const scheduled = scheduleWidgetCountdown(activeTask, new Date(now), duration);
         const record = createScheduledRecord(activeTask, scheduled.record.scheduledDate, scheduled.record.scheduledStart, duration);
-        void saveData({ ...currentData, tasks: currentData.tasks.map((task) => task.id === activeTask.id ? { ...task, timelineRecords: [...(task.timelineRecords || []), record] } : task) });
+        void saveTaskOperation({ ...currentData, tasks: currentData.tasks.map((task) => task.id === activeTask.id ? { ...task, timelineRecords: [...(task.timelineRecords || []), record] } : task) }, "schedule", { title: activeTask.title });
         const runtime = { ...createWidgetTimerRuntime("countdown", now, { ...widgetTimerPreferences, mode: "countdown" }, scheduled.countdownTargetAt), running: false, pausedAt: now, countdownTaskId: activeTask.id, countdownRecordId: record.id };
         widgetTimerRuntimeRef.current = runtime;
         widgetTimerAdvancedAtRef.current = now;
@@ -5677,7 +5682,7 @@ if (cached?.data && cached?.settings) {
               }
             : t
         ),
-      });
+      }, "reschedule");
     } else {
       // Legacy: direct task ID
       const task = data?.tasks.find((item) => item.id === taskId);
@@ -6644,9 +6649,9 @@ if (cached?.data && cached?.settings) {
       current: () => workspaceKey === loadedWorkspaceKeyRef.current ? dataRef.current : null,
       now: workspaceNow,
       lang,
-      save: next => { preserveTimelineViewportOnNextDataChange(); void saveData(next); },
-      notify: showToast,
-      undo: (text, revert) => showUndoToast(text, t(lang, "toast.undo"), revert),
+      save: (next, meta) => { preserveTimelineViewportOnNextDataChange(); void saveTaskOperation(next, meta?.kind || "edit", meta ? { title: meta.title, toast: meta.toast } : undefined); },
+      notify: () => {},
+      undo: () => {},
     }, mutation)).catch(() => {
       if (workspaceKey === loadedWorkspaceKeyRef.current) showToast(lang === "zh" ? "无法修改项目时间块，请重试" : "Could not change the project block. Try again.");
     });
@@ -7459,7 +7464,7 @@ if (cached?.data && cached?.settings) {
       void saveTaskOperation({ ...current, tasks: [...current.tasks, createdTask] }, "create");
       void enrichTaskInBackground(createdTask);
     } else if (addType === "project") {
-      void saveTaskOperation({ ...current, projects: [...current.projects, makeProject(form)] });
+      void saveTaskOperation({ ...current, projects: [...current.projects, makeProject(form)] }, "create");
     } else if (addType === "habit") {
       const now = workspaceNow().toISOString();
       const habit: Habit = {
@@ -7607,7 +7612,16 @@ if (cached?.data && cached?.settings) {
       const current = dataRef.current;
       if (!current || workspaceKey !== loadedWorkspaceKeyRef.current) return;
       if (addType === "task") deleteTaskById(editingId);
-      if (addType === "project") void saveTaskOperation({ ...current, projects: current.projects.filter((project) => project.id !== editingId) });
+      if (addType === "project") {
+        const project = current.projects.find((item) => item.id === editingId);
+        if (project) void import("./utils/contextMenuBuilders").then(({ removeProject }) => {
+          const latest = dataRef.current;
+          if (!latest || workspaceKey !== loadedWorkspaceKeyRef.current) return;
+          void saveTaskOperation(removeProject(latest, editingId, workspaceNow().toISOString()), "delete", {
+            title: project.title, toast: lang === "zh" ? "项目已删除" : "Project deleted",
+          });
+        });
+      }
       if (addType === "habit") void saveTaskOperation(removeHabit(current, editingId), "delete", {
         title: current.habits?.find(habit => habit.id === editingId)?.title,
         toast: lang === "zh" ? "习惯已删除" : "Habit deleted",
@@ -7647,7 +7661,7 @@ if (cached?.data && cached?.settings) {
         createdAt: now,
         updatedAt: now
       }]
-    });
+    }, "create");
     showToast(t(lang, "toast.taskDuplicated"));
   }
 
@@ -8333,8 +8347,9 @@ if (cached?.data && cached?.settings) {
         }
       }
     }
-    await saveData({ ...currentData, tasks: nextTasks },"ai");
-    setAiMessages((current) => current.map((item) => item.id === messageId ? { ...item, actionState: "adopted", actions: [], importCommit: { focus, addedCount: selected.length, addedTaskIds, previousTasks } } : item));
+    let operationId: string | undefined;
+    await saveTaskOperation({ ...currentData, tasks: nextTasks }, undefined, { source: "ai", onRecorded: (op) => { operationId = op.id; } });
+    setAiMessages((current) => current.map((item) => item.id === messageId ? { ...item, actionState: "adopted", actions: [], importCommit: { focus, addedCount: selected.length, addedTaskIds, previousTasks, operationId } } : item));
     persistAiMessage(messageId, { actionState: "adopted", actions: [] });
     setAiActionPatches((current) => {
       const next = { ...current };
@@ -8824,15 +8839,23 @@ if (cached?.data && cached?.settings) {
   }
 
   async function undoAiImport(messageId: string) {
-    const commit = aiMessages.find((message) => message.id === messageId)?.importCommit;
+    const commit = aiMessages.find((m) => m.id === messageId)?.importCommit;
+    const workspaceKey = loadedWorkspaceKeyRef.current;
     if (!commit || !dataRef.current) return;
-    const workspaceKey=loadedWorkspaceKeyRef.current;
-    const {undoAiImportData}=await import("./utils/aiImportUndo");
-    const currentData=dataRef.current;
-    if(!currentData||workspaceKey!==loadedWorkspaceKeyRef.current)return;
-    await saveData(undoAiImportData(currentData, commit),"undo");
-    setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, actionState: "undone", importCommit: undefined } : message));
-    persistAiMessage(messageId, { actionState: "undone" });
+    const markUndone = () => {
+      setAiMessages((cur) => cur.map((m) => m.id === messageId ? { ...m, actionState: "undone", importCommit: undefined } : m));
+      persistAiMessage(messageId, { actionState: "undone" });
+    };
+    const recorded = commit.operationId ? taskOperationsRef.current.find((e) => e.id === commit.operationId) : undefined;
+    if (recorded) {
+      if (recorded.undone || await undoTaskOperation(recorded)) markUndone();
+      return;
+    }
+    const { undoAiImportData } = await import("./utils/aiImportUndo");
+    const currentData = dataRef.current;
+    if (!currentData || workspaceKey !== loadedWorkspaceKeyRef.current) return;
+    await saveData(undoAiImportData(currentData, commit, workspaceNow().toISOString()), "undo");
+    markUndone();
   }
 
   function persistAiMessage(messageId: string, patch: Partial<AiSessionMessage>) {
@@ -8948,17 +8971,17 @@ if (cached?.data && cached?.settings) {
       }
       const now = workspaceNow().toISOString();
       const subtasks = appendAiSubtasks(target.subtasks, action.subtasks, () => uid("subtask"), now);
-      await saveData({
+      await saveTaskOperation({
         ...currentData,
         tasks: currentData.tasks.map((task) => task.id === target.id ? { ...task, subtasks, updatedAt: now } : task),
-      },"ai");
+      }, "edit", { source: "ai", title: target.title });
       if (messageId) removeAiMessageAction(messageId, action, actionIndex);
       showToast(lang === "zh" ? `已添加 ${subtasks.length - (target.subtasks || []).length} 个子任务` : `Added ${subtasks.length - (target.subtasks || []).length} subtasks`);
       return;
     }
     if (action.type === "import_schedule_item" && action.title && action.date) {
       const task = buildImportedTask(action, currentData.tasks);
-      await saveData({ ...currentData, tasks: [...currentData.tasks, task] },"ai");
+      await saveTaskOperation({ ...currentData, tasks: [...currentData.tasks, task] }, "create", { source: "ai", title: task.title });
       if (messageId) removeAiMessageAction(messageId, action, actionIndex);
       return;
     }
@@ -9576,12 +9599,17 @@ if (cached?.data && cached?.settings) {
         if (drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || habitPanel || drag || dragCreate
           || dragOverlay || mobilePlacement || commandOpen || scheduleTemplateOpen || dialog.host || unfinishedNotification || notificationCenterOpen || document.querySelector('[aria-modal="true"]')
           || (utilityPanel && activeExtensionPanel?.nativeMode !== "activity-history")) return;
-        const operation = latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime());
-        if (!operation || !dataRef.current) return;
+        if (!dataRef.current) return;
+        if (taskUndoMod && !latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime())) return;
         event.preventDefault();
         if (shortcutUndoLockRef.current) return;
         shortcutUndoLockRef.current = true;
-        void Promise.resolve(undoTaskOperation(operation, true)).finally(() => { shortcutUndoLockRef.current = false; });
+        const run = async () => {
+          if (!taskUndoMod) await pendingUndoRecordRef.current;
+          const operation = latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime());
+          if (operation && dataRef.current) await undoTaskOperation(operation, true);
+        };
+        void run().finally(() => { shortcutUndoLockRef.current = false; });
         return;
       }
       if (dialog.host || unfinishedNotification || notificationCenterOpen || commandOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || scheduleTemplateOpen || document.querySelector('[aria-modal="true"]')) return;
@@ -9797,7 +9825,7 @@ if (cached?.data && cached?.settings) {
               ? ONBOARDING_SCHEDULE(result.starterTasks[0].id)
               : ONBOARDING_DONE;
             if (shouldInjectStarter && currentData) {
-              await saveData({ ...currentData, tasks: [...result.starterTasks, ...currentData.tasks] });
+              await saveTaskOperation({ ...currentData, tasks: [...result.starterTasks, ...currentData.tasks] }, "create");
             }
             if (extensionHostRef.current && !extensionService.isReady()) await extensionService.configure(extensionHostRef.current);
             const { failedIds } = await result.applyExtensions();
@@ -9946,7 +9974,7 @@ if (cached?.data && cached?.settings) {
     onProjectEdit: openProjectEdit, onProjectComplete: completeProject, onTaskEdit: openTaskEdit,
     onProjectCreate: () => openAdd("project"), onOpenTimeline: () => closeUtilityPanel(showTimelineWorkspace),
     onTaskUpdate: updateTask, onTaskCreate: createTaskInProject, onDeleteSubtask: deleteSubtaskById,
-    onDataChange: (next: PlannerData) => void saveTaskOperation(next,"edit"),
+    onDataChange: (next: PlannerData) => void saveTaskOperation(next, "reorder"),
     onTreeMove: movePlanningTreeNode,
     engagementEnabled: engagementEnabled,
   };
@@ -10625,7 +10653,7 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
@@ -10715,7 +10743,7 @@ if (cached?.data && cached?.settings) {
                 if (!current || workspacePanelRef.current?.id !== templateEditorView.id) return false;
                 const next = templateEditorView.timelinePresets!.edit(current.scheduleTemplates ?? [], edit);
                 if (!next) return false;
-                await saveData({ ...current, scheduleTemplates: next });
+                await saveTaskOperation({ ...current, scheduleTemplates: next });
                 return true;
               }}
               getIntervals={getTemplateIntervals}
@@ -10891,7 +10919,7 @@ if (cached?.data && cached?.settings) {
         onDismissAll={dismissProactiveNotifications}
         onOpenReview={(notification) => void openDailyReviewNotification(notification)}
         onOpenUnfinished={(notification) => { setNotificationCenterOpen(false); setUnfinishedNotification(notification); }}
-        onSaveData={(next) => void saveData(next)}
+        onSaveData={(next) => void saveTaskOperation(next)}
       /></Suspense>}
       {unfinishedNotification && <Suspense fallback={null}><UnfinishedTasksDialog
         notification={unfinishedNotification}
@@ -10899,7 +10927,7 @@ if (cached?.data && cached?.settings) {
         lang={lang}
         aiAvailable={Boolean(!settings.hideAi && authState?.mode === "cloud" && authState.user)}
         onClose={() => setUnfinishedNotification(null)}
-        onSaveData={(next) => void saveData(next)}
+        onSaveData={(next) => void saveTaskOperation(next)}
         onOpenAi={openUnfinishedAi}
         onDismiss={dismissProactiveNotification}
       /></Suspense>}

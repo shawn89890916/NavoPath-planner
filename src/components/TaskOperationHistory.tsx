@@ -171,6 +171,57 @@ export function describeOperationDetails(operation: TaskOperation, lang: Languag
     const action = !change.before ? (zh ? "新增项目" : "Added project") : !change.after ? (zh ? "删除项目" : "Removed project") : (zh ? "修改项目" : "Edited project");
     details.push(`${action} ${quote(change.after?.title || change.before?.title || "")}`);
   }
+  if (!operation.sync) {
+    for (const change of operation.undo.projects || []) {
+      const title = quote(change.after?.title || change.before?.title || "");
+      if (!change.before) details.push(zh ? `新增项目 ${title}` : `Added project ${title}`);
+      else if (!change.after) details.push(zh ? `删除项目 ${title}` : `Removed project ${title}`);
+      else if (!change.before.archivedAt && change.after.archivedAt) details.push(zh ? `归档项目 ${title}` : `Archived project ${title}`);
+      else if (change.before.archivedAt && !change.after.archivedAt) details.push(zh ? `恢复项目 ${title}` : `Restored project ${title}`);
+      else if (!change.before.completed && change.after.completed) details.push(zh ? `完成项目 ${title}` : `Completed project ${title}`);
+      else if (change.before.title !== change.after.title) details.push(zh ? `项目名称改为 ${title}` : `Renamed project to ${title}`);
+      else if (change.before.nextTaskId !== change.after.nextTaskId) details.push(zh ? `更新项目下一步任务` : `Updated project next task`);
+      else details.push(zh ? `修改项目 ${title}` : `Edited project ${title}`);
+    }
+  }
+  for (const change of operation.undo.projectProgressBlocks || []) {
+    const block = change.after || change.before;
+    if (!block) continue;
+    const range = slot(block.scheduledDate, block.scheduledStart, block.scheduledEnd, block.scheduledEndDate);
+    if (!change.before) details.push(zh ? `安排项目时间块 ${range}` : `Scheduled project block for ${range}`);
+    else if (!change.after) details.push(zh ? `移除项目时间块 ${range}` : `Removed project block at ${range}`);
+    else if (change.before.scheduledDate !== change.after.scheduledDate || change.before.scheduledStart !== change.after.scheduledStart || change.before.scheduledEnd !== change.after.scheduledEnd || change.before.scheduledEndDate !== change.after.scheduledEndDate) {
+      const from = slot(change.before.scheduledDate, change.before.scheduledStart, change.before.scheduledEnd, change.before.scheduledEndDate);
+      details.push(zh ? `项目时间块从 ${from} 改到 ${range}` : `Project block moved from ${from} to ${range}`);
+    } else details.push(zh ? `更新项目时间块 ${range}` : `Updated project block at ${range}`);
+  }
+  for (const change of operation.undo.timeEntries || []) {
+    const entry = change.after || change.before;
+    if (!entry || operation.externalActivity) continue;
+    const minutes = Math.max(1, Math.round(entry.durationMinutes));
+    const dur = zh ? `${minutes} 分钟` : `${minutes} min`;
+    if (!change.before) details.push(zh ? `记录专注时长 ${dur}` : `Recorded ${dur} of focus time`);
+    else if (!change.after) details.push(zh ? `移除专注记录 ${dur}` : `Removed ${dur} focus entry`);
+    else details.push(zh ? `更新专注记录 ${dur}` : `Updated ${dur} focus entry`);
+  }
+  for (const change of operation.undo.scheduleTemplates || []) {
+    const title = quote(change.after?.title || change.before?.title || "");
+    if (!change.before) details.push(zh ? `创建日程模板 ${title}` : `Created schedule template ${title}`);
+    else if (!change.after) details.push(zh ? `删除日程模板 ${title}` : `Deleted schedule template ${title}`);
+    else details.push(zh ? `修改日程模板 ${title}` : `Updated schedule template ${title}`);
+  }
+  for (const change of operation.undo.events || []) {
+    const title = quote(change.after?.title || change.before?.title || "");
+    if (!change.before) details.push(zh ? `创建日程事件 ${title}` : `Created calendar event ${title}`);
+    else if (!change.after) details.push(zh ? `删除日程事件 ${title}` : `Deleted calendar event ${title}`);
+    else details.push(zh ? `修改日程事件 ${title}` : `Updated calendar event ${title}`);
+  }
+  for (const change of operation.undo.aiMemories || []) {
+    const content = (change.after?.content || change.before?.content || "").trim().slice(0, 40);
+    if (!change.before) details.push(zh ? `添加 AI 记忆 ${quote(content)}` : `Added AI memory ${quote(content)}`);
+    else if (!change.after) details.push(zh ? `删除 AI 记忆 ${quote(content)}` : `Deleted AI memory ${quote(content)}`);
+    else details.push(zh ? `修改 AI 记忆 ${quote(content)}` : `Updated AI memory ${quote(content)}`);
+  }
   return details;
 }
 

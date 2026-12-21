@@ -7,8 +7,9 @@ const byOrder = <T extends { order?: number; createdAt?: string }>(a: T, b: T) =
   String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
 
 export function captureTreeMoveUndo(before: PlannerData, after: PlannerData) {
+  const { projects: _ignoredProjects, ...undo } = captureTaskUndo(before, { ...after, projects: before.projects });
   return {
-    undo: captureTaskUndo(before, { ...after, projects: before.projects }),
+    undo,
     projects: before.projects.flatMap(project => {
       const next = after.projects.find(item => item.id === project.id);
       return next && next.order !== project.order ? [{ id: project.id, before: project.order, after: next.order }] : [];
@@ -21,9 +22,13 @@ export function undoTreeMove(data: PlannerData, move: ReturnType<typeof captureT
   const hasTaskChanges = move.undo.added.length || move.undo.removed.length || move.undo.changes.length;
   const restored = hasTaskChanges ? undoTaskChanges(data, move.undo, now) : data;
   if (hasTaskChanges && restored === data) return null;
+  const nowMs = Date.parse(now) || 0;
   const projects = restored.projects.map(project => {
     const change = move.projects.find(item => item.id === project.id);
-    return change ? { ...project, order: change.before, updatedAt: now } : project;
+    if (!change) return project;
+    const prior = Date.parse(project.updatedAt || "") || 0;
+    const updatedAt = prior >= nowMs ? new Date(prior + 1).toISOString() : now;
+    return { ...project, order: change.before, updatedAt };
   }).sort(byOrder);
   const projectOrder = new Map(projects.map((project, index) => [project.id, index]));
   const tasks = [...restored.tasks].sort((a, b) =>

@@ -141,6 +141,7 @@ export type AiSessionMessage = {
     addedTaskIds: string[];
     addedEventIds?: string[];
     previousTasks: Task[];
+    operationId?: string;
   };
 };
 

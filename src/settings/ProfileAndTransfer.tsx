@@ -7,9 +7,10 @@ export function importTasksFromCsv({
   lang,
   data,
   onSaveData,
+  onSaveOperation,
   setError,
   setNotice,
-}: Pick<UtilityPanelProps, "lang" | "data" | "onSaveData"> & { setError: Feedback; setNotice: Feedback }) {
+}: Pick<UtilityPanelProps, "lang" | "data" | "onSaveData" | "onSaveOperation"> & { setError: Feedback; setNotice: Feedback }) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = ".csv,text/csv";
@@ -34,10 +35,15 @@ export function importTasksFromCsv({
         // Merge imported tasks with existing tasks
         const existingIds = new Set(data.tasks.map((t) => t.id));
         const newTasks = tasks.filter((t) => !existingIds.has(t.id));
-        await onSaveData({
+        const next = {
           ...data,
           tasks: [...data.tasks, ...newTasks],
-        });
+        };
+        if (onSaveOperation) {
+          await onSaveOperation(next, "create", { titles: newTasks.map((t) => t.title) });
+        } else {
+          await onSaveData(next);
+        }
         setNotice(lang === "zh" ? `成功导入 ${newTasks.length} 个任务！` : `Successfully imported ${newTasks.length} tasks!`);
       } catch {
         setError(

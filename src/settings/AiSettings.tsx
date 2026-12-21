@@ -6,7 +6,7 @@ import { Button, Input } from "../components/UiPrimitives";
 import { t } from "../i18n";
 import { type SettingsTarget } from "../settingsNavigation";
 import type { UtilityPanelProps } from "../SettingsPanel";
-import type { AiMemory, Settings } from "../types";
+import type { AiMemory, PlannerData, Settings } from "../types";
 import { reasoningModesForModel } from "../utils/aiModels";
 import { uid } from "../utils/ids";
 import { workspaceNow } from "../workspaceEnvironment";
@@ -22,10 +22,11 @@ export default function AiSettings({
   cloudReady,
   onSave,
   onSaveData,
+  onSaveOperation,
   onClearChatHistory,
   navigateSettings,
   setError,
-}: Pick<UtilityPanelProps, "lang" | "settings" | "data" | "cloudReady" | "onSave" | "onSaveData" | "onClearChatHistory"> & {
+}: Pick<UtilityPanelProps, "lang" | "settings" | "data" | "cloudReady" | "onSave" | "onSaveData" | "onSaveOperation" | "onClearChatHistory"> & {
   navigateSettings: (target: SettingsTarget) => void;
   setError: (message: string) => void;
 }) {
@@ -35,20 +36,24 @@ export default function AiSettings({
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
   const saveMemory = (memoryId: string, patch: Partial<AiMemory>) => {
     const now = workspaceNow().toISOString();
-    onSaveData({
+    const next: PlannerData = {
       ...data,
       aiMemories: (data.aiMemories || []).map((memory) => (memory.id === memoryId ? { ...memory, ...patch, updatedAt: now } : memory)),
-    });
+    };
+    const memory = (data.aiMemories || []).find((item) => item.id === memoryId);
+    if (onSaveOperation) void onSaveOperation(next, "edit", { title: (patch.content ?? memory?.content ?? "").slice(0, 40) });
+    else void onSaveData(next);
   };
   const addManualMemory = () => {
     const now = workspaceNow().toISOString();
-    onSaveData({
+    const content = lang === "zh" ? "新的 AI 记忆" : "New AI memory";
+    const next: PlannerData = {
       ...data,
       aiMemories: [
         ...(data.aiMemories || []),
         {
           id: uid("memory"),
-          content: lang === "zh" ? "新的 AI 记忆" : "New AI memory",
+          content,
           tags: ["manual"],
           source: "manual",
           createdAt: now,
@@ -57,7 +62,9 @@ export default function AiSettings({
           archived: false,
         },
       ],
-    });
+    };
+    if (onSaveOperation) void onSaveOperation(next, "create", { title: content });
+    else void onSaveData(next);
   };
 
   const requestProactiveLocation = () => {

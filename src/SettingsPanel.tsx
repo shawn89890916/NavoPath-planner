@@ -10,6 +10,7 @@ import {
   type PluginSettingsDestination,
 } from "./pluginSettingsNavigation";
 import type { ReadingLibrary } from "./reading/model";
+import type { TaskOperationKind } from "./components/TaskOperationHistory";
 import type { ReadingMutate } from "./reading/ReadingShelf";
 import { ConnectionAddMenu } from "./components/ConnectionAddMenu";
 import { useSettingsAnchor } from "./settings/useSettingsAnchor";
@@ -91,6 +92,7 @@ export type UtilityPanelProps = {
   onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>;
   onWidgetAction: (action: WidgetAction) => void;
   onSaveData: (next: PlannerData) => void | Promise<void>;
+  onSaveOperation?: (next: PlannerData, kind?: TaskOperationKind, options?: { title?: string; titles?: string[]; toast?: string }) => void | Promise<void>;
   isCurrentWorkspace?: () => boolean;
   onClearChatHistory: () => void;
   onShowAbout: () => void;
@@ -127,6 +129,7 @@ function SettingsShell({
   onSaveProfile,
   onWidgetAction,
   onSaveData,
+  onSaveOperation,
   isCurrentWorkspace,
   onClearChatHistory,
   onShowAbout,
@@ -747,7 +750,7 @@ function SettingsShell({
                               ),
                               "official:navo-ai": (
                                 <AiSettings
-                                  {...{ lang, settings, data, cloudReady, onSave, onSaveData, onClearChatHistory, navigateSettings, setError }}
+                                  {...{ lang, settings, data, cloudReady, onSave, onSaveData, onSaveOperation, onClearChatHistory, navigateSettings, setError }}
                                 />
                               ),
                               "official:desktop-widget": (
@@ -799,6 +802,7 @@ function SettingsShell({
                               data,
                               onSave,
                               onSaveData,
+                              onSaveOperation,
                               isCurrentWorkspace,
                               onSignOut,
                               onDeleteAccount,
