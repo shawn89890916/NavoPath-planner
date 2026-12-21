@@ -16,6 +16,22 @@
 - 修复将 Apple 日历中原有日程（包含组织者、参与者、发布标记、嵌入时区或零时长事件）切换至 NavoPath 日历后无法同步到 NavoPath 的问题，并保留原有的日程详情与提醒。
 - 新版云端 MCP 与 OAuth 授权现已向所有兼容 OAuth 2.1 动态注册与设备令牌的应用开放（包括 Muse 与 ChatGPT），支持跨应用的任务和日程双向读写（新建、修改、改期与删除）。
 
+### Desktop · 2.2.3 Beta 13
+
+#### 新增
+
+- 支持在 AI 设置中使用 ChatGPT 账号登录，直接通过个人 ChatGPT Plus / Pro / Business 订阅额度驱动 NavoPath AI（无需填写 API Key），令牌通过系统安全存储加密保存在本机，并支持自动刷新可用模型列表。
+
+### Desktop · 2.2.3 Beta 12
+
+#### 改进
+
+- 更新连接设置与开发者文档中新版云端 MCP 的说明，现准确标明 OAuth 2.1（含动态客户端注册，如 Muse、ChatGPT）与设备令牌均支持任务和日程的双向读写。
+
+#### 修复
+
+- 同步保留 Apple 日历与时间轴时间块之间的独立关联字段，防止旧设备同步时覆盖或恢复已取消的日程安排。
+
 ### Desktop · 2.2.3 Beta 11
 
 #### 改进
@@ -4340,6 +4356,22 @@
 - Existing Apple Calendar accounts reload their calendar on refresh so they can see newly supported native tasks and timeline schedules.
 - Fixed events originally created in Apple Calendar (including organizer, attendee, publish metadata, embedded time zones, or zero-duration events) failing to sync to NavoPath after moving them to the NavoPath calendar, while preserving original details and reminders.
 - The current cloud MCP endpoint and OAuth authorization now support all compatible OAuth 2.1 dynamic-registration clients and device tokens (including Muse and ChatGPT) with two-way task and schedule read/write access (create, edit, reschedule, and delete).
+
+### Desktop · 2.2.3 Beta 13
+
+#### Added
+
+- Added ChatGPT account sign-in in AI settings so desktop users can power NavoPath AI directly with their ChatGPT Plus / Pro / Business subscription quota without entering an API key, with OS-encrypted local token storage and live model discovery.
+
+### Desktop · 2.2.3 Beta 12
+
+#### Improved
+
+- Updated Connection settings and developer docs for the current cloud MCP endpoint to reflect that both OAuth 2.1 (including dynamic client registration for clients like Muse and ChatGPT) and device tokens support two-way task and schedule read/write access.
+
+#### Fixed
+
+- Preserved per-schedule Apple Calendar binding metadata during workspace sync so older devices cannot overwrite or restore cancelled schedule blocks.
 
 ### Desktop · 2.2.3 Beta 11
 
