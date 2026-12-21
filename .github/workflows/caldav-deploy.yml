@@ -1,0 +1,49 @@
+name: Deploy CalDAV service
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/caldav-deploy.yml'
+      - 'mcp-worker/src/caldav*.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: navopath-pages-production
+  cancel-in-progress: false
+
+jobs:
+  calendar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix mcp-worker
+
+      - name: Check calendar service
+        run: |
+          npm run typecheck --prefix mcp-worker
+          npm run test --prefix mcp-worker
+          npx vitest run src/caldavTasks.test.ts src/syncMerge.test.ts
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy calendar service
+        run: npm run deploy --prefix mcp-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
