@@ -35,3 +35,7 @@
 /stable-app/version.json
   Cache-Control: no-store
   X-Robots-Tag: noindex
+
+/changelog-version.json
+  Cache-Control: no-store
+  X-Robots-Tag: noindex

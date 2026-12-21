@@ -353,9 +353,9 @@ it("describes older visible releases in plain language without losing the previe
 
 describe("official desktop release archive", () => {
   it("lists every verified binary release in both languages without losing the historical baseline", () => {
-    expect(verifiedDesktopReleaseVersions.size).toBe(322);
+    expect(verifiedDesktopReleaseVersions.size).toBeGreaterThanOrEqual(328);
     const publishedBetas = [...verifiedDesktopReleaseVersions].filter(version => version.includes("-beta."));
-    expect(publishedBetas).toHaveLength(240);
+    expect(publishedBetas.length).toBeGreaterThanOrEqual(246);
     expect(archivedDesktopReleases.length).toBe(41);
     for (const language of ["zh", "en"] as const) {
       const canonical = parseStructuredChangelog(realChangelog, language).dates;
@@ -387,6 +387,12 @@ describe("official desktop release archive", () => {
       expect(beta13[0].notes[0].archive).toBeUndefined();
       expect(beta13[0].notes[0].categories.flatMap(category => category.entries)).toHaveLength(7);
       expect(beta13[0].releaseUrl).toBe("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.2-beta.13");
+      const beta223 = beta.filter(entry => entry.id === "release-beta-2-2-3-9");
+      expect(beta223).toHaveLength(1);
+      expect(beta223[0].releaseUrl).toBe("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.3-beta.9");
+      const beta223Start = beta.filter(entry => entry.id === "release-beta-2-2-3-2");
+      expect(beta223Start).toHaveLength(1);
+      expect(beta223Start[0].releaseUrl).toBe("https://github.com/shawn89890916/NavoPath-planner/releases/tag/v2.2.3-beta.2");
       expect(beta.find(entry => entry.id === "release-beta-2-0-0-44")?.releaseUrl).toMatch(/v2\.0\.0-beta\.44$/);
       expect(beta.find(entry => entry.id === "release-beta-1-6-4-2")?.notes[0].archive).toBe("tag");
       expect(beta.filter(entry => entry.id === "release-beta-1-7-0-148")).toHaveLength(1);
@@ -396,6 +402,9 @@ describe("official desktop release archive", () => {
   it("does not link tag-only records or unrelated integration archives", () => {
     expect(verifiedDesktopReleaseUrl("2.2.2-beta.4")).toBeUndefined();
     expect(verifiedDesktopReleaseUrl("2.2.2-beta.99")).toBeUndefined();
+    expect(verifiedDesktopReleaseUrl("2.2.3-beta.1")).toBeUndefined();
+    expect(verifiedDesktopReleaseUrl("2.2.3-beta.4")).toBeUndefined();
+    expect(verifiedDesktopReleaseUrl("2.2.3-beta.5")).toBeUndefined();
     expect(verifiedDesktopReleaseUrl("navopath-sync-v1.0.2")).toBeUndefined();
     expect(verifiedDesktopReleaseUrl("1.0.0")).toMatch(/v1\.0\.0$/);
   });

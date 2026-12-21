@@ -27,7 +27,7 @@ concurrency:
 jobs:
   stable:
     if: >-
-      (github.event_name != 'release' || (!github.event.release.prerelease && !github.event.release.draft)) &&
+      (github.event_name != 'release' || !github.event.release.draft) &&
       (github.event_name != 'workflow_run' ||
         (github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -40,6 +40,18 @@ jobs:
       sha: ${{ steps.select.outputs.sha }}
       deploy: ${{ steps.select.outputs.deploy }}
     steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
       - name: Select the published application release
         id: select
         shell: bash
@@ -75,9 +87,19 @@ jobs:
           fi
           deploy=true
           if [[ "$EVENT" == schedule || "$EVENT" == release || "$EVENT" == workflow_run ]]; then
-            if curl -fsS --max-time 15 https://app.navopath.com/stable-app/version.json \
+            deploy=false
+            if ! curl -fsS --max-time 15 https://app.navopath.com/stable-app/version.json \
                 | jq -e --arg tag "$tag" --arg sha "$sha" '.tag == $tag and .sha == $sha' > /dev/null; then
-              deploy=false
+              deploy=true
+            fi
+            sync_json="$(node scripts/sync-published-changelog.mjs --check)"
+            if jq -e '.changed == true' <<< "$sync_json" > /dev/null; then
+              deploy=true
+            fi
+            expected_fp="$(jq -er '.fingerprint' <<< "$sync_json")"
+            if ! curl -fsS --max-time 15 https://navopath.com/changelog-version.json \
+                | jq -e --arg fp "$expected_fp" '.fingerprint == $fp' > /dev/null; then
+              deploy=true
             fi
           fi
           printf 'tag=%s\nsha=%s\ndeploy=%s\n' "$tag" "$sha" "$deploy" >> "$GITHUB_OUTPUT"
@@ -86,12 +108,14 @@ jobs:
     needs: stable
     if: needs.stable.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.ref }}
+          ref: ${{ (github.event_name == 'release' || github.event_name == 'workflow_run' || github.event_name == 'schedule') && github.event.repository.default_branch || github.ref }}
           fetch-depth: 0
 
       - name: Determine whether to deploy only Pages
@@ -114,7 +138,7 @@ jobs:
             while IFS= read -r -d '' file; do
               changed=true
               case "$file" in
-                index.html|functions/index.ts|functions/api/supabase/*|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
+                index.html|functions/index.ts|functions/api/supabase/*|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|scripts/sync-published-changelog.mjs|scripts/sync-published-changelog.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml) ;;
                 *) pages_only=false ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
@@ -134,13 +158,30 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Sync published desktop releases to website changelog
+        id: changelog_sync
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sync_json="$(node scripts/sync-published-changelog.mjs --write)"
+          echo "$sync_json"
+          printf 'changed=%s\n' "$(jq -r '.changed' <<< "$sync_json")" >> "$GITHUB_OUTPUT"
+          printf 'summary=%s\n' "$(jq -r '.summary' <<< "$sync_json")" >> "$GITHUB_OUTPUT"
+
       - name: Enforce product changelog
         shell: bash
         env:
+          EVENT: ${{ github.event_name }}
           CHANGELOG_BASE_REF: ${{ github.event.before || format('{0}^', github.sha) }}
         run: |
-          node --test scripts/changelog-maintain.test.mjs
-          node scripts/changelog-maintain.mjs --check --check-diff="$CHANGELOG_BASE_REF...HEAD" --baseline-ref="$CHANGELOG_BASE_REF" --audit-migration-if-legacy
+          node --test scripts/changelog-maintain.test.mjs scripts/sync-published-changelog.test.mjs
+          if [[ "$EVENT" == push ]]; then
+            node scripts/changelog-maintain.mjs --check --check-diff="$CHANGELOG_BASE_REF...HEAD" --baseline-ref="$CHANGELOG_BASE_REF" --audit-migration-if-legacy
+          else
+            node scripts/changelog-maintain.mjs --check --baseline-ref=HEAD --audit-migration-if-legacy
+          fi
           node scripts/changelog-maintain.mjs --extract-deploy-summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test
@@ -151,6 +192,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Record deployed website changelog fingerprint
+        run: node scripts/sync-published-changelog.mjs --write-version-file=dist/changelog-version.json
 
       - name: Check bundle size
         run: npm run size:check
@@ -233,3 +277,33 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Commit synced changelog to main
+        if: steps.changelog_sync.outputs.changed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_SUMMARY: ${{ steps.changelog_sync.outputs.summary }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add CHANGELOG.md src/changelogReleaseIndex.ts
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "docs: sync published desktop changelog ($SYNC_SUMMARY)"
+          if ! git push origin HEAD:main; then
+            git fetch origin main
+            git reset --hard origin/main
+            retry_json="$(node scripts/sync-published-changelog.mjs --write)"
+            echo "$retry_json"
+            node scripts/changelog-maintain.mjs --check --baseline-ref=origin/main
+            git add CHANGELOG.md src/changelogReleaseIndex.ts
+            if git diff --cached --quiet; then
+              exit 0
+            fi
+            retry_summary="$(jq -r '.summary' <<< "$retry_json")"
+            git commit -m "docs: sync published desktop changelog ($retry_summary)"
+            git push origin HEAD:main
+          fi

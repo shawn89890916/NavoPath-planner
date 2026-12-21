@@ -1,6 +1,81 @@
 # NavoPath 更新日志
 
+## 2026-12-21
+
+### Desktop · 2.2.3 Beta 9
+
+#### 改进
+
+- 登录云端账号时，若云端暂无任务，会自动同步本机的任务、设置与已安装插件；若云端和本机都有数据，可自由选择合并两边、用本机覆盖云端或仅使用云端，未选择覆盖前会保留本机副本。
+
+#### 修复
+
+- 修复点击完成候选任务时，任务行在收起消失过程中抽搐一下的问题，并让勾选框与下方任务上移过渡更连贯。
+- 修复登录或合并本机工作区时设置被重置为默认值、已安装插件消失且需重新下载的问题。
+
+### Desktop · 2.2.3 Beta 8
+
+#### 新增
+
+- 我们很高兴NavoPath已成功在Microsoft Store上线。
+
+#### 改进
+
+- 连接页现在能区分暂时无法检查和服务尚未开放。
+- Beta 8 尚未开放将 NavoPath 任务发送到 Todoist，现有导入方式不变。
+- 项目编辑页默认只显示未完成任务，可一键切换查看全部任务，并使用与常规任务块一致的卡片样式展示任务；点击任务可直接打开任务详情。
+- 打开时间轴上的项目时间块详情时，时间块编辑与删除入口现在优先显示在面板顶部。
+
+#### 修复
+
+- 修复将项目转换为任务或习惯（以及其他实体类型转换）后缺少撤销提示、且撤销时原项目下的任务和习惯关联丢失的问题。
+- 修复项目整体拖到时间轴后无法移除、拖动时缺少预览卡片或吸附效果，以及时间块上下边缘没有调整时长拖拽条的问题。现在可拖回任务区、通过右键菜单或 Delete 键移除项目时间块，并支持直接拖拽上下边缘调整时长。
+
+### Web
+
+#### 改进
+
+- 官网更新日志现会在每次发布新的桌面正式版或 Beta 版本后自动同步展示。
+
+## 2026-12-20
+
+### Desktop · 2.2.3 Beta 7
+
+#### 改进
+
+- Windows Beta 7 测试版。Todoist 双向同步还未上线，现有连接仍是只读。
+
+### Desktop · 2.2.3 Beta 6
+
+#### 修复
+
+- 移动、调整或取消重复日程时，仅修改选中的一次，保留其他日期的安排。
+- 从键盘搜索切换任务时，保存当前编辑并将焦点移至目标任务。
+- 恢复备份前检查版本和任务、项目数据，避免无效备份覆盖工作区。
+- 归档项目的任务从候选区移除，仍可通过搜索找到并恢复项目。
+- 改善短视口和软键盘下的任务详情与备注操作，输入法组合时按 Esc 不会误关闭详情。
+- 移动习惯安排浮层不再遮挡操作，任务勾选框间距更清晰。
+- 项目推进块和跨日续段可拖动到目标时间，删除推进块时保留真实子任务。
+- 关闭或保存任务抽屉时保留已独立保存的字段，避免多余撤销。
+- 重复日程返回候选区时保留独立的子任务清单，避免关联原任务的日历资源。
+- 切换工作区或对话时停止旧的 AI 请求，避免旧结果写入当前工作区。
+- 切换工作区后清空 AI 审计记录，延迟响应不会覆盖当前面板。
+
 ## 2026-12-19
+
+### Desktop · 2.2.3 Beta 3
+
+#### 改进
+
+- 日程模板可直接新建或编辑，切换模板时不会挤压时间轴；编辑时只显示保存和取消。
+- 打开新版桌面端时会按现有设置检查插件更新，也可以在插件页单独检查。
+
+### Desktop · 2.2.3 Beta 2
+
+#### 改进
+
+- 竖屏下，从任务的「更多」菜单调整时长或安排时间，长项目名会自动换行。
+- 横屏快速添加任务时，项目选择框随名称宽度调整，减少留白。
 
 ### Desktop · 2.2.2
 
@@ -4217,7 +4292,82 @@
 
 # NavoPath Changelog
 
+## 2026-12-21
+
+### Desktop · 2.2.3 Beta 9
+
+#### Improved
+
+- When signing in to a cloud account with no tasks, local tasks, settings, and installed plugins now sync to the cloud automatically; when both sides contain data, you can choose to merge both, replace the cloud with this device, or use cloud only, keeping the local copy safe until replaced.
+
+#### Fixed
+
+- Fixed candidate tasks twitching before disappearing when marked complete, and smoothed checkbox feedback and the upward shift of following tasks.
+- Fixed signing in or merging a local workspace resetting settings to defaults and clearing installed plugins so they had to be downloaded again.
+
+### Desktop · 2.2.3 Beta 8
+
+#### Added
+
+- We’re excited to share that NavoPath is now available on the Microsoft Store.
+
+#### Improved
+
+- The Connections page now distinguishes a temporary check failure from a service that isn’t available.
+- Sending NavoPath tasks to Todoist isn’t enabled in Beta 8; existing imports are unchanged.
+- The project editor now defaults to showing unfinished tasks with a toggle to view all tasks, renders them with the same card style as regular task blocks, and opens task details when clicked.
+- Opening a project time block from the timeline now places its time-block editor and delete action at the top of the drawer.
+
+#### Fixed
+
+- Fixed converting a project to a task or habit (and other entity conversions) missing an undo option and losing child task and habit links when undone.
+- Fixed project time blocks on the timeline lacking removal controls, drag previews/snap feedback, and resize handles. You can now remove them by dragging back to the task panel, using the context menu or Delete key, and drag the top or bottom edge directly to adjust duration.
+
+### Web
+
+#### Improved
+
+- The official website changelog now automatically syncs and displays newly published desktop stable and Beta releases.
+
+## 2026-12-20
+
+### Desktop · 2.2.3 Beta 7
+
+#### Improved
+
+- Windows Beta 7. This prerelease is for the Windows Beta update channel only. Todoist two-way sync is not live yet; the existing integration remains read-only.
+
+### Desktop · 2.2.3 Beta 6
+
+#### Fixed
+
+- Moving, adjusting or cancelling a recurring schedule changes only the selected occurrence and preserves other dates.
+- Switching tasks through keyboard search saves the current edits and moves focus to the target task.
+- Backup restoration checks the version and task and project data before replacing the workspace.
+- Archived project tasks leave candidate lists. Search can still find them and restore their projects.
+- Task details and notes work better in short viewports and with the on-screen keyboard. Escape keeps details open during IME composition.
+- Habit scheduling menus no longer cover mobile controls, and task checkboxes have clearer spacing.
+- Project progress blocks and overnight continuations can be dragged to the intended time. Removing a progress block preserves its actual subtasks.
+- Closing or saving the task drawer preserves independently saved fields and avoids unnecessary undo entries.
+- Returning a recurring occurrence creates an independent checklist without linking the original calendar resource.
+- Switching workspaces or conversations stops old AI requests from writing into the current workspace.
+- Switching workspaces clears AI audit history and prevents delayed responses from overwriting the current panel.
+
 ## 2026-12-19
+
+### Desktop · 2.2.3 Beta 3
+
+#### Improved
+
+- Create or edit a schedule template directly. Switching templates keeps the timeline in place, and the editor shows Save and Cancel instead of Apply.
+- Opening a new desktop version checks for plugin updates according to your existing settings. You can also check from the Plugins page.
+
+### Desktop · 2.2.3 Beta 2
+
+#### Improved
+
+- In portrait view, change the duration or schedule a task from its More menu. Long project names wrap onto the next line.
+- In landscape view, the project picker fits its label when you quick-add a task, removing extra space.
 
 ### Desktop · 2.2.2
 
