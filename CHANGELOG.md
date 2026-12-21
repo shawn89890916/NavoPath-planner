@@ -12,6 +12,17 @@
 - 修复将 Apple 日历中原有日程（包含组织者、参与者、发布标记、嵌入时区或零时长事件）切换至 NavoPath 日历后无法同步到 NavoPath 的问题，并保留原有的日程详情与提醒。
 - 新版云端 MCP 与 OAuth 授权现已向所有兼容 OAuth 2.1 动态注册与设备令牌的应用开放（包括 Muse 与 ChatGPT），支持跨应用的任务和日程双向读写（新建、修改、改期与删除）。
 
+### Desktop · 2.2.3 Beta 11
+
+#### 改进
+
+- 活动历史与 `Ctrl/Cmd+Z` 现已记录并支持撤销更多工作区操作，包括规划视图树形移动与层级调整、项目时间块安排/编辑/移动/调整时长/删除、专注计时记录、倒计时安排、日程模板、AI 建议与子任务、CSV 导入、AI 记忆及插件更新。
+
+#### 修复
+
+- 修复删除或修改关联项后撤销无法完整还原状态的问题：现已完整恢复项目的下一步任务、已删除任务的专注记录与原有列表位置、父任务与子任务关联、删除项目时解绑的任务与习惯，以及转换习惯时的每日打卡记录。
+- 修复连续快速按 `Ctrl/Cmd+Z` 或重命名任务后触发后台 AI 自动补全导致撤销意外失败的问题。
+
 ### Desktop · 2.2.3 Beta 10
 
 #### 修复
@@ -4321,6 +4332,17 @@
 - Existing Apple Calendar accounts reload their calendar on refresh so they can see newly supported native tasks and timeline schedules.
 - Fixed events originally created in Apple Calendar (including organizer, attendee, publish metadata, embedded time zones, or zero-duration events) failing to sync to NavoPath after moving them to the NavoPath calendar, while preserving original details and reminders.
 - The current cloud MCP endpoint and OAuth authorization now support all compatible OAuth 2.1 dynamic-registration clients and device tokens (including Muse and ChatGPT) with two-way task and schedule read/write access (create, edit, reschedule, and delete).
+
+### Desktop · 2.2.3 Beta 11
+
+#### Improved
+
+- Activity History and `Ctrl/Cmd+Z` now record and undo more workspace actions, including Planning tree moves and hierarchy changes, project time block scheduling/edits/moves/resizes/deletions, focus timer sessions, countdown schedules, schedule templates, AI suggestions and subtasks, CSV imports, AI memories, and plugin updates.
+
+#### Fixed
+
+- Fixed undo leaving incomplete state after deleting or modifying linked items: undoing now restores a project’s next task, deleted tasks’ recorded focus time entries and original list positions, parent/subtask links, detached tasks and habits when a project is deleted, and daily check-ins when a habit is converted.
+- Fixed rapid consecutive `Ctrl/Cmd+Z` presses or background AI task enrichment after renaming a task causing undo to fail unexpectedly.
 
 ### Desktop · 2.2.3 Beta 10
 
