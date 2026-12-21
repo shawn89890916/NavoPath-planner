@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react";
-import type { AiMemory, ExternalCalendarSource, Language, PlannerData, Settings, WidgetAction } from "./types";
+import type { AiMemory, ExternalCalendarSource, Language, PlannerData, Settings, StoredAccountSummary, WidgetAction } from "./types";
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCallback } from "react";
 import { getWorkspaceDemoRuntime, getWorkspaceStorage, workspaceNow } from "./workspaceEnvironment";
@@ -313,8 +313,9 @@ function SettingsCategoryIcon({ category }: { category: SettingsCategory }) {
 }
 
 const LocalCloudRecoverySettings = lazy(() => import("./components/LocalCloudRecoverySettings"));
+const MultiAccountSettings = lazy(() => import("./components/MultiAccountSettings"));
 
-export function UtilityPanel({ kind, settings, initialSection, compactLayout, data, authEmail, onClose, onSave, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, offlineCopy, onOpenDeviceWorkspace, onMergeDeviceWorkspace, lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; compactLayout: boolean; data: PlannerData; authEmail: string; onClose: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; offlineCopy?: boolean; onOpenDeviceWorkspace?: () => void; onMergeDeviceWorkspace?: () => void; lang: Language }) {
+export function UtilityPanel({ kind, settings, initialSection, compactLayout, data, authEmail, accounts, activeAccountId, cloudConfigured, accountBusy, onAddAccount, onSwitchAccount, onSwitchToLocalWorkspace, onSignOutAccount, onUpdateAccountMeta, onClose, onSave, onSaveProfile, onWidgetAction, onSaveData, onClearChatHistory, onShowAbout, onOpenNotifications, onSignOut, onDeleteAccount, onSyncNow, isManualSyncing, cloudReady, cloudLogin, checkCloudAvailability, offlineCopy, onOpenDeviceWorkspace, onMergeDeviceWorkspace, lang }: { kind: "settings" | "about"; settings: Settings; initialSection?: SettingsTargetInput; compactLayout: boolean; data: PlannerData; authEmail: string; accounts?: StoredAccountSummary[]; activeAccountId?: string | null; cloudConfigured?: boolean; accountBusy?: boolean; onAddAccount?: (email: string, password: string, options?: { switchImmediately?: boolean }) => Promise<{ needsEmailCheck?: boolean }>; onSwitchAccount?: (accountId: string) => Promise<void>; onSwitchToLocalWorkspace?: () => Promise<void>; onSignOutAccount?: (accountId: string) => Promise<void>; onUpdateAccountMeta?: (accountId: string, patch: { label?: string; color?: string }) => void; onClose: () => void; onSave: (patch: Partial<Settings>) => void; onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>; onWidgetAction: (action: WidgetAction) => void; onSaveData: (next: PlannerData) => void; onClearChatHistory: () => void; onShowAbout: () => void; onOpenNotifications?: () => void; onSignOut?: () => void; onDeleteAccount?: () => void; onSyncNow?: (direction?: "push" | "pull" | "both") => Promise<boolean> | void; isManualSyncing?: boolean; cloudReady?: boolean; cloudLogin?: import("react").ReactNode; checkCloudAvailability?: () => Promise<boolean>; offlineCopy?: boolean; onOpenDeviceWorkspace?: () => void; onMergeDeviceWorkspace?: () => void; lang: Language }) {
   const resolvedInitial = normalizeSettingsTarget(initialSection);
   const isDesktopRuntime = Boolean(window.desktopApi);
   const resolveRuntimeTarget = (target: SettingsTarget): SettingsTarget => target.category === "plugins" && target.pluginPage && target.pluginPage === spPluginConnection(extensionService.getSnapshot()).page?.id ? { category: "integrations", anchor: "connection-super-productivity" } : target.category === "widget" && !isDesktopRuntime ? { category: "general" } : target;
@@ -1147,7 +1148,7 @@ export function UtilityPanel({ kind, settings, initialSection, compactLayout, da
               </div>
             </SettingSection>}
             {settingsTarget.category === "ai" && <SettingSection title="Navo AI" description={lang === "zh" ? "模型由服务端网关自动路由；本地估时、分类与排程在 AI 不可用时仍可工作。" : "Models are routed by the server gateway; local estimation, classification, and scheduling still work when AI is unavailable."}>
-              <SettingRow layout="stacked" anchor="ai-provider" title={lang === "zh" ? "AI 提供商与密钥" : "AI provider and key"} description={lang === "zh" ? "支持 DeepSeek、SiliconFlow、OpenAI、Anthropic、GLM 和通义千问。" : "Supports DeepSeek, SiliconFlow, OpenAI, Anthropic, GLM, and Qwen."} control={<Suspense fallback={null}><AiProviderSettings lang={lang} onSave={onSave} /></Suspense>} />
+              <SettingRow layout="stacked" anchor="ai-provider" title={lang === "zh" ? "AI 提供商与密钥" : "AI provider and key"} description={lang === "zh" ? "支持 ChatGPT 账号登录（独立共用额度）及 DeepSeek、SiliconFlow、OpenAI、Anthropic、GLM 和通义千问。" : "Supports ChatGPT account login (independent shared quota), DeepSeek, SiliconFlow, OpenAI, Anthropic, GLM, and Qwen."} control={<Suspense fallback={null}><AiProviderSettings lang={lang} onSave={onSave} /></Suspense>} />
               <details className="df-settings-progressive"><summary>{lang === "zh" ? "进阶模型设置" : "Advanced model settings"}</summary><div className="df-settings-progressive-body">
               <SettingRow anchor="ai-reasoning" title={lang === "zh" ? "思考模式" : "Reasoning mode"} control={<SettingSelect value={settings.reasoningMode || "instant"} ariaLabel={lang === "zh" ? "思考模式" : "Reasoning mode"} onChange={(value) => onSave({ reasoningMode: value as Settings["reasoningMode"] })} options={[
                 { value: "instant", label: lang === "zh" ? "即时" : "Instant" },
@@ -1198,6 +1199,20 @@ export function UtilityPanel({ kind, settings, initialSection, compactLayout, da
             {!compactLayout && settingsTarget.category === "account-data" && <SettingSection anchor="account-profile" title={lang === "zh" ? "个人资料" : "Profile"}>
               {profileHero}
             </SettingSection>}
+            {settingsTarget.category === "account-data" && <Suspense fallback={null}><MultiAccountSettings
+              lang={lang}
+              accounts={accounts || []}
+              activeAccountId={activeAccountId ?? null}
+              isCloudMode={Boolean(cloudReady)}
+              cloudConfigured={Boolean(cloudConfigured)}
+              busy={accountBusy}
+              onAddAccount={onAddAccount}
+              onSwitchAccount={onSwitchAccount}
+              onSwitchToLocalWorkspace={onSwitchToLocalWorkspace}
+              onSignOutAccount={onSignOutAccount}
+              onUpdateAccountMeta={onUpdateAccountMeta}
+              onOpenAiSettings={() => navigateSettings({ category: "ai", anchor: "ai-provider" })}
+            /></Suspense>}
             {settingsTarget.category === "account-data" && <SettingSection
               anchor="data-backup"
               title={lang === "zh" ? "数据与备份" : "Data & Backup"}
@@ -1327,7 +1342,7 @@ export function UtilityPanel({ kind, settings, initialSection, compactLayout, da
                   for (let i = 0; i < localStorage.length; i += 1) {
                     const key = localStorage.key(i);
                     if (!key) continue;
-                    if (key.startsWith("sb-") || key.startsWith("supabase")) { preserve.push(key); continue; }
+                    if (key.startsWith("sb-") || key.startsWith("supabase") || key === "navopath.accounts.v1" || key.startsWith("navopath.chatgpt-")) { preserve.push(key); continue; }
                     toRemove.push(key);
                   }
                   for (const key of toRemove) localStorage.removeItem(key);

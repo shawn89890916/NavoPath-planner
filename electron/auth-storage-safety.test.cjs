@@ -12,9 +12,13 @@ const {
 } = require("./auth-storage-safety.cjs");
 
 test("accepts only object-shaped authentication storage and filters invalid values", () => {
-  assert.deepEqual(parseAuthStorageSource('{"sb-project-auth-token":"safe:value","ignored":"value","bad":4}'), {
+  const acctKey = "sb-project-acct-123e4567-e89b-12d3-a456-426614174000-auth-token";
+  assert.deepEqual(parseAuthStorageSource(`{"sb-project-auth-token":"safe:value","${acctKey}":"safe:acct","sb-project-acct-not-a-uuid-auth-token":"bad","ignored":"value","bad":4}`), {
     ok: true,
-    data: { "sb-project-auth-token": "safe:value" },
+    data: {
+      "sb-project-auth-token": "safe:value",
+      [acctKey]: "safe:acct",
+    },
   });
   assert.deepEqual(parseAuthStorageSource("null"), { ok: false, reason: "invalid-root" });
   assert.deepEqual(parseAuthStorageSource("[]"), { ok: false, reason: "invalid-root" });

@@ -4,7 +4,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { localIsoDate } from "./utils/localDate";
 import { filterAiModels } from "./utils/aiModels";
-import { readLocalAiProviderConfig } from "./aiProviderConfig";
+import { readLocalAiProviderConfig, type LocalAiProviderConfig } from "./aiProviderConfig";
+import { resolveChatGptAccessToken } from "./chatgptAuth";
 import type { AgentAuditEntry, AgentRunState } from "./types";
 
 export type AiMode = "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory";
@@ -203,8 +204,14 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
     const currentDate = localIsoDate();
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const context = { ...((params.context as Record<string, unknown>) || {}), currentDate, timezone };
+    let providerConfig: LocalAiProviderConfig = params.providerConfig || readLocalAiProviderConfig();
+    if (providerConfig.provider === "chatgpt") {
+      const apiKey = providerConfig.apiKey || await resolveChatGptAccessToken();
+      providerConfig = { ...providerConfig, apiKey, baseUrl: "https://api.openai.com/v1" };
+      if (controller.signal.aborted) throw new DOMException("aborted", "AbortError");
+    }
     const invoke = () => client.functions.invoke("ai-assistant", {
-      body: { ...params, providerConfig: params.providerConfig || readLocalAiProviderConfig(), context, signal: undefined, timeoutMs: undefined },
+      body: { ...params, providerConfig, context, signal: undefined, timeoutMs: undefined },
       signal: controller.signal,
       timeout: timeoutMs,
     });

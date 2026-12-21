@@ -176,6 +176,8 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("engagement", { category: "workflow" }, "投入度评分", "Engagement rating", "engagement effort focus density weighted 80% 投入 专注 评分 颜色 密度 时长 加权"),
 
   entry("account", { category: "account-data" }, "个人资料与账户", "Profile & account", "avatar name plan subscription 头像 用户名 方案"),
+  entry("multi-account", { category: "account-data" }, "多账号与工作区", "Multi-account & workspaces", "switch account workspace simultaneous login multi 多账号 切换账号 同时登录 工作区 账号管理"),
+  entry("chatgpt-ai-auth", { category: "account-data" }, "ChatGPT AI 独立登录", "ChatGPT AI login", "chatgpt oauth quota shared subscription 额度 共用 不登出"),
   entry("sync", { category: "account-data" }, "同步", "Sync", "cloud interval push pull 云端"),
   entry("updates", { category: "general" }, "应用更新", "App updates", "desktop version 桌面 版本"),
   entry("beta-updates", { category: "general" }, "接受 Beta 更新", "Accept Beta updates", "beta prerelease preview 测试 预览 更新"),
@@ -184,7 +186,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("clear-local-data", { category: "account-data" }, "清空本地数据", "Clear local data", "delete danger 删除 危险"),
   entry("delete-account", { category: "account-data" }, "删除账户", "Delete account", "danger sign out logout 危险 退出"),
 
-  entry("ai-provider", { category: "ai" }, "AI 提供商与密钥", "AI provider and key", "API key provider model 服务商 密钥"),
+  entry("ai-provider", { category: "ai" }, "AI 提供商与密钥", "AI provider and key", "API key provider model chatgpt oauth subscription quota 服务商 密钥 额度"),
   entry("ai-model", { category: "ai", anchor: "ai-provider" }, "高级模型偏好", "Advanced model preference", "model routing 模型"),
   entry("ai-reasoning", { category: "ai" }, "思考模式", "Reasoning mode", "instant high xhigh"),
   entry("ai-estimate", { category: "ai" }, "自动估算任务用时", "Estimate task duration", "AI duration"),

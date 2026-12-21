@@ -82,6 +82,12 @@
 
 ### Web
 
+#### 新增
+
+- 支持多账号同时登录与工作区切换：可在「设置 → 账户与数据 → 多账号与工作区」中同时登录多个 NavoPath 云同步账号、自定义工作区名称与颜色标识、随时切换活动账号或单独退出某个账号，切换与退出不会中断其他账号的登录状态。
+- 任务区顶栏现已支持快速切换并直接查看其他已登录账号或本机工作区的任务列表，可在不离开当前时间轴的情况下勾选完成、刷新或将任务复制到当前工作区的今日候选，也可一键完整切换工作区。
+- ChatGPT 登录现已与 NavoPath 云同步账号完全解耦：无需退出当前云同步账号即可使用 ChatGPT 订阅额度驱动 Navo AI（桌面端支持一键 OAuth 登录、系统加密存储与自动刷新模型列表；网页端支持本机访问令牌），所有已登录的工作区共用同一套 AI 额度。
+
 #### 改进
 
 - 官网更新日志现会在每次发布新的桌面正式版或 Beta 版本后自动同步展示。
@@ -4422,6 +4428,12 @@
 - Fixed project time blocks on the timeline lacking removal controls, drag previews/snap feedback, and resize handles. You can now remove them by dragging back to the task panel, using the context menu or Delete key, and drag the top or bottom edge directly to adjust duration.
 
 ### Web
+
+#### Added
+
+- Added simultaneous multi-account sign-in and workspace management in Settings → Account & Data → Multi-account & workspaces: sign in to multiple NavoPath cloud sync accounts at the same time, customize workspace labels and color markers, switch active accounts on demand, or sign out of an individual account without disconnecting others.
+- Added a workspace switcher bar in the Tasks area so you can view tasks from other signed-in accounts or the local device workspace without leaving your active timeline, complete or refresh tasks, copy a task into your active Today's Candidates, or switch the full workspace in one click.
+- Decoupled ChatGPT login from NavoPath cloud sync accounts: sign in with ChatGPT to power Navo AI without signing out of cloud sync (one-click OAuth with OS-encrypted token storage and model refresh on desktop, or local access token on web), sharing one AI quota across all signed-in workspaces.
 
 #### Improved
 

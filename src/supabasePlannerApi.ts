@@ -10,6 +10,13 @@ import { fallbackData, normalizeData, type CloudAuthenticationApi } from "./brow
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
 import { mergePlannerData } from "./syncMerge";
 import { mergeExtensionSettings } from "./extensions/packages";
+import {
+  accountCodeVerifierStorageKey,
+  accountSessionStorageKey,
+  removeStoredAccount,
+  updateStoredAccountMeta,
+  upsertStoredAccount,
+} from "./accountManager";
 
 const PROFILE_TABLE = "dayflow_profiles";
 
@@ -205,6 +212,57 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   let profileCache: ScopedProfile | null = null;
   let profilePromise: { userId: string; authVersion: number; value: Promise<ScopedProfile> } | null = null;
 
+  const secondaryClients = new Map<string, SupabaseClient>();
+
+  async function mirrorSessionToAccountSlot(session: { access_token?: string; refresh_token?: string; user?: User | null } | null | undefined, options: { setActive?: boolean } = {}) {
+    if (recoveryCallback || !session?.user?.id) return;
+    upsertStoredAccount({ id: session.user.id, email: session.user.email || "" }, options);
+    if (!session.access_token || !session.refresh_token) return;
+    try {
+      const serialized = JSON.stringify(session);
+      await authSessionStorage.setItem(accountSessionStorageKey(authStorageKey, session.user.id), serialized);
+    } catch {
+      // Never block active auth if mirroring to a secondary slot fails.
+    }
+  }
+
+  function getSecondaryClient(accountId: string): SupabaseClient {
+    const existing = secondaryClients.get(accountId);
+    if (existing) return existing;
+    const secondary = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: accountSessionStorageKey(authStorageKey, accountId),
+        storage: authSessionStorage,
+      },
+      global: { fetch: cloudFetch },
+    });
+    secondaryClients.set(accountId, secondary);
+    return secondary;
+  }
+
+  async function requireSecondarySession(accountId: string) {
+    const secondary = getSecondaryClient(accountId);
+    const { data, error } = await secondary.auth.getSession();
+    if (error || !data.session) {
+      throw new Error("该账号的登录状态已过期，请重新登录。");
+    }
+    let session = data.session;
+    const expiresAtMs = typeof session.expires_at === "number" ? session.expires_at * 1000 : 0;
+    if (expiresAtMs && expiresAtMs - Date.now() < 60_000 && typeof secondary.auth.refreshSession === "function") {
+      const refreshed = await secondary.auth.refreshSession();
+      if (!refreshed.error && refreshed.data.session) {
+        session = refreshed.data.session;
+      }
+    }
+    if (session.user?.id !== accountId) {
+      throw new Error("该账号的登录状态已失效，请重新登录。");
+    }
+    return { secondary, session };
+  }
+
   const setCachedUser = (user: User | null) => {
     const currentUserId = cachedUser?.id ?? null;
     const nextUserId = user?.id ?? null;
@@ -224,6 +282,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       const { data, error } = await supabase.auth.refreshSession();
       if (error || !data.session) return false;
       setCachedUser(data.session.user);
+      void mirrorSessionToAccountSlot(data.session, { setActive: true });
       return true;
     } catch {
       return false;
@@ -235,10 +294,12 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     if (error && isWorkspaceOutage(error)) noteStartupOutage();
     if (authVersion === initialAuthVersion && cachedUser === undefined) {
       setCachedUser(data.session?.user ?? null);
+      if (data.session) void mirrorSessionToAccountSlot(data.session, { setActive: true });
     }
   });
   supabase.auth.onAuthStateChange((_event, session) => {
     setCachedUser(session?.user ?? null);
+    if (session) void mirrorSessionToAccountSlot(session, { setActive: true });
   });
 
   async function getUser() {
@@ -522,6 +583,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw new Error(authErrorMessage(error.message));
       setCachedUser(data.user ?? null);
+      if (data.session) await mirrorSessionToAccountSlot(data.session, { setActive: true });
       return { user: publicUser(data.user) };
     },
 
@@ -537,7 +599,184 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (!data.user || !data.session) throw new Error("Missing session after authentication");
       offlineRecoveryAllowed = true;
       setCachedUser(data.user);
+      await mirrorSessionToAccountSlot(data.session, { setActive: true });
       return { needsEmailCheck: false };
+    },
+
+    addAccount: async (email, password) => {
+      // Preserve the active account's latest session in its slot before authenticating another account.
+      const existingActive = cachedUser;
+      if (existingActive) {
+        const currentSessionRes = await supabase.auth.getSession().catch(() => null);
+        if (currentSessionRes?.data?.session) {
+          await mirrorSessionToAccountSlot(currentSessionRes.data.session, { setActive: true });
+        }
+      }
+      // Authenticate through an ephemeral client so the active account's storage/session is never disturbed.
+      const isolatedClient = createClient(supabaseUrl, supabaseAnonKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+        global: { fetch: cloudFetch },
+      });
+      const outcome = await submitPasswordAuth(
+        () => isolatedClient.auth.signInWithPassword({ email, password }),
+        () => isolatedClient.auth.signUp({ email, password, options: { emailRedirectTo: emailConfirmationRedirectUrl() } }),
+      );
+      if (outcome.kind === "confirmation") return { needsEmailCheck: true };
+      const { data, error } = outcome.result;
+      if (error) throw Object.assign(new Error(authErrorMessage(error.message)), { status: error.status });
+      if (outcome.kind === "signup" && !data.session) return { needsEmailCheck: true };
+      if (!data.user || !data.session) throw new Error("Missing session after authentication");
+
+      secondaryClients.delete(data.user.id);
+      await mirrorSessionToAccountSlot(data.session, { setActive: !existingActive });
+      if (!existingActive && typeof supabase.auth.setSession === "function") {
+        await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        offlineRecoveryAllowed = true;
+        setCachedUser(data.user);
+      }
+      return { needsEmailCheck: false, user: publicUser(data.user) };
+    },
+
+    switchAccount: async (targetAccountId) => {
+      const currentSessionRes = await supabase.auth.getSession().catch(() => null);
+      if (currentSessionRes?.data?.session?.user?.id) {
+        await mirrorSessionToAccountSlot(currentSessionRes.data.session, { setActive: false });
+      }
+      const rawTarget = await authSessionStorage.getItem(accountSessionStorageKey(authStorageKey, targetAccountId));
+      if (!rawTarget) {
+        throw new Error("该账号的登录状态已过期，请重新登录。");
+      }
+      let parsed: { access_token?: string; refresh_token?: string } | null = null;
+      try {
+        parsed = JSON.parse(rawTarget);
+      } catch {
+        parsed = null;
+      }
+      if (!parsed?.access_token || !parsed?.refresh_token) {
+        throw new Error("该账号的登录状态已过期，请重新登录。");
+      }
+      if (typeof supabase.auth.setSession !== "function") {
+        throw new Error("当前环境不支持切换账号。");
+      }
+      const { data, error } = await supabase.auth.setSession({
+        access_token: parsed.access_token,
+        refresh_token: parsed.refresh_token,
+      });
+      if (error || !data.session?.user) {
+        throw new Error(authErrorMessage(error?.message || "该账号的登录状态已过期，请重新登录。"));
+      }
+      offlineRecoveryAllowed = true;
+      setCachedUser(data.session.user);
+      await mirrorSessionToAccountSlot(data.session, { setActive: true });
+      secondaryClients.delete(targetAccountId);
+      return { user: publicUser(data.session.user) };
+    },
+
+    signOutAccount: async (targetAccountId) => {
+      secondaryClients.delete(targetAccountId);
+      await authSessionStorage.removeItem(accountSessionStorageKey(authStorageKey, targetAccountId));
+      await authSessionStorage.removeItem(accountCodeVerifierStorageKey(authStorageKey, targetAccountId));
+      const { nextActiveAccountId } = removeStoredAccount(targetAccountId);
+      const isRemovingActive = cachedUser?.id === targetAccountId;
+      if (!isRemovingActive) {
+        return { switchedToAccountId: undefined };
+      }
+      if (nextActiveAccountId) {
+        try {
+          await api.switchAccount!(nextActiveAccountId);
+          return { switchedToAccountId: nextActiveAccountId };
+        } catch {
+          // Fall through to local sign-out if the remaining session expired.
+        }
+      }
+      await api.signOut!();
+      return { switchedToAccountId: null };
+    },
+
+    getSecondaryAccountWorkspace: async (accountId, options) => {
+      if (cachedUser?.id === accountId) {
+        const profile = await ensureProfile(cachedUser, Boolean(options?.force));
+        updateStoredAccountMeta(accountId, {
+          displayName: profile.settings.displayName,
+          avatarDataUrl: profile.settings.avatarDataUrl,
+        });
+        return { accountId, data: profile.data, settings: profile.settings, revision: profile.revision };
+      }
+      const { secondary } = await requireSecondarySession(accountId);
+      const { data: row, error } = await retryTransientRequest(() => secondary
+        .from(PROFILE_TABLE)
+        .select("data, settings, revision")
+        .eq("user_id", accountId)
+        .maybeSingle(), { retryNetworkFailures: true });
+      if (error) {
+        throw new Error(`无法读取工作区数据：${error.message}`);
+      }
+      const normalizedData = row?.data ? normalizeData(row.data as PlannerData) : emptyCloudData();
+      const normalizedSettings = row?.settings ? mergeSettings(row.settings) : mergeSettings({});
+      updateStoredAccountMeta(accountId, {
+        displayName: normalizedSettings.displayName,
+        avatarDataUrl: normalizedSettings.avatarDataUrl,
+      });
+      return {
+        accountId,
+        data: normalizedData,
+        settings: normalizedSettings,
+        revision: Number(row?.revision || 0),
+      };
+    },
+
+    saveSecondaryAccountData: async (accountId, nextDataInput) => {
+      if (cachedUser?.id === accountId) {
+        return api.saveData(nextDataInput);
+      }
+      const { secondary } = await requireSecondarySession(accountId);
+      const normalizedIncoming = normalizeData({ ...nextDataInput, savedAt: now() });
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const { data: row, error: fetchError } = await retryTransientRequest(() => secondary
+          .from(PROFILE_TABLE)
+          .select("data, settings, revision")
+          .eq("user_id", accountId)
+          .maybeSingle(), { retryNetworkFailures: true });
+        if (fetchError) throw new Error(fetchError.message);
+        const currentData = row?.data ? normalizeData(row.data as PlannerData) : emptyCloudData();
+        const currentSettings = row?.settings ? mergeSettings(row.settings) : mergeSettings({});
+        const currentRevision = Number(row?.revision || 0);
+        const mergedData = mergePlannerData(currentData, normalizedIncoming);
+        let rpcResult: any = null;
+        if (ackSaveRpcSupported) {
+          rpcResult = await retryTransientRequest(() => secondary.rpc("save_dayflow_profile_ack", {
+            expected_revision: currentRevision,
+            next_data: mergedData,
+            next_settings: currentSettings,
+          }), { retryNetworkFailures: true });
+          const err = rpcResult?.error;
+          if (err && (err.code === "PGRST202" || Number(err.status ?? err.statusCode) === 404 || /Could not find the function/i.test(err.message || ""))) {
+            rpcResult = null;
+          }
+        }
+        if (!rpcResult) {
+          rpcResult = await retryTransientRequest(() => secondary.rpc("save_dayflow_profile", {
+            expected_revision: currentRevision,
+            next_data: mergedData,
+            next_settings: currentSettings,
+          }), { retryNetworkFailures: true });
+        }
+        const { data: rows, error } = rpcResult;
+        if (!error && rows?.[0]) {
+          return rows[0].data ? normalizeData(rows[0].data) : mergedData;
+        }
+        if (!/PROFILE_REVISION_CONFLICT|40001/i.test(error?.message || "") || attempt === 2) {
+          throw new Error(error?.message || "Sync failed");
+        }
+      }
+      throw new Error("Sync failed");
     },
 
     getOAuthAuthorizationDetails: async (authorizationId) => {
@@ -600,7 +839,10 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
           const { data, error } = await supabase.auth.getSession();
           if (error) throw new Error(authErrorMessage(error.message));
           sessionUser = data.session?.user ?? null;
-          if (sessionUser) break;
+          if (sessionUser) {
+            await mirrorSessionToAccountSlot(data.session, { setActive: true });
+            break;
+          }
           await new Promise((resolve) => window.setTimeout(resolve, 250));
         }
 
@@ -616,6 +858,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     },
 
     signOut: async () => {
+      const previousUserId = cachedUser?.id;
       offlineRecoveryAllowed = false;
       try {
         await supabase.auth.stopAutoRefresh();
@@ -624,6 +867,12 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       }
       await authSessionStorage.removeItem(authStorageKey);
       await authSessionStorage.removeItem(`${authStorageKey}-code-verifier`);
+      if (previousUserId) {
+        secondaryClients.delete(previousUserId);
+        await authSessionStorage.removeItem(accountSessionStorageKey(authStorageKey, previousUserId));
+        await authSessionStorage.removeItem(accountCodeVerifierStorageKey(authStorageKey, previousUserId));
+        removeStoredAccount(previousUserId);
+      }
       setCachedUser(null);
       // With storage already cleared this normally stays local. Ignore a late
       // network error because the user's session is already removed here.

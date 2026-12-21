@@ -1,5 +1,5 @@
 export type LocalAiProviderConfig = {
-  provider: "deepseek" | "siliconflow" | "openai" | "anthropic" | "zhipu" | "qwen" | "openai-compatible";
+  provider: "deepseek" | "siliconflow" | "openai" | "chatgpt" | "anthropic" | "zhipu" | "qwen" | "openai-compatible";
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -21,6 +21,13 @@ export const AI_PROVIDER_MODELS: Record<LocalAiProviderConfig["provider"], reado
     { id: "gpt-5.6-sol", zh: "GPT-5.6 Sol", en: "GPT-5.6 Sol" },
     { id: "gpt-5.6-terra", zh: "GPT-5.6 Terra", en: "GPT-5.6 Terra" },
     { id: "gpt-5.6-luna", zh: "GPT-5.6 Luna", en: "GPT-5.6 Luna" },
+  ],
+  chatgpt: [
+    { id: "gpt-5.4", zh: "GPT-5.4", en: "GPT-5.4" },
+    { id: "gpt-5.3-codex", zh: "GPT-5.3 Codex", en: "GPT-5.3 Codex" },
+    { id: "gpt-5.2", zh: "GPT-5.2", en: "GPT-5.2" },
+    { id: "gpt-5", zh: "GPT-5", en: "GPT-5" },
+    { id: "gpt-5-mini", zh: "GPT-5 Mini", en: "GPT-5 Mini" },
   ],
   anthropic: [
     { id: "claude-opus-4-8", zh: "Claude Opus 4.8", en: "Claude Opus 4.8" },
@@ -46,6 +53,7 @@ export const AI_PROVIDER_MODELS: Record<LocalAiProviderConfig["provider"], reado
 };
 
 const STORAGE_KEY = "navopath.ai-provider-config.v1";
+const CHATGPT_MODELS_STORAGE_KEY = "navopath.chatgpt-models.v1";
 const DEFAULT_CONFIG = {
   provider: "deepseek" as const,
   baseUrl: "https://api.deepseek.com",
@@ -60,6 +68,7 @@ export function aiProviderPreset(provider: LocalAiProviderConfig["provider"]): P
     return { provider, baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V4-Flash" };
   }
   if (provider === "openai") return { provider, baseUrl: "https://api.openai.com/v1", model: "gpt-5.6-sol" };
+  if (provider === "chatgpt") return { provider, baseUrl: "https://api.openai.com/v1", model: "gpt-5.4" };
   if (provider === "anthropic") return { provider, baseUrl: "https://api.anthropic.com/v1", model: "claude-opus-4-8" };
   if (provider === "zhipu") return { provider, baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-5.2" };
   if (provider === "qwen") return { provider, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3.8-max" };
@@ -67,7 +76,44 @@ export function aiProviderPreset(provider: LocalAiProviderConfig["provider"]): P
 }
 
 function isLocalAiProvider(value: unknown): value is LocalAiProviderConfig["provider"] {
-  return value === "deepseek" || value === "siliconflow" || value === "openai" || value === "anthropic" || value === "zhipu" || value === "qwen" || value === "openai-compatible";
+  return value === "deepseek"
+    || value === "siliconflow"
+    || value === "openai"
+    || value === "chatgpt"
+    || value === "anthropic"
+    || value === "zhipu"
+    || value === "qwen"
+    || value === "openai-compatible";
+}
+
+export function readCachedChatGptModels(): readonly AiProviderModelOption[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHATGPT_MODELS_STORAGE_KEY) || "null") as unknown;
+    if (!Array.isArray(raw) || raw.length === 0) return AI_PROVIDER_MODELS.chatgpt;
+    const ids = Array.from(new Set(raw.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim())));
+    if (ids.length === 0) return AI_PROVIDER_MODELS.chatgpt;
+    return ids.map((id) => {
+      const known = AI_PROVIDER_MODELS.chatgpt.find((option) => option.id === id);
+      return known ?? { id, zh: id, en: id };
+    });
+  } catch {
+    return AI_PROVIDER_MODELS.chatgpt;
+  }
+}
+
+export function writeCachedChatGptModels(models: string[]) {
+  const cleaned = Array.from(new Set(models.filter((item) => typeof item === "string" && item.trim()).map((item) => item.trim()))).slice(0, 32);
+  try {
+    if (cleaned.length === 0) localStorage.removeItem(CHATGPT_MODELS_STORAGE_KEY);
+    else localStorage.setItem(CHATGPT_MODELS_STORAGE_KEY, JSON.stringify(cleaned));
+  } catch {
+    // Ignore storage failures.
+  }
+  return readCachedChatGptModels();
+}
+
+export function getAiProviderModels(provider: LocalAiProviderConfig["provider"]): readonly AiProviderModelOption[] {
+  return provider === "chatgpt" ? readCachedChatGptModels() : AI_PROVIDER_MODELS[provider];
 }
 
 export function readLocalAiProviderConfig(): LocalAiProviderConfig {
@@ -81,8 +127,8 @@ export function readLocalAiProviderConfig(): LocalAiProviderConfig {
       ...DEFAULT_CONFIG,
       provider,
       apiKey: typeof parsed?.apiKey === "string" ? parsed.apiKey.trim() : "",
-      baseUrl: storedBaseUrl || DEFAULT_CONFIG.baseUrl,
-      model: provider === "siliconflow" && storedModel === "deepseek-v4-flash" ? "deepseek-ai/DeepSeek-V4-Flash" : storedModel || DEFAULT_CONFIG.model,
+      baseUrl: provider === "chatgpt" ? "https://api.openai.com/v1" : (storedBaseUrl || DEFAULT_CONFIG.baseUrl),
+      model: provider === "siliconflow" && storedModel === "deepseek-v4-flash" ? "deepseek-ai/DeepSeek-V4-Flash" : storedModel || (provider === "chatgpt" ? "gpt-5.4" : DEFAULT_CONFIG.model),
     };
   } catch {
     return { ...DEFAULT_CONFIG, apiKey: "" };
@@ -91,16 +137,25 @@ export function readLocalAiProviderConfig(): LocalAiProviderConfig {
 
 export function writeLocalAiProviderConfig(config: Partial<LocalAiProviderConfig>) {
   const current = readLocalAiProviderConfig();
+  const provider = isLocalAiProvider(config.provider) ? config.provider : current.provider;
   const next: LocalAiProviderConfig = {
-    provider: isLocalAiProvider(config.provider) ? config.provider : current.provider,
+    provider,
     apiKey: typeof config.apiKey === "string" ? config.apiKey.trim() : current.apiKey,
-    baseUrl: typeof config.baseUrl === "string" && config.baseUrl.trim() ? config.baseUrl.trim() : current.baseUrl,
+    baseUrl: provider === "chatgpt"
+      ? "https://api.openai.com/v1"
+      : (typeof config.baseUrl === "string" && config.baseUrl.trim() ? config.baseUrl.trim() : current.baseUrl),
     model: typeof config.model === "string" && config.model.trim() ? config.model.trim() : current.model,
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent("navopath:ai-provider-changed", { detail: next }));
+  }
   return next;
 }
 
 export function clearLocalAiProviderConfig() {
   localStorage.removeItem(STORAGE_KEY);
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent("navopath:ai-provider-changed"));
+  }
 }

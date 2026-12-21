@@ -27,6 +27,7 @@ const {
 } = require("./window-lifecycle.cjs");
 const { createDesktopUpdater } = require("./desktop-updater.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates } = require("./update-preferences.cjs");
+const { createChatGptOAuthService } = require("./chatgpt-oauth.cjs");
 
 // Let Windows integrations open the installed desktop app directly.
 if (process.platform === "win32") {
@@ -341,9 +342,21 @@ app.on("window-all-closed", () => {
   }
 });
 
+const chatGptOAuthService = createChatGptOAuthService({
+  getUserDataDir: () => getPaths().dir,
+  safeStorage,
+  openExternal: (url) => shell.openExternal(url),
+});
+
 handleTrusted("auth-storage:get", (_event, key) => readAuthStorage(key));
 handleTrusted("auth-storage:set", (_event, key, value) => writeAuthStorage(key, value));
 handleTrusted("auth-storage:remove", (_event, key) => removeAuthStorage(key));
+handleTrusted("chatgpt-auth:status", () => chatGptOAuthService.getStatus());
+handleTrusted("chatgpt-auth:sign-in", () => chatGptOAuthService.signIn());
+handleTrusted("chatgpt-auth:cancel", () => chatGptOAuthService.cancelSignIn());
+handleTrusted("chatgpt-auth:sign-out", () => chatGptOAuthService.signOut());
+handleTrusted("chatgpt-auth:access-token", () => chatGptOAuthService.getAccessToken());
+handleTrusted("chatgpt-auth:refresh-models", () => chatGptOAuthService.refreshModels());
 handleTrusted("extensions:fetch", (_event, url) => extensionHost.fetch(url));
 handleTrusted("extensions:start", (event, key, hash, files, entry) => extensionHost.start(event.sender, key, hash, files, entry));
 handleTrusted("extensions:invoke", (event, key, method, payload) => extensionHost.invoke(event.sender, key, method, payload));

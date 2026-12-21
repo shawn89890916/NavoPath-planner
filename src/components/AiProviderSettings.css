@@ -1,0 +1,101 @@
+.df-chatgpt-auth-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--paper-rule);
+  border-radius: var(--radius-control);
+  background: var(--surface-main);
+}
+
+.df-chatgpt-auth-box[data-connected="true"] {
+  border-color: color-mix(in srgb, var(--accent-active) 35%, var(--paper-rule));
+}
+
+.df-chatgpt-auth-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.df-chatgpt-auth-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.df-chatgpt-auth-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-main);
+  font: 600 13px/1.4 var(--paper-sans);
+}
+
+.df-chatgpt-auth-copy small {
+  color: var(--text-muted);
+  font: 400 12px/1.5 var(--paper-sans);
+}
+
+.df-chatgpt-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-round);
+  color: var(--text-main);
+  font: 600 11px/1.5 var(--paper-mono);
+}
+
+.df-chatgpt-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.df-chatgpt-web-token {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--paper-rule);
+}
+
+.df-chatgpt-web-token label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.df-chatgpt-web-token label span {
+  color: var(--text-main);
+  font: 500 12px/1.4 var(--paper-sans);
+}
+
+.df-chatgpt-web-token input {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  color: var(--text-main);
+  font: 400 13px/1.4 var(--paper-mono);
+}
+
+.df-chatgpt-web-token small {
+  color: var(--text-muted);
+  font: 400 12px/1.5 var(--paper-sans);
+}
+
+.df-chatgpt-auth-error {
+  margin: 0;
+  color: var(--danger-ink);
+  font: 500 12px/1.45 var(--paper-sans);
+}

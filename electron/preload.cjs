@@ -6,6 +6,14 @@ contextBridge.exposeInMainWorld("desktopApi", {
     setItem: (key, value) => ipcRenderer.invoke("auth-storage:set", key, value),
     removeItem: (key) => ipcRenderer.invoke("auth-storage:remove", key)
   },
+  chatgptAuth: {
+    getStatus: () => ipcRenderer.invoke("chatgpt-auth:status"),
+    signIn: () => ipcRenderer.invoke("chatgpt-auth:sign-in"),
+    cancelSignIn: () => ipcRenderer.invoke("chatgpt-auth:cancel"),
+    signOut: () => ipcRenderer.invoke("chatgpt-auth:sign-out"),
+    getAccessToken: () => ipcRenderer.invoke("chatgpt-auth:access-token"),
+    refreshModels: () => ipcRenderer.invoke("chatgpt-auth:refresh-models"),
+  },
   getUpdateState: () => ipcRenderer.invoke("updater:getState"),
   getAcceptBetaUpdates: () => ipcRenderer.invoke("updater:getAcceptBetaUpdates"),
   setAcceptBetaUpdates: (enabled) => ipcRenderer.invoke("updater:setAcceptBetaUpdates", enabled),
