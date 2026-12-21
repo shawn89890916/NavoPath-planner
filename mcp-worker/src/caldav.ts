@@ -1,5 +1,6 @@
 import { DOMParser, type Element } from "@xmldom/xmldom";
 import type { CalendarEvent, Task } from "../../src/types";
+import { taskAppointments, updateTaskAppointment, cancelTaskAppointment, type TaskAppointment } from "./caldavTasks.ts";
 import { appointmentOverlaps, eventFile, eventUid, readAppointment, writeAppointment } from "./caldavEvents.ts";
 
 const DAV = "DAV:";
@@ -214,27 +215,14 @@ function collectionProperties(path: string, account: CalDavAccount, revision?: n
   return properties;
 }
 
-function appointments(profile: CalDavProfile) {
-  const tasks = (profile.data.tasks || []).filter(task => task.caldav).map(task => {
-    const record = (task.timelineRecords || []).find(item => item.executionStatus === "scheduled");
-    const date = task.recurrence?.startDate || record?.scheduledDate || task.scheduledDate || task.dueDate;
-    const startTime = task.recurrence?.startTime || record?.scheduledStart || task.scheduledStart || undefined;
-    const recurrenceEnd = task.recurrence?.durationMinutes && startTime
-      ? new Date(Date.parse(date + "T" + startTime + ":00Z") + task.recurrence.durationMinutes * 60_000).toISOString()
-      : undefined;
-    return {
-      id: task.id, title: task.title, date, startDate: date,
-      endDate: recurrenceEnd?.slice(0, 10) || record?.scheduledEndDate || task.caldav?.endDate || date,
-      startTime, endTime: recurrenceEnd?.slice(11, 16) || record?.scheduledEnd || task.scheduledEnd || task.caldav?.endTime,
-      category: task.category, details: task.notes, recurrence: task.recurrence,
-      createdAt: task.createdAt, updatedAt: task.updatedAt,
-      fixedCourse: true, calendarKind: "appointment" as const, caldav: task.caldav,
-    } satisfies CalendarEvent;
-  });
-  const taskFiles = new Set(tasks.map(event => event.caldav?.file));
+async function appointments(profile: CalDavProfile, timezone: string): Promise<TaskAppointment[]> {
+  const tasks = await taskAppointments(profile.data.tasks || [], timezone);
+  const taskFiles = new Set(tasks.map(event => event.caldav?.file).filter(Boolean));
+  const taskIds = new Set((profile.data.tasks || []).map(task => task.id));
   return [
     ...tasks,
-    ...(profile.data.events || []).filter(event => event.calendarKind === "appointment" && !taskFiles.has(event.caldav?.file)),
+    ...(profile.data.events || []).filter(event => event.calendarKind === "appointment"
+      && !taskIds.has(event.id) && (!event.caldav?.file || !taskFiles.has(event.caldav.file))),
   ];
 }
 
@@ -361,9 +349,13 @@ async function writeResource(request: Request, store: Store, account: CalDavAcco
   let originalEtag: string | undefined;
   for (let attempt = 0; attempt < 4; attempt++) {
     const profile = await store.load(account.userId);
-    const events = appointments(profile);
+    const events = await appointments(profile, account.timezone);
     const existing = events.find(event => eventFile(event) === file);
-    const existingTask = existing && (profile.data.tasks || []).find(task => task.id === existing.id);
+    const existingTask = existing && (profile.data.tasks || []).find(task => task.id === (existing.binding?.taskId || existing.id));
+    if (!existing && /^event-navo-[a-f0-9]{64}\.ics$/.test(file)) return response(404);
+    if (parsed?.fields.recurrence && existing?.binding?.kind === "record") {
+      return xmlResponse(403, "d:error", "<c:valid-calendar-object-resource/>");
+    }
     const item = existing ? await representation(existing, account.timezone) : null;
     const status = checkConditions(request, item?.etag);
     if (status) return response(status);
@@ -393,7 +385,9 @@ async function writeResource(request: Request, store: Store, account: CalDavAcco
       if (item?.body === body) return response(204, null, { ETag: item.etag });
       const written = await representation(updated, account.timezone);
       if (!written) return response(400);
-      const updatedTask = taskFromAppointment(updated, existingTask);
+      const updatedTask = existingTask && existing?.binding
+        ? updateTaskAppointment(existingTask, existing, updated)
+        : taskFromAppointment(updated, existingTask);
       next.events = (profile.data.events || []).filter(event => event.id !== updated.id);
       next.tasks = existingTask
         ? (profile.data.tasks || []).map(task => task.id === existingTask.id ? updatedTask : task)
@@ -401,8 +395,15 @@ async function writeResource(request: Request, store: Store, account: CalDavAcco
       result = response(existing ? 204 : 201, null, { ETag: written.etag });
     } else {
       next.events = (profile.data.events || []).filter(event => event.id !== existing!.id);
-      next.tasks = (profile.data.tasks || []).filter(task => task.id !== existing!.id);
-      next.sync = { ...profile.data.sync, deleted: { ...profile.data.sync?.deleted, ["tasks:" + existing!.id]: timestamp, ["events:" + existing!.id]: timestamp } };
+      const binding = existing!.binding;
+      if (existingTask && binding && (binding.kind === "record" || binding.kind === "legacy")) {
+        next.tasks = (profile.data.tasks || []).map(task => task.id === existingTask.id
+          ? cancelTaskAppointment(task, existing!, timestamp) : task);
+      } else {
+        const taskId = existingTask?.id || existing!.id;
+        next.tasks = (profile.data.tasks || []).filter(task => task.id !== taskId);
+        next.sync = { ...profile.data.sync, deleted: { ...profile.data.sync?.deleted, ["tasks:" + taskId]: timestamp, ["events:" + existing!.id]: timestamp } };
+      }
       result = response(204);
     }
     if (await store.save(account.userId, profile, next)) return result;
@@ -426,7 +427,7 @@ export async function handleCalDav(request: Request, store: Store): Promise<Resp
       return await writeResource(request, store, account, file);
     }
     if (request.method === "REPORT" && folder === collection) {
-      return await calendarReport(request, appointments(await store.load(account.userId)), collection, account.timezone);
+      return await calendarReport(request, await appointments(await store.load(account.userId), account.timezone), collection, account.timezone);
     }
     if (request.method === "PROPFIND") {
       const depth = request.headers.get("Depth") || "0";
@@ -437,7 +438,7 @@ export async function handleCalDav(request: Request, store: Store): Promise<Resp
       const wanted = root ? requestedProperties(root) : undefined;
       const namesOnly = root && children(root).some(node => node.namespaceURI === DAV && node.localName === "propname");
       const profile = file || folder === collection || (folder === home && depth === "1") ? await store.load(account.userId) : null;
-      const events = profile ? appointments(profile) : [];
+      const events = profile ? await appointments(profile, account.timezone) : [];
       if (file) {
         const event = events.find(item => eventFile(item) === file);
         const result = event && await eventResponse(event, collection, account.timezone, wanted, Boolean(namesOnly));
@@ -453,7 +454,7 @@ export async function handleCalDav(request: Request, store: Store): Promise<Resp
       return xmlResponse(207, "d:multistatus", results.join(""));
     }
     if (file && (request.method === "GET" || request.method === "HEAD")) {
-      const event = appointments(await store.load(account.userId)).find(item => eventFile(item) === file);
+      const event = (await appointments(await store.load(account.userId), account.timezone)).find(item => eventFile(item) === file);
       const item = event && await representation(event, account.timezone);
       if (!item) return response(404);
       const status = checkConditions(request, item.etag);

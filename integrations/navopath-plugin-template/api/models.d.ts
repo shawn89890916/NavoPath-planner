@@ -62,6 +62,8 @@ export interface SyncBridgeStatus {
 
 /** 时间轴排程记录 — 支持同一任务多次排程，每条记录独立管理状态 */
 export interface TimelineRecord {
+  /** Apple 日历中对应此时间块的资源；与同一任务的其他安排独立。 */
+  caldav?: Task["caldav"];
   /** Self-rated engagement, 0–100; omitted values default to 80 when enabled. */
   engagement?: number;
   id: string;
@@ -170,7 +172,7 @@ export interface TaskRecurrence {
 export interface Task {
   fixedCourse?: boolean;
   /** Backing resource for tasks synchronized through CalDAV. */
-  caldav?: { file: string; uid: string; ics: string; projection: string; endDate?: string; endTime?: string };
+  caldav?: { file: string; uid: string; ics: string; projection: string; endDate?: string; endTime?: string; recordId?: string; scope?: "task" };
   /** Engagement for tasks without execution records. */
   engagement?: number;
   id: string;

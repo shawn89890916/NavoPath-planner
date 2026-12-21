@@ -2,6 +2,13 @@
 
 ## 2026-12-21
 
+### Cloud
+
+#### 修复
+
+- Apple 日历双向同步现在包含 NavoPath 新建的未完成任务和各条时间轴安排；未安排的任务按计划日、截止日或创建日显示为全天任务。在 Apple 日历中改动一个时间块只会更新对应安排，保留其他安排、任务截止日、子任务和执行记录。
+- 在 Apple 日历中删除时间块会取消对应安排并保留任务；删除未安排的全天任务或整组重复任务会同步删除任务。现有日历账户可继续使用，其他 iCloud 日历中的事件不受影响。
+
 ### Desktop · 2.2.3 Beta 9
 
 #### 改进
@@ -4293,6 +4300,13 @@
 # NavoPath Changelog
 
 ## 2026-12-21
+
+### Cloud
+
+#### Fixed
+
+- Two-way Apple Calendar sync now includes newly created incomplete NavoPath tasks and individual timeline schedules. Unscheduled tasks appear as all-day events on their planned, due or creation date. Editing one time block in Apple Calendar changes only that schedule and preserves other schedules, task deadlines, subtasks and execution history.
+- Deleting a scheduled event in Apple Calendar cancels its schedule and keeps the task; deleting an unscheduled all-day task or an entire recurring task series deletes the task in both apps. Existing calendar accounts continue to work, and events in other iCloud calendars are unaffected.
 
 ### Desktop · 2.2.3 Beta 9
 

@@ -29,7 +29,15 @@ Calendar subscriptions are read-only. Changes made in Apple Calendar or Notion C
 3. Enter the server **navopath.com**, the generated username and password, and a description such as **NavoPath**.
 4. When creating or editing an event in Apple Calendar, select the **NavoPath** calendar. NavoPath uses the time zone shown when the account password is generated.
 
-CalDAV syncs appointments created in the NavoPath calendar into NavoPath as ordinary tasks, so they can be checked off and managed with the rest of the task list. Task deadlines, scheduled task blocks and legacy course blocks remain available through the separate read-only subscription. The writable calendar supports timed and all-day appointments and the recurring patterns represented in NavoPath. Invitations and edits to individual occurrences of a recurring series are outside this sync.
+CalDAV syncs NavoPath tasks and their active timeline schedules in both directions:
+
+- Each active scheduled block is a separate writable event. Moving or resizing one in Apple Calendar changes only that block. Editing its title or notes updates the parent task. Other schedules, the task's deadline, subtasks, project and execution history are preserved.
+- An incomplete task with no active schedule appears as an all-day event on its planned date, otherwise its due date, otherwise its creation date in the account time zone. Giving it a time in Apple Calendar creates a timeline block on the same task.
+- Deleting a scheduled event in Apple Calendar cancels that block and keeps the task. If it was the last schedule, the task appears as an all-day event. Deleting an unscheduled all-day task or a whole recurring series deletes the task. Completing or deleting a task in NavoPath removes its writable calendar events.
+- Existing CalDAV account credentials and Apple-created event identities continue to work. New events created in the **NavoPath** calendar become ordinary NavoPath tasks.
+- Supported recurring tasks appear as one series. Invitations, recurrence exceptions and adding recurrence to an individual timeline block are outside this sync. Completed execution history and legacy course blocks remain available through the separate read-only subscription.
+
+The writable calendar reads the cloud workspace, so NavoPath must be signed in and its local changes must finish syncing. Apple Calendar controls its own refresh timing; this is not an instant push connection. Events in other iCloud calendars are not imported. If the full read-only subscription is also enabled, turn off that subscription's display in Apple Calendar to avoid seeing the same schedules twice.
 
 The CalDAV password is dedicated to calendar access and shown only when generated. Revoke it in NavoPath to disconnect all devices that use it.
 

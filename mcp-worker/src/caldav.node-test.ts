@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CalendarEvent } from "../../src/types";
+import type { CalendarEvent, Task, TimelineRecord } from "../../src/types";
 import { handleCalDav, type CalDavProfile } from "./caldav.ts";
 import { readAppointment, writeAppointment } from "./caldavEvents.ts";
 
@@ -25,8 +25,8 @@ const appleEvent = [
   "END:VEVENT", "END:VCALENDAR", "",
 ].join("\r\n");
 
-function fixture() {
-  let profile: CalDavProfile = { data: { events: [native, { ...native, id: "course", calendarKind: undefined }] }, settings: {}, revision: 4 };
+function fixture(tasks: Task[] = []) {
+  let profile: CalDavProfile = { data: { tasks, events: [native, { ...native, id: "course", calendarKind: undefined }] }, settings: {}, revision: 4 };
   let conflict = false;
   const store: Parameters<typeof handleCalDav>[1] = {
     async authenticate(username, secret) {
@@ -81,7 +81,7 @@ test("discovers a private CalDAV calendar and lists only appointments", async ()
   assert.equal(crossAccount.status, 404);
 });
 
-test("creates, retrieves, revises and deletes appointments using ETags and tombstones", async () => {
+test("creates, retrieves and revises appointments, cancelling only their schedule on deletion", async () => {
   const api = fixture();
   api.conflictNextSave();
   const created = await api.request("PUT", item, appleEvent, { "If-None-Match": "*" });
@@ -102,7 +102,8 @@ test("creates, retrieves, revises and deletes appointments using ETags and tombs
   assert.equal(revised.status, 204);
   assert.equal((await api.request("DELETE", item, undefined, { "If-Match": etag })).status, 412);
   assert.equal((await api.request("DELETE", item, undefined, { "If-Match": revised.headers.get("ETag")! })).status, 204);
-  assert.ok(api.profile.data.sync?.deleted?.["tasks:" + stored.id]);
+  assert.equal(api.profile.data.tasks!.find(task => task.id === stored.id)?.timelineRecords?.[0].executionStatus, "cancelled");
+  assert.equal(api.profile.data.sync?.deleted?.["tasks:" + stored.id], undefined);
   assert.equal((await api.request("GET", item)).status, 404);
 });
 
@@ -132,4 +133,180 @@ test("handles time range discovery and rejects unsupported input without mutatin
   const unsupported = await api.request("PUT", item, appleEvent.replace("LOCATION:Library", "RRULE:FREQ=YEARLY"));
   assert.equal(unsupported.status, 403);
   assert.equal(api.profile.revision, 4);
+});
+
+const taskFixture = (patch: Partial<Task> = {}): Task => ({
+  id: "native-task", title: "NavoPath task", notes: "Task notes", dueDate: "2026-11-08",
+  category: "personal", priority: "high", goalId: "goal", projectId: "project", completed: false,
+  subtasks: [{ id: "child", title: "Keep this child", completed: false, createdAt: "2026-11-01T00:00:00Z" }],
+  createdAt: "2026-11-01T20:00:00Z", updatedAt: "2026-11-02T00:00:00Z", ...patch,
+});
+const slotFixture = (id: string, patch: Partial<TimelineRecord> = {}): TimelineRecord => ({
+  id, taskId: "native-task", scheduledDate: "2026-11-06", scheduledStart: "15:00",
+  scheduledEndDate: "2026-11-06", scheduledEnd: "16:00", executionStatus: "scheduled",
+  createdAt: "2026-11-01T00:00:00Z", ...patch,
+});
+async function nativeResources(api: ReturnType<typeof fixture>) {
+  const listing = await api.request("PROPFIND", calendar, undefined, { Depth: "1" });
+  assert.equal(listing.status, 207);
+  const paths = [...(await listing.text()).matchAll(/<d:href>([^<]+\.ics)<\/d:href>/g)].map(match => match[1]);
+  const resources = await Promise.all(paths.filter(path => !path.endsWith("event-native.ics")).map(async path => {
+    const response = await api.request("GET", path);
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    return { path, body, etag: response.headers.get("ETag")!, parsed: readAppointment(body, "Asia/Shanghai") };
+  }));
+  return resources;
+}
+
+test("exports ordinary tasks and dates without writes, using the account time zone for undated tasks", async () => {
+  const api = fixture([
+    taskFixture(), taskFixture({ id: "planned", plannedForDate: "2026-11-09" }),
+    taskFixture({ id: "undated", dueDate: "" }), taskFixture({ id: "done", completed: true }),
+    taskFixture({ id: "course-task", fixedCourse: true }),
+  ]);
+  const resources = await nativeResources(api);
+  assert.equal(resources.length, 3);
+  assert.deepEqual(resources.map(item => item.parsed.fields.date).sort(), ["2026-11-02", "2026-11-08", "2026-11-09"]);
+  assert.ok(resources.every(item => !item.parsed.fields.startTime));
+  assert.equal(api.profile.revision, 4);
+  assert.deepEqual((await nativeResources(api)).map(item => [item.path, item.etag]), resources.map(item => [item.path, item.etag]));
+});
+
+test("round-trips an ordinary task into a timed Apple event without changing its identity or deadline", async () => {
+  const original = taskFixture();
+  const api = fixture([original]);
+  const [resource] = await nativeResources(api);
+  const body = writeAppointment({ ...native, id: "unused", title: "Edited in Apple", details: "New notes",
+    caldav: { file: "unused", uid: resource.parsed.uid, ics: resource.body, projection: resource.parsed.projection },
+  }, "Asia/Shanghai");
+  assert.equal((await api.request("PUT", resource.path, body, { "If-Match": resource.etag })).status, 204);
+  const stored = api.profile.data.tasks![0];
+  assert.equal(stored.id, original.id);
+  assert.equal(stored.title, "Edited in Apple");
+  assert.equal(stored.dueDate, original.dueDate);
+  assert.equal(stored.timelineRecords?.[0].scheduledStart, "13:00");
+  assert.deepEqual(stored.subtasks, original.subtasks);
+  assert.equal(stored.projectId, original.projectId);
+  const [reloaded] = await nativeResources(api);
+  assert.equal(reloaded.path, resource.path);
+  assert.equal(reloaded.parsed.uid, resource.parsed.uid);
+  assert.equal((await api.request("PUT", resource.path, resource.body, { "If-Match": resource.etag })).status, 412);
+  stored.title = "Edited again in NavoPath";
+  stored.timelineRecords![0].scheduledStart = "14:00";
+  stored.updatedAt = "2026-11-07T00:00:00Z";
+  const [localEdit] = await nativeResources(api);
+  assert.equal(localEdit.path, resource.path);
+  assert.equal(localEdit.parsed.fields.title, stored.title);
+  assert.equal(localEdit.parsed.fields.startTime, "14:00");
+  assert.notEqual(localEdit.etag, reloaded.etag);
+});
+
+test("edits and cancels one of several slots without discarding another slot, history or task fields", async () => {
+  const history = slotFixture("history", { executionStatus: "completed" });
+  const second = slotFixture("second", { scheduledStart: "17:00", scheduledEnd: "18:00" });
+  const original = taskFixture({ timelineRecords: [slotFixture("first"), second, history] });
+  const api = fixture([original]);
+  const resources = await nativeResources(api);
+  assert.equal(resources.length, 2);
+  const first = resources.find(item => item.parsed.fields.startTime === "15:00")!;
+  const body = first.body.replace("DTSTART:20261106T070000Z", "DTSTART:20261106T080000Z")
+    .replace("DTEND:20261106T080000Z", "DTEND:20261106T090000Z");
+  api.conflictNextSave();
+  const revised = await api.request("PUT", first.path, body, { "If-Match": first.etag });
+  assert.equal(revised.status, 204);
+  const stored = api.profile.data.tasks![0];
+  assert.equal(stored.timelineRecords?.length, 3);
+  assert.deepEqual(stored.timelineRecords?.find(item => item.id === second.id), second);
+  assert.deepEqual(stored.timelineRecords?.find(item => item.id === history.id), history);
+  assert.equal(stored.dueDate, original.dueDate);
+  assert.equal(stored.estimatedHours, original.estimatedHours);
+  assert.equal((await api.request("DELETE", first.path, undefined, { "If-Match": revised.headers.get("ETag")! })).status, 204);
+  assert.equal((await api.request("GET", first.path)).status, 404);
+  assert.equal(api.profile.data.tasks![0].timelineRecords?.find(item => item.id === "first")?.executionStatus, "cancelled");
+  assert.deepEqual(api.profile.data.tasks![0].timelineRecords?.find(item => item.id === "second"), second);
+  assert.equal((await nativeResources(api)).length, 1);
+});
+
+test("cancelling the last slot keeps the task and cannot recreate the cancelled resource", async () => {
+  const api = fixture([taskFixture()]);
+  const [allDay] = await nativeResources(api);
+  const timed = allDay.body.replace(/DTSTART;VALUE=DATE:\d+/, "DTSTART:20261106T070000Z")
+    .replace(/DTEND;VALUE=DATE:\d+/, "DTEND:20261106T080000Z");
+  const updated = await api.request("PUT", allDay.path, timed, { "If-Match": allDay.etag });
+  assert.equal(updated.status, 204);
+  assert.equal((await api.request("DELETE", allDay.path, undefined, { "If-Match": updated.headers.get("ETag")! })).status, 204);
+  assert.equal(api.profile.data.tasks?.length, 1);
+  assert.equal((await api.request("GET", allDay.path)).status, 404);
+  const [fallback] = await nativeResources(api);
+  assert.notEqual(fallback.path, allDay.path);
+  assert.equal((await api.request("PUT", fallback.path, fallback.body.replace("SUMMARY:NavoPath task", "SUMMARY:Still a task"))).status, 204);
+  const [editedFallback] = await nativeResources(api);
+  assert.equal(editedFallback.path, fallback.path);
+  assert.equal(editedFallback.parsed.fields.title, "Still a task");
+  assert.equal((await api.request("PUT", allDay.path, timed)).status, 404);
+  assert.equal(api.profile.data.tasks?.length, 1);
+});
+
+test("deleting an unscheduled task writes a task tombstone; local task deletion removes all its slots", async () => {
+  const api = fixture([taskFixture()]);
+  const [resource] = await nativeResources(api);
+  assert.equal((await api.request("DELETE", resource.path, undefined, { "If-Match": resource.etag })).status, 204);
+  assert.equal(api.profile.data.tasks?.length, 0);
+  assert.ok(api.profile.data.sync?.deleted?.["tasks:native-task"]);
+  assert.equal((await api.request("PUT", resource.path, resource.body)).status, 404);
+  const slots = fixture([taskFixture({ timelineRecords: [slotFixture("one"), slotFixture("two")] })]);
+  const paths = await nativeResources(slots);
+  slots.profile.data.tasks = [];
+  for (const { path } of paths) assert.equal((await slots.request("GET", path)).status, 404);
+});
+
+test("preserves overnight slots, legacy schedules and Apple alarms on individual slots", async () => {
+  const api = fixture([taskFixture({ timelineRecords: [slotFixture("night", {
+    scheduledStart: "23:00", scheduledEnd: "01:00", scheduledEndDate: "2026-11-07",
+  })] }), taskFixture({ id: "legacy", scheduledDate: "2026-11-06", scheduledStart: "10:00", scheduledEnd: "11:00" })]);
+  const resources = await nativeResources(api);
+  const night = resources.find(item => item.parsed.fields.startTime === "23:00")!;
+  assert.equal(night.parsed.fields.endDate, "2026-11-07");
+  const alarm = night.body.replace("END:VEVENT", "LOCATION:Library\r\nBEGIN:VALARM\r\nTRIGGER:-PT15M\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT");
+  assert.equal((await api.request("PUT", night.path, alarm)).status, 204);
+  api.profile.data.tasks![0].title = "Renamed after Apple edit";
+  const reloaded = await api.request("GET", night.path);
+  assert.match(await reloaded.text(), /LOCATION:Library[\s\S]+BEGIN:VALARM/);
+  const legacy = resources.find(item => item.parsed.fields.startTime === "10:00")!;
+  assert.equal((await api.request("PUT", legacy.path, legacy.body.replace("SUMMARY:NavoPath task", "SUMMARY:Legacy edit"))).status, 204);
+  assert.equal((await api.request("GET", legacy.path)).status, 200);
+  assert.equal(api.profile.data.tasks![1].scheduledDate, undefined);
+  assert.equal(api.profile.data.tasks![1].timelineRecords?.[0].scheduledStart, "10:00");
+});
+
+test("exports native recurring tasks once and supports whole-series changes", async () => {
+  const api = fixture([taskFixture({ recurrence: { mode: "scheduled", frequency: "weekly", startDate: "2026-11-06", startTime: "23:00", durationMinutes: 120 } })]);
+  const [series] = await nativeResources(api);
+  assert.equal(series.parsed.fields.recurrence?.frequency, "weekly");
+  assert.equal(series.parsed.fields.endDate, "2026-11-07");
+  assert.equal((await api.request("PUT", series.path, series.body.replace("FREQ=WEEKLY", "FREQ=DAILY"))).status, 204);
+  assert.equal(api.profile.data.tasks![0].recurrence?.frequency, "daily");
+  assert.equal((await nativeResources(api)).length, 1);
+});
+
+test("slot identities survive reordering and remain distinct for Unicode and escaped-looking identifiers", async () => {
+  const api = fixture([taskFixture({ id: "中文任务", timelineRecords: [
+    slotFixture("slot.x"), slotFixture("slot_2e_x"),
+  ] })]);
+  const before = (await nativeResources(api)).map(item => [item.path, item.parsed.uid]).sort();
+  assert.equal(new Set(before.map(item => item[0])).size, 2);
+  api.profile.data.tasks![0].timelineRecords!.reverse();
+  assert.deepEqual((await nativeResources(api)).map(item => [item.path, item.parsed.uid]).sort(), before);
+});
+
+test("cancels a legacy schedule without reusing its deleted calendar URL", async () => {
+  const api = fixture([taskFixture({ scheduledDate: "2026-11-06", scheduledStart: "10:00", scheduledEnd: "11:00" })]);
+  const [legacy] = await nativeResources(api);
+  assert.equal((await api.request("DELETE", legacy.path)).status, 204);
+  assert.equal((await api.request("GET", legacy.path)).status, 404);
+  assert.equal(api.profile.data.tasks?.length, 1);
+  const [allDay] = await nativeResources(api);
+  assert.notEqual(allDay.path, legacy.path);
+  assert.equal(allDay.parsed.fields.startTime, undefined);
 });
