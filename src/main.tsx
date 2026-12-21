@@ -1152,7 +1152,16 @@ function App() {
     : null;
   const isOverlayPanelOpen = Boolean(utilityPanel || scheduleTemplateOpen || workspacePanel?.kind === "timer" || habitPanel || (aiOpen && !productPresentation));
   const candidatesFoldedForOverlay = isOverlayPanelOpen && overlayFoldsCandidates && !mobileExecution;
-  const isDraggingTask = activeDragItem?.source === "candidate";
+  const [planningDragging, setPlanningDragging] = useState(false);
+  const [resizingDragCreate, setResizingDragCreate] = useState(false);
+  const overlayAvoidingInteraction = Boolean(
+    activeDragItem ||
+    drag ||
+    planningDragging ||
+    resizePreview ||
+    resizingDragCreate ||
+    (dragCreate && !dragCreate.committed),
+  );
   const setUtilityPanel = (kind: UtilityPanelKind | null) => setWorkspacePanel((current) =>
     kind ? { kind } : utilityPanelKind(current) ? null : current);
   const activeExtensionPanelId = workspacePanel?.kind === "extension" ? workspacePanel.id : undefined;
@@ -1206,6 +1215,8 @@ function App() {
   const { collapsed: collapsedCandidateProjects, setCollapsed: setCollapsedCandidateProjects, setManualFold: setManualCandidateFold }
     = useProjectFoldPreferences(localStorage, "navopath-candidate-project-folds");
   const [savedSidebarWidth, setSavedSidebarWidth] = useState(loadCandidatePanelWidth);
+  const [overlaySidebarWidth, setOverlaySidebarWidth] = useState<number | null>(null);
+  const [resizingCandidatePanel, setResizingCandidatePanel] = useState(false);
   const [simpleView, setSimpleView] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [subtaskAiBusyId, setSubtaskAiBusyId] = useState("");
@@ -1500,6 +1511,10 @@ function App() {
     window.addEventListener("resize", sync);
     return () => window.removeEventListener("resize", sync);
   }, []);
+
+  useEffect(() => {
+    if (!isOverlayPanelOpen) setOverlaySidebarWidth(null);
+  }, [isOverlayPanelOpen]);
 
   useEffect(() => {
     if (quickAddOpen && !compactLayout) compactQuickInputRef.current?.focus();
@@ -6280,14 +6295,21 @@ if (cached?.data && cached?.settings) {
     const captureTarget = event.currentTarget;
     try { captureTarget.setPointerCapture(event.pointerId); } catch { /* Pointer may already be captured. */ }
     dragCreateSuppressClickRef.current = true;
+    setResizingDragCreate(true);
     const nativeEvent = event.nativeEvent;
     void import("./MobileTaskSummary").then(({ beginVerticalResize }) => beginVerticalResize(
       nativeEvent,
       timelineSlotHeight,
       (steps) => updateDragCreateRange(edge, (edge === "start" ? initial.startMinutes : initial.endMinutes) + steps * SLOT_MINUTES),
-      () => window.setTimeout(() => { dragCreateSuppressClickRef.current = false; }, 80),
+      () => {
+        setResizingDragCreate(false);
+        window.setTimeout(() => { dragCreateSuppressClickRef.current = false; }, 80);
+      },
       captureTarget,
-    ));
+    )).catch(() => {
+      setResizingDragCreate(false);
+      dragCreateSuppressClickRef.current = false;
+    });
   }
 
   function createOccurrenceExceptionRecord(task: Task, scheduledDate: string, scheduledStart: string, executionStatus: TimelineRecord["executionStatus"]) {
@@ -6583,6 +6605,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function previewShelfTimelineDrop(owner: Task, point: { x: number; y: number } | null, subtaskId?: string) {
+    setPlanningDragging(Boolean(point));
     updateSideWorkspaceDragExposure(point);
     const snapshot = dataRef.current;
     const task = point && snapshot ? shelfTask(snapshot, owner.id,
@@ -6605,6 +6628,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function previewProjectProgressDrop(project: Project, point: { x: number; y: number } | null) {
+    setPlanningDragging(Boolean(point));
     updateSideWorkspaceDragExposure(point);
     const target = point ? projectProgressDropTarget(point) : undefined;
     setHoverSlot(target?.startTime || "");
@@ -6629,6 +6653,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function commitProjectProgressDrop(project: Project, point: { x: number; y: number }) {
+    setPlanningDragging(false);
     const target = projectProgressDropTarget(point);
     if (!target) return false;
     runProjectProgressMutation({ kind: "schedule", projectId: project.id, date: target.date, start: target.startTime });
@@ -6663,6 +6688,7 @@ if (cached?.data && cached?.settings) {
   }
 
   function commitShelfTimelineDrop(task: Task, point: { x: number; y: number }, subtaskId?: string) {
+    setPlanningDragging(false);
     const target = shelfTimelineDropTarget(point);
     if (!target) return false;
     const subtask = subtaskId ? { id: subtaskId, draftTaskId: uid("task") } : undefined;
@@ -9616,6 +9642,54 @@ if (cached?.data && cached?.settings) {
     const shelf = candidatePanelRef.current?.querySelector<HTMLElement>(".df-candidate-list");
     if (saved.shelf !== undefined && shelf) shelf.scrollTop = saved.shelf;
   }, [selectedDate, workspaceSuspended]);
+  useLayoutEffect(() => {
+    const timelinePanel = document.getElementById("df-execute-timeline");
+    const clear = () => {
+      timelinePanel?.removeAttribute("data-overlay-exposed");
+      timelinePanel?.style.removeProperty("--overlay-exposed-grid-width");
+    };
+    if (!timelinePanel || !isOverlayPanelOpen || overlayFillsWorkspace || timelineView === "month") {
+      clear();
+      return;
+    }
+    const updateExposedWidth = () => {
+      const gridEl = getDropGridAndDays().gridEl;
+      const overlayEl = document.querySelector<HTMLElement>(".df-workspace-overlay");
+      const overlayCard = overlayEl?.querySelector<HTMLElement>(".df-workspace-overlay-card");
+      if (!gridEl || !overlayEl || !overlayCard || overlayCard.offsetWidth <= 0) {
+        clear();
+        return;
+      }
+      const overlayLeft = overlayEl.getBoundingClientRect().right - overlayCard.offsetWidth;
+      const exposed = Math.floor(overlayLeft - gridEl.getBoundingClientRect().left);
+      if (exposed > 0 && exposed < gridEl.clientWidth - 4) {
+        timelinePanel.setAttribute("data-overlay-exposed", "true");
+        timelinePanel.style.setProperty("--overlay-exposed-grid-width", `${exposed}px`);
+      } else {
+        clear();
+      }
+    };
+    updateExposedWidth();
+    const frame = window.requestAnimationFrame(updateExposedWidth);
+    const shell = document.querySelector<HTMLElement>(".df-execute:not(.df-template-shell)");
+    const overlayCard = document.querySelector<HTMLElement>(".df-workspace-overlay-card");
+    const gridEl = getDropGridAndDays().gridEl;
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateExposedWidth);
+    for (const target of [shell, candidatePanelRef.current, overlayCard, gridEl]) {
+      if (target) observer?.observe(target);
+    }
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === shell || event.target === timelinePanel) updateExposedWidth();
+    };
+    shell?.addEventListener("transitionend", onTransitionEnd);
+    window.addEventListener("resize", updateExposedWidth);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      shell?.removeEventListener("transitionend", onTransitionEnd);
+      window.removeEventListener("resize", updateExposedWidth);
+    };
+  }, [isOverlayPanelOpen, overlayFillsWorkspace, timelineView, compactLayout, candidatePanelCollapsed, overlaySidebarWidth, savedSidebarWidth]);
   useEffect(() => {
     if (!trayIdle || !workspaceLoaded || hasOpenEditor) {
       setWorkspaceParked(false);
@@ -9788,36 +9862,59 @@ if (cached?.data && cached?.settings) {
     }
   };
   const startCandidatePanelResize = (event: React.PointerEvent<HTMLElement>) => {
-    if (productAiPresentation || compactLayout || candidatePanelCollapsed || isOverlayPanelOpen || event.button) return;
+    if (productAiPresentation || compactLayout || candidatePanelCollapsed || candidatesFoldedForOverlay || (isOverlayPanelOpen && overlayFillsWorkspace) || event.button) return;
     event.preventDefault();
     event.stopPropagation();
     const panel = event.currentTarget.closest<HTMLElement>(".df-candidate-panel");
     const shell = document.querySelector<HTMLElement>(".df-execute:not(.df-template-shell)");
     if (!panel || !shell) return;
+    const overlayMode = isOverlayPanelOpen;
     const startX = event.clientX;
-    const startWidth = panel.getBoundingClientRect().width;
-    const minWidth = MIN_RESIZABLE_CANDIDATE_WIDTH;
-    const maxWidth = Math.max(minWidth, Math.min(MAX_RESIZABLE_CANDIDATE_WIDTH, shell.getBoundingClientRect().width - 390));
+    const panelRect = panel.getBoundingClientRect();
+    const shellRect = shell.getBoundingClientRect();
+    const startWidth = panelRect.width;
+    const overlayContainer = overlayMode ? shell.querySelector<HTMLElement>(".df-workspace-overlay") : null;
+    const overlayCard = overlayMode ? shell.querySelector<HTMLElement>(".df-workspace-overlay-card") : null;
+    const overlayLeft = overlayCard && overlayContainer
+      ? overlayContainer.getBoundingClientRect().right - overlayCard.offsetWidth
+      : shellRect.right;
+    const minWidth = overlayMode ? 220 : MIN_RESIZABLE_CANDIDATE_WIDTH;
+    const maxWidth = overlayMode
+      ? Math.max(minWidth, Math.min(MAX_RESIZABLE_CANDIDATE_WIDTH, Math.floor(overlayLeft - panelRect.left - 220)))
+      : Math.max(minWidth, Math.min(MAX_RESIZABLE_CANDIDATE_WIDTH, shellRect.width - 390));
     const pointerId = event.pointerId;
-    let width = savedSidebarWidth;
+    const previousOverlayWidth = overlaySidebarWidth;
+    const previousSavedWidth = savedSidebarWidth;
+    let width = overlayMode ? overlaySidebarWidth : savedSidebarWidth;
+    setResizingCandidatePanel(true);
     const move = (pointerEvent: PointerEvent) => {
       if (pointerEvent.pointerId !== pointerId) return;
       width = Math.round(Math.min(maxWidth, Math.max(minWidth, startWidth + pointerEvent.clientX - startX)));
-      setSavedSidebarWidth(width);
+      if (overlayMode) setOverlaySidebarWidth(width);
+      else setSavedSidebarWidth(width);
     };
-    const end = (pointerEvent: PointerEvent) => {
-      if (pointerEvent.pointerId !== pointerId) return;
+    const cleanup = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
-      if (pointerEvent.type === "pointercancel") setSavedSidebarWidth(savedSidebarWidth);
-      else if (width !== null) {
+      window.removeEventListener("blur", blur);
+      setResizingCandidatePanel(false);
+    };
+    const blur = () => cleanup();
+    const end = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== pointerId) return;
+      cleanup();
+      if (pointerEvent.type === "pointercancel") {
+        if (overlayMode) setOverlaySidebarWidth(previousOverlayWidth);
+        else setSavedSidebarWidth(previousSavedWidth);
+      } else if (!overlayMode && width !== null) {
         try { localStorage.setItem(CANDIDATE_WIDTH_KEY, String(width)); } catch { /* The session width still applies. */ }
       }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", blur);
   };
 
   const demoHasSchedule = Boolean(productDemo) && tasks.some(task => task.timelineRecords?.some(record => record.executionStatus === "scheduled"));
@@ -10098,23 +10195,29 @@ if (cached?.data && cached?.settings) {
     return column ? { width: column.width, left: column.left } : bounds;
   };
   const inlineRange = timelineView === "daily" && dailyCanvasWidth >= 350 && !slotPreview?.overlap;
-  const timelineDraft = dragCreate && (
-    <div className="drag-create-preview" style={{
-      top: dragCreate.top, height: dragCreate.height, ...draftConflictStyle(dragCreate, timelineView),
-    }}>
-      {dragCreate.committed && inlineTimelineDraft ? (
-        <DragCreateQuickAdd state={dragCreate} projects={projects} lang={lang}
-          onSave={(title, projectId, subtasks, completed) => commitDragCreatedTask(dragCreate, title, projectId, subtasks, false, completed)}
-          onCancel={() => setDragCreate(null)} />
-      ) : (
-        <TaskBlock as="div" variant="scheduled" appearance="calm" className="df-time-block" projectColor="var(--accent-active)">
-          <span className="df-timeline-draft-time">{minutesToTime(dragCreate.startMinutes)}–{minutesToTime(dragCreate.endMinutes)}</span>
-        </TaskBlock>
-      )}
-      <button type="button" className="df-timeline-draft-handle start" aria-label={lang === "zh" ? "拖动调整开始时间" : "Drag to adjust start"} onPointerDown={(event) => beginDragCreateResize(event, "start")} />
-      <button type="button" className="df-timeline-draft-handle end" aria-label={lang === "zh" ? "拖动调整结束时间" : "Drag to adjust end"} onPointerDown={(event) => beginDragCreateResize(event, "end")} />
-    </div>
-  );
+  const timelineDraft = dragCreate && (() => {
+    const draftStyle = draftConflictStyle(dragCreate, timelineView);
+    return (
+      <div className="drag-create-preview" style={{
+        top: dragCreate.top,
+        height: dragCreate.height,
+        ...draftStyle,
+        "--block-left": typeof draftStyle.left === "number" ? `${draftStyle.left}px` : "0px",
+      } as CSSProperties}>
+        {dragCreate.committed && inlineTimelineDraft ? (
+          <DragCreateQuickAdd state={dragCreate} projects={projects} lang={lang}
+            onSave={(title, projectId, subtasks, completed) => commitDragCreatedTask(dragCreate, title, projectId, subtasks, false, completed)}
+            onCancel={() => setDragCreate(null)} />
+        ) : (
+          <TaskBlock as="div" variant="scheduled" appearance="calm" className="df-time-block" projectColor="var(--accent-active)">
+            <span className="df-timeline-draft-time">{minutesToTime(dragCreate.startMinutes)}–{minutesToTime(dragCreate.endMinutes)}</span>
+          </TaskBlock>
+        )}
+        <button type="button" className="df-timeline-draft-handle start" aria-label={lang === "zh" ? "拖动调整开始时间" : "Drag to adjust start"} onPointerDown={(event) => beginDragCreateResize(event, "start")} />
+        <button type="button" className="df-timeline-draft-handle end" aria-label={lang === "zh" ? "拖动调整结束时间" : "Drag to adjust end"} onPointerDown={(event) => beginDragCreateResize(event, "end")} />
+      </div>
+    );
+  })();
   const copyText = (text: string) => copyMenuText(text, lang, showToast);
   const menuBindings = {
     compact: compactMenu,
@@ -10801,7 +10904,10 @@ if (cached?.data && cached?.settings) {
         onDismiss={dismissProactiveNotification}
       /></Suspense>}
 
-        <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } as CSSProperties : undefined}>
+        <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}${resizingCandidatePanel ? " is-resizing-candidate" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth || (isOverlayPanelOpen && overlaySidebarWidth !== null) ? {
+          ...(candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } : {}),
+          ...(isOverlayPanelOpen && !candidatePanelCollapsed && overlaySidebarWidth !== null ? { "--df-candidate-overlay-width": `${overlaySidebarWidth}px` } : {}),
+        } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
             {portraitLayout && !productPresentation && <div className="df-compact-brand">{brandControl}</div>}
             {compactLayout && !productDemo && <Suspense fallback={null}><PlatformAnnouncement lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
@@ -11807,7 +11913,7 @@ if (cached?.data && cached?.settings) {
                 onReselect={() => void changeTimelineView(timelineView)} onChange={changeTimelineView} />}
             </div>
           </section>
-          <WorkspaceOverlay panel={overlayPanelContent} avoidingDrag={isDraggingTask} />
+          <WorkspaceOverlay panel={overlayPanelContent} avoidingDrag={overlayAvoidingInteraction} />
         </ExecutionSplitLayout>
       {!inlineTimelineDraft && dragCreate?.committed && (
         <DragCreateQuickAdd

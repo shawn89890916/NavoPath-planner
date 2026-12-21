@@ -2,6 +2,14 @@
 
 ## 2026-12-21
 
+### Desktop · 2.2.3 Beta 10
+
+#### 修复
+
+- 修复设置或插件面板打开时，时间轴任务块与新建时间草稿的调整时长手柄被右侧面板遮挡、无法拖动调整时长的问题。现在调整手柄和内容会保留在可见区域内。
+- 修复设置或插件面板打开时无法拖动调整左侧任务区宽度的问题。现在在宽屏下可直接调整宽度，关闭面板后会恢复原来的任务区宽度。
+- 修复设置或插件面板打开时，拖动时间轴任务块、全天任务、规划视图任务或调整时长时右侧面板不会避让，导致遮挡预览与落点的问题。
+
 ### Desktop · 2.2.3 Beta 9
 
 #### 改进
@@ -4147,6 +4155,14 @@
 # NavoPath Changelog
 
 ## 2026-12-21
+
+### Desktop · 2.2.3 Beta 10
+
+#### Fixed
+
+- Fixed resize handles on timeline blocks and inline time drafts being covered by the right-hand Settings or Plugin panel so durations could not be dragged. Resize handles and block content now stay within the exposed area.
+- Fixed the task panel width being locked while Settings or a Plugin panel is open. On wide windows you can resize the task panel directly, and closing the overlay restores your resting width.
+- Fixed the Settings or Plugin panel failing to move aside when dragging timeline blocks, all-day tasks, planning items, or active resizes, which blocked previews and drop targets.
 
 ### Desktop · 2.2.3 Beta 9
 

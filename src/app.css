@@ -18916,13 +18916,23 @@ body[data-navopath-base-theme="light"],
   inset-inline: 0;
   width: 100%;
 }
-#root .df-app.mode-execute[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-candidate-resize-zone {
-  pointer-events: none;
+#root .df-app[data-overlay-panel-open] #df-execute-timeline[data-overlay-exposed] .df-time-block .df-resize-dot,
+#root .df-app[data-overlay-panel-open] #df-execute-timeline[data-overlay-exposed] .df-time-block[data-mouse-hovered="true"] .df-resize-dot {
+  left: min(50%, max(22px, calc((var(--overlay-exposed-grid-width, 100%) - var(--block-left, 0px)) / 2)));
+}
+#root .df-app[data-overlay-panel-open][data-inline-timeline-draft] #df-execute-timeline[data-overlay-exposed] .df-timeline-draft-handle {
+  left: min(50%, max(28px, calc((var(--overlay-exposed-grid-width, 100%) - var(--block-left, 0px)) / 2)));
+}
+#root .df-app[data-overlay-panel-open] #df-execute-timeline[data-overlay-exposed] .df-time-block .df-time-card-shell {
+  max-width: max(120px, calc(var(--overlay-exposed-grid-width, 100%) - var(--block-left, 0px) - 8px));
 }
 @media (min-width: 981px) and (orientation: landscape) {
   #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.fullscreen) {
     container-type: inline-size;
     transition: grid-template-columns var(--panel-motion);
+  }
+  #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute.is-resizing-candidate:not(.fullscreen) {
+    transition: none;
   }
   #root .df-app.mode-execute:not(.product-demo-workspace, .is-ai-docked) > .df-execute:not(.fullscreen) > .df-timeline-panel {
     width: calc(100cqw - var(--candidate-resting-width));
@@ -19006,8 +19016,8 @@ body[data-navopath-base-theme="light"],
     --candidate-overlay-min: 248px;
     --workspace-overlay-width: min(clamp(560px, 56%, 820px), calc(100% - 2 * var(--candidate-overlay-min) - var(--timeline-side-gap)));
     /* The grid content box and the inset overlay have the same inline size. */
-    --candidate-overlay-width: min(var(--candidate-resting-width),
-      calc((100% - var(--workspace-overlay-width) - var(--timeline-side-gap)) / 2));
+    --candidate-overlay-width: var(--df-candidate-overlay-width, min(var(--candidate-resting-width),
+      calc((100% - var(--workspace-overlay-width) - var(--timeline-side-gap)) / 2)));
   }
   #root .df-app.mode-execute[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-candidate-main > .df-task-block-title {
     display: -webkit-box;
