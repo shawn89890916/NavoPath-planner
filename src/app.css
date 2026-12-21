@@ -10074,6 +10074,44 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-dialog-actions .df-dialog-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent-active) 24%, transparent);
 }
+.df-dialog-choices {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+.df-dialog-choice {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+.df-dialog-choice[data-variant="primary"] {
+  border-color: var(--accent-active);
+  background: color-mix(in srgb, var(--accent-active) 12%, transparent);
+}
+.df-dialog-choice:hover:not(:disabled) {
+  border-color: var(--accent-active);
+  background: color-mix(in srgb, var(--accent-active) 16%, transparent);
+}
+.df-dialog-choice-label {
+  font-size: 13px;
+  font-weight: 640;
+  line-height: 1.35;
+}
+.df-dialog-choice-desc {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
 /* Keep calendar canvases on one continuous sheet of paper in every view. */
 .df-app .df-timeline-scroll > .df-timeline-canvas,
 .df-app .df-timeline-3day-cols,
@@ -10639,7 +10677,7 @@ body.df-timeline-pointer-drag * {
 .df-app .df-candidate-task-row {
   display: flex;
   min-height: 0;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 0;
   margin: 0;
@@ -10652,40 +10690,36 @@ body.df-timeline-pointer-drag * {
   transition: background var(--motion-instant) var(--motion-ease);
 }
 .df-app .df-candidate-task-row.is-completing {
-  align-items: flex-start;
   min-height: 0;
+  background: transparent;
   overflow: clip;
   pointer-events: none;
   transition: none;
   animation: candidate-complete var(--motion-complete) var(--motion-ease) forwards;
+}
+.df-app .df-candidate-task-row.is-completing:not(:last-child) {
+  --complete-collapse-gap: -4px;
+}
+.df-app .df-candidate-task-row.is-completing:last-child:not(:first-child) {
+  --complete-collapse-top-gap: -4px;
 }
 .df-app .df-candidate-task-row.is-completing .df-task-block[data-task-appearance] {
   transform: none;
   transition: none;
 }
 @keyframes candidate-complete {
-  0%, 30% { opacity: 1; }
+  0%, 28% { opacity: 1; }
   100% { opacity: 0; }
 }
 @supports (interpolate-size: allow-keywords) {
   @keyframes candidate-complete {
-    0%, 30% { height: auto; opacity: 1; }
-    100% { height: 0; opacity: 0; }
+    0%, 28% { height: auto; opacity: 1; margin-top: 0; margin-bottom: 0; }
+    100% { height: 0; opacity: 0; margin-top: var(--complete-collapse-top-gap, 0px); margin-bottom: var(--complete-collapse-gap, 0px); }
   }
 }
 .df-app .df-candidate-task-row.is-completing .df-candidate-main {
   text-decoration: line-through;
   color: var(--ink-faint);
-}
-.df-app .df-candidate-task-row.is-completing .df-block-check {
-  border-color: var(--accent-active);
-  background: var(--accent-active);
-  color: var(--surface-main);
-}
-.df-app .df-candidate-task-row.is-completing .df-block-check::after {
-  content: "✓";
-  font-size: 10px;
-  line-height: 1;
 }
 /* Neutralize the global .df-task-card margin-bottom (historical stylesheet ~21202) inside
    the candidate list so it doesn't stack with the list-level gap. The card's

@@ -2,6 +2,17 @@
 
 ## 2026-12-21
 
+### Desktop · 2.2.3 Beta 9
+
+#### 改进
+
+- 登录云端账号时，若云端暂无任务，会自动同步本机的任务、设置与已安装插件；若云端和本机都有数据，可自由选择合并两边、用本机覆盖云端或仅使用云端，未选择覆盖前会保留本机副本。
+
+#### 修复
+
+- 修复点击完成候选任务时，任务行在收起消失过程中抽搐一下的问题，并让勾选框与下方任务上移过渡更连贯。
+- 修复登录或合并本机工作区时设置被重置为默认值、已安装插件消失且需重新下载的问题。
+
 ### Desktop · 2.2.3 Beta 8
 
 #### 新增
@@ -4136,6 +4147,17 @@
 # NavoPath Changelog
 
 ## 2026-12-21
+
+### Desktop · 2.2.3 Beta 9
+
+#### Improved
+
+- When signing in to a cloud account with no tasks, local tasks, settings, and installed plugins now sync to the cloud automatically; when both sides contain data, you can choose to merge both, replace the cloud with this device, or use cloud only, keeping the local copy safe until replaced.
+
+#### Fixed
+
+- Fixed candidate tasks twitching before disappearing when marked complete, and smoothed checkbox feedback and the upward shift of following tasks.
+- Fixed signing in or merging a local workspace resetting settings to defaults and clearing installed plugins so they had to be downloaded again.
 
 ### Desktop · 2.2.3 Beta 8
 

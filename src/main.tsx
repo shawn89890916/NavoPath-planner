@@ -105,7 +105,6 @@ import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiCloseIcon, UiBellIcon, Ui
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings } from "./defaultSettings";
 import { themeCorners } from "./themeCorners";
-import { watchTaskStarts } from "./taskStartReminders";
 import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
 import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
@@ -826,7 +825,6 @@ function App() {
   const [lang, setLang] = useState<Language>(productDemo?.language ?? detectSystemLanguage());
   const [authState, setAuthState] = useState<AuthState | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
-  const [offerDeviceMergeFor, setOfferDeviceMergeFor] = useState<string>();
   const desktopConfirmationBusy = useRef(false);
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState<AuthNotice>(null);
@@ -2403,8 +2401,12 @@ if (cached?.data && cached?.settings) {
         try {
           const api = await requireCloudAuthenticationApi();
           const result = await api.completeEmailConfirmation?.();
-          if (result?.confirmed) window.plannerApi = api;
           if (result?.message) setAuthError(result.message);
+          if (result?.confirmed) {
+            const fromLocalDevice = !window.plannerApi?.offlineWorkspaceAccount && !usesLocalPreview() && !productDemo && !isOAuthConsentRoute;
+            await enterCloudWorkspace(api, fromLocalDevice);
+            return;
+          }
         } catch (error) {
           setAuthError(error instanceof Error ? error.message : String(error));
         } finally {
@@ -2428,7 +2430,7 @@ if (cached?.data && cached?.settings) {
         lang, cloud: requireCloudAuthenticationApi, enter: enterCloudWorkspace,
         flush: () => flushPendingSave({ urgent: true }), onBusy: setAuthBusy, onError: setAuthError,
         onConfirmed: () => { setAuthNotice(null); setAiSignInOpen(false); },
-        offerMerge: setOfferDeviceMergeFor, notify: showToast,
+        notify: showToast,
       });
     } finally { desktopConfirmationBusy.current = false; }
   });
@@ -2439,25 +2441,33 @@ if (cached?.data && cached?.settings) {
     return unsubscribe;
   }, []);
 
-  const askDeviceMerge = useEffectEvent(() => mergeDeviceWorkspace());
-  useEffect(() => {
-    if (!offerDeviceMergeFor || authState?.user?.id !== offerDeviceMergeFor || !data) return;
-    setOfferDeviceMergeFor(undefined);
-    askDeviceMerge();
-  }, [authState?.user?.id, data, offerDeviceMergeFor]);
-
-  async function enterCloudWorkspace(api: PlannerApi) {
+  async function enterCloudWorkspace(api: PlannerApi, fromLocalDevice = false) {
     let baseline: Awaited<ReturnType<NonNullable<PlannerApi["getBootstrap"]>>> | undefined;
+    let reconciled: import("./CloudWorkspaceError").SignInReconciliationResult | undefined;
+    let cloudUi: typeof import("./CloudWorkspaceError") | undefined;
     if (!isOAuthConsentRoute) {
       // Do not hide the local workspace until the account baseline is readable.
-      baseline = await api.getBootstrap?.();
+      baseline = await api.getBootstrap?.({ force: true });
       if (!baseline?.auth.user || !baseline.data || !baseline.settings) throw new Error("Cloud service unavailable");
       await flushPendingSave({ urgent: true });
       await flushPendingSettings({ urgent: true });
       await localBackupQueue.then((queue) => queue.flush()).catch(() => undefined);
+      if (fromLocalDevice && !usesLocalPreview() && !productDemo) {
+        cloudUi = await import("./CloudWorkspaceError");
+        reconciled = await cloudUi.runSignInReconciliation({
+          lang, api, baseline, choose: dialog.choose,
+          onBeforePrompt: () => setAuthBusy(false),
+          onAfterPrompt: () => setAuthBusy(true),
+        });
+        baseline = reconciled.baseline;
+      }
     }
     window.plannerApi = api;
     await loadInitial(baseline);
+    if (reconciled?.portablePluginData && baseline?.auth.user?.id) {
+      cloudUi?.scheduleReadingRestore(reconciled.portablePluginData, baseline.auth.user.id, Boolean(reconciled.overwritePluginData), () => authStateRef.current?.user?.id);
+    }
+    if (reconciled?.notice) showToast(reconciled.notice);
   }
 
   async function leaveOfflineAccountCopy() {
@@ -2484,20 +2494,15 @@ if (cached?.data && cached?.settings) {
     try {
       const api = await requireCloudAuthenticationApi();
       if (!api.submitPassword) throw new Error("Cloud service unavailable");
-      const localDevice = window.desktopApi?.isDesktop?.() === true
-        && authStateRef.current?.mode !== "cloud" && !window.plannerApi?.offlineWorkspaceAccount
+      const fromLocalDevice = authStateRef.current?.mode !== "cloud" && !window.plannerApi?.offlineWorkspaceAccount
         && !isOAuthConsentRoute && !usesLocalPreview() && !productDemo;
       const response = await api.submitPassword(email, password);
       if (response.needsEmailCheck) {
         setAuthNotice({ type: "confirm-email", email });
         return;
       }
-      await enterCloudWorkspace(api);
+      await enterCloudWorkspace(api, fromLocalDevice);
       setAiSignInOpen(false);
-      if (localDevice && response.accountId) {
-        const { hasPlannerContent } = await import("./desktopCloudSignup");
-        if (hasPlannerContent(await createLocalWorkspaceApi(true).getData())) setOfferDeviceMergeFor(response.accountId);
-      }
     } catch (error) {
       setAuthError(cloudAuthFeedback(error, lang));
     } finally {
@@ -2520,24 +2525,11 @@ if (cached?.data && cached?.settings) {
   }
 
   async function continueAfterConfirm(email: string) {
-    setAuthBusy(true);
-    setAuthError("");
-    try {
-      const api = await requireCloudAuthenticationApi();
-      const confirmation = await api.completeEmailConfirmation?.();
-      if (confirmation?.confirmed) {
-        setAuthNotice(null);
-        await enterCloudWorkspace(api);
-        return;
-      }
-      setAuthNotice({ type: "confirm-email", email });
-      setAuthError(confirmation?.message || (lang === "zh" ? "尚未检测到邮箱验证。请点击最新确认邮件中的链接，或验证后直接使用邮箱与密码登录。" : "Email confirmation not detected yet. Please click the link in your latest confirmation email, or sign in after confirming."));
-    } catch (error) {
-      setAuthNotice({ type: "confirm-email", email });
-      setAuthError(cloudAuthFeedback(error, lang));
-    } finally {
-      setAuthBusy(false);
-    }
+    await (await import("./CloudWorkspaceError")).runContinueAfterConfirm({
+      email, lang, getApi: requireCloudAuthenticationApi,
+      fromLocalDevice: () => authStateRef.current?.mode !== "cloud" && !window.plannerApi?.offlineWorkspaceAccount && !isOAuthConsentRoute && !usesLocalPreview() && !productDemo,
+      enter: enterCloudWorkspace, setBusy: setAuthBusy, setError: setAuthError, setNotice: setAuthNotice, formatError: cloudAuthFeedback,
+    });
   }
 
   async function handleSignOut() {
@@ -2568,25 +2560,15 @@ if (cached?.data && cached?.settings) {
   }
 
   async function handleDeleteAccount() {
-    const confirmed = await dialog.confirm(lang === "zh"
-      ? "确定永久删除账户和全部 NavoPath 数据吗？此操作无法撤销。"
-      : "Permanently delete your account and all NavoPath data? This cannot be undone.");
-    if (!confirmed) return;
-    try {
-      await flushPendingSave({ urgent: true });
-      await flushPendingSettings({ urgent: true });
-      const api = await waitForPlannerApi();
-      await api.deleteAccount?.();
-      await updateSavedTaskOperations(loadedWorkspaceKeyRef.current, () => [], workspaceNow().getTime())
-        .catch((error) => console.warn("Activity history could not be cleared:", error));
-      resetWorkspaceUi();
-      setUtilityPanel(null);
-      setData(null);
-      setSettings(null);
-      await loadInitial();
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : String(error));
-    }
+    await (await import("./CloudWorkspaceError")).runDeleteAccount({
+      lang, confirm: dialog.confirm,
+      flush: () => flushPendingSave({ urgent: true }),
+      flushSettings: () => flushPendingSettings({ urgent: true }),
+      getApi: waitForPlannerApi,
+      clearHistory: () => updateSavedTaskOperations(loadedWorkspaceKeyRef.current, () => [], workspaceNow().getTime()),
+      onDeleted: async () => { resetWorkspaceUi(); setUtilityPanel(null); setData(null); setSettings(null); await loadInitial(); },
+      notify: showToast,
+    });
   }
 
   function requestTimelineFocus(target: TimelineFocusTarget) {
@@ -3595,10 +3577,12 @@ if (cached?.data && cached?.settings) {
 
   function mergeDeviceWorkspace() {
     if (!authStateRef.current?.user || usesLocalPreview()) return;
-    const flush = () => flushPendingSave({ urgent: true });
-    void import("./CloudWorkspaceError").then(({ mergeDeviceIntoAccount }) => mergeDeviceIntoAccount({
+    void import("./CloudWorkspaceError").then(({ runMergeDeviceWorkspace }) => runMergeDeviceWorkspace({
       lang, getAccount: () => authStateRef.current?.user?.id, getData: () => dataRef.current,
-      confirm: dialog.confirm, flush, save: saveData, notify: showToast,
+      getSettings: () => settingsRef.current, confirm: dialog.confirm,
+      flush: () => flushPendingSave({ urgent: true }),
+      flushSettings: () => flushPendingSettings({ urgent: true }),
+      save: saveData, saveSettings, notify: showToast,
     })).catch(error => showToast(cloudAuthFeedback(error, lang)));
   }
 
@@ -3826,7 +3810,7 @@ if (cached?.data && cached?.settings) {
     selector: EXECUTION_MOTION_SELECTOR,
     scope: timelineView + ":" + selectedDate + ":" + compactExecuteView + ":" + shelfViewId,
     revision: [data, settings?.hideCompleted, showScheduledCandidates, candidateDrawerOpen],
-    blocked: !workspaceLoaded || workspaceSuspended || Boolean(drag || resizePreview || mobilePlacement),
+    blocked: !workspaceLoaded || workspaceSuspended || completingTaskIds.size > 0 || Boolean(drag || resizePreview || mobilePlacement),
   });
   const { value: workspaceCornerRadius } = themeCorners(settings ?? undefined);
   useLayoutEffect(() => {
@@ -4708,8 +4692,14 @@ if (cached?.data && cached?.settings) {
     completionHandlesRef.current.set(task.id, null);
     const handle = scheduleMotionCommit(() => {
       completionHandlesRef.current.delete(task.id);
+      setCompletingTaskIds((current) => {
+        if (!current.has(task.id)) return current;
+        const next = new Set(current);
+        next.delete(task.id);
+        return next;
+      });
       toggleTaskDone(task.id);
-    }, MOTION.complete);
+    }, MOTION.complete + 80);
     if (completionHandlesRef.current.has(task.id)) completionHandlesRef.current.set(task.id, handle);
   }
 
@@ -7884,11 +7874,17 @@ if (cached?.data && cached?.settings) {
 
   useEffect(() => {
     if (!data || !settings || !(settings.taskStartRemindersEnabled ?? (settings.proactiveAssistantEnabled !== false))) return;
-    return watchTaskStarts(data.tasks, (task, time) => {
-      const title = lang === "zh" ? "任务开始" : "Task starting";
-      const body = time + " · " + task;
-      if (!showWorkspaceSystemNotification({ title, body })) showToast(body);
+    let active = true;
+    let stop = () => {};
+    void import("./taskStartReminders").then(({ watchTaskStarts }) => {
+      if (!active) return;
+      stop = watchTaskStarts(data.tasks, (task, time) => {
+        const title = lang === "zh" ? "任务开始" : "Task starting";
+        const body = time + " · " + task;
+        if (!showWorkspaceSystemNotification({ title, body })) showToast(body);
+      });
     });
+    return () => { active = false; stop(); };
   }, [data?.tasks, settings?.taskStartRemindersEnabled, settings?.proactiveAssistantEnabled, lang]);
 
   useEffect(() => {
@@ -9866,17 +9862,22 @@ if (cached?.data && cached?.settings) {
     onProjectTimelineDrop: commitProjectProgressDrop,
     onTimelineDrop: commitShelfTimelineDrop,
   };
-  const renderCandidateTask = (task: Task) => { return <div key={task.id}
-                  className={`df-candidate-task-row${completingTaskIds.has(task.id) ? " is-completing" : ""}`}
+  const renderCandidateTask = (task: Task) => { const isCompleting = completingTaskIds.has(task.id); return <div key={task.id}
+                  className={`df-candidate-task-row${isCompleting ? " is-completing" : ""}`}
                   ref={onboardingTask?.id === task.id ? onboardingTaskRowRef : undefined}
                   data-candidate-task-id={isEventDisplayTask(task) ? undefined : task.id}
+                  onAnimationEnd={(event) => {
+                    if (event.target === event.currentTarget && event.animationName === "candidate-complete") {
+                      completionHandlesRef.current.get(task.id)?.finish();
+                    }
+                  }}
                   onClickCapture={(event) => {
                     if (!(event.target as HTMLElement).closest(".df-candidate-row .df-block-check")) return;
                     event.stopPropagation();
                     toggleCandidateTaskDone(task);
                   }}
                 >
-                  {<TaskCard compact={compactLayout} demo={Boolean(productDemo)} task={task} onFocusSchedule={focusCandidateSchedule} projects={projects} focusDate={today} placementPreview={placementPreview} placementChoices={placementChoices.filter((choice) => choice.taskId === task.id)} isPlacementLocated={locatedPlacementTaskId === task.id} onLocatePlacement={(schedule) => locateCandidatePlacement(task.id, schedule)} onReturnFromPlacementLocation={() => returnFromCandidatePlacement(task.id)} onQuickDuration={(minutes) => updateTask(task.id, { estimatedHours: minutes / 60 })} onProjectChange={(projectId) => updateTask(task.id, { projectId: projectId || undefined })} onDelete={() => deleteTaskById(task.id)} onMobileSchedule={mobileExecution ? () => startMobilePlacement(task.id) : undefined} onStartPlacementPreview={() => { if (!mobileExecution) startPlacementPreview(task.id); }} onCancelPlacementPreview={() => { if (!mobilePlacementRef.current) cancelPlacementPreview(); }} onConfirmPlacementPreview={() => confirmPlacementPreview(task.id)} onConfirmPlacementChoice={confirmPlacementChoice} onScheduleDate={(date) => scheduleCandidateOnDate(task.id, date)} onSaveDueDate={(date) => updateTask(task.id, { dueDate: date, dueDateSource: date ? "manual" : undefined })} onSaveRecurrence={(recurrence) => saveTaskRecurrence(task.id, recurrence)} onClick={() => openTaskEdit(task)} onPointerDragStart={(event) => beginShelfDrag(event, task, "candidate")} onToggleDone={() => toggleTaskDone(task.id)} onToggleSubtask={(subtaskId) => updateTask(task.id, { subtasks: toggleSubtaskInTree(task.subtasks || [], subtaskId) })} onSubtaskDragStart={(event, subtaskId) => beginCandidateSubtaskDrag(event, task, subtaskId)} onMarkUnfinished={() => markCandidateUnfinished(task.id)} onUnschedule={() => unscheduleTask(task.id)} onMetaUpdate={(patch) => updateTask(task.id, patch)} dragState={drag?.source === "candidate" && drag.taskId === task.id ? "source-placeholder" : undefined} lang={lang} />}
+                  {<TaskCard completing={isCompleting} compact={compactLayout} demo={Boolean(productDemo)} task={task} onFocusSchedule={focusCandidateSchedule} projects={projects} focusDate={today} placementPreview={placementPreview} placementChoices={placementChoices.filter((choice) => choice.taskId === task.id)} isPlacementLocated={locatedPlacementTaskId === task.id} onLocatePlacement={(schedule) => locateCandidatePlacement(task.id, schedule)} onReturnFromPlacementLocation={() => returnFromCandidatePlacement(task.id)} onQuickDuration={(minutes) => updateTask(task.id, { estimatedHours: minutes / 60 })} onProjectChange={(projectId) => updateTask(task.id, { projectId: projectId || undefined })} onDelete={() => deleteTaskById(task.id)} onMobileSchedule={mobileExecution ? () => startMobilePlacement(task.id) : undefined} onStartPlacementPreview={() => { if (!mobileExecution) startPlacementPreview(task.id); }} onCancelPlacementPreview={() => { if (!mobilePlacementRef.current) cancelPlacementPreview(); }} onConfirmPlacementPreview={() => confirmPlacementPreview(task.id)} onConfirmPlacementChoice={confirmPlacementChoice} onScheduleDate={(date) => scheduleCandidateOnDate(task.id, date)} onSaveDueDate={(date) => updateTask(task.id, { dueDate: date, dueDateSource: date ? "manual" : undefined })} onSaveRecurrence={(recurrence) => saveTaskRecurrence(task.id, recurrence)} onClick={() => openTaskEdit(task)} onPointerDragStart={(event) => beginShelfDrag(event, task, "candidate")} onToggleDone={() => toggleTaskDone(task.id)} onToggleSubtask={(subtaskId) => updateTask(task.id, { subtasks: toggleSubtaskInTree(task.subtasks || [], subtaskId) })} onSubtaskDragStart={(event, subtaskId) => beginCandidateSubtaskDrag(event, task, subtaskId)} onMarkUnfinished={() => markCandidateUnfinished(task.id)} onUnschedule={() => unscheduleTask(task.id)} onMetaUpdate={(patch) => updateTask(task.id, patch)} dragState={drag?.source === "candidate" && drag.taskId === task.id ? "source-placeholder" : undefined} lang={lang} />}
                 </div>; };
   const shelfTitle = term(lang, "todayCandidates");
   const readingTaskIds = new Set(reading.library?.taskLinks.map(link => link.taskId) ?? []);

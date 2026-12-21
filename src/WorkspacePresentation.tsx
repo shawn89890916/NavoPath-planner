@@ -453,6 +453,7 @@ export function TaskCard({
   onToggleSubtask,
   onSubtaskDragStart,
   dragState,
+  completing = false,
   lang,
 }: {
   demo?: boolean;
@@ -486,6 +487,7 @@ export function TaskCard({
   onToggleSubtask?: (subtaskId: string) => void;
   onSubtaskDragStart?: (event: React.PointerEvent, subtaskId: string) => void;
   dragState?: TaskBlockDragState;
+  completing?: boolean;
   lang: Language;
 }) {
   const compact = window.matchMedia(COMPACT_LAYOUT_MEDIA_QUERY).matches;
@@ -514,6 +516,7 @@ export function TaskCard({
   }));
   const overdue = task.dueDate && task.dueDate < focusDate ? dateDiff(task.dueDate, focusDate) : 0;
   const isEvent = isEventDisplayTask(task);
+  const visualCompleted = (task.completed || Boolean(completing)) && !isEvent;
   const isProjectPreview = task.id.startsWith("project-preview:");
   const cardAccentColor = isEvent
     ? categories[task.category]?.color || "var(--accent-active)"
@@ -632,11 +635,11 @@ export function TaskCard({
         ref={cardRef}
         as="article"
         ariaLabel={displayTitle}
-        checked={task.completed && !isEvent}
+        checked={visualCompleted}
         selected={Boolean(schedulePanelOpen || isPlacementArmed)}
         dragState={dragState}
         projectColor={cardAccentColor}
-        className={`${isOverdueCandidate && !isEvent && !portraitMenu ? "overdue" : ""} ${task.completed && !isEvent ? "completed" : ""} ${schedulePanelOpen ? "expanded" : ""} ${isPlacementArmed ? "placement-armed" : ""} ${isEvent ? "is-event" : ""}`}
+        className={`${isOverdueCandidate && !isEvent && !portraitMenu ? "overdue" : ""} ${visualCompleted ? "completed" : ""} ${schedulePanelOpen ? "expanded" : ""} ${isPlacementArmed ? "placement-armed" : ""} ${isEvent ? "is-event" : ""}`}
         dataAttrs={{ "placement-card": task.id, kind: isEvent ? "event" : "task", "candidate-layout": "inline" }}
         onPointerDown={isEvent ? undefined : onPointerDragStart}
         onMouseLeave={isOverdueCandidate && !isEvent ? () => {
@@ -655,13 +658,13 @@ export function TaskCard({
         rowClassName={scheduleSummary ? "df-candidate-summary-row" : undefined}
         row={<>
           {!isEvent && (isProjectPreview ? <UiFolderIcon size={14} /> : <TaskCheckbox lang={lang}
-            checked={task.completed}
+            checked={visualCompleted}
             tone={normalizeTaskCheckTone(task)}
             priority={task.priority}
-            title={task.completed ? t(lang, "taskCard.markIncomplete") : t(lang, "taskCard.markComplete")}
+            title={visualCompleted ? t(lang, "taskCard.markIncomplete") : t(lang, "taskCard.markComplete")}
             onClick={(event) => { event.stopPropagation(); onToggleDone(); }}
           >
-            {task.completed ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-6" /></svg> : ""}
+            {visualCompleted ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-6" /></svg> : ""}
           </TaskCheckbox>)}
           {isEvent ? <span className="df-task-block-check df-candidate-kind" aria-hidden="true" /> : null}
           <TaskBlockContent className="df-candidate-main" title={displayTitle}>

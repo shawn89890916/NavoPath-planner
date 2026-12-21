@@ -22,7 +22,7 @@ function deferred<K extends DeferredMethod>(name: K): ExtensionService[K] {
   return ((...args: unknown[]) => engine().then(service => Reflect.apply(service[name], service, args))) as ExtensionService[K];
 }
 const deferredMethods = [
-  "captureBackupData", "restoreBackupData", "prefetchBackupPackages", "retryBackupPackage", "readReadingLibrary", "writeReadingLibrary",
+  "captureBackupData", "restoreBackupData", "prefetchBackupPackages", "retryBackupPackage", "importLocalWorkspaceExtensions", "readReadingLibrary", "writeReadingLibrary",
   "saveConfig", "setSafeMode", "setRuntimeV2Preview", "setPreference", "setCompactPlacement", "refreshCatalog",
   "checkUpdates", "install", "importFile", "installFromUrl", "toggle", "uninstall",
   "rollback", "update", "updateAll", "selectTheme", "addSource", "removeSource",

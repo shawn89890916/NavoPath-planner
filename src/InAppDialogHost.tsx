@@ -34,6 +34,7 @@ export default function InAppDialogHost({
   const inputRef = useRef<HTMLInputElement>(null);
   const isPrompt = request.kind === "prompt";
   const isAlert = request.kind === "alert";
+  const isChoice = request.kind === "choice";
 
   useEffect(() => {
     setValue(request.initialValue || "");
@@ -55,6 +56,7 @@ export default function InAppDialogHost({
 
   const submit = (event?: React.FormEvent) => {
     event?.preventDefault();
+    if (isChoice) return;
     if (isPrompt) onClose(value);
     else onClose(true);
   };
@@ -79,15 +81,34 @@ export default function InAppDialogHost({
               placeholder={request.placeholder}
             />
           )}
+          {isChoice && request.choices && (
+            <div className="df-dialog-choices">
+              {request.choices.map((choice) => (
+                <Button
+                  key={choice.value}
+                  type="button"
+                  variant={choice.variant === "primary" ? "primary" : "secondary"}
+                  className="df-dialog-choice"
+                  data-variant={choice.variant || "secondary"}
+                  onClick={() => onClose(choice.value)}
+                >
+                  <span className="df-dialog-choice-label">{choice.label}</span>
+                  {choice.description && <span className="df-dialog-choice-desc">{choice.description}</span>}
+                </Button>
+              ))}
+            </div>
+          )}
           <div className="df-dialog-actions">
             {!isAlert && (
-              <Button type="button" variant="secondary" className="df-dialog-secondary" onClick={() => onClose(isPrompt ? null : false)}>
+              <Button type="button" variant="secondary" className="df-dialog-secondary" onClick={() => onClose(isPrompt || isChoice ? null : false)}>
                 {request.cancelLabel || text.cancel}
               </Button>
             )}
-            <Button type="submit" variant="primary" className="df-dialog-primary">
-              {request.confirmLabel || (isAlert ? text.ok : text.confirm)}
-            </Button>
+            {!isChoice && (
+              <Button type="submit" variant="primary" className="df-dialog-primary">
+                {request.confirmLabel || (isAlert ? text.ok : text.confirm)}
+              </Button>
+            )}
           </div>
         </form>
     </Modal>

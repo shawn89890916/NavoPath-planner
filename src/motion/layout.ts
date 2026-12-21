@@ -74,7 +74,7 @@ export function collectTaskMotion(root: HTMLElement, selector: string): Point[] 
   if (nodes.length > 180) return [];
   const points: Point[] = [];
   for (const anchor of nodes) {
-    if (anchor.closest("[inert], [aria-hidden='true'], [data-drag-state='source-placeholder']")) continue;
+    if (anchor.closest("[inert], [aria-hidden='true'], [data-drag-state='source-placeholder'], .is-completing")) continue;
     const id = identity(anchor);
     const node = anchor.matches(".df-task-block") ? anchor : anchor.querySelector<HTMLElement>(".df-task-block") ?? anchor;
     if (!id || !node.getClientRects().length || node.dataset.dragState) continue;

@@ -3,7 +3,14 @@ import type { Language } from "./i18n";
 import { useMotionPresence } from "./useMotionPresence";
 const InAppDialogHost = lazy(() => import("./InAppDialogHost"));
 
-type DialogKind = "prompt" | "confirm" | "alert";
+type DialogKind = "prompt" | "confirm" | "alert" | "choice";
+
+export type DialogChoice = {
+  value: string;
+  label: string;
+  description?: string;
+  variant?: "primary" | "secondary";
+};
 
 export type DialogRequest = {
   kind: DialogKind;
@@ -13,6 +20,7 @@ export type DialogRequest = {
   placeholder?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  choices?: DialogChoice[];
   resolve: (value: string | boolean | null) => void;
 };
 
@@ -58,7 +66,13 @@ export function useInAppDialog(lang: Language) {
     [open],
   );
 
+  const choose = useCallback(
+    (title: string, options: { message?: string; choices: DialogChoice[]; cancelLabel?: string }) =>
+      open({ kind: "choice", title, ...options }) as Promise<string | null>,
+    [open],
+  );
+
   const host = presence.present && retainedRequestRef.current ? <Suspense fallback={null}><InAppDialogHost open={Boolean(request)} lang={lang} request={retainedRequestRef.current} onClose={close} /></Suspense> : null;
-  return { prompt, confirm, alert, host };
+  return { prompt, confirm, alert, choose, host };
 }
 

@@ -46,7 +46,7 @@ export function createDesktopSignupStorage(storage: AuthStorage, authKey: string
 
 export function hasPlannerContent(data: PlannerData) {
   return [data.goals, data.projects, data.tasks, data.habits, data.habitDailyStates, data.timeEntries,
-    data.longTasks, data.events, data.notes, data.drafts, data.scheduleTemplates]
+    data.longTasks, data.events, data.notes, data.drafts, data.scheduleTemplates, data.projectProgressBlocks]
     .some((list) => Array.isArray(list) && list.length > 0);
 }
 

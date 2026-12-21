@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { planTaskMotion, rectChanged, TaskMotionCoordinator } from "./layout";
+import { collectTaskMotion, planTaskMotion, rectChanged, TaskMotionCoordinator } from "./layout";
 import { normalizeMotionPreference } from "../motion";
 
 const p = (key: string, entity: string, top: number) => ({ key, entity, rect: { left: 0, top, width: 100, height: 30 } });
@@ -72,4 +74,46 @@ it("uses the current visible position and ignores stale animation completion", (
   expect(coordinator.visiblePoints([after])[0].rect.top).toBe(25);
   coordinator.cancel();
   expect(coordinator.visiblePoints([after])).toEqual([after]);
+});
+
+it("skips completing candidate rows when collecting layout motion points", () => {
+  const completingNode = {
+    dataset: { candidateTaskId: "task-1" },
+    closest: (selector: string) => selector.includes(".is-completing") ? {} : null,
+    matches: () => false,
+    querySelector: () => null,
+    getClientRects: () => [{ length: 1 }],
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 40, width: 100, height: 40 }),
+  };
+  const activeNode = {
+    dataset: { candidateTaskId: "task-2" },
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null,
+    getClientRects: () => [{ length: 1 }],
+    getBoundingClientRect: () => ({ left: 0, top: 44, right: 100, bottom: 84, width: 100, height: 40 }),
+  };
+  const root = {
+    closest: () => null,
+    getClientRects: () => [{ length: 1 }],
+    querySelectorAll: () => [completingNode, activeNode],
+    ownerDocument: {
+      defaultView: {
+        innerWidth: 1200,
+        innerHeight: 800,
+        getComputedStyle: () => ({ visibility: "visible" }),
+      },
+    },
+  } as unknown as HTMLElement;
+  expect(collectTaskMotion(root, ".df-candidate-task-row[data-candidate-task-id]").map((p) => p.entity)).toEqual(["task-2"]);
+});
+
+it("blocks layout FLIP during completion collapse and uses real completion checkbox styling", () => {
+  const main = readFileSync(resolve(__dirname, "../main.tsx"), "utf8");
+  const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+  expect(main).toContain("completingTaskIds.size > 0");
+  expect(main).toContain('event.animationName === "candidate-complete"');
+  expect(main).toContain("completing={isCompleting}");
+  expect(css).toContain("--complete-collapse-gap: -4px;");
+  expect(css).not.toContain(".df-candidate-task-row.is-completing .df-block-check::after");
 });

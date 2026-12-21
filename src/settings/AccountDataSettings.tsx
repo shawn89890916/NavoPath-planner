@@ -117,7 +117,7 @@ export function AccountDataSettings({
                   ? (lang === "zh" ? "当前工作区已连接云端账户，修改会自动同步。" : "Connected to your cloud account. Changes sync automatically.")
                   : offlineCopy
                     ? (lang === "zh" ? "当前正在编辑原账号的离线副本，改动仅保存在本机，重新登录不会自动合并。" : "Editing an offline copy of your previous account. Edits stay local and do not auto-merge at sign-in.")
-                    : (lang === "zh" ? "当前为本机工作区，数据保存在当前设备；登录账户后可将本机规划合并到云端。" : "Using a local workspace on this device. Sign in anytime to merge local plans into the cloud.")
+                    : (lang === "zh" ? "当前为本机工作区，数据保存在当前设备；登录空云端账户会自动同步本机数据、设置与插件，若云端已有数据可选择合并或覆盖。" : "Using a local workspace on this device. Signing in to an empty cloud account automatically syncs your local data, settings, and plugins, or lets you merge or replace when cloud data exists.")
               }
             />
           )}

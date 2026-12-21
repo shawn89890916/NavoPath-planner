@@ -936,6 +936,25 @@ export class ExtensionService {
     if (generation !== this.generation) { await plugin.dispose(); return; }
     this.loaded.set(item.key, { hash: item.sha256, plugin, config: JSON.stringify(this.getConfig(item.key)) });
   }
+  async importLocalWorkspaceExtensions(targetAccountId: string, localPreferences?: ExtensionPreferences) {
+    if (!targetAccountId || targetAccountId === "preview" || !localPreferences) return;
+    const prefs = normalizeExtensionPreferences(localPreferences);
+    for (const item of Object.values(prefs.installed)) {
+      const targetKey = `account:${targetAccountId}:package:${item.sha256}`;
+      const existing = await cacheGet<Uint8Array>(targetKey);
+      if (!existing) {
+        const localBytes = await cacheGet<Uint8Array>(`account:preview:package:${item.sha256}`);
+        if (localBytes instanceof Uint8Array && await sha256(localBytes) === item.sha256) {
+          await cachePut(targetKey, localBytes);
+          if (!item.downloadUrl) {
+            await cachePut(`account:${targetAccountId}:upload:${item.sha256}`, localBytes);
+          }
+        }
+      }
+      this.failed.delete(item.key);
+    }
+  }
+
   async captureBackupData(settings: import("../types").Settings) {
     const account = this.ensureHost().getAccountId() || "preview";
     const { capturePortablePluginData } = await import("./backup");

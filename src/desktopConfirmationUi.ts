@@ -1,17 +1,15 @@
 import { createLocalWorkspaceApi, usesLocalPreview, type CloudAuthenticationApi } from "./browserFallback";
-import { hasPlannerContent } from "./desktopCloudSignup";
 import type { Language } from "./i18n";
 import type { PlannerApi } from "./types";
 
 type UiOptions = {
   lang: Language;
   cloud: () => Promise<CloudAuthenticationApi>;
-  enter: (api: PlannerApi) => Promise<void>;
+  enter: (api: PlannerApi, fromLocalDevice?: boolean) => Promise<void>;
   flush: () => Promise<unknown>;
   onBusy: (busy: boolean) => void;
   onError: (error: string) => void;
   onConfirmed: () => void;
-  offerMerge: (accountId: string) => void;
   notify: (message: string) => void;
 };
 
@@ -29,8 +27,14 @@ export async function runDesktopEmailConfirmation(code: string, opts: UiOptions)
     const device = isLocal ? await createLocalWorkspaceApi(true).getData() : null;
     const result = await api.completeDesktopEmailConfirmation(code, device);
     opts.onConfirmed();
-    await opts.enter(api);
-    if (device && hasPlannerContent(device) && !result.importedLocal) opts.offerMerge(result.accountId);
+    if (isLocal && result.importedLocal) {
+      const { syncLocalSettingsAfterDesktopSignup } = await import("./CloudWorkspaceError");
+      const synced = await syncLocalSettingsAfterDesktopSignup(result.accountId, api, () => result.accountId);
+      await opts.enter(api);
+      synced.restore();
+    } else {
+      await opts.enter(api, isLocal);
+    }
     opts.notify(result.importedLocal
       ? (lang === "zh" ? "邮箱已确认并登录，本机规划已同步" : "Email confirmed, signed in, and device plans synced")
       : (lang === "zh" ? "邮箱已确认，已登录 NavoPath" : "Email confirmed. You’re signed in to NavoPath"));
