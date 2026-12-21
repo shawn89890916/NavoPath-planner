@@ -1,7 +1,7 @@
 export type GatewayMessage = { role: string; content: string };
 
 export type AiProviderConfig = {
-  name: "deepseek" | "siliconflow" | "openai" | "anthropic" | "zhipu" | "qwen" | "openai-compatible";
+  name: "deepseek" | "siliconflow" | "openai" | "chatgpt" | "anthropic" | "zhipu" | "qwen" | "openai-compatible";
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -40,6 +40,7 @@ function safeProviderDetail(value: unknown): string | undefined {
   const detail = value
     .replace(/\s+/g, " ")
     .replace(/Bearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[redacted]")
     .replace(/(?:sk|key|token)[-_]?[A-Za-z0-9_-]{12,}/gi, "[redacted]")
     .trim()
     .slice(0, 180);
@@ -68,20 +69,97 @@ function shouldRetryProvider(status?: number, code?: GatewayErrorCode) {
 
 function providerUrl(baseUrl: string, provider: AiProviderConfig["name"]): string {
   const normalized = baseUrl.replace(/\/$/, "");
+  if (provider === "chatgpt") return /\/responses$/i.test(normalized) ? normalized : `${normalized}/responses`;
   if (provider === "anthropic") return /\/messages$/i.test(normalized) ? normalized : `${normalized}/messages`;
   return /\/chat\/completions$/i.test(normalized) ? normalized : `${normalized}/chat/completions`;
 }
 
 export function gatewayErrorMessage(code: GatewayErrorCode, detail?: string): string {
-  if (code === "AI_AUTH") return "API Key 无效，或无权访问所选模型。";
+  if (code === "AI_AUTH") return "API Key 或 ChatGPT 登录授权无效，或无权访问所选模型。";
   if (code === "AI_RATE_LIMIT") return "AI 服务额度不足或请求过于频繁，请稍后重试。";
   if (code === "AI_TIMEOUT") return "AI 服务响应超时，请重试。";
   if (code === "AI_NOT_CONFIGURED") return "请先配置 AI 提供商和 API Key。";
   return detail ? `AI 服务拒绝了请求（${detail}），请检查 API 地址和模型名称。` : "AI 服务拒绝了请求，请检查 API 地址和模型名称。";
 }
 
+function textFromResponsesPayload(payload: unknown): string {
+  if (!payload || typeof payload !== "object") return "";
+  const record = payload as Record<string, unknown>;
+  if (typeof record.output_text === "string" && record.output_text) return record.output_text;
+  if (!Array.isArray(record.output)) return "";
+  const chunks: string[] = [];
+  for (const item of record.output) {
+    if (!item || typeof item !== "object") continue;
+    const content = (item as Record<string, unknown>).content;
+    if (!Array.isArray(content)) continue;
+    for (const part of content) {
+      if (!part || typeof part !== "object") continue;
+      const partRec = part as Record<string, unknown>;
+      if ((partRec.type === "output_text" || partRec.type === "text") && typeof partRec.text === "string") {
+        chunks.push(partRec.text);
+      }
+    }
+  }
+  return chunks.join("");
+}
+
+export async function extractResponsesContent(response: Response): Promise<{ text: string; errorDetail?: string }> {
+  const contentType = response.headers.get("content-type") || "";
+  const raw = await response.text();
+  if (!raw.trim()) return { text: "" };
+  const isSse = /text\/event-stream/i.test(contentType) || /^(?:event:|data:)/m.test(raw.trimStart());
+  if (!isSse) {
+    const payload = JSON.parse(raw) as Record<string, unknown>;
+    const errorObj = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : undefined;
+    const text = textFromResponsesPayload(payload);
+    if (!text && errorObj) {
+      return { text: "", errorDetail: safeProviderDetail(errorObj.message || errorObj.code || "Responses request failed") };
+    }
+    return { text };
+  }
+  let deltaText = "";
+  let completedText = "";
+  let errorDetail: string | undefined;
+  const blocks = raw.replace(/\r\n/g, "\n").split(/\n\n+/);
+  for (const block of blocks) {
+    let eventName = "";
+    const dataLines: string[] = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
+    }
+    if (dataLines.length === 0) continue;
+    const dataRaw = dataLines.join("\n").trim();
+    if (!dataRaw || dataRaw === "[DONE]") continue;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(dataRaw) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const eventType = eventName || (typeof parsed.type === "string" ? parsed.type : "");
+    if (eventType === "response.output_text.delta" && typeof parsed.delta === "string") {
+      deltaText += parsed.delta;
+    } else if (eventType === "response.completed" && parsed.response) {
+      const candidate = textFromResponsesPayload(parsed.response);
+      if (candidate) completedText = candidate;
+    } else if (eventType === "response.failed" || eventType === "error") {
+      const respObj = parsed.response && typeof parsed.response === "object" ? parsed.response as Record<string, unknown> : undefined;
+      const respErr = respObj?.error && typeof respObj.error === "object" ? respObj.error as Record<string, unknown> : undefined;
+      const topErr = parsed.error && typeof parsed.error === "object" ? parsed.error as Record<string, unknown> : undefined;
+      errorDetail = safeProviderDetail(respErr?.message || topErr?.message || parsed.message || respErr?.code || topErr?.code || parsed.code || "Responses stream failed");
+    }
+  }
+  const text = deltaText || completedText;
+  return text ? { text } : { text: "", errorDetail };
+}
+
 export function reasoningParameters(provider: AiProviderConfig, reasoningMode: "instant" | "high" | "xhigh" = "instant", maxTokens = 2_400) {
   if (!provider.supportsReasoning) return {};
+  if (provider.name === "chatgpt") {
+    if (reasoningMode === "instant") return {};
+    return { reasoning: { effort: reasoningMode === "xhigh" && /^gpt-5\.[2-9]/i.test(provider.model) ? "xhigh" : "high" } };
+  }
   if (provider.name === "anthropic") {
     if (reasoningMode === "instant" || maxTokens < 1_025) return {};
     return { thinking: { type: "enabled", budget_tokens: Math.max(1_024, Math.min(maxTokens - 1, reasoningMode === "xhigh" ? 8_192 : 4_096)) } };
@@ -138,8 +216,13 @@ export async function callAiGateway(params: {
       const timeoutId = setTimeout(() => controller.abort(), Math.min(perProviderTimeoutMs, remainingAttemptBudget));
       try {
       const isAnthropic = provider.name === "anthropic";
-      const systemMessages = isAnthropic ? params.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n\n") : "";
-      const messages = isAnthropic ? params.messages.filter((message) => message.role !== "system") : params.messages;
+      const isChatGpt = provider.name === "chatgpt";
+      const systemMessages = isAnthropic || isChatGpt
+        ? params.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n\n")
+        : "";
+      const messages = isAnthropic || isChatGpt
+        ? params.messages.filter((message) => message.role !== "system")
+        : params.messages;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (isAnthropic) {
         headers["x-api-key"] = provider.apiKey;
@@ -147,9 +230,19 @@ export async function callAiGateway(params: {
       } else {
         headers.Authorization = `Bearer ${provider.apiKey}`;
       }
-      const body = isAnthropic
-        ? { model: provider.model, ...(systemMessages ? { system: systemMessages } : {}), messages, max_tokens: params.maxTokens, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) }
-        : { model: provider.model, messages, max_tokens: params.maxTokens, stream: false, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) };
+      const body = isChatGpt
+        ? {
+            model: provider.model,
+            ...(systemMessages ? { instructions: systemMessages } : {}),
+            input: messages.map((message) => ({ role: message.role === "assistant" ? "assistant" : "user", content: message.content })),
+            max_output_tokens: params.maxTokens,
+            store: false,
+            stream: true,
+            ...reasoningParameters(provider, params.reasoningMode, params.maxTokens),
+          }
+        : isAnthropic
+          ? { model: provider.model, ...(systemMessages ? { system: systemMessages } : {}), messages, max_tokens: params.maxTokens, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) }
+          : { model: provider.model, messages, max_tokens: params.maxTokens, stream: false, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) };
       const response = await fetchImpl(providerUrl(provider.baseUrl, provider.name), {
         method: "POST",
         headers,
@@ -168,12 +261,20 @@ export async function callAiGateway(params: {
         }
         break;
       }
-      const payload = await response.json();
-      const content = isAnthropic
-        ? payload?.content?.filter((item: { type?: string; text?: string }) => item?.type === "text").map((item: { text?: string }) => item.text || "").join("")
-        : payload?.choices?.[0]?.message?.content;
+      let content: unknown;
+      let detail: string | undefined;
+      if (isChatGpt) {
+        const extracted = await extractResponsesContent(response);
+        content = extracted.text;
+        detail = extracted.errorDetail;
+      } else {
+        const payload = await response.json();
+        content = isAnthropic
+          ? payload?.content?.filter((item: { type?: string; text?: string }) => item?.type === "text").map((item: { text?: string }) => item.text || "").join("")
+          : payload?.choices?.[0]?.message?.content;
+      }
       if (typeof content !== "string" || !content.trim()) {
-        attempts.push({ provider: provider.name, code: "AI_PROVIDER", status: response.status, elapsedMs });
+        attempts.push({ provider: provider.name, code: "AI_PROVIDER", status: response.status, elapsedMs, ...(detail ? { detail } : {}) });
         params.onAttempt?.({ provider: provider.name, ok: false, code: "AI_PROVIDER", status: response.status, elapsedMs });
         break;
       }

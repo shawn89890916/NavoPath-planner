@@ -4,6 +4,10 @@
 
 ### Cloud
 
+#### 新增
+
+- 云端 AI 网关现已支持通过 ChatGPT 账号授权令牌调用 OpenAI Responses API。
+
 #### 修复
 
 - Apple 日历双向同步现在包含 NavoPath 新建的未完成任务和各条时间轴安排；未安排的任务按计划日、截止日或创建日显示为全天任务。在 Apple 日历中改动一个时间块只会更新对应安排，保留其他安排、任务截止日、子任务和执行记录。
@@ -4324,6 +4328,10 @@
 ## 2026-12-21
 
 ### Cloud
+
+#### Added
+
+- Cloud AI gateway now supports OpenAI Responses API requests authenticated with ChatGPT account OAuth tokens.
 
 #### Fixed
 

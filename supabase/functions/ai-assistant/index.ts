@@ -138,9 +138,10 @@ async function callDeepSeek(
   const providers: AiProviderConfig[] = [];
   const configuredKey = providerConfig?.apiKey || apiKey;
   if (configuredKey) {
+    const isChatGpt = providerConfig?.provider === "chatgpt";
     providers.push({
-      name: providerConfig?.provider === "siliconflow" || providerConfig?.provider === "openai" || providerConfig?.provider === "anthropic" || providerConfig?.provider === "zhipu" || providerConfig?.provider === "qwen" || providerConfig?.provider === "openai-compatible" ? providerConfig.provider : "deepseek",
-      baseUrl: providerConfig?.baseUrl || Deno.env.get("DEEPSEEK_BASE_URL") || "https://api.deepseek.com",
+      name: isChatGpt || providerConfig?.provider === "siliconflow" || providerConfig?.provider === "openai" || providerConfig?.provider === "anthropic" || providerConfig?.provider === "zhipu" || providerConfig?.provider === "qwen" || providerConfig?.provider === "openai-compatible" ? providerConfig.provider : "deepseek",
+      baseUrl: isChatGpt ? "https://api.openai.com/v1" : (providerConfig?.baseUrl || Deno.env.get("DEEPSEEK_BASE_URL") || "https://api.deepseek.com"),
       apiKey: configuredKey,
       model: providerConfig?.model || model,
       supportsReasoning: true,
@@ -712,7 +713,7 @@ serve(async (req: Request) => {
     const typeSafeApiKey = Deno.env.get("TYPESAFE_API_KEY")?.trim() || "";
     const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY")?.trim() || "";
     const jevApiKey = Deno.env.get("AI_GATEWAY_API_KEY")?.trim() || "";
-    const localProviderKey = typeof providerConfig?.apiKey === "string" && providerConfig.apiKey.length <= 512 ? providerConfig.apiKey.trim() : "";
+    const localProviderKey = typeof providerConfig?.apiKey === "string" && providerConfig.apiKey.length <= 8192 ? providerConfig.apiKey.trim() : "";
     const configuredProviders = [localProviderKey ? "local" : "", apiKey ? "deepseek" : "", typeSafeApiKey ? "typesafe-jev" : "", openRouterApiKey ? "openrouter-jev" : "", jevApiKey ? "vercel-jev" : ""].filter(Boolean);
     const hasGenerativeProvider = Boolean(localProviderKey || apiKey);
 
