@@ -22,7 +22,7 @@ export function ImportControls({
   result,
   rule,
   change,
-  projects,
+  projects, localProjects,
   editing,
   todoistExportAvailable = false,
   credentials = false,
@@ -41,6 +41,7 @@ export function ImportControls({
   result: ConnectionResponse;
   rule: ImportRule;
   change: (rule: ImportRule) => void;
+  localProjects?: ConnectionResponse["projects"];
   projects: NonNullable<ConnectionResponse["projects"]>;
 }) {
   const [access, setAccess] = useState(""),
@@ -48,6 +49,10 @@ export function ImportControls({
     [exportId, setExportId] = useState("");
   const t = (a: string, b: string) => (zh ? a : b);
   const td = id === "todoist";
+  const page = result.exportPage ?? 0;
+  const groups = result.exportGroups || [];
+  const total = groups.reduce((n,g)=>n+g.total,0);
+  const count = groups.find(g=>g.project===result.exportProject)?.total ?? total;
   const selectedExport = result.exportTasks?.find((x) => x.id === exportId);
   const nativeWrite = !!(td && link?.writable && link.rule?.write);
   const keyed = ["notion", "github", "linear"].includes(id);
@@ -67,6 +72,7 @@ export function ImportControls({
       disabled={busy || disabled}
       onClick={() => {
         if (action === "bind") setAccess("");
+        if (action === "exportPreview") setExportId("");
         void run(action, extras);
       }}
     >
@@ -259,7 +265,20 @@ export function ImportControls({
           <SettingRow title={t("发送 NavoPath 任务到 Todoist", "Send a NavoPath task to Todoist")}
             description={t("只发送你选中的任务。链接后双向同步标题、日期和完成状态。",
               "Only the task you choose is sent. Its title, date and completion then sync both ways.")}
-            control={button(t("选择任务", "Choose task"), "exportPreview")} />
+            control={button(t("选择任务", "Choose task"), "exportPreview",{exportPage:0})} />
+          {total>0 && <SettingRow title={t("来源项目","Source project")} control={<>
+            <SettingSelect disabled={busy} ariaLabel={t("来源项目","Source project")}
+              value={result.exportProject===undefined?"all":"p:"+result.exportProject}
+              options={[{value:"all",label:t("全部","All")+" · "+total},...groups.map(g=>({
+                value:"p:"+g.project,label:(g.project?localProjects?.find(x=>x.id===g.project)?.title||g.project:t("无项目","No project"))+" · "+g.total
+              }))]}
+              onChange={v=>{setExportId("");void run("exportPreview",{exportPage:0,exportProject:v==="all"?undefined:v.slice(2)})}} />
+            {(count>100 || page>0) && <>
+              {button(t("上一页","Previous"),"exportPreview",{exportPage:page-1,exportProject:result.exportProject},page===0)}
+              <span>{page+1} / {Math.ceil(count/100)}</span>
+              {button(t("下一页","Next"),"exportPreview",{exportPage:page+1,exportProject:result.exportProject},(page+1)*100>=count)}
+            </>}
+          </>} />}
           {result.exportTasks && (result.exportTasks.length ? (
             <SettingRow layout="stacked"
               title={t("选一条任务", "Choose one task")}

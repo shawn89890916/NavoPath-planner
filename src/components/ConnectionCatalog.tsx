@@ -387,7 +387,7 @@ export function ConnectionDetail({
       return;
     }
     setConfirm("");
-    if (action !== "confirm" && action !== "exportConfirm") setResult({});
+    if (action !== "confirm" && action !== "exportConfirm" && action !== "exportPreview") setResult({});
     setBusy(true);
     setError("");
     setStatus("");
@@ -463,6 +463,7 @@ export function ConnectionDetail({
       ? t("有截止日期", "With due dates")
       : t("全部未完成", "All open");
   const controls = {
+    localProjects: cloud.data.projects,
     todoistExportAvailable: cloud.data.todoistExportAvailable === true,
     id,
     zh,

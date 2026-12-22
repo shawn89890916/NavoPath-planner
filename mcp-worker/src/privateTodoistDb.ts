@@ -22,7 +22,7 @@ export const makePrivateTodoist = (createClient: (binding: PrivateTodoistBinding
     if (!["preview", "reserve", "link"].includes(op)) throw Error("Invalid operation");
     // Bind only Worker-picked fields. The three authority claims are separate SQL
     // parameters and are never read from request JSON or HTTP headers.
-    const body = op === "preview" ? {}
+    const body = op === "preview" ? (Number.isSafeInteger(payload.page) ? {page:payload.page, project:payload.project} : {})
       : op === "reserve" ? { taskId: payload.taskId, expected: payload.expected, snapshot: payload.snapshot }
       : { taskId: payload.taskId, externalId: payload.externalId, snapshot: payload.snapshot };
     const client = createClient(binding);

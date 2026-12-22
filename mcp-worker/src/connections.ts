@@ -216,9 +216,15 @@ async function sync(env: Env, link: Data, action: string, input: Data,
         digest(JSON.stringify([generation, claim.account, projectId, label, task.id, task.title, task.dueDate, ...details(task)]));
       if (action === "exportPreview") {
         const destination = await verifyTodoistDestination(token.access, projectId);
-        const candidates = (await db("preview") as OutboundTask[]).filter(eligibleOutbound);
+        const page = input.exportPage;
+        const project = input.exportProject;
+        if (page !== undefined && (!Number.isSafeInteger(page) || page<0 || page>100000 ||
+          (project !== undefined && (typeof project !== "string" || project.length>240)))) return reply({},400);
+        const selection = await db("preview", {page,project});
+        const candidates = ((Array.isArray(selection) ? selection : selection.tasks) as OutboundTask[]).filter(task => eligibleOutbound(task) && (claim.scope !== "dated" || !!task.dueDate));
         return reply({
           exportDestination: destination,
+          ...(selection.groups ? {exportGroups:selection.groups,exportPage:page,exportProject:project} : {}),
           exportTasks: await Promise.all(candidates.map(async (task) =>
             ({ ...task, fingerprint: await fingerprint(task) }))),
         });
@@ -226,7 +232,7 @@ async function sync(env: Env, link: Data, action: string, input: Data,
       const task = input.exportTask as OutboundTask | undefined;
       if (!task || typeof task.id !== "string" || !task.id || task.id.length > 240 ||
           (task.dueDate !== null && typeof task.dueDate !== "string") ||
-          !eligibleOutbound(task) || typeof input.fingerprint !== "string")
+          !eligibleOutbound(task) || (claim.scope === "dated" && !task.dueDate) || typeof input.fingerprint !== "string")
         return reply({ error: "Invalid task" }, 400);
       if (input.fingerprint !== await fingerprint(task))
         return reply({ error: "Preview changed" }, 409);

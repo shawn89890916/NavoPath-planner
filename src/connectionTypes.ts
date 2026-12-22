@@ -40,6 +40,8 @@ export interface ConnectionRequest {
   provider?: string;
   project?: string;
   scope?: string;
+  exportPage?: number;
+  exportProject?: string;
   exportTask?: { notes?: string; priority?: number; id: string; title: string; dueDate: string | null };
   fingerprint?: string;
 }
@@ -76,6 +78,9 @@ export interface ConnectionResponse {
   added?: number;
   exported?: number;
   exportDestination?: string;
+  exportGroups?: {project:string;total:number}[];
+  exportProject?: string;
+  exportPage?: number;
   exportTasks?: { notes?: string; priority?: number; id: string; title: string; dueDate: string | null; fingerprint: string }[];
   fingerprint?: string;
   tasks?: {

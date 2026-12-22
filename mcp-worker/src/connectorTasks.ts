@@ -10,6 +10,8 @@ export interface ExternalTask {
   source?: string;
   url?: string;
   notes?: string;
+  priority?: number;
+  plannedForDate?: string;
 }
 export function prepareTask(input: ExternalTask) {
   const { externalId, title, dueDate, source = "Webhook", url, notes } = input;
@@ -45,8 +47,17 @@ export function prepareTask(input: ExternalTask) {
       notes: [source, url, notes].filter(Boolean).join("\n"),
     },
   ]);
-  const task = result.changes[0]?.after;
+  const task = result.changes[0]?.after as RecordData | undefined;
   if (!task) throw new Error("Invalid task");
+  if (source === "Todoist") {
+    // Keep provenance in imports. Never append it to user-authored text.
+    task.notes = notes ?? "";
+    task.priority = input.priority === 4 ? "high" : input.priority === 3 ? "medium" : input.priority === 2 ? "low" : null;
+    if (input.plannedForDate && /^\d{4}-\d{2}-\d{2}$/.test(input.plannedForDate)
+        && Number.isFinite(Date.parse(input.plannedForDate))
+        && new Date(input.plannedForDate).toISOString().slice(0,10) === input.plannedForDate)
+      task.plannedForDate = input.plannedForDate;
+  }
   return {
     externalId: JSON.stringify([source.trim(), externalId.trim()]),
     task,
@@ -64,6 +75,8 @@ export function normalizeTask(
       externalId: item.id,
       title: item.content,
       source: "Todoist",
+      priority: item.priority,
+      plannedForDate: item.deadline && item.due?.date ? item.due.date.slice(0,10) : undefined,
       notes: item.description?.slice(0, 3000),
       url:
         item.url ||

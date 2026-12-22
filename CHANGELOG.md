@@ -2,6 +2,13 @@
 
 ## 2026-12-23
 
+### Desktop · 2.2.3 Beta 21
+
+#### 改进
+
+- 手动发送到 Todoist 时可以按项目筛选，超过 100 条任务时可以翻页。
+- 从 Todoist 导入新任务时保留原备注和优先级。计划日期与截止日期可以分别保存。
+
 ### Desktop · 2.2.3 Beta 20
 
 #### 改进
@@ -4263,6 +4270,13 @@
 # NavoPath Changelog
 
 ## 2026-12-23
+
+### Desktop · 2.2.3 Beta 21
+
+#### Improved
+
+- Filter by project and browse beyond the first 100 tasks when sending a task to Todoist.
+- New Todoist imports retain notes and priority, with separate planned dates and deadlines.
 
 ### Desktop · 2.2.3 Beta 20
 

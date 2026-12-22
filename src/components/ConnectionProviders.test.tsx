@@ -116,7 +116,7 @@ describe("compact connection navigation", () => {
       if (request.action === "list")
         return { enabled: ["todoist"], todoistExportAvailable: true, links: [{ provider: "todoist", writable: true, account: "test", scope: "all", rule: { write: true } }] };
       if (request.action === "exportPreview")
-        return { exportDestination: "Todoist Inbox", exportTasks: [{ ...task, fingerprint: "snapshot" }] };
+        return { exportPage:request.exportPage, exportProject:request.exportProject, exportGroups:[{project:"study",total:212}], exportDestination: "Todoist Inbox", exportTasks: [{ ...task, fingerprint: "snapshot" }] };
       return { exported: 1 };
     };
     await view("connection-todoist");
@@ -129,6 +129,13 @@ describe("compact connection navigation", () => {
     const select = renderer!.root.findAllByType(SettingSelect).find(x => x.props.ariaLabel === "Task to send")!;
     await act(async () => select.props.onChange(task.id));
     expect(confirm().props.disabled).toBe(false);
+    await click("Next");
+    expect(requests.at(-1)).toMatchObject({action:"exportPreview",exportPage:1});
+    expect(confirm().props.disabled).toBe(true);
+    const projectChoice = renderer!.root.findAllByType(SettingSelect).find(x=>x.props.ariaLabel==="Source project")!;
+    await act(async()=>projectChoice.props.onChange("p:study"));
+    expect(requests.at(-1)).toMatchObject({action:"exportPreview",exportPage:0,exportProject:"study"});
+    await act(async()=>renderer!.root.findAllByType(SettingSelect).find(x=>x.props.ariaLabel==="Task to send")!.props.onChange(task.id));
     await click("Send selected task");
     expect(requests.filter(r => r.action === "exportConfirm")).toEqual([
       expect.objectContaining({ provider: "todoist", exportTask: task, fingerprint: "snapshot" }),

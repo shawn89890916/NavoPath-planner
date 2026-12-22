@@ -264,3 +264,16 @@ test("Workers rejects provider redirects without forwarding bearer credentials",
   );
   assert.deepEqual(calls, [endpoint]);
 });
+
+test("Todoist imports retain user notes, priority and separate plan and deadline",()=>{
+  for(const [priority,expected] of [[1,null],[2,"low"],[3,"medium"],[4,"high"]]){
+    const {task}=prepareTask(normalizeTask("todoist",{id:"a",content:"Read 📚",description:"Chapter 3\n  Questions",priority,
+      due:{date:"2026-12-25"},deadline:{date:"2026-12-31"}}));
+    assert.equal(task.notes,"Chapter 3\n  Questions");
+    assert.equal(task.title,"Read 📚");
+    assert.equal(task.priority,expected);
+    assert.equal(task.dueDate,"2026-12-31");
+    assert.equal(task.plannedForDate,"2026-12-25");
+  }
+  assert.equal(prepareTask(normalizeTask("todoist",{id:"b",content:"Test"})).task.notes,"");
+});
