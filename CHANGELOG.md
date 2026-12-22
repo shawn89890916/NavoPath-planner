@@ -2,6 +2,14 @@
 
 ## 2026-12-22
 
+### Desktop · 2.2.3 Beta 14
+
+#### 新增
+
+- 设置中的「账户与数据」新增多账号与工作区管理：支持同时登录多个 NavoPath 云同步账号、一键切换当前工作区、自定义工作区名称与颜色，也可在不退出云端账号的情况下临时切换至本机工作区。
+- 任务区顶部新增工作区切换栏，无需切换或中断当前云同步，即可直接查看其他已登录工作区或本机工作区的任务，并支持快速勾选完成或复制到当前今日候选。
+- 与独立 ChatGPT 账号登录无缝协同：添加、切换或退出任意 NavoPath 云同步账号均不会断开 ChatGPT 登录，所有工作区共用同一套 AI 订阅额度。
+
 ### Cloud
 
 #### 改进
@@ -4364,6 +4372,14 @@
 # NavoPath Changelog
 
 ## 2026-12-22
+
+### Desktop · 2.2.3 Beta 14
+
+#### Added
+
+- Added multi-account and workspace management under Settings → Account & Data: stay signed in to multiple NavoPath cloud accounts simultaneously, switch active workspaces with one click, customize workspace labels and colors, or temporarily visit the local device workspace without signing out.
+- Added a workspace switcher bar at the top of the Tasks panel so you can view tasks from other signed-in workspaces or the local device workspace without interrupting active cloud sync, check tasks off, or copy them into your active Today's Candidates.
+- Works seamlessly alongside independent ChatGPT sign-in: adding, switching, or signing out of NavoPath cloud accounts leaves your ChatGPT connection untouched so every workspace shares the same AI subscription quota.
 
 ### Cloud
 
