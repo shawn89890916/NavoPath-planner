@@ -653,6 +653,9 @@ index 4d3efe24..c5a0a85f 100644
 @@ -2 +2 @@ import { useEffect, useRef, useState } from "react";
 -import { featureNames, siteHref, type ProductPageEmbed } from "./productSite";
 +import { featureNames, isPromotedLanding, siteHref, type ProductPageEmbed } from "./productSite";
+@@ -114 +114 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
+-      src={siteHref(`/product-demo/${feature}?lang=${lang}&presentation=${presentation}`)}
++      src={isPromotedLanding ? `/product-demo/${feature}?lang=${lang}&presentation=${presentation}` : siteHref(`/product-demo/${feature}?lang=${lang}&presentation=${presentation}`)}
 @@ -123 +123 @@ export default function ProductDemoFrame({ feature, lang, home, embedded }: Demo
 -        <span role="status">{status === "failed" ? (zh ? "试玩未能加载。" : "The demo couldn’t load.") : (zh ? "正在加载试玩…" : "Loading demo…")}</span>
 +        <span role="status">{status === "failed" ? (zh ? "试玩未能加载" : "The demo couldn’t load") : (zh ? "正在加载试玩…" : "Loading demo…")}</span>

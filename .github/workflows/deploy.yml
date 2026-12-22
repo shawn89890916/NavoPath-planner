@@ -147,7 +147,7 @@ jobs:
               case "$file" in
                 supabase/*) deploy_supabase=true ;;
                 mcp-worker/*) deploy_mcp_worker=true ;;
-                index.html|functions/index.ts|functions/api/supabase/*|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|scripts/sync-published-changelog.mjs|scripts/sync-published-changelog.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/caldav-deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml|electron/*|integrations/navopath-plugin-api/*|integrations/navopath-plugin-template/*|integrations/navopath-theme-template/*) ;;
+                index.html|functions/index.ts|functions/api/supabase/*|deploy/stable-web/*|deploy/site-promotion/landing.patch|deploy/site-promotion/product-demo.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|scripts/sync-published-changelog.mjs|scripts/sync-published-changelog.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/caldav-deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml|electron/*|integrations/navopath-plugin-api/*|integrations/navopath-plugin-template/*|integrations/navopath-theme-template/*) ;;
                 *) deploy_supabase=true; deploy_mcp_worker=true ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
@@ -285,6 +285,7 @@ jobs:
           set -euo pipefail
           source=.wrangler/product-demo-source
           [[ "$(git -C "$source" rev-parse HEAD)" == 865d266a25a10e0bf1f8065caf5cfeb7b81f6fae ]]
+          git -C "$source" apply --unidiff-zero "$GITHUB_WORKSPACE/deploy/site-promotion/product-demo.patch"
           npm ci --prefix "$source"
           assets="$GITHUB_WORKSPACE/dist/beta/runtime"
           npm run build:navopath --prefix "$source" -- --base=/beta/runtime/ --outDir "$assets"

@@ -1,0 +1,18 @@
+diff --git a/src/productDemoRuntime.ts b/src/productDemoRuntime.ts
+--- a/src/productDemoRuntime.ts
++++ b/src/productDemoRuntime.ts
+@@ -10 +10 @@
+-import { ProductStorySlot } from "./ProductStorySlot";
++// Full-window demos use the native workspace geometry without an empty story slot.
+@@ -45 +45 @@
+-    story: fullscreen && feature !== "ai" ? createElement(ProductStorySlot, { feature }) : undefined,
++    story: undefined,
+diff --git a/src/app.css b/src/app.css
+--- a/src/app.css
++++ b/src/app.css
+@@ -18212,2 +18212,5 @@
+   html.product-demo-fullscreen #root .df-app.mode-execute > .df-execute:not(.df-template-shell):not(.fullscreen) { --product-timeline-width: min(clamp(360px, 38vw, 620px), calc(100% - 540px)); grid-template-columns: min(clamp(340px, 26vw, 400px), calc(100% - var(--product-timeline-width) - 280px)) minmax(280px, 1fr) var(--product-timeline-width); gap: 0; padding: 12px 16px; }
+   html.product-demo-fullscreen #root .df-app.mode-execute > .df-execute:not(.df-template-shell):not(.fullscreen) > .df-timeline-panel { grid-column: 3; }
++  html.product-demo-fullscreen #root .df-app.mode-execute:not([data-product-feature="ai"]) > .df-execute:not(.df-template-shell):not(.fullscreen) { grid-template-columns: var(--df-candidate-width, clamp(340px, 28vw, 400px)) minmax(0, 1fr); }
++  html.product-demo-fullscreen #root .df-app.mode-execute:not([data-product-feature="ai"]) > .df-execute:not(.df-template-shell):not(.fullscreen) > .df-timeline-panel { grid-column: 2; }
++  html.product-demo-fullscreen #root .df-app.mode-execute:not([data-product-feature="ai"]) .df-product-notes { display: none; }

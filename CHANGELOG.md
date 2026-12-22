@@ -11,6 +11,7 @@
 #### 修复
 
 - 修复官网产品交互示例因静态资源路径错误而无法加载的问题。
+- 官网首页试玩同步新版界面，产品示例采用常规任务栏与时间轴布局。
 
 ### Desktop · 2.2.3 Beta 15
 
@@ -4399,6 +4400,7 @@
 #### Fixed
 
 - Fixed website interactive product demos failing to load due to incorrect static asset paths.
+- Updated the homepage interactive demo and restored the regular task and timeline layout in product examples.
 
 ### Desktop · 2.2.3 Beta 15
 
