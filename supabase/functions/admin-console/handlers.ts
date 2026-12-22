@@ -9,6 +9,7 @@ export type AdminDeps = {
   defaultLimit: number;
   mcpEndpoint: string;
   list: (query: Query) => Promise<{ rows: Row[]; total: number }>;
+  resources?: (params: Row) => Promise<Row>;
   overview: (week: string, limit: number) => Promise<Row>;
   users: (params: Row) => Promise<Row[]>;
   write: (params: Row) => Promise<void>;
@@ -188,6 +189,14 @@ export async function handleAdminAction(actor: AdminActor, body: Row, deps: Admi
   switch (action) {
     case "session.me":
       return { actor, env: { mcpEndpoint: deps.mcpEndpoint, defaultLimit: deps.defaultLimit, ...week } };
+    case "resources.overview":
+    case "resources.limit": {
+      requireAdmin();
+      if (!deps.resources) throw new AdminError(503, "Meter unavailable");
+      if (action === "resources.overview") return deps.resources({p_action:"overview"});
+      const subject = body.subject === "global" || body.subject === "default" ? body.subject : uuid(body.subject);
+      return deps.resources({p_action:"limit",p_actor:actor.userId,p_subject:subject,p_rpm:integer(body.rpm,1,100000)});
+    }
     case "overview.summary":
       return { ...week, ...await deps.overview(week.weekStart, deps.defaultLimit) };
     case "users.list": {

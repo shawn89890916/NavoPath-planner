@@ -44,6 +44,11 @@ const deps: AdminDeps = {
     const answers = await Promise.allSettled([Deno.resolveDns(host, "A"), Deno.resolveDns(host, "AAAA")]);
     return answers.flatMap(answer => answer.status === "fulfilled" ? answer.value : []);
   },
+  async resources(params) {
+    const { data, error } = await service.rpc("navopath_resource_admin", params);
+    if (error) throw error;
+    return data;
+  },
   async overview(p_week, p_default_limit) {
     const { data, error } = await service.rpc("navopath_admin_overview", { p_week, p_default_limit });
     if (error) throw error;

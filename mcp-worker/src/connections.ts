@@ -1,3 +1,4 @@
+import {admit} from "./resourceMeter.ts";
 import { privateTodoistDb, type PrivateTodoist, type PrivateTodoistBinding } from "./privateTodoistDb.ts";
 import { keyProviders, identify, readIssues } from "./providerTasks.ts";
 import { keyOf, reconcile, writeTodoist } from "./connectorSync.ts";
@@ -10,6 +11,7 @@ import {
 } from "./connectorTasks.ts";
 
 type Env = {
+  RESOURCE_MONITOR?: string;
   TODOIST_OUTBOUND_DB?: PrivateTodoistBinding;
   TODOIST_OUTBOUND_ENABLED?: string;
   GATEWAY_KEY: string;
@@ -350,7 +352,7 @@ export async function handle(request: Request, env: Env, outboundDb: PrivateTodo
     if (!/^nvw_[a-f0-9]{64}$/.test(token)) return reply({}, 401);
     const link = await rpc(env, "hook", { digest: await digest(token) });
     if (!link) return reply({}, 401);
-    if (link.limited) return reply({}, 429);
+    if (link.limited || !await admit(env,link.uid,"webhook")) return reply({}, 429);
     let item;
     try {
       item = prepareTask(body as any);
@@ -374,6 +376,7 @@ export async function handle(request: Request, env: Env, outboundDb: PrivateTodo
   const { id: uid } = (await auth.json()) as { id: string };
   if (!uid) return reply({}, 401);
   const { action, provider: p, project } = body;
+  if (!["disconnect","pause"].includes(action) && !await admit(env,uid,"connector")) return reply({},429);
   const workspaceId = body.workspaceId;
   if (workspaceId != null && (typeof workspaceId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(workspaceId))) return reply({},400);
   const args = { uid, provider: p, ...(workspaceId ? {workspaceId} : {}) };
@@ -452,7 +455,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env) {
     for (const provider of enabled(env)) {
       const links = await rpc(env, "due", { provider });
-      for (const link of links) await sync(env, link, "refresh", {});
+      for (const link of links) if(await admit(env,link.uid,"scheduled")) await sync(env, link, "refresh", {});
     }
   },
 };

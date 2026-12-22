@@ -82,7 +82,7 @@ export function AdminApp() {
             <Button variant="text" onClick={logout}>{t.logout}</Button>
           </div>
         </header>
-        {tab === "overview" ? <OverviewView t={t} revision={revision} navigate={navigate} /> :
+        {tab === "overview" ? <OverviewView monitor={session.actor.role !== "reviewer"} t={t} revision={revision} navigate={navigate} /> :
           tab === "users" ? <UsersQuotaView t={t} revision={revision} actor={session.actor} /> :
           Section && <Suspense fallback={<p role="status">{t.loading}</p>}>
             <Section t={t} session={session} revision={revision} openQueue={() => navigate("extensions", true)} />

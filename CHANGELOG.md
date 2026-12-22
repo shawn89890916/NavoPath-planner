@@ -2,6 +2,10 @@
 
 ## 2026-12-23
 
+### Desktop · 2.2.3 Beta 20
+
+- 连接器和 MCP 请求过多时会分级限流。管理员可以查看用量、调整账号限额，并在配置发信服务后接收严重告警。
+
 ### Desktop · 2.2.3 Beta 19
 
 #### 改进
@@ -4256,6 +4260,10 @@
 # NavoPath Changelog
 
 ## 2026-12-23
+
+### Desktop · 2.2.3 Beta 20
+
+- Connectors and MCP now throttle excessive traffic in stages. Administrators can review usage, adjust account limits and receive critical alerts once email is configured.
 
 ### Desktop · 2.2.3 Beta 19
 

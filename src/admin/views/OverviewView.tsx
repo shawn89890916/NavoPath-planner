@@ -1,3 +1,4 @@
+import {ResourceMonitor} from "./ResourceMonitor";
 import { useEffect, useState } from "react";
 import { Button, Divider } from "../../components/UiPrimitives";
 import { UiChevronRightIcon } from "../../components/UiIcons";
@@ -10,8 +11,8 @@ const actions: Record<string, keyof Messages> = {
   "extensions.review_submission": "review", "diagnostics.revoke_mcp_token": "revoke",
   "diagnostics.retry_workspace_event": "requeue", "ops.upsert_config": "update",
 };
-export function OverviewView({ t, revision, navigate }: {
-  t: Messages; revision: number; navigate: (tab: AdminTab) => void;
+export function OverviewView({ monitor, t, revision, navigate }: {
+  monitor?:boolean; t: Messages; revision: number; navigate: (tab: AdminTab) => void;
 }) {
   const [result, setResult] = useState<[OverviewSummary, Page<AuditLogRow>]>();
   const [error, setError] = useState<unknown>();
@@ -42,6 +43,7 @@ export function OverviewView({ t, revision, navigate }: {
         <strong className={label === t.issues && issues ? "warning" : ""}>{value.toLocaleString()}</strong>
         {note && <small>{note}</small>}
       </Button>)}</div>
+    {monitor && <ResourceMonitor t={t} revision={revision}/>}
     <h2>{t.recent}</h2>
     <Divider />
     {logs.rows.length === 0 && <p>{t.empty}</p>}

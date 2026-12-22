@@ -1,3 +1,4 @@
+import {admit, limited, sendResourceAlerts} from "./resourceMeter.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { McpAgent } from "agents/mcp";
@@ -32,6 +33,7 @@ import {
 } from "./cloudAssistant";
 
 interface Env extends CloudAssistantEnv {
+  RESOURCE_MONITOR?:string;
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
@@ -596,6 +598,7 @@ function oauthProtectedMcp(request: Request, env: Env, ctx: ExecutionContext) {
       },
     }, async (oauthRequest, { userClaims }) => {
       if (!userClaims?.id) return new Response("Unauthorized", { status: 401 });
+      if (!await admit(env,userClaims.id,"mcp")) return limited();
       // Existing tools use the NavoPath profile and sync bridge service path.
       // The user ID comes only from the verified Supabase JWT, never tool input.
       (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: userClaims.id };
@@ -736,6 +739,7 @@ export default {
       const auth = await authenticate(request, env);
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
       if (auth) {
+        if (!await admit(env,auth.userId,"mcp")) return limited();
         (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: auth.userId };
         return mcpHandler.fetch(request, env, ctx);
       }
@@ -749,6 +753,7 @@ export default {
     return oauthProtectedMcp(request, env, ctx);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(sendResourceAlerts(env));
     ctx.waitUntil(processNotificationTicks(env).then((count) => console.log("Processed NavoPath notification ticks", { count })));
   },
   async queue(batch: MessageBatch<AssistantMessage>, env: Env) {

@@ -1,0 +1,16 @@
+.np-meter {margin:28px 0; border-block:1px solid var(--line); padding:12px 0 20px;font-variant-numeric:tabular-nums}
+.np-meter .bar h2 {margin:0 auto 0 0}
+.np-rate,.np-meter form,.np-alert {display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 0}
+.np-rate {justify-content:space-between;color:var(--ink-muted)}
+.np-meter b {color:var(--ink)}
+.np-meter form :is(input,select,button){background:var(--paper-raised);color:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}
+.np-meter input {width:96px}
+.np-meter summary,.np-meter button {cursor:pointer}
+.np-meter details {margin-top:16px}
+.np-source {display:grid;grid-template-columns:88px minmax(12px,1fr) auto auto;align-items:center;gap:12px;min-height:36px}
+.np-source meter {width:100%;height:13px}
+.np-source meter::-webkit-meter-bar {background:var(--wash);border:0}
+.np-source meter::-webkit-meter-optimum-value {background:#508574;border-radius:5px}
+.np-alert {border-top:1px solid var(--line);overflow-wrap:anywhere}
+.np-alert time,.np-source span:last-child {color:var(--ink-muted)}
+.np-alert .warning {color:var(--danger-ink)}
