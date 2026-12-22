@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 type Notice = { revision: string; zh: string | null; en: string | null; severity: "info" | "warning" | "critical"; endsAt: string | null };
 const refreshMs = 5 * 60_000;
-export function PlatformAnnouncement({ lang, desktop }: { lang: string; desktop: boolean }) {
-  const key = "navopath.dismissedAnnouncement." + (desktop ? "desktop" : "web");
+export function PlatformAnnouncement({ lang, desktop, owner, history, save }: {
+  lang: string; desktop: boolean; owner?: string;
+  history?: import("./types").Settings["dismissedAnnouncements"];
+  save?: (patch: Partial<import("./types").Settings>) => Promise<void>;
+}) {
+  const key = "navopath.dismissedAnnouncement." + (owner || (desktop ? "desktop" : "web"));
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dismissed, dismiss] = useState(() => { try { return localStorage.getItem(key); } catch { return null; } });
   useEffect(() => {
@@ -33,12 +37,17 @@ export function PlatformAnnouncement({ lang, desktop }: { lang: string; desktop:
     document.addEventListener("visibilitychange", fetchNotice);
     return () => { abort.abort(); clearInterval(timer); clearTimeout(expires); document.removeEventListener("visibilitychange", fetchNotice); };
   }, [desktop]);
+  const [expanded, setExpanded] = useState(false);
   const message = notice && (lang === "zh" ? notice.zh || notice.en : notice.en || notice.zh);
-  if (!notice || !message || notice.revision === dismissed) return null;
+  if (!notice || !message || notice.revision === dismissed || history?.some(item => item.revision === notice.revision)) return null;
   return <aside className="df-platform-announcement" data-severity={notice.severity} role="status">
-    <span>{message}</span>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></svg>
+    <span tabIndex={0} role="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded(!expanded); } }}>{message}</span>
     <button type="button" aria-label={lang === "zh" ? "关闭公告" : "Dismiss announcement"} onClick={() => {
       dismiss(notice.revision);
+      const {revision,zh,en} = notice;
+      void save?.({ dismissedAnnouncements: [{revision,zh,en}, ...(history || [])] });
       try { localStorage.setItem(key, notice.revision); } catch { /* Dismiss until the tab closes. */ }
     }}>×</button>
   </aside>;

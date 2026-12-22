@@ -556,6 +556,7 @@ export type WidgetBoundsUpdate = Partial<WidgetBounds> & {
 };
 
 export interface Settings {
+  dismissedAnnouncements?: { revision: string; zh: string | null; en: string | null }[];
   activeMode: "execute" | "planning";
   defaultTimelineView?: "daily" | "3day" | "weekly" | "month";
   continuousCrossDayScroll?: boolean;

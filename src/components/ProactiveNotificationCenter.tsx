@@ -9,6 +9,7 @@ import "./ProactiveNotificationCenter.css";
 export function ProactiveNotificationCenter({
   data,
   lang,
+  announcements,
   notifications,
   open,
   onClose,
@@ -20,6 +21,7 @@ export function ProactiveNotificationCenter({
 }: {
   data: PlannerData;
   lang: Language;
+  announcements?: import("../types").Settings["dismissedAnnouncements"];
   notifications: ProactiveNotification[];
   open: boolean;
   onClose: () => void;
@@ -62,7 +64,11 @@ export function ProactiveNotificationCenter({
         </span>
       </header>
       <div className="df-proactive-center-list">
-        {notifications.length === 0 && <EmptyState compact title={lang === "zh" ? "目前没有新的提醒" : "You’re all caught up"} />}
+        {announcements?.map(item => <details key={item.revision} className="df-notice-history">
+          <summary>{lang === "zh" ? "公告" : "Announcement"} · {(lang === "zh" ? item.zh || item.en : item.en || item.zh)?.slice(0, 32)}</summary>
+          <p>{lang === "zh" ? item.zh || item.en : item.en || item.zh}</p>
+        </details>)}
+        {!announcements?.length && notifications.length === 0 && <EmptyState compact title={lang === "zh" ? "目前没有新的提醒" : "You’re all caught up"} />}
         {notifications.map((item) => <article key={item.id} className="df-proactive-center-item">
           <CloseButton className="df-proactive-center-item-dismiss" onClick={() => onDismiss(item)} label={lang === "zh" ? `关闭${item.title}` : `Dismiss ${item.title}`} />
           <div className="df-proactive-center-item-copy"><strong>{item.title}</strong><p>{item.body}</p></div>

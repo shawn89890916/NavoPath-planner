@@ -57,4 +57,14 @@ it("does not attach the public key to an unexpected origin", async () => {
   vi.stubEnv("VITE_NAVO_ANNOUNCEMENT_URL", "https://qplymrkgsnaaamxggwxw.supabase.co");
   await act(async () => { view = create(<PlatformAnnouncement lang="en" desktop />); });
   expect(t.fetch).not.toHaveBeenCalled();
+});it("applies cloud dismissal only to its owner and keeps the original text", async () => {
+  transport();
+  const save = vi.fn();
+  await act(async () => { view = create(<PlatformAnnouncement owner="a" lang="zh" desktop save={save}/>); });
+  await act(async () => view.root.findByType("button").props.onClick());
+  expect(save.mock.calls[0][0].dismissedAnnouncements[0]).toEqual(expect.objectContaining({revision:"v1",zh:"计划维护"}));
+  await act(async () => view.update(<PlatformAnnouncement key="b" owner="b" lang="zh" desktop />));
+  expect(JSON.stringify(view.toJSON())).toContain("计划维护");
+  await act(async () => view.update(<PlatformAnnouncement key="a" owner="a" lang="zh" desktop history={save.mock.calls[0][0].dismissedAnnouncements}/>));
+  expect(view.toJSON()).toBeNull();
 });

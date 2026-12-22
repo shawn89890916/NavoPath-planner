@@ -33,7 +33,7 @@ import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
 import { ExtensionMount } from "./extensions/ExtensionMount";
 import { MetricsPanelShell } from "./metrics/MetricsPanelShell";
 import { RightUtilityPanel } from "./components/RightUtilityPanel";
-import { WorkspaceOverlay } from "./components/WorkspaceOverlay";
+const WorkspaceOverlay = lazy(() => import("./components/WorkspaceOverlay").then(m => ({ default: m.WorkspaceOverlay })));
 import { normalizePomodoroClockFont, POMODORO_EXTENSION_KEY } from "./widget/pomodoroAppearance";
 import type { ExtensionContribution } from "./extensions/types";
 import { DailyTimelineGrid, TimelineDayBoundaries } from "./components/ExecutionSharedLayout";
@@ -10755,7 +10755,8 @@ if (cached?.data && cached?.settings) {
             {brandControl}
             {!productDemo && <Suspense fallback={null}><ExtensionHeader lang={lang} activeOwner={workspacePanel?.owner} historyActive={activeExtensionPanelId === coreHistoryView.id} onHistory={openTaskHistory} onOpenPage={openExtensionPage} onAddPlugins={() => openSettingsSection({ category: "plugins", anchor: "plugin-market" })} onPluginSettings={openPluginSettings} widget={widgetEnabled ? window.desktopApi?.widget : undefined} /></Suspense>}
           </div>
-        {!productDemo && <Suspense fallback={null}><PlatformAnnouncement lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
+        {!productDemo && <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
+              history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
           {!productDemo && <div className="df-header-right">
           <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>
             {saveStatusText}
@@ -10874,6 +10875,7 @@ if (cached?.data && cached?.settings) {
       </Suspense>
       {dialog.host}
       {!productDemo && (notificationCenterOpen || !workspacePanel) && <Suspense fallback={null}><ProactiveNotificationCenter
+        announcements={settings?.dismissedAnnouncements}
         data={data}
         lang={lang}
         notifications={proactiveNotifications}
@@ -10902,7 +10904,8 @@ if (cached?.data && cached?.settings) {
         } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
             {portraitLayout && !productPresentation && <div className="df-compact-brand">{brandControl}</div>}
-            {compactLayout && !productDemo && <Suspense fallback={null}><PlatformAnnouncement lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
+            {compactLayout && !productDemo && <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
+              history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
             {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>{saveStatusText}</span>}
             {!mobileExecution && !narrowSplitLayout && <nav className="df-compact-execute-tabs" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "执行视图" : "Execute view"}>
               <button
@@ -11935,7 +11938,7 @@ if (cached?.data && cached?.settings) {
                 onReselect={() => void changeTimelineView(timelineView)} onChange={changeTimelineView} />}
             </div>
           </section>
-          <WorkspaceOverlay panel={overlayPanelContent} avoidingDrag={overlayAvoidingInteraction} />
+          <Suspense fallback={null}><WorkspaceOverlay panel={overlayPanelContent} avoidingDrag={overlayAvoidingInteraction} /></Suspense>
         </ExecutionSplitLayout>
       {!inlineTimelineDraft && dragCreate?.committed && (
         <DragCreateQuickAdd

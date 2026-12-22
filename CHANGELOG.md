@@ -2,6 +2,12 @@
 
 ## 2026-12-22
 
+### Desktop · 2.2.3 Beta 17
+
+#### 改进
+
+- 普通公告显示在顶栏中央，重要公告单独成行。点击可展开全文，关闭后可在通知中心回看。
+
 ### Desktop · 2.2.3 Beta 16
 
 #### 改进
@@ -4228,6 +4234,12 @@
 # NavoPath Changelog
 
 ## 2026-12-22
+
+### Desktop · 2.2.3 Beta 17
+
+#### Improved
+
+- Notices appear in the middle of the toolbar. Important notices get their own row. Expand a notice to read it or revisit it in the notification center after dismissal.
 
 ### Desktop · 2.2.3 Beta 16
 
