@@ -67,6 +67,11 @@ function shouldRetryProvider(status?: number, code?: GatewayErrorCode) {
   return code === "AI_PROVIDER" && (status === undefined || [408, 425, 500, 502, 503, 504].includes(status));
 }
 
+export function wireModel(baseUrl: string, model: string) {
+  return /^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(baseUrl) && model === "deepseek-v4.1-flash"
+    ? "deepseek-flash" : model;
+}
+
 function providerUrl(baseUrl: string, provider: AiProviderConfig["name"]): string {
   const normalized = baseUrl.replace(/\/$/, "");
   if (provider === "chatgpt") return /\/responses$/i.test(normalized) ? normalized : `${normalized}/responses`;
@@ -242,7 +247,7 @@ export async function callAiGateway(params: {
           }
         : isAnthropic
           ? { model: provider.model, ...(systemMessages ? { system: systemMessages } : {}), messages, max_tokens: params.maxTokens, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) }
-          : { model: provider.model, messages, max_tokens: params.maxTokens, stream: false, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) };
+          : { model: wireModel(provider.baseUrl, provider.model), messages, max_tokens: params.maxTokens, stream: false, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) };
       const response = await fetchImpl(providerUrl(provider.baseUrl, provider.name), {
         method: "POST",
         headers,

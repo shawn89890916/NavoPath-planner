@@ -275,7 +275,8 @@ export async function predictTaskWithJev(
   const gateway = createGateway({ apiKey });
   const result = await evaluate({
     model: gateway.evaluationModel(JEV_MODEL),
-    state: evaluation.state,
+    // Task values and history come from the JSON request body.
+    state: evaluation.state as Parameters<typeof evaluate>[0]["state"],
     questions: evaluation.questions,
     ...(options.zeroDataRetention ? { providerOptions: { gateway: { zeroDataRetention: true } } } : {}),
   });

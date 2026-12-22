@@ -8,6 +8,7 @@
 
 - 云端 MCP 与日历订阅现在会缓存未变更的工作区快照，减少重复云端数据传输，同时在任务或日程更新后立即同步最新内容。
 - 同步对齐主干云端数据结构，覆盖托管 AI 额度、平台公告、管理控制台、外部日历及第三方连接同步能力。
+- 云端 AI 网关、管理台接口与外部日历服务现已同步至最新实现，统一执行托管 AI 每周免费额度校验与密钥库回退，同时保持自定义密钥和 ChatGPT 账号登录不受托管额度限制。
 
 ### Integration · navopath-plugin-api · 1.0.0
 
@@ -4370,6 +4371,7 @@
 
 - Cloud MCP and calendar feeds now cache unchanged workspace snapshots to cut redundant cloud transfer while keeping task and schedule edits immediately up to date.
 - Aligned main cloud data schemas covering managed AI quota, public announcements, admin console, external calendars, and third-party connection sync.
+- Synchronized cloud AI gateway, admin console, and external calendar services to enforce weekly managed AI quota checks and vault key fallback while keeping custom API keys and ChatGPT account sign-in exempt from managed quota limits.
 
 ### Integration · navopath-plugin-api · 1.0.0
 

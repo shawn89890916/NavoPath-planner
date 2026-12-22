@@ -15,6 +15,7 @@ export type PromptContext = {
   notesInfo: string;
   focusTaskInfo: string;
   memoryInfo: string;
+  workspaceSignalsInfo?: string;
 };
 
 function getYesterday(dateStr: string): string {
@@ -30,6 +31,7 @@ ${ctx.activeTasksInfo ? `${ctx.activeTasksInfo}\n` : ""}
 ${ctx.eventsInfo ? `${ctx.eventsInfo}\n` : ""}
 ${ctx.notesInfo ? `${ctx.notesInfo}\n` : ""}
 ${ctx.focusTaskInfo ? `${ctx.focusTaskInfo}\n` : ""}
+${ctx.workspaceSignalsInfo ? `${ctx.workspaceSignalsInfo}\n` : ""}
 ${ctx.memoryInfo}
 
 AUTHORITATIVE NAVOPATH AUTOMATION CAPABILITIES:

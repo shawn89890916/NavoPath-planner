@@ -17,10 +17,11 @@ export interface PinnedResponse extends AsyncIterable<Uint8Array> {
 class Reader {
   private buffer = new Uint8Array(0);
   private connection: Connection;
-  constructor(connection: Connection) { this.connection = connection; }
+  private exact: boolean;
+  constructor(connection: Connection, exact: boolean) { this.connection = connection; this.exact = exact; }
   async take(max: number): Promise<Uint8Array | null> {
     if (!this.buffer.length) {
-      const next = new Uint8Array(16384);
+      const next = new Uint8Array(this.exact ? Math.min(max, 16384) : 16384);
       const count = await this.connection.read(next);
       if (count === null) return null;
       if (count <= 0) throw new Error("Invalid extension response stream");
@@ -43,7 +44,8 @@ class Reader {
     throw new Error("Extension response headers exceed limit");
   }
 }
-export async function pinnedHttpRequest(url: URL, address: string, signal: AbortSignal, network: PinnedNetwork): Promise<PinnedResponse> {
+export async function pinnedHttpRequest(url: URL, address: string, signal: AbortSignal, network: PinnedNetwork,
+  options?: { request: Uint8Array; maxBodyBytes: number; statusOnly: boolean }): Promise<PinnedResponse> {
   let connection: Connection | undefined;
   let closed = false;
   let rejectConnection: ((error: Error) => void) | undefined;
@@ -67,13 +69,13 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
     if (closed || signal.aborted) { connection.close(); throw new Error("Extension download timed out"); }
     connection = await network.startTls(connection, url.hostname);
     if (closed || signal.aborted) { connection.close(); throw new Error("Extension download timed out"); }
-    const request = new TextEncoder().encode(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\nAccept: application/octet-stream, application/zip, application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n`);
+    const request = options?.request ?? new TextEncoder().encode(`GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\nAccept: application/octet-stream, application/zip, application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n`);
     for (let offset = 0; offset < request.length;) {
       const count = await connection.write(request.subarray(offset));
       if (count <= 0) throw new Error("Extension request write failed");
       offset += count;
     }
-    const reader = new Reader(connection);
+    const reader = new Reader(connection, !!options);
     let headerBytes = 0;
     let statusCode = 0;
     let headers: Record<string, string> = Object.create(null);
@@ -83,6 +85,9 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
       const match = /^HTTP\/1\.[01] ([0-9]{3})(?: |$)/.exec(status);
       if (!match) throw new Error("Invalid extension HTTP status");
       statusCode = Number(match[1]);
+      if (options?.statusOnly && statusCode >= 200) {
+        return { statusCode, headers, destroy, async *[Symbol.asyncIterator]() {} };
+      }
       headers = Object.create(null);
       while (true) {
         const line = await reader.line(8192);
@@ -103,6 +108,7 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
     if (transfer && (transfer !== "chunked" || length !== undefined)) throw new Error("Unsupported extension transfer framing");
     if (length !== undefined && (!/^\d+$/.test(length) || !Number.isSafeInteger(Number(length)))) throw new Error("Invalid extension content length");
     if (headers["content-encoding"] && headers["content-encoding"].toLowerCase() !== "identity") throw new Error("Compressed extension downloads are unsupported");
+    const cap = options?.maxBodyBytes ?? 20 * 1024 * 1024;
     async function* body() {
       try {
         if (transfer === "chunked") {
@@ -112,7 +118,7 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
             if (!/^[0-9a-f]+(?:;[^\r\n]*)?$/i.test(line)) throw new Error("Invalid extension chunk size");
             const size = parseInt(line.split(";", 1)[0], 16);
             total += size;
-            if (!Number.isSafeInteger(total) || total > 20 * 1024 * 1024) throw new Error("Extension package exceeds 20 MB");
+            if (!Number.isSafeInteger(total) || total > cap) throw new Error(options ? "Response too large" : "Extension package exceeds 20 MB");
             if (!size) return;
             for (let remaining = size; remaining > 0;) {
               const chunk = await reader.take(remaining);
@@ -123,11 +129,12 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
             if (await reader.line(2) !== "") throw new Error("Invalid extension chunk terminator");
           }
         }
-        let remaining = length === undefined ? Infinity : Number(length);
+        if (length !== undefined && Number(length) > cap && options) throw new Error("Response too large");
+        let remaining = length === undefined ? (options ? cap : Infinity) : Number(length);
         while (remaining > 0) {
           const chunk = await reader.take(remaining);
           if (!chunk) {
-            if (remaining !== Infinity) throw new Error("Truncated extension response");
+            if (length !== undefined) throw new Error("Truncated extension response");
             return;
           }
           remaining -= chunk.length;

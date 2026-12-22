@@ -4,7 +4,7 @@
 // Optional cloud fallback: supabase secrets set DEEPSEEK_API_KEY=sk-xxx
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { chatPrompt, globalAgentPrompt, importSchedulePrompt, suggestSubtasksPrompt, summarizeMemoryPrompt, type PromptContext } from "./prompts.ts";
 import { AiGatewayError, callAiGateway, gatewayErrorMessage, type AiProviderConfig } from "./gateway.ts";
 import { applyAgentSafetyLevel, classifyAgentCommands, executeAgentCommands, executeReadTool, executeReadToolPage, normalizeToolCalls, validateAgentCommandBatch, type AgentCommand, type AgentToolCall } from "./agent.ts";
@@ -35,13 +35,16 @@ const corsHeaders = {
   "Content-Type": "application/json; charset=utf-8",
 };
 
-const STABLE_MODEL = "deepseek-v4-flash";
+import { authorizeAi } from "./quota.ts";
+const STABLE_MODEL = Deno.env.get("DEEPSEEK_DEFAULT_MODEL")?.trim() || "deepseek-v4.1-flash";
+const MANAGED_WEEKLY_CHAT_LIMIT = Number(Deno.env.get("AI_MANAGED_WEEKLY_CHAT_LIMIT") || "35") || 35;
 const AI_GATEWAY_VERSION = "2026-09-24.1";
 const AGENT_MAX_ROUNDS = 10;
 const AGENT_MAX_TOOL_CALLS = 64;
 const AGENT_RUN_TIMEOUT_MS = 120_000;
 const FALLBACK_MODELS = [
   STABLE_MODEL,
+  "deepseek-v4-flash",
   "deepseek-v4-pro",
 ];
 
@@ -258,7 +261,7 @@ function publicCommandLog(decisions: ReturnType<typeof classifyAgentCommands>) {
 }
 
 async function insertAgentRun(params: {
-  admin: ReturnType<typeof createClient>;
+  admin: SupabaseClient;
   userId: string;
   conversationId?: string;
   trigger: string;
@@ -287,7 +290,7 @@ async function insertAgentRun(params: {
 }
 
 async function applyAgentExecution(params: {
-  userClient: ReturnType<typeof createClient>;
+  userClient: SupabaseClient;
   runId: string;
   expectedRevision: number;
   status: "applied" | "pending_confirmation" | "undone";
@@ -323,6 +326,23 @@ function detectLanguage(message: string, fallback: "en" | "zh" = "en"): "en" | "
   return fallback;
 }
 
+function buildWorkspaceSignalsInfo(bodyContext: Record<string, unknown> | undefined) {
+  const parts: string[] = [];
+  if (Array.isArray(bodyContext?.mentions) && bodyContext.mentions.length > 0) {
+    parts.push(`Referenced workspace items: ${JSON.stringify(bodyContext.mentions.slice(0, 12)).slice(0, 2_500)}`);
+  }
+  if (Array.isArray(bodyContext?.habits) && bodyContext.habits.length > 0) {
+    parts.push(`Active habits: ${JSON.stringify(bodyContext.habits.slice(0, 24)).slice(0, 2_000)}`);
+  }
+  if (Array.isArray(bodyContext?.plugins) && bodyContext.plugins.length > 0) {
+    parts.push(`Workspace plugins: ${JSON.stringify(bodyContext.plugins.slice(0, 30)).slice(0, 1_500)}`);
+  }
+  if (typeof bodyContext?.userSummary === "string" && bodyContext.userSummary.trim()) {
+    parts.push(`User habit summary: ${bodyContext.userSummary.trim().slice(0, 400)}`);
+  }
+  return parts.join("\n");
+}
+
 function agentPromptContext(profile: { data: Record<string, any>; settings: Record<string, any> }, bodyContext: Record<string, unknown> | undefined, message = ""): PromptContext {
   const timezone = typeof bodyContext?.timezone === "string" ? bodyContext.timezone : "Asia/Shanghai";
   const currentDate = validIsoDate(bodyContext?.currentDate) ? bodyContext.currentDate : localDateForTimeZone(timezone);
@@ -344,10 +364,11 @@ function agentPromptContext(profile: { data: Record<string, any>; settings: Reco
     notesInfo: "",
     focusTaskInfo: "",
     memoryInfo: memories.length ? `Long-term user memory: ${JSON.stringify(memories).slice(0, 5_000)}` : "Long-term user memory: none supplied.",
+    workspaceSignalsInfo: buildWorkspaceSignalsInfo(bodyContext),
   };
 }
 
-async function loadExternalOccurrences(admin: ReturnType<typeof createClient>, userId: string, currentDate: string) {
+async function loadExternalOccurrences(admin: SupabaseClient, userId: string, currentDate: string) {
   const before = new Date(`${currentDate}T00:00:00Z`);
   before.setUTCDate(before.getUTCDate() + 365);
   const { data } = await admin.from("navopath_calendar_occurrences")
@@ -360,7 +381,7 @@ async function loadExternalOccurrences(admin: ReturnType<typeof createClient>, u
   return data || [];
 }
 
-async function loadExternalSources(admin: ReturnType<typeof createClient>, userId: string) {
+async function loadExternalSources(admin: SupabaseClient, userId: string) {
   const { data, error } = await admin.from("navopath_calendar_sources")
     .select("id,name,display_url,enabled,sync_status,last_synced_at")
     .eq("user_id", userId)
@@ -516,7 +537,7 @@ async function runGlobalAgent(req: Request, params: {
     const reply = typeof parsed.reply === "string" ? unwrapReplyLayers(parsed.reply) : (ctx.language === "zh" ? "已完成分析。" : "Analysis complete.");
     const clarifications = Array.isArray(parsed.clarifications) ? parsed.clarifications.slice(0, 3).flatMap((item: any, index: number) => {
       if (!item || typeof item.question !== "string") return [];
-      const options = Array.isArray(item.options) ? item.options.filter((option: unknown): option is string => typeof option === "string").slice(0, 3).map((option) => option.slice(0, 120)) : [];
+      const options = Array.isArray(item.options) ? item.options.filter((option: unknown): option is string => typeof option === "string").slice(0, 3).map((option: string) => option.slice(0, 120)) : [];
       return [{ id: typeof item.id === "string" ? item.id.slice(0, 80) : `clarification_${index}`, question: item.question.slice(0, 300), options }];
     }) : [];
     const memoryCommands = workspace.profile.settings.aiMemoryEnabled === false || !Array.isArray(parsed.memories)
@@ -731,9 +752,30 @@ serve(async (req: Request) => {
       }
     }
 
+    const keys = supabaseKeys();
+    const access = await authorizeAi(mode, localProviderKey, MANAGED_WEEKLY_CHAT_LIMIT, async () => {
+      const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
+      if (!token) return;
+      const client = createClient(keys.url, keys.clientKey, { auth: { persistSession: false } });
+      const { data, error } = await client.auth.getUser(token);
+      return error ? undefined : data.user?.id;
+    }, async (rpc, args) => {
+      if (mode === "chat" || mode === "agent") {
+        if (!hasGenerativeProvider || !message) throw new Error(!message ? "Missing message" : "AI_NOT_CONFIGURED");
+      }
+      const admin = createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } });
+      const { data, error } = await admin.rpc(rpc, args);
+      if (error || !data) throw new Error("AI quota unavailable");
+      return data;
+    });
+    const { quota } = access;
+    if (access.error) return new Response(JSON.stringify({ ok: false, error: access.error, quota }),
+      { status: access.status, headers: corsHeaders });
+    if (mode === "quota") return new Response(JSON.stringify({ ok: true, quota }), { headers: corsHeaders });
+
     if (mode === "health") {
       return new Response(JSON.stringify({
-        ok: configuredProviders.length > 0,
+        quota, ok: configuredProviders.length > 0,
         status: configuredProviders.length > 1 ? "ready" : configuredProviders.length === 1 ? "degraded" : "unavailable",
         version: AI_GATEWAY_VERSION,
         configuredProviders,
@@ -741,12 +783,12 @@ serve(async (req: Request) => {
     }
 
     if (mode === "list_models") {
-      return new Response(JSON.stringify({ models: FALLBACK_MODELS, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+      return new Response(JSON.stringify({ quota, models: FALLBACK_MODELS, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
     }
 
     if (mode === "agent_audit") {
       try {
-        return new Response(JSON.stringify({ ok: true, reply: "", actions: [], audits: await handleAgentAudit(req), version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+        return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], audits: await handleAgentAudit(req), version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
       } catch (error) {
         const authFailed = error instanceof Error && error.message === "AI_AUTH";
         return new Response(JSON.stringify({ ok: false, reply: authFailed ? "请先登录云端账号。" : "暂时无法读取审计记录。", actions: [], error: { code: authFailed ? "AI_AUTH" : "AI_PROVIDER", retryable: !authFailed, message: authFailed ? "请先登录云端账号。" : "暂时无法读取审计记录。" } }), { status: authFailed ? 401 : 503, headers: corsHeaders });
@@ -756,7 +798,7 @@ serve(async (req: Request) => {
     if (mode === "agent_confirm" || mode === "agent_reject" || mode === "agent_undo") {
       try {
         const result = await handleAgentDecision(req, mode, body as Record<string, any>);
-        return new Response(JSON.stringify({ ok: true, ...result, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+        return new Response(JSON.stringify({ quota, ok: true, ...result, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
       } catch (error) {
         const rawMessage = error instanceof Error ? error.message : "Agent action failed";
         const status = /AI_AUTH/.test(rawMessage) ? 401 : /EXPIRED|REVISION_CONFLICT/.test(rawMessage) ? 409 : 400;
@@ -766,7 +808,7 @@ serve(async (req: Request) => {
       }
     }
 
-    if (mode === "enrich_task" && (typeSafeApiKey || openRouterApiKey || jevApiKey)) {
+    if (!localProviderKey && mode === "enrich_task" && (typeSafeApiKey || openRouterApiKey || jevApiKey)) {
       if (!message) {
         return new Response(JSON.stringify({ error: "Missing mode or message" }), { status: 400, headers: corsHeaders });
       }
@@ -802,7 +844,7 @@ serve(async (req: Request) => {
       }
       if (enrichment) {
         return new Response(JSON.stringify({
-          ok: true,
+          quota, ok: true,
           reply: "",
           steps: [],
           actions: [],
@@ -841,8 +883,8 @@ serve(async (req: Request) => {
       );
     }
 
-    const selectedModel = typeof providerConfig?.model === "string" && /^[A-Za-z0-9._:/-]{2,160}$/.test(providerConfig.model) ? providerConfig.model : STABLE_MODEL;
-    const supportedReasoning = providerConfig?.provider !== "deepseek" || /^deepseek-v4-(?:flash|pro)$/i.test(selectedModel);
+    const selectedModel = localProviderKey && typeof providerConfig?.model === "string" && /^[A-Za-z0-9._:/-]{2,160}$/.test(providerConfig.model) ? providerConfig.model : STABLE_MODEL;
+    const supportedReasoning = providerConfig?.provider !== "deepseek" || /^deepseek-v4(?:\.\d+)?-(?:flash|pro)$/i.test(selectedModel);
     const selectedReasoning = supportedReasoning && (reasoningMode === "high" || reasoningMode === "xhigh") ? reasoningMode : "instant";
 
     if (mode === "agent") {
@@ -861,7 +903,7 @@ serve(async (req: Request) => {
           attachmentName: typeof attachmentName === "string" ? attachmentName : undefined,
           providerConfig: localProviderKey ? providerConfig : undefined,
         });
-        return new Response(JSON.stringify({ ok: true, ...agentResult, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+        return new Response(JSON.stringify({ quota, ok: true, ...agentResult, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
       } catch (error) {
         const rawMessage = error instanceof Error ? error.message : "AI agent failed";
         const gatewayError = error instanceof AiGatewayError ? error : null;
@@ -909,6 +951,7 @@ serve(async (req: Request) => {
       notesInfo,
       focusTaskInfo,
       memoryInfo,
+      workspaceSignalsInfo: buildWorkspaceSignalsInfo(context as Record<string, unknown> | undefined),
     };
 
     let userContent = message;
@@ -952,7 +995,7 @@ serve(async (req: Request) => {
     // Stage 2: Actor — normalize the planner payload.
     const normalized = normalizeAssistantPayload(plannerValue);
 
-    return new Response(JSON.stringify({ ok: true, ...normalized, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+    return new Response(JSON.stringify({ quota, ok: true, ...normalized, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
   } catch (err) {
     const requestId = crypto.randomUUID();
     console.error("AI edge error", { requestId, code: "AI_BAD_RESPONSE", name: err instanceof Error ? err.name : "unknown" });
