@@ -286,7 +286,7 @@ jobs:
           source=.wrangler/product-demo-source
           [[ "$(git -C "$source" rev-parse HEAD)" == 865d266a25a10e0bf1f8065caf5cfeb7b81f6fae ]]
           npm ci --prefix "$source"
-          assets="$GITHUB_WORKSPACE/dist/product-demo-assets"
+          assets="$GITHUB_WORKSPACE/dist/beta/runtime"
           npm run build:navopath --prefix "$source" -- --base=/beta/runtime/ --outDir "$assets"
           rm -f "$assets/_headers" "$assets/_routes.json" "$assets/_redirects"
           echo '{"tag":"v2.2.3-beta.15","sha":"865d266a25a10e0bf1f8065caf5cfeb7b81f6fae"}' > "$assets/version.json"
