@@ -7,6 +7,7 @@
 #### 改进
 
 - 云端 MCP 与日历订阅现在会缓存未变更的工作区快照，减少重复云端数据传输，同时在任务或日程更新后立即同步最新内容。
+- 同步对齐主干云端数据结构，覆盖托管 AI 额度、平台公告、管理控制台、外部日历及第三方连接同步能力。
 
 ### Integration · navopath-plugin-api · 1.0.0
 
@@ -4368,6 +4369,7 @@
 #### Improved
 
 - Cloud MCP and calendar feeds now cache unchanged workspace snapshots to cut redundant cloud transfer while keeping task and schedule edits immediately up to date.
+- Aligned main cloud data schemas covering managed AI quota, public announcements, admin console, external calendars, and third-party connection sync.
 
 ### Integration · navopath-plugin-api · 1.0.0
 

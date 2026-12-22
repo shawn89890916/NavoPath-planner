@@ -127,26 +127,45 @@ jobs:
           DEPLOY_BACKEND: ${{ inputs.deploy_backend }}
         run: |
           pages_only=false
+          deploy_supabase=true
+          deploy_mcp_worker=true
           if [[ "$EVENT" == schedule || "$EVENT" == release || "$EVENT" == workflow_run ]]; then
             pages_only=true
+            deploy_supabase=false
+            deploy_mcp_worker=false
           elif [[ "$EVENT" == workflow_dispatch && "$DEPLOY_BACKEND" != true ]]; then
             pages_only=true
+            deploy_supabase=false
+            deploy_mcp_worker=false
           elif [[ "$EVENT" == push ]] && git cat-file -e "$BASE_REF^{commit}"; then
             git diff --name-only --no-renames -z "$BASE_REF" HEAD > "$RUNNER_TEMP/deploy-changed-paths"
-            pages_only=true
+            deploy_supabase=false
+            deploy_mcp_worker=false
             changed=false
             while IFS= read -r -d '' file; do
               changed=true
               case "$file" in
-                index.html|functions/index.ts|functions/api/supabase/*|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|scripts/sync-published-changelog.mjs|scripts/sync-published-changelog.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml|electron/*|integrations/navopath-plugin-api/*|integrations/navopath-plugin-template/*|integrations/navopath-theme-template/*) ;;
-                *) pages_only=false ;;
+                supabase/*) deploy_supabase=true ;;
+                mcp-worker/*) deploy_mcp_worker=true ;;
+                index.html|functions/index.ts|functions/api/supabase/*|deploy/stable-web/*|deploy/site-promotion/landing.patch|public/_routes.json|public/_redirects|public/_headers|public/404.html|public/robots.txt|public/sitemap.xml|public/terms.html|public/navopath-favicon.png|public/navopath-share.jpg|src/*|community-plugins/registry.json|public/extensions/catalog.json|scripts/build-extensions.mjs|CHANGELOG.md|AGENTS.md|docs/changelog-migration-audit.md|docs/changelog-standard.md|scripts/changelog-maintain.mjs|scripts/changelog-maintain.test.mjs|scripts/sync-published-changelog.mjs|scripts/sync-published-changelog.test.mjs|src/ChangelogPage.tsx|src/ChangelogPage.test.ts|src/changelog.css|.github/workflows/deploy.yml|.github/workflows/caldav-deploy.yml|.github/workflows/settings-preflight.yml|.github/workflows/community-extensions.yml|.github/workflows/desktop-release.yml|electron/*|integrations/navopath-plugin-api/*|integrations/navopath-plugin-template/*|integrations/navopath-theme-template/*) ;;
+                *) deploy_supabase=true; deploy_mcp_worker=true ;;
               esac
             done < "$RUNNER_TEMP/deploy-changed-paths"
-            if [[ "$changed" != true ]]; then pages_only=false; fi
+            if [[ "$changed" != true ]]; then
+              deploy_supabase=true
+              deploy_mcp_worker=true
+            fi
+            if [[ "$deploy_supabase" == false && "$deploy_mcp_worker" == false ]]; then
+              pages_only=true
+            fi
           fi
           echo "pages_only=$pages_only" >> "$GITHUB_OUTPUT"
+          echo "deploy_supabase=$deploy_supabase" >> "$GITHUB_OUTPUT"
+          echo "deploy_mcp_worker=$deploy_mcp_worker" >> "$GITHUB_OUTPUT"
           if [[ "$pages_only" == true ]]; then
             echo "Pages-only frontend deployment: Cloudflare Pages; Supabase and MCP Worker unchanged." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Backend deploy scope: supabase=$deploy_supabase, mcp_worker=$deploy_mcp_worker." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Setup Node
@@ -206,7 +225,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Deploy Supabase backend
-        if: steps.scope.outputs.pages_only != 'true'
+        if: steps.scope.outputs.deploy_supabase == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -220,7 +239,7 @@ jobs:
           npx supabase@2.115.0 functions deploy extension-download --project-ref "$SUPABASE_PROJECT_REF" --use-api
 
       - name: Deploy MCP Worker
-        if: steps.scope.outputs.pages_only != 'true'
+        if: steps.scope.outputs.deploy_mcp_worker == 'true'
         run: npm run deploy --prefix mcp-worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
