@@ -68,3 +68,18 @@ it("does not attach the public key to an unexpected origin", async () => {
   await act(async () => view.update(<PlatformAnnouncement key="a" owner="a" lang="zh" desktop history={save.mock.calls[0][0].dismissedAnnouncements}/>));
   expect(view.toJSON()).toBeNull();
 });
+
+it("hides a dismissal shared from another workspace without leaking to another account",async()=>{
+  const {setNoticeClient}=await import("./noticeHistory");
+  const rows = [{revision:"v1",zh:"计划维护",en:"Maintenance"}];
+  setNoticeClient({from:()=>({select:()=>({eq:(_:string,uid:string)=>({
+    order:async()=>({data:uid==="a"?rows:[],error:null}),
+  })})})} as any);
+  try {
+    transport();
+    await act(async()=>{view=create(<PlatformAnnouncement owner="a" lang="zh" desktop/>)});
+    expect(view.toJSON()).toBeNull();
+    await act(async()=>view.update(<PlatformAnnouncement key="b" owner="b" lang="zh" desktop/>));
+    expect(JSON.stringify(view.toJSON())).toContain("计划维护");
+  } finally {setNoticeClient(undefined)}
+});

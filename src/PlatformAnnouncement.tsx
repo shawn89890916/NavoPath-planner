@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { shareDismissals, noticeHistory } from "./noticeHistory";
+import { useEffect, useRef, useState } from "react";
 type Notice = { revision: string; zh: string | null; en: string | null; severity: "info" | "warning" | "critical"; endsAt: string | null };
 const refreshMs = 5 * 60_000;
 export function PlatformAnnouncement({ lang, desktop, owner, history, save }: {
@@ -6,6 +7,8 @@ export function PlatformAnnouncement({ lang, desktop, owner, history, save }: {
   history?: import("./types").Settings["dismissedAnnouncements"];
   save?: (patch: Partial<import("./types").Settings>) => Promise<void>;
 }) {
+  const latest = useRef(history);
+  latest.current = history;
   const key = "navopath.dismissedAnnouncement." + (owner || (desktop ? "desktop" : "web"));
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dismissed, dismiss] = useState(() => { try { return localStorage.getItem(key); } catch { return null; } });
@@ -28,6 +31,15 @@ export function PlatformAnnouncement({ lang, desktop, owner, history, save }: {
         if (abort.signal.aborted) return;
         clearTimeout(expires);
         const left = value?.endsAt ? Date.parse(value.endsAt) - Date.now() : Infinity;
+        if (value && left > 0) {
+          const entries = latest.current || [];
+          const shared = await noticeHistory(owner,entries).catch(()=>entries);
+          if (abort.signal.aborted) return;
+          if (shared.some(entry=>entry.revision===value.revision)) {
+            setNotice(null);
+            return;
+          }
+        }
         setNotice(left <= 0 ? null : value);
         if (left > 0 && left <= 2_147_483_647) expires = setTimeout(() => setNotice(null), left);
       } catch { /* Keep the last valid result, and let its expiration remove it. */ }
@@ -36,7 +48,7 @@ export function PlatformAnnouncement({ lang, desktop, owner, history, save }: {
     const timer = setInterval(fetchNotice, refreshMs);
     document.addEventListener("visibilitychange", fetchNotice);
     return () => { abort.abort(); clearInterval(timer); clearTimeout(expires); document.removeEventListener("visibilitychange", fetchNotice); };
-  }, [desktop]);
+  }, [desktop,owner]);
   const [expanded, setExpanded] = useState(false);
   const message = notice && (lang === "zh" ? notice.zh || notice.en : notice.en || notice.zh);
   if (!notice || !message || notice.revision === dismissed || history?.some(item => item.revision === notice.revision)) return null;
@@ -47,6 +59,7 @@ export function PlatformAnnouncement({ lang, desktop, owner, history, save }: {
     <button type="button" aria-label={lang === "zh" ? "关闭公告" : "Dismiss announcement"} onClick={() => {
       dismiss(notice.revision);
       const {revision,zh,en} = notice;
+      void shareDismissals(owner,[{revision,zh,en}]).catch(()=>{});
       void save?.({ dismissedAnnouncements: [{revision,zh,en}, ...(history || [])] });
       try { localStorage.setItem(key, notice.revision); } catch { /* Dismiss until the tab closes. */ }
     }}>×</button>

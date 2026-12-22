@@ -4,6 +4,9 @@
 
 ### Desktop · 2.2.3 Beta 20
 
+#### 改进
+
+- 在任一工作空间关闭公告后，其他工作空间也会隐藏该公告。通知中心保留历史记录。
 - 连接器和 MCP 请求过多时会分级限流。管理员可以查看用量、调整账号限额，并在配置发信服务后接收严重告警。
 
 ### Desktop · 2.2.3 Beta 19
@@ -4263,6 +4266,9 @@
 
 ### Desktop · 2.2.3 Beta 20
 
+#### Improved
+
+- Dismiss an announcement once across your account’s workspaces and revisit it in the notification center.
 - Connectors and MCP now throttle excessive traffic in stages. Administrators can review usage, adjust account limits and receive critical alerts once email is configured.
 
 ### Desktop · 2.2.3 Beta 19

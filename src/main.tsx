@@ -10880,6 +10880,7 @@ if (cached?.data && cached?.settings) {
       </Suspense>
       {dialog.host}
       {!productDemo && (notificationCenterOpen || !workspacePanel) && <Suspense fallback={null}><ProactiveNotificationCenter
+        noticeOwner={authState?.user?.id}
         announcements={settings?.dismissedAnnouncements}
         data={data}
         lang={lang}

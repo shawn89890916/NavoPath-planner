@@ -1,3 +1,4 @@
+import { setNoticeClient } from "./noticeHistory";
 import { selectedSpace } from "./workspaceScope";
 import { connectionGateway } from "./connectionGateway";
 import { canManageChatGptMcpInApp, configuredChatGptMcp, createChatGptMcpActions } from "./mcpChatGptConnection";
@@ -185,6 +186,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         global: { fetch: cloudFetch },
       }),
     }));
+  setNoticeClient(supabase);
   configureExtensionTransport(supabase);
   configureProactiveAssistantClient(supabase);
   let ackSaveRpcSupported = true;

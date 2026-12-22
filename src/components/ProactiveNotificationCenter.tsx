@@ -1,5 +1,6 @@
 import { EmptyState } from "./EmptyState";
-import { useState } from "react";
+import { noticeHistory } from "../noticeHistory";
+import { useEffect, useState } from "react";
 import { useMotionPresence } from "../useMotionPresence";
 import type { Language, PlannerData } from "../types";
 import { recordGapActivity, type ProactiveNotification } from "../proactiveAssistant";
@@ -9,7 +10,7 @@ import "./ProactiveNotificationCenter.css";
 export function ProactiveNotificationCenter({
   data,
   lang,
-  announcements,
+  noticeOwner, announcements: localHistory,
   notifications,
   open,
   onClose,
@@ -21,6 +22,7 @@ export function ProactiveNotificationCenter({
 }: {
   data: PlannerData;
   lang: Language;
+  noticeOwner?: string;
   announcements?: import("../types").Settings["dismissedAnnouncements"];
   notifications: ProactiveNotification[];
   open: boolean;
@@ -33,6 +35,16 @@ export function ProactiveNotificationCenter({
 }) {
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [newTaskTitles, setNewTaskTitles] = useState<Record<string, string>>({});
+  const [shared,setShared] = useState<{owner:string; rows:typeof localHistory}>();
+  useEffect(()=>{
+    if (!open || !noticeOwner) return;
+    let active = true;
+    void noticeHistory(noticeOwner,localHistory || []).then(rows=>{
+      if(active) setShared({owner:noticeOwner,rows});
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[open,noticeOwner,localHistory]);
+  const announcements = shared && shared.owner===noticeOwner ? shared.rows : localHistory;
   const presence = useMotionPresence(open);
 
   if (!presence.present) return null;
