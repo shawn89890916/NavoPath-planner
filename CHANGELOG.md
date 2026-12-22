@@ -8,6 +8,10 @@
 
 - 官网产品交互示例同步至 2.2.3 Beta 15 的界面，正式网页版保持原版本。
 
+#### 修复
+
+- 修复官网产品交互示例因静态资源路径错误而无法加载的问题。
+
 ### Desktop · 2.2.3 Beta 15
 
 #### 修复
@@ -4391,6 +4395,10 @@
 #### Improved
 
 - Updated the website interactive product demos to the 2.2.3 Beta 15 interface, while keeping the stable web app unchanged.
+
+#### Fixed
+
+- Fixed website interactive product demos failing to load due to incorrect static asset paths.
 
 ### Desktop · 2.2.3 Beta 15
 
