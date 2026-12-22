@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-23
+
+### Desktop · 2.2.3 Beta 19
+
+#### 改进
+
+- 连接详情显示所属工作空间和外部账号。切换工作空间后，原连接继续在原空间同步。
+
 ## 2026-12-22
 
 ### Web
@@ -4412,6 +4420,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-23
+
+### Desktop · 2.2.3 Beta 19
+
+#### Improved
+
+- Connection details show the workspace and external account. Switching workspaces leaves existing connections in their original workspace.
 
 ## 2026-12-22
 
