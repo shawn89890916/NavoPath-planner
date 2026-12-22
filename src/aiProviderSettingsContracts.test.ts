@@ -8,7 +8,8 @@ const settingsCss = fs.readFileSync(new URL("./components/SettingsControls.css",
 
 describe("AI provider settings layout", () => {
   it("uses the shared stacked row and a landscape field grid", () => {
-    expect(main).toMatch(/<SettingRow\s+layout="stacked"\s+anchor="ai-provider"/);
+    expect(main).toContain('<SettingSection anchor="ai-provider"');
+    expect(provider).toContain('layout="stacked" anchor="api-credentials"');
     expect(controls).toContain('layout?: "default" | "stacked" | "actions";');
     expect(settingsCss).toContain(".df-settings-row.df-settings-row--stacked");
     expect(settingsCss).toMatch(/\.df-settings-row--stacked \.df-ai-provider-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);

@@ -1,9 +1,10 @@
+import { modelDisplayName, reasoningModesForModel, effortLabel } from "./utils/aiModels";
 import "./AiPanel.css";
 import React, { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentAuditEntry, AiConversation, Language, PlannerData, Settings } from "./types";
 import { fetchAiQuota, watchAiQuota, type AiQuota, type AiAction } from "./aiAssistantApi";
 import type { ParsedAttachment } from "./fileParser";
-import { buildAdaptiveAiWelcome, buildModelMenuItems, buildSafetyMenuItems, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
+import { buildAdaptiveAiWelcome, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
 import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { t } from "./i18n";
 import { Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
@@ -32,9 +33,9 @@ import { SLOT_MINUTES, ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuest
 const AiComposerPopoverLazy = lazy(() => import("./components/AiComposerPopover"));
 const AiHistoryDrawerLazy = lazy(() => import("./components/AiHistoryDrawer"));
 const AiAgentCardLazy = lazy(() => import("./components/AiAgentCard"));
-const ContextMenuLazy = lazy(() => import("./components/ContextMenu").then((m) => ({ default: m.ContextMenu })));
+const ComposerMenu = lazy(() => import("./components/AiComposerMenu"));
 
-export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, habitList, noteList, pluginList, adaptivePersonalizationEnabled = true, workspaceData, onEnablePlugin, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string, mentions?: AiMention[]) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; habitList?: { id: string; title: string }[]; noteList?: { id: string; content: string }[]; pluginList?: { id: string; title: string; enabled: boolean }[]; adaptivePersonalizationEnabled?: boolean; workspaceData?: PlannerData | null; onEnablePlugin?: (pluginId: string) => void | Promise<unknown>; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
+export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, habitList, noteList, pluginList, adaptivePersonalizationEnabled = true, workspaceData, onEnablePlugin, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, modelLabels, reasoningMode = "instant", onEffort, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string, mentions?: AiMention[]) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; habitList?: { id: string; title: string }[]; noteList?: { id: string; content: string }[]; pluginList?: { id: string; title: string; enabled: boolean }[]; adaptivePersonalizationEnabled?: boolean; workspaceData?: PlannerData | null; onEnablePlugin?: (pluginId: string) => void | Promise<unknown>; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; modelLabels?: Record<string, string>; reasoningMode?: Settings["reasoningMode"]; onEffort?: (mode: Settings["reasoningMode"]) => void; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
   const [quota, setQuota] = useState<AiQuota>();
   useEffect(() => {
     setQuota(undefined);
@@ -324,14 +325,10 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
       return { kind, x, y: Math.max(8, rect.top - 6), trigger };
     });
   };
-  const activeContextMenu = useMemo(() => composerMenu ? {
-    x: composerMenu.x,
-    y: composerMenu.y,
-    trigger: composerMenu.trigger,
-    items: composerMenu.kind === "safety"
-      ? buildSafetyMenuItems(safetyLevel, lang, onSafetyLevelChange)
-      : buildModelMenuItems(safeModels, effectiveModel, lang, onModelChange),
-  } : null, [composerMenu, safetyLevel, lang, onSafetyLevelChange, safeModels, effectiveModel, onModelChange]);
+  const modelName = modelDisplayName(effectiveModel, modelLabels?.[effectiveModel]);
+  const modes = reasoningModesForModel(effectiveModel);
+  const effort = modes.includes(reasoningMode) ? reasoningMode : "instant";
+  const effortText = effortLabel(effort, lang);
   const safetyLabel = safetyLevel === "full"
     ? (zh ? "完全访问" : "Full access")
     : safetyLevel === "ask"
@@ -680,7 +677,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
                 query={composerPopover.query}
                 activeIndex={popoverIndex}
                 lang={lang}
-                model={effectiveModel}
+                model={byok ? modelName : ""}
                 safetyLevel={safetyLevel}
                 filteredMentions={filteredMentions}
                 plugins={plugins}
@@ -760,14 +757,14 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           />
           <button ref={composerMenuButtonRef} type="button" className={`df-ai-attach-btn${composerPopover?.mode === "add" ? " active" : ""}`} title={zh ? "添加文件、权限与插件" : "Add files, access, and plugins"} aria-label={zh ? "打开更多选项" : "Open more options"} aria-expanded={composerPopover?.mode === "add"} onClick={() => { setComposerMenu(null); setComposerPopover((current) => current?.mode === "add" ? null : { mode: "add", query: "" }); setPopoverIndex(0); }}><UiPlusIcon size={16} /></button>
           <button type="button" className="df-ai-safety-pill" data-level={safetyLevel || "approve"} aria-haspopup="menu" aria-expanded={composerMenu?.kind === "safety"} onClick={(event) => openComposerMenu("safety", event.currentTarget)} title={zh ? "选择 AI 权限级别" : "Choose AI permission level"}><span>{safetyLabel}</span><UiChevronDownIcon size={12} aria-hidden="true" /></button>
-          <button type="button" className="df-ai-inline-model" aria-label={zh ? "选择模型" : "Choose model"} aria-haspopup="menu" aria-expanded={composerMenu?.kind === "model"} onClick={(event) => openComposerMenu("model", event.currentTarget)}>
-            <span>{effectiveModel.split("/").pop() || effectiveModel}</span>
+          {byok && <button type="button" className="df-ai-inline-model" aria-label={zh ? "选择模型" : "Choose model"} aria-haspopup="menu" aria-expanded={composerMenu?.kind === "model"} onClick={(event) => openComposerMenu("model", event.currentTarget)}>
+            <span>{modelName}{onEffort && modes.length > 1 && <small>{effortText}</small>}</span>
             <UiChevronDownIcon size={12} className="df-ai-model-chevron" aria-hidden="true" />
-          </button>
+          </button>}
           <button className="df-ai-send-btn" data-ready={Boolean(!busy && (input.trim() || attachment || activeMentions.length > 0)) || undefined} data-busy={busy || undefined} onClick={submitComposer} disabled={!busy && !input.trim() && !attachment && activeMentions.length === 0} title={busy ? (zh ? "取消请求" : "Cancel request") : t(lang, "aiPanel.send")} aria-label={busy ? (zh ? "停止生成" : "Stop generating") : t(lang, "aiPanel.send")}>{busy ? <span className="df-ai-stop-icon" aria-hidden="true" /> : <UiArrowUpIcon size={16} />}</button>
         </div>
       </div>}
-      {activeContextMenu && <Suspense fallback={null}><ContextMenuLazy menu={activeContextMenu} onClose={() => setComposerMenu(null)} /></Suspense>}
+      {composerMenu && <Suspense fallback={null}><ComposerMenu {...{ composerMenu, safetyLevel, lang, onSafetyLevelChange, safeModels, effectiveModel, onModelChange, modelLabels, onEffort, effort }} onClose={() => setComposerMenu(null)} /></Suspense>}
     </div>}
     </>}
   </aside>;

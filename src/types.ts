@@ -577,7 +577,7 @@ export interface Settings {
   aiDockOpen: boolean;
   appTitle: string;
   model: string;
-  reasoningMode: "instant" | "high" | "xhigh";
+  reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh";
   aiSafetyLevel: "ask" | "approve" | "full";
   baseUrl: string;
   hasApiKey: boolean;
@@ -954,6 +954,7 @@ declare global {
     plannerApi: PlannerApi;
     desktopApi?: {
       chatgptAuth?: {
+        selectAccount?: (id: string) => void;
         getStatus: () => Promise<ChatGptAuthStatus>;
         signIn: () => Promise<ChatGptAuthActionResult>;
         cancelSignIn: () => Promise<ChatGptAuthActionResult>;

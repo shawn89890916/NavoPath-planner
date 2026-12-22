@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aiProviderPreset, readLocalAiProviderConfig, writeLocalAiProviderConfig } from "./aiProviderConfig";
+import { selectAiAccount, useManagedAi, savedService, aiProviderPreset, readLocalAiProviderConfig, writeLocalAiProviderConfig } from "./aiProviderConfig";
 
 describe("local AI provider configuration", () => {
   beforeEach(() => {
@@ -79,5 +79,25 @@ describe("local AI provider configuration", () => {
       provider: "siliconflow",
       model: "deepseek-ai/DeepSeek-V4-Flash",
     });
+  });
+
+  it("keeps model choices per account and restores API settings after using managed AI", () => {
+    vi.stubGlobal("window", new EventTarget());
+    try {
+      selectAiAccount("one");
+      writeLocalAiProviderConfig({ ...aiProviderPreset("openai"), apiKey: "example", model: "custom-a" });
+      selectAiAccount("two");
+      expect(readLocalAiProviderConfig().apiKey).toBe("");
+      writeLocalAiProviderConfig({ ...aiProviderPreset("chatgpt"), model: "custom-b" });
+      selectAiAccount("one");
+      expect(readLocalAiProviderConfig().model).toBe("custom-a");
+      useManagedAi();
+      expect(readLocalAiProviderConfig().apiKey).toBe("");
+      expect(savedService("api")?.model).toBe("custom-a");
+      expect(savedService("chatgpt")).toBeNull();
+    } finally {
+      selectAiAccount("");
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -1,15 +1,17 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+let aiAccount = "";
 contextBridge.exposeInMainWorld("desktopApi", {
   readingWeReadV2: (scope, command) => ipcRenderer.invoke("reading:weread-v2", scope, command),
   readingWeRead: (scope, action, candidate) => ipcRenderer.invoke("reading:weread", scope, action, candidate),
   chatgptAuth: {
-    getStatus: () => ipcRenderer.invoke("chatgpt-auth:status"),
-    signIn: () => ipcRenderer.invoke("chatgpt-auth:sign-in"),
-    cancelSignIn: () => ipcRenderer.invoke("chatgpt-auth:cancel"),
-    signOut: () => ipcRenderer.invoke("chatgpt-auth:sign-out"),
-    getAccessToken: (options) => ipcRenderer.invoke("chatgpt-auth:get-access-token", options),
-    listModels: () => ipcRenderer.invoke("chatgpt-auth:list-models"),
+    selectAccount: (id) => { aiAccount = id; },
+    getStatus: () => ipcRenderer.invoke("chatgpt-auth:status", aiAccount),
+    signIn: () => ipcRenderer.invoke("chatgpt-auth:sign-in", aiAccount),
+    cancelSignIn: () => ipcRenderer.invoke("chatgpt-auth:cancel", aiAccount),
+    signOut: () => ipcRenderer.invoke("chatgpt-auth:sign-out", aiAccount),
+    getAccessToken: (options) => ipcRenderer.invoke("chatgpt-auth:get-access-token", aiAccount, options),
+    listModels: () => ipcRenderer.invoke("chatgpt-auth:list-models", aiAccount),
   },
   authStorage: {
     getItem: (key) => ipcRenderer.invoke("auth-storage:get", key),

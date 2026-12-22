@@ -78,9 +78,25 @@ function isLocalAiProvider(value: unknown): value is LocalAiProviderConfig["prov
   return value === "deepseek" || value === "siliconflow" || value === "openai" || value === "chatgpt" || value === "anthropic" || value === "zhipu" || value === "qwen" || value === "openai-compatible";
 }
 
+let account = "";
+export function aiAccountScope() { return account; }
+export function selectAiAccount(id: string) {
+  if (account === id) return;
+  account = id;
+  window.desktopApi?.chatgptAuth?.selectAccount?.(id);
+  window.dispatchEvent(new Event("navopath:ai-account"));
+}
+function scopedKey() { return account ? STORAGE_KEY + ":" + account : STORAGE_KEY; }
+export function savedService(kind: "api" | "chatgpt"): LocalAiProviderConfig | null {
+  try { return JSON.parse(localStorage.getItem(scopedKey() + ":" + kind) || "null"); } catch { return null; }
+}
+export function useManagedAi() {
+  localStorage.removeItem(scopedKey());
+  if (typeof window !== "undefined") window.dispatchEvent?.(new Event("navopath:provider"));
+}
 export function readLocalAiProviderConfig(): LocalAiProviderConfig {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") as Partial<LocalAiProviderConfig> | null;
+    const parsed = JSON.parse(localStorage.getItem(scopedKey()) || "null") as Partial<LocalAiProviderConfig> | null;
     const storedBaseUrl = typeof parsed?.baseUrl === "string" ? parsed.baseUrl.trim() : "";
     const storedProvider = isLocalAiProvider(parsed?.provider) ? parsed.provider : DEFAULT_CONFIG.provider;
     const provider = storedProvider === "deepseek" && /api\.siliconflow\.cn/i.test(storedBaseUrl) ? "siliconflow" : storedProvider;
@@ -108,10 +124,15 @@ export function writeLocalAiProviderConfig(config: Partial<LocalAiProviderConfig
     baseUrl: isChatGpt ? OPENAI_BASE_URL : (typeof config.baseUrl === "string" && config.baseUrl.trim() ? config.baseUrl.trim() : current.baseUrl),
     model: typeof config.model === "string" && config.model.trim() ? config.model.trim() : current.model,
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  localStorage.setItem(scopedKey(), JSON.stringify(next));
+  try {
+    localStorage.setItem(scopedKey() + (isChatGpt ? ":chatgpt" : ":api"), JSON.stringify(next));
+  } catch { /* The active choice is already saved. */ }
+  if (typeof window !== "undefined") window.dispatchEvent?.(new Event("navopath:provider"));
   return next;
 }
 
 export function clearLocalAiProviderConfig() {
-  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(scopedKey() + ":api");
+  useManagedAi();
 }

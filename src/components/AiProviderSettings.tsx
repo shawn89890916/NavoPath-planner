@@ -1,9 +1,10 @@
+import { modelDisplayName } from "../utils/aiModels";
 import { useEffect, useMemo, useState } from "react";
 import type { ChatGptAuthStatus, Language, Settings } from "../types";
 import { Button, Input } from "./UiPrimitives";
-import { SettingDisclosure, SettingSelect, SettingNotice } from "./SettingsControls";
+import { SettingDisclosure, SettingSelect, SettingNotice, SettingRow, SettingActionButton } from "./SettingsControls";
 import {
-  AI_PROVIDER_MODELS,
+  AI_PROVIDER_MODELS, aiAccountScope, savedService, useManagedAi,
   aiProviderPreset,
   readLocalAiProviderConfig,
   writeLocalAiProviderConfig,
@@ -23,6 +24,8 @@ import {
 
 export default function AiProviderSettings({ lang, onSave }: { lang: Language; onSave: (patch: Partial<Settings>) => void }) {
   const [config, setConfig] = useState<LocalAiProviderConfig>(() => readLocalAiProviderConfig());
+  const [editing, setEditing] = useState(false);
+  const owner = aiAccountScope();
   const [jsonText, setJsonText] = useState(() => JSON.stringify(readLocalAiProviderConfig(), null, 2));
   const [jsonError, setJsonError] = useState("");
   const [chatgptStatus, setChatgptStatus] = useState<ChatGptAuthStatus>(() => getCachedChatGptAuthStatus());
@@ -34,11 +37,23 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
   useEffect(() => {
     const unsubscribe = subscribeChatGptAuthStatus(setChatgptStatus);
     void refreshChatGptAuthStatus();
-    return unsubscribe;
+    const sync = () => {
+      const current = readLocalAiProviderConfig();
+      setConfig(current);
+      setJsonText(JSON.stringify(current, null, 2));
+    };
+    if (typeof window !== "undefined") window.addEventListener?.("navopath:provider", sync);
+    return () => {
+      unsubscribe();
+      if (typeof window !== "undefined") window.removeEventListener?.("navopath:provider", sync);
+    };
   }, []);
 
   const save = (patch: Partial<LocalAiProviderConfig>) => {
-    const next = writeLocalAiProviderConfig(patch);
+    if (owner !== aiAccountScope()) return;
+    let next;
+    try { next = writeLocalAiProviderConfig({ ...config, ...patch }); }
+    catch { setChatgptError(zh ? "未能保存，请重试" : "Could not save changes"); return; }
     setJsonError("");
     setConfig(next);
     setJsonText(JSON.stringify(next, null, 2));
@@ -50,9 +65,9 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
     if (!isChatGpt) return AI_PROVIDER_MODELS[config.provider];
     const merged = new Map<string, { id: string; zh: string; en: string }>();
     for (const item of chatgptStatus.models || []) {
-      merged.set(item.id, { id: item.id, zh: item.label || item.id, en: item.label || item.id });
+      merged.set(item.id, { id: item.id, zh: modelDisplayName(item.id, item.label), en: modelDisplayName(item.id, item.label) });
     }
-    for (const item of AI_PROVIDER_MODELS.chatgpt) {
+    if (!merged.size) for (const item of AI_PROVIDER_MODELS.chatgpt) {
       if (!merged.has(item.id)) merged.set(item.id, item);
     }
     return Array.from(merged.values());
@@ -80,13 +95,14 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
       else setChatgptNotice(localizedChatGptError(lang, result.code, result.message));
       return;
     }
-    const availableModels = result.status.models || [];
-    if (availableModels.length > 0 && !availableModels.some((m) => m.id === config.model)) {
-      save({ model: availableModels[0].id });
-    } else {
-      onSave({ model: config.model, baseUrl: "https://api.openai.com/v1" });
-    }
-    setChatgptNotice(zh ? "已连接 ChatGPT 账号。" : "Connected to ChatGPT.");
+    if (result.status.connected) activateChat(result.status);
+  };
+
+  const activateChat = (status: ChatGptAuthStatus) => {
+    const remembered = savedService("chatgpt")?.model;
+    const model = status.models?.find(m => m.id === remembered)?.id || status.models?.[0]?.id || remembered;
+    setEditing(false);
+    save({ ...aiProviderPreset("chatgpt"), ...(model ? { model } : {}) });
   };
 
   const handleChatGptCancel = async () => {
@@ -98,10 +114,11 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
     setChatgptBusy(true);
     setChatgptError("");
     setChatgptNotice("");
-    await signOutChatGpt();
+    const result = await signOutChatGpt();
+    if (result.ok && owner === aiAccountScope()) useManagedAi();
     setChatgptBusy(false);
     setChatgptNotice(zh ? "已退出 ChatGPT 登录。" : "Signed out of ChatGPT.");
-    onSave({ model: config.model, baseUrl: config.baseUrl });
+    setConfig(readLocalAiProviderConfig());
   };
 
   const handleRefreshModels = async () => {
@@ -114,14 +131,43 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
       setChatgptError(localizedChatGptError(lang, result.code, result.message));
       return;
     }
+    if (result.models.length && !result.models.some(m => m.id === config.model)) save({ model: result.models[0].id });
     setChatgptNotice(zh ? `已刷新 ${result.models.length} 个可用模型。` : `Loaded ${result.models.length} available models.`);
   };
 
   const accountLabel = chatgptStatus.email || chatgptStatus.name || (zh ? "已连接 ChatGPT" : "ChatGPT connected");
-  const planBadge = chatgptStatus.planType ? chatgptStatus.planType.toUpperCase() : "";
-
+  const managed = !config.apiKey && !isChatGpt;
+  const active = <span>{zh ? "✓ 使用中" : "✓ Active"}</span>;
+  const busy = chatgptBusy || chatgptStatus.signingIn;
+  const showApi = !isChatGpt && (editing || !!config.apiKey);
   return (
-    <div className="df-ai-provider-settings">
+    <>
+      <SettingRow title={zh ? "NavoAI 内置" : "Built-in NavoAI"} control={managed ? active :
+        <SettingActionButton onClick={() => { useManagedAi(); setConfig(readLocalAiProviderConfig()); setEditing(false); }}>{zh ? "使用内置" : "Use built-in"}</SettingActionButton>} />
+      <SettingRow title="ChatGPT" control={busy ?
+        <SettingActionButton onClick={handleChatGptCancel}>{zh ? "取消登录" : "Cancel"}</SettingActionButton>
+        : chatgptStatus.connected ? isChatGpt ? active :
+        <SettingActionButton onClick={() => activateChat(chatgptStatus)}>{zh ? "使用 ChatGPT" : "Use ChatGPT"}</SettingActionButton>
+        : <Button variant="primary" onClick={handleChatGptSignIn}>{zh ? "登录 ChatGPT" : "Sign in with ChatGPT"}</Button>} />
+      <SettingNotice error={chatgptError} status={chatgptNotice} />
+      {isChatGpt && chatgptStatus.connected && <>
+        <SettingRow title={zh ? "模型" : "Model"} control={<SettingSelect ariaLabel={zh ? "模型列表" : "Model list"} value={config.model}
+          options={modelOptions.map(m => ({ value: m.id, label: zh ? m.zh : m.en }))} onChange={model => save({ model })} />} />
+        <SettingRow title={accountLabel} control={<>
+          <SettingActionButton onClick={handleRefreshModels}>{zh ? "刷新模型" : "Refresh models"}</SettingActionButton>
+          <SettingActionButton onClick={handleChatGptSignOut}>{zh ? "退出登录" : "Disconnect"}</SettingActionButton>
+        </>} />
+      </>}
+      <SettingRow title={zh ? "自定义 API" : "Custom API"} control={config.apiKey ? active :
+        <SettingActionButton onClick={() => {
+          if (showApi) { setEditing(false); setConfig(readLocalAiProviderConfig()); return; }
+          const api = savedService("api");
+          if (api) save(api);
+          else if (isChatGpt) { setConfig({ ...aiProviderPreset("deepseek"), apiKey: "" } as LocalAiProviderConfig); }
+          setEditing(true);
+        }}>{showApi ? (zh ? "收起" : "Collapse") : (zh ? "配置" : "Configure")}</SettingActionButton>} />
+      {showApi && <SettingRow layout="stacked" anchor="api-credentials" title={zh ? "服务配置" : "Service configuration"} control={
+      <div className="df-ai-provider-settings">
       <div className="df-ai-provider-grid">
         <label>
           <span>{zh ? "提供商" : "Provider"}</span>
@@ -131,9 +177,9 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
             onChange={(provider) => {
               setChatgptError("");
               setChatgptNotice("");
-              save(aiProviderPreset(provider as LocalAiProviderConfig["provider"]));
+              save({ ...aiProviderPreset(provider as LocalAiProviderConfig["provider"]), apiKey: "" });
             }}
-            options={Object.entries(providerLabels).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(providerLabels).filter(([key]) => key !== "chatgpt").map(([value, label]) => ({ value, label }))}
           />
         </label>
         {!isChatGpt && (
@@ -182,63 +228,6 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
           />
         </label>
       </div>
-      {isChatGpt && (
-        <div className="df-ai-chatgpt-auth" role="region" aria-label={zh ? "ChatGPT 登录" : "ChatGPT sign-in"}>
-          {!chatgptStatus.supported ? (
-            <p className="df-ai-chatgpt-auth-meta">
-              {zh
-                ? "网页版暂未配置 ChatGPT 订阅直连。请在 NavoPath 桌面端登录 ChatGPT，或在「提供商」中选择 OpenAI 填写 API Key；也可以在「连接」页面通过 MCP 连接 ChatGPT。"
-                : "ChatGPT subscription sign-in is not enabled on this web build. Sign in on NavoPath Desktop, switch to OpenAI with an API key, or connect ChatGPT via MCP under Connections."}
-            </p>
-          ) : chatgptStatus.connected ? (
-            <>
-              <div className="df-ai-chatgpt-auth-head">
-                <strong>{accountLabel}</strong>
-                {planBadge && <span className="df-ai-chatgpt-auth-badge">{planBadge}</span>}
-              </div>
-              <p className="df-ai-chatgpt-auth-meta">
-                {zh
-                  ? "令牌通过系统加密凭证存储在当前设备，仅用于调用 OpenAI Responses API。"
-                  : "Tokens are encrypted with OS credential storage on this device and used only for OpenAI Responses API requests."}
-              </p>
-              <div className="df-ai-chatgpt-auth-actions">
-                <Button disabled={chatgptBusy} onClick={() => void handleRefreshModels()}>{zh ? "刷新模型" : "Refresh models"}</Button>
-                <Button disabled={chatgptBusy} onClick={() => void handleChatGptSignIn()}>{zh ? "重新授权" : "Reconnect"}</Button>
-                <Button variant="danger" disabled={chatgptBusy} onClick={() => void handleChatGptSignOut()}>{zh ? "退出登录" : "Disconnect"}</Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="df-ai-chatgpt-auth-meta">
-                {chatgptStatus.signingIn || chatgptBusy
-                  ? (zh ? "正在等待浏览器完成 ChatGPT 授权……请在打开的页面中允许使用订阅额度。" : "Waiting for ChatGPT authorization in your browser… Allow subscription usage to continue.")
-                  : (zh ? "通过浏览器登录你的 ChatGPT Plus / Pro / Business 账号，无需填写 API Key，直接调用订阅额度。" : "Sign in with your ChatGPT Plus / Pro / Business account in the browser to use your subscription quota without an API key.")}
-              </p>
-              <div className="df-ai-chatgpt-auth-actions">
-                {chatgptStatus.signingIn || chatgptBusy ? (
-                  <Button onClick={() => void handleChatGptCancel()}>{zh ? "取消" : "Cancel"}</Button>
-                ) : (
-                  <Button variant="primary" onClick={() => void handleChatGptSignIn()}>{zh ? "使用 ChatGPT 登录" : "Sign in with ChatGPT"}</Button>
-                )}
-              </div>
-            </>
-          )}
-          <SettingNotice error={chatgptError} status={chatgptNotice} />
-        </div>
-      )}
-      <small>
-        {isChatGpt
-          ? (chatgptStatus.connected
-            ? (zh ? "使用你的 ChatGPT 订阅额度（可在 ChatGPT 设置 → 用量中管理限额）。" : "Uses your ChatGPT subscription quota. Manage limits in ChatGPT Settings → Usage.")
-            : (zh ? "登录凭证仅加密保存在本机，不会同步到云端。" : "Credentials stay encrypted on this device and never sync to the cloud."))
-          : config.apiKey
-            ? zh
-              ? "Key 仅保存在本机浏览器/桌面应用中。"
-              : "The key is stored only on this device."
-            : zh
-              ? "使用自选服务时需填写 API Key。"
-              : "Enter a key to use your own provider."}
-      </small>
       <SettingDisclosure title={zh ? "高级配置" : "Advanced configuration"}>
         <div className="df-ai-provider-advanced">
           <label>
@@ -270,7 +259,7 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
               setJsonError("");
               setChatgptError("");
               setChatgptNotice("");
-              if (chatgptStatus.connected) void signOutChatGpt();
+              setEditing(false);
               clearLocalAiProviderConfig();
               const next = readLocalAiProviderConfig();
               setConfig(next);
@@ -282,6 +271,7 @@ export default function AiProviderSettings({ lang, onSave }: { lang: Language; o
           </Button>
         </div>
       </SettingDisclosure>
-    </div>
+    </div>} />}
+    </>
   );
 }

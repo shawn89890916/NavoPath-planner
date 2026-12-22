@@ -1,12 +1,6 @@
 import "./WorkspaceSwitcherBar.css";
-import { useEffect, useState } from "react";
-import type { ChatGptAuthStatus, Language, StoredAccountSummary } from "../types";
+import type { Language, StoredAccountSummary } from "../types";
 import { accountDisplayTitle, LOCAL_WORKSPACE_ID, WORKSPACE_ACCOUNT_COLORS } from "../accountManager";
-import {
-  getCachedChatGptAuthStatus,
-  refreshChatGptAuthStatus,
-  subscribeChatGptAuthStatus,
-} from "../chatgptAuth";
 import { UiPlusIcon } from "./UiIcons";
 
 export { LOCAL_WORKSPACE_ID };
@@ -17,30 +11,17 @@ export function WorkspaceSwitcherBar({
   activeAccountId,
   isCloudMode,
   viewingWorkspaceId,
-  chatGptStatus: chatGptStatusOverride,
   onSelectWorkspace,
   onOpenAccountSettings,
-  onOpenChatGptSettings,
 }: {
   lang: Language;
   accounts: StoredAccountSummary[];
   activeAccountId: string | null;
   isCloudMode: boolean;
   viewingWorkspaceId: string | null;
-  chatGptStatus?: ChatGptAuthStatus;
   onSelectWorkspace: (workspaceId: string | null) => void;
   onOpenAccountSettings: () => void;
-  onOpenChatGptSettings: () => void;
 }) {
-  const [liveChatGptStatus, setLiveChatGptStatus] = useState<ChatGptAuthStatus>(() => getCachedChatGptAuthStatus());
-  useEffect(() => {
-    if (chatGptStatusOverride) return undefined;
-    const unsubscribe = subscribeChatGptAuthStatus(setLiveChatGptStatus);
-    void refreshChatGptAuthStatus();
-    return unsubscribe;
-  }, [Boolean(chatGptStatusOverride)]);
-
-  const chatGptStatus = chatGptStatusOverride ?? liveChatGptStatus;
   const zh = lang === "zh";
   const currentActiveKey = isCloudMode && activeAccountId ? activeAccountId : LOCAL_WORKSPACE_ID;
   const effectiveViewingKey = viewingWorkspaceId || currentActiveKey;
@@ -84,19 +65,6 @@ export function WorkspaceSwitcherBar({
         )}
       </div>
       <div className="df-workspace-bar-tools">
-        {chatGptStatus.connected && (
-          <button
-            type="button"
-            className="df-workspace-bar-action is-chatgpt-connected"
-            title={zh
-              ? `ChatGPT 已连接（${chatGptStatus.email || "共用 AI 额度"}），切换工作区不受影响`
-              : `ChatGPT connected (${chatGptStatus.email || "shared AI quota"}), independent of workspace switches`}
-            onClick={onOpenChatGptSettings}
-          >
-            <span className="df-workspace-chatgpt-dot" aria-hidden="true" />
-            <span>ChatGPT</span>
-          </button>
-        )}
         <button
           type="button"
           className="df-workspace-bar-action"

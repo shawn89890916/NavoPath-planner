@@ -166,7 +166,7 @@ it("opens right-click-style menus for access & model, supports @ mentions in she
   expect(safetyBtn.props["aria-haspopup"]).toBe("menu");
   await act(async () => {
     safetyBtn.props.onClick({ currentTarget: createNodeMock() });
-    await import("./components/ContextMenu");
+    await import("./components/AiComposerMenu");
   });
   const fullAccessOption = tree.root.findAllByProps({ role: "menuitemcheckbox" }).find((btn) => btn.findAllByType("span").some((span) => String(span.props.children).includes("完全访问")));
   expect(fullAccessOption).toBeTruthy();
@@ -177,9 +177,9 @@ it("opens right-click-style menus for access & model, supports @ mentions in she
   expect(modelBtn.props["aria-haspopup"]).toBe("menu");
   await act(async () => {
     modelBtn.props.onClick({ currentTarget: createNodeMock() });
-    await import("./components/ContextMenu");
+    await import("./components/AiComposerMenu");
   });
-  const proModelOption = tree.root.findAllByProps({ role: "menuitemcheckbox" }).find((btn) => btn.findAllByType("span").some((span) => String(span.props.children).includes("deepseek-v4-pro")));
+  const proModelOption = tree.root.findAllByProps({ role: "menuitemcheckbox" }).find((btn) => btn.findAllByType("span").some((span) => String(span.props.children).includes("DeepSeek V4 Pro")));
   expect(proModelOption).toBeTruthy();
   act(() => proModelOption!.props.onClick({ currentTarget: createNodeMock() }));
   expect(onModelChange).toHaveBeenCalledWith("deepseek-v4-pro");
@@ -240,7 +240,7 @@ it("renders human-readable confirmation card without raw projectId and preserves
   });
 
   const modelBtn = tree.root.findByProps({ className: "df-ai-inline-model" });
-  expect(modelBtn.findByType("span").props.children).toBe("custom-model-x");
+  expect(modelBtn.findByType("span").children).toContain("Custom Model X");
 
   const card = tree.root.findByProps({ className: "df-agent-confirm-card" });
   const textContent = JSON.stringify(card.findAll((node) => typeof node.children?.[0] === "string").map((node) => node.children));

@@ -10,6 +10,7 @@ import { UiCheckIcon, UiChevronRightIcon } from "./UiIcons";
 export type ContextMenuItem = {
   type: "header" | "separator" | "action" | "submenu";
   label?: string;
+  accessory?: React.ReactNode;
   icon?: typeof UiCheckIcon;
   checked?: boolean;
   shortcut?: string;
@@ -147,7 +148,7 @@ function Panel({
                 {group.map((item, k) => {
                   const Icon = item.icon;
                   const hasLeading = group.some((entry) => entry.type !== "header" && Boolean(entry.icon || entry.colorDot));
-                  return item.type === "header" ? (
+                  return item.accessory ? <React.Fragment key={k}>{item.accessory}</React.Fragment> : item.type === "header" ? (
                     <div key={k} className="ui-context-heading">
                       {item.label}
                     </div>
@@ -211,8 +212,8 @@ export function ContextMenu({ menu, onClose }: { menu: Menu | null; onClose: () 
   const saved = useRef(menu);
   const version = useRef(0);
   if (menu && saved.current !== menu) {
+    if (saved.current?.trigger !== menu.trigger || !menu.items.some(item => item.accessory)) version.current++;
     saved.current = menu;
-    version.current++;
   }
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {

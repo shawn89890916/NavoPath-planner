@@ -322,7 +322,7 @@ export function normalizeSettings(value: unknown): Settings {
   normalized.metricsDisplayMetric = allowedValue(normalized.metricsDisplayMetric, ["percentage", "duration", "taskCount", "completionRate"], defaults.metricsDisplayMetric!);
   normalized.metricsIncludeHabits = allowedValue(normalized.metricsIncludeHabits, ["include", "exclude", "only"], defaults.metricsIncludeHabits!);
   normalized.metricsCompletionFilter = allowedValue(normalized.metricsCompletionFilter, ["all", "completed", "incomplete"], defaults.metricsCompletionFilter!);
-  normalized.reasoningMode = allowedValue(normalized.reasoningMode, ["instant", "high", "xhigh"], defaults.reasoningMode);
+  normalized.reasoningMode = allowedValue(normalized.reasoningMode, ["instant", "low", "medium", "high", "xhigh"], defaults.reasoningMode);
   const legacySafetyLevel = normalized.aiSafetyLevel === "strict" ? "ask" : normalized.aiSafetyLevel === "standard" || normalized.aiSafetyLevel === "readonly" ? "approve" : normalized.aiSafetyLevel;
   normalized.aiSafetyLevel = allowedValue(legacySafetyLevel, ["ask", "approve", "full"], defaults.aiSafetyLevel);
   normalized.workspaceGuideStep = allowedValue(normalized.workspaceGuideStep, WORKSPACE_GUIDE_STEPS, defaults.workspaceGuideStep!);

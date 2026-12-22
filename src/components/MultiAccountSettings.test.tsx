@@ -63,7 +63,7 @@ describe("Multi-account & workspace UI components", () => {
     expect(html).toContain("工作区");
     expect(html).toContain("当前工作区");
     expect(html).toContain("已同时登录");
-    expect(html).toContain("ChatGPT AI 登录（独立共用额度）");
+    expect(html).not.toContain("独立共用额度");
   });
 
   it("renders workspace tabs and ChatGPT status indicator in WorkspaceSwitcherBar", () => {
@@ -77,17 +77,15 @@ describe("Multi-account & workspace UI components", () => {
         activeAccountId="acct-1"
         isCloudMode
         viewingWorkspaceId="acct-2"
-        chatGptStatus={{ supported: true, connected: true, email: "gpt@example.com", planType: "plus", models: [] }}
         onSelectWorkspace={vi.fn()}
         onOpenAccountSettings={vi.fn()}
-        onOpenChatGptSettings={vi.fn()}
       />,
     );
 
     expect(html).toContain("个人");
     expect(html).toContain("工作");
     expect(html).toContain("本机");
-    expect(html).toContain("ChatGPT");
+    expect(html).not.toContain("ChatGPT");
   });
 
   it("renders secondary workspace tasks grouped by project with switch and copy actions", () => {

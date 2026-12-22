@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { SettingSegments, SettingSelect } from "../components/SettingsControls";
 import {
   UiAppWindowIcon,
@@ -175,11 +176,11 @@ export function SettingsHome({
             </header>
             <div className="df-settings-home-card df-settings-home-detail-card">
               {categories.map((category) => (
-                <button
+                <Fragment key={category.id}>
+                    <button
                   type="button"
                   className="df-settings-home-entry"
-                  key={category.id}
-                  onClick={() => navigateSettings({ category: category.id })}
+                                    onClick={() => navigateSettings({ category: category.id })}
                 >
                   <span className="df-settings-home-entry-icon">
                     <SettingsCategoryIcon category={category.id} />
@@ -191,7 +192,24 @@ export function SettingsHome({
                     ›
                   </span>
                 </button>
-              ))}
+              {category.id === "workflow" && (<button
+                  type="button"
+                  className="df-settings-home-entry"
+
+                  onClick={() => navigateSettings({ category: "plugins", pluginOwner: "official:navo-ai" })}
+                >
+                  <span className="df-settings-home-entry-icon">
+                    <UiSparklesIcon />
+                  </span>
+                  <span className="df-settings-home-entry-copy">
+                    <strong>NavoAI</strong>
+                  </span>
+                  <span className="df-settings-home-entry-chevron" aria-hidden="true">
+                    ›
+                  </span>
+                </button>)}
+                  </Fragment>
+                ))}
             </div>
           </section>
           <nav className="df-settings-home-plugin-nav ui-choice-list" aria-label={lang === "zh" ? "插件设置" : "Plugin settings"}>

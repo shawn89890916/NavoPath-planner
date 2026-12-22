@@ -36,6 +36,7 @@
   gap: 0;
   width: 100%;
   box-sizing: border-box;
+  flex: 0 0 auto;
   padding: 10px clamp(22px, 5vw, 54px) max(16px, env(safe-area-inset-bottom));
 }
 
@@ -869,7 +870,7 @@
   border-radius: var(--radius-detail);
   color: var(--text-muted);
   background: transparent;
-  font: 580 12px/1 var(--paper-sans);
+  font: 580 12px/1.5 var(--paper-sans);
   cursor: pointer;
   white-space: nowrap;
   transition: color var(--motion-fast, 140ms) ease, background-color var(--motion-fast, 140ms) ease;
@@ -906,12 +907,15 @@
   color: var(--text-muted);
   background: transparent;
   box-shadow: none;
-  font: 550 12px/1 var(--paper-sans);
+  font: 550 12px/1.5 var(--paper-sans);
   cursor: pointer;
   transition: color var(--motion-fast, 140ms) ease, background-color var(--motion-fast, 140ms) ease;
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-inline-model > span {
+  min-width: 0;
+  line-height: 1.55;
+  padding-block: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1242,3 +1246,20 @@
 :root[data-motion-preference="off"] .df-ai-streaming-text[data-streaming]::after {
   animation: none;
 }
+
+.df-ai-inline-model small {
+  margin-inline-start: 5px;
+  font: inherit;
+  opacity: .78;
+}
+.df-ai-effort {
+  display: grid;
+  gap: 6px;
+  min-width: 196px;
+  padding: 10px 12px 8px;
+  font: 500 13px/1.5 var(--paper-sans);
+  color: var(--text-main);
+}
+.df-ai-effort span { display: flex; justify-content: space-between; }
+.df-ai-effort strong { color: var(--text-muted); font-weight: 500; }
+.df-ai-effort input { width: 100%; margin: 0; accent-color: var(--mode-primary); cursor: pointer; }

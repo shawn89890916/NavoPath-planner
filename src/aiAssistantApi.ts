@@ -202,7 +202,7 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
   mode: AiMode;
   message?: string;
   model?: string;
-  reasoningMode?: "instant" | "high" | "xhigh";
+  reasoningMode?: "instant" | "low" | "medium" | "high" | "xhigh";
   context?: unknown;
   history?: AiChatMessage[];
   memories?: AiMemoryPatch[];
@@ -231,7 +231,7 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
     const context = { ...((params.context as Record<string, unknown>) || {}), currentDate, timezone };
     const cfg = params.providerConfig || readLocalAiProviderConfig();
     const invoke = (providerConfig: typeof cfg) => client.functions.invoke("ai-assistant", {
-      body: { ...params, providerConfig, context, signal: undefined, timeoutMs: undefined },
+      body: { ...params, model: providerConfig.apiKey ? providerConfig.model : params.model, providerConfig, context, signal: undefined, timeoutMs: undefined },
       signal: controller.signal,
       timeout: timeoutMs,
     });

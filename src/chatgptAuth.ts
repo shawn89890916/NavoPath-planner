@@ -1,12 +1,12 @@
-import { readLocalAiProviderConfig, type LocalAiProviderConfig } from "./aiProviderConfig";
+import { aiAccountScope, readLocalAiProviderConfig, type LocalAiProviderConfig } from "./aiProviderConfig";
 import type { ChatGptAccessTokenResult, ChatGptAuthActionResult, ChatGptAuthStatus, ChatGptModelOption, ChatGptModelsResult } from "./types";
 
 const WEB_AUTHORIZE_ENDPOINT = "https://auth.openai.com/api/accounts/authorize";
 const WEB_TOKEN_ENDPOINT = "https://auth.openai.com/api/accounts/oauth/token";
 const WEB_RESOURCE = "https://api.openai.com/v1";
 const WEB_SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
-const WEB_SESSION_KEY = "navopath.chatgpt-web-session.v1";
-const WEB_PKCE_KEY = "navopath.chatgpt-web-pkce.v1";
+const webSessionKey = () => "navopath.chatgpt-web-session.v1:" + aiAccountScope();
+const webPkceKey = () => "navopath.chatgpt-web-pkce.v1:" + aiAccountScope();
 
 type WebSession = {
   accessToken: string;
@@ -22,6 +22,7 @@ const EMPTY_STATUS: ChatGptAuthStatus = { supported: false, connected: false, mo
 let cachedStatus: ChatGptAuthStatus = EMPTY_STATUS;
 const listeners = new Set<(status: ChatGptAuthStatus) => void>();
 
+if (typeof window !== "undefined") window.addEventListener?.("navopath:ai-account", () => emitStatus(EMPTY_STATUS));
 function desktopBridge() {
   return typeof window !== "undefined" ? window.desktopApi?.chatgptAuth : undefined;
 }
@@ -46,7 +47,7 @@ function emitStatus(next: ChatGptAuthStatus): ChatGptAuthStatus {
 
 function readWebSession(): WebSession | null {
   try {
-    const raw = window.sessionStorage.getItem(WEB_SESSION_KEY);
+    const raw = window.sessionStorage.getItem(webSessionKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<WebSession>;
     return typeof parsed.accessToken === "string" && Number.isFinite(parsed.expiresAt) ? parsed as WebSession : null;
@@ -57,8 +58,8 @@ function readWebSession(): WebSession | null {
 
 function writeWebSession(session: WebSession | null) {
   try {
-    if (!session) window.sessionStorage.removeItem(WEB_SESSION_KEY);
-    else window.sessionStorage.setItem(WEB_SESSION_KEY, JSON.stringify(session));
+    if (!session) window.sessionStorage.removeItem(webSessionKey());
+    else window.sessionStorage.setItem(webSessionKey(), JSON.stringify(session));
   } catch {
     // Ignore storage errors in restricted contexts.
   }
@@ -112,6 +113,7 @@ function parseEmail(idToken?: string): string | undefined {
 
 async function completeWebCallbackIfPresent(): Promise<void> {
   if (typeof window === "undefined" || desktopBridge()) return;
+  const owner = aiAccountScope();
   const clientId = webClientId();
   if (!clientId) return;
   const url = new URL(window.location.href);
@@ -120,13 +122,13 @@ async function completeWebCallbackIfPresent(): Promise<void> {
   if (!code || !state) return;
   let stored: { state: string; verifier: string; redirectUri: string } | null = null;
   try {
-    const raw = window.sessionStorage.getItem(WEB_PKCE_KEY);
+    const raw = window.sessionStorage.getItem(webPkceKey());
     stored = raw ? JSON.parse(raw) : null;
   } catch {
     stored = null;
   }
   if (!stored || stored.state !== state) return;
-  window.sessionStorage.removeItem(WEB_PKCE_KEY);
+  window.sessionStorage.removeItem(webPkceKey());
   url.searchParams.delete("code");
   url.searchParams.delete("state");
   url.searchParams.delete("iss");
@@ -146,6 +148,7 @@ async function completeWebCallbackIfPresent(): Promise<void> {
       }).toString(),
     });
     const payload = await res.json();
+    if (owner !== aiAccountScope()) return;
     if (!res.ok || typeof payload?.access_token !== "string") {
       emitStatus(webStatus(payload?.error_description || "Token exchange failed."));
       return;
@@ -159,7 +162,7 @@ async function completeWebCallbackIfPresent(): Promise<void> {
     });
     emitStatus(webStatus());
   } catch {
-    emitStatus(webStatus("Could not complete ChatGPT sign-in."));
+    if (owner === aiAccountScope()) emitStatus(webStatus("Could not complete ChatGPT sign-in."));
   }
 }
 
@@ -188,7 +191,9 @@ export async function refreshChatGptAuthStatus(): Promise<ChatGptAuthStatus> {
   const bridge = desktopBridge();
   if (bridge) {
     try {
-      return emitStatus(await bridge.getStatus());
+      const owner = aiAccountScope();
+      const result = await bridge.getStatus();
+      return owner === aiAccountScope() ? emitStatus(result) : cachedStatus;
     } catch {
       return emitStatus({ supported: true, connected: false, models: [], error: "Could not read ChatGPT sign-in status." });
     }
@@ -202,7 +207,9 @@ export async function signInWithChatGpt(): Promise<ChatGptAuthActionResult> {
   if (bridge) {
     emitStatus({ ...cachedStatus, supported: true, signingIn: true, error: undefined });
     try {
+      const owner = aiAccountScope();
       const result = await bridge.signIn();
+      if (owner !== aiAccountScope()) return { ok: false, code: "cancelled", status: cachedStatus };
       if (result.status) emitStatus(result.status);
       return result;
     } catch (error) {
@@ -221,7 +228,7 @@ export async function signInWithChatGpt(): Promise<ChatGptAuthActionResult> {
   const nonce = randomToken(24);
   const redirectUri = `${window.location.origin}${window.location.pathname}`;
   const challenge = await sha256Challenge(verifier);
-  window.sessionStorage.setItem(WEB_PKCE_KEY, JSON.stringify({ state, verifier, redirectUri }));
+  window.sessionStorage.setItem(webPkceKey(), JSON.stringify({ state, verifier, redirectUri }));
   const authUrl = new URL(WEB_AUTHORIZE_ENDPOINT);
   authUrl.search = new URLSearchParams({
     client_id: clientId,
@@ -241,7 +248,9 @@ export async function signInWithChatGpt(): Promise<ChatGptAuthActionResult> {
 export async function cancelChatGptSignIn(): Promise<ChatGptAuthActionResult> {
   const bridge = desktopBridge();
   if (!bridge) return { ok: true, status: emitStatus(webStatus()) };
-  const result = await bridge.cancelSignIn();
+  const owner = aiAccountScope();
+    const result = await bridge.cancelSignIn();
+    if (owner !== aiAccountScope()) return { ok: false, code: "cancelled", status: cachedStatus };
   if (result.status) emitStatus(result.status);
   return result;
 }
@@ -249,7 +258,9 @@ export async function cancelChatGptSignIn(): Promise<ChatGptAuthActionResult> {
 export async function signOutChatGpt(): Promise<ChatGptAuthActionResult> {
   const bridge = desktopBridge();
   if (bridge) {
+    const owner = aiAccountScope();
     const result = await bridge.signOut();
+    if (owner !== aiAccountScope()) return { ok: false, code: "cancelled", status: cachedStatus };
     if (result.status) emitStatus(result.status);
     return result;
   }
@@ -258,6 +269,7 @@ export async function signOutChatGpt(): Promise<ChatGptAuthActionResult> {
 }
 
 export async function getChatGptAccessToken(options?: { forceRefresh?: boolean }): Promise<ChatGptAccessTokenResult> {
+  const owner = aiAccountScope();
   const bridge = desktopBridge();
   if (bridge) {
     return bridge.getAccessToken(options);
@@ -287,6 +299,7 @@ export async function getChatGptAccessToken(options?: { forceRefresh?: boolean }
       }).toString(),
     });
     const payload = await res.json();
+    if (owner !== aiAccountScope()) return { ok: false, code: "cancelled", message: "Account changed" };
     if (!res.ok || typeof payload?.access_token !== "string") {
       writeWebSession(null);
       emitStatus(webStatus());
@@ -310,7 +323,9 @@ export async function getChatGptAccessToken(options?: { forceRefresh?: boolean }
 export async function refreshChatGptModels(): Promise<ChatGptModelsResult> {
   const bridge = desktopBridge();
   if (bridge) {
+    const owner = aiAccountScope();
     const result = await bridge.listModels();
+    if (owner !== aiAccountScope()) return { ok: false, code: "cancelled", status: cachedStatus, models: [] };
     if (result.status) emitStatus(result.status);
     return result;
   }
@@ -327,15 +342,17 @@ export async function invokeWithChatGptAuth<T extends { data?: any; error?: any 
     error: { payload: { error: { code: "AI_AUTH", retryable: false, message } } },
   }) as T;
   const withToken = (apiKey: string) => ({ ...baseCfg, baseUrl: WEB_RESOURCE, apiKey });
+  const owner = aiAccountScope();
   const tokenRes = await getChatGptAccessToken();
-  if (!tokenRes.ok) {
+  if (!tokenRes.ok || owner !== aiAccountScope()) {
     return authError(lang === "en" ? "Sign in with ChatGPT in Settings." : "请先在设置中登录 ChatGPT。");
   }
   const first = await invoke(withToken(tokenRes.accessToken));
   const authStatus = (first.error as { context?: Response } | null)?.context?.status;
   if (authStatus !== 401 && authStatus !== 403 && first.data?.error?.code !== "AI_AUTH") return first;
+  if (owner !== aiAccountScope()) return authError("Account changed");
   const refreshed = await getChatGptAccessToken({ forceRefresh: true });
-  if (refreshed.ok) return invoke(withToken(refreshed.accessToken));
+  if (refreshed.ok && owner === aiAccountScope()) return invoke(withToken(refreshed.accessToken));
   void refreshChatGptAuthStatus();
   return authError(lang === "en" ? "ChatGPT sign-in expired. Reconnect in Settings." : "ChatGPT 登录已失效，请重新登录。");
 }

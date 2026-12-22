@@ -1,5 +1,5 @@
-import { readLocalAiProviderConfig } from "../aiProviderConfig";
-import { Suspense, lazy, useEffect, useState } from "react";
+
+import { Suspense, lazy } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSelect, SettingToggle } from "../components/SettingsControls";
 import { Button, Input } from "../components/UiPrimitives";
@@ -7,7 +7,8 @@ import { t } from "../i18n";
 import { type SettingsTarget } from "../settingsNavigation";
 import type { UtilityPanelProps } from "../SettingsPanel";
 import type { AiMemory, PlannerData, Settings } from "../types";
-import { reasoningModesForModel } from "../utils/aiModels";
+import { readLocalAiProviderConfig } from "../aiProviderConfig";
+import { effortLabel, reasoningModesForModel } from "../utils/aiModels";
 import { uid } from "../utils/ids";
 import { workspaceNow } from "../workspaceEnvironment";
 const AiProviderSettings = lazy(() => import("../components/AiProviderSettings"));
@@ -30,28 +31,7 @@ export default function AiSettings({
   navigateSettings: (target: SettingsTarget) => void;
   setError: (message: string) => void;
 }) {
-  const [providerConfig, setProviderConfig] = useState(() => readLocalAiProviderConfig());
-  const [chatgptConnected, setChatgptConnected] = useState(false);
-  useEffect(() => {
-    const w = typeof window === "undefined" ? null : window;
-    const onChanged = (e: Event) => {
-      const d = (e as CustomEvent<{ connected?: boolean }>).detail;
-      if (d) setChatgptConnected(Boolean(d.connected));
-    };
-    w?.addEventListener?.("navopath:chatgpt-auth-changed", onChanged);
-    let active = true;
-    if (providerConfig.provider === "chatgpt") {
-      void import("../chatgptAuth").then((m) => m.refreshChatGptAuthStatus()).then((s) => {
-        if (active) setChatgptConnected(s.connected);
-      });
-    }
-    return () => {
-      active = false;
-      w?.removeEventListener?.("navopath:chatgpt-auth-changed", onChanged);
-    };
-  }, [providerConfig.provider]);
-  const hasLocalApiKey = Boolean(providerConfig.apiKey);
-  const usingChatGpt = providerConfig.provider === "chatgpt" && chatgptConnected;
+  const modes = reasoningModesForModel(readLocalAiProviderConfig().model);
   const visibleMemories = (data.aiMemories || [])
     .filter((memory) => !memory.archived)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
@@ -112,6 +92,9 @@ export default function AiSettings({
   };
   return (
     <>
+      <SettingSection anchor="ai-provider">
+        <Suspense fallback={null}><AiProviderSettings lang={lang} onSave={onSave} /></Suspense>
+      </SettingSection>
       <SettingSection variant="grouped" title={lang === "zh" ? "智能辅助" : "Smart assistance"}>
         <SettingRow anchor="show-navo-ai" title={lang === "zh" ? "显示 Navo AI 入口" : "Show Navo AI shortcut"}
           control={<SettingToggle checked={!settings.hideAi} ariaLabel={lang === "zh" ? "显示 Navo AI 入口" : "Show Navo AI shortcut"}
@@ -120,7 +103,6 @@ export default function AiSettings({
         <SettingRow
           anchor="ai-estimate"
           title={lang === "zh" ? "自动估算任务用时" : "Estimate task duration"}
-          description={lang === "zh" ? "影响之后新增的任务；已有任务不变。" : "Applies to new tasks; existing tasks stay unchanged."}
           control={
             <SettingToggle
               checked={settings.autoEstimateTaskDuration !== false}
@@ -132,9 +114,6 @@ export default function AiSettings({
         <SettingRow
           anchor="ai-project"
           title={lang === "zh" ? "自动归入项目" : "Auto-assign project"}
-          description={
-            lang === "zh" ? "新增任务时，仅在判断置信度较高时归入已有项目。" : "Assign new tasks to an existing project only at high confidence."
-          }
           control={
             <SettingToggle
               checked={settings.autoAssignTaskProject !== false}
@@ -157,11 +136,6 @@ export default function AiSettings({
         <SettingRow
           anchor="ai-adaptive-personalization"
           title={lang === "zh" ? "个性化推荐与后台总结" : "Adaptive suggestions & background summary"}
-          description={
-            lang === "zh"
-              ? "在后台自动总结你的任务、习惯与使用偏好，自适应调整 AI 欢迎语、候选问题与插件推荐。"
-              : "Automatically summarizes your tasks, habits, and preferences in the background to tailor AI welcome copy, suggestions, and plugin tips."
-          }
           control={
             <SettingToggle
               checked={settings.aiAdaptivePersonalization !== false}
@@ -172,44 +146,11 @@ export default function AiSettings({
         />
       </SettingSection>
       <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
-          <SettingRow
-            layout="stacked"
-            anchor="ai-provider"
-            title={lang === "zh" ? "AI 提供商与密钥" : "AI provider and key"}
-            description={
-              usingChatGpt
-                ? lang === "zh" ? "当前使用 ChatGPT 账号订阅额度（不消耗托管次数）" : "Using your ChatGPT subscription. Managed quota is unaffected."
-                : hasLocalApiKey
-                  ? lang === "zh" ? "当前使用自定义 API Key（不消耗托管次数）" : "Using your API key. Managed quota is unaffected."
-                  : lang === "zh" ? "当前使用 NavoPath 托管模型（DeepSeek V4.1 Flash，每周 35 次对话，其他辅助功能无限）" : "NavoPath hosts DeepSeek V4.1 Flash with 35 weekly chats and unlimited assistance."
-            }
-            control={
-              <Suspense fallback={null}>
-                <AiProviderSettings lang={lang} onSave={(patch) => {
-                  setProviderConfig(readLocalAiProviderConfig());
-                  onSave(patch);
-                }} />
-              </Suspense>
-            }
-          />
-          <SettingRow
-            anchor="ai-reasoning"
-            title={lang === "zh" ? "思考模式" : "Reasoning mode"}
-            control={
-              <SettingSelect
-                value={settings.reasoningMode || "instant"}
-                ariaLabel={lang === "zh" ? "思考模式" : "Reasoning mode"}
-                onChange={(value) => onSave({ reasoningMode: value as Settings["reasoningMode"] })}
-                options={[
-                  { value: "instant", label: lang === "zh" ? "即时" : "Instant" },
-                  ...reasoningModesForModel(settings.model)
-                    .filter((mode) => mode === "high" || mode === "xhigh")
-                    .map((mode) => ({ value: mode, label: mode === "xhigh" ? "Xhigh" : "High" })),
-                ]}
-              />
-            }
-          />
-
+        {modes.length > 1 && <SettingRow anchor="ai-reasoning" title={lang === "zh" ? "思考强度" : "Reasoning effort"}
+          control={<SettingSelect value={modes.includes(settings.reasoningMode) ? settings.reasoningMode : "instant"}
+            ariaLabel={lang === "zh" ? "思考强度" : "Reasoning effort"}
+            onChange={value => onSave({ reasoningMode: value as Settings["reasoningMode"] })}
+            options={modes.map(value => ({ value, label: effortLabel(value, lang) }))} />} />}
         <SettingDisclosure title={lang === "zh" ? "简报与主动助理" : "Briefs and proactive assistant"}>
           <SettingRow
             anchor="ai-briefs"

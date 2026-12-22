@@ -132,7 +132,7 @@ async function callDeepSeek(
   model: string,
   messages: Array<{ role: string; content: string }>,
   maxTokens: number,
-  reasoningMode: "instant" | "high" | "xhigh" = "instant",
+  reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh" = "instant",
   signal?: AbortSignal,
   providerConfig?: { provider?: string; apiKey?: string; baseUrl?: string; model?: string },
   requestId?: string,
@@ -183,7 +183,7 @@ async function plannerStage(
   ctx: PromptContext,
   userContent: string,
   historyMessages: Array<{ role: "user" | "assistant"; content: string }>,
-  reasoningMode: "instant" | "high" | "xhigh" = "instant",
+  reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh" = "instant",
   providerConfig?: { provider?: string; apiKey?: string; baseUrl?: string; model?: string },
 ) {
   const systemPrompt = mode === "enrich_task"
@@ -396,7 +396,7 @@ async function loadExternalSources(admin: SupabaseClient, userId: string) {
 async function runGlobalAgent(req: Request, params: {
   apiKey: string | undefined;
   model: string;
-  reasoningMode: "instant" | "high" | "xhigh";
+  reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh";
   message: string;
   context?: Record<string, unknown>;
   conversationId?: string;
@@ -712,7 +712,7 @@ serve(async (req: Request) => {
       mode?: string;
       message?: string;
       model?: string;
-      reasoningMode?: "instant" | "high" | "xhigh";
+      reasoningMode?: "instant" | "low" | "medium" | "high" | "xhigh";
       context?: Record<string, unknown>;
       history?: Array<{ role?: string; content?: string }>;
       memories?: Array<{ content?: string; tags?: string[] }>;
@@ -885,7 +885,7 @@ serve(async (req: Request) => {
 
     const selectedModel = localProviderKey && typeof providerConfig?.model === "string" && /^[A-Za-z0-9._:/-]{2,160}$/.test(providerConfig.model) ? providerConfig.model : STABLE_MODEL;
     const supportedReasoning = providerConfig?.provider !== "deepseek" || /^deepseek-v4(?:\.\d+)?-(?:flash|pro)$/i.test(selectedModel);
-    const selectedReasoning = supportedReasoning && (reasoningMode === "high" || reasoningMode === "xhigh") ? reasoningMode : "instant";
+    const selectedReasoning = supportedReasoning && (reasoningMode === "high" || reasoningMode === "xhigh" || ((reasoningMode === "low" || reasoningMode === "medium") && /^gpt-/i.test(selectedModel))) ? reasoningMode : "instant";
 
     if (mode === "agent") {
       const requestId = crypto.randomUUID();

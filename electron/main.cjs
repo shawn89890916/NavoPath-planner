@@ -502,7 +502,7 @@ function createTray() {
   if (!isMac) tray.on("click", () => showMainWindow());
 }
 
-app.on("before-quit", () => { isQuitting = true; extensionHost.dispose(); chatgptAuth.dispose(); });
+app.on("before-quit", () => { isQuitting = true; extensionHost.dispose(); for (const auth of aiSessions.values()) auth.dispose(); });
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
@@ -519,22 +519,27 @@ app.on("window-all-closed", () => {
 const { createWeReadConnection } = require("./weread-connection.cjs");
 const { createChatGptAuth, createSystemProxyFetch } = require("./chatgpt-auth.cjs");
 const weReadConnection = createWeReadConnection({ directory: path.join(app.getPath("userData"), "connection-secrets"), safeStorage });
-const chatgptAuth = createChatGptAuth({
-  directory: path.join(app.getPath("userData"), "connection-secrets"),
+const aiSessions = new Map();
+function accountAuth(id) {
+  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error("Invalid AI account");
+  if (!aiSessions.has(id)) aiSessions.set(id, createChatGptAuth({
+  directory: path.join(app.getPath("userData"), "connection-secrets", "ai-" + id),
   safeStorage,
   shell,
   fetchImpl: createSystemProxyFetch({ app, net }),
   onFocusWindow: () => showMainWindow(),
-});
+  }));
+  return aiSessions.get(id);
+}
 const requirePrimary = (event, handler) => (
   isPrimaryWindowEvent(event) ? handler() : { ok: false, code: "forbidden", message: "Only the main window can manage ChatGPT sign-in." }
 );
-handleTrusted("chatgpt-auth:status", (event) => requirePrimary(event, () => chatgptAuth.getStatus()));
-handleTrusted("chatgpt-auth:sign-in", (event) => requirePrimary(event, () => chatgptAuth.signIn()));
-handleTrusted("chatgpt-auth:cancel", (event) => requirePrimary(event, () => chatgptAuth.cancelSignIn()));
-handleTrusted("chatgpt-auth:sign-out", (event) => requirePrimary(event, () => chatgptAuth.signOut()));
-handleTrusted("chatgpt-auth:get-access-token", (event, options) => requirePrimary(event, () => chatgptAuth.getAccessToken({ forceRefresh: Boolean(options?.forceRefresh) })));
-handleTrusted("chatgpt-auth:list-models", (event) => requirePrimary(event, () => chatgptAuth.listModels()));
+handleTrusted("chatgpt-auth:status", (event, account) => requirePrimary(event, () => accountAuth(account).getStatus()));
+handleTrusted("chatgpt-auth:sign-in", (event, account) => requirePrimary(event, () => accountAuth(account).signIn()));
+handleTrusted("chatgpt-auth:cancel", (event, account) => requirePrimary(event, () => accountAuth(account).cancelSignIn()));
+handleTrusted("chatgpt-auth:sign-out", (event, account) => requirePrimary(event, () => accountAuth(account).signOut()));
+handleTrusted("chatgpt-auth:get-access-token", (event, account, options) => requirePrimary(event, () => accountAuth(account).getAccessToken({ forceRefresh: Boolean(options?.forceRefresh) })));
+handleTrusted("chatgpt-auth:list-models", (event, account) => requirePrimary(event, () => accountAuth(account).listModels()));
 handleTrusted("reading:weread-v2", (_event, scope, command) => weReadConnection.runPlugin(scope, command));
 handleTrusted("reading:weread", (_event, scope, action, candidate) => weReadConnection.run(scope, action, candidate));
 handleTrusted("desktop-auth:take", (event) => isPrimaryWindowEvent(event) ? desktopAuthInbox.take() : null);

@@ -104,3 +104,13 @@ describe("aiAdaptiveSuggestions", () => {
     expect(block).toContain("[habit] Morning run (id: h1)");
   });
 });
+
+it("uses readable names without changing the selected model ID", () => {
+  const select = vi.fn();
+  const items = buildModelMenuItems(["gpt-6.3-astra", "gpt-6.2-sol-work", "gpt-6-luna"], "gpt-6-luna", "zh", select);
+  expect(items[1].label).toBe("GPT-6.3 Astra");
+  expect(items[2].label).toBe("GPT-6 Luna");
+  expect(items.at(-1)?.submenu?.[0].label).toBe("GPT-6.2 Sol Work");
+  items[1].action?.();
+  expect(select).toHaveBeenCalledWith("gpt-6.3-astra");
+});

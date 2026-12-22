@@ -1,17 +1,7 @@
 import "./MultiAccountSettings.css";
-import { useEffect, useState } from "react";
-import type { ChatGptAuthStatus, Language, StoredAccountSummary } from "../types";
+import { useState } from "react";
+import type { Language, StoredAccountSummary } from "../types";
 import { accountDisplayTitle, WORKSPACE_ACCOUNT_COLORS } from "../accountManager";
-import {
-  cancelChatGptSignIn,
-  formatChatGptAuthError,
-  getCachedChatGptAuthStatus,
-  refreshChatGptAuthStatus,
-  signInWithChatGpt,
-  signOutChatGpt,
-  subscribeChatGptAuthStatus,
-} from "../chatgptAuth";
-import { aiProviderPreset, readLocalAiProviderConfig, writeLocalAiProviderConfig } from "../aiProviderConfig";
 import { SettingActionButton, SettingRow, SettingSection } from "./SettingsControls";
 import { UiEyeIcon, UiPencilIcon, UiPlusIcon } from "./UiIcons";
 
@@ -53,15 +43,6 @@ export default function MultiAccountSettings({
   const [editingId, setEditingId] = useState("");
   const [labelDraft, setLabelDraft] = useState("");
   const [colorDraft, setColorDraft] = useState<string>(WORKSPACE_ACCOUNT_COLORS[0]);
-  const [chatGptStatus, setChatGptStatus] = useState<ChatGptAuthStatus>(() => getCachedChatGptAuthStatus());
-  const [chatGptBusy, setChatGptBusy] = useState(false);
-
-  useEffect(() => {
-    const unsubscribe = subscribeChatGptAuthStatus(setChatGptStatus);
-    void refreshChatGptAuthStatus();
-    return unsubscribe;
-  }, []);
-
   const startEdit = (account: StoredAccountSummary) => {
     setEditingId(account.id);
     setLabelDraft(account.label || "");
@@ -112,43 +93,10 @@ export default function MultiAccountSettings({
     void submitAdd();
   };
 
-  const handleQuickChatGptSignIn = async () => {
-    setChatGptBusy(true);
-    setFeedback(null);
-    try {
-      const result = await signInWithChatGpt();
-      if (result.status) setChatGptStatus(result.status);
-      if (!result.ok) {
-        if (result.code !== "cancelled") {
-          setFeedback({ kind: "error", text: formatChatGptAuthError(lang, result.code, result.message) });
-        }
-        return;
-      }
-      const current = readLocalAiProviderConfig();
-      const preset = aiProviderPreset("chatgpt");
-      const models = result.status.models || [];
-      const model = current.provider === "chatgpt" && models.some((m) => m.id === current.model)
-        ? current.model
-        : (models[0]?.id || preset.model);
-      writeLocalAiProviderConfig({ ...preset, model });
-    } catch (error) {
-      setFeedback({ kind: "error", text: error instanceof Error ? error.message : String(error) });
-    } finally {
-      setChatGptBusy(false);
-    }
-  };
-
-  const planBadge = chatGptStatus.planType
-    ? ` (${chatGptStatus.planType.charAt(0).toUpperCase() + chatGptStatus.planType.slice(1)})`
-    : "";
-
   return (
     <SettingSection
       anchor="multi-account"
       title={zh ? "多账号与工作区" : "Multi-account & workspaces"}
-      description={zh
-        ? "可同时登录多个 NavoPath 云同步账号，在设置里随时切换，或在任务区直接查看不同工作区的任务；ChatGPT 登录完全独立，所有工作区共用一套 AI 额度。"
-        : "Stay signed in to multiple NavoPath cloud accounts simultaneously, switch here or view each workspace directly in Tasks. ChatGPT login stays independent so every workspace shares one AI quota."}
     >
       {accounts.length > 0 && (
         <div className="df-multi-account-list" role="list" aria-label={zh ? "已登录账号" : "Signed-in accounts"}>
@@ -247,11 +195,7 @@ export default function MultiAccountSettings({
           />
           {addOpen && (
             <form className="df-multi-account-add-form" onSubmit={handleSubmitAdd}>
-              <p className="df-multi-account-add-note">
-                {zh
-                  ? "新账号将与现有账号同时保持登录，可在任务区直接切换查看不同工作区；不影响当前云同步与 ChatGPT 额度。"
-                  : "The new account stays signed in alongside existing accounts. View or switch workspaces directly in Tasks without affecting cloud sync or ChatGPT quota."}
-              </p>
+
               <div className="df-multi-account-add-fields">
                 <label>
                   <span>{zh ? "邮箱" : "Email"}</span>
@@ -322,42 +266,7 @@ export default function MultiAccountSettings({
 
       <hr className="df-multi-account-divider" />
 
-      <SettingRow
-        anchor="chatgpt-ai-auth"
-        title={zh ? "ChatGPT AI 登录（独立共用额度）" : "ChatGPT AI login (independent shared quota)"}
-        description={chatGptStatus.connected
-          ? (zh
-            ? `已连接 ${chatGptStatus.email || chatGptStatus.name || "ChatGPT"}${planBadge} · 所有 NavoPath 账号共用此 AI 额度，切换或退出云同步账号不会断开。`
-            : `Connected to ${chatGptStatus.email || chatGptStatus.name || "ChatGPT"}${planBadge}. Shared across all NavoPath workspaces without affecting cloud sync.`)
-          : (zh
-            ? "无需退出当前云同步账号，直接用 ChatGPT 账号提供 AI 额度，并在所有已登录工作区中共用。"
-            : "Use your ChatGPT subscription quota for Navo AI without signing out of cloud sync, shared across every workspace.")}
-        control={
-          <>
-            {chatGptStatus.supported && !chatGptStatus.connected && (
-              chatGptBusy ? (
-                <SettingActionButton onClick={() => { void cancelChatGptSignIn().then((res) => { if (res.status) setChatGptStatus(res.status); setChatGptBusy(false); }); }}>
-                  {zh ? "取消" : "Cancel"}
-                </SettingActionButton>
-              ) : (
-                <SettingActionButton onClick={() => { void handleQuickChatGptSignIn(); }}>
-                  {zh ? "直接登录 ChatGPT" : "Sign in with ChatGPT"}
-                </SettingActionButton>
-              )
-            )}
-            {chatGptStatus.connected && (
-              <SettingActionButton onClick={() => { void signOutChatGpt().then((res) => { if (res.status) setChatGptStatus(res.status); }); }}>
-                {zh ? "断开 ChatGPT" : "Disconnect"}
-              </SettingActionButton>
-            )}
-            {onOpenAiSettings && (
-              <SettingActionButton onClick={onOpenAiSettings}>
-                {zh ? "AI 设置" : "AI settings"}
-              </SettingActionButton>
-            )}
-          </>
-        }
-      />
+      {onOpenAiSettings && <SettingRow title="NavoAI" control={<SettingActionButton onClick={onOpenAiSettings}>{zh ? "管理 ChatGPT" : "Manage ChatGPT"}</SettingActionButton>} />}
     </SettingSection>
   );
 }

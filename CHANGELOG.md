@@ -2,6 +2,17 @@
 
 ## 2026-12-22
 
+### Desktop · 2.2.3 Beta 16
+
+#### 改进
+
+- NavoAI 现在位于设置的工作流下方，可直接登录 ChatGPT 或配置自定义 API。不同 NavoPath 账号分别保存 AI 配置，升级后需重新连接。
+
+#### 修复
+
+- 修复输入栏文字下沿被裁切的问题。模型菜单显示易读名称，支持调节思考强度。
+- 模型切换后，下一条消息会使用所选模型。内置服务不再显示无效的模型菜单。
+
 ### Desktop · 2.2.3 Beta 15
 
 #### 修复
@@ -4216,6 +4227,17 @@
 # NavoPath Changelog
 
 ## 2026-12-22
+
+### Desktop · 2.2.3 Beta 16
+
+#### Improved
+
+- Open NavoAI below Workflow in Settings to sign in to ChatGPT or configure a custom API. AI settings are separate for each NavoPath account. Reconnect after updating.
+
+#### Fixed
+
+- Fixed clipped composer labels. The model menu shows readable names and a reasoning effort control for supported models.
+- The next message uses your selected model. The built-in service no longer shows an inactive model menu.
 
 ### Desktop · 2.2.3 Beta 15
 

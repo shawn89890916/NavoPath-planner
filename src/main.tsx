@@ -53,7 +53,7 @@ import { callAiAssistant, decideAgentRun, listAgentAuditRuns, type AiAction } fr
 import type { ParsedAttachment } from "./fileParser";
 import type { PlanningViewSession } from "./PlanningView";
 
-import { AI_PROVIDER_MODELS, readLocalAiProviderConfig } from "./aiProviderConfig";
+import { AI_PROVIDER_MODELS, selectAiAccount, writeLocalAiProviderConfig, readLocalAiProviderConfig } from "./aiProviderConfig";
 import { removeEmptyAiConversations } from "./aiConversationHistory";
 import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
@@ -1015,6 +1015,12 @@ function App() {
   const [referencedTaskId, setReferencedTaskId] = useState("");
   const [aiInput, setAiInput] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
+  const [, providerChanged] = useState(0);
+  useEffect(() => {
+    const refresh = () => providerChanged(n => n + 1);
+    window.addEventListener("navopath:provider", refresh);
+    return () => window.removeEventListener("navopath:provider", refresh);
+  }, []);
   const [chatgptStatus, setChatgptStatus] = useState<{ connected: boolean; models: Array<{ id: string; label: string }> }>({ connected: false, models: [] });
   useEffect(() => {
     const sync = (s: { connected?: boolean; models?: Array<{ id: string; label: string }> } | undefined) => {
@@ -1023,14 +1029,14 @@ function App() {
     const onChanged = (e: Event) => sync((e as CustomEvent).detail);
     window.addEventListener("navopath:chatgpt-auth-changed", onChanged);
     let active = true;
-    if (readLocalAiProviderConfig().provider === "chatgpt") {
+    if (authState && readLocalAiProviderConfig().provider === "chatgpt") {
       void import("./chatgptAuth").then((m) => m.refreshChatGptAuthStatus()).then((s) => { if (active) sync(s); });
     }
     return () => {
       active = false;
       window.removeEventListener("navopath:chatgpt-auth-changed", onChanged);
     };
-  }, []);
+  }, [authState?.mode, authState?.user?.id]);
   const aiBusyRef = useRef(false);
   const aiInputRef = useRef("");
   const aiAbortRef = useRef<AbortController | null>(null);
@@ -2302,6 +2308,7 @@ function App() {
     }
     loadedWorkspaceKeyRef.current = workspaceKey;
     cloudBaselineReadyRef.current = auth.mode !== "cloud";
+    selectAiAccount(auth.user?.id || api.offlineWorkspaceAccount || "local");
     setAuthState(auth);
     if (!productDemo && (auth.mode !== "cloud" || auth.user)) recoverAnalytics(auth.user?.id || "preview");
     if (auth.mode === "cloud" && !auth.user) {
@@ -7924,7 +7931,7 @@ if (cached?.data && cached?.settings) {
       checkRequest();
       const result = await callAiAssistant({
         mode: cloud ? "agent" : "chat",
-        model: settings?.model,
+        model: localCfg.model,
         reasoningMode: settings?.reasoningMode || "instant",
         message: requestMessage,
         attachmentText: aiAttachment?.text,
@@ -9094,7 +9101,7 @@ if (cached?.data && cached?.settings) {
     try {
       const result = await callAiAssistant({
         mode: "suggest_subtasks",
-        model: settings?.model,
+        model: readLocalAiProviderConfig().model,
         reasoningMode: settings?.reasoningMode || "instant",
         message: lang === "zh" ? "请将当前任务拆解为 3–8 个可执行子任务，只返回子任务拆解结果。" : "Break down the focused task into 3–8 actionable subtasks and return only the breakdown.",
         context: {
@@ -9745,12 +9752,14 @@ if (cached?.data && cached?.settings) {
 
   const localAiConfig = productDemo ? { provider: "deepseek" as const, model: settings.model, apiKey: "", baseUrl: "" } : readLocalAiProviderConfig();
   const hasLocalAiAuth = Boolean(localAiConfig.apiKey) || (localAiConfig.provider === "chatgpt" && chatgptStatus.connected);
-  const aiPanelModels = Array.from(new Set([
-    settings.model,
-    localAiConfig.model,
-    ...(localAiConfig.provider === "chatgpt" ? (chatgptStatus.models || []).map((option) => option.id) : []),
-    ...AI_PROVIDER_MODELS[localAiConfig.provider].map((option) => option.id),
-  ].filter(Boolean)));
+  const aiPanelModels = localAiConfig.provider === "chatgpt" && chatgptStatus.models.length
+    ? chatgptStatus.models.map(item => item.id)
+    : AI_PROVIDER_MODELS[localAiConfig.provider].map(item => item.id);
+  const selectChatModel = (model: string) => {
+    if (!hasLocalAiAuth || !aiPanelModels.includes(model)) return;
+    try { writeLocalAiProviderConfig({ model }); }
+    catch { showToast(lang === "zh" ? "模型未保存，请重试" : "Could not save model"); }
+  };
   const onboardingStep = !productDemo && cloudBaselineReadyRef.current ? onboardingStage(settings) : "done";
   if (onboardingStep === "setup") {
     return (
@@ -9922,7 +9931,7 @@ if (cached?.data && cached?.settings) {
     title: pref?.manifest?.name || key.replace(/^official:/, ""),
     enabled: Boolean(pref?.enabled),
   }));
-  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel byok={hasLocalAiAuth} openSettings={openSettingsSection} workspace={workspaceChatPanel} embedded={workspaceChatPanel} closing={!workspaceChatPanel && aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={settings.model} models={aiPanelModels} onModelChange={(model) => void saveSettings({ model, reasoningMode: "instant" })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string, mentions?: import("./aiAdaptiveSuggestions").AiMention[]) => sendAi(message, "manual", mentions)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { resetAiAuditHistory(); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-adaptive-personalization" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => { setAuthError(""); setAuthNotice(null); setAiSignInOpen(true); }} loginForm={aiSignInOpen && !authState?.user ? cloudAuthForm(true) : undefined} onCloseSignIn={() => setAiSignInOpen(false)} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); showToastWithAction(lang === "zh" ? "已隐藏 AI，可在插件设置中恢复" : "AI hidden. Restore it in plugin settings.", lang === "zh" ? "恢复" : "Restore", () => void saveSettings({ hideAi: false })); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} habitList={(data.habits || []).filter((h) => !h.archived).map((h) => ({ id: h.id, title: h.title }))} noteList={(data.notes || []).slice(-24).map((n) => ({ id: n.id, content: n.content }))} pluginList={installedPluginEntries} adaptivePersonalizationEnabled={settings.aiAdaptivePersonalization !== false} workspaceData={data} onEnablePlugin={enableRecommendedPlugin} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
+  const aiPanel = aiEnabled && aiPresence.present && (aiOpen || !workspacePanel) && <ModuleErrorBoundary lang={lang} moduleLabel="NavoPath AI" resetKey={activeAiConversationId || "ai"}><AiPanel byok={hasLocalAiAuth} openSettings={openSettingsSection} workspace={workspaceChatPanel} embedded={workspaceChatPanel} closing={!workspaceChatPanel && aiPresence.closing} demoControls={demoAiControls} docked={aiDocked} onDock={setAiDocked} model={localAiConfig.model} models={aiPanelModels} onModelChange={selectChatModel} modelLabels={Object.fromEntries((localAiConfig.provider === "chatgpt" ? chatgptStatus.models : AI_PROVIDER_MODELS[localAiConfig.provider].map(m => ({ id: m.id, label: m[lang] }))).map(m => [m.id, m.label]))} reasoningMode={settings.reasoningMode} onEffort={(reasoningMode) => void saveSettings({ reasoningMode })} safetyLevel={settings.aiSafetyLevel || "approve"} onSafetyLevelChange={(aiSafetyLevel) => void saveSettings({ aiSafetyLevel })} input={aiInput} setInput={setAiInput} busy={aiBusy || demoPresetBusy} onSend={(message?: string, mentions?: import("./aiAdaptiveSuggestions").AiMention[]) => sendAi(message, "manual", mentions)} onCancel={cancelAi} onClose={closeWorkspaceChat} messages={aiMessages} conversations={data.aiConversations || []} activeConversationId={activeAiConversationId || data.activeAiConversationId || ""} conversationListOpen={aiConversationListOpen} onToggleConversationList={() => { resetAiAuditHistory(); setAiConversationListOpen((open) => !open); }} auditOpen={aiAuditOpen} auditRuns={aiAuditRuns} auditLoading={aiAuditLoading} auditError={aiAuditError} onToggleAudit={() => void toggleAiAuditHistory()} onNewConversation={() => void startNewAiConversation()} onSelectConversation={selectAiConversation} onRenameConversation={(conversationId, title) => void renameAiConversation(conversationId, title)} onToggleConversationPinned={(conversationId) => void toggleAiConversationPinned(conversationId)} onDeleteConversation={(conversationId) => void deleteAiConversation(conversationId)} memoryNotice={aiMemoryNotice} onOpenMemorySettings={() => openSettingsSection({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-adaptive-personalization" })} actionPatches={aiActionPatches} onPatchAction={(messageId, index, patch) => setAiActionPatches((current) => ({ ...current, [messageId]: { ...(current[messageId] || {}), [index]: { ...(current[messageId]?.[index] || {}), ...patch } } }))} onConfirmAction={(messageId, action, index) => void confirmAiAction(action, messageId, index)} onDismissAction={(messageId, action, index) => dismissAiAction(action, messageId, index)} onToggleAction={(messageId, index) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: { ...message.selectedActions, [index]: message.selectedActions?.[index] === false } } : message))} onSetAllActions={(messageId, checked) => setAiMessages((current) => current.map((message) => message.id === messageId ? { ...message, selectedActions: Object.fromEntries((message.actions || []).map((_, index) => [index, checked])) } : message))} onAdoptSelected={(messageId) => void adoptSelectedAiActions(messageId)} onRejectSelected={rejectSelectedAiActions} onViewImport={viewAiImport} onUndoImport={(messageId) => void undoAiImport(messageId)} onApproveAgent={(messageId) => void handleAgentDecision(messageId, "approve")} onRejectAgent={(messageId) => void handleAgentDecision(messageId, "reject")} onUndoAgent={(messageId) => void handleAgentDecision(messageId, "undo")} globalAgentAvailable={authState?.mode === "cloud" && Boolean(authState.user)} onOpenSignIn={() => { setAuthError(""); setAuthNotice(null); setAiSignInOpen(true); }} loginForm={aiSignInOpen && !authState?.user ? cloudAuthForm(true) : undefined} onCloseSignIn={() => setAiSignInOpen(false)} onHideAi={() => { void saveSettings({ hideAi: true }); closeWorkspaceChat(); showToastWithAction(lang === "zh" ? "已隐藏 AI，可在插件设置中恢复" : "AI hidden. Restore it in plugin settings.", lang === "zh" ? "恢复" : "Restore", () => void saveSettings({ hideAi: false })); }} projectList={projects.map((p) => ({ id: p.id, title: p.title, color: p.color }))} taskList={tasks.map((task) => ({ id: task.id, title: task.title }))} habitList={(data.habits || []).filter((h) => !h.archived).map((h) => ({ id: h.id, title: h.title }))} noteList={(data.notes || []).slice(-24).map((n) => ({ id: n.id, content: n.content }))} pluginList={installedPluginEntries} adaptivePersonalizationEnabled={settings.aiAdaptivePersonalization !== false} workspaceData={data} onEnablePlugin={enableRecommendedPlugin} lang={lang} attachment={aiAttachment} attachmentStatus={aiAttachmentStatus} onAttachment={(file) => void handleAiAttachment(file)} onClearAttachment={clearAiAttachment} /></ModuleErrorBoundary>;
 
   const planningViewProps = {
     lang, data, projects, compact: compactLayout, collapsed: collapsedBranches, onSetProjectFold: setManualBranchFold, onRevealProject: revealPlanningBranch,
@@ -11083,7 +11092,6 @@ if (cached?.data && cached?.settings) {
                   viewingWorkspaceId={viewingWorkspaceId}
                   onSelectWorkspace={handleSelectTasksWorkspace}
                   onOpenAccountSettings={() => openSettingsSection({ category: "account-data", anchor: "multi-account" })}
-                  onOpenChatGptSettings={() => openSettingsSection({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" })}
                 />
               </Suspense>
             )}

@@ -102,16 +102,7 @@
   color: var(--text-main);
 }
 
-.df-workspace-bar-action.is-chatgpt-connected {
-  color: var(--text-main);
-}
 
-.df-workspace-chatgpt-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent-active);
-}
 
 .df-secondary-workspace {
   display: flex;

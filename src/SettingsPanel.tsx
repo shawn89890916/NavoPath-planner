@@ -1,3 +1,4 @@
+import { UiSparklesIcon } from "./components/UiIcons";
 import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { UiChevronLeftIcon, UiChevronRightIcon, UiPencilIcon, UiPlusIcon, UiRefreshIcon } from "./components/UiIcons";
 import { extensionService } from "./extensions/service";
@@ -214,7 +215,7 @@ function SettingsShell({
   const activePluginOwner = pluginSettingsOwner(settingsTarget, extensionSnapshot);
   const selectedPluginDestination = pluginDestinations.find((destination) => destination.owner === activePluginOwner);
   const marketOpen = settingsTarget.category === "plugins" && settingsTarget.anchor === "plugin-market";
-  const [pluginNavExpanded, setPluginNavExpanded] = useState(Boolean(activePluginOwner));
+  const [pluginNavExpanded, setPluginNavExpanded] = useState(Boolean(activePluginOwner && activePluginOwner !== "official:navo-ai"));
   const pluginTitle = selectedPluginDestination?.title ?? (marketOpen ? (lang === "zh" ? "插件市场" : "Plugin market") : undefined);
   const pluginUpdateCount = Object.keys(extensionSnapshot.updates).filter(
     (key) => extensionSnapshot.preferences.installed[key]?.manifest.kind === "plugin",
@@ -270,7 +271,7 @@ function SettingsShell({
     extensionSnapshot.updateBatch?.running,
   ]);
   useEffect(() => {
-    if (activePluginOwner) setPluginNavExpanded(true);
+    if (activePluginOwner && activePluginOwner !== "official:navo-ai") setPluginNavExpanded(true);
   }, [activePluginOwner]);
   useEffect(() => {
     if (activePluginOwner && settingsTarget.pluginPage && !settingsTarget.pluginOwner)
@@ -352,7 +353,7 @@ function SettingsShell({
       <div className="df-settings-plugin-reveal" id={pluginNavId} aria-hidden={!pluginNavExpanded} inert={!pluginNavExpanded}>
         <div className={`df-settings-plugin-links ui-choice-list${home ? "" : " ui-choice-list--motion-selection"}`}>
           {!home && pluginNavExpanded && <SelectionIndicator activeKey={activePluginOwner || ""} />}
-          {pluginDestinations.map((destination) => {
+          {pluginDestinations.filter(item => item.owner !== "official:navo-ai").map((destination) => {
           const active = !searchActive && activePluginOwner === destination.owner;
           return (
             <button
@@ -653,20 +654,24 @@ function SettingsShell({
                     }
                   />
                   {modifiedLink}
-                  {categories.map((category) => (
-                    <button
-                      type="button"
-                      key={category.id}
-                      className={`ui-choice-item${!searchActive && !activePluginOwner && !marketOpen && settingsTarget.category === category.id ? " active" : ""}`}
-                      aria-current={
-                        !searchActive && !activePluginOwner && !marketOpen && settingsTarget.category === category.id ? "page" : undefined
-                      }
-                      onClick={() => navigateSettings({ category: category.id })}
-                    >
+                  {categories.flatMap((category) => {
+                    const active = !searchActive && !activePluginOwner && !marketOpen && settingsTarget.category === category.id;
+                    const entry = <button type="button" key={category.id}
+                      className={`ui-choice-item${active ? " active" : ""}`}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => navigateSettings({ category: category.id })}>
                       <SettingsCategoryIcon category={category.id} />
                       {lang === "zh" ? category.labelZh : category.labelEn}
-                    </button>
-                  ))}
+                    </button>;
+                    if (category.id !== "workflow") return [entry];
+                    const ai = !searchActive && activePluginOwner === "official:navo-ai";
+                    return [entry, <button key="navo-ai" type="button"
+                      className={`ui-choice-item${ai ? " active" : ""}`}
+                      aria-current={ai ? "page" : undefined}
+                      onClick={() => navigateSettings({ category: "plugins", pluginOwner: "official:navo-ai" })}>
+                      <UiSparklesIcon />NavoAI
+                    </button>];
+                  })}
                   {pluginNavRows(false)}
                 </nav>
                 {!searchActive && pluginUpdateCount > 0 && (

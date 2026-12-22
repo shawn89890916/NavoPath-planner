@@ -284,3 +284,11 @@ test("uses high reasoning effort for non-5.2+ gpt models on chatgpt provider", (
     { reasoning: { effort: "high" } },
   );
 });
+
+test("ChatGPT keeps each GPT-6 effort level on the wire", () => {
+  const provider = { name: "chatgpt" as const, baseUrl: "https://api.openai.com/v1", apiKey: "test", model: "gpt-6.3-astra", supportsReasoning: true };
+  for (const effort of ["low", "medium", "high", "xhigh"] as const) {
+    assert.deepEqual(reasoningParameters(provider, effort), { reasoning: { effort } });
+  }
+  assert.deepEqual(reasoningParameters(provider, "instant"), {});
+});

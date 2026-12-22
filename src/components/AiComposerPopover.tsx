@@ -169,14 +169,14 @@ export default function AiComposerPopover({
           </span>
           <UiChevronRightIcon size={14} className="df-ai-codex-popover-badge" />
         </button>
-        <button type="button" role="menuitem" aria-haspopup="menu" className="df-ai-codex-popover-item" onClick={(event) => onOpenModelMenu(event.currentTarget)}>
+        {model && <button type="button" role="menuitem" aria-haspopup="menu" className="df-ai-codex-popover-item" onClick={(event) => onOpenModelMenu(event.currentTarget)}>
           <UiSparklesIcon size={15} />
           <span className="df-ai-codex-popover-copy">
             <strong>{zh ? "模型" : "Model"}</strong>
             <small>{modelLabel}</small>
           </span>
           <UiChevronRightIcon size={14} className="df-ai-codex-popover-badge" />
-        </button>
+        </button>}
       </div>
 
       <div className="df-ai-codex-popover-rule" />

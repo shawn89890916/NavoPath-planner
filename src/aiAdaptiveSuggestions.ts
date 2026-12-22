@@ -1,3 +1,4 @@
+import { modelDisplayName } from "./utils/aiModels";
 import type { ContextMenuItem } from "./components/ContextMenu";
 import type { AiUserSummary, CalendarEvent, Language, PlannerData, Settings, Task } from "./types";
 export { normalizeAiReply } from "./utils/aiReply";
@@ -382,17 +383,21 @@ export function buildModelMenuItems(
   activeModel: string,
   lang: Language,
   onSelect: (model: string) => void,
+  labels?: Record<string, string>,
 ): ContextMenuItem[] {
   const zh = lang === "zh";
-  return [
+  const current = new Set(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]);
+  const older = models.some(id => current.has(id)) ? models.filter(id => /^gpt-[1-6](?:[.\-]|$)/i.test(id) && !current.has(id) && !/^gpt-6\.[3-9]/i.test(id)) : [];
+  const item = (option: string): ContextMenuItem => ({
+    type: "action", label: modelDisplayName(option, labels?.[option]),
+    checked: option === activeModel, action: () => onSelect(option),
+  });
+  const items: ContextMenuItem[] = [
     { type: "header", label: zh ? "选择模型" : "Choose model" },
-    ...models.map<ContextMenuItem>((option) => ({
-      type: "action",
-      label: option.split("/").pop() || option,
-      checked: option === activeModel,
-      action: () => onSelect(option),
-    })),
+    ...models.filter(id => !older.includes(id)).map(item),
   ];
+  if (older.length) items.push({ type: "separator" }, { type: "submenu", label: zh ? "旧版模型" : "Older models", submenu: older.map(item) });
+  return items;
 }
 
 export function formatMentionContextBlock(mentions: AiMention[], lang: Language): string {

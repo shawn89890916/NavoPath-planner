@@ -159,11 +159,12 @@ export async function extractResponsesContent(response: Response): Promise<{ tex
   return text ? { text } : { text: "", errorDetail };
 }
 
-export function reasoningParameters(provider: AiProviderConfig, reasoningMode: "instant" | "high" | "xhigh" = "instant", maxTokens = 2_400) {
+export function reasoningParameters(provider: AiProviderConfig, reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh" = "instant", maxTokens = 2_400) {
   if (!provider.supportsReasoning) return {};
   if (provider.name === "chatgpt") {
     if (reasoningMode === "instant") return {};
-    return { reasoning: { effort: reasoningMode === "xhigh" && /^gpt-5\.[2-9]/i.test(provider.model) ? "xhigh" : "high" } };
+    const extended = /^gpt-(?:[6-9]|[1-9]\d+|5\.(?:[2-9]|\d{2,}))(?:[.-]|$)/i.test(provider.model);
+    return { reasoning: { effort: reasoningMode === "xhigh" && !extended ? "high" : reasoningMode } };
   }
   if (provider.name === "anthropic") {
     if (reasoningMode === "instant" || maxTokens < 1_025) return {};
@@ -184,6 +185,7 @@ export function reasoningParameters(provider: AiProviderConfig, reasoningMode: "
   if (provider.name === "qwen") {
     return reasoningMode === "instant" ? { enable_thinking: false } : { enable_thinking: true };
   }
+  if (/^gpt-/i.test(provider.model) && reasoningMode !== "instant") return { reasoning_effort: reasoningMode };
   return reasoningMode === "instant" ? {} : { reasoning_effort: reasoningMode === "xhigh" ? "max" : "high" };
 }
 
@@ -191,7 +193,7 @@ export async function callAiGateway(params: {
   providers: AiProviderConfig[];
   messages: GatewayMessage[];
   maxTokens: number;
-  reasoningMode?: "instant" | "high" | "xhigh";
+  reasoningMode?: "instant" | "low" | "medium" | "high" | "xhigh";
   perProviderTimeoutMs?: number;
   totalTimeoutMs?: number;
   fetchImpl?: typeof fetch;

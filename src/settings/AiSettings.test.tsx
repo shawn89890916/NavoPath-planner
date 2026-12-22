@@ -21,12 +21,13 @@ it("updates the provider description on save and clear without reopening setting
     tree = create(<AiSettings {...props} />);
     await import("../components/AiProviderSettings");
   });
-  const description = () => tree.root.findByProps({ anchor: "ai-provider" }).props.description;
-  expect(description()).toContain("NavoPath hosts");
+  const active = () => tree.root.findAllByType("span").find(b => b.children.includes("✓ Active"));
+  expect(active()).toBeDefined();
+  act(() => tree.root.findAllByType("button").find(b => b.children.includes("Configure"))!.props.onClick());
   act(() => tree.root.findByProps({ type: "password", placeholder: "sk-..." }).props.onChange({ target: { value: "local-test" } }));
-  expect(description()).toContain("Using your API key");
+  expect(JSON.parse([...values.values()][0]).apiKey).toBe("local-test");
   act(() => tree.root.findAllByType("button").find(b => b.children.includes("Clear local key"))!.props.onClick());
-  expect(description()).toContain("NavoPath hosts");
+  expect(active()).toBeDefined();
   expect(onSave).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(onSave.mock.calls)).not.toContain("local-test");
 
@@ -83,17 +84,15 @@ it("switches to ChatGPT sign-in, populates live models, and updates provider des
     tree = create(<AiSettings {...props} />);
     await import("../components/AiProviderSettings");
   });
-  const description = () => tree.root.findByProps({ anchor: "ai-provider" }).props.description;
-  await act(async () => {
-    tree.root.findByProps({ ariaLabel: "Provider" }).props.onChange("chatgpt");
-  });
-  expect(description()).toContain("NavoPath hosts");
+  const active = () => tree.root.findAllByType("span").find(b => b.children.includes("✓ Active"));
+  expect(tree.root.findAllByProps({ ariaLabel: "Provider" })).toHaveLength(0);
+  expect(active()).toBeDefined();
   const signInBtn = tree.root.findAllByType("button").find((b) => b.children.includes("Sign in with ChatGPT"));
   expect(signInBtn).toBeDefined();
   await act(async () => {
     await signInBtn!.props.onClick();
   });
-  expect(description()).toContain("Using your ChatGPT subscription");
+  expect(JSON.parse([...values.values()][0]).provider).toBe("chatgpt");
   const modelSelect = tree.root.findByProps({ ariaLabel: "Model list" });
   expect(modelSelect.props.options.some((opt: { value: string }) => opt.value === "gpt-5.4-codex")).toBe(true);
   expect(JSON.stringify(onSave.mock.calls)).not.toContain("tok");
@@ -101,7 +100,7 @@ it("switches to ChatGPT sign-in, populates live models, and updates provider des
   await act(async () => {
     await disconnectBtn!.props.onClick();
   });
-  expect(description()).toContain("NavoPath hosts");
+  expect(active()).toBeDefined();
   resetChatGptAuthCacheForTests();
   act(() => tree.unmount());
 });

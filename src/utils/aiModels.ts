@@ -11,10 +11,27 @@ export type AiModelGroup = {
   models: AiModelOption[];
 };
 
-export type AiReasoningMode = "instant" | "high" | "xhigh";
+export type AiReasoningMode = "instant" | "low" | "medium" | "high" | "xhigh";
+
+export function modelDisplayName(id: string, supplied?: string): string {
+  const base = id.split("/").pop() || id;
+  if (supplied?.trim() && supplied.trim().toLowerCase() !== id.toLowerCase() && !/^gpt[-_]\d+.*[-_][a-z]/i.test(supplied)) return supplied.trim();
+  const words: Record<string, string> = { gpt: "GPT", deepseek: "DeepSeek", glm: "GLM", ai: "AI", oss: "OSS" };
+  return base.replace(/^(claude-[a-z]+)-(\d+)-(\d+)(?=-|$)/i, "$1-$2.$3")
+    .split(/[-_]+/).map(w => words[w.toLowerCase()] || w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
+    .replace(/^GPT (\d)/, "GPT-$1").replace(/^GLM (\d)/, "GLM-$1").replace(/^O([134])\b/, "o$1");
+}
+
+export function effortLabel(mode: AiReasoningMode, lang: "zh" | "en") {
+  return (lang === "zh"
+    ? { instant: "默认", low: "轻度", medium: "中等", high: "高", xhigh: "极高" }
+    : { instant: "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" })[mode];
+}
 
 export function reasoningModesForModel(id: string): AiReasoningMode[] {
   const label = id.replace(/^Pro\//i, "").split("/").pop() || id;
+  if (/^gpt-(?:[6-9]|[1-9]\d+|5\.(?:[2-9]|\d{2,}))(?:[.-]|$)/i.test(label)) return ["instant", "low", "medium", "high", "xhigh"];
+  if (/^gpt-5\b/i.test(label)) return ["instant", "low", "medium", "high"];
   if (/deepseek-v4(?:\.\d+)?-(?:flash|pro)|gpt-5(?:\.\d+)?|claude-(?:opus|sonnet|haiku)|glm-|qwen3\./i.test(label)) {
     return ["instant", "high", "xhigh"];
   }
