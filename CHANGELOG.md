@@ -6,6 +6,7 @@
 
 #### 改进
 
+- 切换账号时清空旧的连接预览，避免将任务发送到错误的账号。Todoist 详情页可核对两端账号。
 - NavoAI 现在位于设置的工作流下方，可直接登录 ChatGPT 或配置自定义 API。不同 NavoPath 账号分别保存 AI 配置，升级后需重新连接。
 
 #### 修复
@@ -4232,6 +4233,7 @@
 
 #### Improved
 
+- Switching accounts clears pending connection previews. Check both accounts in Todoist details before sending tasks.
 - Open NavoAI below Workflow in Settings to sign in to ChatGPT or configure a custom API. AI settings are separate for each NavoPath account. Reconnect after updating.
 
 #### Fixed

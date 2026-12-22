@@ -110,7 +110,8 @@ function SpDetail({ lang, pair, refresh, history }: { lang: Language; pair: SpPa
   </SettingSection>;
 }
 
-export default function ConnectionProviders({ lang, anchor, onSelect, onReading, errorMessage, caldav, externalCalendar, mcp, bridge }: {
+export default function ConnectionProviders({ expectedOwner, switching, accountName, lang, anchor, onSelect, onReading, errorMessage, caldav, externalCalendar, mcp, bridge }: {
+  expectedOwner?: string; switching?: boolean; accountName?: string;
   lang: Language; anchor?: string; onSelect: (anchor: string) => void; errorMessage: (error: unknown, lang: Language) => string;
   onReading?:()=>void; caldav: ReactNode; externalCalendar: ReactNode; mcp: ReactNode; bridge: ReactNode;
 }) {
@@ -123,7 +124,7 @@ export default function ConnectionProviders({ lang, anchor, onSelect, onReading,
   const selected = connectionProvider(anchor);
   const action = (target: string, title = t("打开", "Open")) => <SettingActionButton onClick={() => onSelect(target)}>{title}</SettingActionButton>;
   const sharedCalendar = <CalendarFeedManager lang={lang} errorMessage={errorMessage} />;
-  const cloud=useConnections();
+  const cloud=useConnections(expectedOwner, switching, accountName);
   const catalog={zh,cloud,onSelect,onReading};
   // Discard previews and credentials when the signed-in user or provider account changes.
   const account = cloud.data.links?.find(l => l.provider === selected?.id && l.provider !== "webhook")?.account;

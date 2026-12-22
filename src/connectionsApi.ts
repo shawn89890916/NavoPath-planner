@@ -15,6 +15,7 @@ export async function requestConnection(
   } = await supabase.auth.getSession();
   if (
     !session ||
+    (payload.expectedOwner !== undefined && payload.expectedOwner !== userId) ||
     session.user.id !== userId ||
     upstreamOrigin !== publishedDesktopCloud.origin
   )
@@ -26,7 +27,7 @@ export async function requestConnection(
       authorization: "Bearer " + session.access_token,
       "content-type": "application/json",
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, expectedOwner: undefined }),
     signal: AbortSignal.timeout(30000),
     redirect: "error",
     credentials: "omit",

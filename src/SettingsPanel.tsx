@@ -733,7 +733,10 @@ function SettingsShell({
                       {settingsTarget.category === "integrations" && (
                         <Suspense fallback={null}>
                           <ConnectionProviders
-                            key={authEmail}
+                            key={JSON.stringify([activeAccountId, authEmail, accountSwitchBusy])}
+                            expectedOwner={activeAccountId || undefined}
+                            switching={accountSwitchBusy}
+                            accountName={accounts?.find(a => a.id === activeAccountId)?.label || authEmail}
                             lang={lang}
                             anchor={settingsTarget.anchor}
                             onReading={() => navigateSettings(pluginDestinations.some(item => item.owner === "official:reading")

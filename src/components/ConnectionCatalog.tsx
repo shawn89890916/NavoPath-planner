@@ -44,7 +44,7 @@ const availability = (zh: boolean, local: boolean) =>
       ? "当前云端不支持任务导入，原有连接仍可使用。"
       : "Task import requires the new cloud. Existing connections remain available.";
 
-export function useConnections() {
+export function useConnections(expectedOwner?: string, switching?: boolean, accountName?: string) {
   const [data, setData] = useState<ConnectionResponse>({});
   const [state, setState] = useState<
     "loading" | "local" | "legacy" | "ready" | "offline"
@@ -53,6 +53,7 @@ export function useConnections() {
   const [owner, setOwner] = useState("");
   const reload = useCallback(async () => {
     const id = ++seq.current;
+    if (switching) return;
     const api = window.plannerApi;
     try {
       const auth = await api.getAuthState?.();
@@ -63,7 +64,13 @@ export function useConnections() {
         setState(auth?.mode === "cloud" && auth.user ? "legacy" : "local");
         return;
       }
-      const result = await api.requestConnection({ action: "list" });
+      if (expectedOwner && auth.user.id !== expectedOwner) {
+        setOwner("");
+        setData({});
+        setState("offline");
+        return;
+      }
+      const result = await api.requestConnection({ action: "list", expectedOwner: auth.user.id });
       if (id === seq.current) {
         setOwner(auth.user.id);
         setData(result);
@@ -75,7 +82,7 @@ export function useConnections() {
         setState("offline");
       }
     }
-  }, []);
+  }, [expectedOwner, switching]);
   useEffect(() => {
     void reload();
     window.addEventListener("focus", reload);
@@ -84,7 +91,7 @@ export function useConnections() {
       window.removeEventListener("focus", reload);
     };
   }, [reload]);
-  return { data, state, reload, owner };
+  return { data, state, reload, owner, accountName };
 }
 type CatalogProps = {
   zh: boolean;
@@ -384,6 +391,7 @@ export function ConnectionDetail({
         fingerprint: result.fingerprint,
         rule,
         ...extras,
+        expectedOwner: cloud.owner,
       });
       if (action === "options") {
         setProjects(response.projects || []);
@@ -523,6 +531,9 @@ export function ConnectionDetail({
         )
       }
     >
+      {ready && id === "todoist" && link?.account && cloud.accountName && (
+        <SettingRow title={cloud.accountName} description={"⇄ Todoist · " + link.account} />
+      )}
       {id === "weread" ? (
         <SettingRow
           title={t("阅读插件", "Reading plugin")}

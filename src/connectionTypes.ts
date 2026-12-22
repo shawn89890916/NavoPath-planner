@@ -15,6 +15,7 @@ export interface ImportRule {
   label?: string;
 }
 export interface ConnectionRequest {
+  expectedOwner?: string;
   action:
     | "exportPreview"
     | "exportConfirm"
