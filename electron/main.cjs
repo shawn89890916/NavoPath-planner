@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, shell, Tray, Menu, nativeImage, nativeTheme, Notification, screen, dialog, utilityProcess } = require("electron");
+const { app, BrowserWindow, ipcMain, net, safeStorage, shell, Tray, Menu, nativeImage, nativeTheme, Notification, screen, dialog, utilityProcess } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createWidgetWindowService } = require("./widget-window.cjs");
@@ -517,12 +517,13 @@ app.on("window-all-closed", () => {
 });
 
 const { createWeReadConnection } = require("./weread-connection.cjs");
-const { createChatGptAuth } = require("./chatgpt-auth.cjs");
+const { createChatGptAuth, createSystemProxyFetch } = require("./chatgpt-auth.cjs");
 const weReadConnection = createWeReadConnection({ directory: path.join(app.getPath("userData"), "connection-secrets"), safeStorage });
 const chatgptAuth = createChatGptAuth({
   directory: path.join(app.getPath("userData"), "connection-secrets"),
   safeStorage,
   shell,
+  fetchImpl: createSystemProxyFetch({ app, net }),
   onFocusWindow: () => showMainWindow(),
 });
 const requirePrimary = (event, handler) => (

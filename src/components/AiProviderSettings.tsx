@@ -12,6 +12,7 @@ import {
 } from "../aiProviderConfig";
 import {
   cancelChatGptSignIn,
+  formatChatGptAuthError as localizedChatGptError,
   getCachedChatGptAuthStatus,
   refreshChatGptAuthStatus,
   refreshChatGptModels,
@@ -19,18 +20,6 @@ import {
   signOutChatGpt,
   subscribeChatGptAuthStatus,
 } from "../chatgptAuth";
-
-function localizedChatGptError(lang: Language, code?: string, message?: string) {
-  if (lang === "zh") {
-    if (code === "missing_scope") return "请在 ChatGPT 授权页允许使用订阅额度（chatgpt.tokens.use.direct）后重试。";
-    if (code === "state_mismatch") return "登录回调验证失败，请重试。";
-    if (code === "timeout") return "登录等待超时，请重试。";
-    if (code === "cancelled") return "已取消 ChatGPT 登录。";
-    if (code === "storage") return "当前设备不支持系统加密凭证存储，无法安全保存登录状态。";
-    if (code === "unsupported") return "网页版暂未开放 ChatGPT 订阅直连；请使用 NavoPath 桌面端，或在下方配置 API Key / ChatGPT MCP。";
-  }
-  return message || (lang === "zh" ? "ChatGPT 操作失败，请重试。" : "ChatGPT action failed. Please try again.");
-}
 
 export default function AiProviderSettings({ lang, onSave }: { lang: Language; onSave: (patch: Partial<Settings>) => void }) {
   const [config, setConfig] = useState<LocalAiProviderConfig>(() => readLocalAiProviderConfig());

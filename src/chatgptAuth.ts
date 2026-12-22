@@ -340,6 +340,26 @@ export async function invokeWithChatGptAuth<T extends { data?: any; error?: any 
   return authError(lang === "en" ? "ChatGPT sign-in expired. Reconnect in Settings." : "ChatGPT 登录已失效，请重新登录。");
 }
 
+const UNSUPPORTED_REGION_PATTERN = /unsupported_country_region_territory|country,\s*region,\s*or\s*territory\s*not\s*supported/i;
+
+export function formatChatGptAuthError(lang: "zh" | "en", code?: string, message?: string): string {
+  const isRegionError = code === "unsupported_region" || UNSUPPORTED_REGION_PATTERN.test(message || "");
+  if (isRegionError) {
+    return lang === "zh"
+      ? "OpenAI 拒绝了当前网络出口地区（Country, region, or territory not supported）。请确认系统代理或 VPN 已开启并切换至受支持地区节点（如日本、新加坡、美国或欧洲，不要仅使用浏览器插件代理）后重试。"
+      : "OpenAI rejected this network region (Country, region, or territory not supported). Enable your system proxy or VPN on a supported region (such as Japan, Singapore, US, or Europe) and retry.";
+  }
+  if (lang === "zh") {
+    if (code === "missing_scope") return "请在 ChatGPT 授权页允许使用订阅额度（chatgpt.tokens.use.direct）后重试。";
+    if (code === "state_mismatch") return "登录回调验证失败，请重试。";
+    if (code === "timeout") return "登录等待超时，请重试。";
+    if (code === "cancelled") return "已取消 ChatGPT 登录。";
+    if (code === "storage") return "当前设备不支持系统加密凭证存储，无法安全保存登录状态。";
+    if (code === "unsupported") return "网页版暂未开放 ChatGPT 订阅直连；请使用 NavoPath 桌面端，或在下方配置 API Key / ChatGPT MCP。";
+  }
+  return message || (lang === "zh" ? "ChatGPT 操作失败，请重试。" : "ChatGPT action failed. Please try again.");
+}
+
 export function resetChatGptAuthCacheForTests() {
   cachedStatus = EMPTY_STATUS;
   listeners.clear();

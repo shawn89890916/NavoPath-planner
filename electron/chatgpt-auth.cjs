@@ -194,6 +194,24 @@ function isInvalidClientError(payload) {
   return /^invalid_client$/i.test(code);
 }
 
+const UNSUPPORTED_REGION_PATTERN = /unsupported_country_region_territory|country,\s*region,\s*or\s*territory\s*not\s*supported/i;
+
+function isUnsupportedRegionError(payload, fallbackText = "") {
+  const code = typeof payload?.error === "string" ? payload.error : (typeof payload?.error?.code === "string" ? payload.error.code : "");
+  if (/^unsupported_country_region_territory$/i.test(code)) return true;
+  return [payload?.error_description, payload?.error?.message, payload?.error, fallbackText]
+    .some((value) => typeof value === "string" && UNSUPPORTED_REGION_PATTERN.test(value));
+}
+
+function createSystemProxyFetch({ app, net, fallbackFetch = fetch } = {}) {
+  return (url, init) => {
+    if (net && typeof net.fetch === "function" && (!app || typeof app.isReady !== "function" || app.isReady())) {
+      return net.fetch(url, { ...init, credentials: "omit", bypassCustomProtocolHandlers: true });
+    }
+    return fallbackFetch(url, init);
+  };
+}
+
 function createChatGptAuth({
   directory,
   safeStorage,
@@ -288,6 +306,7 @@ function createChatGptAuth({
     }
     if (flow.server) {
       try { flow.server.close(); } catch { /* ignore */ }
+      try { flow.server.closeIdleConnections?.(); } catch { /* ignore */ }
       flow.server = null;
     }
     if (activeFlow === flow) activeFlow = null;
@@ -314,7 +333,7 @@ function createChatGptAuth({
       const text = await response.text();
       let payload = null;
       try { payload = text ? JSON.parse(text) : null; } catch { payload = null; }
-      return { ok: response.ok, status: response.status, payload };
+      return { ok: response.ok, status: response.status, payload, rawText: text };
     } finally {
       clearTimeout(timer);
     }
@@ -394,6 +413,7 @@ function createChatGptAuth({
       res.writeHead(statusCode, {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
+        "Connection": "close",
       });
       res.end(html);
     };
@@ -462,6 +482,20 @@ function createChatGptAuth({
               writeStore({ hostId });
             }
             const message = safeOAuthErrorMessage(tokenRes.payload, "Token exchange failed.");
+            const unsupportedRegion = isUnsupportedRegionError(tokenRes.payload, tokenRes.rawText || message);
+            if (unsupportedRegion) {
+              pendingError = "Country, region, or territory not supported. Enable your system proxy or VPN on a supported region and retry.";
+              sendHtml(res, 403, renderCallbackPage({
+                ok: false,
+                titleZh: "当前网络地区不支持 ChatGPT 登录",
+                messageZh: "OpenAI 拒绝了来自当前网络出口的令牌请求。请开启系统代理或 VPN，并切换至受支持地区节点（如日本、新加坡、美国或欧洲，避免仅使用浏览器扩展代理）后返回 NavoPath 重试。",
+                titleEn: "Region not supported by OpenAI",
+                messageEn: pendingError,
+              }));
+              cleanupFlow(flow);
+              resolveFlow({ ok: false, code: "unsupported_region", message: pendingError, status: getStatus() });
+              return;
+            }
             pendingError = message;
             sendHtml(res, 400, renderCallbackPage({
               ok: false,
@@ -596,13 +630,16 @@ function createChatGptAuth({
         });
         if (!res.ok || !res.payload?.access_token) {
           const message = safeOAuthErrorMessage(res.payload, "Could not refresh ChatGPT session.");
+          const unsupportedRegion = isUnsupportedRegionError(res.payload, res.rawText || message);
           if (isInvalidClientError(res.payload)) {
             writeStore({ hostId: ensureHostId(store) });
-          } else if (res.status === 400 || res.status === 401) {
+          } else if (!unsupportedRegion && (res.status === 400 || res.status === 401)) {
             writeStore({ hostId: ensureHostId(store), clientId: store.clientId });
           }
-          pendingError = message;
-          return { ok: false, code: "expired", message };
+          pendingError = unsupportedRegion
+            ? "Country, region, or territory not supported. Enable your system proxy or VPN on a supported region and retry."
+            : message;
+          return { ok: false, code: unsupportedRegion ? "unsupported_region" : "expired", message: pendingError };
         }
         const payload = res.payload;
         const expiresIn = Number(payload.expires_in);
@@ -710,5 +747,7 @@ module.exports = {
   parseJwtPayload,
   extractIssuedClientId,
   filterChatGptModels,
+  isUnsupportedRegionError,
+  createSystemProxyFetch,
   createChatGptAuth,
 };

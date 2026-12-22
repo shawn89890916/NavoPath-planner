@@ -9,8 +9,10 @@ const {
   RESOURCE_URI,
   buildAuthorizeUrl,
   createChatGptAuth,
+  createSystemProxyFetch,
   extractIssuedClientId,
   filterChatGptModels,
+  isUnsupportedRegionError,
 } = require("./chatgpt-auth.cjs");
 
 function fakeJwt(payload) {
@@ -305,6 +307,111 @@ test("clears saved clientId on invalid_client during refresh", async () => {
     assert.equal(refreshRes.ok, false);
     await auth.signIn();
     assert.deepEqual(seenClientIds, [DYNAMIC_CLIENT_ID, DYNAMIC_CLIENT_ID]);
+  } finally {
+    auth.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("createSystemProxyFetch uses Electron net.fetch when ready and falls back otherwise", async () => {
+  const calls = [];
+  const netFetch = async (url, init) => { calls.push({ via: "net", url, init }); return new Response("ok"); };
+  const fallbackFetch = async (url, init) => { calls.push({ via: "fallback", url, init }); return new Response("ok"); };
+
+  const readyFetch = createSystemProxyFetch({ app: { isReady: () => true }, net: { fetch: netFetch }, fallbackFetch });
+  await readyFetch("https://auth.openai.com/api/accounts/oauth/token", { method: "POST", body: "a=1" });
+
+  const notReadyFetch = createSystemProxyFetch({ app: { isReady: () => false }, net: { fetch: netFetch }, fallbackFetch });
+  await notReadyFetch("https://auth.openai.com/api/accounts/oauth/token", { method: "POST", body: "a=2" });
+
+  const noNetFetch = createSystemProxyFetch({ app: { isReady: () => true }, net: null, fallbackFetch });
+  await noNetFetch("https://api.openai.com/v1/models", { method: "GET" });
+
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].via, "net");
+  assert.equal(calls[0].init.credentials, "omit");
+  assert.equal(calls[0].init.bypassCustomProtocolHandlers, true);
+  assert.equal(calls[1].via, "fallback");
+  assert.equal(calls[2].via, "fallback");
+});
+
+test("electron/main.cjs wires createSystemProxyFetch with net into createChatGptAuth", () => {
+  const mainSource = fs.readFileSync(path.resolve(__dirname, "main.cjs"), "utf8");
+  assert.match(mainSource, /require\("electron"\)/);
+  assert.match(mainSource, /const\s*\{[^}]*\bnet\b[^}]*\}\s*=\s*require\("electron"\)/);
+  assert.match(mainSource, /createSystemProxyFetch/);
+  assert.match(mainSource, /fetchImpl:\s*createSystemProxyFetch\(\{\s*app,\s*net\s*\}\)/);
+});
+
+test("reports unsupported_region on token exchange 403 and preserves session on region-blocked refresh", async () => {
+  assert.equal(isUnsupportedRegionError({ error: { code: "unsupported_country_region_territory", message: "Country, region, or territory not supported" } }), true);
+  assert.equal(isUnsupportedRegionError({ error: "invalid_grant" }), false);
+
+  const dir = tempDir();
+  const safeStorage = createMemorySafeStorage();
+  let currentTime = 1_700_000_000_000;
+  let blockWithRegion = true;
+  let callbackStatus = 0;
+  let callbackHtml = "";
+
+  const auth = createChatGptAuth({
+    directory: dir,
+    safeStorage,
+    now: () => currentTime,
+    shell: {
+      openExternal: async (url) => {
+        const parsed = new URL(url);
+        const callback = new URL(parsed.searchParams.get("redirect_uri"));
+        callback.searchParams.set("code", "code_region");
+        callback.searchParams.set("state", parsed.searchParams.get("state"));
+        callback.searchParams.set("client_id", "oaiapp_region");
+        const res = await fetch(callback.href);
+        callbackStatus = res.status;
+        callbackHtml = await res.text();
+      },
+    },
+    fetchImpl: async (url, init) => {
+      const target = String(url);
+      if (target.endsWith("/oauth/token")) {
+        const body = new URLSearchParams(String(init.body));
+        if (blockWithRegion) {
+          return Response.json(
+            { error: { code: "unsupported_country_region_territory", message: "Country, region, or territory not supported" } },
+            { status: 403 },
+          );
+        }
+        if (body.get("grant_type") === "authorization_code") {
+          return Response.json({
+            access_token: "at_ok",
+            refresh_token: "rt_ok",
+            expires_in: 60,
+            scope: `openid profile email offline_access resource.invoke ${REQUIRED_PLAN_SCOPE}`,
+          });
+        }
+      }
+      return Response.json({ data: [] });
+    },
+  });
+
+  try {
+    const failedSignIn = await auth.signIn();
+    assert.equal(failedSignIn.ok, false);
+    assert.equal(failedSignIn.code, "unsupported_region");
+    assert.equal(callbackStatus, 403);
+    assert.match(callbackHtml, /当前网络地区不支持 ChatGPT 登录/);
+    assert.match(callbackHtml, /系统代理或 VPN/);
+
+    blockWithRegion = false;
+    const okSignIn = await auth.signIn();
+    assert.equal(okSignIn.ok, true);
+    assert.equal(auth.getStatus().connected, true);
+
+    blockWithRegion = true;
+    currentTime += 120 * 1000;
+    const failedRefresh = await auth.getAccessToken();
+    assert.equal(failedRefresh.ok, false);
+    assert.equal(failedRefresh.code, "unsupported_region");
+    assert.equal(auth.getStatus().connected, true);
   } finally {
     auth.dispose();
     fs.rmSync(dir, { recursive: true, force: true });

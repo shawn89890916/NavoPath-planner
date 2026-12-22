@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  formatChatGptAuthError,
   getCachedChatGptAuthStatus,
   getChatGptAccessToken,
   hasLocalAiProviderAuth,
@@ -64,5 +65,13 @@ describe("chatgptAuth facade", () => {
     expect(seen).toContain(true);
     expect(seen[seen.length - 1]).toBe(false);
     unsubscribe();
+  });
+
+  it("formats unsupported region errors with proxy guidance in zh and en", () => {
+    expect(formatChatGptAuthError("zh", "unsupported_region")).toContain("系统代理");
+    expect(formatChatGptAuthError("en", "unsupported_region")).toContain("system proxy or VPN");
+    expect(formatChatGptAuthError("zh", "token_exchange", "Country, region, or territory not supported")).toContain("系统代理");
+    expect(formatChatGptAuthError("en", "token_exchange", "unsupported_country_region_territory")).toContain("supported region");
+    expect(formatChatGptAuthError("zh", "missing_scope")).toContain("chatgpt.tokens.use.direct");
   });
 });

@@ -2,6 +2,13 @@
 
 ## 2026-12-22
 
+### Desktop · 2.2.3 Beta 15
+
+#### 修复
+
+- 修复桌面端使用 ChatGPT 账号登录、刷新会话与获取模型列表时未跟随系统代理（PAC / WinINet / 系统 VPN 代理），导致浏览器授权通过后令牌交换仍提示地区不支持的问题。
+- 当 OpenAI 拒绝当前网络出口地区时，回调页面与设置界面现提供明确的地区与系统代理排查提示，且刷新失败时不再误清除已保存的登录状态。
+
 ### Desktop · 2.2.3 Beta 14
 
 #### 新增
@@ -4209,6 +4216,13 @@
 # NavoPath Changelog
 
 ## 2026-12-22
+
+### Desktop · 2.2.3 Beta 15
+
+#### Fixed
+
+- Fixed Desktop ChatGPT sign-in, token refresh, and model-list requests bypassing OS system proxy settings (PAC / WinINet / system VPN proxy), which could fail token exchange with a region error even after browser authorization succeeded.
+- Improved callback page and Settings error guidance when OpenAI rejects the current network region, and ensured region-blocked token refreshes do not clear stored sign-in credentials.
 
 ### Desktop · 2.2.3 Beta 14
 

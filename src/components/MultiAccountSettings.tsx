@@ -4,6 +4,7 @@ import type { ChatGptAuthStatus, Language, StoredAccountSummary } from "../types
 import { accountDisplayTitle, WORKSPACE_ACCOUNT_COLORS } from "../accountManager";
 import {
   cancelChatGptSignIn,
+  formatChatGptAuthError,
   getCachedChatGptAuthStatus,
   refreshChatGptAuthStatus,
   signInWithChatGpt,
@@ -119,7 +120,7 @@ export default function MultiAccountSettings({
       if (result.status) setChatGptStatus(result.status);
       if (!result.ok) {
         if (result.code !== "cancelled") {
-          setFeedback({ kind: "error", text: result.message || (zh ? "ChatGPT 登录失败，请重试。" : "ChatGPT sign-in failed.") });
+          setFeedback({ kind: "error", text: formatChatGptAuthError(lang, result.code, result.message) });
         }
         return;
       }
