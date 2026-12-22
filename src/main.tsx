@@ -82,13 +82,11 @@ import { buildTaskMetaBadges } from "./utils/taskMetaBadges";
 import { computeConflictLayout, computeConflictStyle, scheduleOverlap, scheduledDateTimesOverlap, scheduledTaskIntervalsOnDate } from "./utils/conflictLayout";
 import { expandTaskAllDayRecords, expandTaskTimelineSlices } from "./utils/taskTimelineSlices";
 import { addDays, addMonths, buildRecurrenceOccurrenceId, canMoveRecurringOccurrence, enumerateRecurrenceDates, hasRecurrenceOccurrenceOnDate, hasRecurringRule, isRecurringScheduledTask, matchesOccurrence, parseRecurrenceOccurrenceId, startOfWeekIso } from "./utils/recurrence";
-import { appendAiSubtasks, getAiSubtaskSuggestions } from "./utils/aiSubtasks";
 import { loadOwnedAiAudit, ownsAiRequest } from "./utils/aiRequestOwnership";
 import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
-import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, moveTreeNode, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
+import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
 import { archivedProjectIds, isArchivedProjectTask } from "./utils/projectVisibility";
-import { reconcileOverdueTasks } from "./utils/overdueTasks";
 import { useInAppDialog } from "./InAppDialog";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox } from "./components/TaskBlock";
 import { projectColorInk } from "./utils/presentationColor";
@@ -211,6 +209,11 @@ const ScheduleTemplatePanel = lazy(() => import("./components/ScheduleTemplatePa
 
 const ProactiveNotificationCenter = lazy(() => import("./components/ProactiveNotificationCenter").then((module) => ({ default: module.ProactiveNotificationCenter })));
 const UnfinishedTasksDialog = lazy(() => import("./components/UnfinishedTasksDialog").then((module) => ({ default: module.UnfinishedTasksDialog })));
+const WorkspaceSwitcherBar = lazy(() => import("./components/WorkspaceSwitcherBar"));
+const SecondaryWorkspaceTasks = lazy(() => import("./components/SecondaryWorkspaceTasks"));
+const loadMultiAccountActions = () => import("./multiAccountActions");
+import type { SecondaryWorkspaceState } from "./components/SecondaryWorkspaceTasks";
+import type { StoredAccountSummary } from "./types";
 
 const todayIso = () => productDemo?.date ?? localIsoDate();
 const TIMELINE_START = 0;
@@ -831,6 +834,20 @@ function App() {
   const desktopConfirmationBusy = useRef(false);
   const [authError, setAuthError] = useState("");
   const [authNotice, setAuthNotice] = useState<AuthNotice>(null);
+  const [accountRegistry, setAccountRegistry] = useState<{ activeAccountId: string | null; accounts: StoredAccountSummary[] }>({ activeAccountId: null, accounts: [] });
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [viewingWorkspaceId, setViewingWorkspaceId] = useState<string | null>(null);
+  const [secondaryWorkspaces, setSecondaryWorkspaces] = useState<Record<string, SecondaryWorkspaceState>>({});
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void loadMultiAccountActions().then((mod) => {
+      if (!active) return;
+      setAccountRegistry(mod.readAccountRegistry());
+      unsubscribe = mod.subscribeAccountRegistry(() => setAccountRegistry(mod.readAccountRegistry()));
+    });
+    return () => { active = false; unsubscribe?.(); };
+  }, []);
   const [shelfViewId, setShelfViewId] = useState(productDemo?.feature === "planning" ? demoTreeView.id : "");
   const [taskOperations, setTaskOperations] = useState<TaskOperation[]>([]);
   const taskOperationsRef = useRef(taskOperations);
@@ -2395,6 +2412,18 @@ if (cached?.data && cached?.settings) {
     cloudBaselineReadyRef.current = true;
     setData(nextData);
     setSettings(nextSettings);
+    if (auth.mode === "cloud" && auth.user && !productDemo) {
+      const account = auth.user;
+      void loadMultiAccountActions().then((m) => m.upsertStoredAccount(
+        {
+          id: account.id,
+          email: account.email || "",
+          displayName: nextSettings.displayName,
+          avatarDataUrl: nextSettings.avatarDataUrl,
+        },
+        { setActive: true },
+      ));
+    }
     if (productDemo?.feature === "ai") setAiMessages([]);
     productDemo?.ready();
     if (nextSettings.language) setLang(nextSettings.language);
@@ -2574,6 +2603,11 @@ if (cached?.data && cached?.settings) {
   }
 
   async function handleSignOut() {
+    const activeUserId = authStateRef.current?.user?.id;
+    if (authStateRef.current?.mode === "cloud" && activeUserId) {
+      await handleSignOutAccount(activeUserId);
+      return;
+    }
     try {
       try {
         await flushPendingSave({ urgent: true });
@@ -2599,6 +2633,65 @@ if (cached?.data && cached?.settings) {
       showToast(error instanceof Error ? error.message : String(error));
     }
   }
+
+  const multiAccountContext = () => ({
+    lang,
+    today,
+    accountBusy,
+    setAccountBusy,
+    getAuthState: () => authStateRef.current,
+    getViewingWorkspaceId: () => viewingWorkspaceId,
+    setViewingWorkspaceId,
+    secondaryWorkspaces,
+    setSecondaryWorkspaces,
+    flushPendingSave: () => flushPendingSave({ urgent: true }),
+    flushPendingSettings: () => flushPendingSettings({ urgent: true }),
+    clearPendingSaves: () => {
+      pendingDataSaveRef.current = null;
+      pendingSettingsSaveRef.current = null;
+    },
+    flushLocalBackup: () => localBackupQueue.then((queue) => queue.flush()).catch(() => undefined),
+    requireCloudApi: requireCloudAuthenticationApi,
+    getCloudApi: getCloudAuthenticationApi,
+    createLocalApi: createLocalWorkspaceApi,
+    setPlannerApi: (api: PlannerApi) => { window.plannerApi = api; },
+    resetRemoteRevision: () => { remoteRevisionRef.current = 0; },
+    resetWorkspaceForSignOut: () => {
+      resetWorkspaceUi();
+      loadedWorkspaceKeyRef.current = "cloud:signed-out";
+      dataRef.current = null;
+      settingsRef.current = null;
+      setUtilityPanel(null);
+      setData(null);
+      setSettings(null);
+    },
+    loadInitial: () => loadInitial(),
+    readBootstrapCache,
+    writeBootstrapCache,
+    nowIso: () => workspaceNow().toISOString(),
+    showToast,
+    formatAuthError: cloudAuthFeedback,
+  });
+
+  const runAccount = async <T,>(fn: (m: typeof import("./multiAccountActions"), ctx: ReturnType<typeof multiAccountContext>) => Promise<T>): Promise<T> =>
+    fn(await loadMultiAccountActions(), multiAccountContext());
+  const handleAddAccount = (email: string, password: string, options: { switchImmediately?: boolean } = {}) => runAccount((m, c) => m.runAddAccount(c, email, password, options));
+  const handleSwitchAccount = (id: string) => runAccount((m, c) => m.runSwitchAccount(c, id));
+  const handleSwitchToLocalWorkspace = () => runAccount((m, c) => m.runSwitchToLocalWorkspace(c));
+  const handleSignOutAccount = (id: string) => runAccount((m, c) => m.runSignOutAccount(c, id));
+  const handleUpdateAccountMeta = (id: string, patch: { label?: string; color?: string }) => { void loadMultiAccountActions().then((m) => m.updateStoredAccountMeta(id, patch)); };
+  const loadSecondaryWorkspace = (id: string, force = false) => runAccount((m, c) => m.runLoadSecondaryWorkspace(c, id, force));
+  const handleSelectTasksWorkspace = (id: string | null) => { setViewingWorkspaceId(id); if (id) void loadSecondaryWorkspace(id, false); };
+  const handleToggleSecondaryTask = (id: string, taskId: string) => runAccount((m, c) => m.runToggleSecondaryTask(c, id, taskId));
+  const handleSwitchFromSecondary = (id: string) => runAccount((m, c) => m.runSwitchFromSecondary(c, id));
+  const handleCopySecondaryTaskToActive = (sourceTask: Task) => {
+    const currentData = dataRef.current;
+    if (!currentData) return;
+    void loadMultiAccountActions().then((m) => {
+      void saveData({ ...currentData, tasks: [m.buildCopiedSecondaryTask(sourceTask, today, workspaceNow().toISOString()), ...currentData.tasks] });
+      showToast(lang === "zh" ? `已复制「${sourceTask.title}」到当前今日候选` : `Copied "${sourceTask.title}" to active Today's Candidates`);
+    });
+  };
 
   async function handleDeleteAccount() {
     await (await import("./CloudWorkspaceError")).runDeleteAccount({
@@ -3228,16 +3321,18 @@ if (cached?.data && cached?.settings) {
   }
 
   function movePlanningTreeNode(source: TreeDragNode, target: TreeDropTarget) {
-    const current = dataRef.current;
-    if (!current) return;
-    const next = moveTreeNode(current, source, target, workspaceNow().toISOString());
-    if (next === current) return;
-    const sourceTitle = source.kind === "project"
-      ? current.projects.find(item => item.id === source.id)?.title
-      : current.tasks.find(item => item.id === source.id)?.title;
-    void saveTaskOperation(next, "reorder", {
-      ...(sourceTitle ? { title: sourceTitle } : {}),
-      toast: lang === "zh" ? "任务层级与顺序已更新" : "Task hierarchy and order updated",
+    void import("./utils/treeMove").then(({ moveTreeNode }) => {
+      const current = dataRef.current;
+      if (!current) return;
+      const next = moveTreeNode(current, source, target, workspaceNow().toISOString());
+      if (next === current) return;
+      const sourceTitle = source.kind === "project"
+        ? current.projects.find(item => item.id === source.id)?.title
+        : current.tasks.find(item => item.id === source.id)?.title;
+      void saveTaskOperation(next, "reorder", {
+        ...(sourceTitle ? { title: sourceTitle } : {}),
+        toast: lang === "zh" ? "任务层级与顺序已更新" : "Task hierarchy and order updated",
+      });
     });
   }
 
@@ -3436,12 +3531,18 @@ if (cached?.data && cached?.settings) {
   useEffect(() => {
     if (!data) return;
     if (loadedWorkspaceKeyRef.current.startsWith("cloud:") && !cloudBaselineReadyRef.current) return;
-    const result = reconcileOverdueTasks(data, todayIso());
-    if (!result.changed) return;
-    void saveData(result.data,"system");
-    if (result.overdueReturnedCount > 0) {
-      showToast(lang === "zh" ? `${result.overdueReturnedCount} 个逾期任务已回到任务` : `${result.overdueReturnedCount} overdue task${result.overdueReturnedCount === 1 ? "" : "s"} returned to Tasks`);
-    }
+    let active = true;
+    void import("./utils/overdueTasks").then(({ reconcileOverdueTasks }) => {
+      if (!active || !dataRef.current) return;
+      if (loadedWorkspaceKeyRef.current.startsWith("cloud:") && !cloudBaselineReadyRef.current) return;
+      const result = reconcileOverdueTasks(dataRef.current, todayIso());
+      if (!result.changed) return;
+      void saveData(result.data, "system");
+      if (result.overdueReturnedCount > 0) {
+        showToast(lang === "zh" ? `${result.overdueReturnedCount} 个逾期任务已回到任务` : `${result.overdueReturnedCount} overdue task${result.overdueReturnedCount === 1 ? "" : "s"} returned to Tasks`);
+      }
+    });
+    return () => { active = false; };
   }, [data]);
 
   function makeSmartTask(nextForm: FormState) {
@@ -8291,88 +8392,26 @@ if (cached?.data && cached?.settings) {
     });
   }
 
+  const aiActionApplyContext = () => ({
+    lang, today, projects, aiMessages, aiActionPatches,
+    getData: () => dataRef.current,
+    isAiActive,
+    nowIso: () => workspaceNow().toISOString(),
+    defaultTaskForm: () => defaultForm("task"),
+    makeSmartTask,
+    normalizeTaskDuration,
+    normalizeTaskStartTime,
+    createScheduledRecord,
+    saveTaskOperation,
+    setAiMessages,
+    persistAiMessage,
+    setAiActionPatches,
+    removeAiMessageAction,
+    showToast,
+  });
+
   async function adoptSelectedAiActions(messageId: string, demoMessage?: AiSessionMessage) {
-    if (!isAiActive()) return;
-    const message = demoMessage || aiMessages.find((item) => item.id === messageId);
-    const patches = aiActionPatches[messageId] || {};
-    const selected = (message?.actions || [])
-      .map((action, index) => ({ ...action, ...(patches[index] || {}) } as AiAction))
-      .filter((_, index) => message?.selectedActions?.[index] !== false);
-    if (selected.length === 0) return;
-    const currentData = dataRef.current;
-    if (!currentData) return;
-    const now = workspaceNow().toISOString();
-    const nextTasks = [...currentData.tasks];
-    const addedTaskIds: string[] = [];
-    const previousTasks: Task[] = [];
-    let focus: TimelineFocusTarget | undefined;
-    for (const action of selected) {
-      if (action.type === "create_subtasks" && action.taskId && action.subtasks?.length) {
-        const index = nextTasks.findIndex((task) => task.id === action.taskId);
-        if (index !== -1) {
-          if (!previousTasks.some((task) => task.id === nextTasks[index].id)) previousTasks.push(nextTasks[index]);
-          nextTasks[index] = {
-            ...nextTasks[index],
-            subtasks: appendAiSubtasks(nextTasks[index].subtasks, action.subtasks, () => uid("subtask"), now),
-            updatedAt: now,
-          };
-        }
-        continue;
-      }
-      if (action.type === "import_schedule_item" && action.title && action.date) {
-        const task = buildImportedTask(action, nextTasks);
-        nextTasks.push(task);
-        addedTaskIds.push(task.id);
-        const startTime = action.startTime || task.recurrence?.startTime;
-        if (startTime) focus ||= { date: action.date, startTime, taskId: task.id, source: "schedule" };
-        continue;
-      }
-      if ((action.type === "create_scheduled_task" || action.type === "create_task") && action.title) {
-        const a = action as Record<string, any>;
-        const projectId = projects.some((project) => project.id === a.projectId) ? a.projectId : undefined;
-        const duration = normalizeTaskDuration(Number(a.durationMinutes) || learnedTaskDurationMinutes(action.title, nextTasks, projectId));
-        const startTime = normalizeTaskStartTime(a.start);
-        const date = a.date || today;
-        const task: Task = {
-          ...makeSmartTask({ ...defaultForm("task"), title: action.title, projectId: projectId || "", dueDate: date, estimatedHours: duration / 60 }),
-          importance: null, urgency: null, notes: a.reason || "", goalId: "",
-          scheduledDate: date, scheduledStart: startTime,
-          scheduledEnd: validTime(a.end) ? a.end : addMinutes(startTime, duration), subtasks: [], order: Date.now(),
-          createdAt: now, updatedAt: now,
-        };
-        nextTasks.push(task);
-        addedTaskIds.push(task.id);
-        focus ||= { date, startTime, taskId: task.id, source: "schedule" };
-        continue;
-      }
-      if (action.type === "schedule_task" && action.taskId && action.date) {
-        const a = action as Record<string, any>;
-        const index = nextTasks.findIndex((task) => task.id === action.taskId);
-        if (index !== -1) {
-          if (!previousTasks.some((task) => task.id === nextTasks[index].id)) previousTasks.push(nextTasks[index]);
-          const startTime = normalizeTaskStartTime(a.start || nextTasks[index].scheduledStart);
-          const endTime = validTime(a.end) ? a.end : addMinutes(startTime, normalizeTaskDuration(taskDuration(nextTasks[index])));
-          const duration = normalizeTaskDuration(clockTimeSpanMinutes(startTime, endTime));
-          const recordId = typeof a.recordId === "string" ? a.recordId : undefined;
-          const record = findScheduledTimelineRecord(currentData.tasks[index]?.timelineRecords || [], recordId);
-          if (scheduledTaskIntervalsOnDate(nextTasks, action.date, record?.id).some(interval => timeToMinutes(startTime) < interval.end && timeToMinutes(startTime) + duration > interval.start)) {
-            showToast(lang === "zh" ? "这段时间已有安排，请调整时间" : "This time is already booked. Adjust the time.");
-            return;
-          }
-          nextTasks[index] = { ...nextTasks[index], estimatedHours: duration / 60, projectId: typeof a.projectId === "string" ? a.projectId || undefined : nextTasks[index].projectId, plannedForDate: action.date, executionLane: undefined, scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: applyScheduledTimelineRecord(nextTasks[index].timelineRecords || [], createScheduledRecord(nextTasks[index], action.date, startTime, duration), record?.id), updatedAt: now };
-          focus ||= { date: action.date, startTime, taskId: action.taskId, source: "schedule" };
-        }
-      }
-    }
-    let operationId: string | undefined;
-    await saveTaskOperation({ ...currentData, tasks: nextTasks }, undefined, { source: "ai", onRecorded: (op) => { operationId = op.id; } });
-    setAiMessages((current) => current.map((item) => item.id === messageId ? { ...item, actionState: "adopted", actions: [], importCommit: { focus, addedCount: selected.length, addedTaskIds, previousTasks, operationId } } : item));
-    persistAiMessage(messageId, { actionState: "adopted", actions: [] });
-    setAiActionPatches((current) => {
-      const next = { ...current };
-      delete next[messageId];
-      return next;
-    });
+    await (await import("./aiActionApply")).runAdoptSelectedAiActions(aiActionApplyContext(), messageId, demoMessage);
   }
 
   function rejectSelectedAiActions(messageId: string) {
@@ -8955,112 +8994,8 @@ if (cached?.data && cached?.settings) {
     }
   }
 
-  function buildImportedTask(action: Extract<AiAction, { type: "import_schedule_item" }>, existingTasks: Task[]): Task {
-    const { title = "", date = today, startTime, endTime, endDate } = action;
-    const projectId = projects.find((project) => project.id === action.projectId)?.id;
-    const recurrence = normalizeTaskRecurrence(action.recurrence, { date, startTime, durationMinutes: action.durationMinutes });
-    const span = startTime && endTime
-      ? endDate && validIsoDate(endDate) && endDate > date
-        ? calendarDateTimeSpanMinutes(date, startTime, endDate, endTime)
-        : clockTimeSpanMinutes(startTime, endTime)
-      : undefined;
-    const duration = normalizeTaskDuration(action.durationMinutes || span || learnedTaskDurationMinutes(title, existingTasks, projectId));
-    const task: Task = {
-      ...makeSmartTask({ ...defaultForm("task"), title, projectId: projectId || "", dueDate: date, estimatedHours: duration / 60 }),
-      category: validCategory(action.category),
-      priority: normalizeTaskPriority(action.priority),
-      notes: action.notes || "",
-      recurrence,
-    };
-    if (!recurrence && startTime) task.timelineRecords = [createScheduledRecord(task, date, startTime, duration)];
-    return task;
-  }
-
   async function confirmAiAction(action: AiAction, messageId?: string, actionIndex?: number) {
-    if (!isAiActive()) return;
-    const currentData = dataRef.current;
-    if (!currentData) return;
-    if (action.type === "create_subtasks" && action.taskId && action.subtasks?.length) {
-      const target = currentData.tasks.find((task) => task.id === action.taskId);
-      if (!target) {
-        showToast(lang === "zh" ? "未找到要拆解的任务" : "The task to break down was not found");
-        return;
-      }
-      const now = workspaceNow().toISOString();
-      const subtasks = appendAiSubtasks(target.subtasks, action.subtasks, () => uid("subtask"), now);
-      await saveTaskOperation({
-        ...currentData,
-        tasks: currentData.tasks.map((task) => task.id === target.id ? { ...task, subtasks, updatedAt: now } : task),
-      }, "edit", { source: "ai", title: target.title });
-      if (messageId) removeAiMessageAction(messageId, action, actionIndex);
-      showToast(lang === "zh" ? `已添加 ${subtasks.length - (target.subtasks || []).length} 个子任务` : `Added ${subtasks.length - (target.subtasks || []).length} subtasks`);
-      return;
-    }
-    if (action.type === "import_schedule_item" && action.title && action.date) {
-      const task = buildImportedTask(action, currentData.tasks);
-      await saveTaskOperation({ ...currentData, tasks: [...currentData.tasks, task] }, "create", { source: "ai", title: task.title });
-      if (messageId) removeAiMessageAction(messageId, action, actionIndex);
-      return;
-    }
-    // Handle create_scheduled_task (TrevorAI-style) and create_task as the same flow
-    if ((action.type === "create_scheduled_task" || action.type === "create_task") && action.title) {
-      const a = action as Record<string, unknown>;
-      const projectId = projects.some((project) => project.id === a.projectId) ? a.projectId as string : undefined;
-      const dur = normalizeTaskDuration((a.durationMinutes as number) || learnedTaskDurationMinutes(action.title, currentData.tasks, projectId));
-      const startTime = normalizeTaskStartTime(a.start);
-      const endTime = validTime(a.end) ? a.end as string : addMinutes(startTime, dur);
-      const newTask: Task = {
-        id: `ai_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 8)}`,
-        title: action.title,
-        category: "personal",
-        priority: normalizeTaskPriority(a.priority),
-        importance: null,
-        urgency: null,
-        notes: (a.reason as string) || "",
-        goalId: "",
-        completed: false,
-        projectId,
-        dueDate: (a.date as string) || today,
-        estimatedHours: dur / 60,
-        scheduledDate: (a.date as string) || today,
-        scheduledStart: startTime,
-        scheduledEnd: endTime,
-        subtasks: [],
-        order: Date.now(),
-        createdAt: workspaceNow().toISOString(),
-        updatedAt: workspaceNow().toISOString(),
-      } as Task;
-      const updatedTasks = [...currentData.tasks, newTask];
-      await saveTaskOperation({ ...currentData, version: currentData.version || 1, tasks: updatedTasks }, "create", {
-        source:"ai", toast: t(lang, "toast.created").replace("%TITLE%", action.title),
-      });
-      // Mark action as accepted
-      if (messageId) removeAiMessageAction(messageId, action, actionIndex);
-      return;
-    }
-    if (action.type === "schedule_task" && action.taskId && action.date) {
-      const a = action as Record<string, unknown>;
-      const target = currentData.tasks.find(task => task.id === action.taskId);
-      if (!target) return;
-      const start = normalizeTaskStartTime(a.start || target.scheduledStart);
-      const duration = validTime(a.end) ? normalizeTaskDuration(clockTimeSpanMinutes(start, a.end as string)) : normalizeTaskDuration(taskDuration(target));
-      const recordId = typeof a.recordId === "string" ? a.recordId : undefined;
-      const record = findScheduledTimelineRecord(target.timelineRecords || [], recordId);
-      if (scheduledTaskIntervalsOnDate(currentData.tasks, action.date, record?.id).some(interval => timeToMinutes(start) < interval.end && timeToMinutes(start) + duration > interval.start)) {
-        showToast(lang === "zh" ? "这段时间已有安排，请调整时间" : "This time is already booked. Adjust the time.");
-        return;
-      }
-      const updatedTasks = currentData.tasks.map((t) =>
-        t.id === action.taskId
-          ? { ...t, estimatedHours: duration / 60, projectId: typeof a.projectId === "string" ? a.projectId || undefined : t.projectId, plannedForDate: action.date, executionLane: undefined, scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: applyScheduledTimelineRecord(t.timelineRecords || [], createScheduledRecord(t, action.date!, start, duration), record?.id), updatedAt: workspaceNow().toISOString() }
-          : t
-      );
-      await saveTaskOperation({ ...currentData, version: currentData.version || 1, tasks: updatedTasks }, "schedule", {
-        source:"ai", toast: t(lang, "toast.scheduledToDate").replace("%DATE%", action.date),
-      });
-    }
-    // Dismiss the action card
-    if (messageId) removeAiMessageAction(messageId, action, actionIndex);
+    await (await import("./aiActionApply")).runConfirmAiAction(aiActionApplyContext(), action, messageId, actionIndex);
   }
 
   function removeAiMessageAction(messageId: string, action: AiAction, actionIndex?: number) {
@@ -9174,6 +9109,7 @@ if (cached?.data && cached?.settings) {
       });
       if (!isAiActive()) return;
       if (!result.ok) throw new Error(result.error.message);
+      const { appendAiSubtasks, getAiSubtaskSuggestions } = await import("./utils/aiSubtasks");
       const suggestions = getAiSubtaskSuggestions(result.actions, taskId);
       if (!suggestions.length) throw new Error(lang === "zh" ? "AI 没有返回当前任务的有效子任务，请重试" : "AI returned no valid subtasks for this task. Please try again.");
       const latestData = dataRef.current;
@@ -10672,7 +10608,7 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
@@ -11137,7 +11073,37 @@ if (cached?.data && cached?.settings) {
                 </details>}
               </div>
             )}
+            {!productDemo && !shelfView && (
+              <Suspense fallback={null}>
+                <WorkspaceSwitcherBar
+                  lang={lang}
+                  accounts={accountRegistry.accounts}
+                  activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId}
+                  isCloudMode={authState?.mode === "cloud" && Boolean(authState.user)}
+                  viewingWorkspaceId={viewingWorkspaceId}
+                  onSelectWorkspace={handleSelectTasksWorkspace}
+                  onOpenAccountSettings={() => openSettingsSection({ category: "account-data", anchor: "multi-account" })}
+                  onOpenChatGptSettings={() => openSettingsSection({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" })}
+                />
+              </Suspense>
+            )}
             <Activity mode={shelfView ? "hidden" : "visible"}>
+            {viewingWorkspaceId && !productDemo ? (
+              <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
+                <SecondaryWorkspaceTasks
+                  lang={lang}
+                  today={today}
+                  workspaceId={viewingWorkspaceId}
+                  account={accountRegistry.accounts.find((item) => item.id === viewingWorkspaceId)}
+                  state={secondaryWorkspaces[viewingWorkspaceId] || { workspaceId: viewingWorkspaceId, data: null, loading: true, error: "" }}
+                  switching={accountBusy}
+                  onRefresh={() => { void loadSecondaryWorkspace(viewingWorkspaceId, true); }}
+                  onSwitchWorkspace={() => { void handleSwitchFromSecondary(viewingWorkspaceId); }}
+                  onToggleTask={(taskId) => { void handleToggleSecondaryTask(viewingWorkspaceId, taskId); }}
+                  onCopyToActive={handleCopySecondaryTaskToActive}
+                />
+              </Suspense>
+            ) : (<>
             <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
               onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
                 candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
@@ -11192,6 +11158,7 @@ if (cached?.data && cached?.settings) {
                 {t(lang, "candidate.add")}
               </button>
             </form>}
+            </>)}
             </Activity>
             {shelfView && !shelfTreeOpen && (
               <div className="df-shelf-scroll" data-shelf-scroll="views">

@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 
 const MAX_AUTH_STORAGE_BYTES = 4 * 1024 * 1024;
-const AUTH_STORAGE_KEY_PATTERN = /^sb-[a-z0-9-]+-(?:auth-token|code-verifier)$/i;
+const AUTH_STORAGE_KEY_PATTERN = /^sb-(?:(?!.*-acct-)[a-z0-9-]+|[a-z0-9]+-acct-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-(?:auth-token|code-verifier)$/i;
 
 function isRecord(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);

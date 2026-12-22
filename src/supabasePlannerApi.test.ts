@@ -874,4 +874,92 @@ describe("createSupabasePlannerApi", () => {
       clearTimeoutSpy.mockRestore();
     }
   });
+
+  describe("multi-account sessions", () => {
+    it("adds a second account without signing out the active account, switches between them, and reads/writes secondary workspaces", async () => {
+      const userA = { id: "11111111-1111-1111-1111-111111111111", email: "a@example.com" };
+      const userB = { id: "22222222-2222-2222-2222-222222222222", email: "b@example.com" };
+      const sessionA = { access_token: "tok_a", refresh_token: "ref_a", user: userA };
+      const sessionB = { access_token: "tok_b", refresh_token: "ref_b", user: userB };
+      let currentPrimarySession = sessionA;
+
+      const primaryClient = {
+        auth: {
+          getSession: vi.fn(async () => ({ data: { session: currentPrimarySession }, error: null })),
+          setSession: vi.fn(async ({ access_token }: { access_token: string }) => {
+            currentPrimarySession = access_token === "tok_b" ? sessionB : sessionA;
+            return { data: { session: currentPrimarySession }, error: null };
+          }),
+          onAuthStateChange: vi.fn(),
+          stopAutoRefresh: vi.fn(),
+          signOut: vi.fn().mockResolvedValue({ error: null }),
+        },
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({ data: profileRow(currentPrimarySession.user.id, "Primary Task", 2), error: null }),
+            })),
+          })),
+        })),
+      };
+
+      const isolatedAddClient = {
+        auth: {
+          signInWithPassword: vi.fn().mockResolvedValue({ data: { user: userB, session: sessionB }, error: null }),
+          signUp: vi.fn(),
+        },
+      };
+
+      const secondaryRowB = profileRow(userB.id, "Secondary Work Task", 5);
+      const secondaryClientB = {
+        auth: {
+          getSession: vi.fn().mockResolvedValue({ data: { session: sessionB }, error: null }),
+          setSession: vi.fn().mockResolvedValue({ data: { session: sessionB }, error: null }),
+        },
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({ data: secondaryRowB, error: null }),
+            })),
+          })),
+        })),
+        rpc: vi.fn().mockResolvedValue({ data: [secondaryRowB], error: null }),
+      };
+
+      createClientMock
+        .mockReturnValueOnce(primaryClient)
+        .mockReturnValueOnce(isolatedAddClient)
+        .mockReturnValueOnce(secondaryClientB);
+
+      const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+      const { readAccountRegistry } = await import("./accountManager");
+      const api = createSupabasePlannerApi("https://supabase.test", "anon");
+
+      expect((await api.getAuthState?.())?.user?.id).toBe(userA.id);
+
+      const added = await api.addAccount?.("b@example.com", "secret");
+      expect(added).toEqual({ needsEmailCheck: false, user: userB });
+      expect((await api.getAuthState?.())?.user?.id).toBe(userA.id);
+      expect(readAccountRegistry().accounts.map((item) => item.id)).toEqual([userA.id, userB.id]);
+
+      const preview = await api.getSecondaryAccountWorkspace?.(userB.id);
+      expect(preview?.accountId).toBe(userB.id);
+      expect(preview?.data.tasks[0]?.title).toBe("Secondary Work Task");
+      expect((await api.getAuthState?.())?.user?.id).toBe(userA.id);
+
+      const saved = await api.saveSecondaryAccountData?.(userB.id, preview!.data);
+      expect(saved?.tasks[0]?.title).toBe("Secondary Work Task");
+      expect(secondaryClientB.rpc).toHaveBeenCalledWith("save_dayflow_profile_ack", expect.any(Object));
+
+      const switched = await api.switchAccount?.(userB.id);
+      expect(switched?.user?.id).toBe(userB.id);
+      expect((await api.getAuthState?.())?.user?.id).toBe(userB.id);
+      expect(readAccountRegistry().activeAccountId).toBe(userB.id);
+
+      const removedBg = await api.signOutAccount?.(userA.id);
+      expect(removedBg).toEqual({ switchedToAccountId: undefined });
+      expect((await api.getAuthState?.())?.user?.id).toBe(userB.id);
+      expect(readAccountRegistry().accounts.map((item) => item.id)).toEqual([userB.id]);
+    });
+  });
 });

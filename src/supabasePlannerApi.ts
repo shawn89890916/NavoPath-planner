@@ -242,15 +242,48 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     }
   }
 
+  let multiAccountPool: Promise<ReturnType<typeof import("./multiAccountSupabase").createMultiAccountPool>> | undefined;
+  const getMultiAccountPool = () => multiAccountPool ??= import("./multiAccountSupabase").then(({ createMultiAccountPool }) =>
+    createMultiAccountPool({
+      supabaseUrl,
+      supabaseAnonKey,
+      cloudFetch,
+      supabase,
+      authStorageKey,
+      authSessionStorage,
+      profileTable: PROFILE_TABLE,
+      now,
+      emailConfirmationRedirectUrl,
+      authErrorMessage,
+      publicUser,
+      normalizeData,
+      emptyCloudData,
+      mergeSettings,
+      mergePlannerData,
+      retryTransientRequest,
+      ensureProfile,
+      getCachedUser: () => cachedUser,
+      setCachedUser,
+      setOfflineRecoveryAllowed: (allowed) => { offlineRecoveryAllowed = allowed; },
+      isAckSaveRpcSupported: () => ackSaveRpcSupported,
+      api,
+    }));
+  const mirrorActiveSession = (session: Parameters<ReturnType<typeof import("./multiAccountSupabase").createMultiAccountPool>["mirrorSessionToAccountSlot"]>[0], setActive = true) => {
+    if (!session?.user?.id || !session?.access_token) return Promise.resolve();
+    return getMultiAccountPool().then((pool) => pool.mirrorSessionToAccountSlot(session, { setActive })).catch(() => undefined);
+  };
+
   const initialAuthVersion = authVersion;
   void supabase.auth.getSession().then(({ data, error }) => {
     if (error && isWorkspaceOutage(error)) noteStartupOutage();
     if (authVersion === initialAuthVersion && cachedUser === undefined) {
       setCachedUser(data.session?.user ?? null);
     }
+    if (data.session) void mirrorActiveSession(data.session, true);
   });
   supabase.auth.onAuthStateChange((_event, session) => {
     setCachedUser(session?.user ?? null);
+    if (session) void mirrorActiveSession(session, true);
   });
 
   async function getUser() {
@@ -554,6 +587,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw new Error(authErrorMessage(error.message));
       setCachedUser(data.user ?? null);
+      if (data.session) await mirrorActiveSession(data.session, true);
       return { user: publicUser(data.user) };
     },
 
@@ -571,6 +605,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (nativeEmail) await (await getNativeSignup()).clear();
       offlineRecoveryAllowed = true;
       setCachedUser(data.user);
+      await mirrorActiveSession(data.session, true);
       return { needsEmailCheck: false, accountId: data.user.id };
     },
 
@@ -631,15 +666,18 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         }
 
         let sessionUser: User | null = null;
+        let confirmedSession: import("@supabase/supabase-js").Session | null = null;
         for (let attempt = 0; attempt < 8; attempt += 1) {
           const { data, error } = await supabase.auth.getSession();
           if (error) throw new Error(authErrorMessage(error.message));
-          sessionUser = data.session?.user ?? null;
+          confirmedSession = data.session ?? null;
+          sessionUser = confirmedSession?.user ?? null;
           if (sessionUser) break;
           await new Promise((resolve) => window.setTimeout(resolve, 250));
         }
 
         setCachedUser(sessionUser);
+        if (confirmedSession) await mirrorActiveSession(confirmedSession, true);
         return {
           confirmed: Boolean(sessionUser),
           user: publicUser(sessionUser),
@@ -950,6 +988,12 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     removeExternalCalendar: async (sourceId) => {
       await invokeEdgeFunction("external-calendar", { op: "remove", sourceId });
     },
+
+    addAccount: (e, p) => getMultiAccountPool().then((m) => m.addAccount(e, p)),
+    switchAccount: (id) => getMultiAccountPool().then((m) => m.switchAccount(id)),
+    signOutAccount: (id) => getMultiAccountPool().then((m) => m.signOutAccount(id)),
+    getSecondaryAccountWorkspace: (id, opts) => getMultiAccountPool().then((m) => m.getSecondaryAccountWorkspace(id, opts)),
+    saveSecondaryAccountData: (id, next) => getMultiAccountPool().then((m) => m.saveSecondaryAccountData(id, next)),
 
     selectBackgroundImage: async () => ({ path: "" }),
   };

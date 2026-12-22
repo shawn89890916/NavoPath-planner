@@ -15,6 +15,7 @@ const LocalCloudRecoverySettings = lazy(() => import("../components/LocalCloudRe
 const LocalAutoBackupControls = lazy(() =>
   import("../components/LocalAutoBackupControls").then((module) => ({ default: module.LocalAutoBackupControls })),
 );
+const MultiAccountSettings = lazy(() => import("../components/MultiAccountSettings"));
 
 type Props = Pick<
   UtilityPanelProps,
@@ -34,6 +35,15 @@ type Props = Pick<
   | "offlineCopy"
   | "onOpenDeviceWorkspace"
   | "onMergeDeviceWorkspace"
+  | "accounts"
+  | "activeAccountId"
+  | "cloudConfigured"
+  | "accountSwitchBusy"
+  | "onAddAccount"
+  | "onSwitchAccount"
+  | "onSwitchToLocalWorkspace"
+  | "onSignOutAccount"
+  | "onUpdateAccountMeta"
   | "isManualSyncing"
   | "onSyncNow"
 > & {
@@ -61,6 +71,15 @@ export function AccountDataSettings({
   offlineCopy,
   onOpenDeviceWorkspace,
   onMergeDeviceWorkspace,
+  accounts = [],
+  activeAccountId = null,
+  cloudConfigured = false,
+  accountSwitchBusy = false,
+  onAddAccount,
+  onSwitchAccount,
+  onSwitchToLocalWorkspace,
+  onSignOutAccount,
+  onUpdateAccountMeta,
   isManualSyncing,
   onSyncNow,
   profileHero,
@@ -95,6 +114,22 @@ export function AccountDataSettings({
       <SettingSection anchor="account-profile" title={lang === "zh" ? "个人资料" : "Profile"}>
         {profileHero}
       </SettingSection>
+      <Suspense fallback={null}>
+        <MultiAccountSettings
+          lang={lang}
+          accounts={accounts}
+          activeAccountId={activeAccountId}
+          isCloudMode={Boolean(cloudReady)}
+          cloudConfigured={cloudConfigured}
+          busy={accountSwitchBusy}
+          onAddAccount={onAddAccount}
+          onSwitchAccount={onSwitchAccount}
+          onSwitchToLocalWorkspace={onSwitchToLocalWorkspace}
+          onSignOutAccount={onSignOutAccount}
+          onUpdateAccountMeta={onUpdateAccountMeta}
+          onOpenAiSettings={() => navigateSettings({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" })}
+        />
+      </Suspense>
       <SettingSection anchor="account" title={lang === "zh" ? "账户与云同步" : "Account and cloud sync"}>
         <SubscriptionPanel lang={lang} />
 

@@ -1,0 +1,262 @@
+.df-multi-account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-bottom: var(--space-2);
+}
+
+.df-multi-account-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--paper-rule);
+}
+
+.df-multi-account-item:last-child {
+  border-bottom: 0;
+}
+
+.df-multi-account-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.df-multi-account-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--paper-rule-strong);
+  background: var(--surface-main);
+  color: var(--text-main);
+  font: 600 13px/1 var(--paper-sans);
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.df-multi-account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.df-multi-account-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.df-multi-account-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.df-multi-account-name-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.df-multi-account-name-line strong {
+  color: var(--text-main);
+  font: 600 13px/1.35 var(--paper-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-multi-account-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-round);
+  color: var(--text-muted);
+  font: 500 11px/1.45 var(--paper-sans);
+  white-space: nowrap;
+}
+
+.df-multi-account-badge.is-active {
+  border-color: var(--accent-active);
+  color: var(--text-main);
+}
+
+.df-multi-account-email {
+  color: var(--text-muted);
+  font: 400 12px/1.35 var(--paper-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-multi-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.df-multi-account-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-top: var(--space-2);
+}
+
+.df-multi-account-edit-row input {
+  flex: 1 1 160px;
+  height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-main);
+  color: var(--text-main);
+  font: 400 13px/1.4 var(--paper-sans);
+}
+
+.df-multi-account-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.df-multi-account-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.df-multi-account-swatch.active {
+  border-color: var(--text-main);
+}
+
+.df-multi-account-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--paper-rule);
+  border-radius: var(--radius-control);
+  background: var(--surface-main);
+}
+
+.df-multi-account-add-note {
+  margin: 0;
+  color: var(--text-muted);
+  font: 400 12px/1.5 var(--paper-sans);
+}
+
+.df-multi-account-add-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-2);
+}
+
+.df-multi-account-add-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.df-multi-account-add-fields label span {
+  color: var(--text-main);
+  font: 500 12px/1.35 var(--paper-sans);
+}
+
+.df-multi-account-add-fields input {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--paper-rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  color: var(--text-main);
+  font: 400 13px/1.4 var(--paper-sans);
+  box-sizing: border-box;
+}
+
+.df-multi-account-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.df-multi-account-password-wrap input {
+  padding-right: 36px;
+}
+
+.df-multi-account-password-reveal {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.df-multi-account-password-reveal:hover {
+  color: var(--text-main);
+}
+
+.df-multi-account-add-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.df-multi-account-switch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font: 400 12px/1.4 var(--paper-sans);
+  cursor: pointer;
+}
+
+.df-multi-account-feedback {
+  margin: 0;
+  font: 500 12px/1.45 var(--paper-sans);
+}
+
+.df-multi-account-feedback.error {
+  color: var(--danger-ink);
+}
+
+.df-multi-account-feedback.ok {
+  color: var(--text-main);
+}
+
+.df-multi-account-divider {
+  border: 0;
+  border-top: 1px solid var(--paper-rule);
+  margin: var(--space-3) 0;
+}

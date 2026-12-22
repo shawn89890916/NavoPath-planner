@@ -805,7 +805,23 @@ export interface PlannerApi {
   connectExternalCalendar?: (input: { name: string; url: string; color?: string }) => Promise<{ source: ExternalCalendarSource; occurrenceCount: number }>;
   refreshExternalCalendar?: (sourceId: string, force?: boolean) => Promise<ExternalCalendarSource>;
   removeExternalCalendar?: (sourceId: string) => Promise<void>;
+  addAccount?: (email: string, password: string) => Promise<{ needsEmailCheck: boolean; user?: { id: string; email?: string } | null }>;
+  switchAccount?: (accountId: string) => Promise<{ user: { id: string; email?: string } | null }>;
+  signOutAccount?: (accountId: string) => Promise<{ switchedToAccountId?: string | null }>;
+  getSecondaryAccountWorkspace?: (accountId: string, options?: { force?: boolean }) => Promise<{ accountId: string; data: PlannerData; settings: Settings; revision: number }>;
+  saveSecondaryAccountData?: (accountId: string, data: PlannerData) => Promise<PlannerData>;
   selectBackgroundImage: () => Promise<{ path: string }>;
+}
+
+export interface StoredAccountSummary {
+  id: string;
+  email: string;
+  displayName?: string;
+  avatarDataUrl?: string;
+  label?: string;
+  color?: string;
+  addedAt: string;
+  lastActiveAt: string;
 }
 
 export interface DesktopDockPreferences {

@@ -107,6 +107,15 @@ export type UtilityPanelProps = {
   offlineCopy?: boolean;
   onOpenDeviceWorkspace?: () => void;
   onMergeDeviceWorkspace?: () => void;
+  accounts?: import("./types").StoredAccountSummary[];
+  activeAccountId?: string | null;
+  cloudConfigured?: boolean;
+  accountSwitchBusy?: boolean;
+  onAddAccount?: (email: string, password: string, options?: { switchImmediately?: boolean }) => Promise<{ needsEmailCheck?: boolean }>;
+  onSwitchAccount?: (accountId: string) => Promise<void>;
+  onSwitchToLocalWorkspace?: () => Promise<void>;
+  onSignOutAccount?: (accountId: string) => Promise<void>;
+  onUpdateAccountMeta?: (accountId: string, patch: { label?: string; color?: string }) => void;
   settingsSavePhase?: SavePhase;
   lang: Language;
 };
@@ -144,6 +153,15 @@ function SettingsShell({
   offlineCopy,
   onOpenDeviceWorkspace,
   onMergeDeviceWorkspace,
+  accounts,
+  activeAccountId,
+  cloudConfigured,
+  accountSwitchBusy,
+  onAddAccount,
+  onSwitchAccount,
+  onSwitchToLocalWorkspace,
+  onSignOutAccount,
+  onUpdateAccountMeta,
   settingsSavePhase = "idle",
   lang,
 }: UtilityPanelProps) {
@@ -813,6 +831,15 @@ function SettingsShell({
                               offlineCopy,
                               onOpenDeviceWorkspace,
                               onMergeDeviceWorkspace,
+                              accounts,
+                              activeAccountId,
+                              cloudConfigured,
+                              accountSwitchBusy,
+                              onAddAccount,
+                              onSwitchAccount,
+                              onSwitchToLocalWorkspace,
+                              onSignOutAccount,
+                              onUpdateAccountMeta,
                               isManualSyncing,
                               onSyncNow,
                               profileHero,
