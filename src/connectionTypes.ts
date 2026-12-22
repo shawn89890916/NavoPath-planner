@@ -16,6 +16,7 @@ export interface ImportRule {
 }
 export interface ConnectionRequest {
   expectedOwner?: string;
+  resolveDuplicate?: boolean;
   action:
     | "exportPreview"
     | "exportConfirm"
@@ -39,10 +40,12 @@ export interface ConnectionRequest {
   provider?: string;
   project?: string;
   scope?: string;
-  exportTask?: { id: string; title: string; dueDate: string | null };
+  exportTask?: { notes?: string; priority?: number; id: string; title: string; dueDate: string | null };
   fingerprint?: string;
 }
 export interface ConnectionLink {
+  workspaceId?: string | null;
+  workspaceTitle?: string | null;
   provider: string;
   account: string;
   project?: string;
@@ -62,6 +65,8 @@ export interface ConnectionLink {
   problem?: string;
 }
 export interface ConnectionResponse {
+  workspaceId?: string | null;
+  workspaceTitle?: string | null;
   links?: ConnectionLink[];
   enabled?: string[];
   todoistExportAvailable?: boolean;
@@ -71,7 +76,7 @@ export interface ConnectionResponse {
   added?: number;
   exported?: number;
   exportDestination?: string;
-  exportTasks?: { id: string; title: string; dueDate: string | null; fingerprint: string }[];
+  exportTasks?: { notes?: string; priority?: number; id: string; title: string; dueDate: string | null; fingerprint: string }[];
   fingerprint?: string;
   tasks?: {
     title: string;

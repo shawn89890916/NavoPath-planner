@@ -87,11 +87,11 @@ test("a retry after partial failure uses the same Todoist UUID, preserves the re
       outgoingCalls++;
       const [command] = JSON.parse(new URLSearchParams(req.body as URLSearchParams).get("commands")!);
       assert.equal(command.type, "item_add");
-      assert.deepEqual(Object.keys(command.args).sort(), ["content", "description", "due"]);
+      assert.deepEqual(Object.keys(command.args).sort(), ["content", "due"]);
       const id = seen.get(command.uuid) ?? "created" + ++creates;
       seen.set(command.uuid, id);
       assert.equal(command.temp_id, command.uuid);
-      assert.equal(isOutboundEcho({ source:"Todoist", externalId:id, title:task.title, notes:command.args.description }), true);
+      assert.equal(isOutboundEcho({ source:"Todoist", externalId:id, title:task.title, notes:command.args.description }), false);
       return Response.json({ sync_status: { [command.uuid]: "ok" }, temp_id_mapping: { [command.temp_id]: id } });
     }
     throw Error("Unexpected HTTP destination");
@@ -144,4 +144,14 @@ test("a retry after partial failure uses the same Todoist UUID, preserves the re
   assert.equal(creates, 1);
   assert.equal(connects,queries);
   assert.equal(ends,queries);
+});
+test("new Todoist tasks carry only the user's text and priority", async t => {
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    const command = JSON.parse((init.body as URLSearchParams).get("commands")!)[0];
+    assert.equal(command.args.description, "Chapter 3");
+    assert.equal(command.args.content, task.title);
+    assert.equal(command.args.priority, 4);
+    return Response.json({sync_status:{[uuid]:"ok"},temp_id_mapping:{[uuid]:"created"}});
+  });
+  assert.equal(await createTodoistCounterpart("fixture",{...task,notes:"Chapter 3",priority:4},{},uuid,true),"created");
 });

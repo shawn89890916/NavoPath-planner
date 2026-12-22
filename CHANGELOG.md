@@ -1,5 +1,19 @@
 # NavoPath 更新日志
 
+## 2026-12-23
+
+### Desktop · 2.2.3 Beta 19
+
+#### 改进
+
+- 连接详情显示所属工作空间和外部账号。切换工作空间后，原连接继续在原空间同步。
+
+### Cloud
+
+#### 改进
+
+- Todoist 发送任务时保留备注和优先级，不再追加同步标记。重复绑定会暂停，需要重新授权。
+
 ## 2026-12-22
 
 ### Desktop · 2.2.3 Beta 18
@@ -4240,6 +4254,20 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-23
+
+### Desktop · 2.2.3 Beta 19
+
+#### Improved
+
+- Connection details show the workspace and external account. Switching workspaces leaves existing connections in their original workspace.
+
+### Cloud
+
+#### Improved
+
+- Sending tasks to Todoist preserves notes and priority without adding a sync marker. Duplicate connections pause until reauthorized.
 
 ## 2026-12-22
 

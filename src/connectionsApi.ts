@@ -1,3 +1,4 @@
+import { selectedSpace } from "./workspaceScope";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { publishedDesktopCloud } from "./desktopCloudConfig";
 export const CONNECTION_ORIGIN =
@@ -27,7 +28,7 @@ export async function requestConnection(
       authorization: "Bearer " + session.access_token,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ ...payload, expectedOwner: undefined }),
+    body: JSON.stringify({ ...payload, expectedOwner: undefined, workspaceId: selectedSpace(userId) || undefined }),
     signal: AbortSignal.timeout(30000),
     redirect: "error",
     credentials: "omit",

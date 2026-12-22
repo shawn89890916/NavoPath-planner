@@ -1,3 +1,4 @@
+import { selectedSpace } from "../workspaceScope";
 import { ConnectionHelp } from "./ConnectionHelp";
 import { ImportControls } from "./ImportControls";
 import {
@@ -71,6 +72,8 @@ export function useConnections(expectedOwner?: string, switching?: boolean, acco
         return;
       }
       const result = await api.requestConnection({ action: "list", expectedOwner: auth.user.id });
+      const selected = selectedSpace(auth.user.id);
+      if ((result.workspaceId || "") !== selected) throw Error("Workspace mismatch");
       if (id === seq.current) {
         setOwner(auth.user.id);
         setData(result);
@@ -357,6 +360,7 @@ export function ConnectionDetail({
     setProject(link?.project || "");
     setResult((previous) => (previous.secret ? previous : {}));
   }, [
+    link?.workspaceId,
     link?.account,
     link?.scope,
     link?.project,
@@ -377,6 +381,11 @@ export function ConnectionDetail({
       setConfirm(action);
       return;
     }
+    if (action === "authorize" && link?.problem === "duplicate_account" && confirm !== action) {
+      setConfirm(action);
+      setStatus(t("再次点击授权，确认保留当前工作空间。","Click authorize again to keep this workspace."));
+      return;
+    }
     setConfirm("");
     if (action !== "confirm" && action !== "exportConfirm") setResult({});
     setBusy(true);
@@ -392,6 +401,7 @@ export function ConnectionDetail({
         rule,
         ...extras,
         expectedOwner: cloud.owner,
+        ...(link?.problem === "duplicate_account" && action === "authorize" ? {resolveDuplicate:true} : {}),
       });
       if (action === "options") {
         setProjects(response.projects || []);
@@ -517,6 +527,12 @@ export function ConnectionDetail({
       {t("复制", "Copy")}
     </SettingActionButton>
   );
+  const home = t("默认工作空间", "Default workspace");
+  const source = cloud.data.workspaceTitle || home;
+  if (link && (link.workspaceId || "") !== (cloud.data.workspaceId || "")) return (
+    <SettingSection title={name}><SettingRow title={link.workspaceTitle || home}
+      description={t("请在设置左下角切换到此工作空间。","Switch to this workspace in Settings.")} /></SettingSection>
+  );
   const ready = cloud.state === "ready";
   const allowed = hook || cloud.data.enabled?.includes(id);
   return (
@@ -531,8 +547,9 @@ export function ConnectionDetail({
         )
       }
     >
-      {ready && id === "todoist" && link?.account && cloud.accountName && (
-        <SettingRow title={cloud.accountName} description={"⇄ Todoist · " + link.account} />
+      {ready && link?.problem === "duplicate_account" && <SettingNotice error={t("同步已暂停。重新授权将保留当前工作空间，解除其他重复连接。已有任务会保留。","Sync paused. Reauthorize to keep this workspace and unlink duplicates. Existing tasks stay intact.")} />}
+      {ready && cloud.accountName && (
+        <SettingRow title={source} description={cloud.accountName + (link?.account ? " ⇄ " + name + " · " + link.account : "")} />
       )}
       {id === "weread" ? (
         <SettingRow

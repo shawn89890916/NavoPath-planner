@@ -271,7 +271,7 @@ export function ImportControls({
                     value: item.id, label: item.title + (item.dueDate ? " · " + item.dueDate : ""),
                   }))]} onChange={setExportId} />
                 {button(t("确认发送", "Send selected task"), "exportConfirm",
-                  { exportTask: selectedExport && { id: selectedExport.id, title: selectedExport.title, dueDate: selectedExport.dueDate }, fingerprint: selectedExport?.fingerprint }, !selectedExport)}
+                  { exportTask: selectedExport && { id: selectedExport.id, title: selectedExport.title, dueDate: selectedExport.dueDate, notes: selectedExport.notes, priority: selectedExport.priority }, fingerprint: selectedExport?.fingerprint }, !selectedExport)}
               </>} />
           ) : <p>{t("没有可发送的未完成任务。", "No eligible open tasks to send.")}</p>)}
         </>

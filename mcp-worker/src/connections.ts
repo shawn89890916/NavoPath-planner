@@ -207,8 +207,11 @@ async function sync(env: Env, link: Data, action: string, input: Data,
       const rule = claim.rule;
       const projectId = typeof rule.projectId === "string" ? rule.projectId : "";
       const label = typeof rule.label === "string" ? rule.label : "";
+      const details = (task: OutboundTask) => [
+        ...(task.notes !== undefined || task.priority !== undefined ? [task.notes ?? null, task.priority ?? null] : []),
+      ];
       const fingerprint = (task: OutboundTask) =>
-        digest(JSON.stringify([generation, claim.account, projectId, label, task.id, task.title, task.dueDate]));
+        digest(JSON.stringify([generation, claim.account, projectId, label, task.id, task.title, task.dueDate, ...details(task)]));
       if (action === "exportPreview") {
         const destination = await verifyTodoistDestination(token.access, projectId);
         const candidates = (await db("preview") as OutboundTask[]).filter(eligibleOutbound);
@@ -226,13 +229,13 @@ async function sync(env: Env, link: Data, action: string, input: Data,
       if (input.fingerprint !== await fingerprint(task))
         return reply({ error: "Preview changed" }, 409);
       await verifyTodoistDestination(token.access, projectId);
-      const snapshot = await digest(JSON.stringify([projectId, label, task.id, task.title, task.dueDate]));
+      const snapshot = await digest(JSON.stringify([projectId, label, task.id, task.title, task.dueDate, ...details(task)]));
       const reservation = await db("reserve", {
-        taskId: task.id, expected: { id: task.id, title: task.title, dueDate: task.dueDate }, snapshot,
+        taskId: task.id, expected: { id: task.id, title: task.title, dueDate: task.dueDate, notes: task.notes, priority: task.priority }, snapshot,
       });
       if (reservation.reservation !== "ok")
         return reply({ error: "Preview changed" }, 409);
-      const id = outboundUuid(await digest(JSON.stringify(["navopath-todoist-export", uid, claim.account, task.id])));
+      const id = outboundUuid(await digest(JSON.stringify(["navopath-todoist-export", uid, claim.account, ...(claim.workspace_id ? [claim.workspace_id] : []), task.id])));
       const externalId = await createTodoistCounterpart(token.access, task, { projectId, label }, id, reservation.allowCreate === true);
       const result = await db("link", {
         externalId, taskId: task.id, snapshot,
@@ -261,7 +264,8 @@ async function sync(env: Env, link: Data, action: string, input: Data,
         )
       : await readTasks(provider, token.access, scope, rule);
     const known = new Set(claim.mapping.map((m: Data) => m.key));
-    tasks = tasks.filter((x) => !isOutboundEcho(x) || known.has(keyOf(x)));
+    const uncertain = new Set((claim.unresolved || []).map((x:Data) => JSON.stringify([x.title,x.dueDate || null])));
+    tasks = tasks.filter((x) => known.has(keyOf(x)) || (!isOutboundEcho(x) && !uncertain.has(JSON.stringify([x.title,x.dueDate || null]))));
     if (setup) {
       tasks.sort((a, b) => a.externalId.localeCompare(b.externalId));
       const preview = tasks.map((x) => ({ ...x, known: known.has(keyOf(x)) }));
@@ -276,7 +280,7 @@ async function sync(env: Env, link: Data, action: string, input: Data,
         ...(await readTasks("todoist", token.access, scope, rule, true)),
       );
     }
-    tasks = tasks.filter((x) => !isOutboundEcho(x) || known.has(keyOf(x)));
+    tasks = tasks.filter((x) => known.has(keyOf(x)) || (!isOutboundEcho(x) && !uncertain.has(JSON.stringify([x.title,x.dueDate || null]))));
     const { writes, resolved, ...plan } = reconcile(
       tasks,
       claim.mapping,
@@ -370,10 +374,12 @@ export async function handle(request: Request, env: Env, outboundDb: PrivateTodo
   const { id: uid } = (await auth.json()) as { id: string };
   if (!uid) return reply({}, 401);
   const { action, provider: p, project } = body;
-  const args = { uid, provider: p };
+  const workspaceId = body.workspaceId;
+  if (workspaceId != null && (typeof workspaceId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(workspaceId))) return reply({},400);
+  const args = { uid, provider: p, ...(workspaceId ? {workspaceId} : {}) };
   if (action === "list")
     return reply({
-      ...(await rpc(env, "list", { uid })),
+      ...(await rpc(env, "list", workspaceId ? {uid, workspaceId} : {uid})),
       enabled: enabled(env),
       todoistExportAvailable: enabled(env).includes("todoist") && todoistExportAvailable(env),
     });
@@ -407,7 +413,7 @@ export async function handle(request: Request, env: Env, outboundDb: PrivateTodo
   if (action === "authorize" && !keyProviders.includes(p)) {
     const write = p === "todoist" && body.write === true;
     const state = random();
-    await rpc(env, "begin", { ...args, write, digest: await digest(state) });
+    await rpc(env, "begin", { ...args, write, ...(body.resolveDuplicate === true ? {resolveDuplicate:true} : {}), digest: await digest(state) });
     const { client_id, redirect_uri } = config(env, p)!;
     const td = p === "todoist";
     const endpoint = td

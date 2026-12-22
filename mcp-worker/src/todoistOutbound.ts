@@ -1,5 +1,5 @@
 import { remote, type ExternalTask } from "./connectorTasks.ts";
-export type OutboundTask = { id: string; title: string; dueDate: string | null };
+export type OutboundTask = { id: string; title: string; dueDate: string | null; notes?: string; priority?: number };
 export type OutboundRule = { projectId?: string; label?: string };
 export const outboundPrefix = "NavoPath sync reference: ";
 const endpoint = "https://api.todoist.com/api/v1";
@@ -16,6 +16,8 @@ export function outboundUuid(digest: string) {
     "8" + digest.slice(17, 20), digest.slice(20, 32)].join("-");
 }
 export const eligibleOutbound = (task: OutboundTask) =>
+  (task.notes === undefined || (typeof task.notes === "string" && task.notes.length <= 3000)) &&
+  (task.priority === undefined || [2,3,4].includes(task.priority)) &&
   typeof task.title === "string" && task.title.trim().length > 0 &&
   task.title.length <= 300 && (!task.dueDate || (
     /^\d{4}-\d\d-\d\d$/.test(task.dueDate) &&
@@ -57,7 +59,9 @@ export async function createTodoistCounterpart(token: string, task: OutboundTask
     headers: auth(token),
     body: new URLSearchParams({ commands: JSON.stringify([{
       type: "item_add", uuid: id, temp_id: id,
-      args: { content: task.title, description: marker,
+      args: { content: task.title,
+        ...(task.notes ? {description:task.notes} : {}),
+        ...(task.priority ? {priority:task.priority} : {}),
         ...(rule.projectId ? { project_id: rule.projectId } : {}),
         ...(rule.label ? { labels: [rule.label] } : {}),
         ...(task.dueDate ? { due: { date: task.dueDate } } : {}) },
