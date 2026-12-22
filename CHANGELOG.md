@@ -13,6 +13,12 @@
 - 修复官网产品交互示例因静态资源路径错误而无法加载的问题。
 - 官网首页试玩同步新版界面，产品示例采用常规任务栏与时间轴布局。
 
+### Desktop · 2.2.3 Beta 18
+
+#### 新增
+
+- 在设置左下角创建工作空间，选择名称和图标。切换前会先保存当前更改。原有任务保留在默认工作空间。
+
 ### Desktop · 2.2.3 Beta 17
 
 #### 改进
@@ -4419,6 +4425,12 @@
 
 - Fixed website interactive product demos failing to load due to incorrect static asset paths.
 - Updated the homepage interactive demo and restored the regular task and timeline layout in product examples.
+
+### Desktop · 2.2.3 Beta 18
+
+#### Added
+
+- Create named workspaces with icons at the bottom left of Settings. Changes are saved before switching. Existing tasks stay in the default workspace.
 
 ### Desktop · 2.2.3 Beta 17
 

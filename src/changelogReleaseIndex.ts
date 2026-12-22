@@ -25,7 +25,7 @@ const betaNumbers: Record<string, string> = {
   "2.2.0": "1-12,14-25",
   "2.2.1": "2-7",
   "2.2.2": "1-2,5-17",
-  "2.2.3": "2-3,6-17",
+  "2.2.3": "2-3,6-18",
 };
 
 function versions(families: Record<string, string>, separator: string) {
