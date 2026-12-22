@@ -13,6 +13,24 @@
 - 修复官网产品交互示例因静态资源路径错误而无法加载的问题。
 - 官网首页试玩同步新版界面，产品示例采用常规任务栏与时间轴布局。
 
+### Desktop · 2.2.3 Beta 17
+
+#### 改进
+
+- 普通公告显示在顶栏中央，重要公告单独成行。点击可展开全文，关闭后可在通知中心回看。
+
+### Desktop · 2.2.3 Beta 16
+
+#### 改进
+
+- 切换账号时清空旧的连接预览，避免将任务发送到错误的账号。Todoist 详情页可核对两端账号。
+- NavoAI 现在位于设置的工作流下方，可直接登录 ChatGPT 或配置自定义 API。不同 NavoPath 账号分别保存 AI 配置，升级后需重新连接。
+
+#### 修复
+
+- 修复输入栏文字下沿被裁切的问题。模型菜单显示易读名称，支持调节思考强度。
+- 模型切换后，下一条消息会使用所选模型。内置服务不再显示无效的模型菜单。
+
 ### Desktop · 2.2.3 Beta 15
 
 #### 修复
@@ -4401,6 +4419,24 @@
 
 - Fixed website interactive product demos failing to load due to incorrect static asset paths.
 - Updated the homepage interactive demo and restored the regular task and timeline layout in product examples.
+
+### Desktop · 2.2.3 Beta 17
+
+#### Improved
+
+- Notices appear in the middle of the toolbar. Important notices get their own row. Expand a notice to read it or revisit it in the notification center after dismissal.
+
+### Desktop · 2.2.3 Beta 16
+
+#### Improved
+
+- Switching accounts clears pending connection previews. Check both accounts in Todoist details before sending tasks.
+- Open NavoAI below Workflow in Settings to sign in to ChatGPT or configure a custom API. AI settings are separate for each NavoPath account. Reconnect after updating.
+
+#### Fixed
+
+- Fixed clipped composer labels. The model menu shows readable names and a reasoning effort control for supported models.
+- The next message uses your selected model. The built-in service no longer shows an inactive model menu.
 
 ### Desktop · 2.2.3 Beta 15
 
