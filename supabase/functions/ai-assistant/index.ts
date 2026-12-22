@@ -243,7 +243,8 @@ function workspaceFailureMessage(rawMessage: string) {
     : "全局 AI 工作区暂时不可用，请刷新页面后重试。";
 }
 
-async function authenticatedWorkspace(req: Request) {
+async function authenticatedWorkspace(req: Request, workspaceId?: string) {
+  if (workspaceId !== undefined && (typeof workspaceId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(workspaceId))) throw Error("Invalid workspace");
   const authorization = req.headers.get("authorization") || "";
   const keys = supabaseKeys();
   if (!authorization || !keys.url || !keys.clientKey || !keys.serviceKey) throw new Error("AI_AUTH");
@@ -251,9 +252,10 @@ async function authenticatedWorkspace(req: Request) {
   const { data: authData, error: authError } = await userClient.auth.getUser();
   if (authError || !authData.user) throw new Error("AI_AUTH");
   const admin = createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } });
-  const { data: profile, error: profileError } = await userClient.from("dayflow_profiles").select("data,settings,revision").eq("user_id", authData.user.id).single();
+  const query = userClient.from(workspaceId ? "navopath_workspaces" : "dayflow_profiles").select("data,settings,revision").eq("user_id", authData.user.id);
+  const { data: profile, error: profileError } = await (workspaceId ? query.eq("id",workspaceId) : query).single();
   if (profileError || !profile) throw new Error(profileError?.message || "Workspace not found");
-  return { userId: authData.user.id, userClient, admin, profile: { data: profile.data || {}, settings: profile.settings || {}, revision: Number(profile.revision || 0) } };
+  return { workspaceId, userId: authData.user.id, userClient, admin, profile: { data: profile.data || {}, settings: profile.settings || {}, revision: Number(profile.revision || 0) } };
 }
 
 function publicCommandLog(decisions: ReturnType<typeof classifyAgentCommands>) {
@@ -261,6 +263,7 @@ function publicCommandLog(decisions: ReturnType<typeof classifyAgentCommands>) {
 }
 
 async function insertAgentRun(params: {
+  workspaceId?: string;
   admin: SupabaseClient;
   userId: string;
   conversationId?: string;
@@ -276,6 +279,7 @@ async function insertAgentRun(params: {
   await params.admin.from("navopath_agent_runs").delete().eq("user_id", params.userId).lt("created_at", retentionCutoff);
   const { data, error } = await params.admin.from("navopath_agent_runs").insert({
     user_id: params.userId,
+    workspace_id: params.workspaceId,
     conversation_id: params.conversationId || null,
     trigger: params.trigger,
     status: params.status,
@@ -290,6 +294,7 @@ async function insertAgentRun(params: {
 }
 
 async function applyAgentExecution(params: {
+  workspaceId?: string;
   userClient: SupabaseClient;
   runId: string;
   expectedRevision: number;
@@ -299,7 +304,8 @@ async function applyAgentExecution(params: {
   inverseCommands: AgentCommand[];
   undoExpiresAt?: string;
 }) {
-  const { data, error } = await params.userClient.rpc("apply_navopath_agent_run", {
+  const { data, error } = await params.userClient.rpc(params.workspaceId ? "apply_navopath_workspace_run" : "apply_navopath_agent_run", {
+    ...(params.workspaceId ? {workspace: params.workspaceId} : {}),
     expected_revision: params.expectedRevision,
     next_data: params.execution.data,
     next_settings: params.execution.settings,
@@ -394,6 +400,7 @@ async function loadExternalSources(admin: SupabaseClient, userId: string) {
 }
 
 async function runGlobalAgent(req: Request, params: {
+  workspaceId?: string;
   apiKey: string | undefined;
   model: string;
   reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh";
@@ -406,7 +413,7 @@ async function runGlobalAgent(req: Request, params: {
   providerConfig?: { provider?: string; apiKey?: string; baseUrl?: string; model?: string };
   requestId: string;
 }) {
-  const workspace = await authenticatedWorkspace(req);
+  const workspace = await authenticatedWorkspace(req, params.workspaceId);
   const ctx = agentPromptContext(workspace.profile, params.context, params.message);
   const [externalOccurrences, externalSources] = await Promise.all([
     loadExternalOccurrences(workspace.admin, workspace.userId, ctx.currentDate),
@@ -448,7 +455,7 @@ async function runGlobalAgent(req: Request, params: {
   const recordReadOnlyFailure = async (summary: string) => {
     const run = await insertAgentRun({
       admin: workspace.admin,
-      userId: workspace.userId,
+      userId: workspace.userId, workspaceId: workspace.workspaceId,
       conversationId: params.conversationId,
       trigger: params.trigger || "manual",
       status: "failed",
@@ -563,7 +570,7 @@ async function runGlobalAgent(req: Request, params: {
     const pendingCommands = decisions.filter((decision) => decision.risk === "confirm").map((decision) => decision.command);
     const forbidden = decisions.filter((decision) => decision.risk === "forbidden");
     const status = pendingCommands.length ? "pending_confirmation" : autoCommands.length ? "planned" : "planned";
-    const run = await insertAgentRun({ admin: workspace.admin, userId: workspace.userId, conversationId: params.conversationId, trigger: params.trigger || "manual", status, summary: reply, baseRevision: workspace.profile.revision, toolLog: trace, commandLog: publicCommandLog(decisions), pendingCommands });
+    const run = await insertAgentRun({ admin: workspace.admin, userId: workspace.userId, workspaceId: workspace.workspaceId, conversationId: params.conversationId, trigger: params.trigger || "manual", status, summary: reply, baseRevision: workspace.profile.revision, toolLog: trace, commandLog: publicCommandLog(decisions), pendingCommands });
     recordedRunId = run.id;
     let execution: ReturnType<typeof executeAgentCommands> | null = null;
     let appliedRevision: number | undefined;
@@ -572,7 +579,7 @@ async function runGlobalAgent(req: Request, params: {
     if (autoCommands.length) {
       execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, autoCommands, { busyOccurrences: externalOccurrences, timezone: ctx.timezone, integrations: externalSources });
       undoExpiresAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
-      const applied = await applyAgentExecution({ userClient: workspace.userClient, runId: run.id, expectedRevision: workspace.profile.revision, status: pendingCommands.length ? "pending_confirmation" : "applied", execution, commandLog: publicCommandLog(decisions), inverseCommands: execution.inverseCommands, undoExpiresAt });
+      const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId: run.id, expectedRevision: workspace.profile.revision, status: pendingCommands.length ? "pending_confirmation" : "applied", execution, commandLog: publicCommandLog(decisions), inverseCommands: execution.inverseCommands, undoExpiresAt });
       appliedRevision = applied.revision;
     } else if (!pendingCommands.length) {
       await workspace.admin.from("navopath_agent_runs").update({ status: "applied", updated_at: new Date().toISOString() }).eq("id", run.id).eq("user_id", workspace.userId);
@@ -630,11 +637,11 @@ async function runGlobalAgent(req: Request, params: {
 }
 
 async function handleAgentDecision(req: Request, mode: string, body: Record<string, any>) {
-  const workspace = await authenticatedWorkspace(req);
+  const workspace = await authenticatedWorkspace(req, body.workspaceId);
   const zh = workspace.profile.settings.language === "zh";
   const runId = typeof body.runId === "string" ? body.runId : "";
   const { data: run, error } = await workspace.admin.from("navopath_agent_runs").select("*").eq("id", runId).eq("user_id", workspace.userId).single();
-  if (error || !run) throw new Error("Agent run not found");
+  if (error || !run || (run.workspace_id ?? undefined) !== workspace.workspaceId) throw new Error("Agent run not found");
 
   if (mode === "agent_reject") {
     const retainedStatus = Array.isArray(run.inverse_commands) && run.inverse_commands.length ? "applied" : "rejected";
@@ -658,7 +665,7 @@ async function handleAgentDecision(req: Request, mode: string, body: Record<stri
     const execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, commands, { busyOccurrences: externalOccurrences, timezone: typeof body.context?.timezone === "string" ? body.context.timezone : "Asia/Shanghai", integrations: externalSources });
     const inverseCommands = [...execution.inverseCommands, ...(Array.isArray(run.inverse_commands) ? run.inverse_commands : [])];
     const undoExpiresAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
-    const applied = await applyAgentExecution({ userClient: workspace.userClient, runId, expectedRevision, status: "applied", execution, commandLog: [...(run.command_log || [])], inverseCommands, undoExpiresAt });
+    const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId, expectedRevision, status: "applied", execution, commandLog: [...(run.command_log || [])], inverseCommands, undoExpiresAt });
     return { reply: zh ? "已执行确认的操作。" : "The confirmed actions were applied.", steps: [], actions: [], agent: { runId, applied: execution.applied, pending: [], clientActions: execution.clientActions, appliedRevision: applied.revision, undoExpiresAt } };
   }
 
@@ -671,17 +678,18 @@ async function handleAgentDecision(req: Request, mode: string, body: Record<stri
     const inverseCommands = inverseBatch.commands;
     const externalSources = await loadExternalSources(workspace.admin, workspace.userId);
     const execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, inverseCommands, { allowInternalRestore: true, integrations: externalSources });
-    const applied = await applyAgentExecution({ userClient: workspace.userClient, runId, expectedRevision, status: "undone", execution, commandLog: run.command_log || [], inverseCommands: [] });
+    const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId, expectedRevision, status: "undone", execution, commandLog: run.command_log || [], inverseCommands: [] });
     return { reply: zh ? "已撤销本轮 AI 操作。" : "This AI run was undone.", steps: [], actions: [], agent: { runId, applied: execution.applied, pending: [], appliedRevision: applied.revision } };
   }
   throw new Error("Unknown agent decision");
 }
 
-async function handleAgentAudit(req: Request) {
-  const workspace = await authenticatedWorkspace(req);
-  const { data, error } = await workspace.userClient.from("navopath_agent_runs")
+async function handleAgentAudit(req: Request, workspaceId?: string) {
+  const workspace = await authenticatedWorkspace(req, workspaceId);
+  const audit = workspace.userClient.from("navopath_agent_runs")
     .select("id,trigger,status,tool_log,command_log,undo_expires_at,created_at")
-    .eq("user_id", workspace.userId)
+    .eq("user_id", workspace.userId);
+  const {data, error} = await (workspaceId ? audit.eq("workspace_id",workspaceId) : audit.is("workspace_id",null))
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) throw new Error("Could not read Agent audit history");
@@ -788,7 +796,7 @@ serve(async (req: Request) => {
 
     if (mode === "agent_audit") {
       try {
-        return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], audits: await handleAgentAudit(req), version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+        return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], audits: await handleAgentAudit(req, body.workspaceId), version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
       } catch (error) {
         const authFailed = error instanceof Error && error.message === "AI_AUTH";
         return new Response(JSON.stringify({ ok: false, reply: authFailed ? "请先登录云端账号。" : "暂时无法读取审计记录。", actions: [], error: { code: authFailed ? "AI_AUTH" : "AI_PROVIDER", retryable: !authFailed, message: authFailed ? "请先登录云端账号。" : "暂时无法读取审计记录。" } }), { status: authFailed ? 401 : 503, headers: corsHeaders });
@@ -891,6 +899,7 @@ serve(async (req: Request) => {
       const requestId = crypto.randomUUID();
       try {
         const agentResult = await runGlobalAgent(req, {
+          workspaceId: body.workspaceId,
           requestId,
           apiKey: localProviderKey || apiKey,
           model: selectedModel,

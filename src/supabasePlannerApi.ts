@@ -1,3 +1,4 @@
+import { selectedSpace } from "./workspaceScope";
 import { connectionGateway } from "./connectionGateway";
 import { canManageChatGptMcpInApp, configuredChatGptMcp, createChatGptMcpActions } from "./mcpChatGptConnection";
 import { cloudEmailCallback, publishedDesktopCloud } from "./desktopCloudConfig";
@@ -7,7 +8,7 @@ import { createAuthSessionStorage } from "./authSessionStorage";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { configureExtensionTransport, purgePrivatePackages } from "./extensions/transport";
 import { configureProactiveAssistantClient } from "./proactiveAssistant";
-import type { AiAction, CalendarFeedTokenMetadata, ExternalCalendarOccurrence, ExternalCalendarSource, McpTokenMetadata, PlannerApi, PlannerData, Settings } from "./types";
+import type { ExternalCalendarOccurrence, ExternalCalendarSource, PlannerApi, PlannerData, Settings } from "./types";
 import { fallbackData, normalizeData, type CloudAuthenticationApi } from "./browserFallback";
 import { detectSystemLanguage } from "./i18n";
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
@@ -24,10 +25,6 @@ type ScopedProfile = {
   revision: number;
 };
 
-function uid(prefix: string) {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 8)}`;
-}
-
 function now() {
   return new Date().toISOString();
 }
@@ -35,14 +32,6 @@ function now() {
 async function sha256(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function tokenMetadata(row: any): McpTokenMetadata {
-  return { id: row.id, name: row.name, tokenPrefix: row.token_prefix, createdAt: row.created_at, lastUsedAt: row.last_used_at || undefined };
-}
-
-function calendarTokenMetadata(row: any): CalendarFeedTokenMetadata {
-  return { id: row.id, tokenPrefix: row.token_prefix, createdAt: row.created_at, lastUsedAt: row.last_used_at || undefined };
 }
 
 function publicUser(user: User | null) {
@@ -315,7 +304,9 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   }
 
   async function invokeEdgeFunction(name: string, body: unknown, signal?: AbortSignal) {
-    await requireUser();
+    const user = await requireUser();
+    const space = selectedSpace(user.id);
+    if (space && name === "ai-assistant") body = { ...(body as object), workspaceId: space };
     const { data, error } = await supabase.functions.invoke(name, { body: body as Record<string, unknown>, signal });
     if (!error) return data;
     let payload: any = null;
@@ -365,6 +356,12 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     return result;
   }
 
+  function profileQuery<T extends string>(uid: string, fields: T) {
+    const id = selectedSpace(uid);
+    const query = supabase.from(id ? "navopath_workspaces" : PROFILE_TABLE).select(fields).eq("user_id", uid);
+    return id ? query.eq("id", id) : query;
+  }
+
   async function ensureProfile(user: User, force = false) {
     const requestAuthVersion = authVersion;
     if (!force && profileCache?.userId === user.id) return profileCache;
@@ -376,10 +373,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       return profile;
     };
     const pending = (async () => {
-      const { data, error } = await retryTransientRequest(() => supabase
-        .from(PROFILE_TABLE)
-        .select("data, settings, revision")
-        .eq("user_id", user.id)
+      const { data, error } = await retryTransientRequest(() => profileQuery(user.id, "data, settings, revision")
         .maybeSingle(), { retryNetworkFailures: true });
 
       if (error) {
@@ -394,6 +388,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         });
       }
 
+      if (selectedSpace(user.id)) throw new Error("Workspace unavailable");
       const initialData = emptyCloudData();
       const systemLang = detectSystemLanguage();
       const initialSettings: Settings = {
@@ -428,10 +423,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
 
   async function resolveCurrentProfileForWrite(user: User): Promise<ScopedProfile> {
     if (profileCache?.userId === user.id && profileCache.revision > 0) {
-      const { data: revRow, error: revError } = await retryTransientRequest(() => supabase
-        .from(PROFILE_TABLE)
-        .select("revision")
-        .eq("user_id", user.id)
+      const { data: revRow, error: revError } = await retryTransientRequest(() => profileQuery(user.id, "revision")
         .maybeSingle(), { retryNetworkFailures: true });
       if (!revError && revRow && Number(revRow.revision || 0) === profileCache.revision) {
         return profileCache;
@@ -451,7 +443,12 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       const nextData = patch.data ? mergePlannerData(current.data, normalizeData(patch.data)) : current.data;
       const nextSettings = patch.settings ? mergeSettings(mergeExtensionSettings(current.settings, patch.settings)) : current.settings;
       let rpcResult: any = null;
-      if (ackSaveRpcSupported) {
+      const space = selectedSpace(user.id);
+      if (space) {
+        rpcResult = await supabase.from("navopath_workspaces").update({ data: nextData, settings: nextSettings })
+          .eq("id", space).eq("user_id", user.id).eq("revision", current.revision).select("revision");
+        if (!rpcResult.error && !rpcResult.data?.length) rpcResult.error = { message: "PROFILE_REVISION_CONFLICT" };
+      } else if (ackSaveRpcSupported) {
         rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile_ack", {
           expected_revision: current.revision,
           next_data: nextData,
@@ -467,7 +464,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
           rpcResult = null;
         }
       }
-      if (!rpcResult) {
+      if (!space && !rpcResult) {
         rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile", {
           expected_revision: current.revision,
           next_data: nextData,
@@ -499,7 +496,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   }
 
   async function importPristineDeviceWorkspace(user: User, device?: PlannerData | null) {
-    if (!device) return false;
+    if (!device || selectedSpace(user.id)) return false;
     const requestAuthVersion = authVersion;
     const profile = await ensureProfile(user, true);
     const nextData = (await import("./desktopCloudSignup")).prepareInitialDeviceUpload(profile.data, profile.revision, device);
@@ -516,7 +513,15 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     return true;
   }
 
+  const spaces = async () => (await import("./cloudWorkspaces")).workspaceActions({
+    supabase, requireUser, ensureProfile, emptyCloudData, current: () => cachedUser?.id, version: () => authVersion, isCurrentAuth,
+  });
+  const credentials = async () => (await import("./cloudCredentials")).cloudCredentials(supabase, requireUser, retryTransientRequest, sha256);
   const api: CloudAuthenticationApi = {
+    listWorkspaces: async () => (await spaces()).listWorkspaces(),
+    createWorkspace: async (...args) => (await spaces()).createWorkspace(...args),
+    editWorkspace: async info => (await spaces()).editWorkspace(info),
+    selectWorkspace: async (...args) => (await spaces()).selectWorkspace(...args),
     checkCloudAvailability: async () => {
       try {
         // Auth rejects this cookieless, token-free request without accessing account data.
@@ -560,10 +565,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
 
     getRemoteRevision: async () => {
       const user = await requireUser();
-      const { data: row, error } = await retryTransientRequest(() => supabase
-        .from(PROFILE_TABLE)
-        .select("revision")
-        .eq("user_id", user.id)
+      const { data: row, error } = await retryTransientRequest(() => profileQuery(user.id, "revision")
         .maybeSingle(), { retryNetworkFailures: true });
       if (error) throw new Error(error.message);
       const revision = Number(row?.revision || 0);
@@ -763,49 +765,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       return (await updateProfile({ data: saved })).data;
     },
 
-    applyActions: async (actions: AiAction[]) => {
-      const data = await api.getData();
-      const applied: Array<{ type: string; id: string; title: string }> = [];
-      for (const action of actions) {
-        if (action.type === "add_task" && action.title && action.dueDate) {
-          const task: any = {
-            id: uid("task"),
-            title: action.title,
-            dueDate: action.dueDate,
-            category: action.category || "personal",
-            priority: action.priority || "medium",
-            notes: action.notes || "",
-            goalId: action.goalId || "goal_admission",
-            completed: false,
-            subtasks: (action.subtasks || []).map((subtask) => ({
-              id: uid("sub"),
-              title: subtask.title,
-              completed: false,
-              done: false,
-              order: 0,
-              createdAt: now()
-            })),
-            createdAt: now(),
-            updatedAt: now()
-          };
-          data.tasks.push(task);
-          applied.push({ type: "add_task", id: task.id, title: task.title });
-        }
-        if (action.type === "add_note" && action.content) {
-          const note = { id: uid("note"), content: action.content, createdAt: now(), tags: action.tags || [] };
-          data.notes.push(note);
-          applied.push({ type: "add_note", id: note.id, title: note.content.slice(0, 30) });
-        }
-        if (action.type === "add_memory" && action.content) {
-          const memory = { id: uid("memory"), content: action.content, createdAt: now(), updatedAt: now(), tags: action.tags || [], source: "auto" as const };
-          data.aiMemories = data.aiMemories || [];
-          data.aiMemories.push(memory);
-          applied.push({ type: "add_memory", id: memory.id, title: memory.content.slice(0, 30) });
-        }
-      }
-      return { data: await api.saveData(data), applied };
-    },
-
+    applyActions: async actions => (await import("./cloudAiActions")).applyCloudActions(api, actions),
     resetSeed: async () => {
       const reset = fallbackData();
       return (await updateProfile({ data: reset })).data;
@@ -829,9 +789,11 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       if (useSameOriginProxy) return () => { disposed = true; };
       void requireUser().then((user) => {
         if (disposed || cachedUser?.id !== user.id) return;
+        const space = selectedSpace(user.id);
+        const version = authVersion;
         let latestRevision = profileCache?.userId === user.id ? profileCache.revision : 0;
         const emitIfNewer = (row: any) => {
-          if (!row?.data || !row?.settings || cachedUser?.id !== user.id) return;
+          if (disposed || version !== authVersion || !row?.data || !row?.settings || cachedUser?.id !== user.id) return;
           const nextRevision = Number(row.revision || 0);
           const cachedRevision = profileCache?.userId === user.id ? profileCache.revision : 0;
           const knownRevision = Math.max(latestRevision, cachedRevision);
@@ -843,15 +805,12 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
           listener({ data: next.data, settings: next.settings, revision: next.revision });
         };
         const reconcileAfterConnect = async () => {
-          const { data: row, error } = await retryTransientRequest(() => supabase
-            .from(PROFILE_TABLE)
-            .select("data, settings, revision")
-            .eq("user_id", user.id)
+          const { data: row, error } = await retryTransientRequest(() => profileQuery(user.id, "data, settings, revision")
             .maybeSingle(), { retryNetworkFailures: true });
           if (!disposed && !error) emitIfNewer(row);
         };
         channel = supabase.channel(`dayflow-profile-${user.id}`)
-          .on("postgres_changes", { event: "UPDATE", schema: "public", table: PROFILE_TABLE, filter: `user_id=eq.${user.id}` }, (payload) => {
+          .on("postgres_changes", { event: "UPDATE", schema: "public", table: space ? "navopath_workspaces" : PROFILE_TABLE, filter: space ? `id=eq.${space}` : `user_id=eq.${user.id}` }, (payload) => {
             emitIfNewer(payload.new);
           })
           .subscribe((status) => {
@@ -872,33 +831,9 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         return { accessToken: session.access_token, isCurrent: () => authVersion === accountVersion && cachedUser?.id === session.user.id };
       }, nativeFetch)
       : undefined,
-    listMcpTokens: async () => {
-      await requireUser();
-      const { data, error } = await retryTransientRequest(() => supabase.rpc("list_mcp_tokens"), { retryAuthRejection: true });
-      if (error) throw new Error(error.message);
-      return (data || []).map(tokenMetadata);
-    },
-    createMcpToken: async (name) => {
-      await requireUser();
-      const bytes = crypto.getRandomValues(new Uint8Array(32));
-      const token = `nvp_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-      const tokenDigest = await sha256(token);
-      const { data, error } = await retryTransientRequest(() => supabase.rpc("create_mcp_token", {
-        token_name: name.trim() || "MCP client",
-        token_digest: tokenDigest,
-        token_label_prefix: token.slice(0, 12),
-      }), { retryAuthRejection: true });
-      if (error) throw new Error(error.message);
-      if (!data?.[0]?.id) {
-        throw new Error("The server did not confirm saving this token. Please try again.");
-      }
-      return { token, metadata: tokenMetadata(data?.[0]) };
-    },
-    revokeMcpToken: async (id) => {
-      await requireUser();
-      const { error } = await retryTransientRequest(() => supabase.rpc("revoke_mcp_token", { token_id: id }), { retryAuthRejection: true });
-      if (error) throw new Error(error.message);
-    },
+    listMcpTokens: async () => (await credentials()).listMcpTokens(),
+    createMcpToken: async (name) => (await credentials()).createMcpToken(name),
+    revokeMcpToken: async (id) => (await credentials()).revokeMcpToken(id),
     createSuperProductivityPairingCode: async () => {
       const user = await requireUser();
       const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -920,58 +855,16 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       return (await import("./connectionsApi")).requestSuperProductivitySync(path, method, body, supabase, gateway.mcpEndpoint);
     },
     listSyncBridgeStatuses: async () => (await import("./syncBridgeStatusApi")).listSyncBridgeStatuses(supabase, await requireUser()),
-    getCalDavCredential: async () => {
-      await requireUser();
-      const { data, error } = await retryTransientRequest(() => supabase.rpc("get_caldav_credential"));
-      if (error) throw new Error(error.message);
-      return data?.[0] || null;
-    },
-    createCalDavCredential: async () => {
-      await requireUser();
-      const bytes = crypto.getRandomValues(new Uint8Array(32));
-      const password = "nvd_" + Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-      const digest = await sha256(password);
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      const { data, error } = await retryTransientRequest(() => supabase.rpc("create_caldav_credential", {
-        password_digest: digest,
-        connection_timezone: timezone,
-      }));
-      if (error) throw new Error(error.message);
-      if (!data?.[0]?.username) throw new Error("The server did not confirm the calendar password.");
-      return { ...data[0], password };
-    },
-    revokeCalDavCredential: async () => {
-      await requireUser();
-      const { error } = await retryTransientRequest(() => supabase.rpc("revoke_caldav_credential"));
-      if (error) throw new Error(error.message);
-    },
-    listCalendarFeedTokens: async () => {
-      await requireUser();
-      const { data, error } = await retryTransientRequest(() => supabase.rpc("list_calendar_feed_tokens"));
-      if (error) throw new Error(error.message);
-      return (data || []).map(calendarTokenMetadata);
-    },
+    getCalDavCredential: async () => (await credentials()).getCalDavCredential(),
+    createCalDavCredential: async () => (await credentials()).createCalDavCredential(),
+    revokeCalDavCredential: async () => (await credentials()).revokeCalDavCredential(),
+    listCalendarFeedTokens: async () => (await credentials()).listCalendarFeedTokens(),
     getCalendarHistoryToken: async () => {
       const user = await requireUser();
       return (await import("./connectionsApi")).getCalendarHistoryToken(user.id, supabase, gateway.calendarEndpoint);
     },
-    createCalendarFeedToken: async () => {
-      await requireUser();
-      const bytes = crypto.getRandomValues(new Uint8Array(32));
-      const token = `nvc_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-      const tokenDigest = await sha256(token);
-      const { data, error } = await retryTransientRequest(() => supabase.rpc("create_calendar_feed_token", {
-        token_digest: tokenDigest,
-        token_label_prefix: token.slice(0, 12),
-      }));
-      if (error) throw new Error(error.message);
-      return { token, metadata: calendarTokenMetadata(data?.[0]) };
-    },
-    revokeCalendarFeedToken: async (id) => {
-      await requireUser();
-      const { error } = await retryTransientRequest(() => supabase.rpc("revoke_calendar_feed_token", { token_id: id }));
-      if (error) throw new Error(error.message);
-    },
+    createCalendarFeedToken: async () => (await credentials()).createCalendarFeedToken(),
+    revokeCalendarFeedToken: async (id) => (await credentials()).revokeCalendarFeedToken(id),
     invokeEdgeFunction,
     listExternalCalendars: async (range) => {
       const payload = await invokeEdgeFunction("external-calendar", { op: "list", ...(range || {}) }) as { sources?: ExternalCalendarSource[]; occurrences?: ExternalCalendarOccurrence[] };

@@ -2,6 +2,12 @@
 
 ## 2026-12-22
 
+### Desktop · 2.2.3 Beta 18
+
+#### 新增
+
+- 在设置左下角创建工作空间，选择名称和图标。切换前会先保存当前更改。原有任务保留在默认工作空间。
+
 ### Desktop · 2.2.3 Beta 17
 
 #### 改进
@@ -62,6 +68,8 @@
 ### Cloud
 
 #### 新增
+
+- 新工作空间分别保存任务和 AI 操作记录，原有工作空间保持不变。
 
 - 云端 AI 网关现已支持通过 ChatGPT 账号授权令牌调用 OpenAI Responses API。
 
@@ -4235,6 +4243,12 @@
 
 ## 2026-12-22
 
+### Desktop · 2.2.3 Beta 18
+
+#### Added
+
+- Create named workspaces with icons at the bottom left of Settings. Changes are saved before switching. Existing tasks stay in the default workspace.
+
 ### Desktop · 2.2.3 Beta 17
 
 #### Improved
@@ -4295,6 +4309,8 @@
 ### Cloud
 
 #### Added
+
+- New workspaces keep separate tasks and AI activity histories. Existing workspaces stay intact.
 
 - Cloud AI gateway now supports OpenAI Responses API requests authenticated with ChatGPT account OAuth tokens.
 

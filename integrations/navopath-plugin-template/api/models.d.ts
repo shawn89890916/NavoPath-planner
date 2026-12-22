@@ -555,6 +555,7 @@ export type WidgetBoundsUpdate = Partial<WidgetBounds> & {
 };
 
 export interface Settings {
+  workspaceIdentity?: WorkspaceInfo;
   dismissedAnnouncements?: { revision: string; zh: string | null; en: string | null }[];
   activeMode: "execute" | "planning";
   defaultTimelineView?: "daily" | "3day" | "weekly" | "month";
@@ -734,7 +735,12 @@ export interface AiPlanItem {
   subtaskTitles?: string[];
 }
 
+export interface WorkspaceInfo { id: string; title: string; icon: string; }
 export interface PlannerApi {
+  listWorkspaces?: () => Promise<WorkspaceInfo[]>;
+  createWorkspace?: (info: WorkspaceInfo, initial?: { data: PlannerData; settings: Settings }, expectedOwner?: string) => Promise<void>;
+  editWorkspace?: (info: WorkspaceInfo) => Promise<void>;
+  selectWorkspace?: (id: string, expectedOwner: string) => Promise<void>;
   readonly offlineWorkspaceAccount?: string;
   getAuthState?: () => Promise<{ mode: "local" | "cloud"; user: { id: string; email?: string } | null; configured: boolean }>;
   getBootstrap?: (options?: {

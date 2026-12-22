@@ -67,6 +67,7 @@ import { WorkflowSettings } from "./settings/WorkflowSettings";
 const ReadingSettings = lazy(() => import("./reading/ReadingSettings"));
 
 import { SP_PLUGIN_KEY, spPluginConnection } from "./connectionProviders";
+const WorkspacePicker = lazy(() => import("./components/WorkspacePicker"));
 const ConnectionProviders = lazy(() => import("./components/ConnectionProviders"));
 const CalDavManager = lazy(() => import("./components/CalDavManager"));
 
@@ -84,6 +85,7 @@ export type UtilityPanelProps = {
   compactLayout: boolean;
   data: PlannerData;
   authEmail: string;
+  flushWorkspace?: () => Promise<void>;
   readingLibrary: ReadingLibrary | null;
   readingBusy: boolean;
   onReadingLibraryChange: ReadingMutate;
@@ -129,7 +131,7 @@ function SettingsShell({
   initialSection,
   compactLayout,
   data,
-  authEmail,
+  authEmail, flushWorkspace,
   readingLibrary,
   readingBusy,
   onReadingLibraryChange,
@@ -683,6 +685,9 @@ function SettingsShell({
                     <span aria-hidden="true">›</span>
                   </button>
                 )}
+                {authEmail && activeAccountId && flushWorkspace && !accountSwitchBusy && window.plannerApi?.listWorkspaces && <Suspense fallback={null}>
+                  <WorkspacePicker key={activeAccountId} owner={activeAccountId} email={authEmail} zh={lang==="zh"} flush={flushWorkspace}/>
+                </Suspense>}
               </div>
               <div ref={settingsContentRef} className="df-settings-content">
                 <div

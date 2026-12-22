@@ -1,3 +1,4 @@
+import { workspaceScope, selectedSpace } from "./workspaceScope";
 import type { OccurrenceOutcomeBuilder } from "./utils/recurringOccurrenceOutcome";
 import type { ProjectProgressMutation } from "./utils/projectProgressActions";
 import { cleanProjectNextTasks } from "./utils/projectPrototype";
@@ -582,7 +583,7 @@ async function sendPasswordResetEmail(email: string) {
 }
 
 function bootstrapCacheKey(userId?: string) {
-  return `${LOCAL_BOOTSTRAP_PREFIX}:${userId || "local"}`;
+  return `${LOCAL_BOOTSTRAP_PREFIX}:${userId ? workspaceScope(userId) : "local"}`;
 }
 
 function readBootstrapCache(userId?: string) {
@@ -2067,7 +2068,7 @@ function App() {
   useEffect(() => {
     if (!authState?.user || !window.plannerApi.subscribeToRemoteChanges) return;
     const userId = authState.user.id;
-    const workspaceKey = `cloud:${userId}`;
+    const workspaceKey = `cloud:${workspaceScope(userId)}`;
     return window.plannerApi.subscribeToRemoteChanges((remote) => {
       const incomingRevision = Number(remote.revision || 0);
       const cached = readBootstrapCache(userId);
@@ -2103,7 +2104,7 @@ function App() {
         void saveSettings(resolved.settings);
       }
     });
-  }, [authState?.user?.id]);
+  }, [authState?.user?.id, authState?.user && selectedSpace(authState.user.id)]);
 
   // Supabase Realtime uses a direct WebSocket that can be delayed or blocked on
   // some mobile networks. A tiny foreground-only revision check keeps devices
@@ -2151,7 +2152,7 @@ function App() {
       window.removeEventListener("focus", onForeground);
       window.removeEventListener("pageshow", onForeground);
     };
-  }, [authState?.user?.id]);
+  }, [authState?.user?.id, authState?.user && selectedSpace(authState.user.id)]);
 
   useEffect(() => {
     if (!data || aiMessages.length > 0) return;
@@ -2252,7 +2253,7 @@ function App() {
     if (isCompactWindowRoute || productDemo || !nextData || !nextSettings || nextSettings.autoLocalBackupEnabled === false) return;
     const offlineAccount = window.plannerApi?.offlineWorkspaceAccount;
     const snapshot = {
-      data: nextData, settings: nextSettings, authUser: authStateRef.current?.user ?? null,
+      data: nextData, settings: nextSettings, authUser: authStateRef.current?.user ? { ...authStateRef.current.user, id: workspaceScope(authStateRef.current.user.id) } : null,
       workspaceScope: offlineAccount || loadedWorkspaceKeyRef.current === "local:device" ? "device" as const : undefined,
     };
     // Freeze the account and start reading plugin state at capture time, not
@@ -2295,7 +2296,7 @@ function App() {
     }
     attemptedCloudUser = auth.mode === "cloud" && Boolean(auth.user);
     attemptedAccount = auth.user?.id;
-    const workspaceKey = auth.mode === "cloud" ? `cloud:${auth.user?.id || "signed-out"}`
+    const workspaceKey = auth.mode === "cloud" ? `cloud:${auth.user ? workspaceScope(auth.user.id) : "signed-out"}`
       : api.offlineWorkspaceAccount ? `local:offline:${api.offlineWorkspaceAccount}` : usesLocalPreview() ? "local" : "local:device";
     if (loadedWorkspaceKeyRef.current && loadedWorkspaceKeyRef.current !== workspaceKey) {
       resetWorkspaceUi();
@@ -2308,7 +2309,7 @@ function App() {
     }
     loadedWorkspaceKeyRef.current = workspaceKey;
     cloudBaselineReadyRef.current = auth.mode !== "cloud";
-    selectAiAccount(auth.user?.id || api.offlineWorkspaceAccount || "local");
+    selectAiAccount(auth.user?.id || api.offlineWorkspaceAccount?.split(":")[0] || "local");
     setAuthState(auth);
     if (!productDemo && (auth.mode !== "cloud" || auth.user)) recoverAnalytics(auth.user?.id || "preview");
     if (auth.mode === "cloud" && !auth.user) {
@@ -2368,7 +2369,7 @@ if (cached?.data && cached?.settings) {
     const cachedAccountRecovery = recoverAccountSettings(nextSettings, latestCache?.settings, auth.user?.id, auth.user?.id);
     nextSettings = cachedAccountRecovery.settings;
     shouldPushCachedSettings ||= cachedAccountRecovery.recovered;
-    if (auth.user && window.desktopApi?.readLatestSnapshot) {
+    if (auth.user && !selectedSpace(auth.user.id) && window.desktopApi?.readLatestSnapshot) {
       try {
         const recovery = await window.desktopApi.readLatestSnapshot();
         if (recovery.ok && recovery.payload?.settings) {
@@ -10617,7 +10618,11 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} flushWorkspace={async () => {
+        await flushPendingSave({urgent:true});
+        await flushPendingSettings({urgent:true});
+        if (pendingDataSaveRef.current || pendingSettingsSaveRef.current || dataSaveInFlightRef.current || settingsSaveInFlightRef.current) throw Error("Pending changes");
+      }} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />

@@ -1,0 +1,8 @@
+.np-picker { position:sticky; bottom:0; background:var(--bg-app); border-top:1px solid var(--paper-rule); padding:6px 0; z-index:3; }
+.np-spaces { max-height: min(40vh,320px); overflow:auto; padding-bottom:5px; border-bottom:1px solid var(--paper-rule); }
+.np-picker button { display:flex; gap:6px; align-items:center; width:100%; min-height:32px; padding:5px 7px; border:0; border-radius:7px; background:transparent; color:inherit; font:inherit; font-size:13px; text-align:start; cursor:pointer; }
+.np-picker :is(button:hover,button[aria-pressed=true]) { background:color-mix(in srgb,currentColor 8%,transparent); }
+.np-picker :is(span,small) { display:block; flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.np-picker small { opacity:.75; padding:6px; }
+.np-picker input { width:100%; color:inherit; background:transparent; border:1px solid var(--paper-rule); padding:6px; border-radius:7px; }
+.np-icons { display:flex; }

@@ -20,7 +20,7 @@ describe("sync host account isolation", () => {
   it("reads the active account from a ref in delayed cache and snapshot work", () => {
     expect(mainSource).toContain("const authStateRef = useRef<AuthState | null>(authState);");
     expect(mainSource).toContain("authStateRef.current = authState;");
-    expect(mainSource).toContain("authUser: authStateRef.current?.user ?? null");
+    expect(mainSource).toContain("authUser: authStateRef.current?.user ? { ...authStateRef.current.user, id: workspaceScope(authStateRef.current.user.id) } : null");
     expect(mainSource).not.toMatch(/(?:read|write)BootstrapCache\([^\n]*authState\?\.user\?\.id/);
   });
 
