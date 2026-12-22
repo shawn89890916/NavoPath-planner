@@ -2,6 +2,12 @@
 
 ## 2026-12-22
 
+### Web
+
+#### 改进
+
+- 官网产品交互示例同步至 2.2.3 Beta 15 的界面，正式网页版保持原版本。
+
 ### Desktop · 2.2.3 Beta 15
 
 #### 修复
@@ -4379,6 +4385,12 @@
 # NavoPath Changelog
 
 ## 2026-12-22
+
+### Web
+
+#### Improved
+
+- Updated the website interactive product demos to the 2.2.3 Beta 15 interface, while keeping the stable web app unchanged.
 
 ### Desktop · 2.2.3 Beta 15
 

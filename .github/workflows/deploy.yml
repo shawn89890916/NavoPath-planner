@@ -268,6 +268,29 @@ jobs:
           cp dist/index.html dist/old-version/1.html
           cp -r "$build/index.html" "$build/assets" "$build/navopath-icon.png" dist/promoted-site/
 
+      # Pin the public examples independently of the stable app and homepage.
+      - name: Check out the approved product demo release
+        uses: actions/checkout@v7
+        with:
+          ref: 865d266a25a10e0bf1f8065caf5cfeb7b81f6fae
+          path: .wrangler/product-demo-source
+          persist-credentials: false
+
+      - name: Build website product demos separately
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
+        run: |
+          set -euo pipefail
+          source=.wrangler/product-demo-source
+          [[ "$(git -C "$source" rev-parse HEAD)" == 865d266a25a10e0bf1f8065caf5cfeb7b81f6fae ]]
+          npm ci --prefix "$source"
+          assets="$GITHUB_WORKSPACE/dist/product-demo-assets"
+          npm run build:navopath --prefix "$source" -- --base=/beta/runtime/ --outDir "$assets"
+          rm -f "$assets/_headers" "$assets/_routes.json" "$assets/_redirects"
+          echo '{"tag":"v2.2.3-beta.15","sha":"865d266a25a10e0bf1f8065caf5cfeb7b81f6fae"}' > "$assets/version.json"
+
       - name: Check out the exact published application release
         uses: actions/checkout@v7
         with:

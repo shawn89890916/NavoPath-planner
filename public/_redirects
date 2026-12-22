@@ -25,12 +25,12 @@
 /features/planning/ / 200
 /features/ai / 200
 /features/ai/ / 200
-/product-demo/execute / 200
-/product-demo/execute/ / 200
-/product-demo/planning / 200
-/product-demo/planning/ / 200
-/product-demo/ai / 200
-/product-demo/ai/ / 200
+/product-demo/execute /product-demo-assets/ 200
+/product-demo/execute/ /product-demo-assets/ 200
+/product-demo/planning /product-demo-assets/ 200
+/product-demo/planning/ /product-demo-assets/ 200
+/product-demo/ai /product-demo-assets/ 200
+/product-demo/ai/ /product-demo-assets/ 200
 /principles/jev / 200
 /principles/jev/ / 200
 /principles/feedback / 200
@@ -44,5 +44,6 @@
 /principles/records / 200
 /principles/records/ / 200
 /app/* /stable-app/ 200
+/beta/runtime/* /product-demo-assets/:splat 200
 /beta/* / 200
 /beta2/* / 200
