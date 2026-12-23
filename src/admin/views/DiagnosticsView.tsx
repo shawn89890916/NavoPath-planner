@@ -24,8 +24,8 @@ export default function DiagnosticsView({ t, session, revision }: Props) {
   const uid = (id: string) => <Copy text={id} t={t} />;
   const time = (date: string | null) => <time>{formatTime(date, t)}</time>;
   const status = (state: string | null) => <span className={failed(state) ? "warning" : ""}>{state || "—"}</span>;
-  const heading = (label: string, count: number, badge = t.pageIssues) => <h2 className="segment">{label}
-    <small className={count ? "warning" : ""}>{badge} {count}</small></h2>;
+  const heading = (label: string, count: number, badge = t.pageIssues, partial = false) => <h2 className="segment">{label}
+    <small className={count ? "warning" : ""}>{badge} {count}{partial && <> · {t.diagnosticsPartial}</>}</small></h2>;
   const action = (op: Operation) => <Button disabled={readOnly} title={readOnly ? t.readOnly : undefined}
     onClick={() => { setConfirm(op); setDone(false); }}>{"tokenId" in op ? t.revokeNow : t.retry}</Button>;
   return <>
@@ -50,12 +50,12 @@ export default function DiagnosticsView({ t, session, revision }: Props) {
         <><b>{r.name}</b><small>{r.token_prefix}…</small></>, uid(r.user_id), time(r.created_at), time(r.last_used_at),
         r.revoked_at ? t.revoked : t.active, r.revoked_at ? "—" : action({ tokenId: r.id, name: r.name }),
       ])} />
-      {heading(t.cloud, [...data.jobs.rows, ...data.events.rows, ...data.runs.rows].filter(r => failed(r.status)).length)}
+      {heading(t.cloud, [...data.jobs.rows, ...data.events.rows, ...data.runs.rows].filter(r => failed(r.status)).length, t.pageIssues, Boolean(data.jobs.unavailable || data.events.unavailable))}
       <h3>{t.jobs}</h3>
-      <Grid t={t} columns={["ID", "UID", t.trigger, t.status, t.time]} rows={data.jobs.rows.map(r =>
+      <Grid t={t} unavailable={data.jobs.unavailable} columns={["ID", "UID", t.trigger, t.status, t.time]} rows={data.jobs.rows.map(r =>
         [<code>{r.id}</code>, uid(r.user_id), r.trigger, status(r.status), time(r.started_at)])} />
       <h3>{t.workspaceEvents}</h3>
-      <Grid t={t} columns={["ID", "UID", t.status, t.created, t.actions]} rows={data.events.rows.map(r =>
+      <Grid t={t} unavailable={data.events.unavailable} columns={["ID", "UID", t.status, t.created, t.actions]} rows={data.events.rows.map(r =>
         [<code>{r.id}</code>, uid(r.user_id), status(r.status), time(r.created_at),
           r.status === "failed" ? action({ eventId: r.id, name: r.id }) : "—"])} />
       <h3>{t.runs}</h3>
@@ -65,9 +65,9 @@ export default function DiagnosticsView({ t, session, revision }: Props) {
       <Grid t={t} columns={[t.name, "UID", t.enabled, t.status, t.lastSync, t.nextSync]} rows={data.calendars.rows.map(r =>
         [<>{r.name}<small>{masked(r.display_url)}</small></>, uid(r.user_id), r.enabled ? t.enabled : t.disabled,
           status(r.sync_status), time(r.last_synced_at), time(r.next_sync_at)])} />
-      {heading(t.sync, [...data.bridges.rows, ...data.spSync.rows].filter(r => failed(r.status)).length)}
+      {heading(t.sync, [...data.bridges.rows, ...data.spSync.rows].filter(r => failed(r.status)).length, t.pageIssues, Boolean(data.bridges.unavailable))}
       <h3>{t.bridge}</h3>
-      <Grid t={t} columns={[t.device, "UID", t.status, t.success, t.seen]} rows={data.bridges.rows.map(r =>
+      <Grid t={t} unavailable={data.bridges.unavailable} columns={[t.device, "UID", t.status, t.success, t.seen]} rows={data.bridges.rows.map(r =>
         [<>{r.device_name}<small>{r.device_id}</small></>, uid(r.user_id), status(r.status), time(r.last_success_at), time(r.last_seen_at)])} />
       <h3>Super Productivity</h3>
       <Grid t={t} columns={["UID", t.status, "Revision", t.time]} rows={data.spSync.rows.map(r =>

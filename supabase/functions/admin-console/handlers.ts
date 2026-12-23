@@ -246,8 +246,16 @@ export async function handleAdminAction(actor: AdminActor, body: Row, deps: Admi
     }
     case "diagnostics.mcp_and_cloud": {
       const filters = body.userId === undefined ? undefined : { user_id: uuid(body.userId) };
-      return Object.fromEntries(await Promise.all(diagnostics.map(async ([key, table, fields, order]) =>
-        [key, await list(table, fields, order, filters)])));
+      return Object.fromEntries(await Promise.all(diagnostics.map(async ([key, table, fields, order]) => {
+        try {
+          return [key, await list(table, fields, order, filters)];
+        } catch (error) {
+          const code = (error as { code?: unknown } | null)?.code;
+          const optional = key === "jobs" || key === "events" || key === "bridges";
+          if (!optional || (code !== "PGRST205" && code !== "42P01")) throw error;
+          return [key, { rows: [], total: 0, unavailable: true, reason: "missing_table" }];
+        }
+      })));
     }
     case "diagnostics.revoke_mcp_token":
       requireAdmin();

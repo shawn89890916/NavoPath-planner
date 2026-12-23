@@ -18,7 +18,7 @@ export type ExtensionSubmission = {
   validation_report: Json; status: "pending" | "approved" | "rejected" | "published" | "archived";
   review_note: string; reviewed_by: string | null; reviewed_at: string | null; created_at: string; updated_at: string;
 };
-export type Page<T> = { rows: T[]; total: number };
+export type Page<T> = { rows: T[]; total: number; unavailable?: true; reason?: "missing_table" };
 type Identified = { id: string; user_id: string };
 type EventRow = Identified & { status: string; created_at: string };
 export type DiagnosticsSnapshot = {

@@ -82,7 +82,8 @@ export function Pager({ t, total, page, change, showCount = true }: {
     <Button disabled={page >= pages} onClick={() => change(page + 1)}>{t.next}</Button></div>;
 }
 
-export function Grid({ t, columns, rows }: { t: Messages; columns: string[]; rows: ReactNode[][] }) {
+export function Grid({ t, columns, rows, unavailable }: { t: Messages; columns: string[]; rows: ReactNode[][]; unavailable?: boolean }) {
+  if (unavailable) return <p role="status">{t.diagnosticsUnavailable}</p>;
   if (!rows.length) return <p>{t.none}</p>;
   return <table className="records"><thead><tr>{columns.map(c => <th scope="col" key={c}>{c}</th>)}</tr></thead>
     <tbody>{rows.map((row, i) => <tr key={i}>{row.map((cell, j) =>
