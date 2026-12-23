@@ -3,7 +3,7 @@
   "main": "src/connections.ts",
   "compatibility_date": "2026-06-18",
   "workers_dev": true,
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
   "preview_urls": false,
   "triggers": { "crons": ["*/15 * * * *"] },
   "hyperdrive": [
