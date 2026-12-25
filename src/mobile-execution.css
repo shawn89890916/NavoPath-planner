@@ -569,10 +569,6 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
 }
 @media (orientation: landscape) { .df-portrait-return-rail { display: none; } }
 @media (max-width: 380px) {
-  :is(.df-app[data-phone-execution], .df-mobile-floating-actions[data-side-workspace], .df-mobile-dock--viewport[data-side-workspace]) {
-    --side-workspace-peek: 0px;
-    --side-workspace-width: 100vw;
-  }
   .df-mobile-dock--viewport[data-side-workspace][data-side-workspace-open] {
     translate: 0 0;
   }

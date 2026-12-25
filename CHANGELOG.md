@@ -31,7 +31,7 @@
 - 修复习惯表单接受负数目标次数、“本周完成”与展示周期不一致及目标说明缺失的问题。
 - 修复阅读书架中微信读书未连接提示无法跳转、“书架”计数混淆、重复点击添加状态不明及进度条轨道对比不足的问题。
 - 修复 AI 输入框“+”菜单无法外点或逐层按 Esc 关闭、主动助理与任务详情及 Dock 新建表单打开时焦点可进入遮暗背景、日期选择器无法方向键导航的问题。
-- 修复 Dock 抽屉挤压时间线、“更多”菜单与悬浮加号重叠、菜单键盘导航异常、从 Dock 恢复后贴边菜单立即重开以及竖屏小窗初期课程未就绪时误显为空闲的问题。
+- 修复 Dock 打开任务抽屉时底部控件偏移或裁切的问题（同时保留可拖放的时间线窄条）、“更多”菜单与悬浮加号重叠、菜单键盘导航异常、从 Dock 恢复后贴边菜单立即重开以及竖屏小窗初期课程未就绪时误显为空闲的问题。
 - 修复快速收集校验错误在修改后滞留、视图与设置面板切换过渡叠层以及无变更设置触发持续“正在保存…”提示的问题。
 - 修复矩阵与看板缺乏分类和已完成筛选说明的问题，并改善时间轴“回到现在”滚动方向跳动与当前时间线可读性。
 
@@ -4335,7 +4335,7 @@
 - Fixed habit forms accepting negative target counts, mismatched “this week” completion labels, and missing target/weekday guidance.
 - Fixed the unlinked WeRead notice in Reading lacking a direct settings link, confusing “Library” task count labeling, unclear pending feedback when adding reading tasks, and low-contrast progress tracks.
 - Fixed the AI composer “+” menu ignoring outside clicks and layered Escape, keyboard focus leaking behind Proactive Assistant, task detail, and Dock quick-add overlays, and missing roving arrow-key navigation in the date picker.
-- Fixed Dock drawers squeezing the timeline, the More menu overlapping the floating add button, menu keyboard navigation, the Dock-side menu reopening right after undocking, and the portrait mini-window flashing empty while classes are still loading.
+- Fixed Dock bottom controls shifting or clipping when opening the task drawer (while preserving the live timeline strip for dragging), the More menu overlapping the floating add button, menu keyboard navigation, the Dock-side menu reopening right after undocking, and the portrait mini-window flashing empty while classes are still loading.
 - Fixed stale Quick Capture validation messages after editing, overlapping transition frames when switching views or closing Settings, and spurious saving states triggered by unchanged settings.
 - Added axis/filter clarity for Matrix, Kanban, and the shared completed-task toggle, and reduced jarring scroll jumps on “Back to now” along with current-time line clarity.
 
