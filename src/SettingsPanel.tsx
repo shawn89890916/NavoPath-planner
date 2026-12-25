@@ -67,7 +67,6 @@ import { WorkflowSettings } from "./settings/WorkflowSettings";
 const ReadingSettings = lazy(() => import("./reading/ReadingSettings"));
 
 import { SP_PLUGIN_KEY, spPluginConnection } from "./connectionProviders";
-const WorkspacePicker = lazy(() => import("./components/WorkspacePicker"));
 const ConnectionProviders = lazy(() => import("./components/ConnectionProviders"));
 const CalDavManager = lazy(() => import("./components/CalDavManager"));
 
@@ -85,7 +84,6 @@ export type UtilityPanelProps = {
   compactLayout: boolean;
   data: PlannerData;
   authEmail: string;
-  flushWorkspace?: () => Promise<void>;
   readingLibrary: ReadingLibrary | null;
   readingBusy: boolean;
   onReadingLibraryChange: ReadingMutate;
@@ -114,6 +112,12 @@ export type UtilityPanelProps = {
   activeAccountId?: string | null;
   cloudConfigured?: boolean;
   accountSwitchBusy?: boolean;
+  workspaces?: import("./types").WorkspaceInfo[];
+  activeWorkspaceId?: string;
+  onSwitchWorkspace?: (workspaceId: string, label?: string) => Promise<void>;
+  onCreateWorkspace?: (info: { id: string; title: string; icon: string }) => Promise<void>;
+  onEditWorkspace?: (info: import("./types").WorkspaceInfo) => Promise<void>;
+  onDeleteWorkspace?: (workspaceId: string) => Promise<{ deletedId: string; revokedTokenCount: number } | void>;
   onAddAccount?: (email: string, password: string, options?: { switchImmediately?: boolean }) => Promise<{ needsEmailCheck?: boolean }>;
   onSwitchAccount?: (accountId: string) => Promise<void>;
   onSwitchToLocalWorkspace?: () => Promise<void>;
@@ -131,7 +135,7 @@ function SettingsShell({
   initialSection,
   compactLayout,
   data,
-  authEmail, flushWorkspace,
+  authEmail,
   readingLibrary,
   readingBusy,
   onReadingLibraryChange,
@@ -160,6 +164,12 @@ function SettingsShell({
   activeAccountId,
   cloudConfigured,
   accountSwitchBusy,
+  workspaces,
+  activeWorkspaceId,
+  onSwitchWorkspace,
+  onCreateWorkspace,
+  onEditWorkspace,
+  onDeleteWorkspace,
   onAddAccount,
   onSwitchAccount,
   onSwitchToLocalWorkspace,
@@ -685,9 +695,6 @@ function SettingsShell({
                     <span aria-hidden="true">›</span>
                   </button>
                 )}
-                {authEmail && activeAccountId && flushWorkspace && !accountSwitchBusy && window.plannerApi?.listWorkspaces && <Suspense fallback={null}>
-                  <WorkspacePicker key={activeAccountId} owner={activeAccountId} email={authEmail} zh={lang==="zh"} flush={flushWorkspace}/>
-                </Suspense>}
               </div>
               <div ref={settingsContentRef} className="df-settings-content">
                 <div
@@ -751,7 +758,7 @@ function SettingsShell({
                             errorMessage={calendarFeedErrorMessage}
                             caldav={<CalDavManager lang={lang} errorMessage={calendarFeedErrorMessage} />}
                             externalCalendar={<ExternalCalendarManager lang={lang} />}
-                            mcp={<McpTokenManager lang={lang} signedIn={Boolean(cloudReady)} />}
+                            mcp={<McpTokenManager lang={lang} signedIn={Boolean(cloudReady)} authEmail={authEmail} workspaces={workspaces} activeWorkspaceId={activeWorkspaceId} />}
                             bridge={<SyncBridgeManager lang={lang} />}
                           />
                         </Suspense>
@@ -853,6 +860,12 @@ function SettingsShell({
                               onSwitchToLocalWorkspace,
                               onSignOutAccount,
                               onUpdateAccountMeta,
+                              workspaces,
+                              activeWorkspaceId,
+                              onSwitchWorkspace,
+                              onCreateWorkspace,
+                              onEditWorkspace,
+                              onDeleteWorkspace,
                               isManualSyncing,
                               onSyncNow,
                               profileHero,

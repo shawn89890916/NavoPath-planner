@@ -190,6 +190,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   configureExtensionTransport(supabase);
   configureProactiveAssistantClient(supabase);
   let ackSaveRpcSupported = true;
+  let unifiedWorkspaceAckRpcSupported = true;
   let recoveryVerified = false;
   let cachedUser: User | null | undefined;
   // Consent uses the direct Auth URL because the same-origin proxy does not
@@ -205,22 +206,35 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   });
   let userPromise: Promise<User | null> | null = null;
   let authVersion = 0;
-  let profileCache: ScopedProfile | null = null;
-  let profilePromise: { userId: string; authVersion: number; value: Promise<ScopedProfile> } | null = null;
+  const scopeKey = (userId: string, spaceId: string) => `${userId}:${spaceId || "default"}`;
+  const profileCache = new Map<string, ScopedProfile>();
+  const profilePromise = new Map<string, { authVersion: number; value: Promise<ScopedProfile> }>();
+
+  const resetOAuthClient = () => {
+    if (!oauthSupabase) return;
+    const stale = oauthSupabase;
+    oauthSupabase = null;
+    void Promise.resolve(stale.auth.stopAutoRefresh?.()).catch(() => undefined);
+  };
 
   const setCachedUser = (user: User | null) => {
     const currentUserId = cachedUser?.id ?? null;
     const nextUserId = user?.id ?? null;
     if (cachedUser === undefined || currentUserId !== nextUserId) {
       authVersion += 1;
-      profileCache = null;
-      profilePromise = null;
+      profileCache.clear();
+      profilePromise.clear();
+      if (cachedUser !== undefined && currentUserId !== nextUserId) {
+        resetOAuthClient();
+      }
     }
     cachedUser = user;
     userPromise = null;
   };
   const isCurrentAuth = (userId: string, version: number) =>
     authVersion === version && cachedUser?.id === userId;
+  const isCurrentScope = (userId: string, spaceId: string, version: number) =>
+    isCurrentAuth(userId, version) && selectedSpace(userId) === spaceId;
 
   async function refreshSessionAfterAuthRejection() {
     try {
@@ -242,21 +256,11 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       supabase,
       authStorageKey,
       authSessionStorage,
-      profileTable: PROFILE_TABLE,
-      now,
-      emailConfirmationRedirectUrl,
       authErrorMessage,
       publicUser,
-      normalizeData,
-      emptyCloudData,
-      mergeSettings,
-      mergePlannerData,
-      retryTransientRequest,
-      ensureProfile,
       getCachedUser: () => cachedUser,
       setCachedUser,
       setOfflineRecoveryAllowed: (allowed) => { offlineRecoveryAllowed = allowed; },
-      isAckSaveRpcSupported: () => ackSaveRpcSupported,
       api,
     }));
   const mirrorActiveSession = (session: Parameters<ReturnType<typeof import("./multiAccountSupabase").createMultiAccountPool>["mirrorSessionToAccountSlot"]>[0], setActive = true) => {
@@ -358,24 +362,26 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     return result;
   }
 
-  function profileQuery<T extends string>(uid: string, fields: T) {
-    const id = selectedSpace(uid);
-    const query = supabase.from(id ? "navopath_workspaces" : PROFILE_TABLE).select(fields).eq("user_id", uid);
-    return id ? query.eq("id", id) : query;
+  function profileQuery<T extends string>(uid: string, fields: T, spaceId = selectedSpace(uid)) {
+    const query = supabase.from(spaceId ? "navopath_workspaces" : PROFILE_TABLE).select(fields).eq("user_id", uid);
+    return spaceId ? query.eq("id", spaceId) : query;
   }
 
-  async function ensureProfile(user: User, force = false) {
+  async function ensureProfile(user: User, force = false, spaceId = selectedSpace(user.id)) {
     const requestAuthVersion = authVersion;
-    if (!force && profileCache?.userId === user.id) return profileCache;
-    if (!force && profilePromise?.userId === user.id && profilePromise.authVersion === requestAuthVersion) {
-      return profilePromise.value;
+    const key = scopeKey(user.id, spaceId);
+    const cached = profileCache.get(key);
+    if (!force && cached) return cached;
+    const inflight = profilePromise.get(key);
+    if (!force && inflight && inflight.authVersion === requestAuthVersion) {
+      return inflight.value;
     }
     const remember = (profile: ScopedProfile) => {
-      if (isCurrentAuth(user.id, requestAuthVersion)) profileCache = profile;
+      if (isCurrentScope(user.id, spaceId, requestAuthVersion)) profileCache.set(key, profile);
       return profile;
     };
     const pending = (async () => {
-      const { data, error } = await retryTransientRequest(() => profileQuery(user.id, "data, settings, revision")
+      const { data, error } = await retryTransientRequest(() => profileQuery(user.id, "data, settings, revision", spaceId)
         .maybeSingle(), { retryNetworkFailures: true });
 
       if (error) {
@@ -390,7 +396,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         });
       }
 
-      if (selectedSpace(user.id)) throw new Error("Workspace unavailable");
+      if (spaceId) throw new Error("Workspace unavailable");
       const initialData = emptyCloudData();
       const systemLang = detectSystemLanguage();
       const initialSettings: Settings = {
@@ -415,54 +421,71 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       }
       return remember({ userId: user.id, data: initialData, settings: initialSettings, revision: 0 });
     })();
-    profilePromise = { userId: user.id, authVersion: requestAuthVersion, value: pending };
+    profilePromise.set(key, { authVersion: requestAuthVersion, value: pending });
     try {
       return await pending;
     } finally {
-      if (profilePromise?.value === pending) profilePromise = null;
+      if (profilePromise.get(key)?.value === pending) profilePromise.delete(key);
     }
   }
 
-  async function resolveCurrentProfileForWrite(user: User): Promise<ScopedProfile> {
-    if (profileCache?.userId === user.id && profileCache.revision > 0) {
-      const { data: revRow, error: revError } = await retryTransientRequest(() => profileQuery(user.id, "revision")
+  async function resolveCurrentProfileForWrite(user: User, spaceId = selectedSpace(user.id)): Promise<ScopedProfile> {
+    const key = scopeKey(user.id, spaceId);
+    const cached = profileCache.get(key);
+    if (cached && cached.revision > 0) {
+      const { data: revRow, error: revError } = await retryTransientRequest(() => profileQuery(user.id, "revision", spaceId)
         .maybeSingle(), { retryNetworkFailures: true });
       if (revError) throw revError;
-      if (revRow && Number(revRow.revision || 0) === profileCache.revision) {
-        return profileCache;
+      if (revRow && Number(revRow.revision || 0) === cached.revision) {
+        return cached;
       }
     }
-    return ensureProfile(user, true);
+    return ensureProfile(user, true, spaceId);
   }
 
   async function updateProfile(patch: { data?: PlannerData; settings?: Partial<Settings> }) {
     const user = await requireUser();
     const requestAuthVersion = authVersion;
+    const space = selectedSpace(user.id);
+    const key = scopeKey(user.id, space);
     // Check lightweight revision before downloading the full profile JSON.
     // Only re-fetch full data/settings when another device bumped revision.
-    let current = await resolveCurrentProfileForWrite(user);
+    let current = await resolveCurrentProfileForWrite(user, space);
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while syncing");
+      if (!isCurrentScope(user.id, space, requestAuthVersion)) throw new Error("Account or workspace changed while syncing");
       const nextData = patch.data ? mergePlannerData(current.data, normalizeData(patch.data)) : current.data;
       const nextSettings = patch.settings ? mergeSettings(mergeExtensionSettings(current.settings, patch.settings)) : current.settings;
       let rpcResult: any = null;
-      const space = selectedSpace(user.id);
-      if (space) {
-        rpcResult = await supabase.from("navopath_workspaces").update({ data: nextData, settings: nextSettings })
-          .eq("id", space).eq("user_id", user.id).eq("revision", current.revision).select("revision");
+      const isMissingRpc = (err: any) => err && (
+        err.code === "PGRST202"
+        || Number(err.status ?? err.statusCode) === 404
+        || /Could not find the function/i.test(err.message || "")
+      );
+      if (unifiedWorkspaceAckRpcSupported) {
+        rpcResult = await retryTransientRequest(() => supabase.rpc("save_navopath_workspace_ack", {
+          target_workspace_id: space || null,
+          expected_revision: current.revision,
+          next_data: nextData,
+          next_settings: nextSettings,
+        }), { retryNetworkFailures: true });
+        if (isMissingRpc(rpcResult?.error)) {
+          unifiedWorkspaceAckRpcSupported = false;
+          rpcResult = null;
+        }
+      }
+      if (!rpcResult && space) {
+        rpcResult = await retryTransientRequest(() => supabase.from("navopath_workspaces")
+          .update({ data: nextData, settings: nextSettings })
+          .eq("id", space).eq("user_id", user.id).eq("revision", current.revision)
+          .select("revision"), { retryNetworkFailures: true });
         if (!rpcResult.error && !rpcResult.data?.length) rpcResult.error = { message: "PROFILE_REVISION_CONFLICT" };
-      } else if (ackSaveRpcSupported) {
+      } else if (!rpcResult && ackSaveRpcSupported) {
         rpcResult = await retryTransientRequest(() => supabase.rpc("save_dayflow_profile_ack", {
           expected_revision: current.revision,
           next_data: nextData,
           next_settings: nextSettings,
         }), { retryNetworkFailures: true });
-        const err = rpcResult?.error;
-        if (err && (
-          err.code === "PGRST202"
-          || Number(err.status ?? err.statusCode) === 404
-          || /Could not find the function/i.test(err.message || "")
-        )) {
+        if (isMissingRpc(rpcResult?.error)) {
           ackSaveRpcSupported = false;
           rpcResult = null;
         }
@@ -476,18 +499,19 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       }
       const { data: rows, error } = rpcResult;
       if (!error && rows?.[0]) {
-        if (!isCurrentAuth(user.id, requestAuthVersion)) throw new Error("Account changed while syncing");
-        profileCache = {
+        if (!isCurrentScope(user.id, space, requestAuthVersion)) throw new Error("Account or workspace changed while syncing");
+        const saved: ScopedProfile = {
           userId: user.id,
           data: rows[0].data ? normalizeData(rows[0].data) : nextData,
           settings: rows[0].settings ? mergeSettings(rows[0].settings) : nextSettings,
           revision: Number(rows[0].revision),
         };
-        return profileCache;
+        profileCache.set(key, saved);
+        return saved;
       }
       if (!/PROFILE_REVISION_CONFLICT|40001/i.test(error?.message || "") || attempt === 2) throw new Error(error?.message || "Sync failed");
-      if (profileCache?.userId === user.id) profileCache = null;
-      current = await ensureProfile(user, true);
+      profileCache.delete(key);
+      current = await ensureProfile(user, true, space);
     }
     throw new Error("Sync failed");
   }
@@ -512,18 +536,19 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       next_settings: profile.settings,
     });
     if (error || !data?.[0] || !isCurrentAuth(user.id, requestAuthVersion)) return false;
-    profileCache = { ...profile, data: nextData, revision: Number(data[0].revision) };
+    profileCache.set(scopeKey(user.id, ""), { ...profile, data: nextData, revision: Number(data[0].revision) });
     return true;
   }
 
   const spaces = async () => (await import("./cloudWorkspaces")).workspaceActions({
-    supabase, requireUser, ensureProfile, emptyCloudData, current: () => cachedUser?.id, version: () => authVersion, isCurrentAuth,
+    supabase, requireUser, ensureProfile, emptyCloudData, current: () => cachedUser?.id, version: () => authVersion, isCurrentAuth, retryTransientRequest,
   });
   const credentials = async () => (await import("./cloudCredentials")).cloudCredentials(supabase, requireUser, retryTransientRequest, sha256);
   const api: CloudAuthenticationApi = {
     listWorkspaces: async () => (await spaces()).listWorkspaces(),
     createWorkspace: async (...args) => (await spaces()).createWorkspace(...args),
     editWorkspace: async info => (await spaces()).editWorkspace(info),
+    deleteWorkspace: async (id, expectedOwner) => (await spaces()).deleteWorkspace(id, expectedOwner),
     selectWorkspace: async (...args) => (await spaces()).selectWorkspace(...args),
     checkCloudAvailability: async () => {
       try {
@@ -556,15 +581,20 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         configured: true
       };
       if (!user) return { auth, data: null, settings: null };
+      const space = selectedSpace(user.id);
+      const key = scopeKey(user.id, space);
       const cached = options?.cachedProfile;
-      if (cached?.userId === user.id && profileCache?.userId !== user.id) {
-        profileCache = { userId: user.id, data: cached.data, settings: cached.settings, revision: cached.revision ?? 0 };
+      if (cached?.userId === user.id && !profileCache.has(key)) {
+        profileCache.set(key, { userId: user.id, data: cached.data, settings: cached.settings, revision: cached.revision ?? 0 });
       }
-      const profile = await ensureProfile(user, Boolean(options?.force));
+      const profile = await ensureProfile(user, Boolean(options?.force), space);
       return { auth, data: profile.data, settings: profile.settings, revision: profile.revision };
     },
 
-    getKnownRemoteRevision: () => profileCache?.revision,
+    getKnownRemoteRevision: () => {
+      if (!cachedUser?.id) return undefined;
+      return profileCache.get(scopeKey(cachedUser.id, selectedSpace(cachedUser.id)))?.revision;
+    },
 
     getRemoteRevision: async () => {
       const user = await requireUser();
@@ -703,6 +733,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       }
       await authSessionStorage.removeItem(authStorageKey);
       await authSessionStorage.removeItem(`${authStorageKey}-code-verifier`);
+      resetOAuthClient();
       setCachedUser(null);
       // With storage already cleared this normally stays local. Ignore a late
       // network error because the user's session is already removed here.
@@ -714,6 +745,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       await purgePrivatePackages();
       const { error } = await supabase.rpc("delete_own_account");
       if (error) throw new Error(error.message);
+      resetOAuthClient();
       setCachedUser(null);
       await supabase.auth.signOut({ scope: "local" });
     },
@@ -793,26 +825,27 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       void requireUser().then((user) => {
         if (disposed || cachedUser?.id !== user.id) return;
         const space = selectedSpace(user.id);
+        const key = scopeKey(user.id, space);
         const version = authVersion;
-        let latestRevision = profileCache?.userId === user.id ? profileCache.revision : 0;
+        let latestRevision = profileCache.get(key)?.revision ?? 0;
         const emitIfNewer = (row: any) => {
-          if (disposed || version !== authVersion || !row?.data || !row?.settings || cachedUser?.id !== user.id) return;
+          if (disposed || !isCurrentScope(user.id, space, version) || !row?.data || !row?.settings) return;
           const nextRevision = Number(row.revision || 0);
-          const cachedRevision = profileCache?.userId === user.id ? profileCache.revision : 0;
+          const cachedRevision = profileCache.get(key)?.revision ?? 0;
           const knownRevision = Math.max(latestRevision, cachedRevision);
           latestRevision = knownRevision;
           if (nextRevision <= knownRevision) return;
           const next = { userId: user.id, data: normalizeData(row.data), settings: mergeSettings(row.settings), revision: nextRevision };
           latestRevision = nextRevision;
-          profileCache = next;
+          profileCache.set(key, next);
           listener({ data: next.data, settings: next.settings, revision: next.revision });
         };
         const reconcileAfterConnect = async () => {
-          const { data: row, error } = await retryTransientRequest(() => profileQuery(user.id, "data, settings, revision")
+          const { data: row, error } = await retryTransientRequest(() => profileQuery(user.id, "data, settings, revision", space)
             .maybeSingle(), { retryNetworkFailures: true });
-          if (!disposed && !error) emitIfNewer(row);
+          if (!disposed && !error && isCurrentScope(user.id, space, version)) emitIfNewer(row);
         };
-        channel = supabase.channel(`dayflow-profile-${user.id}`)
+        channel = supabase.channel(`dayflow-profile-${user.id}-${space || "default"}`)
           .on("postgres_changes", { event: "UPDATE", schema: "public", table: space ? "navopath_workspaces" : PROFILE_TABLE, filter: space ? `id=eq.${space}` : `user_id=eq.${user.id}` }, (payload) => {
             emitIfNewer(payload.new);
           })
@@ -835,7 +868,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
       }, nativeFetch)
       : undefined,
     listMcpTokens: async () => (await credentials()).listMcpTokens(),
-    createMcpToken: async (name) => (await credentials()).createMcpToken(name),
+    createMcpToken: async (name, options) => (await credentials()).createMcpToken(name, options),
     revokeMcpToken: async (id) => (await credentials()).revokeMcpToken(id),
     createSuperProductivityPairingCode: async () => {
       const user = await requireUser();
@@ -888,8 +921,6 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     addAccount: (e, p) => getMultiAccountPool().then((m) => m.addAccount(e, p)),
     switchAccount: (id) => getMultiAccountPool().then((m) => m.switchAccount(id)),
     signOutAccount: (id) => getMultiAccountPool().then((m) => m.signOutAccount(id)),
-    getSecondaryAccountWorkspace: (id, opts) => getMultiAccountPool().then((m) => m.getSecondaryAccountWorkspace(id, opts)),
-    saveSecondaryAccountData: (id, next) => getMultiAccountPool().then((m) => m.saveSecondaryAccountData(id, next)),
 
     selectBackgroundImage: async () => ({ path: "" }),
   };

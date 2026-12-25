@@ -12,7 +12,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--paper-rule);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .df-multi-account-item:last-child {
@@ -35,8 +35,7 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 1px solid var(--paper-rule-strong);
-  background: var(--surface-main);
+  background: var(--surface-tint);
   color: var(--text-main);
   font: 600 13px/1 var(--paper-sans);
   flex: 0 0 auto;
@@ -49,11 +48,15 @@
   object-fit: cover;
 }
 
-.df-multi-account-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.df-multi-account-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  background: var(--surface-tint);
+  color: var(--text-main);
   flex: 0 0 auto;
 }
 
@@ -83,15 +86,14 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
-  border: 1px solid var(--paper-rule-strong);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-control);
+  background: var(--surface-tint);
   color: var(--text-muted);
   font: 500 11px/1.45 var(--paper-sans);
   white-space: nowrap;
 }
 
 .df-multi-account-badge.is-active {
-  border-color: var(--accent-active);
   color: var(--text-main);
 }
 
@@ -119,34 +121,46 @@
   padding-top: var(--space-2);
 }
 
-.df-multi-account-edit-row input {
+.df-multi-account-edit-row .ui-input {
   flex: 1 1 160px;
-  height: 34px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--paper-rule-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface-main);
-  color: var(--text-main);
-  font: 400 13px/1.4 var(--paper-sans);
 }
 
-.df-multi-account-swatches {
+.df-multi-account-icon-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.df-multi-account-icon-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-}
-
-.df-multi-account-swatch {
-  width: 18px;
-  height: 18px;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border-radius: 50%;
-  border: 2px solid transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
-.df-multi-account-swatch.active {
-  border-color: var(--text-main);
+.df-multi-account-icon-btn:hover {
+  background: var(--surface-tint);
+  color: var(--text-main);
+}
+
+.df-multi-account-icon-btn[aria-pressed="true"] {
+  background: var(--surface-tint);
+  color: var(--text-main);
+  outline: 1px solid var(--accent-active);
+  outline-offset: -1px;
+}
+
+.df-multi-account-icon-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 .df-multi-account-add-form {
@@ -154,10 +168,8 @@
   flex-direction: column;
   gap: var(--space-3);
   margin: var(--space-2) 0 var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--paper-rule);
-  border-radius: var(--radius-control);
-  background: var(--surface-main);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .df-multi-account-add-note {
@@ -183,25 +195,14 @@
   font: 500 12px/1.35 var(--paper-sans);
 }
 
-.df-multi-account-add-fields input {
-  width: 100%;
-  height: 36px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--paper-rule-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface-card);
-  color: var(--text-main);
-  font: 400 13px/1.4 var(--paper-sans);
-  box-sizing: border-box;
-}
-
 .df-multi-account-password-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.df-multi-account-password-wrap input {
+.df-multi-account-password-wrap .ui-input {
+  width: 100%;
   padding-right: 36px;
 }
 
@@ -225,6 +226,11 @@
   color: var(--text-main);
 }
 
+.df-multi-account-password-reveal:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
 .df-multi-account-add-footer {
   display: flex;
   flex-wrap: wrap;
@@ -243,7 +249,7 @@
 }
 
 .df-multi-account-feedback {
-  margin: 0;
+  margin: var(--space-2) 0 0;
   font: 500 12px/1.45 var(--paper-sans);
 }
 
@@ -255,8 +261,9 @@
   color: var(--text-main);
 }
 
-.df-multi-account-divider {
-  border: 0;
-  border-top: 1px solid var(--paper-rule);
-  margin: var(--space-3) 0;
+@media (pointer: coarse), (max-width: 760px) {
+  .df-multi-account-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

@@ -88,15 +88,16 @@ test("engagement commit and undo reuse the authenticated caller, revision, idemp
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
-    if (String(url).includes("dayflow_profiles?")) return Response.json([{ data: { tasks: [original] }, settings: {}, revision: 5 }]);
-    if (String(url).includes("navopath_cloud_change_sets?")) return Response.json([{ id: "change-1", status: "applied", applied_revision: 5, undo_expires_at: new Date(Date.now() + 60000).toISOString(), inverse_operations: [{ type: "restore_task", taskId: original.id, task: original }] }]);
+    if (String(url).includes("rpc/read_navopath_space_as_service") || String(url).includes("dayflow_profiles?")) return Response.json([{ data: { tasks: [original] }, settings: {}, revision: 5 }]);
+    if (String(url).includes("navopath_cloud_change_sets?")) return Response.json([{ id: "change-1", workspace_id: null, status: "applied", applied_revision: 5, undo_expires_at: new Date(Date.now() + 60000).toISOString(), inverse_operations: [{ type: "restore_task", taskId: original.id, task: original }] }]);
     return Response.json([{ id: "change-1" }]);
   };
   try {
     const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "test-only" };
     const outcome = await batchUpdateTasks(env, "verified-caller", { operations: [{ type: "set_engagement", taskId: "task-1", recordId: "first", engagement: 90, user_id: "attacker" }], dryRun: false, commit: true, idempotencyKey: "test-engagement-1", source: "mcp" });
     assert.equal(outcome.applied, true);
-    assert.match(calls[0].url, /user_id=eq.verified-caller/);
+    assert.equal(calls[0].body.target_user_id, "verified-caller");
+    assert.equal(calls[0].body.target_workspace_id, null);
     assert.equal(calls[1].body.target_user_id, "verified-caller");
     assert.equal(calls[1].body.expected_revision, 5);
     assert.equal(calls[1].body.next_idempotency_key, "test-engagement-1");

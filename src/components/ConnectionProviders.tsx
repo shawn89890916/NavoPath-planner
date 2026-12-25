@@ -88,7 +88,7 @@ function SpDetail({ lang, pair, refresh, history }: { lang: Language; pair: SpPa
   const attention = pair.kind === "preview" || pair.kind === "waiting" || pair.kind === "paused" || pair.conflicts > 0;
   const showSetup = (!paired && setup) || (paired && !enabled);
   const showPanel = enabled && (attention || manage || (!paired && setup));
-  return <SettingSection title="Super Productivity" description={<span role="status">{spConnectionLabel(pair, enabled, zh)}</span>}>
+  return <SettingSection title="Super Productivity" description={<span role="status">{spConnectionLabel(pair, enabled, zh)} · {t("当前仅同步默认工作空间", "Default workspace only")}</span>}>
     {pair.kind === "unknown" && <SettingRow title={t("暂时无法验证连接", "Unable to verify connection")} control={<SettingActionButton onClick={refresh}>{t("重试", "Retry")}</SettingActionButton>} />}
     {pair.kind === "unavailable" && <p>{t("登录 NavoPath 云端账户后可连接。", "Sign in to a NavoPath cloud account to connect.")}</p>}
     {!paired && !setup && pair.kind !== "loading" && pair.kind !== "unavailable" && <SettingRow title={t("同步任务与排程", "Sync tasks and schedules")} control={<SettingActionButton tone="primary" onClick={() => setSetup(true)}>{t("连接", "Connect")}</SettingActionButton>} />}

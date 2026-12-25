@@ -73,7 +73,7 @@ export default function SyncBridgeManager({ lang }: { lang: Language }) {
 
     <div className="df-sync-bridge-path" aria-label={lang === "zh" ? "同步路径" : "Sync path"}>
       <p><span>{lang === "zh" ? "日常设备" : "Everyday devices"}</span><strong>{lang === "zh" ? "网页 / iPhone / Windows ↔ NavoPath 账户云端" : "Web / iPhone / Windows ↔ NavoPath account cloud"}</strong></p>
-      <p><span>{lang === "zh" ? "云盘镜像" : "Cloud folder mirror"}</span><strong>{lang === "zh" ? "账户云端 ↔ 一台桥接电脑 ↔ 云盘文件夹" : "Account cloud ↔ one bridge computer ↔ cloud folder"}</strong></p>
+      <p><span>{lang === "zh" ? "云盘镜像" : "Cloud folder mirror"}</span><strong>{lang === "zh" ? "账户云端（默认空间） ↔ 一台桥接电脑 ↔ 云盘文件夹" : "Account cloud (default workspace) ↔ one bridge computer ↔ cloud folder"}</strong></p>
     </div>
     <p className="df-sync-bridge-note">{lang === "zh"
       ? "手机只需登录同一账户并打开 NavoPath，无需安装桥接服务或使用 MCP 令牌。桥接电脑离线时，其他设备仍通过账户云端同步；电脑恢复运行后会补齐云盘镜像。"

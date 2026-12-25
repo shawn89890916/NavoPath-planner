@@ -1,4 +1,5 @@
 import { setEngagement } from "./engagement.ts";
+import { readWorkspaceWithMeta, workspaceMeta, type ResolvedWorkspace } from "./workspaces.ts";
 
 export type Json = Record<string, any>;
 
@@ -503,62 +504,108 @@ export function navoAiPluginEnabled(settings: Json): boolean {
   return settings?.hideAi !== true;
 }
 
-export async function getCloudProfile(env: CloudAssistantEnv, userId: string): Promise<Profile> {
-  const rows = await dbJson<Profile[]>(env, `dayflow_profiles?select=data,settings,revision&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
-  if (!rows[0]) throw new Error("Workspace not found");
-  return rows[0];
+export async function getCloudProfileWithMeta(
+  env: CloudAssistantEnv,
+  userId: string,
+  workspaceId: string | null = null,
+): Promise<{ target: ResolvedWorkspace; profile: Profile }> {
+  return readWorkspaceWithMeta((path, init) => serviceDb(env, path, init), userId, workspaceId);
 }
 
-export async function batchUpdateTasks(env: CloudAssistantEnv, userId: string, params: { operations: unknown; dryRun: boolean; commit: boolean; idempotencyKey: string; source?: "cloud_assistant" | "mcp" | "workspace_event" | "manual"; summary?: string; reason?: string }) {
+export async function getCloudProfile(env: CloudAssistantEnv, userId: string, workspaceId: string | null = null): Promise<Profile> {
+  return (await getCloudProfileWithMeta(env, userId, workspaceId)).profile;
+}
+
+export type BatchUpdateTasksResult = {
+  workspaceId: string;
+  workspaceTitle: string;
+  isDefaultWorkspace: boolean;
+  dryRun?: boolean;
+  applied?: boolean;
+  revision?: number;
+  operations?: TaskOperation[];
+  changes?: Change[];
+  confirmationRequired?: Array<{ operation: TaskOperation; reason: string }>;
+  changeSet?: Json;
+};
+
+export async function batchUpdateTasks(
+  env: CloudAssistantEnv,
+  userId: string,
+  params: {
+    operations: unknown;
+    dryRun: boolean;
+    commit: boolean;
+    idempotencyKey: string;
+    source?: "cloud_assistant" | "mcp" | "workspace_event" | "manual";
+    summary?: string;
+    reason?: string;
+    workspaceId?: string | null;
+  },
+): Promise<BatchUpdateTasksResult> {
   if (!params.dryRun && !params.commit) throw new Error("Set dry_run=true to preview or commit=true to apply");
   if (!/^[A-Za-z0-9._:-]{8,240}$/.test(params.idempotencyKey)) throw new Error("Invalid idempotency_key");
-  const profile = await getCloudProfile(env, userId);
+  const targetWorkspaceId = params.workspaceId ?? null;
+  const { target, profile } = await getCloudProfileWithMeta(env, userId, targetWorkspaceId);
+  const meta = workspaceMeta(target);
   if ((params.source === "cloud_assistant" || params.source === "workspace_event") && !navoAiPluginEnabled(profile.settings)) throw new Error("AI_PLUGIN_DISABLED");
   const preview = previewTaskOperations(profile.data, params.operations);
   const publicPreview = { operations: preview.operations, changes: preview.changes, confirmationRequired: preview.confirmationRequired };
-  if (params.dryRun || !params.commit) return { dryRun: true, revision: profile.revision, ...publicPreview };
+  if (params.dryRun || !params.commit) return { ...meta, dryRun: true, revision: profile.revision, ...publicPreview };
   if (preview.confirmationRequired.length) {
-    const rows = await dbJson<Json[]>(env, "rpc/record_navopath_pending_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, expected_revision: profile.revision, next_idempotency_key: params.idempotencyKey, next_source: params.source || "mcp", next_summary: params.summary || "Confirmation required", next_reason: params.reason || "Protected schedule or deadline", next_changes: preview.confirmationRequired }) });
-    return { applied: false, confirmationRequired: preview.confirmationRequired, changeSet: rows[0] };
+    const rows = await dbJson<Json[]>(env, "rpc/record_navopath_pending_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, expected_revision: profile.revision, next_idempotency_key: params.idempotencyKey, next_source: params.source || "mcp", next_summary: params.summary || "Confirmation required", next_reason: params.reason || "Protected schedule or deadline", next_changes: preview.confirmationRequired, target_workspace_id: targetWorkspaceId }) });
+    return { ...meta, applied: false, confirmationRequired: preview.confirmationRequired, changeSet: rows[0] };
   }
-  if (!preview.changes.length) return { applied: false, revision: profile.revision, changes: [] };
-  const rows = await dbJson<Json[]>(env, "rpc/apply_navopath_cloud_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, expected_revision: profile.revision, next_data: preview.data, next_idempotency_key: params.idempotencyKey, next_source: params.source || "mcp", next_summary: params.summary || `${preview.changes.length} task change(s)`, next_reason: params.reason || "Validated NavoPath tool call", next_changes: preview.changes, next_inverse_operations: preview.inverseOperations, next_undo_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }) });
-  return { applied: true, changeSet: rows[0], changes: preview.changes };
+  if (!preview.changes.length) return { ...meta, applied: false, revision: profile.revision, changes: [] };
+  const rows = await dbJson<Json[]>(env, "rpc/apply_navopath_cloud_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, expected_revision: profile.revision, next_data: preview.data, next_idempotency_key: params.idempotencyKey, next_source: params.source || "mcp", next_summary: params.summary || `${preview.changes.length} task change(s)`, next_reason: params.reason || "Validated NavoPath tool call", next_changes: preview.changes, next_inverse_operations: preview.inverseOperations, next_undo_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), target_workspace_id: targetWorkspaceId }) });
+  return { ...meta, applied: true, changeSet: rows[0], changes: preview.changes };
 }
 
-export async function getChangesSince(env: CloudAssistantEnv, userId: string, cursor: number) {
+function workspaceFilterQuery(workspaceId: string | null | undefined) {
+  return workspaceId ? `workspace_id=eq.${encodeURIComponent(workspaceId)}` : "workspace_id=is.null";
+}
+
+export async function getChangesSince(env: CloudAssistantEnv, userId: string, cursor: number, workspaceId: string | null = null) {
   const safeCursor = Math.max(0, Math.floor(cursor || 0));
-  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,change_cursor,source,status,summary,reason,changes,base_revision,applied_revision,undo_expires_at,undone_at,created_at&user_id=eq.${encodeURIComponent(userId)}&change_cursor=gt.${safeCursor}&order=change_cursor.asc&limit=100`);
+  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,workspace_id,change_cursor,source,status,summary,reason,changes,base_revision,applied_revision,undo_expires_at,undone_at,created_at&user_id=eq.${encodeURIComponent(userId)}&${workspaceFilterQuery(workspaceId)}&change_cursor=gt.${safeCursor}&order=change_cursor.asc&limit=100`);
   return { cursor: rows.length ? rows[rows.length - 1].change_cursor : safeCursor, changes: rows };
 }
 
-export async function getActivityHistory(env: CloudAssistantEnv, userId: string, limit = 30) {
-  return dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,change_cursor,source,status,summary,reason,changes,base_revision,applied_revision,undo_expires_at,undone_at,created_at&user_id=eq.${encodeURIComponent(userId)}&order=change_cursor.desc&limit=${Math.max(1, Math.min(100, Math.floor(limit)))}`);
+export async function getActivityHistory(env: CloudAssistantEnv, userId: string, limit = 30, workspaceId: string | null = null) {
+  return dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,workspace_id,change_cursor,source,status,summary,reason,changes,base_revision,applied_revision,undo_expires_at,undone_at,created_at&user_id=eq.${encodeURIComponent(userId)}&${workspaceFilterQuery(workspaceId)}&order=change_cursor.desc&limit=${Math.max(1, Math.min(100, Math.floor(limit)))}`);
 }
 
-export async function undoChange(env: CloudAssistantEnv, userId: string, changeSetId: string) {
-  const profile = await getCloudProfile(env, userId);
-  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,status,applied_revision,undo_expires_at,inverse_operations&user_id=eq.${encodeURIComponent(userId)}&id=eq.${encodeURIComponent(changeSetId)}&limit=1`);
+export async function undoChange(env: CloudAssistantEnv, userId: string, changeSetId: string, workspaceId: string | null = null) {
+  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,workspace_id,status,applied_revision,undo_expires_at,inverse_operations&user_id=eq.${encodeURIComponent(userId)}&id=eq.${encodeURIComponent(changeSetId)}&limit=1`);
   const change = rows[0];
   if (!change) throw new Error("Change set not found");
+  const changeWorkspaceId: string | null = change.workspace_id || null;
+  if (changeWorkspaceId !== (workspaceId ?? null)) {
+    throw new Error("WORKSPACE_SCOPE_FORBIDDEN: Change set does not belong to the target workspace.");
+  }
+  const { target, profile } = await getCloudProfileWithMeta(env, userId, changeWorkspaceId);
   if (change.status !== "applied" || change.applied_revision !== profile.revision) throw new Error("Later workspace changes prevent undo");
   if (!change.undo_expires_at || Date.parse(change.undo_expires_at) < Date.now()) throw new Error("Undo window expired");
   const nextData = applyInverseOperations(profile.data, change.inverse_operations);
-  const result = await dbJson<Json[]>(env, "rpc/undo_navopath_cloud_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, target_change_set_id: changeSetId, expected_revision: profile.revision, next_data: nextData }) });
-  return result[0];
+  const result = await dbJson<Json[]>(env, "rpc/undo_navopath_cloud_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, target_change_set_id: changeSetId, expected_revision: profile.revision, next_data: nextData, target_workspace_id: changeWorkspaceId }) });
+  return { ...workspaceMeta(target), ...result[0] };
 }
 
-export async function confirmChange(env: CloudAssistantEnv, userId: string, changeSetId: string) {
-  const profile = await getCloudProfile(env, userId);
-  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,status,base_revision,changes&user_id=eq.${encodeURIComponent(userId)}&id=eq.${encodeURIComponent(changeSetId)}&limit=1`);
+export async function confirmChange(env: CloudAssistantEnv, userId: string, changeSetId: string, workspaceId: string | null = null) {
+  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,workspace_id,status,base_revision,changes&user_id=eq.${encodeURIComponent(userId)}&id=eq.${encodeURIComponent(changeSetId)}&limit=1`);
   const change = rows[0];
   if (!change || change.status !== "pending_confirmation") throw new Error("Pending change set not found");
+  const changeWorkspaceId: string | null = change.workspace_id || null;
+  if (changeWorkspaceId !== (workspaceId ?? null)) {
+    throw new Error("WORKSPACE_SCOPE_FORBIDDEN: Change set does not belong to the target workspace.");
+  }
+  const { target, profile } = await getCloudProfileWithMeta(env, userId, changeWorkspaceId);
   if (change.base_revision !== profile.revision) throw new Error("Workspace changed after confirmation was requested");
   const operations = Array.isArray(change.changes) ? change.changes.map((item: Json) => item.operation) : [];
   const preview = previewTaskOperations(profile.data, operations, { allowProtected: true });
   if (!preview.changes.length) throw new Error("Pending change set has no valid operations");
-  const result = await dbJson<Json[]>(env, "rpc/confirm_navopath_cloud_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, target_change_set_id: changeSetId, expected_revision: profile.revision, next_data: preview.data, next_changes: preview.changes, next_inverse_operations: preview.inverseOperations, next_undo_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }) });
-  return result[0];
+  const result = await dbJson<Json[]>(env, "rpc/confirm_navopath_cloud_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, target_change_set_id: changeSetId, expected_revision: profile.revision, next_data: preview.data, next_changes: preview.changes, next_inverse_operations: preview.inverseOperations, next_undo_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), target_workspace_id: changeWorkspaceId }) });
+  return { ...workspaceMeta(target), ...result[0] };
 }
 
 export async function getWorkspaceEvents(env: CloudAssistantEnv, userId: string, cursor?: number, limit = 5) {

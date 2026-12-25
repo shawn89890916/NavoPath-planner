@@ -13,6 +13,14 @@ Use the MCP server named `navopath`. If it is unavailable or unauthenticated, st
 
 Treat the MCP bearer token as a secret. Do not repeat it, log it, save it in a project, or commit it to version control.
 
+## Workspaces
+
+NavoPath accounts can have a default workspace (`"default"`) and custom workspaces (UUIDs).
+
+1. Call `list_workspaces` when a request mentions a specific workspace or when you are unsure which workspaces exist. It also reports whether the current credential is locked to a single workspace.
+2. Pass `workspaceId` (`"default"` or a workspace UUID) on read and write calls when targeting a specific workspace. Always confirm the returned `workspaceId` and `workspaceTitle` match the user's intent.
+3. If a token is locked to one workspace and the user asks to read or edit another, stop and report the scope restriction instead of falling back to the default workspace.
+
 ## Add a schedule
 
 1. Extract the title, date, start time, duration or end time, project, and notes from the request. NavoPath's scheduling timezone is `Asia/Shanghai`; convert times from another explicitly named timezone before writing.

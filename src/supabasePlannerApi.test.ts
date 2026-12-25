@@ -168,18 +168,19 @@ describe("createSupabasePlannerApi", () => {
     expect(select).toHaveBeenNthCalledWith(1, "data, settings, revision");
     expect(select).toHaveBeenNthCalledWith(2, "revision");
     expect(maybeSingle).toHaveBeenCalledTimes(2);
-    expect(rpc).toHaveBeenCalledWith("save_dayflow_profile_ack", expect.objectContaining({ expected_revision: 4 }));
+    expect(rpc).toHaveBeenCalledWith("save_navopath_workspace_ack", expect.objectContaining({ target_workspace_id: null, expected_revision: 4 }));
     expect(saved.theme).toBe("dark");
     expect(api.getKnownRemoteRevision?.()).toBe(5);
   });
 
-  it("falls back to save_dayflow_profile when save_dayflow_profile_ack is unavailable", async () => {
+  it("falls back to save_dayflow_profile when unified and ack RPCs are unavailable", async () => {
     const user = { id: "user_1", email: "user@example.com" };
     const initial = profileRow(user.id, "Cloud", 2);
     const maybeSingle = vi.fn()
       .mockResolvedValueOnce({ data: initial, error: null })
       .mockResolvedValueOnce({ data: { revision: 2 }, error: null });
     const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "Could not find the function public.save_navopath_workspace_ack" } })
       .mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "Could not find the function public.save_dayflow_profile_ack" } })
       .mockImplementationOnce(async (_name, args) => ({ data: [{ data: args.next_data, settings: args.next_settings, revision: 3 }], error: null }));
     createClientMock.mockReturnValue({
@@ -191,7 +192,7 @@ describe("createSupabasePlannerApi", () => {
     const api = createSupabasePlannerApi("https://supabase.test", "anon");
     await api.getBootstrap?.();
     const saved = await api.saveSettings({ theme: "dark" });
-    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["save_dayflow_profile_ack", "save_dayflow_profile"]);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["save_navopath_workspace_ack", "save_dayflow_profile_ack", "save_dayflow_profile"]);
     expect(saved.theme).toBe("dark");
     expect(api.getKnownRemoteRevision?.()).toBe(3);
   });
@@ -370,6 +371,9 @@ describe("createSupabasePlannerApi", () => {
         id: "token_1",
         name: "My agent",
         tokenPrefix: "nvp_12345678",
+        scopeMode: "all",
+        workspaceId: undefined,
+        workspaceTitle: undefined,
         createdAt: "2026-09-22T00:00:00.000Z",
         lastUsedAt: undefined,
       },
@@ -660,7 +664,7 @@ describe("createSupabasePlannerApi", () => {
     authHandler?.("SIGNED_IN", { user: userB });
     oldProfile.resolve({ data: profileRow(userA.id, "User A"), error: null });
 
-    await expect(save).rejects.toThrow("Account changed while syncing");
+    await expect(save).rejects.toThrow("Account or workspace changed while syncing");
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -928,8 +932,7 @@ describe("createSupabasePlannerApi", () => {
 
       createClientMock
         .mockReturnValueOnce(primaryClient)
-        .mockReturnValueOnce(isolatedAddClient)
-        .mockReturnValueOnce(secondaryClientB);
+        .mockReturnValueOnce(isolatedAddClient);
 
       const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
       const { readAccountRegistry } = await import("./accountManager");
@@ -939,17 +942,9 @@ describe("createSupabasePlannerApi", () => {
 
       const added = await api.addAccount?.("b@example.com", "secret");
       expect(added).toEqual({ needsEmailCheck: false, user: userB });
+      expect(isolatedAddClient.auth.signUp).not.toHaveBeenCalled();
       expect((await api.getAuthState?.())?.user?.id).toBe(userA.id);
       expect(readAccountRegistry().accounts.map((item) => item.id)).toEqual([userA.id, userB.id]);
-
-      const preview = await api.getSecondaryAccountWorkspace?.(userB.id);
-      expect(preview?.accountId).toBe(userB.id);
-      expect(preview?.data.tasks[0]?.title).toBe("Secondary Work Task");
-      expect((await api.getAuthState?.())?.user?.id).toBe(userA.id);
-
-      const saved = await api.saveSecondaryAccountData?.(userB.id, preview!.data);
-      expect(saved?.tasks[0]?.title).toBe("Secondary Work Task");
-      expect(secondaryClientB.rpc).toHaveBeenCalledWith("save_dayflow_profile_ack", expect.any(Object));
 
       const switched = await api.switchAccount?.(userB.id);
       expect(switched?.user?.id).toBe(userB.id);
@@ -960,6 +955,133 @@ describe("createSupabasePlannerApi", () => {
       expect(removedBg).toEqual({ switchedToAccountId: undefined });
       expect((await api.getAuthState?.())?.user?.id).toBe(userB.id);
       expect(readAccountRegistry().accounts.map((item) => item.id)).toEqual([userB.id]);
+    });
+
+    it("never triggers signUp when addAccount credentials fail", async () => {
+      const userA = { id: "11111111-1111-1111-1111-111111111111", email: "a@example.com" };
+      const sessionA = { user: userA, access_token: "tok-a", refresh_token: "ref-a" };
+      const primaryClient = {
+        auth: {
+          getSession: vi.fn().mockResolvedValue({ data: { session: sessionA }, error: null }),
+          onAuthStateChange: vi.fn(),
+        },
+      };
+      const isolatedAddClient = {
+        auth: {
+          signInWithPassword: vi.fn().mockResolvedValue({ data: { user: null, session: null }, error: { message: "Invalid login credentials", status: 400 } }),
+          signUp: vi.fn(),
+        },
+      };
+      createClientMock.mockReturnValueOnce(primaryClient).mockReturnValueOnce(isolatedAddClient);
+      const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+      const api = createSupabasePlannerApi("https://supabase.test", "anon");
+      await api.getAuthState?.();
+      await expect(api.addAccount?.("typo@example.com", "wrong")).rejects.toThrow("邮箱或密码不正确");
+      expect(isolatedAddClient.auth.signUp).not.toHaveBeenCalled();
+    });
+
+    it("isolates profile cache and Realtime channels by (userId, workspaceId)", async () => {
+      const user = { id: "11111111-1111-1111-1111-111111111111", email: "a@example.com" };
+      const spaceId = "22222222-2222-4222-8222-222222222222";
+      const channelNames: string[] = [];
+      const defaultRow = profileRow(user.id, "Default Task", 1);
+      const customRow = profileRow(user.id, "Custom Space Task", 3);
+      const makeChannel = (name: string) => {
+        channelNames.push(name);
+        const ch = { on: vi.fn(() => ch), subscribe: vi.fn(() => ch) };
+        return ch;
+      };
+      const supabaseClient = {
+        auth: {
+          getSession: vi.fn().mockResolvedValue({ data: { session: { user, access_token: "tok" } }, error: null }),
+          onAuthStateChange: vi.fn(),
+        },
+        from: vi.fn((table: string) => ({
+          select: vi.fn(() => ({
+            eq: vi.fn(() => (table === "navopath_workspaces"
+              ? { eq: vi.fn(() => ({ maybeSingle: vi.fn().mockResolvedValue({ data: customRow, error: null }) })) }
+              : { maybeSingle: vi.fn().mockResolvedValue({ data: defaultRow, error: null }) })),
+          })),
+        })),
+        channel: vi.fn(makeChannel),
+        removeChannel: vi.fn(),
+      };
+      createClientMock.mockReturnValue(supabaseClient);
+
+      const { setSpace } = await import("./workspaceScope");
+      const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+      const api = createSupabasePlannerApi("https://supabase.test", "anon");
+
+      setSpace(user.id, "");
+      const bootDefault = await api.getBootstrap?.();
+      expect(bootDefault?.data?.tasks[0]?.title).toBe("Default Task");
+      expect(api.getKnownRemoteRevision?.()).toBe(1);
+      const unsubDefault = api.subscribeToRemoteChanges?.(vi.fn());
+
+      setSpace(user.id, spaceId);
+      const bootCustom = await api.getBootstrap?.();
+      expect(bootCustom?.data?.tasks[0]?.title).toBe("Custom Space Task");
+      expect(api.getKnownRemoteRevision?.()).toBe(3);
+      const unsubCustom = api.subscribeToRemoteChanges?.(vi.fn());
+
+      // Switching back to default serves its own cached revision immediately
+      setSpace(user.id, "");
+      expect(api.getKnownRemoteRevision?.()).toBe(1);
+      const cachedDefault = await api.getData();
+      expect(cachedDefault.tasks[0]?.title).toBe("Default Task");
+
+      await vi.waitFor(() => {
+        expect(channelNames).toContain(`dayflow-profile-${user.id}-default`);
+        expect(channelNames).toContain(`dayflow-profile-${user.id}-${spaceId}`);
+      });
+      unsubDefault?.();
+      unsubCustom?.();
+    });
+
+    it("stops auto-refresh and resets oauthSupabase when switching accounts", async () => {
+      const userA = { id: "11111111-1111-1111-1111-111111111111", email: "a@example.com" };
+      const userB = { id: "22222222-2222-2222-2222-222222222222", email: "b@example.com" };
+      const sessionA = { user: userA, access_token: "tok-a", refresh_token: "ref-a" };
+      const sessionB = { user: userB, access_token: "tok-b", refresh_token: "ref-b" };
+      window.localStorage.setItem("sb-supabase-acct-" + userB.id + "-auth-token", JSON.stringify(sessionB));
+
+      const primaryClient = {
+        auth: {
+          getSession: vi.fn().mockResolvedValue({ data: { session: sessionA }, error: null }),
+          setSession: vi.fn().mockResolvedValue({ data: { session: sessionB }, error: null }),
+          onAuthStateChange: vi.fn(),
+        },
+      };
+      const oauthClient1 = {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({ data: { user: userA }, error: null }),
+          stopAutoRefresh: vi.fn().mockResolvedValue(undefined),
+          oauth: { getAuthorizationDetails: vi.fn().mockResolvedValue({ data: { authorization_id: "auth-1", client: { name: "MCP" }, scope: "email", redirect_uri: "https://client.test" }, error: null }) },
+        },
+      };
+      const oauthClient2 = {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({ data: { user: userB }, error: null }),
+          stopAutoRefresh: vi.fn().mockResolvedValue(undefined),
+          oauth: { getAuthorizationDetails: vi.fn().mockResolvedValue({ data: { authorization_id: "auth-1", client: { name: "MCP" }, scope: "email", redirect_uri: "https://client.test" }, error: null }) },
+        },
+      };
+      createClientMock
+        .mockReturnValueOnce(primaryClient)
+        .mockReturnValueOnce(oauthClient1)
+        .mockReturnValueOnce(oauthClient2);
+
+      const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+      const api = createSupabasePlannerApi("https://supabase.test", "anon");
+      await api.getAuthState?.();
+      await api.getOAuthAuthorizationDetails?.("auth-1");
+      expect(oauthClient1.auth.getUser).toHaveBeenCalledTimes(1);
+
+      await api.switchAccount?.(userB.id);
+      expect(oauthClient1.auth.stopAutoRefresh).toHaveBeenCalledTimes(1);
+
+      await api.getOAuthAuthorizationDetails?.("auth-1");
+      expect(oauthClient2.auth.getUser).toHaveBeenCalledTimes(1);
     });
   });
 });

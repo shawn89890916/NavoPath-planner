@@ -8209,9 +8209,14 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-mcp-step-body { display:grid; gap:6px; min-width:0; }
 .df-mcp-step-action { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .df-mcp-field-label { color:var(--text-muted); font:600 10px/1.4 var(--paper-mono); letter-spacing:.08em; text-transform:uppercase; }
+.df-mcp-identity { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--border-subtle); border-radius:var(--radius-control); background:var(--surface-main); color:var(--text-muted); font:400 12px/1.4 var(--paper-sans); }
+.df-mcp-identity strong { color:var(--text-main); font-weight:600; }
+.df-mcp-identity-icon { display:inline-flex; align-items:center; color:var(--text-main); flex:0 0 auto; }
 .df-mcp-create-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px 10px; margin-top:4px; }
 .df-mcp-create-row .df-mcp-field-label { grid-column:1 / -1; }
 .df-mcp-create-row .ui-input { width:100%; }
+.df-mcp-scope-row { grid-column:1 / -1; display:grid; gap:4px; margin-top:2px; }
+.df-mcp-scope-badge { display:inline-flex; align-items:center; margin-inline-start:6px; padding:1px 6px; border-radius:var(--radius-control); background:var(--surface-tint); color:var(--text-muted); font:500 11px/1.35 var(--paper-sans); vertical-align:middle; }
 .df-mcp-create-row button,
 .df-mcp-step-action button { border-color:var(--accent-active); color:var(--accent-active); background:var(--paper-note); }
 .df-mcp-docs { display:grid; gap:8px; padding:0 0 14px; }
@@ -18195,6 +18200,50 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   font-weight: 600;
 }
 .oauth-consent-page [role="alert"] { color: var(--danger-ink); }
+.oauth-consent-account {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-main);
+  font-size: 13px;
+}
+.oauth-consent-account > span {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.oauth-consent-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.oauth-consent-switch select {
+  min-height: 34px;
+  max-width: 65%;
+  padding: 0 8px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-control);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font: inherit;
+}
+.oauth-consent-workspace-note {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
 .oauth-consent-client,
 li.oauth-consent-scope,
 .oauth-consent-error {
@@ -18479,15 +18528,17 @@ body[data-navopath-base-theme="light"],
 
 @media (orientation: portrait) {
   #root .df-app.mode-execute .df-compact-execute-controls:has(> .df-compact-brand) {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   #root .df-app.mode-execute .df-compact-execute-controls:has(> .df-compact-brand):has(> .df-compact-execute-tabs) {
-    grid-template-columns: 44px auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
   }
   #root .df-app .df-compact-brand {
     grid-column: 1;
-    display: grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
   }
   #root .df-app .df-compact-brand ~ .df-compact-date-display {
     grid-column: -3;
@@ -19255,6 +19306,7 @@ body[data-navopath-base-theme="light"],
 .df-notice-history { padding:12px; border-bottom:1px solid var(--paper-rule); overflow-wrap:anywhere; }
 .df-notice-history summary { cursor:pointer; }
 .df-compact-execute-controls > .df-platform-announcement { pointer-events: auto; grid-column: 1 / -1; max-height: 5rem; overflow: auto; }
+.df-compact-execute-controls > .df-compact-brand { pointer-events: auto; }
 /* The compact toolbar does not take pointer events outside its controls. */
 @media (max-width: 480px) {
   .df-week-view .df-timeline-3day-top,

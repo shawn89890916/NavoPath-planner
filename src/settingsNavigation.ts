@@ -66,7 +66,8 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("habit-candidates", { category: "plugins", pluginOwner: "official:habits" }, "候选中的习惯区", "Habits in candidates", "习惯"),
 
   entry("account", { category: "account-data" }, "个人资料与账户", "Profile & account", "avatar name plan subscription 头像 用户名 方案"),
-  entry("multi-account", { category: "account-data" }, "多账号与工作区", "Multi-account & workspaces", "switch account simultaneous login 切换 多账号 同时登录 工作区"),
+  entry("workspaces", { category: "account-data" }, "工作空间管理", "Workspaces", "space switch create rename delete icon 工作空间 新建 切换 重命名 删除"),
+  entry("multi-account", { category: "account-data" }, "已登录账号", "Signed-in accounts", "switch account multi-account add account 切换 多账号 添加账号"),
   entry("sync", { category: "account-data" }, "同步", "Sync", "cloud interval push pull 云端"),
   entry("updates", { category: "general" }, "应用更新", "App updates", "desktop version 桌面 版本"),
   entry("beta-updates", { category: "general" }, "接受 Beta 更新", "Accept Beta updates", "beta prerelease preview 测试 预览 更新"),

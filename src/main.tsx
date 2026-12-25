@@ -1,4 +1,5 @@
-import { workspaceScope, selectedSpace } from "./workspaceScope";
+import { workspaceScope, selectedSpace, subscribeSpace } from "./workspaceScope";
+import { settingsValuesEqual } from "./accountSettingsScope";
 import type { OccurrenceOutcomeBuilder } from "./utils/recurringOccurrenceOutcome";
 import type { ProjectProgressMutation } from "./utils/projectProgressActions";
 import { cleanProjectNextTasks } from "./utils/projectPrototype";
@@ -34,7 +35,6 @@ import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
 import { ExtensionMount } from "./extensions/ExtensionMount";
 import { MetricsPanelShell } from "./metrics/MetricsPanelShell";
 import { RightUtilityPanel } from "./components/RightUtilityPanel";
-const WorkspaceOverlay = lazy(() => import("./components/WorkspaceOverlay").then(m => ({ default: m.WorkspaceOverlay })));
 import { normalizePomodoroClockFont, POMODORO_EXTENSION_KEY } from "./widget/pomodoroAppearance";
 import type { ExtensionContribution } from "./extensions/types";
 import { DailyTimelineGrid, TimelineDayBoundaries } from "./components/ExecutionSharedLayout";
@@ -47,6 +47,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { Suspense, lazy } from "react";
+const WorkspaceOverlay = lazy(() => import("./components/WorkspaceOverlay").then(m => ({ default: m.WorkspaceOverlay })));
 import type { AgentAuditEntry, AgentRunState, AiConversation, CalendarEvent, Category, ExecutionLane, ExternalCalendarOccurrence, ExternalCalendarSource, Habit, Language, NullablePriority, PlannerApi, PlannerData, Priority, Project, Settings, Subtask, Task, TaskLevel, TaskRecurrence, TimelineRecord, WidgetAction, WidgetSnapshot, WidgetTimerRuntime } from "./types";
 import { callAiAssistant, decideAgentRun, listAgentAuditRuns, type AiAction } from "./aiAssistantApi";
 
@@ -210,11 +211,9 @@ const ScheduleTemplatePanel = lazy(() => import("./components/ScheduleTemplatePa
 
 const ProactiveNotificationCenter = lazy(() => import("./components/ProactiveNotificationCenter").then((module) => ({ default: module.ProactiveNotificationCenter })));
 const UnfinishedTasksDialog = lazy(() => import("./components/UnfinishedTasksDialog").then((module) => ({ default: module.UnfinishedTasksDialog })));
-const WorkspaceSwitcherBar = lazy(() => import("./components/WorkspaceSwitcherBar"));
-const SecondaryWorkspaceTasks = lazy(() => import("./components/SecondaryWorkspaceTasks"));
+const AccountWorkspaceSwitcher = lazy(() => import("./components/AccountWorkspaceSwitcher"));
 const loadMultiAccountActions = () => import("./multiAccountActions");
-import type { SecondaryWorkspaceState } from "./components/SecondaryWorkspaceTasks";
-import type { StoredAccountSummary } from "./types";
+import type { StoredAccountSummary, WorkspaceInfo } from "./types";
 
 const todayIso = () => productDemo?.date ?? localIsoDate();
 const TIMELINE_START = 0;
@@ -844,8 +843,9 @@ function App() {
   const [authNotice, setAuthNotice] = useState<AuthNotice>(null);
   const [accountRegistry, setAccountRegistry] = useState<{ activeAccountId: string | null; accounts: StoredAccountSummary[] }>({ activeAccountId: null, accounts: [] });
   const [accountBusy, setAccountBusy] = useState(false);
-  const [viewingWorkspaceId, setViewingWorkspaceId] = useState<string | null>(null);
-  const [secondaryWorkspaces, setSecondaryWorkspaces] = useState<Record<string, SecondaryWorkspaceState>>({});
+  const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
+  const [, setSpaceTick] = useState(0);
+  useEffect(() => subscribeSpace(() => setSpaceTick((n) => n + 1)), []);
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | undefined;
@@ -856,6 +856,23 @@ function App() {
     });
     return () => { active = false; unsubscribe?.(); };
   }, []);
+  const activeCloudUserId = authState?.mode === "cloud" && authState.user ? authState.user.id : null;
+  const activeWorkspaceId = activeCloudUserId ? selectedSpace(activeCloudUserId) : "";
+  const refreshWorkspaces = useCallback(async () => {
+    if (!activeCloudUserId || !window.plannerApi?.listWorkspaces) {
+      setWorkspaces([]);
+      return;
+    }
+    const rows = await window.plannerApi.listWorkspaces();
+    setWorkspaces(rows);
+  }, [activeCloudUserId]);
+  useEffect(() => {
+    if (!activeCloudUserId) {
+      setWorkspaces([]);
+      return;
+    }
+    void refreshWorkspaces().catch(() => undefined);
+  }, [activeCloudUserId, refreshWorkspaces]);
   const [shelfViewId, setShelfViewId] = useState(productDemo?.feature === "planning" ? demoTreeView.id : "");
   const [taskOperations, setTaskOperations] = useState<TaskOperation[]>([]);
   const taskOperationsRef = useRef(taskOperations);
@@ -2670,14 +2687,10 @@ if (cached?.data && cached?.settings) {
 
   const multiAccountContext = () => ({
     lang,
-    today,
     accountBusy,
     setAccountBusy,
     getAuthState: () => authStateRef.current,
-    getViewingWorkspaceId: () => viewingWorkspaceId,
-    setViewingWorkspaceId,
-    secondaryWorkspaces,
-    setSecondaryWorkspaces,
+    getCurrentSettings: () => settingsRef.current,
     flushPendingSave: () => flushPendingSave({ urgent: true }),
     flushPendingSettings: () => flushPendingSettings({ urgent: true }),
     clearPendingSaves: () => {
@@ -2698,11 +2711,22 @@ if (cached?.data && cached?.settings) {
       setUtilityPanel(null);
       setData(null);
       setSettings(null);
+      setWorkspaces([]);
     },
     loadInitial: () => loadInitial(),
-    readBootstrapCache,
-    writeBootstrapCache,
-    nowIso: () => workspaceNow().toISOString(),
+    applyAccountSettingsPatch: async (patch: Partial<Settings>) => {
+      const current = settingsRef.current;
+      if (!current) return;
+      const diff: Partial<Settings> = {};
+      for (const [k, v] of Object.entries(patch)) {
+        if (!settingsValuesEqual((current as unknown as Record<string, unknown>)[k], v)) {
+          (diff as unknown as Record<string, unknown>)[k] = v;
+        }
+      }
+      if (Object.keys(diff).length > 0) {
+        await saveSettings(diff);
+      }
+    },
     showToast,
     formatAuthError: cloudAuthFeedback,
   });
@@ -2711,21 +2735,53 @@ if (cached?.data && cached?.settings) {
     fn(await loadMultiAccountActions(), multiAccountContext());
   const handleAddAccount = (email: string, password: string, options: { switchImmediately?: boolean } = {}) => runAccount((m, c) => m.runAddAccount(c, email, password, options));
   const handleSwitchAccount = (id: string) => runAccount((m, c) => m.runSwitchAccount(c, id));
+  const handleSwitchWorkspace = (spaceId: string, label?: string) => runAccount((m, c) => m.runSwitchWorkspace(c, spaceId, label));
+  const handleCreateWorkspace = async (info: { id: string; title: string; icon: string }) => {
+    const owner = authStateRef.current?.user?.id;
+    if (!owner || !window.plannerApi?.createWorkspace) throw new Error(lang === "zh" ? "当前无法创建工作空间。" : "Cannot create workspace right now.");
+    await window.plannerApi.createWorkspace(info, undefined, owner);
+    await refreshWorkspaces();
+  };
+  const handleEditWorkspace = async (info: WorkspaceInfo) => {
+    if (!window.plannerApi?.editWorkspace) throw new Error(lang === "zh" ? "当前无法编辑工作空间。" : "Cannot edit workspace right now.");
+    await window.plannerApi.editWorkspace(info);
+    await refreshWorkspaces();
+  };
+  const handleDeleteWorkspace = async (spaceId: string) => {
+    const owner = authStateRef.current?.user?.id;
+    if (!owner || !window.plannerApi?.deleteWorkspace) throw new Error(lang === "zh" ? "当前无法删除工作空间。" : "Cannot delete workspace right now.");
+    if (accountBusy) return;
+    setAccountBusy(true);
+    try {
+      const wasActive = selectedSpace(owner) === spaceId;
+      if (wasActive) {
+        if (dataSaveTimerRef.current) window.clearTimeout(dataSaveTimerRef.current);
+        if (dataSaveRetryTimerRef.current) window.clearTimeout(dataSaveRetryTimerRef.current);
+        if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current);
+        if (settingsSaveRetryTimerRef.current) window.clearTimeout(settingsSaveRetryTimerRef.current);
+        dataSaveTimerRef.current = null;
+        dataSaveRetryTimerRef.current = null;
+        settingsSaveTimerRef.current = null;
+        settingsSaveRetryTimerRef.current = null;
+        pendingDataSaveRef.current = null;
+        pendingSettingsSaveRef.current = null;
+        dataSaveVersionRef.current += 1;
+        settingsSaveVersionRef.current += 1;
+        remoteRevisionRef.current = 0;
+      }
+      const res = await window.plannerApi.deleteWorkspace(spaceId, owner);
+      await refreshWorkspaces();
+      if (wasActive) {
+        await loadInitial();
+      }
+      return res;
+    } finally {
+      setAccountBusy(false);
+    }
+  };
   const handleSwitchToLocalWorkspace = () => runAccount((m, c) => m.runSwitchToLocalWorkspace(c));
   const handleSignOutAccount = (id: string) => runAccount((m, c) => m.runSignOutAccount(c, id));
   const handleUpdateAccountMeta = (id: string, patch: { label?: string; color?: string }) => { void loadMultiAccountActions().then((m) => m.updateStoredAccountMeta(id, patch)); };
-  const loadSecondaryWorkspace = (id: string, force = false) => runAccount((m, c) => m.runLoadSecondaryWorkspace(c, id, force));
-  const handleSelectTasksWorkspace = (id: string | null) => { setViewingWorkspaceId(id); if (id) void loadSecondaryWorkspace(id, false); };
-  const handleToggleSecondaryTask = (id: string, taskId: string) => runAccount((m, c) => m.runToggleSecondaryTask(c, id, taskId));
-  const handleSwitchFromSecondary = (id: string) => runAccount((m, c) => m.runSwitchFromSecondary(c, id));
-  const handleCopySecondaryTaskToActive = (sourceTask: Task) => {
-    const currentData = dataRef.current;
-    if (!currentData) return;
-    void loadMultiAccountActions().then((m) => {
-      void saveData({ ...currentData, tasks: [m.buildCopiedSecondaryTask(sourceTask, today, workspaceNow().toISOString()), ...currentData.tasks] });
-      showToast(lang === "zh" ? `已复制「${sourceTask.title}」到当前今日候选` : `Copied "${sourceTask.title}" to active Today's Candidates`);
-    });
-  };
 
   async function handleDeleteAccount() {
     await (await import("./CloudWorkspaceError")).runDeleteAccount({
@@ -10859,11 +10915,7 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} flushWorkspace={async () => {
-        await flushPendingSave({urgent:true});
-        await flushPendingSettings({urgent:true});
-        if (pendingDataSaveRef.current || pendingSettingsSaveRef.current || dataSaveInFlightRef.current || settingsSaveInFlightRef.current) throw Error("Pending changes");
-      }} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} workspaces={workspaces} activeWorkspaceId={activeWorkspaceId} onSwitchWorkspace={handleSwitchWorkspace} onCreateWorkspace={handleCreateWorkspace} onEditWorkspace={handleEditWorkspace} onDeleteWorkspace={handleDeleteWorkspace} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
@@ -11029,6 +11081,29 @@ if (cached?.data && cached?.settings) {
         {productDemo?.navigation?.(<ProductIcon compact />) ?? <div className="df-header-inner">
           <div className="df-brand">
             {brandControl}
+            {!productDemo && (
+              <Suspense fallback={null}>
+                <AccountWorkspaceSwitcher
+                  lang={lang}
+                  isCloudMode={authState?.mode === "cloud" && Boolean(authState.user)}
+                  cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")}
+                  accounts={accountRegistry.accounts}
+                  activeAccountId={activeCloudUserId ?? accountRegistry.activeAccountId}
+                  activeEmail={authState?.user?.email || ""}
+                  workspaces={workspaces}
+                  activeWorkspaceId={activeWorkspaceId}
+                  busy={accountBusy}
+                  onRefreshWorkspaces={refreshWorkspaces}
+                  onSwitchWorkspace={handleSwitchWorkspace}
+                  onCreateWorkspace={handleCreateWorkspace}
+                  onEditWorkspace={handleEditWorkspace}
+                  onDeleteWorkspace={handleDeleteWorkspace}
+                  onSwitchAccount={handleSwitchAccount}
+                  onSwitchToLocal={handleSwitchToLocalWorkspace}
+                  onOpenSettings={(anchor) => openSettingsSection({ category: "account-data", anchor })}
+                />
+              </Suspense>
+            )}
             {!productDemo && <Suspense fallback={null}><ExtensionHeader lang={lang} activeOwner={workspacePanel?.owner} historyActive={activeExtensionPanelId === coreHistoryView.id} onHistory={openTaskHistory} onOpenPage={openExtensionPage} onAddPlugins={() => openSettingsSection({ category: "plugins", anchor: "plugin-market" })} onPluginSettings={openPluginSettings} widget={widgetEnabled ? window.desktopApi?.widget : undefined} /></Suspense>}
           </div>
         {!productDemo && <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
@@ -11180,7 +11255,33 @@ if (cached?.data && cached?.settings) {
           ...(isOverlayPanelOpen && !candidatePanelCollapsed && overlaySidebarWidth !== null ? { "--df-candidate-overlay-width": `${overlaySidebarWidth}px` } : {}),
         } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
-            {portraitLayout && !productPresentation && <div className="df-compact-brand" inert={compactLayout && compactOverlayOpen}>{brandControl}</div>}
+            {compactLayout && !productPresentation && <div className="df-compact-brand" inert={compactLayout && compactOverlayOpen}>
+              {portraitLayout && brandControl}
+              {!productDemo && (
+                <Suspense fallback={null}>
+                  <AccountWorkspaceSwitcher
+                    compact
+                    lang={lang}
+                    isCloudMode={authState?.mode === "cloud" && Boolean(authState.user)}
+                    cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")}
+                    accounts={accountRegistry.accounts}
+                    activeAccountId={activeCloudUserId ?? accountRegistry.activeAccountId}
+                    activeEmail={authState?.user?.email || ""}
+                    workspaces={workspaces}
+                    activeWorkspaceId={activeWorkspaceId}
+                    busy={accountBusy}
+                    onRefreshWorkspaces={refreshWorkspaces}
+                    onSwitchWorkspace={handleSwitchWorkspace}
+                    onCreateWorkspace={handleCreateWorkspace}
+                    onEditWorkspace={handleEditWorkspace}
+                    onDeleteWorkspace={handleDeleteWorkspace}
+                    onSwitchAccount={handleSwitchAccount}
+                    onSwitchToLocal={handleSwitchToLocalWorkspace}
+                    onOpenSettings={(anchor) => openSettingsSection({ category: "account-data", anchor })}
+                  />
+                </Suspense>
+              )}
+            </div>}
             {compactLayout && !productDemo && <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
               history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
             {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>{saveStatusText}</span>}
@@ -11365,36 +11466,7 @@ if (cached?.data && cached?.settings) {
                 </details>}
               </div>
             )}
-            {!productDemo && !shelfView && (
-              <Suspense fallback={null}>
-                <WorkspaceSwitcherBar
-                  lang={lang}
-                  accounts={accountRegistry.accounts}
-                  activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId}
-                  isCloudMode={authState?.mode === "cloud" && Boolean(authState.user)}
-                  viewingWorkspaceId={viewingWorkspaceId}
-                  onSelectWorkspace={handleSelectTasksWorkspace}
-                  onOpenAccountSettings={() => openSettingsSection({ category: "account-data", anchor: "multi-account" })}
-                />
-              </Suspense>
-            )}
             <Activity mode={shelfView ? "hidden" : "visible"}>
-            {viewingWorkspaceId && !productDemo ? (
-              <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
-                <SecondaryWorkspaceTasks
-                  lang={lang}
-                  today={today}
-                  workspaceId={viewingWorkspaceId}
-                  account={accountRegistry.accounts.find((item) => item.id === viewingWorkspaceId)}
-                  state={secondaryWorkspaces[viewingWorkspaceId] || { workspaceId: viewingWorkspaceId, data: null, loading: true, error: "" }}
-                  switching={accountBusy}
-                  onRefresh={() => { void loadSecondaryWorkspace(viewingWorkspaceId, true); }}
-                  onSwitchWorkspace={() => { void handleSwitchFromSecondary(viewingWorkspaceId); }}
-                  onToggleTask={(taskId) => { void handleToggleSecondaryTask(viewingWorkspaceId, taskId); }}
-                  onCopyToActive={handleCopySecondaryTaskToActive}
-                />
-              </Suspense>
-            ) : (<>
             <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
               onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
                 candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
@@ -11449,7 +11521,6 @@ if (cached?.data && cached?.settings) {
                 {t(lang, "candidate.add")}
               </button>
             </form>}
-            </>)}
             </Activity>
             {shelfView && !shelfTreeOpen && (
               <div className="df-shelf-scroll" data-shelf-scroll="views">

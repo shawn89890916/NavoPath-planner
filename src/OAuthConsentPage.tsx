@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { accountDisplayTitle, readAccountRegistry } from "./accountManager";
+import type { StoredAccountSummary } from "./types";
 
 type ConsentState =
   | { status: "loading" }
@@ -19,6 +21,9 @@ const copy = {
   en: {
     title: "Connect an application",
     intro: "is requesting access to your NavoPath account.",
+    accountLabel: "Authorizing as",
+    switchAccountLabel: "Switch account",
+    workspaceNote: "OAuth 2.1 grants access across all workspaces in this account (default and custom spaces). The client can discover them via list_workspaces and pass workspaceId.",
     scopes: "Requested access",
     approve: "Approve",
     deny: "Deny",
@@ -32,6 +37,9 @@ const copy = {
   zh: {
     title: "连接应用",
     intro: "正在申请访问你的 NavoPath 账号。",
+    accountLabel: "当前授权账号",
+    switchAccountLabel: "切换账号",
+    workspaceNote: "OAuth 2.1 授权覆盖该账号下的全部工作空间（含默认空间与自建空间）。客户端可通过 list_workspaces 发现空间并在工具中指定 workspaceId。",
     scopes: "申请的权限",
     approve: "允许访问",
     deny: "拒绝",
@@ -49,45 +57,71 @@ export default function OAuthConsentPage() {
   const text = copy[lang];
   const [authorizationId] = useState(() => new URLSearchParams(window.location.search).get("authorization_id")?.trim() || "");
   const [state, setState] = useState<ConsentState>({ status: "loading" });
+  const [activeAccount, setActiveAccount] = useState<{ id: string; email?: string } | null>(null);
+  const [accounts, setAccounts] = useState<StoredAccountSummary[]>(() => readAccountRegistry().accounts);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      if (!authorizationId) {
-        setState({ status: "error", message: text.missing });
-        return;
-      }
-      const api = window.plannerApi;
-      if (!api?.getOAuthAuthorizationDetails) {
-        setState({ status: "error", message: text.failure });
-        return;
-      }
-      const { data, error } = await api.getOAuthAuthorizationDetails(authorizationId);
-      if (cancelled) return;
-      if (error || !data) {
-        setState({
-          status: "error",
-          message: error?.message.toLowerCase().includes("session") ? text.expired : text.failure,
-          details: error ? errorDetails(error) : "Supabase returned no authorization details.",
-        });
-        return;
-      }
-      if (!("authorization_id" in data)) {
-        window.location.assign(data.redirect_url);
-        return;
-      }
+  const loadRequest = async (cancelledRef: { current: boolean }) => {
+    if (!authorizationId) {
+      setState({ status: "error", message: text.missing });
+      return;
+    }
+    const api = window.plannerApi;
+    if (!api?.getOAuthAuthorizationDetails) {
+      setState({ status: "error", message: text.failure });
+      return;
+    }
+    const auth = await api.getAuthState?.().catch(() => null);
+    if (!cancelledRef.current && auth?.user) {
+      setActiveAccount(auth.user);
+    }
+    const { data, error } = await api.getOAuthAuthorizationDetails(authorizationId);
+    if (cancelledRef.current) return;
+    if (error || !data) {
       setState({
-        status: "consent",
-        clientName: data.client.name || "MCP client",
-        scopes: data.scope.split(/\s+/).filter(Boolean),
-        redirectUri: data.redirect_uri,
+        status: "error",
+        message: error?.message.toLowerCase().includes("session") ? text.expired : text.failure,
+        details: error ? errorDetails(error) : "Supabase returned no authorization details.",
       });
-    })().catch((error) => {
-      if (!cancelled) setState({ status: "error", message: text.failure, details: errorDetails(error) });
+      return;
+    }
+    if (!("authorization_id" in data)) {
+      window.location.assign(data.redirect_url);
+      return;
+    }
+    setState({
+      status: "consent",
+      clientName: data.client.name || "MCP client",
+      scopes: data.scope.split(/\s+/).filter(Boolean),
+      redirectUri: data.redirect_uri,
     });
-    return () => { cancelled = true; };
+  };
+
+  useEffect(() => {
+    const cancelledRef = { current: false };
+    setAccounts(readAccountRegistry().accounts);
+    void loadRequest(cancelledRef).catch((error) => {
+      if (!cancelledRef.current) setState({ status: "error", message: text.failure, details: errorDetails(error) });
+    });
+    return () => { cancelledRef.current = true; };
   }, [authorizationId, text.expired, text.failure, text.missing]);
+
+  async function handleSwitchAccount(targetId: string) {
+    const api = window.plannerApi;
+    if (!api?.switchAccount || busy || targetId === activeAccount?.id) return;
+    setBusy(true);
+    setState({ status: "loading" });
+    try {
+      const switched = await api.switchAccount(targetId);
+      setActiveAccount(switched.user);
+      setAccounts(readAccountRegistry().accounts);
+      await loadRequest({ current: false });
+    } catch (error) {
+      setState({ status: "error", message: text.failure, details: errorDetails(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function decide(approve: boolean) {
     const api = window.plannerApi;
@@ -105,16 +139,41 @@ export default function OAuthConsentPage() {
     }
   }
 
+  const activeSummary = accounts.find((item) => item.id === activeAccount?.id);
+
   return <main className="oauth-consent-page">
     <section className="oauth-consent-content" aria-labelledby="oauth-consent-title">
       <p className="oauth-consent-kicker">NAVOPATH · AUTHORIZATION</p>
       <h1 id="oauth-consent-title">{text.title}</h1>
+      {activeAccount?.email && (
+        <div className="oauth-consent-account">
+          <span>{text.accountLabel}</span>
+          <strong>{activeSummary ? `${accountDisplayTitle(activeSummary)} · ${activeAccount.email}` : activeAccount.email}</strong>
+          {accounts.length > 1 && window.plannerApi?.switchAccount && (
+            <label className="oauth-consent-switch">
+              <span>{text.switchAccountLabel}</span>
+              <select
+                value={activeAccount.id}
+                disabled={busy}
+                onChange={(event) => void handleSwitchAccount(event.target.value)}
+              >
+                {accounts.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {accountDisplayTitle(item)} ({item.email})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
       {state.status === "loading" && <p role="status">{text.loading}</p>}
       {state.status === "error" && <p className="oauth-consent-error" role="alert">
         {state.message}{state.details && <><br /><code>{state.details}</code></>}
       </p>}
       {state.status === "consent" && <>
         <p className="oauth-consent-client"><strong>{state.clientName}</strong> {text.intro}</p>
+        <p className="oauth-consent-workspace-note">{text.workspaceNote}</p>
         <h2>{text.scopes}</h2>
         <ul>{state.scopes.map((scope) => <li className="oauth-consent-scope" key={scope}>{text.scopeNames[scope] || scope}</li>)}</ul>
         <p className="oauth-consent-redirect">{state.redirectUri}</p>

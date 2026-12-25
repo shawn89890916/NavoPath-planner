@@ -15,6 +15,21 @@ import { validatePluginPreferences } from "./extensions";
 import { applySyncSnapshot, buildActions, confirmInitialSync, createInitialPreview, emptySyncState, normalizeSyncSnapshot, resolveSyncConflict, restoreSyncEntity, type SyncSide, type SyncState } from "./superProductivitySync";
 import { checkSyncBridgeRevision, lookupSpSyncState, parseKnownRevision, saveProfileAsServiceAck, saveSpSyncState, shouldTouchLastUsedAt } from "./syncHttp";
 import {
+  assertNotLockedToCustomWorkspace,
+  authenticateMcpToken,
+  filterWorkspacesForScope,
+  listUserWorkspaces,
+  normalizeScopeMode,
+  readWorkspaceProfile,
+  resolveAndReadWorkspace,
+  resolveTargetWorkspace,
+  resolveWorkspaceTargetId,
+  saveWorkspaceProfileAck,
+  workspaceMeta,
+  type AgentProps,
+  type ResolvedWorkspace,
+} from "./workspaces";
+import {
   batchUpdateTasks,
   confirmChange,
   configureCloudAssistant,
@@ -43,7 +58,6 @@ interface Env extends CloudAssistantEnv {
 
 type Json = Record<string, any>;
 type Profile = { data: Json; settings: Json; revision: number; updated_at?: string };
-type AgentProps = { userId: string };
 
 const oauthSecuritySchemes = [{ type: "oauth2", scopes: ["email"] }];
 const oauthProtectedResourcePath = "/.well-known/oauth-protected-resource";
@@ -74,19 +88,15 @@ async function sha256(value: string) {
 async function authenticate(request: Request, env: Env) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token?.startsWith("nvp_")) return null;
-  let query: Response;
-  try {
-    query = await db(env, `navopath_mcp_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
-  } catch {
-    return tokenLookupUnavailable;
-  }
-  if (!query.ok) return tokenLookupUnavailable;
-  const match = (await query.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
-  if (!match) return null;
-  if (shouldTouchLastUsedAt(match.last_used_at)) {
-    void db(env, `navopath_mcp_tokens?id=eq.${match.id}`, { method: "PATCH", body: JSON.stringify({ last_used_at: now() }) });
-  }
-  return { userId: match.user_id, token };
+  const auth = await authenticateMcpToken(
+    (path, init) => db(env, path, init),
+    token,
+    await sha256(token),
+    now,
+    shouldTouchLastUsedAt,
+  );
+  if (auth === "unavailable") return tokenLookupUnavailable;
+  return auth;
 }
 
 async function authenticateCalendarToken(token: string, env: Env, ctx: ExecutionContext) {
@@ -257,15 +267,15 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
   return syncResponse({ error: "Not found" }, 404);
 }
 
-async function getProfile(env: Env, userId: string): Promise<Profile> {
-  const response = await db(env, `dayflow_profiles?select=data,settings,revision,updated_at&user_id=eq.${userId}&limit=1`);
-  const rows = await response.json() as Profile[];
-  if (!response.ok || !rows[0]) throw new Error("Workspace not found");
-  return rows[0];
+async function getProfile(env: Env, userId: string, workspaceId: string | null = null): Promise<Profile> {
+  return readWorkspaceProfile((path, init) => db(env, path, init), userId, workspaceId);
 }
 
-async function saveProfile(env: Env, userId: string, profile: Profile, patch: Partial<Profile>) {
-  return saveProfileAsServiceAck((path, init) => db(env, path, init), userId, profile, patch);
+async function saveProfile(env: Env, userId: string, profile: Profile, patch: Partial<Profile>, workspaceId: string | null = null) {
+  if (workspaceId === null) {
+    return saveProfileAsServiceAck((path, init) => db(env, path, init), userId, profile, patch);
+  }
+  return saveWorkspaceProfileAck((path, init) => db(env, path, init), userId, workspaceId, profile, patch);
 }
 
 const snapshot = (profile: Profile, userId: string) => ({
@@ -321,6 +331,27 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
     return this.props.userId;
   }
 
+  private agentProps(): AgentProps {
+    if (!this.props?.userId) throw new Error("Authentication context missing");
+    return {
+      userId: this.props.userId,
+      scopeMode: normalizeScopeMode(this.props.scopeMode),
+      boundWorkspaceId: this.props.boundWorkspaceId ?? null,
+    };
+  }
+
+  private async resolveSpace(requestedWorkspaceId?: string): Promise<ResolvedWorkspace> {
+    return resolveTargetWorkspace((path, init) => db(this.env, path, init), this.agentProps(), requestedWorkspaceId);
+  }
+
+  private async resolveAndReadSpace(requestedWorkspaceId?: string): Promise<{ target: ResolvedWorkspace; profile: Profile }> {
+    return resolveAndReadWorkspace((path, init) => db(this.env, path, init), this.agentProps(), requestedWorkspaceId);
+  }
+
+  private resolveTargetId(requestedWorkspaceId?: string): string | null {
+    return resolveWorkspaceTargetId(this.agentProps(), requestedWorkspaceId);
+  }
+
   async init() {
     const protocolServer = this.server.server;
     const setRequestHandler = protocolServer.setRequestHandler.bind(protocolServer);
@@ -341,13 +372,30 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return setRequestHandler(schema, handler);
     }) as typeof protocolServer.setRequestHandler;
 
-    this.server.registerTool("get_workspace_summary", { description: "Return project and task counts.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
-      const { data } = await getProfile(this.env, this.userId());
+    const workspaceIdParam = z.string().optional().describe('Target workspace ID: "default" or a UUID from list_workspaces. Omit to use the default workspace (or the bound workspace for single-workspace tokens).');
+
+    this.server.registerTool("list_workspaces", { description: "List workspaces available to this NavoPath connection and report whether this credential is locked to a single workspace.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
+      const props = this.agentProps();
+      const all = await listUserWorkspaces((path, init) => db(this.env, path, init), props.userId);
+      const workspaces = filterWorkspacesForScope(all, props);
+      return result({
+        scope: {
+          mode: props.scopeMode,
+          locked: props.scopeMode !== "all",
+          boundWorkspaceId: props.scopeMode === "workspace" ? props.boundWorkspaceId : props.scopeMode === "default" ? "default" : null,
+        },
+        workspaces,
+      });
+    });
+
+    this.server.registerTool("get_workspace_summary", { description: "Return project and task counts for the target workspace.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { workspaceId: workspaceIdParam } }, async ({ workspaceId }) => {
+      const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
       const tasks = data.tasks || [];
-      return result({ projects: (data.projects || []).length, openTasks: tasks.filter((task: Json) => !task.completed).length, completedTasks: tasks.filter((task: Json) => task.completed).length });
+      return result({ ...workspaceMeta(target), projects: (data.projects || []).length, openTasks: tasks.filter((task: Json) => !task.completed).length, completedTasks: tasks.filter((task: Json) => task.completed).length });
     });
 
     this.server.registerTool("sync_get_snapshot", { description: "Read the complete workspace for a user-owned folder sync bridge. The result contains private planner data; keep it in the user's chosen sync folder only.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
+      assertNotLockedToCustomWorkspace(this.agentProps(), "sync_get_snapshot");
       const profile = await getProfile(this.env, this.userId());
       if (!cloudDriveSyncAllowed(profile.settings)) throw new Error("SYNC_BRIDGE_DISABLED");
       return result(snapshot(profile, this.userId()));
@@ -356,149 +404,154 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
     this.server.registerTool("sync_merge_snapshot", { description: "Merge a versioned folder snapshot into this workspace by record modification time and deletion tombstones.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: {
       version: z.literal(1), accountId: z.string(), updatedAt: z.string(), data: z.record(z.string(), z.unknown()), settings: z.record(z.string(), z.unknown()),
     } }, async (input) => {
+      assertNotLockedToCustomWorkspace(this.agentProps(), "sync_merge_snapshot");
       return result(await mergeSyncSnapshot(this.env, this.userId(), input));
     });
 
     this.server.registerTool("sync_report_status", { description: "Report the health of a local folder sync bridge.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: {
       deviceId: z.string(), deviceName: z.string(), folderPath: z.string(), status: z.enum(["running", "error", "stopped"]), lastSuccessAt: z.string().optional(), error: z.string().optional(),
     } }, async (input) => {
+      assertNotLockedToCustomWorkspace(this.agentProps(), "sync_report_status");
       return result(await reportSyncBridgeStatus(this.env, this.userId(), input));
     });
 
-    this.server.registerTool("list_projects", { description: "List projects in display order.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
-      const { data } = await getProfile(this.env, this.userId());
-      return result([...(data.projects || [])].sort((a: Json, b: Json) => Number(a.order || 0) - Number(b.order || 0)));
+    this.server.registerTool("list_projects", { description: "List projects in display order.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { workspaceId: workspaceIdParam } }, async ({ workspaceId }) => {
+      const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), projects: [...(data.projects || [])].sort((a: Json, b: Json) => Number(a.order || 0) - Number(b.order || 0)) });
     });
 
-    this.server.registerTool("list_tasks", { description: "List tasks with optional project and completion filters.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { projectId: z.string().optional(), completed: z.boolean().optional() } }, async ({ projectId, completed }) => {
-      const { data } = await getProfile(this.env, this.userId());
-      return result((data.tasks || []).filter((task: Json) => (!projectId || task.projectId === projectId) && (completed === undefined || Boolean(task.completed) === completed)));
+    this.server.registerTool("list_tasks", { description: "List tasks with optional project and completion filters.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { projectId: z.string().optional(), completed: z.boolean().optional(), workspaceId: workspaceIdParam } }, async ({ projectId, completed, workspaceId }) => {
+      const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), tasks: (data.tasks || []).filter((task: Json) => (!projectId || task.projectId === projectId) && (completed === undefined || Boolean(task.completed) === completed)) });
     });
 
-    this.server.registerTool("list_calendar", { description: "List scheduled task blocks in an inclusive date range.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) } }, async ({ from, to }) => {
-      const { data } = await getProfile(this.env, this.userId());
+    this.server.registerTool("list_calendar", { description: "List scheduled task blocks in an inclusive date range.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), workspaceId: workspaceIdParam } }, async ({ from, to, workspaceId }) => {
+      const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
       const blocks = (data.tasks || []).flatMap((task: Json) =>
         (task.timelineRecords || [])
           .filter((record: Json) => record.scheduledDate >= from && record.scheduledDate <= to)
           .map((record: Json) => ({ taskId: task.id, title: task.title, projectId: task.projectId, ...record })),
       );
-      return result(blocks);
+      return result({ ...workspaceMeta(target), blocks });
     });
 
-    this.server.registerTool("get_task", { description: "Read one task's full details, individual execution records, and recorded timer/manual time entries. Use record IDs from this result when rating engagement.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string() } }, async ({ taskId }) => {
-      const { data } = await getProfile(this.env, this.userId());
+    this.server.registerTool("get_task", { description: "Read one task's full details, individual execution records, and recorded timer/manual time entries. Use record IDs from this result when rating engagement.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string(), workspaceId: workspaceIdParam } }, async ({ taskId, workspaceId }) => {
+      const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
       const task = (data.tasks || []).find((item: Json) => item.id === taskId);
       if (!task) throw new Error("Task not found");
-      return result({ task, timeEntries: (data.timeEntries || []).filter((entry: Json) => entry.taskId === taskId) });
+      return result({ ...workspaceMeta(target), task, timeEntries: (data.timeEntries || []).filter((entry: Json) => entry.taskId === taskId) });
     });
 
     this.server.registerTool("list_engagement", { description: "Read engagement ratings (10–100%, default 80%) and duration-weighted totals for all non-cancelled executions, including scheduled and unfinished executions. Date filters select executions by their START date, including a full cross-midnight execution. Undated tasks are excluded when a date filter is supplied. Summary covers all matches, entries are paginated. These are scheduled/estimated durations, not measured focus. statisticsMinutes weights completed executions when enabled; unfinished executions keep raw duration. Disabling uses raw duration for all executions and retains saved ratings.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {
-      taskId: z.string().optional(), projectId: z.string().optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), offset: z.number().int().nonnegative().default(0), limit: z.number().int().min(1).max(200).default(100),
-    } }, async (filters) => {
-      const { data, settings } = await getProfile(this.env, this.userId());
-      return result(listEngagement(data.tasks || [], settings.featureEngagementEnabled === true, filters));
+      taskId: z.string().optional(), projectId: z.string().optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), offset: z.number().int().nonnegative().default(0), limit: z.number().int().min(1).max(200).default(100), workspaceId: workspaceIdParam,
+    } }, async ({ workspaceId, ...filters }) => {
+      const { target, profile: { data, settings } } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), ...listEngagement(data.tasks || [], settings.featureEngagementEnabled === true, filters) });
     });
 
     this.server.registerTool("set_engagement", { description: "Save a USER-SUPPLIED self-rating for one non-cancelled execution, including scheduled and unfinished executions: 10–100 in steps of 10. Never infer a rating from task content. recordId is required when the task has execution records; only that record changes. Tasks without execution records can also be rated before completion. Does not enable Engagement automatically. Supports audit, idempotency and undo_change.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true }, inputSchema: {
-      taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), recordId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).optional(), engagement: z.number().int().min(10).max(100).multipleOf(10), idempotency_key: z.string().min(8).max(240),
-    } }, async ({ taskId, recordId, engagement, idempotency_key }) => {
-      return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "set_engagement", taskId, recordId, engagement }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Updated execution engagement" }));
+      taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), recordId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).optional(), engagement: z.number().int().min(10).max(100).multipleOf(10), idempotency_key: z.string().min(8).max(240), workspaceId: workspaceIdParam,
+    } }, async ({ taskId, recordId, engagement, idempotency_key, workspaceId }) => {
+      const targetId = this.resolveTargetId(workspaceId);
+      return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "set_engagement", taskId, recordId, engagement }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Updated execution engagement", workspaceId: targetId }));
     });
 
     this.server.registerTool("list_habits", { description: "Read habits and their saved daily completion records, without changing task or habit state. Date filters apply to dailyStates; habits without matching records remain visible. Archived habits are excluded by default.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {
-      habitId: z.string().optional(), includeArchived: z.boolean().default(false), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    } }, async ({ habitId, includeArchived, from, to }) => {
+      habitId: z.string().optional(), includeArchived: z.boolean().default(false), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), workspaceId: workspaceIdParam,
+    } }, async ({ habitId, includeArchived, from, to, workspaceId }) => {
       if (from && to && from > to) throw new Error("from must be on or before to");
-      const { data } = await getProfile(this.env, this.userId());
+      const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
       const habits = (data.habits || []).filter((habit: Json) => (!habitId || habit.id === habitId) && (includeArchived || !habit.archived)).sort((a: Json, b: Json) => (a.order || 0) - (b.order || 0));
       const ids = new Set(habits.map((habit: Json) => habit.id));
-      return result({ habits, dailyStates: (data.habitDailyStates || []).filter((state: Json) => ids.has(state.habitId) && (!from || state.date >= from) && (!to || state.date <= to)) });
+      return result({ ...workspaceMeta(target), habits, dailyStates: (data.habitDailyStates || []).filter((state: Json) => ids.has(state.habitId) && (!from || state.date >= from) && (!to || state.date <= to)) });
     });
 
     this.server.registerTool("list_plugin_mcp_capabilities", {
-      description: "Discover the installed plugin MCP capabilities currently granted in this NavoPath account. Uses the same NavoPath authorization as the planner tools.",
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {},
-    }, async () => {
-      const { settings } = await getProfile(this.env, this.userId());
-      return result(listPluginMcpCapabilities(settings));
+      description: "Discover the installed plugin MCP capabilities currently granted in this NavoPath account or workspace. Uses the same NavoPath authorization as the planner tools.",
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { workspaceId: workspaceIdParam },
+    }, async ({ workspaceId }) => {
+      const { target, profile: { settings } } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), capabilities: listPluginMcpCapabilities(settings) });
     });
 
     this.server.registerTool("get_plugin_mcp_settings", {
       description: "Read just the declared and approved cloud-settings fields of an installed plugin. Use the owner from list_plugin_mcp_capabilities.",
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { owner: z.string().regex(PLUGIN_OWNER_PATTERN) },
-    }, async ({ owner }) => {
-      const { settings } = await getProfile(this.env, this.userId());
-      return result({ owner, settings: readPluginSettings(settings, owner) });
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { owner: z.string().regex(PLUGIN_OWNER_PATTERN), workspaceId: workspaceIdParam },
+    }, async ({ owner, workspaceId }) => {
+      const { target, profile: { settings } } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), owner, settings: readPluginSettings(settings, owner) });
     });
 
     this.server.registerTool("update_plugin_mcp_settings", {
       description: "Set the declared and approved cloud-settings fields of an installed plugin. Use the owner and write fields from list_plugin_mcp_capabilities.",
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { owner: z.string().regex(PLUGIN_OWNER_PATTERN), patch: z.record(z.string(), z.json()) },
-    }, async ({ owner, patch }) => {
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { owner: z.string().regex(PLUGIN_OWNER_PATTERN), patch: z.record(z.string(), z.json()), workspaceId: workspaceIdParam },
+    }, async ({ owner, patch, workspaceId }) => {
       const userId = this.userId();
-      const profile = await getProfile(this.env, userId);
-      await saveProfile(this.env, userId, profile, { settings: writePluginSettings(profile.settings, owner, patch, now()) });
-      return result({ owner, updatedFields: Object.keys(patch) });
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      await saveProfile(this.env, userId, profile, { settings: writePluginSettings(profile.settings, owner, patch, now()) }, target.workspaceId);
+      return result({ ...workspaceMeta(target), owner, updatedFields: Object.keys(patch) });
     });
 
     this.server.registerTool("list_schedule_templates", {
       description: "List reusable schedule templates, including built-in templates. Pass templateId to read all blocks and updatedAt for one template.",
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-      inputSchema: { templateId: templateId.optional(), offset: z.number().int().min(0).max(10_000).default(0), limit: z.number().int().min(1).max(100).default(50) },
-    }, async ({ templateId, offset, limit }) => {
-      return result(listScheduleTemplates(await getProfile(this.env, this.userId()), templateId, offset, limit));
+      inputSchema: { templateId: templateId.optional(), offset: z.number().int().min(0).max(10_000).default(0), limit: z.number().int().min(1).max(100).default(50), workspaceId: workspaceIdParam },
+    }, async ({ templateId, offset, limit, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), ...listScheduleTemplates(profile, templateId, offset, limit) });
     });
 
     this.server.registerTool("create_schedule_template", {
       description: "Save a reusable schedule template. Provide its named blocks with exact local HH:mm clock times. End at or before start means the next day. This does not add dates or tasks to the calendar.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { title: templateTitle, slots: templateSlots, idempotency_key: z.string().min(8).max(240) },
-    }, async ({ title, slots, idempotency_key }) => {
+      inputSchema: { title: templateTitle, slots: templateSlots, idempotency_key: z.string().min(8).max(240), workspaceId: workspaceIdParam },
+    }, async ({ title, slots, idempotency_key, workspaceId }) => {
       const userId = this.userId();
       const id = "template_mcp_" + await sha256(idempotency_key);
-      const profile = await getProfile(this.env, userId);
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
       const change = createScheduleTemplate(profile, { id, title, slots }, now(), () => uid("period"));
-      if (change.data) await saveProfile(this.env, userId, profile, { data: change.data });
-      return result({ template: change.template, created: Boolean(change.data) });
+      if (change.data) await saveProfile(this.env, userId, profile, { data: change.data }, target.workspaceId);
+      return result({ ...workspaceMeta(target), template: change.template, created: Boolean(change.data) });
     });
 
     this.server.registerTool("update_schedule_template", {
       description: "Edit an existing template in place, including an account's built-in template. Supplied slots replace the whole block list. Omitted title or slots remain as saved. Pass expectedUpdatedAt from list_schedule_templates to guard concurrent edits (empty string for an unedited built-in).",
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      inputSchema: { templateId, title: templateTitle.optional(), slots: templateSlots.optional(), expectedUpdatedAt: z.string().max(64).optional() },
-    }, async ({ templateId, title, slots, expectedUpdatedAt }) => {
+      inputSchema: { templateId, title: templateTitle.optional(), slots: templateSlots.optional(), expectedUpdatedAt: z.string().max(64).optional(), workspaceId: workspaceIdParam },
+    }, async ({ templateId, title, slots, expectedUpdatedAt, workspaceId }) => {
       const userId = this.userId();
-      const profile = await getProfile(this.env, userId);
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
       const change = updateScheduleTemplate(profile, { id: templateId, title, slots, expectedUpdatedAt }, now(), () => uid("period"));
-      await saveProfile(this.env, userId, profile, { data: change.data });
-      return result({ template: change.template });
+      await saveProfile(this.env, userId, profile, { data: change.data }, target.workspaceId);
+      return result({ ...workspaceMeta(target), template: change.template });
     });
 
-    this.server.registerTool("get_settings", { description: "Read safe display, AI, planning, Engagement, and plugin installation settings.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
-      const { settings } = await getProfile(this.env, this.userId());
-      return result({ ...Object.fromEntries(allowedSettings.map((key) => [key, settings[key]])), featureEngagementEnabled: settings.featureEngagementEnabled === true, extensions: validatePluginPreferences(settings.extensions || { version: 1, sources: [], installed: {}, removed: {}, activeTheme: null, autoCheckUpdates: true, autoUpdate: false }) });
+    this.server.registerTool("get_settings", { description: "Read safe display, AI, planning, Engagement, and plugin installation settings.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { workspaceId: workspaceIdParam } }, async ({ workspaceId }) => {
+      const { target, profile: { settings } } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), ...Object.fromEntries(allowedSettings.map((key) => [key, settings[key]])), featureEngagementEnabled: settings.featureEngagementEnabled === true, extensions: validatePluginPreferences(settings.extensions || { version: 1, sources: [], installed: {}, removed: {}, activeTheme: null, autoCheckUpdates: true, autoUpdate: false }) });
     });
 
-    this.server.registerTool("update_settings", { description: "Update allowlisted settings. Set extensions to a complete plugin-preferences object to add and enable a package from a public HTTPS source with its manifest and SHA-256. NavoPath clients verify the package before running it. Installed plugin code runs with the user's NavoPath access, so only install code you trust.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { patch: z.record(z.string(), z.unknown()) } }, async ({ patch }) => {
+    this.server.registerTool("update_settings", { description: "Update allowlisted settings. Set extensions to a complete plugin-preferences object to add and enable a package from a public HTTPS source with its manifest and SHA-256. NavoPath clients verify the package before running it. Installed plugin code runs with the user's NavoPath access, so only install code you trust.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { patch: z.record(z.string(), z.unknown()), workspaceId: workspaceIdParam } }, async ({ patch, workspaceId }) => {
       if ("featureEngagementEnabled" in patch && typeof patch.featureEngagementEnabled !== "boolean") throw new Error("featureEngagementEnabled must be a boolean");
       if ("extensions" in patch) patch.extensions = validatePluginPreferences(patch.extensions);
-      const profile = await getProfile(this.env, this.userId());
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
       const safePatch = Object.fromEntries(Object.entries(patch).filter(([key]) => allowedSettings.includes(key)));
-      const saved = await saveProfile(this.env, this.userId(), profile, { settings: { ...profile.settings, ...safePatch } });
-      return result(Object.fromEntries(allowedSettings.map((key) => [key, saved.settings[key]])));
+      const saved = await saveProfile(this.env, this.userId(), profile, { settings: { ...profile.settings, ...safePatch } }, target.workspaceId);
+      return result({ ...workspaceMeta(target), ...Object.fromEntries(allowedSettings.map((key) => [key, saved.settings[key]])) });
     });
 
-    this.server.registerTool("create_project", { description: "Create a project.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(200), notes: z.string().max(5000).optional() } }, async ({ title, notes }) => {
-      const profile = await getProfile(this.env, this.userId());
+    this.server.registerTool("create_project", { description: "Create a project.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(200), notes: z.string().max(5000).optional(), workspaceId: workspaceIdParam } }, async ({ title, notes, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
       const projects = profile.data.projects || [];
       const item = { id: uid("project"), title, category: "project", notes: notes || "", completed: false, order: projects.length, createdAt: now(), updatedAt: now() };
-      await saveProfile(this.env, this.userId(), profile, { data: { ...profile.data, projects: [...projects, item], events: [] } });
-      return result(item);
+      await saveProfile(this.env, this.userId(), profile, { data: { ...profile.data, projects: [...projects, item], events: [] } }, target.workspaceId);
+      return result({ ...workspaceMeta(target), project: item });
     });
 
-    this.server.registerTool("create_task", { description: "Create a task and optionally schedule it. dueDate is a deadline; date is the schedule date. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(300), projectId: z.string().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), durationMinutes: z.number().int().min(15).max(1440).default(30), notes: z.string().max(10000).optional(), idempotency_key: z.string().min(8).max(240) } }, async ({ title, projectId, dueDate, date, startTime, durationMinutes, notes, idempotency_key }) => {
+    this.server.registerTool("create_task", { description: "Create a task and optionally schedule it. dueDate is a deadline; date is the schedule date. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { title: z.string().trim().min(1).max(300), projectId: z.string().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), durationMinutes: z.number().int().min(15).max(1440).default(30), notes: z.string().max(10000).optional(), idempotency_key: z.string().min(8).max(240), workspaceId: workspaceIdParam } }, async ({ title, projectId, dueDate, date, startTime, durationMinutes, notes, idempotency_key, workspaceId }) => {
       if (startTime && !isQuarterHourTime(startTime)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
       if (durationMinutes % 15 !== 0) throw new Error("SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID");
+      const targetId = this.resolveTargetId(workspaceId);
       const outcome = await batchUpdateTasks(this.env, this.userId(), {
         operations: [{ type: "create_task", title, projectId, dueDate, date: date || (startTime ? today() : undefined), startTime, durationMinutes, notes }],
         dryRun: false,
@@ -506,32 +559,37 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
         idempotencyKey: idempotency_key,
         source: "mcp",
         summary: `Created task: ${title}`,
+        workspaceId: targetId,
       });
-      return result(outcome.changes?.find((change: Json) => change.entity === "task")?.after || outcome);
+      const task = outcome.changes?.find((change: Json) => change.entity === "task")?.after;
+      return result(task ? { workspaceId: outcome.workspaceId, workspaceTitle: outcome.workspaceTitle, isDefaultWorkspace: outcome.isDefaultWorkspace, task } : outcome);
     });
 
-    this.server.registerTool("update_task", { description: "Update safe task fields, including user-controlled cloud schedule and hard-deadline locks.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string(), patch: z.object({ title: z.string().trim().min(1).max(300).optional(), projectId: z.string().nullable().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), notes: z.string().max(10000).optional(), completed: z.boolean().optional(), scheduleLocked: z.boolean().optional(), hardDeadline: z.boolean().optional() }) } }, async ({ taskId, patch }) => {
-      const profile = await getProfile(this.env, this.userId());
+    this.server.registerTool("update_task", { description: "Update safe task fields, including user-controlled cloud schedule and hard-deadline locks.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string(), patch: z.object({ title: z.string().trim().min(1).max(300).optional(), projectId: z.string().nullable().optional(), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), notes: z.string().max(10000).optional(), completed: z.boolean().optional(), scheduleLocked: z.boolean().optional(), hardDeadline: z.boolean().optional() }), workspaceId: workspaceIdParam } }, async ({ taskId, patch, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
       const tasks = profile.data.tasks || [];
       const index = tasks.findIndex((task: Json) => task.id === taskId);
       if (index < 0) throw new Error("Task not found");
       const next = { ...tasks[index], ...patch, projectId: patch.projectId === null ? undefined : patch.projectId ?? tasks[index].projectId, updatedAt: now() };
-      await saveProfile(this.env, this.userId(), profile, { data: { ...profile.data, tasks: tasks.map((task: Json, i: number) => i === index ? next : task), events: [] } });
-      return result(next);
+      await saveProfile(this.env, this.userId(), profile, { data: { ...profile.data, tasks: tasks.map((task: Json, i: number) => i === index ? next : task), events: [] } }, target.workspaceId);
+      return result({ ...workspaceMeta(target), task: next });
     });
 
-    this.server.registerTool("get_changes_since", { description: "Return audited NavoPath changes after a monotonic cursor.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().default(0) } }, async ({ cursor }) => {
-      return result(await getChangesSince(this.env, this.userId(), cursor));
+    this.server.registerTool("get_changes_since", { description: "Return audited NavoPath changes after a monotonic cursor.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().default(0), workspaceId: workspaceIdParam } }, async ({ cursor, workspaceId }) => {
+      const target = await this.resolveSpace(workspaceId);
+      return result({ ...workspaceMeta(target), ...(await getChangesSince(this.env, this.userId(), cursor, target.workspaceId)) });
     });
 
-    this.server.registerTool("reschedule_task", { description: "Move or create the active schedule block for a task with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional() } }, async ({ taskId, startTime, durationMinutes, date, idempotency_key, reason }) => {
+    this.server.registerTool("reschedule_task", { description: "Move or create the active schedule block for a task with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional(), workspaceId: workspaceIdParam } }, async ({ taskId, startTime, durationMinutes, date, idempotency_key, reason, workspaceId }) => {
       if (!isQuarterHourTime(startTime) || durationMinutes % 15 !== 0) throw new Error("SCHEDULE_MUST_USE_15_MINUTE_GRID");
-      return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "reschedule_task", taskId, startTime, durationMinutes, date, reason }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Rescheduled task", reason }));
+      const targetId = this.resolveTargetId(workspaceId);
+      return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "reschedule_task", taskId, startTime, durationMinutes, date, reason }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Rescheduled task", reason, workspaceId: targetId }));
     });
 
-    this.server.registerTool("upsert_schedule_block", { description: "Create or update one schedule block with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), blockId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional() } }, async ({ taskId, blockId, startTime, durationMinutes, date, idempotency_key, reason }) => {
+    this.server.registerTool("upsert_schedule_block", { description: "Create or update one schedule block with conflict checks, audit, idempotency, and undo. Scheduled times and durations must use 15-minute increments.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/), blockId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).optional(), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMinutes: z.number().int().min(15).max(1440), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idempotency_key: z.string().min(8).max(240), reason: z.string().max(500).optional(), workspaceId: workspaceIdParam } }, async ({ taskId, blockId, startTime, durationMinutes, date, idempotency_key, reason, workspaceId }) => {
       if (!isQuarterHourTime(startTime) || durationMinutes % 15 !== 0) throw new Error("SCHEDULE_MUST_USE_15_MINUTE_GRID");
-      return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "upsert_schedule_block", taskId, blockId, startTime, durationMinutes, date, reason }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Upserted schedule block", reason }));
+      const targetId = this.resolveTargetId(workspaceId);
+      return result(await batchUpdateTasks(this.env, this.userId(), { operations: [{ type: "upsert_schedule_block", taskId, blockId, startTime, durationMinutes, date, reason }], dryRun: false, commit: true, idempotencyKey: idempotency_key, source: "mcp", summary: "Upserted schedule block", reason, workspaceId: targetId }));
     });
 
     const batchOperation = z.object({
@@ -539,45 +597,53 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       recordId: z.string().optional(), engagement: z.number().int().min(10).max(100).multipleOf(10).optional(),
       taskId: z.string().optional(), blockId: z.string().optional(), title: z.string().optional(), projectId: z.string().nullable().optional(), dueDate: z.string().optional(), date: z.string().optional(), startTime: z.string().optional(), durationMinutes: z.number().optional(), notes: z.string().optional(), patch: z.record(z.string(), z.unknown()).optional(), subtasks: z.array(z.object({ title: z.string(), estimateMinutes: z.number().optional() })).optional(), reason: z.string().optional(),
     });
-    this.server.registerTool("batch_update_tasks", { description: "Preview or atomically commit a validated batch of task changes. Every committed batch is idempotent, audited, and undoable.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { operations: z.array(batchOperation).min(1).max(30), dry_run: z.boolean(), commit: z.boolean(), idempotency_key: z.string().min(8).max(240), summary: z.string().max(1200).optional(), reason: z.string().max(1200).optional() } }, async ({ operations, dry_run, commit, idempotency_key, summary, reason }) => {
-      return result(await batchUpdateTasks(this.env, this.userId(), { operations, dryRun: dry_run, commit, idempotencyKey: idempotency_key, source: "mcp", summary, reason }));
+    this.server.registerTool("batch_update_tasks", { description: "Preview or atomically commit a validated batch of task changes. Every committed batch is idempotent, audited, and undoable.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { operations: z.array(batchOperation).min(1).max(30), dry_run: z.boolean(), commit: z.boolean(), idempotency_key: z.string().min(8).max(240), summary: z.string().max(1200).optional(), reason: z.string().max(1200).optional(), workspaceId: workspaceIdParam } }, async ({ operations, dry_run, commit, idempotency_key, summary, reason, workspaceId }) => {
+      const targetId = this.resolveTargetId(workspaceId);
+      return result(await batchUpdateTasks(this.env, this.userId(), { operations, dryRun: dry_run, commit, idempotencyKey: idempotency_key, source: "mcp", summary, reason, workspaceId: targetId }));
     });
 
-    this.server.registerTool("get_activity_history", { description: "Return recent audited cloud and MCP change sets.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { limit: z.number().int().min(1).max(100).default(30) } }, async ({ limit }) => {
-      return result(await getActivityHistory(this.env, this.userId(), limit));
+    this.server.registerTool("get_activity_history", { description: "Return recent audited cloud and MCP change sets.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { limit: z.number().int().min(1).max(100).default(30), workspaceId: workspaceIdParam } }, async ({ limit, workspaceId }) => {
+      const target = await this.resolveSpace(workspaceId);
+      return result({ ...workspaceMeta(target), entries: await getActivityHistory(this.env, this.userId(), limit, target.workspaceId) });
     });
 
-    this.server.registerTool("undo_change", { description: "Undo an eligible change set if no later workspace revision has superseded it.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid() } }, async ({ changeSetId }) => {
-      return result(await undoChange(this.env, this.userId(), changeSetId));
+    this.server.registerTool("undo_change", { description: "Undo an eligible change set if no later workspace revision has superseded it.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid(), workspaceId: workspaceIdParam } }, async ({ changeSetId, workspaceId }) => {
+      const targetId = this.resolveTargetId(workspaceId);
+      return result(await undoChange(this.env, this.userId(), changeSetId, targetId));
     });
 
-    this.server.registerTool("confirm_change", { description: "Explicitly approve one pending protected schedule or hard-deadline change. Confirmation fails if the workspace changed after the proposal.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid() } }, async ({ changeSetId }) => {
-      return result(await confirmChange(this.env, this.userId(), changeSetId));
+    this.server.registerTool("confirm_change", { description: "Explicitly approve one pending protected schedule or hard-deadline change. Confirmation fails if the workspace changed after the proposal.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid(), workspaceId: workspaceIdParam } }, async ({ changeSetId, workspaceId }) => {
+      const targetId = this.resolveTargetId(workspaceId);
+      return result(await confirmChange(this.env, this.userId(), changeSetId, targetId));
     });
 
     this.server.registerTool("get_workspace_events", { description: "Read this account's uploaded Obsidian/workspace file changes and bounded excerpts. Omit cursor for a recent baseline, then use next_cursor to read only newer events. This does not access live iCloud files or unuploaded note contents.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(), limit: z.number().int().min(1).max(10).default(5) } }, async ({ cursor, limit }) => {
+      assertNotLockedToCustomWorkspace(this.agentProps(), "get_workspace_events");
       return result(await getWorkspaceEvents(this.env, this.userId(), cursor, limit));
     });
 
     this.server.registerTool("ingest_workspace_event", { description: "Ingest an incremental workspace change event. Duplicate dedupe_key values are ignored and only bounded excerpts are accepted.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { changed_files: z.array(z.union([z.string().max(500), z.object({ path: z.string().max(500), change_type: z.string().max(32).optional(), content_hash: z.string().max(128).optional() })])).max(100), fragments: z.array(z.object({ path: z.string().max(500), excerpt: z.string().max(4000), content_hash: z.string().max(128).optional() })).max(20).optional(), summary: z.string().max(4000), schedule_impact: z.string().max(2000), timestamp: z.string().max(64), dedupe_key: z.string().min(8).max(200) } }, async (payload) => {
+      assertNotLockedToCustomWorkspace(this.agentProps(), "ingest_workspace_event");
       return result(await ingestWorkspaceEvent(this.env, this.userId(), payload));
     });
 
     this.server.registerTool("send_notification", { description: "Queue an in-app notification, respecting quiet hours except urgent deadline risk.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { kind: z.enum(["summary", "material_change", "deadline_risk", "weather", "needs_input"]), title: z.string().min(1).max(160), body: z.string().min(1).max(2000), urgency: z.enum(["normal", "urgent"]).default("normal"), idempotency_key: z.string().min(8).max(240) } }, async (payload) => {
+      assertNotLockedToCustomWorkspace(this.agentProps(), "send_notification");
       return result(await sendNotification(this.env, this.userId(), payload));
     });
 
     this.server.registerTool("configure_cloud_assistant", { description: "Opt the current account into or out of the 08:30/20:30 Asia/Shanghai cloud assistant and optional email delivery.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { enabled: z.boolean(), email_enabled: z.boolean().default(false) } }, async ({ enabled, email_enabled }) => {
+      assertNotLockedToCustomWorkspace(this.agentProps(), "configure_cloud_assistant");
       return result(await configureCloudAssistant(this.env, this.userId(), enabled, email_enabled));
     });
 
-    this.server.registerTool("delete_task", { description: "Delete a task.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string() } }, async ({ taskId }) => {
-      const profile = await getProfile(this.env, this.userId());
+    this.server.registerTool("delete_task", { description: "Delete a task.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { taskId: z.string(), workspaceId: workspaceIdParam } }, async ({ taskId, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
       const tasks = profile.data.tasks || [];
       if (!tasks.some((task: Json) => task.id === taskId)) throw new Error("Task not found");
       const deleted = { ...(profile.data.sync?.deleted || {}), [`tasks:${taskId}`]: now() };
-      await saveProfile(this.env, this.userId(), profile, { data: { ...profile.data, tasks: tasks.filter((task: Json) => task.id !== taskId), events: [], sync: { deleted } } });
-      return result({ deleted: taskId });
+      await saveProfile(this.env, this.userId(), profile, { data: { ...profile.data, tasks: tasks.filter((task: Json) => task.id !== taskId), events: [], sync: { deleted } } }, target.workspaceId);
+      return result({ ...workspaceMeta(target), deleted: taskId });
     });
   }
 }
@@ -601,7 +667,7 @@ function oauthProtectedMcp(request: Request, env: Env, ctx: ExecutionContext) {
       if (!await admit(env,userClaims.id,"mcp")) return limited();
       // Existing tools use the NavoPath profile and sync bridge service path.
       // The user ID comes only from the verified Supabase JWT, never tool input.
-      (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: userClaims.id };
+      (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: userClaims.id, scopeMode: "all", boundWorkspaceId: null };
       return mcpHandler.fetch(oauthRequest, env, ctx);
     }),
   );
@@ -672,7 +738,10 @@ export default {
       if (contentLength > 64_000) return new Response(JSON.stringify({ error: "Payload too large" }), { status: 413, headers: { "content-type": "application/json" } });
       const auth = await authenticate(request, env);
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
-      if (!auth) return new Response(JSON.stringify({ error: "Invalid or revoked bearer token" }), { status: 401, headers: { "content-type": "application/json" } });
+      if (!auth) return new Response(JSON.stringify({ error: "Invalid or revoked bearer token" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      if (auth.scopeMode === "workspace") {
+        return new Response(JSON.stringify({ error: "WORKSPACE_SCOPE_FORBIDDEN: This endpoint currently supports the default workspace only." }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      }
       const rawBody = await request.text();
       if (new TextEncoder().encode(rawBody).byteLength > 64_000) return new Response(JSON.stringify({ error: "Payload too large" }), { status: 413, headers: { "content-type": "application/json" } });
       if (!await verifyWebhookSignature(request.headers.get("x-navopath-timestamp") || "", request.headers.get("x-navopath-signature") || "", rawBody, auth.token)) return new Response(JSON.stringify({ error: "Invalid or stale webhook signature" }), { status: 401, headers: { "content-type": "application/json" } });
@@ -686,7 +755,10 @@ export default {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
       const auth = await authenticate(request, env);
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
-      if (!auth) return new Response(JSON.stringify({ error: "Invalid or revoked bearer token" }), { status: 401, headers: { "content-type": "application/json" } });
+      if (!auth) return new Response(JSON.stringify({ error: "Invalid or revoked bearer token" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      if (auth.scopeMode === "workspace") {
+        return new Response(JSON.stringify({ error: "WORKSPACE_SCOPE_FORBIDDEN: This endpoint currently supports the default workspace only." }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      }
       const response = await db(env, `navopath_notifications?select=id,kind,title,body,urgency,status,deliver_after,sent_at,read_at,metadata,created_at&user_id=eq.${auth.userId}&deliver_after=lte.${encodeURIComponent(now())}&order=created_at.desc&limit=50`);
       return new Response(await response.text(), { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
@@ -698,6 +770,9 @@ export default {
       const auth = await authenticate(request, env);
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
       if (!auth) return new Response(JSON.stringify({ error: "Invalid or revoked bearer token" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      if (auth.scopeMode === "workspace") {
+        return new Response(JSON.stringify({ error: "Sync bridge currently supports the default workspace only. Use an all-workspaces or default-workspace token." }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      }
       try {
         if (request.method === "GET") {
           const knownRevision = parseKnownRevision(url.searchParams.get("knownRevision"));
@@ -740,7 +815,7 @@ export default {
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
       if (auth) {
         if (!await admit(env,auth.userId,"mcp")) return limited();
-        (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: auth.userId };
+        (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: auth.userId, scopeMode: auth.scopeMode, boundWorkspaceId: auth.boundWorkspaceId };
         return mcpHandler.fetch(request, env, ctx);
       }
       return new Response(JSON.stringify({ error: "Invalid or revoked NavoPath device token." }), {

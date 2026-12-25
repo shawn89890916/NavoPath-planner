@@ -2,6 +2,24 @@
 
 ## 2026-12-25
 
+### Desktop · 2.2.3 Beta 23
+
+#### 新增
+
+- 顶栏新增统一的“账号与工作空间切换器”（桌面端为弹出面板，窄屏与移动端为底部抽屉），支持单色图标、默认空间与自建空间重命名、删除自建空间、快速切换已登录账号及进入本机离线工作区。
+- MCP 令牌支持限定空间范围（全部空间、仅默认空间或指定单个自建空间），并清晰展示各令牌绑定的范围标签。
+- OAuth 授权页现展示当前授权账号邮箱，支持在已登录的多账号间先切换再授权，并说明授权覆盖的空间范围。
+
+#### 改进
+
+- 切换同一账号下的工作空间现可在当前窗口内平滑完成并保留全局偏好（语言、主题与个人资料），不再强制整页刷新。
+- 移除任务栏顶部常驻的旧账号切换条、设置左侧栏底部的旧空间选择器以及易引发混淆的副账号任务预览视图；设置页中“当前账号的工作空间”“已登录账号”与“云同步与订阅”分层更清晰，并消除重复退出入口。
+- 日历订阅、双向日历、云盘桥接、外部同步与主动助理提醒设置页现明确标示当前仅覆盖默认工作空间。
+
+#### 修复
+
+- 修复添加已有账号时因输错邮箱而误触发新账号注册的问题，并修复切换账号后 OAuth 授权页可能仍沿用旧账号会话的问题。
+
 ### Desktop · 2.2.3 Beta 22
 
 #### 新增
@@ -34,6 +52,13 @@
 - 修复 Dock 打开任务抽屉时底部控件偏移或裁切的问题（同时保留可拖放的时间线窄条）、“更多”菜单与悬浮加号重叠、菜单键盘导航异常、从 Dock 恢复后贴边菜单立即重开以及竖屏小窗初期课程未就绪时误显为空闲的问题。
 - 修复快速收集校验错误在修改后滞留、视图与设置面板切换过渡叠层以及无变更设置触发持续“正在保存…”提示的问题。
 - 修复矩阵与看板缺乏分类和已完成筛选说明的问题，并改善时间轴“回到现在”滚动方向跳动与当前时间线可读性。
+
+### Cloud
+
+#### 新增
+
+- 远程 MCP 服务支持发现和读写账号下的全部工作空间（默认空间与自建空间），并支持按空间范围校验与隔离个人令牌权限。
+- 云端变更记录与撤销机制支持按工作空间隔离，删除自建工作空间时会自动吊销仅绑定该空间的 MCP 令牌，避免回退至默认空间。
 
 ## 2026-12-23
 
@@ -4306,6 +4331,24 @@
 
 ## 2026-12-25
 
+### Desktop · 2.2.3 Beta 23
+
+#### Added
+
+- Added a unified top-bar Account & Workspace Switcher (popover on desktop, bottom sheet on narrow and mobile layouts) with monochrome icons, renaming for both default and custom workspaces, custom workspace deletion, quick switching across signed-in accounts, and access to the local device workspace.
+- Added workspace scoping for MCP tokens (all workspaces, default workspace only, or a single custom workspace) with visible scope labels on active tokens.
+- OAuth consent now displays the authorizing account email, lets you switch between locally signed-in accounts before approving, and clearly states its workspace access scope.
+
+#### Improved
+
+- Switching workspaces inside an account now updates smoothly in place without reloading the page while keeping account-level preferences (language, theme, and profile) continuous.
+- Removed the legacy task-bar account tab strip, settings-rail workspace picker, and split secondary-account task preview; Settings now cleanly separates Workspaces, Signed-in accounts, and Cloud sync without duplicate sign-out rows.
+- Calendar feeds, two-way calendar sync, cloud folder bridge, external task sync, and Proactive Assistant reminders now state clearly that they currently cover the default workspace only.
+
+#### Fixed
+
+- Fixed adding an existing account accidentally triggering new-account registration on mistyped emails, and fixed OAuth consent potentially retaining the previous account session after switching accounts.
+
 ### Desktop · 2.2.3 Beta 22
 
 #### Added
@@ -4338,6 +4381,13 @@
 - Fixed Dock bottom controls shifting or clipping when opening the task drawer (while preserving the live timeline strip for dragging), the More menu overlapping the floating add button, menu keyboard navigation, the Dock-side menu reopening right after undocking, and the portrait mini-window flashing empty while classes are still loading.
 - Fixed stale Quick Capture validation messages after editing, overlapping transition frames when switching views or closing Settings, and spurious saving states triggered by unchanged settings.
 - Added axis/filter clarity for Matrix, Kanban, and the shared completed-task toggle, and reduced jarring scroll jumps on “Back to now” along with current-time line clarity.
+
+### Cloud
+
+#### Added
+
+- Remote MCP now supports discovering, reading, and updating all workspaces (default and custom) in an account, with server-side enforcement of single-workspace token scopes.
+- Cloud change history and undo now isolate records per workspace, and deleting a custom workspace automatically revokes MCP tokens locked to it instead of falling back to the default workspace.
 
 ## 2026-12-23
 

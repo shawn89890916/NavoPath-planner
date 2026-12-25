@@ -1,21 +1,56 @@
-// Pin each open window to its own scope. Other windows can update the next launch
-// preference without redirecting a pending save in this window.
+// Reactive per-account workspace scope with persistent default preference.
+// Supports in-window workspace switching without forcing a full page reload.
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const active = new Map<string, string>();
+const listeners = new Set<() => void>();
+let scopeVersion = 0;
+
 const key = (user: string) => "navopath.active-space:" + user;
-export function selectedSpace(user: string) {
+
+function normalizeSpaceId(id: string | null | undefined): string {
+  if (typeof id !== "string") return "";
+  const trimmed = id.trim();
+  return UUID_PATTERN.test(trimmed) ? trimmed : "";
+}
+
+function emitChange() {
+  scopeVersion += 1;
+  for (const listener of listeners) {
+    try { listener(); } catch { /* ignore listener errors */ }
+  }
+}
+
+export function selectedSpace(user: string): string {
   if (!active.has(user)) {
     let id = "";
     try { id = localStorage.getItem(key(user)) || ""; } catch { /* no persistent storage */ }
-    active.set(user, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : "");
+    active.set(user, normalizeSpaceId(id));
   }
   return active.get(user)!;
 }
-export function setSpace(user: string, id: string) {
-  if (id) localStorage.setItem(key(user), id);
-  else localStorage.removeItem(key(user));
-  // Existing window stays pinned through beforeunload. Reload reads the new preference.
+
+export function setSpace(user: string, id: string): string {
+  const nextId = normalizeSpaceId(id);
+  const previous = active.has(user) ? active.get(user)! : selectedSpace(user);
+  try {
+    if (nextId) localStorage.setItem(key(user), nextId);
+    else localStorage.removeItem(key(user));
+  } catch { /* no persistent storage */ }
+  active.set(user, nextId);
+  if (previous !== nextId) emitChange();
+  return nextId;
 }
-export function workspaceScope(user: string) {
-  const id = selectedSpace(user);
+
+export function subscribeSpace(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function getSpaceVersion(): number {
+  return scopeVersion;
+}
+
+export function workspaceScope(user: string, spaceId?: string): string {
+  const id = spaceId !== undefined ? normalizeSpaceId(spaceId) : selectedSpace(user);
   return id ? user + ":" + id : user;
 }

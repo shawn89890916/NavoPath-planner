@@ -105,7 +105,7 @@ export default function CalendarFeedManager({ lang, historyOnly = false, errorMe
           ? "订阅包括时间轴排程、日历事件和未排程任务的截止日。" : "The feed includes timeline blocks, events and due dates of unscheduled tasks."}</ConnectionHelp>}
       </strong>
       <p>{supported
-        ? (lang === "zh" ? "私密链接，请勿分享。" : "Keep this private link to yourself.")
+        ? (lang === "zh" ? "私密链接，请勿分享。当前订阅仅包含默认工作空间。" : "Keep this private link to yourself. Currently includes the default workspace only.")
         : (lang === "zh" ? "登录云端账户后可生成订阅链接。" : "Sign in to create a subscription link.")}</p>
       {supported && <Button className="df-calendar-generate" type="button" disabled={busy || loading} onClick={async () => {
         if (tokens.length && !await dialog.confirm(lang === "zh" ? "更换将使现有普通和历史订阅链接失效。确定继续？" : "Replacing invalidates existing regular and history subscriptions. Continue?")) return;

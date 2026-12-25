@@ -274,6 +274,9 @@ npx @modelcontextprotocol/inspector@latest
 
 ## 可用工具
 
+所有工作空间读写工具均支持可选参数 `workspaceId`（传 `"default"` 或 `list_workspaces` 返回的空间 UUID；未传时默认指向默认空间，或单空间令牌所绑定的空间）。每次返回均会附带 `workspaceId`、`workspaceTitle` 和 `isDefaultWorkspace`。
+
+- `list_workspaces`：列出当前连接可访问的工作空间，以及该凭据是否锁定在单一空间。
 - `get_workspace_summary`
 - `list_projects`
 - `list_tasks`
@@ -288,6 +291,19 @@ npx @modelcontextprotocol/inspector@latest
 - `create_task`
 - `update_task`
 - `delete_task`
+- `reschedule_task`
+- `upsert_schedule_block`
+- `batch_update_tasks`
+- `get_changes_since`
+- `get_activity_history`
+- `undo_change`
+- `confirm_change`
+
+### 多工作空间与令牌范围
+
+- **OAuth 2.1 连接**：默认授权当前账号下的全部工作空间（默认空间 + 自建空间）。客户端可先调用 `list_workspaces`，再在具体工具中传入 `workspaceId`。
+- **设备令牌（Bearer `nvp_...`）**：在「设置 → 连接 → MCP」生成令牌时，可选择 `全部空间`、`仅默认空间` 或指定某一自建空间。锁定单空间的令牌在传入其他 `workspaceId` 时会返回 `WORKSPACE_SCOPE_FORBIDDEN`；删除某个自建空间时，仅绑定该空间的令牌会被自动吊销，不会回退到默认空间。
+- **周边服务说明**：只读 ICS 订阅、CalDAV 双向日历、Super Productivity 同步、云盘文件夹桥接与主动提醒定时任务当前仍仅作用于默认工作空间。
 
 写入操作遵循网页端相同的 profile revision 约束。遇到 `PROFILE_REVISION_CONFLICT` 时，重新读取相关数据，再重试当前写入。
 

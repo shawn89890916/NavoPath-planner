@@ -1,4 +1,4 @@
-import { Palette, Workflow, CircleUserRound, Cable, AppWindow, Languages, SunMoon, SwatchBook, Bell, ChartNoAxesColumn, Columns3, Grid2X2, History, List, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Ellipsis, ListChecks, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RotateCw, Search, Settings, Sparkles, Trash2, X, Zap, type LucideIcon, type LucideProps } from "lucide-react";
+import { Briefcase, Home, Laptop, Leaf, LogOut, Palette, UserPlus, Workflow, CircleUserRound, Cable, AppWindow, Languages, SunMoon, SwatchBook, Bell, ChartNoAxesColumn, Columns3, Grid2X2, History, List, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Ellipsis, ListChecks, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RotateCw, Search, Settings, Sparkles, Trash2, X, Zap, type LucideIcon, type LucideProps } from "lucide-react";
 import { CalendarDays, CloudSun, LayoutTemplate, ListTree, MoveDiagonal, Puzzle } from "lucide-react";
 
 function createNamedIcon(Icon: LucideIcon) {
@@ -37,6 +37,12 @@ export const UiCloudSunIcon = createNamedIcon(CloudSun);
 export const UiLayoutTemplateIcon = createNamedIcon(LayoutTemplate);
 export const UiListTreeIcon = createNamedIcon(ListTree);
 export const UiPuzzleIcon = createNamedIcon(Puzzle);
+export const UiHomeIcon = createNamedIcon(Home);
+export const UiBriefcaseIcon = createNamedIcon(Briefcase);
+export const UiLeafIcon = createNamedIcon(Leaf);
+export const UiLaptopIcon = createNamedIcon(Laptop);
+export const UiLogOutIcon = createNamedIcon(LogOut);
+export const UiUserPlusIcon = createNamedIcon(UserPlus);
 function createPathIcon(path: string) {
   return function PathIcon({ size = 16, strokeWidth = 1.8, absoluteStrokeWidth: _absoluteStrokeWidth, ...props }: LucideProps) {
     return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden={props["aria-label"] ? undefined : true} {...props}><path d={path} /></svg>;

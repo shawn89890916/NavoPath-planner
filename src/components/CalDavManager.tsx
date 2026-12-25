@@ -63,6 +63,7 @@ export default function CalDavManager({ lang, errorMessage }: { lang: Language; 
         ? "iPhone 设置 → App → 日历 → 日历账户 → 添加账户 → 其他 → 添加 CalDAV 账户。使用下方专用凭据，再选择 NavoPath 日历，不要选「订阅日历」。"
         : "On iPhone: Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add CalDAV Account. Enter the credentials below, then choose the NavoPath calendar. Do not choose Subscribed Calendar."}</ConnectionHelp>
     </strong>
+    <p className="df-mcp-status muted">{zh ? "当前同步范围：默认工作空间。" : "Current sync scope: default workspace only."}</p>
     {api.createCalDavCredential && !account && <SettingActionButton disabled={busy} onClick={() => void changeAccount(false)}>
       {zh ? "生成日历专用密码" : "Generate calendar password"}
     </SettingActionButton>}

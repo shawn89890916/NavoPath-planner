@@ -29,6 +29,7 @@ export function ProactiveAssistantSettings({ settings, data, lang, cloudReady, o
   const enableSystemNotifications = async () => setNotificationPermission(await requestProactiveNotificationPermission());
   const controlsDisabled = !cloudReady || settings.proactiveAssistantEnabled === false;
   return <>
+    {cloudReady && <SettingNotice status={lang === "zh" ? "主动日程助理与定时提醒当前仅覆盖默认工作空间。" : "Proactive Assistant and scheduled reminders currently cover the default workspace only."} />}
     {!cloudReady && <SettingNotice status={lang === "zh" ? "登录云端账户后可使用主动日程助理、邮件和系统通知。" : "Sign in to a cloud account to use Proactive Assistant, email, and system notifications."} />}
     <SettingRow
       anchor="proactive-assistant"
