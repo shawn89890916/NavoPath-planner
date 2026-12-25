@@ -1,5 +1,40 @@
 # NavoPath 更新日志
 
+## 2026-12-25
+
+### Desktop · 2.2.3 Beta 22
+
+#### 新增
+
+- 工作流设置新增“每周开始日”（周日或周一），统一日历、习惯周视图与统计中的“本周”范围。
+- 阅读书架支持在展开卡片、编辑表单和右键菜单中删除书籍，并可通过撤销提示恢复书籍及关联记录。
+
+#### 改进
+
+- 工作区搜索支持检索课程、书架书籍和已停用习惯，显示项目、状态与时间信息并高亮命中词；空状态明确说明搜索范围。
+- 扩展市场支持按中文说明和功能关键词检索插件，并在关闭弹窗时保持搜索框文案稳定。
+- 指标面板常显当前时间范围，为较长时长提供小时和分钟格式（悬停可看精确分钟），趋势图默认定位到最新或今天并提供快捷跳转；筛选菜单增加斜向移动容错。
+- 计时面板在番茄钟、正计时、倒计时和心流计时四种模式下共用同一任务选择器，并在实际专注前提示开始专注而不是提前建议休息。
+- 日、三日时间轴重叠课程时会将任务并排排布并保留课程可读性与可访问入口；课表插件与日程模板预览会明确标注冲突对象和时间范围；每日概览合并显示当天课程。
+- 月视图日期标题在滚动长行时保持吸顶，任务与课程按时间顺序混排，窄窗口和 Dock 下提供圆点日历与当日议程列表；周视图在窄窗口下支持横向滚动并保留时间轴标尺。
+- 改进深色与窄窗口下的对比度、全天事件标题显示、悬浮计时器默认右上角位置与拖动提示、主动助理空状态排版及设置搜索整行点击区域。
+- 快捷键参考更准确说明按视图翻页、“回到现在”会切至日视图以及返回执行时间轴的按键作用；更新检查失败时显示重试入口与官方下载链接。
+
+#### 修复
+
+- 修复新建任务估时与活动历史、详情面板不一致的问题，保留用户显式选择的时长并同步后台估时更新。
+- 修复“安排至”缺乏今天选项、时间选择与冲突提示的问题；区分首次安排与改期，并在跨午夜结束时间旁显示“次日”。
+- 修复非今日视图新建带时间任务误排到今天的问题，以及时间线单击创建时静默写入次日截止日期的问题。
+- 修复时间线草稿空白提交无提示、草稿手柄键盘提交错排日期和时间的问题，以及调整任务边缘时误触发改期的问题。
+- 修复任务详情关闭时丢失未保存备注、嵌套菜单按 Esc 关闭整个面板、悬停意外弹出菜单、空名称子任务无占位文字、项目详情重复显示任务区块以及新建项目默认重要程度不一致的问题。
+- 修复统一删除保护：主窗口、Dock、阅读书架及项目详情删除均采用一致的二次确认或可撤销提示。
+- 修复习惯表单接受负数目标次数、“本周完成”与展示周期不一致及目标说明缺失的问题。
+- 修复阅读书架中微信读书未连接提示无法跳转、“书架”计数混淆、重复点击添加状态不明及进度条轨道对比不足的问题。
+- 修复 AI 输入框“+”菜单无法外点或逐层按 Esc 关闭、主动助理与任务详情及 Dock 新建表单打开时焦点可进入遮暗背景、日期选择器无法方向键导航的问题。
+- 修复 Dock 打开任务抽屉时底部控件偏移或裁切的问题（同时保留可拖放的时间线窄条）、“更多”菜单与悬浮加号重叠、菜单键盘导航异常、从 Dock 恢复后贴边菜单立即重开以及竖屏小窗初期课程未就绪时误显为空闲的问题。
+- 修复快速收集校验错误在修改后滞留、视图与设置面板切换过渡叠层以及无变更设置触发持续“正在保存…”提示的问题。
+- 修复矩阵与看板缺乏分类和已完成筛选说明的问题，并改善时间轴“回到现在”滚动方向跳动与当前时间线可读性。
+
 ## 2026-12-23
 
 ### Desktop · 2.2.3 Beta 21
@@ -4434,6 +4469,41 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-25
+
+### Desktop · 2.2.3 Beta 22
+
+#### Added
+
+- Added a “Week starts on” setting (Sunday or Monday) in Workflow settings to unify “this week” across calendars, Habits, and Metrics.
+- Added book deletion in the Reading shelf (expanded card, editor, and context menu) with an undo toast that restores both the book and its task links.
+
+#### Improved
+
+- Workspace search now covers courses, Reading shelf books, and disabled habits, showing project, status, and time context with highlighted matches and a clear scope note in empty states.
+- The extension market now matches localized Chinese descriptions and feature keywords and keeps the search placeholder stable while closing the modal.
+- Metrics now keep the active date range visible, format long durations in hours and minutes (with exact minutes on hover), jump to latest/today on trend charts, and add diagonal hover tolerance in filter menus.
+- Focus timer modes (Pomodoro, Stopwatch, Countdown, and Flowtime) now share one task picker before a session starts, and Flowtime prompts you to start focusing instead of suggesting a break at 00:00.
+- Overlapping courses in Day and 3-day views now reserve a readable, keyboard-accessible lane beside tasks; Class Timetable and Schedule Templates clearly report conflicting items and ranges; Daily Overview includes visible courses.
+- Month view keeps date headers sticky on tall rows, orders tasks and courses chronologically, and switches to a dot calendar with a selected-day agenda on narrow and Dock widths; narrow Week view scrolls horizontally with a sticky time ruler.
+- Improved contrast in dark and narrow layouts, all-day titles in Week view, default top-right placement and drag hint for the floating timer widget, Proactive Assistant empty-state spacing, and full-row click targets in Settings search.
+- Clarified shortcut labels for view-scoped paging, switching to Day view when returning to now, and returning to the Execute timeline; update errors now offer a retry button and an official downloads link.
+
+#### Fixed
+
+- Fixed mismatches between new task duration defaults, task details, and activity history, preserving explicit user selections and syncing background estimate updates.
+- Fixed the Schedule action missing a Today option, time selector, and conflict details; clarified first-time scheduling versus rescheduling and added a “Next day” indicator for overnight end times.
+- Fixed creating a timed task from a non-today view scheduling onto today, and stopped timeline click-to-create from silently assigning a next-day due date.
+- Fixed silent blank timeline draft submission, wrong dates/times when pressing Enter on a draft resize handle, and accidental rescheduling when resizing near task edges while keeping handles inside task bounds.
+- Fixed unsaved notes being discarded when closing task details, Escape dismissing the whole drawer instead of the top menu, unintended hover menu popups, blank subtask labels, duplicate task sections in project details, and inconsistent default project importance flags.
+- Unified delete safeguards across main details, Dock, Reading shelf, and project details with consistent two-step confirmation or undoable removal.
+- Fixed habit forms accepting negative target counts, mismatched “this week” completion labels, and missing target/weekday guidance.
+- Fixed the unlinked WeRead notice in Reading lacking a direct settings link, confusing “Library” task count labeling, unclear pending feedback when adding reading tasks, and low-contrast progress tracks.
+- Fixed the AI composer “+” menu ignoring outside clicks and layered Escape, keyboard focus leaking behind Proactive Assistant, task detail, and Dock quick-add overlays, and missing roving arrow-key navigation in the date picker.
+- Fixed Dock bottom controls shifting or clipping when opening the task drawer (while preserving the live timeline strip for dragging), the More menu overlapping the floating add button, menu keyboard navigation, the Dock-side menu reopening right after undocking, and the portrait mini-window flashing empty while classes are still loading.
+- Fixed stale Quick Capture validation messages after editing, overlapping transition frames when switching views or closing Settings, and spurious saving states triggered by unchanged settings.
+- Added axis/filter clarity for Matrix, Kanban, and the shared completed-task toggle, and reduced jarring scroll jumps on “Back to now” along with current-time line clarity.
 
 ## 2026-12-23
 
