@@ -57,10 +57,15 @@ export interface Subtask {
   subtasks?: Subtask[];
 }
 
+export type McpTokenScopeMode = "all" | "default" | "workspace";
+
 export interface McpTokenMetadata {
   id: string;
   name: string;
   tokenPrefix: string;
+  scopeMode?: McpTokenScopeMode;
+  workspaceId?: string;
+  workspaceTitle?: string;
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
@@ -556,6 +561,7 @@ export type WidgetBoundsUpdate = Partial<WidgetBounds> & {
 
 export interface Settings {
   workspaceIdentity?: WorkspaceInfo;
+  defaultWorkspaceMeta?: { title?: string; icon?: string };
   dismissedAnnouncements?: { revision: string; zh: string | null; en: string | null }[];
   activeMode: "execute" | "planning";
   defaultTimelineView?: "daily" | "3day" | "weekly" | "month";
@@ -735,11 +741,18 @@ export interface AiPlanItem {
   subtaskTitles?: string[];
 }
 
-export interface WorkspaceInfo { id: string; title: string; icon: string; }
+export interface WorkspaceInfo {
+  id: string;
+  title: string;
+  icon: string;
+  isDefault?: boolean;
+  revision?: number;
+}
 export interface PlannerApi {
   listWorkspaces?: () => Promise<WorkspaceInfo[]>;
   createWorkspace?: (info: WorkspaceInfo, initial?: { data: PlannerData; settings: Settings }, expectedOwner?: string) => Promise<void>;
   editWorkspace?: (info: WorkspaceInfo) => Promise<void>;
+  deleteWorkspace?: (id: string, expectedOwner?: string) => Promise<{ deletedId: string; revokedTokenCount: number }>;
   selectWorkspace?: (id: string, expectedOwner: string) => Promise<void>;
   readonly offlineWorkspaceAccount?: string;
   getAuthState?: () => Promise<{ mode: "local" | "cloud"; user: { id: string; email?: string } | null; configured: boolean }>;
@@ -793,7 +806,7 @@ export interface PlannerApi {
   getSettings: () => Promise<Settings>;
   saveSettings: (settings: Partial<Settings>) => Promise<Settings>;
   listMcpTokens?: () => Promise<McpTokenMetadata[]>;
-  createMcpToken?: (name: string) => Promise<{ token: string; metadata: McpTokenMetadata }>;
+  createMcpToken?: (name: string, options?: { scopeMode?: McpTokenScopeMode; workspaceId?: string | null }) => Promise<{ token: string; metadata: McpTokenMetadata }>;
   revokeMcpToken?: (id: string) => Promise<void>;
   listSyncBridgeStatuses?: () => Promise<SyncBridgeStatus[]>;
   getCalDavCredential?: () => Promise<{ username: string; timezone: string } | null>;
@@ -813,8 +826,6 @@ export interface PlannerApi {
   addAccount?: (email: string, password: string) => Promise<{ needsEmailCheck: boolean; user?: { id: string; email?: string } | null }>;
   switchAccount?: (accountId: string) => Promise<{ user: { id: string; email?: string } | null }>;
   signOutAccount?: (accountId: string) => Promise<{ switchedToAccountId?: string | null }>;
-  getSecondaryAccountWorkspace?: (accountId: string, options?: { force?: boolean }) => Promise<{ accountId: string; data: PlannerData; settings: Settings; revision: number }>;
-  saveSecondaryAccountData?: (accountId: string, data: PlannerData) => Promise<PlannerData>;
   selectBackgroundImage: () => Promise<{ path: string }>;
 }
 
