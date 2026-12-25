@@ -168,7 +168,7 @@ export type V2HabitEditorField =
   | { readonly key: "project"; readonly label: string; readonly emptyLabel: string }
   | { readonly key: "enabled"; readonly label: string; readonly ariaLabel: string }
   | { readonly key: "tracking"; readonly label: string; readonly ariaLabel: string; readonly options: readonly { readonly value: V2HabitTracking; readonly label: string }[] }
-  | { readonly key: "target"; readonly label: string; readonly min: number }
+  | { readonly key: "target"; readonly label: string; readonly min: number; readonly step?: number; readonly placeholder?: string; readonly help?: string }
   | { readonly key: "duration"; readonly label: string; readonly min: number; readonly max: number; readonly step: number; readonly help: string }
   | { readonly key: "weekdays"; readonly label: string; readonly order: readonly number[] };
 export interface V2HabitEditorForm {
@@ -181,7 +181,7 @@ export interface V2HabitEditorForm {
 export interface V2HabitEdit {
   title: string; projectId?: string; notes: string; trackingType: V2HabitTracking;
   defaultDurationMinutes: number; startDate: string; endDate?: string;
-  activeWeekdays: number[]; targetCount?: number; archived: boolean;
+  activeWeekdays: number[]; frequencyRule?: "daily" | "custom"; targetCount?: number; archived: boolean;
 }
 export interface V2HabitEditorDraft {
   readonly creating: boolean; readonly title: string; readonly projectId: string; readonly notes: string;

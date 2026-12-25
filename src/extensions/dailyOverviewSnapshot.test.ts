@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { registerCalendarBackground } from "./calendarBackgrounds";
 import { readDailyOverviewSnapshot } from "./dailyOverviewSnapshot";
 import type { CalendarEvent, PlannerData, Project, Task } from "../types";
 
@@ -33,5 +34,37 @@ describe("Daily Overview workspace snapshot", () => {
     expect(snapshot.calendar.map(row => row.id)).toEqual(["spanning", "late"]);
     expect(JSON.stringify(snapshot)).not.toContain("Private");
     expect(readDailyOverviewSnapshot(data, new Date(2026, 11, 2)).today.map(row => row.id)).toEqual(["future"]);
+  });
+
+  it("expands weekly recurring fixed courses and excludes hidden courses", () => {
+    const data = {
+      projects: [],
+      tasks: [],
+      events: [
+        event("spanish", {
+          fixedCourse: true,
+          date: "2026-12-01",
+          startDate: "2026-12-01",
+          endDate: "2026-12-01",
+          startTime: "09:30",
+          endTime: "11:00",
+          recurrence: { mode: "scheduled", frequency: "weekly", startDate: "2026-12-01", startTime: "09:30", durationMinutes: 90 },
+        }),
+        event("hidden", {
+          fixedCourse: true,
+          timetableHidden: true,
+          date: "2026-12-08",
+          startTime: "10:00",
+          endTime: "11:00",
+        }),
+      ],
+    } as unknown as PlannerData;
+    const dispose = registerCalendarBackground(() => true);
+    try {
+      const nextWeek = readDailyOverviewSnapshot(data, new Date(2026, 11, 8, 9, 0));
+      expect(nextWeek.calendar.map(row => row.title)).toEqual(["spanish"]);
+    } finally {
+      dispose();
+    }
   });
 });

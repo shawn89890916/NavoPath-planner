@@ -10,16 +10,17 @@ export function isMonthCourseBackground(item: MonthDisplayItem): item is Timelin
   return "kind" in item && item.kind === "course";
 }
 
-/** Use the same expanded schedules as the timeline, with a fallback for planned candidates. */
+/** Use the same expanded schedules as the timeline; exclude unscheduled candidate tasks. */
 export function buildMonthTaskBuckets(tasks: Task[], schedules: Task[], dates: Set<string>, backgrounds: TimelineBackgroundSlice[] = []) {
   const buckets = new Map<string, MonthDisplayItem[]>();
-  const unscheduled = tasks.filter((task) => task.executionStatus !== "cancelled"
-    && ((task.executionLane === "candidate" && task.plannedForDate)
-      || (!task.timelineRecords?.length && !task.recurrence?.startTime && !task.scheduledStart)));
-  const candidateTasks = new Set(unscheduled);
-  for (const task of [...schedules, ...unscheduled]) {
-    const date = candidateTasks.has(task) && task.executionLane === "candidate"
-      ? task.plannedForDate : task.scheduledDate || task.plannedForDate || task.dueDate;
+  const legacyAllDay = tasks.filter((task) => task.executionStatus !== "cancelled"
+    && task.executionLane !== "candidate"
+    && Boolean(task.scheduledDate)
+    && !task.scheduledStart
+    && !task.scheduledEnd
+    && !task.timelineRecords?.length);
+  for (const task of [...schedules, ...legacyAllDay]) {
+    const date = task.scheduledDate;
     if (!date || !dates.has(date) || task.executionStatus === "cancelled") continue;
     const bucket = buckets.get(date) || [];
     if (bucket.some((item) => item.id === task.id)) continue;
@@ -34,10 +35,14 @@ export function buildMonthTaskBuckets(tasks: Task[], schedules: Task[], dates: S
     buckets.set(background.scheduledDate, bucket);
   }
   for (const bucket of buckets.values()) bucket.sort((a, b) => {
+    const aTimed = Boolean(a.scheduledStart);
+    const bTimed = Boolean(b.scheduledStart);
+    if (aTimed !== bTimed) return Number(aTimed) - Number(bTimed);
+    const timeCmp = (a.scheduledStart || "").localeCompare(b.scheduledStart || "");
+    if (timeCmp !== 0) return timeCmp;
     const aCourse = isMonthCourseBackground(a);
     const bCourse = isMonthCourseBackground(b);
     return Number(!aCourse && (a as Task).completed) - Number(!bCourse && (b as Task).completed)
-      || (a.scheduledStart || "").localeCompare(b.scheduledStart || "")
       || (aCourse ? 0 : (a as Task).order || 0) - (bCourse ? 0 : (b as Task).order || 0);
   });
   return buckets;

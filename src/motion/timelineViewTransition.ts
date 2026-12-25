@@ -161,7 +161,8 @@ export function captureTimelineView(from: TimelineView, to: TimelineView, date: 
   const content = document.querySelector("#df-execute-timeline .df-timeline-content");
   if (!content) return;
   const before = from !== to && measureTimelineViewAnchor(content, from, date);
-  const shared = typeof document.startViewTransition === "function" && CSS.supports("view-transition-class", ruler);
+  const compatibleGrid = from === to || (from !== "daily" && to !== "daily" && from !== "month" && to !== "month");
+  const shared = compatibleGrid && typeof document.startViewTransition === "function" && CSS.supports("view-transition-class", ruler);
   const items = shared ? collect(content, from, to, date) : [];
   let clear = markShared(items);
   return {

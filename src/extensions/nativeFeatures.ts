@@ -19,3 +19,13 @@ export function aiLauncherPending(snapshot: ExtensionSnapshot, ready: boolean, s
 export function metricsPluginActive(snapshot: ExtensionSnapshot): boolean {
   return !snapshot.safeMode && snapshot.preferences.installed["official:metrics"]?.enabled === true && snapshot.views.some(view => view.owner === "official:metrics" && view.nativeMode === "metrics");
 }
+
+/** Keep timetable loading state visible until the plugin finishes booting so the timeline does not flash empty. */
+export function courseBackgroundsPending(snapshot: ExtensionSnapshot, ready: boolean, saved?: ExtensionSnapshot["preferences"]): boolean {
+  if (ready || snapshot.safeMode) return false;
+  const key = "official:class-timetable";
+  const prefs = snapshot.preferences;
+  if (prefs.removed[key] || saved?.removed[key]) return false;
+  const installed = prefs.installed[key] ?? saved?.installed[key];
+  return Boolean(installed?.enabled);
+}

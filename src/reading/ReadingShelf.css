@@ -20,9 +20,23 @@
 }
 .reading-book-title { appearance: none; background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; overflow-wrap: anywhere; min-width: 0; }
 .reading-book progress {
+  appearance: none;
+  -webkit-appearance: none;
   width: 100%; height: 4px; border: 0; border-radius: 99px; overflow: hidden;
   accent-color: var(--navo-sage, var(--accent-active));
-  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+.reading-book progress::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  border-radius: 99px;
+}
+.reading-book progress::-webkit-progress-value {
+  background: var(--navo-sage, var(--accent-active));
+  border-radius: 99px;
+}
+.reading-book progress::-moz-progress-bar {
+  background: var(--navo-sage, var(--accent-active));
+  border-radius: 99px;
 }
 .reading-actions { justify-content: flex-end; }
 .reading-editor {

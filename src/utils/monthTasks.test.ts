@@ -33,13 +33,24 @@ describe("month schedules", () => {
     expect(buckets.get("2026-10-09")![0].scheduledStart).toBe("23:30");
   });
 
-  it("omits cancelled executions and preserves planned candidates and all-day records", () => {
+  it("omits cancelled executions and unscheduled candidates while preserving all-day records", () => {
     const cancelled = { ...task, timelineRecords: [{ ...record, executionStatus: "cancelled" as const }] };
     const allDay = { ...task, id: "all-day", timelineRecords: [{ ...record, id: "all", taskId: "all-day", scheduledStart: "", scheduledEnd: "" }] };
-    const candidate = { ...task, id: "candidate", timelineRecords: [], plannedForDate: "2026-10-09" };
+    const candidate = { ...task, id: "candidate", timelineRecords: [], plannedForDate: "2026-10-09", executionLane: "candidate" as const };
     const list = [cancelled, allDay, candidate];
     const buckets = buildMonthTaskBuckets(list, [...expandTaskTimelineSlices(list, dates).tasks, ...expandTaskAllDayRecords(list, dates)], new Set(dates));
-    expect(buckets.get("2026-10-09")!.map((item) => item.id).sort()).toEqual(["all", "candidate"]);
+    expect(buckets.get("2026-10-09")!.map((item) => item.id)).toEqual(["all"]);
+  });
+
+  it("sorts untimed items first and orders tasks and courses chronologically", () => {
+    const completedEarly: Task = { ...task, id: "early", completed: true, scheduledDate: "2026-10-09", scheduledStart: "07:00", scheduledEnd: "07:30", timelineRecords: [] };
+    const allDay: Task = { ...task, id: "allday", scheduledDate: "2026-10-09", scheduledStart: "", scheduledEnd: "", timelineRecords: [] };
+    const course: TimelineBackgroundSlice = {
+      kind: "course", id: "course-1", sourceEventId: "ev-1", title: "Course",
+      scheduledDate: "2026-10-09", scheduledStart: "09:30", scheduledEnd: "11:00",
+    };
+    const buckets = buildMonthTaskBuckets([allDay, completedEarly], [allDay, completedEarly], new Set(dates), [course]);
+    expect(buckets.get("2026-10-09")!.map((item) => item.id)).toEqual(["allday", "early", "course-1"]);
   });
 
   it("moves one record, preserves its overnight duration and keeps other records and deadlines intact", () => {
@@ -77,10 +88,10 @@ describe("month schedules", () => {
     });
   });
 
-  it("shows a newly planned candidate alongside its historical executions", () => {
+  it("keeps historical executions without duplicating an unscheduled candidate lane", () => {
     const candidate = { ...task, plannedForDate: "2026-10-15", executionLane: "candidate" as const };
     const buckets = buildMonthTaskBuckets([candidate], expandTaskTimelineSlices([candidate], dates).tasks, new Set(dates));
-    expect(buckets.get("2026-10-15")?.map((item) => item.id)).toEqual([task.id]);
+    expect(buckets.get("2026-10-15")).toBeUndefined();
     expect(buckets.get("2026-10-09")).toHaveLength(1);
     const moved = moveMonthTask(candidate, candidate, "2026-10-16", candidate.id, now);
     expect(moved.timelineRecords).toHaveLength(3);

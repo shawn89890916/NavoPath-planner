@@ -15,6 +15,7 @@ import { DEFAULT_TASK_PRIORITY } from "./utils/taskDefaults";
 import { t, type Language } from "./i18n";
 import { useInAppDialog } from "./InAppDialog";
 import { hasActiveTaskSchedule } from "./utils/timelineRecords";
+import { isPointInTriangle } from "./utils/triangle";
 import { localIsoDate } from "./utils/localDate";
 import { highlightTaskLocation } from "./utils/highlightTaskLocation";
 import { projectColorInk } from "./utils/presentationColor";
@@ -671,6 +672,33 @@ export default function PlanningView(props: {
     return () => {document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true);};
   },[metricsFilterOpen]);
   const [metricsFilterCategory, setMetricsFilterCategory] = useState<"range" | "group" | "habit" | "completion" | "metric" | "project">("range");
+  const metricHoverPrevRef = useRef<{ x: number; y: number } | null>(null);
+  const metricHoverTimerRef = useRef<number | null>(null);
+  const clearMetricHoverTimer = useCallback(() => {
+    if (metricHoverTimerRef.current !== null) {
+      window.clearTimeout(metricHoverTimerRef.current);
+      metricHoverTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => () => clearMetricHoverTimer(), [clearMetricHoverTimer]);
+  useEffect(() => { if (!metricsFilterOpen) { clearMetricHoverTimer(); metricHoverPrevRef.current = null; } }, [metricsFilterOpen, clearMetricHoverTimer]);
+  const hoverMetricCategory = (key: typeof metricsFilterCategory, event: React.MouseEvent<HTMLButtonElement>) => {
+    clearMetricHoverTimer();
+    const prev = metricHoverPrevRef.current;
+    const choices = metricPopover.current?.querySelector<HTMLElement>(".df-metric-filter-choices");
+    if (prev && choices) {
+      const r = choices.getBoundingClientRect();
+      const edge = event.clientX <= r.left ? r.left : r.right;
+      if (isPointInTriangle({ x: event.clientX, y: event.clientY }, prev, { x: edge, y: r.top - 8 }, { x: edge, y: r.bottom + 8 })) {
+        metricHoverTimerRef.current = window.setTimeout(() => {
+          metricHoverTimerRef.current = null;
+          setMetricsFilterCategory(key);
+        }, 180);
+        return;
+      }
+    }
+    setMetricsFilterCategory(key);
+  };
   const [metricsProjectFilter, setMetricsProjectFilter] = useState<string[]>([]);
   const metricsProjectId = props.metricsProjectId;
   const effectiveMetricsProjectIds = useMemo(
@@ -822,7 +850,7 @@ export default function PlanningView(props: {
 
   const taskFromSubtask = useCallback((subtask: Subtask, projectId?: string): Task => ({
     id: uid("task"),
-    title: subtask.title,
+    title: subtask.title.trim() || (props.lang === "zh" ? "未命名子任务" : "Untitled subtask"),
     dueDate: today,
     category: "personal",
     priority: DEFAULT_TASK_PRIORITY,
@@ -1618,6 +1646,52 @@ export default function PlanningView(props: {
     metricsCompletion !== "all" ? { key: "completion", label: `${props.lang === "zh" ? "完成" : "Completion"}: ${metricsCompletion === "completed" ? (props.lang === "zh" ? "已完成" : "Completed") : (props.lang === "zh" ? "未完成" : "Incomplete")}`, onClear: () => setMetricCompletion("all") } : null,
     !metricsProjectId && metricsProjectFilter.length > 0 ? { key: "project", label: `${props.lang === "zh" ? "项目" : "Project"}: ${metricsProjectFilter.length}`, onClear: () => setMetricsProjectFilter([]) } : null,
   ].filter(Boolean) as Array<{ key: string; label: string; onClear: () => void }>;
+  const metricRangeLabel = useMemo(() => {
+    const names: Record<MetricRangePreset, [string, string]> = {
+      all: ["全部时间", "All time"],
+      today: ["今天", "Today"],
+      yesterday: ["昨天", "Yesterday"],
+      thisWeek: ["本周", "This week"],
+      lastWeek: ["上周", "Last week"],
+      thisMonth: ["本月", "This month"],
+      custom: ["自定义", "Custom"],
+    };
+    const title = names[metricsRangePreset][props.lang === "zh" ? 0 : 1];
+    if (metricsRangePreset === "all") return title;
+    const parseIso = (iso: string) => {
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+    };
+    const add = (base: Date, delta: number) => {
+      const next = new Date(base);
+      next.setDate(next.getDate() + delta);
+      return next;
+    };
+    const anchor = props.referenceDate && /^\d{4}-\d{2}-\d{2}$/.test(props.referenceDate) ? parseIso(props.referenceDate) : new Date();
+    const weekStart = props.weekStartsOn ?? 1;
+    const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
+    let startDate = anchor;
+    let endDate = anchor;
+    if (metricsRangePreset === "yesterday") {
+      startDate = add(anchor, -1);
+      endDate = startDate;
+    } else if (metricsRangePreset === "thisWeek") {
+      startDate = add(anchor, -((anchor.getDay() - weekStart + 7) % 7));
+      endDate = add(startDate, 6);
+    } else if (metricsRangePreset === "lastWeek") {
+      startDate = add(anchor, -((anchor.getDay() - weekStart + 7) % 7) - 7);
+      endDate = add(startDate, 6);
+    } else if (metricsRangePreset === "thisMonth") {
+      startDate = new Date(anchor.getFullYear(), anchor.getMonth(), 1, 12, 0, 0, 0);
+      endDate = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0, 12, 0, 0, 0);
+    } else if (metricsRangePreset === "custom") {
+      startDate = /^\d{4}-\d{2}-\d{2}$/.test(metricsCustomStart) ? parseIso(metricsCustomStart) : anchor;
+      endDate = /^\d{4}-\d{2}-\d{2}$/.test(metricsCustomEnd) ? parseIso(metricsCustomEnd) : startDate;
+    }
+    const startText = fmt(startDate);
+    const endText = fmt(endDate);
+    return startText === endText ? `${title} · ${startText}` : `${title} · ${startText}–${endText}`;
+  }, [metricsRangePreset, props.lang, props.referenceDate, metricsCustomStart, metricsCustomEnd, props.weekStartsOn]);
 
   const scheduleButton = (task: Task) => props.onScheduleTask && !task.completed && (
     <IconButton className="df-shelf-task-schedule" icon={<UiCalendarCheckIcon size={16} />}
@@ -1770,7 +1844,10 @@ export default function PlanningView(props: {
                       <UiFilterIcon size={17}/>{metricActiveChips.length>0&&<b>{metricActiveChips.length}</b>}
                     </button>
                     {metricsFilterOpen&&<div ref={metricPopover} id={metricFilterDialogId} className="ui-context-panel ui-popover navo-menu-surface df-metric-filter-popover"
-                      role="dialog" aria-label={zh?"筛选统计":"Filter metrics"} onBlur={e=>{
+                      role="dialog" aria-label={zh?"筛选统计":"Filter metrics"}
+                      onMouseMove={e=>{metricHoverPrevRef.current={x:e.clientX,y:e.clientY};}}
+                      onMouseLeave={()=>{clearMetricHoverTimer();metricHoverPrevRef.current=null;}}
+                      onBlur={e=>{
                         if(e.relatedTarget instanceof Node&&!e.currentTarget.contains(e.relatedTarget)&&e.relatedTarget!==metricTrigger.current)setMetricsFilterOpen(false);
                       }}>
                       <div className="df-metric-filter-categories">
@@ -1779,7 +1856,7 @@ export default function PlanningView(props: {
                           ["completion",zh?"完成状态":"Completion"],["habit",zh?"习惯":"Habits"],["metric",zh?"显示指标":"Metric"]
                         ] as Array<[typeof metricsFilterCategory,string]>).filter(([key])=>!metricsProjectId||key!=="project").map(([key,label])=>(
                           <Button className="navo-menu-option" key={key} aria-pressed={metricsFilterCategory===key} onFocus={()=>setMetricsFilterCategory(key)}
-                            onMouseEnter={()=>setMetricsFilterCategory(key)} onClick={()=>setMetricsFilterCategory(key)}>
+                            onMouseEnter={e=>hoverMetricCategory(key,e)} onClick={()=>{clearMetricHoverTimer();setMetricsFilterCategory(key);}}>
                             <span>{label}</span><UiChevronRightIcon size={14}/>
                           </Button>
                         ))}
@@ -1822,16 +1899,22 @@ export default function PlanningView(props: {
             <section className="df-metrics-view" aria-label={props.lang === "zh" ? "时间占比" : "Time allocation metrics"}>
 
 
-              {metricActiveChips.length > 0 && (
-                <div className="df-active-filter-bar df-metrics-chip-bar" role="region" aria-label={props.lang === "zh" ? "指标筛选" : "Metric filters"}>
-                  {metricActiveChips.map((chip) => (
-                    <button key={chip.key} type="button" className="df-active-filter-chip" onClick={chip.onClear}>
-                      <span className="df-active-filter-chip-label">{chip.label}</span>
-                      <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" /></svg>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className="df-active-filter-bar df-metrics-chip-bar" role="region" aria-label={props.lang === "zh" ? "指标筛选" : "Metric filters"}>
+                <button
+                  type="button"
+                  className="df-active-filter-chip"
+                  onClick={() => { setMetricsFilterCategory("range"); setMetricsFilterOpen(true); }}
+                  title={props.lang === "zh" ? "点击修改统计时间范围" : "Click to change metrics time range"}
+                >
+                  <span className="df-active-filter-chip-label">{metricRangeLabel}</span>
+                </button>
+                {metricActiveChips.map((chip) => (
+                  <button key={chip.key} type="button" className="df-active-filter-chip" onClick={chip.onClear}>
+                    <span className="df-active-filter-chip-label">{chip.label}</span>
+                    <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" /></svg>
+                  </button>
+                ))}
+              </div>
 
               <React.Suspense fallback={<div className="df-metrics-empty" role="status">{props.lang === "zh" ? "正在加载指标…" : "Loading metrics…"}</div>}>
               <MetricsInsights key={props.analyticsScope || "demo"} scope={props.analyticsScope} readingLibrary={props.readingLibrary} data={props.data} referenceDate={props.referenceDate} dayStartTime={props.dayStartTime} weekStartsOn={props.weekStartsOn} engagementEnabled={props.engagementEnabled} onEnableEngagement={!metricsProjectId && props.onMetricsSettingsChange ? () => props.onMetricsSettingsChange?.({ coreEngagementEnabled: true }) : undefined} projectIds={effectiveMetricsProjectIds} projectScoped={Boolean(metricsProjectId)} habitMode={metricsHabitMode} completion={metricsCompletion} lang={props.lang}
@@ -1845,23 +1928,53 @@ export default function PlanningView(props: {
           {(viewMode === "kanban" || viewMode === "eisenhower") && (() => {
             const zh = props.lang === "zh";
             const kanban = viewMode === "kanban";
+            const matrixAxisLabels: Record<string, { zh: string; en: string }> = {
+              q1: { zh: "重要且紧急", en: "Important & urgent" },
+              q2: { zh: "重要不紧急", en: "Important, not urgent" },
+              q3: { zh: "紧急不重要", en: "Urgent, not important" },
+              q4: { zh: "不重要不紧急", en: "Neither urgent nor important" },
+            };
             const groups = taskBoardGroups.filter(({ target }) => target.kind !== "workflow" || !target.completed || props.showCompleted);
-            return <div className={kanban ? "df-kanban-board" : "df-eisenhower-grid"}>
-              {groups.map(({ id: key, label }) => {
-                const cards = orderPlanningTasks(viewFilteredTasks.filter((task) => planningContainer(task) === key));
-                const hours = cards.reduce((sum, task) => sum + (task.estimatedHours || 0), 0);
-                return <div key={key} className={kanban ? "df-kanban-column" : "df-eisenhower-quadrant"} data-planning-group={key}>
-                  <div className={kanban ? "df-kanban-column-header" : "df-eisenhower-quadrant-header"}>
-                    <span>{label[props.lang]}</span><small>{cards.length}</small>
-                    {hours > 0 && <em className="df-kanban-column-duration">{formatDuration(hours)}</em>}
+            const hiddenDoneCount = kanban && !props.showCompleted
+              ? viewFilteredTasks.filter((task) => task.completed).length
+              : 0;
+            return <>
+              {!kanban && (
+                <p className="df-matrix-rule-hint" style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 8px" }}>
+                  {zh ? "按重要程度与紧急程度自动分组，可拖动卡片调整象限。" : "Grouped by importance & urgency; drag cards between quadrants."}
+                </p>
+              )}
+              <div className={kanban ? "df-kanban-board" : "df-eisenhower-grid"}>
+                {groups.map(({ id: key, label }) => {
+                  const cards = orderPlanningTasks(viewFilteredTasks.filter((task) => planningContainer(task) === key));
+                  const hours = cards.reduce((sum, task) => sum + (task.estimatedHours || 0), 0);
+                  const axis = !kanban ? matrixAxisLabels[key] : undefined;
+                  return <div key={key} className={kanban ? "df-kanban-column" : "df-eisenhower-quadrant"} data-planning-group={key}>
+                    <div className={kanban ? "df-kanban-column-header" : "df-eisenhower-quadrant-header"}>
+                      <span>{label[props.lang]}</span>
+                      {axis && <small style={{ marginInlineStart: 6, opacity: 0.8 }}>{zh ? axis.zh : axis.en}</small>}
+                      <small>{cards.length}</small>
+                      {hours > 0 && <em className="df-kanban-column-duration">{formatDuration(hours)}</em>}
+                    </div>
+                    <div className={kanban ? "df-kanban-card-list" : "df-eisenhower-task-list"}>
+                      {cards.map(renderPlanningTask)}
+                      {props.demo && cards.length === 0 && <div className="df-eisenhower-empty">{zh ? "暂无任务" : "No tasks"}</div>}
+                    </div>
+                  </div>;
+                })}
+                {kanban && !props.showCompleted && (
+                  <div className="df-kanban-column" data-planning-group="done-collapsed">
+                    <div className="df-kanban-column-header">
+                      <span>{zh ? "已完成" : "Done"}</span>
+                      <small>{hiddenDoneCount > 0 ? hiddenDoneCount : (zh ? "已隐藏" : "Hidden")}</small>
+                    </div>
+                    <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "6px 0 0" }}>
+                      {zh ? "点击顶部「已完成」按钮显示已完成列。" : "Toggle Done in the header to show completed tasks."}
+                    </p>
                   </div>
-                  <div className={kanban ? "df-kanban-card-list" : "df-eisenhower-task-list"}>
-                    {cards.map(renderPlanningTask)}
-                    {props.demo && cards.length === 0 && <div className="df-eisenhower-empty">{zh ? "暂无任务" : "No tasks"}</div>}
-                  </div>
-                </div>;
-              })}
-            </div>;
+                )}
+              </div>
+            </>;
           })()}
 
           {viewMode === "list" && <div className="df-kanban-card-list" data-planning-group="list">

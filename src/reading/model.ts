@@ -140,6 +140,40 @@ export function undoReadingBookChange(library: ReadingLibrary, before: ReadingBo
     : library.books.filter(book => book.id !== after.id) };
 }
 
+export interface DeletedReadingBookResult {
+  library: ReadingLibrary;
+  book: ReadingBook;
+  removedLinks: ReadingLibrary["taskLinks"];
+}
+
+/** Delete a book and detach its task links while returning the snapshot needed for undo. */
+export function deleteBook(library: ReadingLibrary, bookId: string): DeletedReadingBookResult {
+  const book = library.books.find(item => item.id === bookId);
+  if (!book) throw new Error("Unknown book");
+  const removedLinks = library.taskLinks.filter(link => link.bookId === bookId);
+  return {
+    library: {
+      ...library,
+      books: library.books.filter(item => item.id !== bookId),
+      taskLinks: library.taskLinks.filter(link => link.bookId !== bookId),
+    },
+    book,
+    removedLinks,
+  };
+}
+
+/** Restore a deleted book and any removed task links that do not collide with newer records. */
+export function restoreDeletedBook(library: ReadingLibrary, book: ReadingBook, removedLinks: ReadingLibrary["taskLinks"]): ReadingLibrary {
+  if (library.books.some(item => item.id === book.id)) throw new Error("Book already exists");
+  const occupiedTasks = new Set(library.taskLinks.map(link => link.taskId));
+  const safeLinks = removedLinks.filter(link => link.bookId === book.id && !occupiedTasks.has(link.taskId));
+  return {
+    ...library,
+    books: [...library.books, book],
+    taskLinks: [...library.taskLinks, ...safeLinks],
+  };
+}
+
 /** Build and link the core task inside the guarded library mutation. */
 export async function prepareReadingTask(mutate: (update: (library: ReadingLibrary) => ReadingLibrary) => Promise<ReadingLibrary>, bookId: string, id: string, today: string, now: string, lang: Language): Promise<Task> {
   let task: Task | undefined;

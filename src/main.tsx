@@ -10,7 +10,7 @@ import type { Scope } from "./utils/taskSelection";
 import type { Command } from "./utils/contextMenuBuilders";
 import { anchorPlacement, observeAnchor, viewportBounds } from "./motion/anchor";
 import { isCalendarBackgroundVisible } from "./extensions/calendarBackgrounds";
-import { blockingCalendarEvents, computeCourseConflictLayout, expandCourseBackgrounds, hasCourseOverlap } from "./utils/courseBackground";
+import { blockingCalendarEvents, computeCourseConflictLayout, computeCourseOverlapTrack, courseBusyEvents, expandCourseBackgrounds, hasCourseOverlap, type TimelineBackgroundSlice } from "./utils/courseBackground";
 import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
@@ -68,7 +68,7 @@ import { t, detectSystemLanguage, viewLabel, weekdayName } from "./i18n";
 import { term } from "./terminology";
 import { migrateLegacyHabitTracker, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord, updateHabit, archiveHabit, removeHabit, habitRules, habitDragTaskId } from "./utils/habits";
 import { shouldShowHabitCandidates } from "./utils/habitCandidateVisibility";
-import { aiLauncherPending, nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
+import { aiLauncherPending, courseBackgroundsPending, nativeFeatureActive, metricsPluginActive } from "./extensions/nativeFeatures";
 import type { ReadingRuntimeSnapshot } from "./reading/ReadingRuntime";
 import type { ReadingSession } from "./reading/wereadActivity";
 import { candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
@@ -434,6 +434,7 @@ export type FormState = {
   title: string;
   projectId: string;
   projectColor: string;
+  scheduledDate?: string;
   dueDate: string;
   dueTime: string;
   endDate: string;
@@ -443,6 +444,7 @@ export type FormState = {
   importance: NullablePriority;
   urgency: NullablePriority;
   estimatedHours: number;
+  durationTouched?: boolean;
   details: string;
   recurrence?: TaskRecurrence;
 };
@@ -631,6 +633,7 @@ function defaultForm(type: AddType = "task"): FormState {
     title: "",
     projectId: "",
     projectColor: DEFAULT_PROJECT_COLOR,
+    scheduledDate: "",
     dueDate: "",
     dueTime: "",
     endDate: todayIso(),
@@ -640,6 +643,7 @@ function defaultForm(type: AddType = "task"): FormState {
     importance: null,
     urgency: null,
     estimatedHours: 0.5,
+    durationTouched: false,
     details: "",
     recurrence: undefined,
   };
@@ -650,15 +654,16 @@ function makeTask(form: FormState, intelligence?: { data: PlannerData; projects:
   const prediction = intelligence
     ? predictTaskIntelligence({ title: form.title, projectId: form.projectId || undefined, data: intelligence.data, projects: intelligence.projects })
     : undefined;
+  const userSetDuration = Boolean(form.durationTouched) || Math.abs((form.estimatedHours || 0.5) - 0.5) >= 0.001;
   const inferDuration = Boolean(
-    prediction && intelligence?.settings.autoEstimateTaskDuration !== false && Math.abs((form.estimatedHours || 0.5) - 0.5) < 0.001,
+    prediction && intelligence?.settings.autoEstimateTaskDuration !== false && !userSetDuration,
   );
   const inferredProject = !form.projectId && intelligence?.settings.autoAssignTaskProject !== false ? prediction?.project : undefined;
   const autoProjectId = inferredProject && inferredProject.confidence >= 0.78 ? inferredProject.projectId : undefined;
   const estimatedMinutes = inferDuration ? prediction!.duration.minutes : Math.round(Math.max(form.estimatedHours || 0.25, 0.25) * 60);
   const durationInference = inferDuration
     ? { minutes: prediction!.duration.minutes, confidence: prediction!.duration.confidence, source: prediction!.duration.source, inferredAt: now, modelVersion: AI_INFERENCE_MODEL_VERSION }
-    : Math.abs((form.estimatedHours || 0.5) - 0.5) >= 0.001
+    : userSetDuration
       ? { minutes: estimatedMinutes, confidence: 1, source: "user" as const, inferredAt: now, modelVersion: "user", userOverridden: true }
       : undefined;
   const projectInference = form.projectId
@@ -817,13 +822,15 @@ function App() {
     setSaveFeedback(current => current[kind] === phase ? current : { ...current, [kind]: phase });
   }
   useEffect(() => {
-    if (savePhase !== "confirmed") return;
-    const timer = window.setTimeout(() => setSaveFeedback(current => ({
-      data: current.data === "confirmed" ? "idle" : current.data,
-      settings: current.settings === "confirmed" ? "idle" : current.settings,
-    })), 1800);
+    if (saveFeedback.data !== "confirmed") return;
+    const timer = window.setTimeout(() => setSaveFeedback(current => current.data === "confirmed" ? { ...current, data: "idle" } : current), 1800);
     return () => window.clearTimeout(timer);
-  }, [savePhase]);
+  }, [saveFeedback.data]);
+  useEffect(() => {
+    if (saveFeedback.settings !== "confirmed") return;
+    const timer = window.setTimeout(() => setSaveFeedback(current => current.settings === "confirmed" ? { ...current, settings: "idle" } : current), 1800);
+    return () => window.clearTimeout(timer);
+  }, [saveFeedback.settings]);
   const workspaceLoaded = Boolean(data && settings);
   const [trayIdle, setTrayIdle] = useState(false);
   const [workspaceParked, setWorkspaceParked] = useState(false);
@@ -936,11 +943,26 @@ function App() {
   const [mobileDatePickerOpen, setMobileDatePickerOpen] = useState(false);
   const [mobileDatePickerMonth, setMobileDatePickerMonth] = useState(() => todayIso().slice(0, 7));
   useEffect(() => {
+    const clearHover = () => setHoveredBlock("");
+    const onVisibility = () => { if (document.hidden) setHoveredBlock(""); };
+    window.addEventListener("blur", clearHover);
+    document.documentElement.addEventListener("mouseleave", clearHover);
+    document.documentElement.addEventListener("pointerleave", clearHover);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", clearHover);
+      document.documentElement.removeEventListener("mouseleave", clearHover);
+      document.documentElement.removeEventListener("pointerleave", clearHover);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!mobileDatePickerOpen) return;
     const keydown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
-      event.stopImmediatePropagation();
+      event.stopPropagation();
       setMobileDatePickerOpen(false);
       document.querySelectorAll<HTMLElement>(".df-compact-date-picker-trigger, .df-date-title-button").forEach((trigger) => {
         if (trigger.getClientRects().length) trigger.focus();
@@ -950,10 +972,10 @@ function App() {
       if (!(event.target instanceof Element) || event.target.closest(".df-mobile-date-picker, .df-compact-date-picker-trigger, .df-date-title-button")) return;
       setMobileDatePickerOpen(false);
     };
-    document.addEventListener("keydown", keydown, true);
+    document.addEventListener("keydown", keydown);
     document.addEventListener("pointerdown", outside);
     return () => {
-      document.removeEventListener("keydown", keydown, true);
+      document.removeEventListener("keydown", keydown);
       document.removeEventListener("pointerdown", outside);
     };
   }, [mobileDatePickerOpen]);
@@ -969,9 +991,13 @@ function App() {
   const [hoverSlot, setHoverSlot] = useState<string>("");
   const [hoveredBlock, setHoveredBlock] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerOpenRef = useRef(false);
+  drawerOpenRef.current = drawerOpen;
   const [mobileTaskSummary, setMobileTaskSummary] = useState(false);
   const [addType, setAddType] = useState<AddType>("task");
   const [editingId, setEditingId] = useState("");
+  const editingIdRef = useRef("");
+  editingIdRef.current = editingId;
   const [editingProjectProgressId, setEditingProjectProgressId] = useState("");
   const [editingRecordId, setEditingRecordId] = useState<string | undefined>(undefined);
   const [form, setForm] = useState<FormState>(defaultForm());
@@ -1278,7 +1304,7 @@ function App() {
   const focusOverlayMode = workspacePanel?.kind === "timer" ? workspacePanel.id : undefined;
   const setFocusOverlayMode = (mode: string | null) => setWorkspacePanel((current) =>
     mode ? { kind: "timer", id: mode, owner: current?.kind === "timer" ? current.owner : undefined } : current?.kind === "timer" ? null : current);
-  const [pomodoroTaskChoice, setPomodoroTaskChoice] = useState<string>();
+  const [focusTaskChoice, setFocusTaskChoice] = useState<string>();
   const timerIntervalRef = useRef<number | null>(null);
   const timerTaskRef = useRef<string | null>(null);
   const timerRecordRef = useRef<string|undefined>(undefined);
@@ -1451,7 +1477,7 @@ function App() {
   widgetTimerRuntimeRef.current = widgetTimerRuntime;
   const focusSessionTaskId = resolvePomodoroSessionTaskId(widgetTimerRuntime, timerTaskId);
   useEffect(() => {
-    if (focusSessionTaskId !== undefined) setPomodoroTaskChoice(undefined);
+    if (focusSessionTaskId !== undefined) setFocusTaskChoice(undefined);
   }, [focusSessionTaskId]);
   const widgetTimerAdvancedAtRef = useRef<number>((() => {
     try {
@@ -2888,11 +2914,13 @@ if (cached?.data && cached?.settings) {
     if (pendingTimelineFocus.source === "now" && nowReturnOriginRef.current) {
       const origin = nowReturnOriginRef.current;
       nowReturnOriginRef.current = null;
-      // Rebase the previous date into today's canvas before choosing the scroll direction.
-      const originOffset = origin.viewportY === undefined
-        ? timelineFocusViewportOffset(container)
-        : origin.viewportY - container.getBoundingClientRect().top;
-      container.scrollTo({ top: Math.max(0, effectTop(origin.date, origin.startTime) - originOffset), behavior: "instant" });
+      // Only rebase for same-day smooth scrolling; cross-date returns jump cleanly without sweeping past afternoon hours.
+      if (effectEnabled && origin.date === targetDate) {
+        const originOffset = origin.viewportY === undefined
+          ? timelineFocusViewportOffset(container)
+          : origin.viewportY - container.getBoundingClientRect().top;
+        container.scrollTo({ top: Math.max(0, effectTop(origin.date, origin.startTime) - originOffset), behavior: "instant" });
+      }
     }
     const align = () => {
       const viewportOffset = pendingTimelineFocus.viewportY === undefined
@@ -2903,8 +2931,11 @@ if (cached?.data && cached?.settings) {
       const minTop = effectEnabled && timelineView === "daily" && pendingTimelineFocus === timelineViewFocusRef.current
         ? effectTop(targetDate, minutesToTime(dayStartHour * 60)) : 0;
       const nextScrollTop = Math.max(minTop, targetTop - viewportOffset);
-      if (pendingTimelineFocus.behavior === "smooth") container.scrollTo({ top: nextScrollTop, behavior: "smooth" });
-      else container.scrollTop = nextScrollTop;
+      if (pendingTimelineFocus.behavior === "smooth" && (!pendingTimelineFocus.source || pendingTimelineFocus.source !== "now" || Math.abs(container.scrollTop - nextScrollTop) <= container.clientHeight)) {
+        container.scrollTo({ top: nextScrollTop, behavior: "smooth" });
+      } else {
+        container.scrollTop = nextScrollTop;
+      }
       setVisibleTimelineDate(targetDate);
       timelineInitialFocusCompleteRef.current = true;
       lastTimelineScrollRef.current = { top: container.scrollTop, left: container.scrollLeft };
@@ -2949,7 +2980,7 @@ if (cached?.data && cached?.settings) {
       }
       setPendingTimelineFocus(null);
     };
-    if (pendingTimelineFocus.behavior !== "smooth" && pendingTimelineFocus.source !== "now") return align();
+    if (pendingTimelineFocus.behavior !== "smooth" || pendingTimelineFocus.source === "now") return align();
     const frame = window.requestAnimationFrame(align);
     return () => window.cancelAnimationFrame(frame);
   }, [pendingTimelineFocus, selectedDate, timelineView, dayStartHour, settings?.continuousCrossDayScroll, timelineSlotHeight]);
@@ -3617,9 +3648,11 @@ if (cached?.data && cached?.settings) {
       const isJevPrediction = result.enrichment.provider === "jev" || isJevModelVersion(modelVersion);
       const hasActiveSchedule = Boolean(currentTask.scheduledDate)
         || (currentTask.timelineRecords || []).some((record) => record.executionStatus === "scheduled");
+      const editingThisTask = drawerOpenRef.current && editingIdRef.current === task.id;
       const canApplyDuration = requestDuration
         && durationConfidence >= 0.55
         && !hasActiveSchedule
+        && !editingThisTask
         && !currentTask.aiInference?.duration?.userOverridden
         && currentTask.estimatedHours === task.estimatedHours
         && Number.isFinite(durationMinutes);
@@ -3693,6 +3726,7 @@ if (cached?.data && cached?.settings) {
       ...current, ...patch,
       extensionMcpAccess: { ...current.extensionMcpAccess, ...patch.extensionMcpAccess },
     });
+    if (!pendingSettingsSaveRef.current && JSON.stringify(optimistic) === JSON.stringify(current)) return;
     const pendingSavedAt = workspaceNow().toISOString();
     const version = settingsSaveVersionRef.current + 1;
     settingsSaveVersionRef.current = version;
@@ -4904,7 +4938,23 @@ if (cached?.data && cached?.settings) {
     const recurrence = expandRecurrenceOccurrences(dateRange, currentTasks).tasks.map((task) => ({ ...task, timelineRecords: undefined }));
     const external = expandExternalCalendarOccurrences(new Set([day])).tasks.map((task) =>
       task.scheduledStart ? task : { ...task, scheduledStart: "00:00", scheduledEnd: "00:00" });
-    return scheduledTaskIntervalsOnDate([...currentTasks, ...recurrence, ...external], day);
+    const toInterval = (items: Task[], kind: "task" | "event") => items.flatMap((task) =>
+      scheduledTaskIntervalsOnDate([task], day).map((interval) => ({
+        ...interval,
+        title: task.title,
+        kind,
+        startTime: minutesToTime(interval.start),
+        endTime: interval.end === 24 * 60 ? "24:00" : minutesToTime(interval.end),
+      })),
+    );
+    const courseIntervals = expandCourseBackgrounds(events, [day]).flatMap((course) => {
+      if (!course.scheduledStart || !course.scheduledEnd) return [];
+      const start = timeToMinutes(course.scheduledStart);
+      const rawEnd = course.scheduledEnd === "00:00" ? 24 * 60 : timeToMinutes(course.scheduledEnd);
+      const end = rawEnd > start ? rawEnd : 24 * 60;
+      return [{ start, end, title: course.title, kind: "course" as const, startTime: course.scheduledStart, endTime: course.scheduledEnd }];
+    });
+    return [...toInterval([...currentTasks, ...recurrence], "task"), ...toInterval(external, "event"), ...courseIntervals];
   }
 
   async function applyTemplateToDate(date: string, periods: TemplatePeriod[]) {
@@ -5708,7 +5758,7 @@ if (cached?.data && cached?.settings) {
         ...defaultForm("task"),
         title: cleanTitle,
         projectId,
-        dueDate: addDays(timelineDate, 1),
+        dueDate: "",
         estimatedHours: durationMinutes / 60
       });
       void saveTaskOperation({
@@ -5745,7 +5795,7 @@ if (cached?.data && cached?.settings) {
       ...defaultForm("task"),
       title: cleanTitle,
       projectId,
-      dueDate: addDays(timelineDate, 1),
+      dueDate: "",
       estimatedHours: durationMinutes / 60
     });
     const scheduledRecord = createScheduledRecord(task, timelineDate, quickSchedule.startTime, durationMinutes);
@@ -5773,7 +5823,7 @@ if (cached?.data && cached?.settings) {
     }
     const cleanTitle = title.trim();
     const estimatedMinutes = learnedTaskDurationMinutes(cleanTitle, data.tasks, pid || undefined);
-    const task = makeSmartTask({ ...defaultForm("task"), title: cleanTitle, projectId: pid, dueDate: addDays(targetDate, 1), estimatedHours: estimatedMinutes / 60 });
+    const task = makeSmartTask({ ...defaultForm("task"), title: cleanTitle, projectId: pid, dueDate: "", estimatedHours: estimatedMinutes / 60 });
     void saveTaskOperation({
       ...data,
       projects: nextProjects,
@@ -5817,15 +5867,19 @@ if (cached?.data && cached?.settings) {
     setDrag(null);
   }
 
-  function hasScheduleConflict(date: string, startTime: string, endTime: string, ignoreTaskId?: string, timelineTasks = conflictTimelineTasks) {
+  function findScheduleConflict(date: string, startTime: string, endTime: string, ignoreTaskId?: string, timelineTasks = conflictTimelineTasks): Task | undefined {
     const ignoredRecordId = ignoreTaskId ? recordByIdMap.get(ignoreTaskId)?.id : undefined;
-    return timelineTasks.some((task) => {
+    return timelineTasks.find((task) => {
       if (task.fixedCourse) return false;
       const sameRecord = ignoredRecordId
         && (task.id === ignoredRecordId || task.id.startsWith(`${ignoredRecordId}__day__`));
       if (task.id === ignoreTaskId || sameRecord || !task.scheduledDate || !task.scheduledStart || !task.scheduledEnd) return false;
       return scheduledDateTimesOverlap(date, startTime, endTime, task.scheduledDate, task.scheduledStart, task.scheduledEnd);
     });
+  }
+
+  function hasScheduleConflict(date: string, startTime: string, endTime: string, ignoreTaskId?: string, timelineTasks = conflictTimelineTasks) {
+    return Boolean(findScheduleConflict(date, startTime, endTime, ignoreTaskId, timelineTasks));
   }
 
   function findNextFreeSlot(duration: number) {
@@ -5840,26 +5894,50 @@ if (cached?.data && cached?.settings) {
     return minutesToTime(Math.max(TIMELINE_START * 60, latestStart));
   }
 
-  function quickRescheduleTask(taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined) {
+  function formatCourseOverlapSuffix(date: string, startTime: string, durationMinutes: number) {
+    if (!durationMinutes) return "";
+    const endInfo = calculateTimelineRecordEnd(date, startTime, durationMinutes);
+    const affectedDates = [date];
+    if (endInfo.scheduledEndDate && endInfo.scheduledEndDate !== date) affectedDates.push(endInfo.scheduledEndDate);
+    const courseSlices = expandCourseBackgrounds(events, affectedDates);
+    const overlappingCourse = courseSlices.find((course) => {
+      if (!course.scheduledStart || !course.scheduledEnd) return false;
+      return scheduledDateTimesOverlap(date, startTime, endInfo.scheduledEnd, course.scheduledDate, course.scheduledStart, course.scheduledEnd);
+    });
+    if (!overlappingCourse) return "";
+    return lang === "zh"
+      ? ` · 与课程「${overlappingCourse.title}」(${overlappingCourse.scheduledStart}–${overlappingCourse.scheduledEnd}) 重叠`
+      : ` · overlaps class “${overlappingCourse.title}” (${overlappingCourse.scheduledStart}–${overlappingCourse.scheduledEnd})`;
+  }
+
+  function quickRescheduleTask(taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined, explicitStartTime?: string): { error?: string; suggestedDate?: string; suggestedStartTime?: string } | void {
     const current = dataRef.current;
     const task = current?.tasks.find((item) => item.id === taskId);
     if (!current || !task) return;
     const record = (task.timelineRecords || []).find((item) => item.id === recordId)
       || (!occurrence ? (task.timelineRecords || []).find((item) => item.executionStatus === "scheduled") : undefined);
     const duration = record ? timelineRecordDurationMinutes(record) : occurrence ? task.recurrence?.durationMinutes || taskDuration(task) : taskDuration(task);
-    const startTime = occurrence?.scheduledStart || record?.scheduledStart || task.scheduledStart || task.recurrence?.startTime || "09:00";
+    let startTime = explicitStartTime || occurrence?.scheduledStart || record?.scheduledStart || task.scheduledStart || task.recurrence?.startTime;
+    if (!startTime) {
+      const candidateChoice = findCandidatePlacement(task, date);
+      startTime = candidateChoice?.scheduledStart || "09:00";
+    }
     const dates = new Set<string>([addDays(date, -1)]);
     const endDate = calculateTimelineRecordEnd(date, startTime, duration).scheduledEndDate || date;
     for (let cursor = date; cursor <= endDate; cursor = addDays(cursor, 1)) dates.add(cursor);
     const targetTimelineTasks = expandConflictTimelineTasks(dates);
-    if (hasScheduleConflict(date, startTime, addMinutes(startTime, duration), record?.id || taskId, targetTimelineTasks)) {
-      showToast(lang === "zh" ? "这段时间已有安排，请调整时间" : "This time is already booked. Adjust the time.");
-      return;
+    const conflict = findScheduleConflict(date, startTime, addMinutes(startTime, duration), record?.id || taskId, targetTimelineTasks);
+    if (conflict) {
+      const error = lang === "zh"
+        ? `与「${conflict.title}」(${conflict.scheduledStart || ""}–${conflict.scheduledEnd || ""}) 冲突，请调整时间`
+        : `Conflicts with “${conflict.title}” (${conflict.scheduledStart || ""}–${conflict.scheduledEnd || ""}). Adjust the time.`;
+      showToast(error);
+      return { error, suggestedDate: date, suggestedStartTime: startTime };
     }
 
     if (hasRecurringRule(task) && (occurrence || record)) {
       const error = moveRecurring?.(duration, record);
-      if (error) showToast(error);
+      if (error) { showToast(error); return { error, suggestedDate: date, suggestedStartTime: startTime }; }
       return;
     }
 
@@ -5886,9 +5964,10 @@ if (cached?.data && cached?.settings) {
       };
     });
     void saveTaskOperation({ ...current, tasks: nextTasks }, "reschedule");
-    const dateLabel = date === addDays(today, 1) ? (lang === "zh" ? "明天" : "tomorrow") : shortDate(date);
+    const dateLabel = date === today ? (lang === "zh" ? "今天" : "today") : date === addDays(today, 1) ? (lang === "zh" ? "明天" : "tomorrow") : shortDate(date);
+    const courseWarning = formatCourseOverlapSuffix(date, startTime, duration);
     showToastWithAction(
-      lang === "zh" ? `已安排到${dateLabel} ${startTime}` : `Scheduled for ${dateLabel} at ${startTime}`,
+      lang === "zh" ? `已安排到${dateLabel} ${startTime}${courseWarning}` : `Scheduled for ${dateLabel} at ${startTime}${courseWarning}`,
       lang === "zh" ? "查看日程" : "View schedule",
       () => {
         locateTaskOnTimeline(date, startTime, record?.id || taskId);
@@ -6110,21 +6189,38 @@ if (cached?.data && cached?.settings) {
   function findCandidatePlacement(task: Task, date: string, scheduledEvents?: ReturnType<typeof getScheduledEventsForRange>) {
     const now = workspaceNow();
     if (date < localIsoDate(now)) return;
+    const baseEvents = scheduledEvents ?? getScheduledEventsForRange([date]);
+    const courses = courseBusyEvents(events, [date]);
+    const taskInput = [{
+      id: task.id,
+      title: task.title,
+      priority: (task.priority || "medium") as "high" | "medium" | "low",
+      estimatedMinutes: taskDuration(task),
+      dueDate: task.dueDate,
+      projectId: task.projectId,
+      completed: task.completed,
+    }];
+    const courseAware = courses.length > 0
+      ? autoScheduleTasks({ now, tasks: taskInput, scheduledEvents: [...baseEvents, ...courses], dateRange: [date], settings: schedulePreferences(false) }).proposedEvents[0]
+      : undefined;
+    if (courseAware) return courseAware;
     return autoScheduleTasks({
       now,
-      tasks: [{
-        id: task.id,
-        title: task.title,
-        priority: (task.priority || "medium") as "high" | "medium" | "low",
-        estimatedMinutes: taskDuration(task),
-        dueDate: task.dueDate,
-        projectId: task.projectId,
-        completed: task.completed,
-      }],
-      scheduledEvents: scheduledEvents ?? getScheduledEventsForRange([date]),
+      tasks: taskInput,
+      scheduledEvents: baseEvents,
       dateRange: [date],
       settings: schedulePreferences(false),
     }).proposedEvents[0];
+  }
+
+  function findCourseConflictTitle(date: string, startTime: string, durationMinutes: number): string | undefined {
+    const endInfo = calculateTimelineRecordEnd(date, startTime, durationMinutes);
+    const affectedDates = [date];
+    if (endInfo.scheduledEndDate && endInfo.scheduledEndDate !== date) affectedDates.push(endInfo.scheduledEndDate);
+    return expandCourseBackgrounds(events, affectedDates).find((course) =>
+      course.scheduledStart && course.scheduledEnd
+      && scheduledDateTimesOverlap(date, startTime, endInfo.scheduledEnd, course.scheduledDate, course.scheduledStart, course.scheduledEnd),
+    )?.title;
   }
 
   function makePlacementChoice(taskId: string, date: string, startTime: string, durationMinutes: number, endTime = addMinutes(startTime, durationMinutes)): PlacementChoice {
@@ -6365,7 +6461,7 @@ if (cached?.data && cached?.settings) {
     const { date, startMinutes, endMinutes } = state;
     const startTime = minutesToTime(startMinutes);
     const durationMinutes = endMinutes - startMinutes;
-    const task = makeSmartTask({ ...defaultForm("task"), title, projectId: projectId || "", dueDate: addDays(date, 1), estimatedHours: durationMinutes / 60 });
+    const task = makeSmartTask({ ...defaultForm("task"), title, projectId: projectId || "", dueDate: "", estimatedHours: durationMinutes / 60 });
     const scheduledRecord = createScheduledRecord(task, date, startTime, durationMinutes);
     const created = { ...current, tasks: [...current.tasks, { ...task, subtasks, plannedForDate: date, executionLane: undefined, timelineRecords: [scheduledRecord] }] };
     void saveTaskOperation(completed ? toggleTaskCompletion(created, scheduledRecord.id, workspaceNow().toISOString()) : created, "create");
@@ -6383,15 +6479,17 @@ if (cached?.data && cached?.settings) {
         ...defaultForm("task"),
         title: task.title,
         projectId: task.projectId || "",
-        dueDate: addDays(date, 1),
+        scheduledDate: date,
+        dueDate: "",
         dueTime: startTime,
-        endDate: date,
+        endDate: scheduledRecord.scheduledEndDate || date,
         endTime: scheduledRecord.scheduledEnd,
         category: task.category,
         priority: task.priority,
         importance: task.importance ?? null,
         urgency: task.urgency ?? null,
         estimatedHours: durationMinutes / 60,
+        durationTouched: true,
       });
       setDrawerOpen(true);
     }
@@ -6440,6 +6538,26 @@ if (cached?.data && cached?.settings) {
       setResizingDragCreate(false);
       dragCreateSuppressClickRef.current = false;
     });
+  }
+
+  function handleDragCreateHandleKeyDown(event: React.KeyboardEvent, edge: "start" | "end") {
+    if (!dragCreate) return;
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      event.stopPropagation();
+      const delta = event.key === "ArrowDown" ? SLOT_MINUTES : -SLOT_MINUTES;
+      const baseMinutes = edge === "start" ? dragCreate.startMinutes : dragCreate.endMinutes;
+      updateDragCreateRange(edge, baseMinutes + delta);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      const draftForm = event.currentTarget.closest(".drag-create-preview")?.querySelector<HTMLFormElement>("form.drag-create-quick-add");
+      if (draftForm) draftForm.requestSubmit();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setDragCreate(null);
+    }
   }
 
   function createOccurrenceExceptionRecord(task: Task, scheduledDate: string, scheduledStart: string, executionStatus: TimelineRecord["executionStatus"]) {
@@ -6989,7 +7107,10 @@ if (cached?.data && cached?.settings) {
         );
         return { ...task, timelineRecords: updated, updatedAt: now };
       }),
-    }, "reschedule", { slot: newDate && durationMinutes ? { id: sourceRecordId, date: newDate, start: newStart, minutes: durationMinutes } : undefined, toast: lang === "zh" ? "已改期" : "Rescheduled" });
+    }, "reschedule", {
+      slot: newDate && durationMinutes ? { id: sourceRecordId, date: newDate, start: newStart, minutes: durationMinutes } : undefined,
+      toast: (lang === "zh" ? "已改期" : "Rescheduled") + (newDate && durationMinutes ? formatCourseOverlapSuffix(newDate, newStart, durationMinutes) : ""),
+    });
   }
 
   function beginBlockDrag(event: React.PointerEvent, task: Task) {
@@ -7382,7 +7503,8 @@ if (cached?.data && cached?.settings) {
           return { ...t, timelineRecords: updated, estimatedHours: durationHours, updatedAt: now };
         }),
       };
-      void saveTaskOperation(nextData, "reschedule", { slot: { id: sourceRecordId, date: nextStartDate, start: nextStart, minutes: nextDuration }, toast: t(lang, "toast.durationAdjusted") });
+      const courseWarning = formatCourseOverlapSuffix(nextStartDate, nextStart, nextDuration);
+      void saveTaskOperation(nextData, "reschedule", { slot: { id: sourceRecordId, date: nextStartDate, start: nextStart, minutes: nextDuration }, toast: t(lang, "toast.durationAdjusted") + courseWarning });
       setResizePreview(null);
       cleanup();
     };
@@ -7429,6 +7551,30 @@ if (cached?.data && cached?.settings) {
     if (layerExitHandlesRef.current.has(key)) layerExitHandlesRef.current.set(key, handle);
   }
 
+  useEffect(() => {
+    if (!drawerOpen || !editingId || addType !== "task") return;
+    const liveTask = dataRef.current?.tasks.find((item) => item.id === editingId);
+    const initial = drawerInitialFormRef.current;
+    if (!liveTask || !initial) return;
+    const liveHours = liveTask.estimatedHours || 0.5;
+    const liveProjectId = liveTask.projectId || "";
+    const hoursUntouched = form.estimatedHours === initial.estimatedHours;
+    const projectUntouched = form.projectId === initial.projectId;
+    const nextHours = hoursUntouched && liveHours !== initial.estimatedHours ? liveHours : null;
+    const nextProjectId = projectUntouched && liveProjectId !== initial.projectId ? liveProjectId : null;
+    if (nextHours === null && nextProjectId === null) return;
+    drawerInitialFormRef.current = {
+      ...initial,
+      ...(nextHours !== null ? { estimatedHours: nextHours } : {}),
+      ...(nextProjectId !== null ? { projectId: nextProjectId } : {}),
+    };
+    setForm((current) => ({
+      ...current,
+      ...(nextHours !== null && current.estimatedHours === initial.estimatedHours ? { estimatedHours: nextHours } : {}),
+      ...(nextProjectId !== null && current.projectId === initial.projectId ? { projectId: nextProjectId } : {}),
+    }));
+  }, [data?.tasks, drawerOpen, editingId, addType]);
+
   function openAdd(type: AddType = "task") {
     if (type === "habit" && !habitsEnabled) return;
     setMobileQuickAddDate(null);
@@ -7438,7 +7584,10 @@ if (cached?.data && cached?.settings) {
     setEditingRecordId(undefined);
     setEditingOccurrence(null);
     setMobileTaskSummary(false);
-    drawerInitialFormRef.current = defaultForm(type);
+    drawerInitialFormRef.current = {
+      ...defaultForm(type),
+      scheduledDate: type === "task" ? (timelineWindowAnchorDate || selectedDate || today) : "",
+    };
     setForm(drawerInitialFormRef.current);
     setDrawerOpen(true);
   }
@@ -7574,19 +7723,38 @@ if (cached?.data && cached?.settings) {
       if (edited) void saveTaskOperation(edited.next, "edit", edited.toast ? { title: edited.title, toast: edited.toast } : undefined);
       else if (addType === "task") saveDrawerTaskChanges(editingId);
     } else if (addType === "task") {
-      const task = makeSmartTask(form);
+      const task = makeSmartTask({ ...form, durationTouched: true });
       const durationMinutes = form.dueTime
         ? Math.max(
             form.endTime ? clockTimeSpanMinutes(form.dueTime, form.endTime) : Math.round((form.estimatedHours || 0.5) * 60),
             SLOT_MINUTES,
           )
         : 0;
-      const createdTask = form.dueTime
-          ? { ...task, plannedForDate: form.dueDate, executionLane: undefined, timelineRecords: [createScheduledRecord(task, form.dueDate || today, form.dueTime, durationMinutes)] }
+      const targetDate = form.scheduledDate || timelineWindowAnchorDate || selectedDate || today;
+      if (form.dueTime) {
+        const endDate = calculateTimelineRecordEnd(targetDate, form.dueTime, durationMinutes).scheduledEndDate || targetDate;
+        const dates = new Set<string>([addDays(targetDate, -1)]);
+        for (let cursor = targetDate; cursor <= endDate; cursor = addDays(cursor, 1)) dates.add(cursor);
+        const conflict = findScheduleConflict(targetDate, form.dueTime, addMinutes(form.dueTime, durationMinutes), undefined, expandConflictTimelineTasks(dates));
+        if (conflict) {
+          showToast(lang === "zh"
+            ? `与「${conflict.title}」(${conflict.scheduledStart || ""}–${conflict.scheduledEnd || ""}) 冲突，请调整时间`
+            : `Conflicts with “${conflict.title}” (${conflict.scheduledStart || ""}–${conflict.scheduledEnd || ""}). Adjust the time.`);
+          return;
+        }
+      }
+      const createdRecord = form.dueTime ? createScheduledRecord(task, targetDate, form.dueTime, durationMinutes) : undefined;
+      const createdTask = createdRecord
+          ? { ...task, plannedForDate: targetDate, executionLane: undefined, timelineRecords: [createdRecord] }
           : mobileQuickAddDate
             ? { ...task, plannedForDate: form.dueDate || mobileQuickAddDate, scheduledDate: form.dueDate || mobileQuickAddDate, executionLane: undefined }
             : task;
       void saveTaskOperation({ ...current, tasks: [...current.tasks, createdTask] }, "create");
+      if (createdRecord) {
+        requestTimelineFocus({ date: targetDate, startTime: form.dueTime, taskId: createdRecord.id, source: "schedule" });
+        const courseWarning = formatCourseOverlapSuffix(targetDate, form.dueTime, durationMinutes);
+        if (courseWarning) showToast((lang === "zh" ? "已添加到时间轴" : "Added to timeline") + courseWarning);
+      }
       void enrichTaskInBackground(createdTask);
     } else if (addType === "project") {
       void saveTaskOperation({ ...current, projects: [...current.projects, makeProject(form)] }, "create");
@@ -7621,11 +7789,14 @@ if (cached?.data && cached?.settings) {
     const name = lang === "zh"
       ? { task: "任务", project: "项目", habit: "习惯" }[type]
       : { task: "task", project: "project", habit: "habit" }[type];
-    return dialog.confirm(lang === "zh" ? `保存新建${name}？` : `Save this new ${name}?`, {
-      message: lang === "zh" ? "保存后退出，或放弃本次新增。" : "Save and close, or discard this new item.",
-      confirmLabel: lang === "zh" ? "保存" : "Save",
-      cancelLabel: lang === "zh" ? "放弃" : "Discard",
-    });
+    return dialog.choose(lang === "zh" ? `保存新建${name}？` : `Save this new ${name}?`, {
+      message: lang === "zh" ? "保存后退出、放弃本次新增，或继续编辑。" : "Save and close, discard this new item, or continue editing.",
+      choices: [
+        { value: "save", label: lang === "zh" ? "保存" : "Save", variant: "primary" },
+        { value: "discard", label: lang === "zh" ? "放弃" : "Discard", variant: "secondary" },
+      ],
+      cancelLabel: lang === "zh" ? "继续编辑" : "Continue editing",
+    }).then((choice) => choice === "save" ? true : choice === "discard" ? false : null);
   }
 
   async function closeMobileQuickAdd() {
@@ -7638,6 +7809,7 @@ if (cached?.data && cached?.settings) {
       if (save !== false) return;
     }
     setQuickAddOpen(false);
+    window.requestAnimationFrame(() => quickAddButtonRef.current?.focus({ preventScroll: true }));
   }
 
   async function closeTaskDrawer(options?: { autoSave?: boolean }) {
@@ -9372,6 +9544,12 @@ if (cached?.data && cached?.settings) {
   function showTimelineWorkspace() {
     setCompactExecuteView("schedule");
     if (mobileExecution && candidateDrawerOpen) closeCandidateDrawer();
+    window.requestAnimationFrame(() => {
+      const timeline = document.getElementById("df-execute-timeline");
+      if (!timeline) return;
+      if (!timeline.hasAttribute("tabindex")) timeline.setAttribute("tabindex", "-1");
+      timeline.focus({ preventScroll: true });
+    });
   }
 
   function openMetrics() {
@@ -9508,7 +9686,7 @@ if (cached?.data && cached?.settings) {
       requestTimelineFocus({
         date: result.focusTarget.date,
         startTime: result.focusTarget.time,
-        taskId: result.focusTarget.recordId || result.focusTarget.taskId,
+        ...(result.kind === "course" ? {} : { taskId: result.focusTarget.recordId || result.focusTarget.taskId }),
         source: "schedule",
       });
       return;
@@ -9535,6 +9713,11 @@ if (cached?.data && cached?.settings) {
       return;
     }
     if (result.kind === "habit") {
+      const habit = (dataRef.current?.habits || []).find((item) => item.id === id);
+      if (habit?.archived) {
+        openHabitDetail(id);
+        return;
+      }
       const scheduled = (dataRef.current?.habitDailyStates || []).find((item) => item.habitId === id && item.date === today && item.timelineRecordId);
       if (scheduled?.timelineRecordId) {
         focusHabitSchedule(scheduled.timelineRecordId);
@@ -9543,6 +9726,18 @@ if (cached?.data && cached?.settings) {
       const now = workspaceNow();
       const rounded = Math.floor((now.getHours() * 60 + now.getMinutes()) / SLOT_MINUTES) * SLOT_MINUTES;
       scheduleHabitAt(id, today, minutesToTime(rounded));
+      return;
+    }
+    if (result.kind === "book") {
+      const readingView = extensionSnapshot.views.find((v) => v.owner === "official:reading");
+      if (readingView) {
+        selectShelfView(readingView.id);
+        setCandidatePanelCollapsed(false);
+        setFullscreen(false);
+        if (mobileExecution) setCandidateDrawerOpen(true);
+        else setCompactExecuteView("tasks");
+      }
+      return;
     }
   }
 
@@ -9829,11 +10024,16 @@ if (cached?.data && cached?.settings) {
   const focusIsPomodoro = focusOverlayMode === "pomodoro" && Boolean(focusProvider);
   const focusNow = Date.now();
   const focusSessionStarted = focusIsPomodoro && focusSessionTaskId !== undefined;
-  const pomodoroTarget = focusIsPomodoro && !focusSessionStarted ? resolvePomodoroTask(tasks, focusNow, pomodoroTaskChoice) : undefined;
+  const focusSelectedTarget = !focusSessionStarted && !timerTaskId
+    ? resolvePomodoroTask(tasks, focusNow, focusTaskChoice)
+    : undefined;
+  const pomodoroTarget = focusIsPomodoro && !focusSessionStarted ? focusSelectedTarget : undefined;
   const focusSelection = focusProvider && !focusIsPomodoro ? resolveWidgetTimelineSelection(tasks, focusNow) : undefined;
   const focusTask = focusIsPomodoro
     ? focusSessionStarted ? tasks.find(task => task.id === focusSessionTaskId) : pomodoroTarget?.task
-    : focusProvider ? widgetTimerRuntime.unlinked ? null : timerTask || (focusSelection?.state === "active" ? focusSelection.task : null) : timerTask || headerTask;
+    : focusProvider
+      ? timerTask || focusSelectedTarget?.task || (widgetTimerRuntime.unlinked ? null : (focusSelection?.state === "active" ? focusSelection.task : null))
+      : timerTask || focusSelectedTarget?.task || headerTask;
   const focusProject = focusTask?.projectId ? projects.find(project => project.id === focusTask.projectId) : undefined;
   const focusElapsed = timerTask ? timerElapsed : 0;
   const focusRuntime = focusIsPomodoro && !focusSessionStarted
@@ -9986,6 +10186,7 @@ if (cached?.data && cached?.settings) {
       saveNewTask: (next, task, showToastForTask) => saveTaskOperation(next, "create", {
         title: task.title, ...(showToastForTask ? { toast: lang === "zh" ? "已添加阅读任务" : "Reading task added" } : {}),
       }),
+      onAlreadyExists: () => showToast(lang === "zh" ? "该书已有未完成的阅读任务" : "This book already has an active reading task"),
       uid, today, workspaceNow, lang,
     });
   }
@@ -10139,7 +10340,8 @@ if (cached?.data && cached?.settings) {
   const courseBackgroundsInView = courseBackgrounds.some((background) => timelineView === "month"
     ? background.scheduledDate.startsWith(timelineWindowAnchorDate.slice(0, 7))
     : timelineRange.includes(background.scheduledDate));
-  const timelineEmpty = !productDemo && !mobilePlacement && !courseBackgroundsInView && ![...displayedBlocks, ...previewTasks].some((task) => {
+  const coursePending = !productDemo && courseBackgroundsPending(extensionSnapshot, extensionService.isReady(), settings?.extensions);
+  const timelineEmpty = !productDemo && !mobilePlacement && !courseBackgroundsInView && !coursePending && ![...displayedBlocks, ...previewTasks].some((task) => {
     const date = task.scheduledDate || "";
     return timelineView === "month" ? date.startsWith(timelineWindowAnchorDate.slice(0, 7)) : timelineRange.includes(date);
   });
@@ -10191,7 +10393,7 @@ if (cached?.data && cached?.settings) {
   const timelineDraft = dragCreate && (() => {
     const draftStyle = draftConflictStyle(dragCreate, timelineView);
     return (
-      <div className="drag-create-preview" style={{
+      <div className="drag-create-preview" onClick={(event) => event.stopPropagation()} style={{
         top: dragCreate.top,
         height: dragCreate.height,
         ...draftStyle,
@@ -10206,8 +10408,16 @@ if (cached?.data && cached?.settings) {
             <span className="df-timeline-draft-time">{minutesToTime(dragCreate.startMinutes)}–{minutesToTime(dragCreate.endMinutes)}</span>
           </TaskBlock>
         )}
-        <button type="button" className="df-timeline-draft-handle start" aria-label={lang === "zh" ? "拖动调整开始时间" : "Drag to adjust start"} onPointerDown={(event) => beginDragCreateResize(event, "start")} />
-        <button type="button" className="df-timeline-draft-handle end" aria-label={lang === "zh" ? "拖动调整结束时间" : "Drag to adjust end"} onPointerDown={(event) => beginDragCreateResize(event, "end")} />
+        <button type="button" className="df-timeline-draft-handle start"
+          aria-label={lang === "zh" ? "调整开始时间（上下方向键调整，Enter 保存）" : "Adjust start time (Arrow keys resize, Enter saves)"}
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => beginDragCreateResize(event, "start")}
+          onKeyDown={(event) => handleDragCreateHandleKeyDown(event, "start")} />
+        <button type="button" className="df-timeline-draft-handle end"
+          aria-label={lang === "zh" ? "调整结束时间（上下方向键调整，Enter 保存）" : "Adjust end time (Arrow keys resize, Enter saves)"}
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => beginDragCreateResize(event, "end")}
+          onKeyDown={(event) => handleDragCreateHandleKeyDown(event, "end")} />
       </div>
     );
   })();
@@ -10433,6 +10643,37 @@ if (cached?.data && cached?.settings) {
       }),
     );
   }
+  function openCourseMenu(event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>, background: TimelineBackgroundSlice) {
+    const start = background.scheduledStart || "09:00";
+    const end = background.scheduledEnd || addMinutes(start, 60);
+    const summary = `${background.title}\n${background.scheduledDate} ${start}–${end}`;
+    const startMinutes = timeToMinutes(start);
+    const rawEnd = end === "00:00" ? TIMELINE_END * 60 : timeToMinutes(end);
+    const endMinutes = Math.min(Math.max(rawEnd, startMinutes + SLOT_MINUTES), TIMELINE_END * 60);
+    menus.open(event, (b) => [
+      ...b.readOnlyText(lang, summary, copyText),
+      {
+        type: "action",
+        label: lang === "zh" ? "在此时间新建任务" : "New task in this slot",
+        action: () => {
+          const width = timelineView === "daily" ? (timelineCanvasRef.current?.clientWidth || 300) : ((timeGridRef.current?.getBoundingClientRect().width || 300) / timelineColumnCount);
+          const dayIndex = timelineView === "daily" ? 0 : Math.max(0, getVisibleDays(timelineView === "weekly" ? "weekly" : "3day", timelineDate).indexOf(background.scheduledDate));
+          const top = continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, start) : timeBlockTop(start, dayStartHour, timelineHourHeight);
+          setDragCreate({
+            date: background.scheduledDate,
+            dayIndex,
+            startMinutes,
+            endMinutes,
+            top,
+            height: Math.max(((endMinutes - startMinutes) / SLOT_MINUTES) * timelineSlotHeight, timelineSlotHeight),
+            ...timelineColumnBounds(width, dayIndex, timelineView === "daily" ? dailyTimedEndGap : multiTimedEndGap),
+            committed: true,
+          });
+        },
+      },
+    ]);
+  }
+
   function multiDraft(event: React.MouseEvent<HTMLElement>, threeDates: string[]) {
     const gridEl = timeGridRef.current;
     const scrollEl = timelineRef.current;
@@ -10591,7 +10832,7 @@ if (cached?.data && cached?.settings) {
           <p role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</p>
         </RightUtilityPanel>}>
           <HabitPanelLazy ref={habitPanelRef} recurrence={recurrence} mode={habitPanel} habitId={editingHabitId}
-            draft={newHabitDraft} data={data} today={today} lang={lang}
+            draft={newHabitDraft} data={data} today={today} weekStartsOn={settings.weekStartsOn} lang={lang}
             onClose={() => { closeUtilityPanel(); setEditingHabitId(null); setNewHabitDraft(null); }}
             onEditHabit={openHabitDetail} onBack={openHabitOverview} onSave={saveHabitEdit}
             onArchive={toggleHabitArchive} onToggleDay={toggleHabitForDate} onDeleteHabit={deleteHabitPermanently}
@@ -10645,15 +10886,12 @@ if (cached?.data && cached?.settings) {
             running={focusProvider ? Boolean(focusTick?.runtime.running) : timerRunning}
             canStart={Boolean(focusTask || focusProvider || timerTaskId)}
             canSave={focusIsPomodoro ? Boolean(focusSessionTaskId && focusElapsed > 0) : Boolean(timerTaskId)}
-            canReset={focusIsPomodoro ? focusSessionStarted || Boolean(pomodoroTaskChoice) : Boolean(timerTaskId || widgetTimerRuntime.unlinked)}
-            pomodoro={focusIsPomodoro && focusTick ? {
-              runtime: focusTick.runtime,
-              longBreakEvery: widgetTimerPreferences.longBreakEvery,
-              started: focusSessionStarted,
-              taskChoice: pomodoroTaskChoice,
+            canReset={focusIsPomodoro ? focusSessionStarted || Boolean(focusTaskChoice) : Boolean(timerTaskId || widgetTimerRuntime.unlinked || focusTaskChoice)}
+            taskPicker={!focusIsPomodoro ? {
+              taskChoice: focusTaskChoice,
               tasks,
               projects,
-              onTaskChoice: setPomodoroTaskChoice,
+              onTaskChoice: setFocusTaskChoice,
               onCreateTask: async () => {
                 const title = await dialog.prompt(lang === "zh" ? "添加任务" : "Add task", "", {
                   placeholder: lang === "zh" ? "任务名称" : "Task name",
@@ -10661,13 +10899,45 @@ if (cached?.data && cached?.settings) {
                 });
                 if (title?.trim()) {
                   const taskId = widgetQuickAdd(title);
-                  if (taskId && resolvePomodoroSessionTaskId(widgetTimerRuntimeRef.current, timerTaskRef.current) === undefined) setPomodoroTaskChoice(taskId);
+                  if (taskId && !timerTaskRef.current) setFocusTaskChoice(taskId);
+                }
+              },
+            } : undefined}
+            pomodoro={focusIsPomodoro && focusTick ? {
+              runtime: focusTick.runtime,
+              longBreakEvery: widgetTimerPreferences.longBreakEvery,
+              started: focusSessionStarted,
+              taskChoice: focusTaskChoice,
+              tasks,
+              projects,
+              onTaskChoice: setFocusTaskChoice,
+              onCreateTask: async () => {
+                const title = await dialog.prompt(lang === "zh" ? "添加任务" : "Add task", "", {
+                  placeholder: lang === "zh" ? "任务名称" : "Task name",
+                  confirmLabel: lang === "zh" ? "添加" : "Add",
+                });
+                if (title?.trim()) {
+                  const taskId = widgetQuickAdd(title);
+                  if (taskId && resolvePomodoroSessionTaskId(widgetTimerRuntimeRef.current, timerTaskRef.current) === undefined) setFocusTaskChoice(taskId);
                 }
               },
               onEnd: () => handleWidgetAction({ type: "finishPomodoro", save: false, startedAt: focusRuntime.pomodoroStartedAt }),
             } : undefined}
             onToggle={() => {
-              if (focusIsPomodoro && !focusSessionStarted) handleWidgetAction({ type: "startPomodoro", taskId: pomodoroTaskChoice });
+              if (focusIsPomodoro && !focusSessionStarted) handleWidgetAction({ type: "startPomodoro", taskId: focusTaskChoice });
+              else if (focusProvider && !timerTaskId && focusTask && focusTaskChoice) {
+                const now = Date.now();
+                const isCountdown = focusOverlayMode === "countdown";
+                const runtime = isCountdown
+                  ? { ...createWidgetTimerRuntime("countdown", now, widgetTimerPreferences, now + widgetTimerPreferences.countdownSeconds * 1000), running: true, countdownTaskId: focusTask.id }
+                  : { ...createWidgetTimerRuntime("stopwatch", now, widgetTimerPreferences), running: true };
+                delete runtime.pausedAt;
+                widgetManagesTaskTimerRef.current = isCountdown;
+                widgetTimerAdvancedAtRef.current = now;
+                widgetTimerRuntimeRef.current = runtime;
+                setWidgetTimerRuntime(runtime);
+                startTimer(focusTask.id);
+              }
               else if (focusProvider) handleWidgetAction({ type: "toggleWidgetTimer" });
               else if (timerRunning) pauseTimer();
               else if (timerTaskId) resumeTimer();
@@ -10684,9 +10954,10 @@ if (cached?.data && cached?.settings) {
                   message: lang === "zh" ? "本轮尚未记录的专注用时会被清除。" : "Unsaved focus time from this session will be discarded.",
                   confirmLabel: lang === "zh" ? "重置" : "Reset",
                 })) return;
-                setPomodoroTaskChoice(undefined);
+                setFocusTaskChoice(undefined);
                 handleWidgetAction({ type: "finishPomodoro", save: false, startedAt: focusRuntime.pomodoroStartedAt });
               } else {
+                setFocusTaskChoice(undefined);
                 if (focusProvider) handleWidgetAction({ type: "resetWidgetTimer", draft: widgetTimerPreferences });
                 discardTimer();
               }
@@ -10909,7 +11180,7 @@ if (cached?.data && cached?.settings) {
           ...(isOverlayPanelOpen && !candidatePanelCollapsed && overlaySidebarWidth !== null ? { "--df-candidate-overlay-width": `${overlaySidebarWidth}px` } : {}),
         } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
-            {portraitLayout && !productPresentation && <div className="df-compact-brand">{brandControl}</div>}
+            {portraitLayout && !productPresentation && <div className="df-compact-brand" inert={compactLayout && compactOverlayOpen}>{brandControl}</div>}
             {compactLayout && !productDemo && <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
               history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
             {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>{saveStatusText}</span>}
@@ -11021,7 +11292,10 @@ if (cached?.data && cached?.settings) {
                   {!productDemo && <IconButton icon={<UiPlusIcon size={17} />} label={lang === "zh" ? "新建项目" : "New project"} onClick={() => openAdd("project")} />}
                 </> : <>
                 {!compactLayout && !shelfView && <IconButton className={`df-icon-action df-candidate-header-icon${groupByProject ? " active" : ""}`} icon={<UiFolderInputIcon size={17} />} label={lang === "zh" ? "按项目分类" : "Group by project"} aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)} />}
-                {!compactLayout && <IconButton className={`df-icon-action df-candidate-header-icon${showCompletedCandidates ? " active" : ""}`} icon={<UiListChecksIcon size={17} />} label={t(lang, "candidate.showCompleted")} aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)} />}
+                {!compactLayout && shelfView?.owner !== "official:reading" && (!shelfView || Boolean(shelfView.nativeMode)) && <Button variant="ghost" className={`df-candidate-header-icon df-completed-toggle${showCompletedCandidates ? " active" : ""}`} title={lang === "zh" ? "在任务与看板视图中共用：显示/隐藏已完成项" : "Shared across Tasks & Kanban: show/hide completed items"} aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)}>
+                  <UiListChecksIcon size={16} />
+                  {showCompletedCandidates && <span style={{ fontSize: 11, marginInlineStart: 4 }}>{lang === "zh" ? "已完成" : "Done"}</span>}
+                </Button>}
                 {((compactLayout && !productDemo) || aiEnabled) && (
                   <span className="df-ai-plan-title-tools">
                     <IconButton
@@ -11182,7 +11456,7 @@ if (cached?.data && cached?.settings) {
                 <ModuleErrorBoundary lang={lang} moduleLabel={shelfView.name || (lang === "zh" ? "任务视图" : "Task view")} resetKey={shelfView.id}>
                   <Suspense fallback={<div className="df-shelf-loading" role="status">{(lang === "zh" ? "正在打开…" : "Opening…")}</div>}>
                     {shelfView.owner === "official:reading" && readingEnabled
-                        ? <ReadingShelfLazy account={readingAccount} library={reading.library} busy={reading.busy} error={reading.error} lang={lang} onCreateTask={createReadingTask} mutate={reading.mutate} tasks={tasks} entries={data.timeEntries || []} engagementEnabled={engagementEnabled} showUndoToast={showUndoToast} showToast={showToast} />
+                        ? <ReadingShelfLazy account={readingAccount} library={reading.library} busy={reading.busy} error={reading.error} lang={lang} onCreateTask={createReadingTask} mutate={reading.mutate} tasks={tasks} entries={data.timeEntries || []} engagementEnabled={engagementEnabled} showUndoToast={showUndoToast} showToast={showToast} onOpenSettings={() => openSettingsSection({ category: "plugins", pluginOwner: "official:reading", anchor: "reading-weread" })} />
                         : shelfView.nativeMode && shelfView.nativeMode !== "activity-history"
                         ? <PlanningViewLazy {...planningViewProps} {...scheduleViewProps} viewMode={shelfView.nativeMode} taskList={shelfView.taskList} taskBoard={shelfView.taskBoard} tasks={visibleCandidates} showCompleted={showCompletedCandidates} />
                         : <ExtensionMount contribution={shelfView} lang={lang} />}
@@ -11243,6 +11517,9 @@ if (cached?.data && cached?.settings) {
                 <button disabled={isOverlayPanelOpen} className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} onClick={() => shiftTimeline(1)}>›</button>
               </>}
               <div className="df-timeline-content">
+                {coursePending && !courseBackgroundsInView && !drag && !dragCreate && <p className="df-timeline-empty-note" role="status">
+                  {lang === "zh" ? "正在加载课表…" : "Loading timetable…"}
+                </p>}
                 {timelineEmpty && !drag && !dragCreate && <p className="df-timeline-empty-note">
                   {timelineView !== "daily" ? (lang === "zh" ? "这段时间还没有任务" : "No tasks in this period")
                     : timelineWindowAnchorDate === today ? (lang === "zh" ? "今天还没有任务" : "No tasks today")
@@ -11430,7 +11707,7 @@ if (cached?.data && cached?.settings) {
                               onMouseDown={(event) => {
                                 if (event.button !== 0) return;
                                 if (mobilePlacementRef.current || drag || resizePreview || autoScheduleState === "generating") return;
-                                if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task")) return;
+                                if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task")) return;
                                 if ((event.target as HTMLElement).closest(".drag-create-preview,.drag-create-quick-add")) return;
                                 const gridEl = timeGridRef.current;
                                 const scrollEl = timelineRef.current;
@@ -11496,9 +11773,10 @@ if (cached?.data && cached?.settings) {
                               onContextMenu={event=>{const draft=multiDraft(event,threeDates);if(draft)openSlot(event,draft)}}
                               onClick={(event) => {
                                 if (dragCreateSuppressClickRef.current) { dragCreateSuppressClickRef.current = false; return; }
+                                if (event.detail === 0) return;
                                 if (mobilePlacementRef.current || drag || resizePreview || autoScheduleState === "generating") return;
                                 if (suppressBlockClickRef.current) return;
-                                if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task")) return;
+                                if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task,.drag-create-preview,.df-timeline-draft-handle")) return;
                                 if (clearTimelineSelection()) return;
                                 const draft = multiDraft(event,threeDates); if(draft)setDragCreate(draft);
                               }}
@@ -11544,6 +11822,8 @@ if (cached?.data && cached?.settings) {
                                       lang={lang}
                                       dayStartHour={dayStartHour}
                                       hourHeight={timelineHourHeight}
+                                      dragging={Boolean(drag)}
+                                      onOpenMenu={openCourseMenu}
                                       extraStyle={{ position: "absolute", ...bounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
                                     />
                                   );
@@ -11566,8 +11846,10 @@ if (cached?.data && cached?.settings) {
                                     return <OverlapMenu items={items} projects={projects} onToggle={toggleTaskDone} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} />;
                                   }
                                   const isPreview = previewIdByClonedId.has(task.id);
+                                  const baseLane = cs ? { left: cs.left, width: cs.width } : bounds;
+                                  const courseLane = timelineView === "3day" ? computeCourseOverlapTrack(task, courseBackgrounds, baseLane, 180) : null;
                                   return (
-                                    renderScheduledBlock(task, isPreview, { position: "absolute", ...(cs ? { left: cs.left, width: cs.width } : bounds), top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
+                                    renderScheduledBlock(task, isPreview, { position: "absolute", ...(courseLane ?? baseLane), top: continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00") : undefined, pointerEvents: "auto", ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}) }, timelineView)
                                   );
                                 })}
                                 {multiColWidth > 0 && <Suspense fallback={null}><ReadingActivityLayerLazy entries={data.timeEntries ?? []} tasks={tasks} projects={projects} library={reading.library}
@@ -11604,6 +11886,7 @@ if (cached?.data && cached?.settings) {
                                       date={choice.date}
                                       startTime={choice.startTime}
                                       duration={choice.durationMinutes}
+                                      courseConflict={findCourseConflictTitle(choice.date, choice.startTime, choice.durationMinutes)}
                                       onConfirm={mobilePlacement ? undefined : () => confirmPlacementChoice(choice)}
                                       lang={lang}
                                       extraStyle={{
@@ -11794,7 +12077,7 @@ if (cached?.data && cached?.settings) {
                       onCanvasMouseDown={(event) => {
                           if (event.button !== 0) return;
                           if (drag || resizePreview || autoScheduleState === "generating") return;
-                          if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule")) return;
+                          if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule")) return;
                           if ((event.target as HTMLElement).closest(".df-all-day-block,.df-all-day-quick")) return;
                           const gridEl = timelineCanvasRef.current;
                           const scrollEl = timelineRef.current;
@@ -11862,9 +12145,10 @@ if (cached?.data && cached?.settings) {
                         onCanvasContextMenu={event=>{const draft=dayDraft(event);if(draft)openSlot(event,draft)}}
                               onCanvasClick={(event) => {
                           if (dragCreateSuppressClickRef.current) { dragCreateSuppressClickRef.current = false; return; }
+                          if (event.detail === 0) return;
                           if (suppressBlockClickRef.current) return;
                           if (drag || resizePreview) return;
-                          if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule")) return;
+                          if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule,.drag-create-preview,.df-timeline-draft-handle")) return;
                           if (selectMobilePlacement(event)) return;
                           if (clearTimelineSelection()) return;
                           const draft = dayDraft(event); if(draft)setDragCreate(draft);
@@ -11893,6 +12177,8 @@ if (cached?.data && cached?.settings) {
                             lang={lang}
                             dayStartHour={dayStartHour}
                             hourHeight={timelineHourHeight}
+                            dragging={Boolean(drag)}
+                            onOpenMenu={openCourseMenu}
                             extraStyle={{ ...dailyTimedBounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
                           />
                           );
@@ -11905,6 +12191,7 @@ if (cached?.data && cached?.settings) {
                             date={choice.date}
                             startTime={choice.startTime}
                             duration={choice.durationMinutes}
+                            courseConflict={findCourseConflictTitle(choice.date, choice.startTime, choice.durationMinutes)}
                             onConfirm={mobilePlacement ? undefined : () => confirmPlacementChoice(choice)}
                             lang={lang}
                             extraStyle={{ ...dailyTimedBounds, top: continuousTimelineEnabled ? continuousTimedTop(choice.date, choice.startTime) : undefined, ["--df-preview" as any]: "1" } as CSSProperties}
@@ -11921,10 +12208,12 @@ if (cached?.data && cached?.settings) {
                           const width = Number(dailyTimedBounds.width) || 0;
                           const gap = compactLayout ? 2 : 4;
                           const cs = width > 0 ? computeConflictStyle(task.id, conflictLayout, width, 0, gap, "daily") : null;
+                          const baseLane = cs ? { left: cs.left, width: cs.width } : { left: 0, width: width || 0 };
+                          const courseLane = width > 0 ? computeCourseOverlapTrack(task, courseBackgrounds, baseLane, 200) : null;
                           const top = continuousTimedTop(task.scheduledDate || timelineDate, task.scheduledStart || "09:00");
                           const isPreview = previewIdByClonedId.has(task.id);
                           return renderScheduledBlock(task, isPreview, {
-                            ...(cs ? { left: cs.left, width: cs.width } : dailyTimedBounds),
+                            ...(courseLane ?? (cs ? { left: cs.left, width: cs.width } : dailyTimedBounds)),
                             top,
                             ...(isPreview ? { ["--df-preview" as any]: "1" } as CSSProperties : {}),
                             ...(productAiPresentation ? { "--product-arrival-order": scheduledTasks.filter(other => (other.scheduledStart || "") < (task.scheduledStart || "")).length } as CSSProperties : {}),
@@ -11994,7 +12283,7 @@ if (cached?.data && cached?.settings) {
       {drawerOpen && (!(compactLayout && mobileTaskSummary) || candidateDrawerOpen) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
       {drawerOpen && <Suspense fallback={null}><EditDrawer onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId && findProgressBlock(editingProjectProgressId)?.projectId === editingId ? findProgressBlock(editingProjectProgressId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} onOpenProjectTask={openTaskEdit} onOccurrenceOutcome={setRecurringOccurrenceOutcome} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => toggleTaskDone(editingOccurrence ? buildRecurrenceOccurrenceId(editingOccurrence.taskId, editingOccurrence.scheduledDate, editingOccurrence.scheduledStart) : editingRecordId || editingId)} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
-      {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
+      {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer
@@ -12361,11 +12650,16 @@ function AllDayBlock({ compactMenu, task, resolvedUnfinished, engagementEnabled,
       setBadgeWidth(0);
     }
   }, [compactMenu, hovered]);
+  const allDayTooltip = isExternalEvent
+    ? `${task.title} · ${lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)"}`
+    : isReturnedUnfinished
+      ? `${task.title} · ${lang === "zh" ? "已回到规划，可重新安排" : "Returned to planning"}`
+      : task.title;
   return (
-    <TaskBlock menuTask={task} menuScope="timeline" lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="article" variant="allDay" appearance="calm" priority={taskBlockPriorityFor(task.priority)} checked={!isEvent && task.completed} selected={projectOpen} dragging={dragging} projectColor={stripeColor} className={`df-all-day-block ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${projectOpen ? "project-open" : ""} ${isShortName ? "short-name" : ""}${dragging ? " is-dragging" : ""}`} dataAttrs={{ "task-id": task.id, "vt-date": task.scheduledDate || task.plannedForDate, kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, readonly: isEvent ? "true" : undefined }} style={{ "--badge-width": badgeWidth ? `${badgeWidth}px` : "0px" } as CSSProperties} onPointerDown={isEvent || isSkipped ? undefined : onPointerDragStart} onClick={task.fixedCourse ? undefined : onEdit} onMouseEnter={() => setHovered(true)} onMouseLeave={() => { setProjectOpen(false); setHovered(false); }} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? "已回到规划，可重新安排" : undefined}>
+    <TaskBlock menuTask={task} menuScope="timeline" lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="article" variant="allDay" appearance="calm" priority={taskBlockPriorityFor(task.priority)} checked={!isEvent && task.completed} selected={projectOpen} dragging={dragging} projectColor={stripeColor} className={`df-all-day-block ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${projectOpen ? "project-open" : ""} ${isShortName ? "short-name" : ""}${dragging ? " is-dragging" : ""}`} dataAttrs={{ "task-id": task.id, "vt-date": task.scheduledDate || task.plannedForDate, kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, readonly: isEvent ? "true" : undefined }} style={{ "--badge-width": badgeWidth ? `${badgeWidth}px` : "0px" } as CSSProperties} onPointerDown={isEvent || isSkipped ? undefined : onPointerDragStart} onClick={task.fixedCourse ? undefined : onEdit} onMouseEnter={() => setHovered(true)} onMouseLeave={() => { setProjectOpen(false); setHovered(false); }} title={allDayTooltip}>
       <TaskRecurrenceIndicator recurrence={task.recurrence} lang={lang} />
       <TaskBlockRow className="df-all-day-row">
-        {!isEvent && <TaskCheckbox lang={lang} checked={task.completed} tone={normalizeTaskCheckTone(task)} priority={task.priority} returned={isReturnedUnfinished || isSkipped} onClick={(event) => {
+        {!isEvent && <TaskCheckbox lang={lang} checked={task.completed} tone={normalizeTaskCheckTone(task)} priority={task.priority} returned={isReturnedUnfinished || isSkipped} title={allDayTooltip} onClick={(event) => {
           event.stopPropagation();
           onToggleDone();
         }}>{task.completed ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l3 3 5-6" /></svg> : isSkipped ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3l6 6M9 3L3 9" /></svg> : isReturnedUnfinished ? <ReturnedToPlanIcon /> : ""}</TaskCheckbox>}

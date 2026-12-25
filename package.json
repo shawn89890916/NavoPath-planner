@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.2.3-beta.21",
+  "version": "2.2.3-beta.22",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -45,7 +45,7 @@
         "dist/assets/supabase-vendor-*.js",
         "dist/assets/supabasePlannerApi-*.js"
       ],
-      "limit": "264 KB"
+      "limit": "267 KB"
     },
     {
       "name": "Deferred app scripts",
@@ -144,7 +144,7 @@
         "dist/assets/TimelineQuickEditors-*.js",
         "dist/assets/projectProgressActions-*.js"
       ],
-      "limit": "370 KB"
+      "limit": "376 KB"
     },
     {
       "name": "Document parsing scripts",
@@ -243,7 +243,7 @@
     {
       "name": "On-demand search panel",
       "path": "dist/assets/CommandPalette-*.js",
-      "limit": "2 KB"
+      "limit": "3 KB"
     }
   ],
   "build": {

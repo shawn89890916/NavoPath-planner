@@ -112,7 +112,7 @@ describe("extension settings surfaces", () => {
     state.snapshot.catalog.push({ ...state.snapshot.catalog[0], manifest: { ...manifest("plugin"), id: "habits", name: "Habit journal" } });
     await act(async () => { renderer = create(<ExtensionSettings lang="en" kind="plugin" openMarket />); });
     const view = (name: string) => renderer!.root.findAllByProps({ "aria-label": "View " + name }).length;
-    const search = () => renderer!.root.findAll(node => node.type === "input" && node.props["aria-label"] === "Search extensions")[0];
+    const search = () => renderer!.root.findAll(node => node.type === "input" && node.props["aria-label"] === "Search extensions").at(-1)!;
     const category = () => renderer!.root.findAll(node => node.type === "select" && node.props["aria-label"] === "Plugin category")[0];
     const count = () => renderer!.root.findByProps({ className: "df-extension-market-count" }).children.join("");
     expect(count()).toBe("2 plugins");
@@ -257,5 +257,20 @@ describe("extension settings surfaces", () => {
     expect(dispose).toHaveBeenCalledOnce();
     expect(element.replaceChildren).toHaveBeenCalledOnce();
     expect(root.remove).toHaveBeenCalledOnce();
+  });
+
+  it("matches Chinese localized descriptions and aliases when searching the plugin market", async () => {
+    state.snapshot.catalog = [{
+      sourceId: "official",
+      downloadUrl: "https://example.com/pomodoro.zip",
+      sha256: "a".repeat(64),
+      manifest: { ...manifest("plugin"), id: "pomodoro", name: "Pomodoro", description: "Focus sessions and breaks" },
+    }];
+    await act(async () => { renderer = create(<ExtensionSettings lang="zh" kind="plugin" openMarket />); });
+    const search = () => renderer!.root.findAll(node => node.type === "input" && node.props["aria-label"] === "搜索扩展").at(-1)!;
+    await act(async () => search().props.onChange({ target: { value: "计时" } }));
+    expect(renderer!.root.findByProps({ className: "df-extension-market-count" }).children.join("")).toBe("1 个插件");
+    await act(async () => search().props.onChange({ target: { value: "专注" } }));
+    expect(renderer!.root.findByProps({ className: "df-extension-market-count" }).children.join("")).toBe("1 个插件");
   });
 });

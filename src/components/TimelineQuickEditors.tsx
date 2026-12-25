@@ -143,6 +143,7 @@ export function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, 
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [addingSubtask, setAddingSubtask] = useState(false);
   const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [emptyHint, setEmptyHint] = useState(false);
   const containerRef = useRef<HTMLFormElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
@@ -162,7 +163,13 @@ export function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, 
 
   function handleSave(openDetails = false) {
     const title = cleanTitle();
-    if (!title || savingRef.current) return;
+    if (savingRef.current) return;
+    if (!title) {
+      setEmptyHint(true);
+      inputRef.current?.focus();
+      return;
+    }
+    setEmptyHint(false);
     savingRef.current = true;
     (openDetails && onMore ? onMore : onSave)(title, selectedProjectRef.current?.id || null, subtasks, completed);
   }
@@ -225,8 +232,10 @@ export function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, 
               onClick={event => { event.stopPropagation(); setCompleted(!completed); inputRef.current?.focus(); }}>
               {completed && <UiCheckIcon size={12} strokeWidth={4.5} />}
             </TaskCheckbox>
-        <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
+        <input ref={inputRef} value={input} onChange={(e) => { setInput(e.target.value); if (emptyHint && e.target.value.trim()) setEmptyHint(false); }}
           enterKeyHint="done"
+          aria-invalid={emptyHint || undefined}
+          title={lang === "zh" ? "Enter 保存 · Esc 取消" : "Enter to save · Esc to cancel"}
           onBlur={() => {
             window.setTimeout(() => {
               if (document.activeElement?.closest(".drag-create-quick-add,.df-timeline-draft-handle")) return;
@@ -234,11 +243,12 @@ export function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, 
             }, 0);
           }}
           aria-label={lang === "zh" ? "任务名称" : "Task title"}
-          placeholder={state.width < 140 ? (lang === "zh" ? "任务" : "Task") : (lang === "zh" ? "任务名称" : "Task title")}
+          placeholder={state.width < 140 ? (lang === "zh" ? "任务" : "Task") : (lang === "zh" ? "任务名称（Enter 保存 · Esc 取消）" : "Task title (Enter save · Esc cancel)")}
         />
           </TaskBlockRow>
         </div>
       </TaskBlock>
+      {emptyHint && <span role="alert" style={{ display: "block", fontSize: 11, color: "var(--danger-ink, #B34F47)", padding: "2px 6px", background: "var(--surface-card)" }}>{lang === "zh" ? "请输入任务名称" : "Enter a task title"}</span>}
       {filtered.length > 0 && (
         <div className="df-quick-add-project-menu drag-create-project-menu ui-divided-list"
           onPointerDown={(event) => event.stopPropagation()}

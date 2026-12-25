@@ -18,9 +18,11 @@ export const habitEditor: V2RecurrenceEditor = {
           { value: "click-counter", label: zh ? "点击计数" : "Click Counter" },
           { value: "duration", label: zh ? "累积时长" : "Duration" },
         ] },
-        { key: "target", label: zh ? "目标次数" : "Target Count", min: 0 },
+        { key: "target", label: zh ? "目标次数（次/天）" : "Target count (per day)", min: 1, step: 1,
+          placeholder: zh ? "例如：1（留空表示不限）" : "e.g. 1 (blank = unlimited)",
+          help: zh ? "填写 1–1000 的整数；留空表示不限次数。" : "Enter an integer from 1–1000, or leave blank for no limit." },
         { key: "duration", label: zh ? "时长" : "Duration", ...duration, help: zh ? "以 15 分钟为单位" : "Set in 15-minute increments" },
-        { key: "weekdays", label: zh ? "检查连续的星期几 *" : "Weekdays to check *", order: weekdays },
+        { key: "weekdays", label: zh ? "打卡星期" : "Active weekdays", order: weekdays },
       ],
     };
   },
@@ -28,7 +30,13 @@ export const habitEditor: V2RecurrenceEditor = {
     const title = draft.title.trim();
     if (draft.creating && !title) return null;
     const minutes = Number(draft.duration);
-    const count = Number(draft.targetCount);
+    const trimmedTarget = draft.targetCount.trim();
+    if (trimmedTarget) {
+      const parsed = Number(trimmedTarget);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) return null;
+    }
+    const targetCount = trimmedTarget ? Number(trimmedTarget) : undefined;
+    const activeWeekdays = [...draft.activeWeekdays];
     return {
       title: title || previous.title,
       projectId: draft.projectId || undefined,
@@ -38,8 +46,9 @@ export const habitEditor: V2RecurrenceEditor = {
         ? minutes : (previous.defaultDurationMinutes || duration.min),
       startDate: draft.startDate,
       endDate: draft.endDate && draft.endDate >= draft.startDate ? draft.endDate : undefined,
-      activeWeekdays: [...draft.activeWeekdays],
-      targetCount: draft.targetCount.trim() && Number.isFinite(count) && count >= 0 ? count : undefined,
+      activeWeekdays,
+      frequencyRule: activeWeekdays.length === 7 ? "daily" : "custom",
+      targetCount,
       archived: !draft.enabled,
     };
   },

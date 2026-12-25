@@ -19,6 +19,7 @@ type HabitDetailBodyProps = {
   projects: Project[];
   dailyStates: HabitDailyState[];
   today: string;
+  weekStartsOn?: 0 | 1;
   zh: boolean;
   weekdays: string[];
   onSave: (patch: Partial<Habit>) => void;
@@ -28,7 +29,9 @@ type HabitDetailBodyProps = {
   onConvertTo: (targetType: "task" | "project") => void;
 };
 
-export default function HabitDetailBody({ recurrence = habitRules, ref, habit, creating = false, projects, dailyStates, today, zh, weekdays, onSave, onToggleDay, onDelete, onBack, onConvertTo }: HabitDetailBodyProps) {
+export default function HabitDetailBody({ recurrence = habitRules, ref, habit, creating = false, projects, dailyStates, today, weekStartsOn = 1, zh, weekdays, onSave, onToggleDay, onDelete, onBack, onConvertTo }: HabitDetailBodyProps) {
+  const weekStartOf = (iso: string) => addDays(iso, -((new Date(`${iso}T00:00:00`).getDay() - weekStartsOn + 7) % 7));
+  const initialWeekStartOffset = Math.round((Date.parse(`${weekStartOf(today)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
   const [title, setTitle] = useState(habit.title);
   const [projectId, setProjectId] = useState(habit.projectId || "");
   const [notes, setNotes] = useState(habit.notes || "");
@@ -36,20 +39,20 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
   const [startDate, setStartDate] = useState(recurrence.startDate(habit));
   const [endDate, setEndDate] = useState(habit.endDate || "");
   const [activeWeekdays, setActiveWeekdays] = useState<number[]>(habit.activeWeekdays ?? [1, 2, 3, 4, 5]);
-  const [targetCount, setTargetCount] = useState(String(habit.targetCount || ""));
+  const [targetCount, setTargetCount] = useState(habit.targetCount === undefined || habit.targetCount === null ? "" : String(habit.targetCount));
   const [trackingType, setTrackingType] = useState<HabitTrackingType>(habit.trackingType || "click-counter");
   const [enabled, setEnabled] = useState(!habit.archived);
   const [weekOffset, setWeekOffset] = useState(0);
-  const [windowStartOffset, setWindowStartOffset] = useState(-1);
+  const [windowStartOffset, setWindowStartOffset] = useState(initialWeekStartOffset);
   const [windowDayCount, setWindowDayCount] = useState(14);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [todayHighlighted, setTodayHighlighted] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [datePickerMonth, setDatePickerMonth] = useState(today.slice(0, 7));
-  const [visibleRange, setVisibleRange] = useState<[string, string]>(() => [addDays(today, -1), addDays(today, 5)]);
+  const [visibleRange, setVisibleRange] = useState<[string, string]>(() => [addDays(today, initialWeekStartOffset), addDays(today, initialWeekStartOffset + 6)]);
   const progressDaysRef = useRef<HTMLDivElement>(null);
   const todayHighlightTimerRef = useRef<number | undefined>(undefined);
-  const windowStartOffsetRef = useRef(-1);
+  const windowStartOffsetRef = useRef(initialWeekStartOffset);
   const prependScrollWidthRef = useRef<number | null>(null);
   const prependPendingRef = useRef(false);
   const appendPendingRef = useRef(false);
@@ -78,16 +81,17 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
     setStartDate(recurrence.startDate(habit));
     setEndDate(habit.endDate || "");
     setActiveWeekdays(habit.activeWeekdays ?? [1, 2, 3, 4, 5]);
-    setTargetCount(String(habit.targetCount || ""));
+    setTargetCount(habit.targetCount === undefined || habit.targetCount === null ? "" : String(habit.targetCount));
     setTrackingType(habit.trackingType || "click-counter");
     setEnabled(!habit.archived);
     setWeekOffset(0);
-    windowStartOffsetRef.current = -1;
+    windowStartOffsetRef.current = initialWeekStartOffset;
     prependPendingRef.current = false;
     appendPendingRef.current = false;
     prependScrollWidthRef.current = null;
-    setWindowStartOffset(-1);
+    setWindowStartOffset(initialWeekStartOffset);
     setWindowDayCount(14);
+    setVisibleRange([addDays(today, initialWeekStartOffset), addDays(today, initialWeekStartOffset + 6)]);
     setDatePickerOpen(false);
     setConfirmDelete(false);
   }, [habit.id]);
@@ -119,18 +123,18 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
 
   const toggleWeekday = (day: number) => setActiveWeekdays((days) => days.includes(day) ? days.filter((item) => item !== day) : [...days, day].sort());
   const positionDateAtSecond = (date: string) => {
-    const dateOffset = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
-    const weekStart = addDays(date, -((new Date(`${date}T00:00:00`).getDay() + 6) % 7));
-    const todayWeekStart = addDays(today, -((new Date(`${today}T00:00:00`).getDay() + 6) % 7));
+    const weekStart = weekStartOf(date);
+    const todayWeekStart = weekStartOf(today);
+    const startOffset = Math.round((Date.parse(`${weekStart}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
     const nextWeekOffset = Math.round((Date.parse(`${weekStart}T00:00:00Z`) - Date.parse(`${todayWeekStart}T00:00:00Z`)) / 604800000);
-    windowStartOffsetRef.current = dateOffset - 1;
+    windowStartOffsetRef.current = startOffset;
     prependPendingRef.current = false;
     appendPendingRef.current = false;
     prependScrollWidthRef.current = null;
     setWeekOffset(nextWeekOffset);
-    setWindowStartOffset(dateOffset - 1);
+    setWindowStartOffset(startOffset);
     setWindowDayCount(14);
-    setVisibleRange([addDays(today, dateOffset - 1), addDays(today, dateOffset + 5)]);
+    setVisibleRange([weekStart, addDays(weekStart, 6)]);
     setDatePickerOpen(false);
     ignoreProgrammaticScrollRef.current = true;
     window.requestAnimationFrame(() => {
@@ -167,8 +171,8 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
     if (centerDay) {
       const dateOffset = Number(centerDay.dataset.dayOffset);
       const date = addDays(today, dateOffset);
-      const currentWeekStart = addDays(today, -((new Date(`${today}T00:00:00`).getDay() + 6) % 7));
-      const centerWeekStart = addDays(date, -((new Date(`${date}T00:00:00`).getDay() + 6) % 7));
+      const currentWeekStart = weekStartOf(today);
+      const centerWeekStart = weekStartOf(date);
       const nextWeekOffset = Math.round((Date.parse(`${centerWeekStart}T00:00:00Z`) - Date.parse(`${currentWeekStart}T00:00:00Z`)) / 604800000);
       setWeekOffset((current) => current === nextWeekOffset ? current : nextWeekOffset);
     }
@@ -188,7 +192,13 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
   const editor = recurrence.editor ?? habitEditor;
   const lang = zh ? "zh" : "en";
   const form = useMemo(() => editor.form(lang), [editor, lang]);
+  const targetError = trackingType === "click-counter" && targetCount.trim() !== "" &&
+    (!Number.isInteger(Number(targetCount)) || Number(targetCount) < 1 || Number(targetCount) > 1000)
+    ? (zh ? "请输入 1–1000 的整数，或留空表示不限。" : "Enter an integer from 1–1000, or leave blank for no limit.")
+    : "";
+  const canSave = Boolean(title.trim()) && !targetError;
   const saveChanges = () => {
+    if (targetError) return;
     const patch = editor.resolve({
       creating, title, projectId, notes, trackingType, duration, endDate,
       startDate: startDate || recurrence.startDate(habit), activeWeekdays, targetCount, enabled,
@@ -198,8 +208,15 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
   useImperativeHandle(ref, () => ({ save: saveChanges }));
   const setHabitEnabled = (next: boolean) => { setEnabled(next); if (!creating) onSave({ archived: !next }); };
   const baseDay = addDays(today, weekOffset * 7);
-  const weekStart = addDays(baseDay, -((new Date(`${baseDay}T00:00:00`).getDay() + 6) % 7));
+  const weekStart = weekStartOf(baseDay);
   const weekDays = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+  const weekSummaryLabel = weekOffset === 0
+    ? (zh ? "本周完成" : "this week")
+    : weekOffset === -1
+      ? (zh ? "上周完成" : "last week")
+      : weekOffset === 1
+        ? (zh ? "下周完成" : "next week")
+        : (zh ? "该周完成" : "that week");
   const progressDays = Array.from({ length: windowDayCount }, (_, index) => {
     const dayOffset = windowStartOffset + index;
     return { date: addDays(today, dayOffset), dayOffset };
@@ -220,11 +237,11 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
       case "tracking":
         return <div className="df-habit-setting-field df-habit-type-field"><span>{field.label}</span><div className="df-habit-type-options" role="group" aria-label={field.ariaLabel}>{field.options.map(option => <button type="button" key={option.value} className={trackingType === option.value ? "is-selected" : ""} aria-pressed={trackingType === option.value} onClick={() => setTrackingType(option.value)}>{option.label}</button>)}</div></div>;
       case "target":
-        return trackingType === "click-counter" && <label className="df-habit-setting-field"><span>{field.label}</span><input type="number" min={field.min} value={targetCount} onChange={(event) => setTargetCount(event.target.value)} /></label>;
+        return trackingType === "click-counter" && <label className="df-habit-setting-field"><span>{field.label}</span><input type="number" min={field.min} max={1000} step={field.step ?? 1} placeholder={field.placeholder} aria-invalid={Boolean(targetError) || undefined} value={targetCount} onChange={(event) => setTargetCount(event.target.value)} />{targetError ? <small role="alert">{targetError}</small> : field.help && <small>{field.help}</small>}</label>;
       case "duration":
         return trackingType === "duration" && <label className="df-habit-setting-field"><span>{field.label}</span><input type="number" min={field.min} max={field.max} step={field.step} value={duration} onChange={(event) => setDuration(event.target.value)} /><small>{field.help}</small></label>;
       case "weekdays":
-        return <div className="df-habit-setting-field df-habit-weekday-field"><span>{field.label}</span><div className="df-habit-weekday-checks">{field.order.map((day) => <button key={day} type="button" className={"df-habit-weekday-check" + (activeWeekdays.includes(day) ? " is-selected" : "")} onClick={() => toggleWeekday(day)} aria-pressed={activeWeekdays.includes(day)}><i aria-hidden="true">{activeWeekdays.includes(day) && <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l2.5 2.5L10 3" /></svg>}</i><strong>{zh ? "星期" + weekdays[day] : weekdays[day]}</strong></button>)}</div></div>;
+        return <div className="df-habit-setting-field df-habit-weekday-field"><span>{field.label}</span><div className="df-habit-weekday-checks">{field.order.map((day) => <button key={day} type="button" className={"df-habit-weekday-check" + (activeWeekdays.includes(day) ? " is-selected" : "")} onClick={() => toggleWeekday(day)} aria-pressed={activeWeekdays.includes(day)}><i aria-hidden="true">{activeWeekdays.includes(day) && <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2 6l2.5 2.5L10 3" /></svg>}</i><strong>{zh ? "星期" + weekdays[day] : weekdays[day]}</strong></button>)}</div><small>{zh ? "仅在选定星期计入待办与连续记录。" : "Only selected weekdays count as due and toward streaks."}</small></div>;
     }
   };
 
@@ -232,20 +249,20 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
     <section className="df-detail-hero-trevor">
       <EditorTitle label={form.titleLabel} autoFocus={creating} value={title} onChange={(event) => setTitle(event.target.value)} />
       <div className="df-editor-date-range">
-        <EditorDate label={form.startLabel} value={startDate} today={today} weekStartsOn={1} lang={lang} onChange={(next) => {
+        <EditorDate label={form.startLabel} value={startDate} today={today} weekStartsOn={weekStartsOn} lang={lang} onChange={(next) => {
           setStartDate(next);
           if (endDate && next && endDate < next) setEndDate("");
         }} />
-        <EditorDate label={form.endLabel} value={endDate} emptyLabel={form.emptyEndLabel} today={today} weekStartsOn={1} minDate={rangeHabit.startDate} lang={lang} onChange={setEndDate} clearable />
+        <EditorDate label={form.endLabel} value={endDate} emptyLabel={form.emptyEndLabel} today={today} weekStartsOn={weekStartsOn} minDate={rangeHabit.startDate} lang={lang} onChange={setEndDate} clearable />
       </div>
     </section>
     {!creating && <section className="df-habit-detail-progress" aria-label={zh ? "习惯完成情况" : "Habit completion"}>
-      <header><div><button type="button" className="df-habit-detail-progress-range" aria-expanded={datePickerOpen} onClick={() => { setDatePickerMonth(visibleRange[0].slice(0, 7)); setDatePickerOpen((open) => !open); }}>{range}<span className="df-date-title-chevron" aria-hidden="true">⌄</span></button><span>{zh ? `本周完成 ${dueDays.filter((date) => completedDates.has(date)).length}/${dueDays.length}` : `${dueDays.filter((date) => completedDates.has(date)).length}/${dueDays.length} complete this week`}</span></div><div className="df-habit-detail-progress-actions">
+      <header><div><button type="button" className="df-habit-detail-progress-range" aria-expanded={datePickerOpen} onClick={() => { setDatePickerMonth(visibleRange[0].slice(0, 7)); setDatePickerOpen((open) => !open); }}>{range}<span className="df-date-title-chevron" aria-hidden="true">⌄</span></button><span>{zh ? `${weekSummaryLabel} ${dueDays.filter((date) => completedDates.has(date)).length}/${dueDays.length}` : `${dueDays.filter((date) => completedDates.has(date)).length}/${dueDays.length} complete ${weekSummaryLabel}`}</span></div><div className="df-habit-detail-progress-actions">
         <IconButton icon={<UiChevronLeftIcon />} label={zh ? "上一周" : "Previous week"} className="ui-icon-button--borderless" onClick={() => navigateWeek(-1)} />
         <Button variant="text" onClick={goToToday}>{zh ? "今天" : "Today"}</Button>
         <IconButton icon={<UiChevronRightIcon />} label={zh ? "下一周" : "Next week"} className="ui-icon-button--borderless" onClick={() => navigateWeek(1)} />
       </div></header>
-      {<DateQuickPicker open={datePickerOpen} month={datePickerMonth} selectedDate={visibleRange[0]} today={today} minDate={rangeHabit.startDate} maxDate={rangeHabit.endDate} weekStartsOn={1} lang={zh ? "zh" : "en"} onMonthChange={setDatePickerMonth} onSelect={positionDateAtSecond} />}
+      {<DateQuickPicker open={datePickerOpen} month={datePickerMonth} selectedDate={visibleRange[0]} today={today} minDate={rangeHabit.startDate} maxDate={rangeHabit.endDate} weekStartsOn={weekStartsOn} lang={zh ? "zh" : "en"} onMonthChange={setDatePickerMonth} onSelect={positionDateAtSecond} />}
       <div className="df-habit-detail-progress-days" ref={progressDaysRef} onScroll={handleProgressScroll}>{progressDays.map(({ date, dayOffset }) => {
         const day = new Date(`${date}T00:00:00`).getDay();
         const due = recurrence.isDue(rangeHabit, date);
@@ -258,7 +275,7 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
       {form.fields.map(field => <Fragment key={field.key}>{renderField(field)}</Fragment>)}
     </section>
     {!creating && <EditorActionRow>
-      <Button className="df-editor-action" variant="primary" onClick={saveChanges}><UiCheckIcon size={14} />{zh ? "保存" : "Save"}</Button>
+      <Button className="df-editor-action" variant="primary" disabled={!canSave} onClick={saveChanges}><UiCheckIcon size={14} />{zh ? "保存" : "Save"}</Button>
       <Button className="df-editor-action" onClick={onBack}><UiReturnIcon size={14} />{zh ? "返回总览" : "Back to overview"}</Button>
       <EditorRemove aria-describedby={confirmDelete ? "df-habit-delete-status" : undefined} onBlur={() => setConfirmDelete(false)} onClick={() => {
         if (confirmDelete) onDelete(); else setConfirmDelete(true);
@@ -274,7 +291,7 @@ export default function HabitDetailBody({ recurrence = habitRules, ref, habit, c
     </EditorActionRow>}
     <EditorNotes lang={lang} value={notes} onChange={setNotes} />
     {creating && <EditorActionRow className="df-create-editor-actions">
-      <Button className="df-editor-action" variant="primary" disabled={!title.trim()} onClick={saveChanges}><UiPlusIcon size={14} />{zh ? "创建习惯" : "Create habit"}</Button>
+      <Button className="df-editor-action" variant="primary" disabled={!canSave} onClick={saveChanges}><UiPlusIcon size={14} />{zh ? "创建习惯" : "Create habit"}</Button>
     </EditorActionRow>}
   </div>;
 }

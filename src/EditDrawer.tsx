@@ -17,7 +17,10 @@ import { taskMetaPatch } from "./utils/productivityModel";
 import { addDays, buildRecurrenceOccurrenceId, isRecurringScheduledTask } from "./utils/recurrence";
 import { addSubtaskToTree } from "./utils/treeOrder";
 import { useInAppDialog } from "./InAppDialog";
+import { useModalFocus } from "./useModalFocus";
 import { useSheetViewport } from "./useSheetViewport";
+import { subtaskDisplayTitle } from "./utils/taskDefaults";
+import { timeToMinutes } from "./timelineGeometry";
 import { TaskCheckbox } from "./components/TaskBlock";
 import { projectColorInk } from "./utils/presentationColor";
 import { ActionDisclosure, Button, CloseButton, IconButton } from "./components/UiPrimitives";
@@ -79,7 +82,7 @@ export default function EditDrawer(props: {
   menuRepeat?: boolean;
   engagementEnabled?: boolean;
   habitsEnabled: boolean;
-  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: (convert?: typeof convertEditingEntity) => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined) => void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
+  type: AddType; setType: (type: AddType) => void; form: FormState; setForm: React.Dispatch<React.SetStateAction<FormState>>; projects: Project[]; editing: boolean; task?: Task; project?: Project; habit?: Habit; today: string; onClose: () => void; onSave: (convert?: typeof convertEditingEntity) => void; onDelete: () => void; onCopy: () => void; onTaskUpdate: (taskId: string, patch: Partial<Task>) => Promise<void> | undefined; onQuickReschedule: (taskId: string, date: string, recordId?: string, occurrence?: EditingOccurrence, moveRecurring?: (duration: number, record?: TimelineRecord) => string | undefined, explicitStartTime?: string) => { error?: string; suggestedDate?: string; suggestedStartTime?: string } | void; onLocateTimeline: (date: string, startTime: string, taskId: string) => void; onLocateTree?: (task: Task) => void; onProjectColorChange: (projectId: string, color: string) => void; onCompleteProject: (projectId: string) => void; onToggleDone: () => void; onCreateProject: (title: string) => string;
   onEditSchedule: (taskId: string, source: TaskScheduleRange, next: TaskScheduleRange, duration: number, recordId?: string, occurrence?: EditingOccurrence) => string | undefined; weekStartsOn: 0 | 1;
   editingRecordId?: string; setEditingRecordId?: (id: string | undefined) => void; editingOccurrence?: EditingOccurrence; data?: PlannerData | null; saveData?: (next: PlannerData) => Promise<void>; onSaveRecurrence: (taskId: string, recurrence?: TaskRecurrence) => void; onCancelAllRecurrence: (taskId: string, cutoffDate: string) => void; aiEnabled: boolean; subtaskAiLoading: boolean; subtaskAiRevealIds: string[]; onGenerateSubtasks: (taskId: string) => void; lang: Language; compactSummary?: boolean; onCompactActionSuccess: (message: string) => void; onShowMore?: () => void;
 }) {
@@ -105,33 +108,46 @@ export default function EditDrawer(props: {
   const [recurrenceDraft, setRecurrenceDraft] = useState<TaskRecurrence | null>(null);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("09:00");
+  const [rescheduleError, setRescheduleError] = useState("");
   const [quickActionMenu, setQuickActionMenu] = useState<"reschedule" | null>(null);
   const [incompleteMenuOpen, setIncompleteMenuOpen] = useState(false);
-  const incompleteMenuHoverTimer = useRef<number | null>(null);
-  const quickRescheduleHoverTimer = useRef<number | null>(null);
+  const incompleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const rescheduleTriggerRef = useRef<HTMLButtonElement>(null);
   const [cancelAllConfirm, setCancelAllConfirm] = useState(false);
+  const lastNonEmptySubtaskTitles = useRef<Record<string, string>>({});
   const f = props.form;
   const set = (key: keyof FormState, value: FormState[keyof FormState]) => props.setForm((current) => ({ ...current, [key]: value }));
   const zh = props.lang === "zh";
   const selectedProject = props.projects.find((project) => String(project.id) === String(f.projectId));
   const selectedProjectTitle = selectedProject?.title || (zh ? "未归属" : "Unassigned");
+  const isCompactSummaryActive = Boolean(props.compactSummary && props.editing && props.type === "task" && props.task);
+  useModalFocus(!isCompactSummaryActive, drawerRef);
+  useModalFocus(projectPickerOpen || durationPickerOpen, detailPopoverRef);
   useEffect(() => {
-    if (!props.editing || !props.task?.id || props.compactSummary) return;
-    const timer = window.setTimeout(() => {
-      if (document.activeElement === document.body) {
-        document.querySelector<HTMLTextAreaElement>(".df-drawer .df-detail-title-trevor")?.focus({ preventScroll: true });
-      }
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [props.editing, props.task?.id, props.compactSummary]);
+    const hasSubLayer = durationPickerOpen || projectPickerOpen || Boolean(quickActionMenu) || incompleteMenuOpen || rescheduleOpen || recurrenceOpen;
+    if (!hasSubLayer) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (durationPickerOpen) { setDurationPickerOpen(false); durationTriggerRef.current?.focus(); }
+      else if (projectPickerOpen) { setProjectPickerOpen(false); projectTriggerRef.current?.focus(); }
+      else if (quickActionMenu) { setQuickActionMenu(null); rescheduleTriggerRef.current?.focus(); }
+      else if (incompleteMenuOpen) { setIncompleteMenuOpen(false); incompleteTriggerRef.current?.focus(); }
+      else if (rescheduleOpen) { setRescheduleOpen(false); setRescheduleError(""); rescheduleTriggerRef.current?.focus(); }
+      else if (recurrenceOpen) { setRecurrenceOpen(false); setRecurrenceDraft(null); }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [durationPickerOpen, projectPickerOpen, quickActionMenu, incompleteMenuOpen, rescheduleOpen, recurrenceOpen]);
   useEffect(() => {
     setRecurrenceOpen(!!props.menuRepeat);
     setRecurrenceDraft(null);
     setRescheduleOpen(false);
+    setRescheduleError("");
     setQuickActionMenu(null);
     setIncompleteMenuOpen(false);
-    if (incompleteMenuHoverTimer.current !== null) window.clearTimeout(incompleteMenuHoverTimer.current);
-    if (quickRescheduleHoverTimer.current !== null) window.clearTimeout(quickRescheduleHoverTimer.current);
     setCancelAllConfirm(false);
   }, [props.task?.id, props.task?.notes, props.project?.id, props.project?.notes, props.habit?.id, props.habit?.notes, props.editingOccurrence?.scheduledDate, props.editingRecordId]);
   function positionDetailPopover(trigger: HTMLButtonElement | null, width: number) {
@@ -170,6 +186,7 @@ export default function EditDrawer(props: {
     props.setForm((current) => ({
       ...current,
       estimatedHours: safeMinutes / 60,
+      durationTouched: true,
       ...(!props.editing && props.type === "task" && current.dueTime ? { endTime: addMinutes(current.dueTime, safeMinutes) } : {}),
     }));
     if (!props.editing || props.type !== "task" || !props.task) return;
@@ -221,12 +238,25 @@ export default function EditDrawer(props: {
           <TaskCheckbox lang={props.lang} checked={done} tone={done ? "done" : "muted"} className={`df-subtask-check${done ? " done" : ""}`} ariaLabel={done ? (props.lang === "zh" ? "标记为未完成" : "Mark incomplete") : (props.lang === "zh" ? "标记为完成" : "Mark complete")} onClick={() => updateSubtask(subtask.id, { completed: !done })}>
             {done ? <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 6l3 3 5-6" /></svg> : null}
           </TaskCheckbox>
-          <input className="df-subtask-title-input" value={subtask.title} aria-label={props.lang === "zh" ? "子任务名称" : "Subtask title"} onChange={(event) => updateSubtask(subtask.id, { title: event.target.value })} />
+          <input className="df-subtask-title-input" value={subtask.title}
+            placeholder={zh ? "未命名子任务" : "Untitled subtask"}
+            aria-label={props.lang === "zh" ? "子任务名称" : "Subtask title"}
+            onFocus={() => { if (subtask.title.trim()) lastNonEmptySubtaskTitles.current[subtask.id] = subtask.title; }}
+            onChange={(event) => updateSubtask(subtask.id, { title: event.target.value })}
+            onBlur={(event) => {
+              const trimmed = event.target.value.trim();
+              if (!trimmed) {
+                const fallback = lastNonEmptySubtaskTitles.current[subtask.id];
+                if (fallback) updateSubtask(subtask.id, { title: fallback });
+              } else if (trimmed !== event.target.value) {
+                updateSubtask(subtask.id, { title: trimmed });
+              }
+            }} />
           <button
             type="button"
             className="df-subtask-add-child"
             title={props.lang === "zh" ? "添加下一级子任务" : "Add nested subtask"}
-            aria-label={props.lang === "zh" ? `在 ${subtask.title} 下添加子任务` : `Add a subtask under ${subtask.title}`}
+            aria-label={props.lang === "zh" ? `在 ${subtaskDisplayTitle(subtask.title, props.lang)} 下添加子任务` : `Add a subtask under ${subtaskDisplayTitle(subtask.title, props.lang)}`}
             onClick={() => void addSubtask(subtask.id)}
           >
             <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg>
@@ -320,7 +350,7 @@ export default function EditDrawer(props: {
   }
   const projectPopover = (allowCreate: boolean) => projectPickerOpen && createPortal(
           <div className="df-detail-popover-layer" onMouseDown={() => setProjectPickerOpen(false)}>
-            <section ref={detailPopoverRef} className="df-detail-floating-popover project" style={detailPopoverPosition} onMouseDown={(event) => event.stopPropagation()}>
+            <section ref={detailPopoverRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={t(props.lang, "drawer.assignProject")} className="df-detail-floating-popover project" style={detailPopoverPosition} onMouseDown={(event) => event.stopPropagation()}>
               <header><strong>{t(props.lang, "drawer.assignProject")}</strong><span>{selectedProjectTitle}</span></header>
               <div className="df-drawer-project-list ui-divided-list">
                 <button onClick={() => chooseProject("")}>{t(props.lang, "drawer.unassigned")}</button>
@@ -332,7 +362,7 @@ export default function EditDrawer(props: {
           document.getElementById("df-portal-target") || document.body,
         );
   const durationPopover = (value: number) => durationPickerOpen && createPortal(<div className="df-detail-popover-layer" onMouseDown={() => setDurationPickerOpen(false)}>
-            <section ref={detailPopoverRef} className="df-detail-floating-popover duration" style={detailPopoverPosition} onMouseDown={(event) => event.stopPropagation()}>
+            <section ref={detailPopoverRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={t(props.lang, "drawer.duration")} className="df-detail-floating-popover duration" style={detailPopoverPosition} onMouseDown={(event) => event.stopPropagation()}>
               <header><strong>{t(props.lang, "drawer.duration")}</strong><span>{formatMinutes(value)}</span></header>
               <div className="df-detail-duration-options">
                 {DURATION_OPTIONS.map((minutes) => (
@@ -393,14 +423,17 @@ export default function EditDrawer(props: {
     const duration = f.dueTime && f.endTime && isTask ? Math.max(clockTimeSpanMinutes(f.dueTime, f.endTime), SLOT_MINUTES) : estimatedMinutes;
     const setStartTime = (startTime: string) => props.setForm((current) => ({
       ...current, dueTime: startTime,
+      scheduledDate: current.scheduledDate || props.today,
       endTime: startTime ? addMinutes(startTime, Math.max(Math.round((current.estimatedHours || 0.5) * 60), SLOT_MINUTES)) : "",
     }));
     const setEndTime = (endTime: string) => props.setForm((current) => ({
       ...current, endTime,
+      durationTouched: true,
       estimatedHours: current.dueTime && endTime ? Math.max(clockTimeSpanMinutes(current.dueTime, endTime), SLOT_MINUTES) / 60 : current.estimatedHours,
     }));
+    const crossesMidnight = Boolean(f.dueTime && f.endTime && timeToMinutes(f.endTime) <= timeToMinutes(f.dueTime));
     return (
-      <aside ref={drawerRef} className="df-drawer df-task-detail df-entity-editor df-create-editor" onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={drawerRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={createLabel(type)} className="df-drawer df-task-detail df-entity-editor df-create-editor" onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} onClick={props.onClose} />
         <SegmentedControl className="df-segment df-detail-type-segment"
           label={zh ? "选择添加类型" : "Choose what to add"} value={type}
@@ -431,10 +464,11 @@ export default function EditDrawer(props: {
           </div>
           {isTask && <div className="df-detail-importance-row" role="group" aria-label={zh ? "任务标记" : "Task flags"}>{taskLevelSelector("priority", importanceOptions)}</div>}
         </section>}
-        {isTask && !props.editing && <section className="df-detail-time-range" aria-label={zh ? "起止时间" : "Start and end time"}>
+        {isTask && !props.editing && <section className="df-detail-time-range" aria-label={zh ? "安排日期与起止时间" : "Schedule date and time"}>
+          <label><span>{zh ? "安排日期" : "Schedule date"}</span><input type="date" value={f.scheduledDate || props.today} onChange={(event) => set("scheduledDate", event.target.value)} /></label>
           <label><span>{t(props.lang, "drawer.startTime")}</span><input type="time" step={SLOT_MINUTES * 60} value={f.dueTime} onChange={(event) => setStartTime(event.target.value)} /></label>
           <span className="df-detail-time-arrow" aria-hidden="true">→</span>
-          <label><span>{t(props.lang, "drawer.endTime")}</span><input type="time" step={SLOT_MINUTES * 60} value={f.endTime} disabled={!f.dueTime} onChange={(event) => setEndTime(event.target.value)} /></label>
+          <label><span>{t(props.lang, "drawer.endTime")}{crossesMidnight && <small className="df-detail-next-day-badge"> · {zh ? "次日" : "Next day"}</small>}</span><input type="time" step={SLOT_MINUTES * 60} value={f.endTime} disabled={!f.dueTime} onChange={(event) => setEndTime(event.target.value)} /></label>
         </section>}
         {!isProject && projectPopover(isTask)}
         {!isProject && durationPopover(duration)}
@@ -545,42 +579,51 @@ export default function EditDrawer(props: {
       durationMinutes: Math.max(Math.round((f.estimatedHours || 0.5) * 60), 30),
     };
     const recurrenceEditor = recurrenceDraft || fixedRecurrence;
-    const setCandidateReschedule = (date: string) => {
+    const setCandidateReschedule = (date: string, explicitStartTime?: string) => {
       const taskId = props.task!.id;
       const occurrence = props.editingOccurrence || undefined;
-      props.onQuickReschedule(taskId, date, activeRecord?.id, occurrence, (duration, record) => {
+      const result = props.onQuickReschedule(taskId, date, activeRecord?.id, occurrence, (duration, record) => {
         const sourceDate = occurrence?.scheduledDate || record!.scheduledDate;
-        const start = occurrence?.scheduledStart || record!.scheduledStart;
+        const start = explicitStartTime || occurrence?.scheduledStart || record!.scheduledStart;
         const end = calculateTimelineRecordEnd(sourceDate, start, duration);
         const nextEnd = calculateTimelineRecordEnd(date, start, duration);
         return props.onEditSchedule(taskId,
           { date: sourceDate, start, endDate: end.scheduledEndDate || sourceDate, end: end.scheduledEnd },
           { date, start, endDate: nextEnd.scheduledEndDate || date, end: nextEnd.scheduledEnd },
           duration, record?.id, occurrence);
-      });
-      setRescheduleOpen(false);
+      }, explicitStartTime);
       setQuickActionMenu(null);
+      if (result?.error) {
+        setRescheduleDate(result.suggestedDate || date);
+        setRescheduleTime(result.suggestedStartTime || scheduleStart || "09:00");
+        setRescheduleError(result.error);
+        setRescheduleOpen(true);
+        return;
+      }
+      setRescheduleError("");
+      setRescheduleOpen(false);
     };
     const quickRescheduleOptions = [
+      ...(!isScheduled || scheduleDate !== props.today ? [{ date: props.today, zh: "今天", en: "Today" }] : []),
       { date: addDays(props.today, 1), zh: "明天", en: "Tomorrow" },
       { date: addDays(props.today, 2), zh: "后天", en: "In 2 days" },
       { date: addDays(props.today, 3), zh: "3 天后", en: "In 3 days" },
       { date: addDays(props.today, 7), zh: "下周", en: "Next week" },
       { date: addDays(props.today, 30), zh: "下个月", en: "Next month" },
     ];
-    const removeConfirmLabel = isScheduled ? (zh ? "确认删除" : "Confirm") : undefined;
+    const removeConfirmLabel = zh ? "确认删除" : "Confirm";
     if (props.compactSummary) {
       return (
         <>
           {dialog.host}
-          <Suspense fallback={null}><MobileTaskSummary engagementEnabled={props.engagementEnabled} lang={props.lang} task={props.task} form={f} setForm={props.setForm} projects={props.projects} record={activeRecord} occurrence={activeOccurrence} today={props.today} onClose={props.onClose} onDelete={props.onDelete} removeConfirmLabel={removeConfirmLabel} onMore={showMore} onIncomplete={() => chooseIncompleteOutcome("unfinished-return")} onUpdate={props.onTaskUpdate} onActionSuccess={props.onCompactActionSuccess} /></Suspense>
+          <Suspense fallback={null}><MobileTaskSummary engagementEnabled={props.engagementEnabled} lang={props.lang} task={props.task} form={f} setForm={props.setForm} projects={props.projects} record={activeRecord} occurrence={activeOccurrence} scheduleRange={scheduleRange} today={props.today} onClose={props.onClose} onDelete={props.onDelete} removeConfirmLabel={removeConfirmLabel} onMore={showMore} onIncomplete={() => chooseIncompleteOutcome("unfinished-return")} onUpdate={props.onTaskUpdate} onActionSuccess={props.onCompactActionSuccess} /></Suspense>
         </>
       );
     }
     return (
       <>
       {dialog.host}
-      <aside ref={drawerRef} className={`df-drawer df-task-detail df-entity-editor${summaryExpanded.current ? " is-expanded-from-summary" : ""}`} style={{ "--mobile-sheet-start-inset": summaryExpanded.current } as CSSProperties} onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={drawerRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={f.title || t(props.lang, "drawer.titlePlaceholder")} className={`df-drawer df-task-detail df-entity-editor${summaryExpanded.current ? " is-expanded-from-summary" : ""}`} style={{ "--mobile-sheet-start-inset": summaryExpanded.current } as CSSProperties} onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" type="button" label={t(props.lang, "form.close")} onClick={props.onClose} />
         {/* ── Hero title area ── */}
         <section className="df-detail-hero-trevor">
@@ -609,19 +652,8 @@ export default function EditDrawer(props: {
             <span>{t(props.lang, "drawer.complete")}</span>
           </button>
           {!isScheduled && selectDuration(Math.round((f.estimatedHours || 0.5) * 60), t(props.lang, "form.estimatedTime"))}
-          {isScheduled && showUncomplete && <div className={`df-detail-incomplete-menu${incompleteMenuOpen ? " open" : ""}`} onMouseEnter={() => {
-            if (incompleteMenuHoverTimer.current !== null) window.clearTimeout(incompleteMenuHoverTimer.current);
-            incompleteMenuHoverTimer.current = window.setTimeout(() => { setIncompleteMenuOpen(true); incompleteMenuHoverTimer.current = null; }, 100);
-          }} onMouseLeave={() => {
-            if (incompleteMenuHoverTimer.current !== null) window.clearTimeout(incompleteMenuHoverTimer.current);
-            incompleteMenuHoverTimer.current = null;
-            setIncompleteMenuOpen(false);
-          }} onFocus={() => setIncompleteMenuOpen(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIncompleteMenuOpen(false); }} onKeyDown={(event) => { if (event.key === "Escape") { setIncompleteMenuOpen(false); event.currentTarget.querySelector("button")?.focus(); } }}>
-            <button type="button" className="df-detail-pill-trevor action df-detail-incomplete-trigger" aria-haspopup="menu" aria-expanded={incompleteMenuOpen} onClick={() => {
-              if (incompleteMenuHoverTimer.current !== null) window.clearTimeout(incompleteMenuHoverTimer.current);
-              incompleteMenuHoverTimer.current = null;
-              setIncompleteMenuOpen(true);
-            }}>
+          {isScheduled && showUncomplete && <div className={`df-detail-incomplete-menu${incompleteMenuOpen ? " open" : ""}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIncompleteMenuOpen(false); }}>
+            <button ref={incompleteTriggerRef} type="button" className="df-detail-pill-trevor action df-detail-incomplete-trigger" aria-haspopup="menu" aria-expanded={incompleteMenuOpen} onClick={() => setIncompleteMenuOpen((open) => !open)}>
               <UiCircleXIcon size={13} />
               <span>{t(props.lang, "drawer.unfinished")}</span>
               <UiChevronRightIcon className="df-detail-incomplete-chevron" size={12} />
@@ -647,26 +679,15 @@ export default function EditDrawer(props: {
         </EditorActionRow>
 
         <section className={isScheduled ? "df-detail-schedule-row df-detail-schedule-actions df-editor-action-row--equal" : "df-detail-schedule-row df-detail-schedule-actions df-editor-action-row--equal df-detail-schedule-actions--unscheduled"}>
-          <div className={`df-detail-incomplete-menu${quickActionMenu === "reschedule" ? " open" : ""}`} onMouseEnter={() => {
-            if (quickRescheduleHoverTimer.current !== null) window.clearTimeout(quickRescheduleHoverTimer.current);
-            quickRescheduleHoverTimer.current = window.setTimeout(() => { setQuickActionMenu("reschedule"); quickRescheduleHoverTimer.current = null; }, 100);
-          }} onMouseLeave={() => {
-            if (quickRescheduleHoverTimer.current !== null) window.clearTimeout(quickRescheduleHoverTimer.current);
-            quickRescheduleHoverTimer.current = null;
-            setQuickActionMenu(null);
-          }} onFocus={() => setQuickActionMenu("reschedule")} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setQuickActionMenu(null); }} onKeyDown={(event) => { if (event.key === "Escape") { setQuickActionMenu(null); event.currentTarget.querySelector("button")?.focus(); } }}>
-            <button type="button" className="df-detail-pill-trevor action df-detail-incomplete-trigger" aria-haspopup="menu" aria-expanded={quickActionMenu === "reschedule"} onClick={() => {
-              if (quickRescheduleHoverTimer.current !== null) window.clearTimeout(quickRescheduleHoverTimer.current);
-              quickRescheduleHoverTimer.current = null;
-              setQuickActionMenu((open) => open === "reschedule" ? null : "reschedule");
-            }}>
+          <div className={`df-detail-incomplete-menu${quickActionMenu === "reschedule" ? " open" : ""}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setQuickActionMenu(null); }}>
+            <button ref={rescheduleTriggerRef} type="button" className="df-detail-pill-trevor action df-detail-incomplete-trigger" aria-haspopup="menu" aria-expanded={quickActionMenu === "reschedule"} onClick={() => setQuickActionMenu((open) => open === "reschedule" ? null : "reschedule")}>
               <UiClockIcon size={13} />
               <span>{isScheduled ? t(props.lang, "drawer.quickReschedule") : zh ? "安排至" : "Schedule to"}</span>
               <UiChevronRightIcon className="df-detail-incomplete-chevron" size={12} />
             </button>
-            {quickActionMenu === "reschedule" && <div className="df-detail-incomplete-options" role="menu" aria-label={props.lang === "zh" ? "快速改期选项" : "Quick reschedule options"}>
+            {quickActionMenu === "reschedule" && <div className="df-detail-incomplete-options" role="menu" aria-label={isScheduled ? (props.lang === "zh" ? "快速改期选项" : "Quick reschedule options") : (props.lang === "zh" ? "快速安排选项" : "Quick schedule options")}>
               {quickRescheduleOptions.map((option) => <button key={option.date} type="button" role="menuitem" onClick={() => setCandidateReschedule(option.date)}><UiCalendarClockIcon size={15} /><span>{props.lang === "zh" ? option.zh : option.en}</span></button>)}
-              <button type="button" role="menuitem" onClick={() => { setQuickActionMenu(null); setRescheduleDate(props.task!.plannedForDate || props.today); setRescheduleOpen(true); }}><UiCalendarDaysIcon size={15} /><span>{props.lang === "zh" ? "选择日期…" : "Choose a date…"}</span></button>
+              <button type="button" role="menuitem" onClick={() => { setQuickActionMenu(null); setRescheduleDate(scheduleDate || props.task!.plannedForDate || props.today); setRescheduleTime(scheduleStart || "09:00"); setRescheduleError(""); setRescheduleOpen(true); }}><UiCalendarDaysIcon size={15} /><span>{props.lang === "zh" ? "选择日期与时间…" : "Choose date & time…"}</span></button>
             </div>}
           </div>
           {isScheduled && <button className="df-detail-pill-trevor action" onClick={() => {
@@ -680,15 +701,17 @@ export default function EditDrawer(props: {
               <UiCalendarXIcon size={13} />
               <span>{t(props.lang, "drawer.cancelSchedule")}</span>
           </button>}
-          <EditorRemove confirmLabel={removeConfirmLabel} onClick={props.onDelete}>{t(props.lang, "drawer.remove")}</EditorRemove>
+          <EditorRemove key={props.task.id} confirmLabel={removeConfirmLabel} onClick={props.onDelete}>{t(props.lang, "drawer.remove")}</EditorRemove>
         </section>
 
         {rescheduleOpen && (
           <section className="df-detail-project-pick df-reschedule-editor">
-            <label><span>{props.lang === "zh" ? "改期至" : "Reschedule to"}</span><input type="date" value={rescheduleDate} onChange={(event) => setRescheduleDate(event.target.value)} /></label>
+            <label><span>{isScheduled ? (zh ? "改期至" : "Reschedule to") : (zh ? "安排日期" : "Schedule date")}</span><input type="date" value={rescheduleDate} onChange={(event) => { setRescheduleDate(event.target.value); setRescheduleError(""); }} /></label>
+            <label><span>{zh ? "开始时间" : "Start time"}</span><input type="time" step={SLOT_MINUTES * 60} value={rescheduleTime} onChange={(event) => { setRescheduleTime(event.target.value); setRescheduleError(""); }} /></label>
+            {rescheduleError && <p role="alert" style={{ color: "var(--danger-ink, #B34F47)", fontSize: 12, margin: "4px 0" }}>{rescheduleError}</p>}
             <div className="df-recurrence-editor-actions">
-              <button type="button" className="primary" onClick={() => setCandidateReschedule(rescheduleDate || props.today)}>{props.lang === "zh" ? "确认改期" : "Confirm"}</button>
-              <button type="button" onClick={() => setRescheduleOpen(false)}>{props.lang === "zh" ? "取消" : "Cancel"}</button>
+              <button type="button" className="primary" onClick={() => setCandidateReschedule(rescheduleDate || props.today, rescheduleTime || "09:00")}>{isScheduled ? (zh ? "确认改期" : "Confirm reschedule") : (zh ? "确认安排" : "Confirm schedule")}</button>
+              <button type="button" onClick={() => { setRescheduleOpen(false); setRescheduleError(""); }}>{zh ? "取消" : "Cancel"}</button>
             </div>
           </section>
         )}
@@ -705,9 +728,23 @@ export default function EditDrawer(props: {
               <label><span>{t(props.lang, "drawer.frequency")}</span><select value={recurrenceEditor.frequency} onChange={(event) => setRecurrenceDraft((current) => ({ ...(current || recurrenceEditor), frequency: event.target.value as RecurrenceFrequency }))}>{recurrenceOptions(props.lang).filter((option) => option.value !== "none").map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               <label><span>{props.lang === "zh" ? "时长" : "Duration"}</span><select value={recurrenceEditor.durationMinutes || Math.max(Math.round((f.estimatedHours || 0.5) * 60), 30)} onChange={(event) => setRecurrenceDraft((current) => ({ ...(current || recurrenceEditor), durationMinutes: Number(event.target.value) }))}>{DURATION_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{formatMinutes(minutes)}</option>)}</select></label>
             </div>
+            <p className="df-repeat-hint">
+              {zh
+                ? `从开始日期起按需持续生成，无自动结束日期；可随时点击「停止重复」保留历史记录。${recurrenceEditor.frequency === "weekdays" ? "（工作日为周一至周五）" : recurrenceEditor.frequency === "weekends" ? "（周末为周六与周日）" : recurrenceEditor.frequency === "monthly" || recurrenceEditor.frequency === "quarterly" ? "（短月自动对齐至月末）" : ""}`
+                : `Repeats continuously on visible dates from the start date until stopped (completed records are preserved).${recurrenceEditor.frequency === "weekdays" ? " (Weekdays = Mon–Fri)" : recurrenceEditor.frequency === "weekends" ? " (Weekends = Sat–Sun)" : recurrenceEditor.frequency === "monthly" || recurrenceEditor.frequency === "quarterly" ? " (Clamps to month-end in shorter months)" : ""}`}
+            </p>
             <div className="df-recurrence-editor-actions">
               <button type="button" className="primary" onClick={() => { props.onSaveRecurrence(props.task!.id, { ...recurrenceEditor, mode: "scheduled" }); setRecurrenceOpen(false); setRecurrenceDraft(null); }}>{props.lang === "zh" ? "确认" : "Confirm"}</button>
-              <button type="button" onClick={() => { setRecurrenceOpen(false); setRecurrenceDraft(null); }}>{props.lang === "zh" ? "取消" : "Cancel"}</button>
+              {props.task.recurrence && props.task.recurrence.frequency !== "none" && (
+                <button type="button" onClick={() => {
+                  if (!cancelAllConfirm) { setCancelAllConfirm(true); return; }
+                  props.onCancelAllRecurrence(props.task!.id, props.today);
+                  setRecurrenceOpen(false);
+                  setRecurrenceDraft(null);
+                  setCancelAllConfirm(false);
+                }}>{cancelAllConfirm ? (zh ? "确认停止" : "Confirm stop") : (zh ? "停止重复" : "Stop repeating")}</button>
+              )}
+              <button type="button" onClick={() => { setRecurrenceOpen(false); setRecurrenceDraft(null); setCancelAllConfirm(false); }}>{props.lang === "zh" ? "取消" : "Cancel"}</button>
             </div>
           </section>
         )}
@@ -748,7 +785,7 @@ export default function EditDrawer(props: {
       || f.importance !== (project.importance ?? null));
     const cannotOpenMetrics = Boolean(unsavedProject || (props.projectProgress && dirtyBlockId === props.projectProgress.id));
     return (
-      <aside ref={drawerRef} className="df-drawer df-task-detail df-project-detail df-entity-editor" onMouseDown={(event) => event.stopPropagation()}>
+      <aside ref={drawerRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={f.title || (zh ? "项目详情" : "Project details")} className="df-drawer df-task-detail df-project-detail df-entity-editor" onMouseDown={(event) => event.stopPropagation()}>
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} onClick={props.onClose} />
         <section className="df-detail-hero-trevor">
           <EditorTitle label={props.lang === "zh" ? "项目名称" : "Project name"} readOnly={!props.project && Boolean(props.projectProgress)} autoFocus value={f.title} onChange={(event) => set("title", event.target.value)} />
@@ -756,7 +793,7 @@ export default function EditDrawer(props: {
         {(props.project || !props.projectProgress) && projectMetadata()}
         {(props.project || !props.projectProgress) && <EditorActionRow className="df-editor-action-row--equal">
           <Button className="df-editor-action" variant="primary" onClick={() => props.onSave(convertEditingEntity)}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
-          {props.project && <EditorRemove onClick={props.onDelete}>{props.projectProgress ? (zh ? "移除项目" : "Remove project") : t(props.lang, "drawer.remove")}</EditorRemove>}
+          {props.project && <EditorRemove key={props.project.id} confirmLabel={zh ? "确认删除" : "Confirm"} onClick={props.onDelete}>{props.projectProgress ? (zh ? "移除项目" : "Remove project") : t(props.lang, "drawer.remove")}</EditorRemove>}
           <ActionDisclosure label={props.lang === "zh" ? "更多" : "More"}>
             {props.project && !props.project.completed && <Button variant="ghost" onClick={() => props.onCompleteProject(props.project!.id)}><UiCheckIcon size={15} /><span>{zh ? "完成项目" : "Complete project"}</span></Button>}
             {props.project && props.onProjectArchive && <Button variant="ghost" onClick={() => props.onProjectArchive!(props.project!.id, !props.project!.archivedAt)}>
@@ -768,9 +805,9 @@ export default function EditDrawer(props: {
             <EditorConversion targets={["task", "habit"]} lang={props.lang} onConvert={props.setType} />
           </ActionDisclosure>
         </EditorActionRow>}
-        {props.projectProgress && <ProjectProgressFields key={props.projectProgress.id} block={props.projectProgress} lang={props.lang}
+        {props.projectProgress && <ProjectProgressFields key={`progress:${props.projectProgress.id}`} block={props.projectProgress} lang={props.lang}
           onSave={block => props.onSaveProjectProgress?.(block)} onDelete={() => props.onDeleteProjectProgress?.(props.projectProgress!.id)} onDirty={updateDirtyBlock} />}
-        {props.project && <ProjectEditorTasks key={props.project.id} project={props.project} projects={props.projects} lang={props.lang}
+        {props.project && <ProjectEditorTasks key={`tasks:${props.project.id}`} project={props.project} projects={props.projects} lang={props.lang}
           tasks={(props.data?.tasks || []).filter(task => task.projectId === props.project!.id)}
           onToggle={id => props.onToggleProjectTask?.(id)}
           onMove={(id, projectId) => props.onTaskUpdate(id, { projectId: projectId || undefined })}
@@ -781,10 +818,10 @@ export default function EditDrawer(props: {
           disabled={cannotOpenMetrics}
           title={cannotOpenMetrics ? (zh ? "先保存项目和时间块的更改" : "Save project and time-block changes first") : undefined}
           onClick={() => props.onOpenProjectMetrics!(project.id)}>{zh ? "查看项目统计" : "View project metrics"}</Button>}
-        {props.project && props.onProjectUpdate && ((props.project.links?.length ?? 0) > 0 || editingProjectLinkId === props.project.id) && <ProjectEditorLinks key={props.project.id} project={props.project} lang={props.lang}
+        {props.project && props.onProjectUpdate && ((props.project.links?.length ?? 0) > 0 || editingProjectLinkId === props.project.id) && <ProjectEditorLinks key={`links:${props.project.id}`} project={props.project} lang={props.lang}
           editing={editingProjectLinkId === props.project.id} onCloseEditor={() => setEditingProjectLinkId("")}
           onChange={links => props.onProjectUpdate!(props.project!.id, { links })} />}
-        {(props.project || !props.projectProgress) && <EditorNotes key={props.project?.id} lang={props.lang} value={f.details} onChange={(notes) => set("details", notes)} />}
+        {(props.project || !props.projectProgress) && <EditorNotes key={`notes:${props.project?.id || "none"}`} lang={props.lang} value={f.details} onChange={(notes) => set("details", notes)} />}
       </aside>
     );
   }

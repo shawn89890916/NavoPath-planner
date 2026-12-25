@@ -21,30 +21,39 @@ export default {
       select.value = selected; return select;
     };
     ctx.ui.registerPage(title, container => {
-      const form = document.createElement("form"); form.className = "navopath-quick-capture";
-      const help = document.createElement("p"); help.textContent = zh ? "将想法直接保存为今天的候选任务，稍后再安排。" : "Save an idea as a candidate task for today, then schedule it when ready.";
+      const now = new Date();
+      const todayLabel = `${now.getMonth() + 1}/${now.getDate()}`;
+      const form = document.createElement("form"); form.className = "navopath-quick-capture"; form.noValidate = true;
+      const help = document.createElement("p"); help.textContent = zh ? `将想法直接保存为今日任务（${todayLabel}），稍后再安排。` : `Save an idea to today's tasks (${todayLabel}), then schedule it when ready.`;
       const label = document.createElement("label"); label.textContent = zh ? "任务名称" : "Task title";
-      const input = document.createElement("input"); input.className = "ui-input"; input.required = true; input.maxLength = 500; input.autocomplete = "off"; label.append(input);
+      const input = document.createElement("input"); input.className = "ui-input"; input.maxLength = 500; input.autocomplete = "off"; input.setAttribute("aria-required", "true"); label.append(input);
       const projectLabel = document.createElement("label"); projectLabel.textContent = zh ? "项目" : "Project";
       const select = projectSelect(String(ctx.settings.get().defaultProjectId || "")); projectLabel.append(select);
-      const submit = document.createElement("button"); submit.type = "submit"; submit.className = "ui-button ui-button--primary"; submit.textContent = zh ? "加入今天的候选任务" : "Add to today's candidates";
+      const submit = document.createElement("button"); submit.type = "submit"; submit.className = "ui-button ui-button--primary"; submit.textContent = zh ? `加入今日任务（${todayLabel}）` : `Add to today's tasks (${todayLabel})`;
       const status = document.createElement("p"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
       let disposed = false;
+      const clearStatus = () => { if (status.textContent) { status.textContent = ""; status.setAttribute("role", "status"); input.removeAttribute("aria-invalid"); } };
+      const offInput = ctx.on(input, "input", clearStatus);
+      const offSelect = ctx.on(select, "change", clearStatus);
       const offSubmit = ctx.on(form, "submit", async event => {
         event.preventDefault(); if (submit.disabled) return;
-        submit.disabled = true; status.textContent = "";
+        submit.disabled = true; status.textContent = ""; status.setAttribute("role", "status"); input.removeAttribute("aria-invalid");
         try {
           const value = captureTask(input.value, select.value, ctx); await ctx.tasks.create(value);
-          if (!disposed) { input.value = ""; status.textContent = zh ? "已加入今天的候选任务" : "Added to today's candidates"; input.focus(); }
+          if (!disposed) { input.value = ""; status.textContent = zh ? `已加入今日任务（${todayLabel}）` : `Added to today's tasks (${todayLabel})`; input.focus(); }
         } catch (error) {
-          if (!disposed) status.textContent = error instanceof Error && error.message === "title" ? (zh ? "请输入 1–500 个字符的任务名称。" : "Enter a task title of 1–500 characters.") : error instanceof Error && error.message === "project" ? (zh ? "项目已归档或删除，请重新选择。" : "This project was archived or removed. Choose another project.") : (zh ? "保存失败，请重试。" : "Could not save. Please try again.");
+          if (!disposed) {
+            status.setAttribute("role", "alert");
+            if (error instanceof Error && error.message === "title") { input.setAttribute("aria-invalid", "true"); input.focus(); }
+            status.textContent = error instanceof Error && error.message === "title" ? (zh ? "请输入 1–500 个非空白字符的任务名称。" : "Enter a task title (1–500 non-whitespace characters).") : error instanceof Error && error.message === "project" ? (zh ? "项目已归档或删除，请重新选择。" : "This project was archived or removed. Choose another project.") : (zh ? "保存失败，请重试。" : "Could not save. Please try again.");
+          }
         } finally { if (!disposed) submit.disabled = false; }
       });
       const offData = ctx.events.on("data:changed", () => {
         const updated = projectSelect(select.value); select.replaceChildren(...Array.from(updated.childNodes)); select.value = updated.value;
       });
       form.append(help, label, projectLabel, submit, status); container.append(form); input.focus();
-      return () => { disposed = true; offSubmit(); offData(); form.remove(); };
+      return () => { disposed = true; offInput(); offSelect(); offSubmit(); offData(); form.remove(); };
     });
     ctx.settings.registerPage(title, container => {
       const label = document.createElement("label"); label.className = "navopath-quick-capture"; label.textContent = zh ? "默认项目" : "Default project";

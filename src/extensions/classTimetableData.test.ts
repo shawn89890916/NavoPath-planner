@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LEGACY_TIMETABLE_ID, listTimetables, mergeTimetable, parseTimetableJson, removeTimetable, updateTimetable } from "../../community-plugins/class-timetable/parser";
+import { LEGACY_TIMETABLE_ID, findOverlappingCourses, listTimetables, mergeTimetable, parseTimetableJson, removeTimetable, updateTimetable } from "../../community-plugins/class-timetable/parser";
 import { normalizeData } from "../browserFallback";
 import type { PlannerData } from "../types";
 
@@ -38,5 +38,14 @@ describe("multi-timetable persistence", () => {
     expect(mergeTimetable(before, [event], school).events[1].id).not.toBe(external.id);
     expect(() => mergeTimetable(before, [event], { ...school, color: "bad" })).toThrow();
     expect(before.events).toEqual([external]);
+  });
+
+  it("detects same-day and weekly recurring course time overlaps", () => {
+    const a = parseTimetableJson(JSON.stringify([{ title: "Spanish", date: "2026-12-24", startTime: "09:30", endTime: "11:00" }]))[0];
+    a.recurrence = { mode: "scheduled", frequency: "weekly", startDate: a.date, startTime: a.startTime, durationMinutes: 90 };
+    const b = parseTimetableJson(JSON.stringify([{ title: "Lab", date: "2026-12-31", startTime: "10:20", endTime: "11:10" }]))[0];
+    const c = parseTimetableJson(JSON.stringify([{ title: "Lunch", date: "2026-12-24", startTime: "11:00", endTime: "12:00" }]))[0];
+    expect(findOverlappingCourses([a, b, c])).toHaveLength(1);
+    expect(findOverlappingCourses([a, b, c])[0].map(e => e.title)).toEqual(["Spanish", "Lab"]);
   });
 });

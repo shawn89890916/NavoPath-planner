@@ -21,8 +21,8 @@ describe("timeline mouse hover contracts", () => {
 
   it("limits mouse resize hits to the grabber instead of the task body", () => {
     const handle = appCss.match(/\[data-mouse-hovered="true"\] \.df-resize-dot\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(handle).toContain("width: min(36px, 100%)");
-    expect(handle).toContain("height: min(8px, 40%)");
+    expect(handle).toContain("width: min(56px, 90%)");
+    expect(handle).toContain("height: min(12px, 45%)");
     expect(appCss).not.toContain('[data-mouse-hovered="true"] .df-resize-dot::before');
     expect(appCss).toContain("button:not([role=\"switch\"]):not(.df-task-block-check):not(.df-resize-dot):not(.df-timeline-draft-handle)");
   });
@@ -111,7 +111,7 @@ describe("portrait interaction contracts", () => {
   });
 
   it("dismisses the AI plus menu outside and omits hardware sync", () => {
-    expect(main).toContain('document.addEventListener("pointerdown", closeComposerMenu)');
+    expect(main).toContain('window.addEventListener("pointerdown", closeComposerMenu, true)');
     expect(main).not.toContain("同步硬件");
     expect(main).not.toContain("Sync hardware");
   });

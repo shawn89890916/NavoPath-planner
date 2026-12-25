@@ -36,6 +36,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("notification-badge", { category: "general" }, "应用内通知角标", "In-app notification badge", "unread count notifications badge 通知 未读 提醒 角标"),
   entry("day-start", { category: "workflow" }, "一天开始时间", "Day start time", "timeline boundary 跨天"),
   entry("default-timeline", { category: "workflow" }, "默认时间轴视图", "Default timeline view", "day 3-day week month 日 周 月"),
+  entry("week-starts-on", { category: "workflow" }, "每周开始日", "Week starts on", "monday sunday week 周一 周日 本周"),
   entry("continuous-scroll", { category: "workflow" }, "开启无限跨天滚动", "Continuous cross-day scroll", "timeline"),
   entry("engagement", { category: "workflow" }, "投入度", "Engagement", "rating 标记 专注"),
   entry("hide-completed", { category: "workflow" }, "隐藏已完成任务", "Hide completed tasks", "timeline 时间轴"),

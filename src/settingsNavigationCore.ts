@@ -88,7 +88,7 @@ export function normalizeSettingsTarget(input?: SettingsTargetInput): SettingsTa
     return { category: "account-data", anchor: input.anchor || "reset-settings" };
   }
   if (input.anchor === "templates") return legacyTargets.templates;
-  if (input.anchor && ["execution-defaults", "day-start", "default-timeline", "continuous-scroll", "hide-completed", "engagement"].includes(input.anchor)) return { category: "workflow", anchor: input.anchor };
+  if (input.anchor && ["execution-defaults", "day-start", "default-timeline", "week-starts-on", "continuous-scroll", "hide-completed", "engagement"].includes(input.anchor)) return { category: "workflow", anchor: input.anchor };
   if (input.anchor === "auto-launch") return { category: "general", anchor: input.anchor };
   if (input.anchor === "sync-bridge") return { category: "plugins", pluginOwner: "official:cloud-drive-sync", anchor: "sync-bridge" };
   if (input.category === "ai" || input.anchor?.startsWith("ai-") || input.anchor === "hide-ai") return { category: "plugins", pluginOwner: "official:navo-ai", ...(input.anchor && input.anchor !== "hide-ai" ? { anchor: input.anchor } : {}) };

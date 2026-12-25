@@ -213,7 +213,7 @@ export function TaskBlockContent({
 }) {
   return (
     <span className={["df-task-block-content", className || ""].filter(Boolean).join(" ")}>
-      {title != null ? <span className="df-task-block-title">{title}</span> : null}
+      {title != null ? <span className="df-task-block-title" title={typeof title === "string" ? title : undefined}>{title}</span> : null}
       {children}
     </span>
   );

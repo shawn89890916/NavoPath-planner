@@ -248,8 +248,8 @@ it("offers non-destructive actions for habit and reading groups and reading book
   const base = { lang: "en" as const, run: vi.fn() };
   expect(builders.buildHabitGroupContextMenu({ ...base, expanded: true }).map(item => item.label)).toEqual(["Habit overview", "Collapse"]);
   expect(builders.buildReadingGroupContextMenu({ ...base, expanded: false, canOpen: true }).map(item => item.label)).toEqual(["Open library", "Expand"]);
-  expect(builders.buildReadingBookContextMenu({ ...base, expanded: false, canAdd: true, busy: false }).map(item => item.label)).toEqual(["View details", "Edit progress", "Add reading task"]);
-  expect(builders.buildReadingBookContextMenu({ ...base, expanded: true, canAdd: false, busy: true }).map(item => item.label)).toEqual(["Hide details", "Edit progress"]);
+  expect(builders.buildReadingBookContextMenu({ ...base, expanded: false, canAdd: true, busy: false }).map(item => item.label)).toEqual(["View details", "Edit progress", "Add reading task", undefined, "Delete book"]);
+  expect(builders.buildReadingBookContextMenu({ ...base, expanded: true, canAdd: false, busy: true }).map(item => item.label)).toEqual(["Hide details", "Edit progress", undefined, "Delete book"]);
 });
 
 it("builds project progress timeline context menu in zh and en with open and remove actions", async () => {

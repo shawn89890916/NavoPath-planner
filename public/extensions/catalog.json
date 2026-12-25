@@ -22,7 +22,7 @@
         "license": "MIT"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/class-timetable.navopackage.json",
-      "sha256": "731db3c42f5062381e9f0365ce9b0885fad0d15dec279075e3e00ee4ee7d8027"
+      "sha256": "c3f4698381131ed4ff295017c19039cd36002e9cd805e6e9ea90cfad1a033e99"
     },
     {
       "manifest": {
@@ -67,7 +67,7 @@
         "styles": "styles.css"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/daily-overview.navopackage.json",
-      "sha256": "d938cfc81c79be1ecbd1c840fe051eeae4d126199ca3c5a97ca42a13c2a01554"
+      "sha256": "856104fb283e5d172db5d631c38ee9dacb8fb7dca5f7f39391d560a3c02499e9"
     },
     {
       "manifest": {
@@ -615,7 +615,7 @@
         "styles": "styles.css"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/quick-capture.navopackage.json",
-      "sha256": "9fe750efa4f5c1ab40c00609f6b5d18868f9aee657fdfdabfe5785fd617ba914"
+      "sha256": "d105724eeec441f91219d74509785004963f1e44b8e30f193085729fe312c558"
     },
     {
       "manifest": {

@@ -3,7 +3,9 @@ import { SETTINGS_SEARCH_ENTRIES, settingsSearchPath, type SettingsTarget } from
 import { focusTargetForRecord, type TimelineFocusTarget } from "./timelineRecords";
 import { archivedProjectIds, isArchivedProjectTask } from "./projectVisibility";
 
-export type CommandKind = "action" | "task" | "project" | "note" | "habit" | "setting";
+export type CommandKind = "action" | "task" | "project" | "note" | "habit" | "course" | "book" | "setting";
+
+export type CommandSearchBook = { id: string; title: string; author?: string; status?: string };
 
 export type CommandSearchResult = {
   id: string;
@@ -15,7 +17,7 @@ export type CommandSearchResult = {
   settingsTarget?: SettingsTarget;
 };
 
-export function buildCommandSearchIndex(data: PlannerData, settings: Settings): CommandSearchResult[] {
+export function buildCommandSearchIndex(data: PlannerData, settings: Settings, readingBooks: readonly CommandSearchBook[] = []): CommandSearchResult[] {
   const language = settings.language || "en";
   const zh = language === "zh";
   const quickActionResults: CommandSearchResult[] = [
@@ -51,15 +53,29 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     },
   ];
   const archivedIds = archivedProjectIds(data.projects || []);
+  const projectMap = new Map((data.projects || []).map((project) => [project.id, project.title]));
   const archivedLabel = zh ? "已归档项目" : "Archived project";
   const taskResults = (data.tasks || []).map((task): CommandSearchResult => {
     const record = (task.timelineRecords || []).find((item) => item.executionStatus === "scheduled");
+    const projectTitle = task.projectId ? projectMap.get(task.projectId) || "" : "";
+    const scheduledLabel = record
+      ? `${record.scheduledDate}${record.scheduledStart ? ` ${record.scheduledStart}${record.scheduledEnd ? `–${record.scheduledEnd}` : ""}` : ""}`
+      : task.scheduledDate
+        ? `${task.scheduledDate}${task.scheduledStart ? ` ${task.scheduledStart}${task.scheduledEnd ? `–${task.scheduledEnd}` : ""}` : ""}`
+        : "";
+    const dueLabel = task.dueDate ? (zh ? `截止 ${task.dueDate.slice(0, 10)}` : `Due ${task.dueDate.slice(0, 10)}`) : "";
     return {
       id: `task:${task.id}`,
       kind: "task",
       title: task.title,
-      subtitle: [isArchivedProjectTask(task, archivedIds) ? archivedLabel : "", task.dueDate].filter(Boolean).join(" · "),
-      text: `${task.title} ${task.notes || ""}`.toLowerCase(),
+      subtitle: [
+        projectTitle,
+        isArchivedProjectTask(task, archivedIds) ? archivedLabel : "",
+        task.completed ? (zh ? "已完成" : "Completed") : "",
+        scheduledLabel,
+        dueLabel,
+      ].filter(Boolean).join(" · "),
+      text: `${task.title} ${projectTitle} ${task.notes || ""}`.toLowerCase(),
       focusTarget: record ? focusTargetForRecord(record) : undefined,
     };
   });
@@ -70,12 +86,37 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     subtitle: project.archivedAt ? archivedLabel : project.completed ? (zh ? "已完成" : "Completed") : "",
     text: `${project.title} ${project.notes || ""}`.toLowerCase(),
   }));
-  const habitResults = (data.habits || []).filter((habit) => !habit.archived).map((habit): CommandSearchResult => ({
+  const habitResults = (data.habits || []).map((habit): CommandSearchResult => ({
     id: `habit:${habit.id}`,
     kind: "habit",
     title: habit.title,
-    subtitle: "",
-    text: habit.title.toLowerCase(),
+    subtitle: habit.archived ? (zh ? "已停用" : "Disabled") : "",
+    text: `${habit.title} ${habit.notes || ""}`.toLowerCase(),
+  }));
+  const courseResults = (data.events || [])
+    .filter((event) => event.fixedCourse && !event.timetableHidden)
+    .map((event): CommandSearchResult => {
+      const date = event.startDate || event.date;
+      const range = event.startTime ? `${event.startTime}${event.endTime ? `–${event.endTime}` : ""}` : (zh ? "全天" : "All day");
+      return {
+        id: `course:${event.id}`,
+        kind: "course",
+        title: event.title,
+        subtitle: [date, range, event.timetableName || "", event.recurrence?.frequency === "weekly" ? (zh ? "每周" : "Weekly") : ""].filter(Boolean).join(" · "),
+        text: `${event.title} ${event.details || ""} ${event.timetableName || ""}`.toLowerCase(),
+        focusTarget: date ? { date, time: event.startTime || "09:00", taskId: event.id, recordId: "" } : undefined,
+      };
+    });
+  const bookStatusLabel = (status?: string) =>
+    status === "reading" ? (zh ? "正在读" : "Reading")
+      : status === "finished" ? (zh ? "已读完" : "Finished")
+        : (zh ? "准备读" : "To read");
+  const bookResults = readingBooks.map((book): CommandSearchResult => ({
+    id: `book:${book.id}`,
+    kind: "book",
+    title: book.title,
+    subtitle: [book.author || "", bookStatusLabel(book.status)].filter(Boolean).join(" · "),
+    text: `${book.title} ${book.author || ""}`.toLowerCase(),
   }));
   const settingResults: CommandSearchResult[] = SETTINGS_SEARCH_ENTRIES.map((item) => ({
     id: `setting:${item.id}`,
@@ -85,7 +126,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings): 
     settingsTarget: item.target,
     text: [item.labelZh, item.labelEn, item.descriptionZh, item.descriptionEn, item.keywords].filter(Boolean).join(" ").toLowerCase(),
   }));
-  return [...quickActionResults, ...taskResults, ...projectResults, ...habitResults, ...settingResults];
+  return [...quickActionResults, ...taskResults, ...projectResults, ...habitResults, ...courseResults, ...bookResults, ...settingResults];
 }
 
 export function searchCommands(index: CommandSearchResult[], query: string): CommandSearchResult[] {

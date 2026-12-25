@@ -18,14 +18,14 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { id: "help", labelZh: "快捷键帮助", labelEn: "Shortcut help", keys: ["?"], scope: "global" },
   { id: "undo-task-operation", labelZh: "撤回上一步任务操作", labelEn: "Undo last task action", keys: ["Ctrl/Cmd+Z"], scope: "global" },
   { id: "new-task", labelZh: "新任务", labelEn: "New task", keys: ["N"], scope: "global" },
-  { id: "previous-date", labelZh: "上一天", labelEn: "Previous date", keys: ["J"], scope: "timeline" },
-  { id: "next-date", labelZh: "下一天", labelEn: "Next date", keys: ["K"], scope: "timeline" },
-  { id: "today", labelZh: "回到现在", labelEn: "Back to now", keys: ["T"], scope: "timeline" },
+  { id: "previous-date", labelZh: "上一时间范围（按当前视图步长）", labelEn: "Previous range (by view)", keys: ["J"], scope: "timeline" },
+  { id: "next-date", labelZh: "下一时间范围（按当前视图步长）", labelEn: "Next range (by view)", keys: ["K"], scope: "timeline" },
+  { id: "today", labelZh: "回到现在（切至日视图）", labelEn: "Back to now (Day view)", keys: ["T"], scope: "timeline" },
   { id: "day-view", labelZh: "日视图", labelEn: "Day view", keys: ["D", "1"], scope: "timeline" },
   { id: "three-day-view", labelZh: "三日视图", labelEn: "3-day view", keys: ["2"], scope: "timeline" },
   { id: "week-view", labelZh: "周视图", labelEn: "Week view", keys: ["W", "3"], scope: "timeline" },
   { id: "month-view", labelZh: "月视图", labelEn: "Month view", keys: ["M", "4"], scope: "timeline" },
-  { id: "execute", labelZh: "Execute", labelEn: "Execute", keys: ["E"], scope: "mode" },
+  { id: "execute", labelZh: "返回执行时间轴", labelEn: "Return to Execute timeline", keys: ["E"], scope: "mode" },
   { id: "timer-toggle", labelZh: "开始/暂停计时", labelEn: "Start/pause timer", keys: ["Space"], scope: "timer" },
 ];
 

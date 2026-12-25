@@ -2,6 +2,8 @@ import { EditorRemove } from "./components/EntityEditor";
 import { EngagementRating } from "./components/EngagementRating";
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useSheetViewport } from "./useSheetViewport";
+import { useModalFocus } from "./useModalFocus";
+import { subtaskDisplayTitle } from "./utils/taskDefaults";
 import type { Category, Language, NullablePriority, Project, Subtask, Task, TaskRecurrence, TimelineRecord } from "./types";
 import { clockTimeSpanMinutes, rescheduleTimelineRecord, timelineRecordDurationMinutes } from "./utils/timelineRecords";
 import { toggleSubtaskInTree } from "./utils/treeOrder";
@@ -44,7 +46,7 @@ export function beginVerticalResize(event: PointerEvent, stepHeight: number, onD
 }
 
 export function MobileShortSheet(props: {
-  closing?: boolean; lang: Language; kind?: MobileShortSheetKind; kinds?: MobileShortSheetKind[]; showKind?: boolean;
+  closing?: boolean; modal?: boolean; lang: Language; kind?: MobileShortSheetKind; kinds?: MobileShortSheetKind[]; showKind?: boolean;
   title: string; titlePlaceholder?: string; titleLabel?: string; autoFocus?: boolean; showTaskExample?: boolean; titleInputRef?: RefObject<HTMLInputElement | null>;
   onTitleChange: (title: string) => void; onTitleBlur?: (title: string) => void; onTitleEnter?: () => void;
   onKindChange?: (kind: MobileShortSheetKind) => void; onClose: () => void; onMore?: (inset: string) => void;
@@ -53,8 +55,10 @@ export function MobileShortSheet(props: {
   const locale = props.lang === "zh" ? sheetLabels.zh : sheetLabels.en;
   const kind = props.kind || "task";
   const kinds = props.kinds || ["task", "project", "habit"];
+  const modal = props.modal !== false;
   const panelRef = useRef<HTMLElement>(null);
   const exampleRef = useTaskExample(Boolean(props.showTaskExample && !props.closing), props.lang, props.titleInputRef);
+  useModalFocus(modal && !props.closing, panelRef);
   useLayoutEffect(() => {
     if (props.autoFocus && !props.closing) panelRef.current?.querySelector<HTMLInputElement>(".df-mobile-summary-head input")?.focus({ preventScroll: true });
   }, [props.autoFocus, props.closing]);
@@ -66,7 +70,7 @@ export function MobileShortSheet(props: {
   const headerGesture = useMobileSheetGesture({ enabled: !props.closing,
     onSwipeDown: props.swipeDownToClose ? props.onSwipeDown || props.onClose : undefined,
     onSwipeUp: props.swipeUpForMore && props.onMore && !props.moreDisabled ? expand : undefined });
-  return <aside ref={panelRef} data-motion-closing={props.closing || undefined} inert={props.closing} className={`df-drawer df-task-detail df-mobile-task-summary df-mobile-short-sheet${props.className ? ` ${props.className}` : ""}`} onMouseDown={(event) => event.stopPropagation()}>
+  return <aside ref={panelRef} tabIndex={modal ? -1 : undefined} role={modal ? "dialog" : undefined} aria-modal={modal ? "true" : undefined} data-motion-closing={props.closing || undefined} inert={props.closing} className={`df-drawer df-task-detail df-mobile-task-summary df-mobile-short-sheet${props.className ? ` ${props.className}` : ""}`} onMouseDown={(event) => event.stopPropagation()}>
     <button {...headerGesture} type="button" className="df-mobile-sheet-grabber" aria-label={props.lang === "zh" ? "上下滑动短栏" : "Swipe sheet"} />
     {props.showKind && <label className="df-mobile-short-sheet-kind-wrap"><span className="df-visually-hidden">{locale.choose}</span><select className="df-mobile-short-sheet-kind" value={kind} aria-label={locale.choose} onChange={(event) => props.onKindChange?.(event.target.value as MobileShortSheetKind)}>{kinds.map((option) => <option key={option} value={option}>{locale[option]}</option>)}</select></label>}
     <div {...headerGesture} className="df-mobile-summary-head"><input ref={exampleRef} autoFocus={props.autoFocus} value={props.title} aria-label={props.titleLabel || (props.lang === "zh" ? "名称" : "Title")} placeholder={props.titlePlaceholder} onChange={(event) => props.onTitleChange(event.target.value)} onBlur={(event) => props.onTitleBlur?.(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); props.onTitleEnter?.(); } }} />{props.onMore && <IconButton className="df-mobile-expand" icon={<UiDockSidebarIcon size={18} />} label={locale.more} disabled={props.moreDisabled} onClick={expand} />}<CloseButton className="df-detail-close" type="button" label={locale.close} onClick={props.onClose} /></div>
@@ -118,7 +122,7 @@ export function MobileTimelineDraftSheet(props: {
     <time className="df-timeline-draft-date" dateTime={props.date}>{dateLabel} · {durationLabel}</time>
     <div className="df-mobile-summary-actions"><Button onClick={props.onStartSubtask}>＋ {zh ? "添加子任务" : "Add subtask"}</Button><Button disabled={!props.title.trim()} onClick={props.onSubmit}>{zh ? "添加" : "Add"}</Button></div>
     {props.addingSubtask && <div className="df-mobile-summary-subtask-add"><input autoFocus value={props.subtaskTitle} onChange={(event) => props.onSubtaskTitleChange(event.target.value)} placeholder={zh ? "输入子任务名称" : "Subtask title"} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); props.onAddSubtask(); } if (event.key === "Escape") props.onCancelSubtask(); }} /><Button disabled={!props.subtaskTitle.trim()} onClick={props.onAddSubtask}>{zh ? "添加" : "Add"}</Button></div>}
-    {props.subtasks.length > 0 && <section className="df-mobile-summary-subtasks"><header><b>{zh ? "子任务" : "Subtasks"}</b><span>{props.subtasks.length}</span></header><div className="df-mobile-summary-subtask-list">{props.subtasks.map((subtask) => <label key={subtask.id}><input type="checkbox" checked={false} readOnly /><span>{subtask.title}</span></label>)}</div></section>}
+    {props.subtasks.length > 0 && <section className="df-mobile-summary-subtasks"><header><b>{zh ? "子任务" : "Subtasks"}</b><span>{props.subtasks.length}</span></header><div className="df-mobile-summary-subtask-list">{props.subtasks.map((subtask) => <label key={subtask.id}><input type="checkbox" checked={false} readOnly /><span>{subtaskDisplayTitle(subtask.title, props.lang)}</span></label>)}</div></section>}
   </MobileShortSheet>;
 }
 
@@ -133,6 +137,7 @@ export default function MobileTaskSummary(props: {
   projects: Project[];
   record?: TimelineRecord | null;
   occurrence?: { scheduledDate: string; scheduledStart: string } | null;
+  scheduleRange?: { date: string; start: string; endDate: string; end: string } | null;
   today: string;
   onClose: () => void;
   onDelete: () => void;
@@ -205,6 +210,10 @@ export default function MobileTaskSummary(props: {
       <span aria-hidden="true">→</span>
       <label><span>{zh ? "结束" : "End"}</span><select aria-label={zh ? "结束时间" : "End time"} value={endTime} onChange={(event) => commitTime("end", event.target.value)}><option value="">--:--</option>{timeOptions.map((time) => <option key={time}>{time}</option>)}</select></label>
     </div>
+    {(props.scheduleRange?.date || props.form.dueDate) && <div className="df-mobile-summary-meta">
+      {props.scheduleRange?.date && <span>{zh ? "安排" : "Scheduled"} · {props.scheduleRange.date}{props.scheduleRange.endDate && props.scheduleRange.endDate > props.scheduleRange.date ? ` → ${props.scheduleRange.endDate}` : ""}</span>}
+      {props.form.dueDate && <span>{zh ? "截止" : "Due"} · {props.form.dueDate}</span>}
+    </div>}
     <div className="df-mobile-summary-actions df-mobile-summary-status-actions">
       <Button onClick={() => setAddingSubtask(true)}>＋ {zh ? "添加子任务" : "Add subtask"}</Button>
       <Button aria-pressed={props.task.completed} onClick={() => void finishAction(props.onUpdate(props.task.id, { completed: true }), zh ? "任务已完成" : "Task completed")}>✓ {zh ? "完成" : "Complete"}</Button>
@@ -217,6 +226,6 @@ export default function MobileTaskSummary(props: {
       <input autoFocus value={subtaskTitle} onChange={(event) => setSubtaskTitle(event.target.value)} placeholder={zh ? "输入子任务名称" : "Subtask title"} onKeyDown={(event) => { if (event.key === "Escape") { setAddingSubtask(false); setSubtaskTitle(""); } }} />
       <Button type="submit" disabled={!subtaskTitle.trim()}>{zh ? "添加" : "Add"}</Button>
     </form>}
-    {subtasks.length > 0 && <section className="df-mobile-summary-subtasks" aria-label={zh ? "子任务" : "Subtasks"}><header><b>{zh ? "子任务" : "Subtasks"}</b><span>{subtasks.filter(({ item }) => item.completed || item.done).length}/{subtasks.length}</span></header><div className="df-mobile-summary-subtask-list">{subtasks.map(({ item, depth }) => <label key={item.id} style={{ "--subtask-depth": depth } as CSSProperties}><input type="checkbox" checked={Boolean(item.completed || item.done)} onChange={() => props.onUpdate(props.task.id, { subtasks: toggleSubtaskInTree(props.task.subtasks || [], item.id) })} /><span>{item.title}</span></label>)}</div></section>}
+    {subtasks.length > 0 && <section className="df-mobile-summary-subtasks" aria-label={zh ? "子任务" : "Subtasks"}><header><b>{zh ? "子任务" : "Subtasks"}</b><span>{subtasks.filter(({ item }) => item.completed || item.done).length}/{subtasks.length}</span></header><div className="df-mobile-summary-subtask-list">{subtasks.map(({ item, depth }) => <label key={item.id} style={{ "--subtask-depth": depth } as CSSProperties}><input type="checkbox" checked={Boolean(item.completed || item.done)} onChange={() => props.onUpdate(props.task.id, { subtasks: toggleSubtaskInTree(props.task.subtasks || [], item.id) })} /><span>{subtaskDisplayTitle(item.title, props.lang)}</span></label>)}</div></section>}
   </MobileShortSheet>;
 }

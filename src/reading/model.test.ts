@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task, TimeEntry } from "../types";
-import { createBook, decodeReadingLibrary, emptyReadingLibrary, groupReadingBooks, linkReadingTask, prepareReadingTask, readingTotals, undoReadingBookChange, updateBook, validateProgress } from "./model";
+import { createBook, decodeReadingLibrary, deleteBook, emptyReadingLibrary, groupReadingBooks, linkReadingTask, prepareReadingTask, readingTotals, restoreDeletedBook, undoReadingBookChange, updateBook, validateProgress } from "./model";
 const now = "2026-11-27T12:00:00Z";
 const library = () => createBook(createBook(emptyReadingLibrary(), { id: "a", title: " First ", now }), { id: "b", title: "Second", now });
 const task = (id: string, records: Task["timelineRecords"] = []): Task => ({
@@ -89,6 +89,16 @@ describe("reading persistence and undo", () => {
     expect(() => undoReadingBookChange(original, original.books[0], changed.books[0])).toThrow();
     expect(() => undoReadingBookChange(linkReadingTask(original, "a", "t1"), undefined, original.books[0])).toThrow();
     expect(undoReadingBookChange(original, undefined, original.books[0]).books.map(book => book.id)).toEqual(["b"]);
+  });
+  it("deletes a book with its task links and restores both cleanly", () => {
+    const linked = linkReadingTask(library(), "a", "t1");
+    const removed = deleteBook(linked, "a");
+    expect(removed.library.books.map(book => book.id)).toEqual(["b"]);
+    expect(removed.library.taskLinks).toEqual([]);
+    expect(removed.removedLinks).toEqual([{ bookId: "a", taskId: "t1" }]);
+    const restored = restoreDeletedBook(removed.library, removed.book, removed.removedLinks);
+    expect(restored.books.map(book => book.id).sort()).toEqual(["a", "b"]);
+    expect(restored.taskLinks).toEqual([{ bookId: "a", taskId: "t1" }]);
   });
 });
 

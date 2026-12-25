@@ -122,10 +122,13 @@ describe("course backgrounds", () => {
     expect(normalizeData(normalized).events).toEqual([course]);
   });
 
-  it.each(["daily", "3day", "weekly"] as const)("renders %s courses without task controls and with pass-through geometry", view => {
+  it.each(["daily", "3day", "weekly"] as const)("renders %s courses accessibly without task controls", view => {
     const html = courseMarkup(view);
     expect(html).toContain('data-kind="course"');
-    expect(html).toContain("pointer-events:none");
+    expect(html).toContain('role="button"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('aria-label="语言文学，09:00–10:00，课程"');
+    expect(html).toContain("pointer-events:auto");
     expect(html).toContain("left:8px;width:200px;top:60px;height:60px");
     expect(html).toContain('<span class="df-course-background-title">语言文学</span>');
     expect(html).toContain("09:00–10:00");
@@ -157,7 +160,7 @@ describe("overlapping timetable backgrounds", () => {
       expect(html).toContain("--df-course-color:#6255AA");
       expect(html).toContain("top:195px");
       expect(html).toContain("height:45px");
-      expect(html).toContain("pointer-events:none");
+      expect(html).toContain("pointer-events:auto");
     }
   });
 

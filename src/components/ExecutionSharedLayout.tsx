@@ -223,12 +223,13 @@ export function TimelineCanvas({
 
 /** Scheduled task styling with controls that edit template periods. */
 export function TimelineEventBlock({
-  title, timeRange, style, conflicting, preview, onPointerDown, onEdit, onResizeStart, lang,
+  title, timeRange, style, conflicting, conflictDetail, preview, onPointerDown, onEdit, onResizeStart, lang,
 }: {
   title: string;
   timeRange?: string;
   style: CSSProperties & { height: number };
   conflicting?: boolean;
+  conflictDetail?: string;
   preview?: boolean;
   onPointerDown?: React.PointerEventHandler<HTMLElement>;
   onEdit?: () => void;
@@ -236,13 +237,14 @@ export function TimelineEventBlock({
   lang: Language;
 }) {
   const size = style.height < 56 ? "short" : style.height >= 120 ? "tall" : "normal";
-  const label = timeRange ? title + " · " + timeRange : title;
+  const baseLabel = timeRange ? title + " · " + timeRange : title;
+  const label = conflicting && conflictDetail ? `${baseLabel} · ${conflictDetail}` : baseLabel;
   return (
     <TaskBlock as="div" variant="scheduled" appearance="calm"
       className="df-time-block df-template-period-block"
       density={size === "short" ? "compact" : "normal"}
       title={label}
-      ariaLabel={onEdit ? (lang === "zh" ? "编辑时段 · " : "Edit block · ") + label : undefined}
+      ariaLabel={onEdit ? (lang === "zh" ? "编辑时段 · " : "Edit block · ") + label : (conflicting ? label : undefined)}
       style={style}
       tabIndex={onEdit ? 0 : undefined}
       dataAttrs={{ "template-period": "true", "schedule-size": size, "view-mode": "daily",
@@ -260,6 +262,7 @@ export function TimelineEventBlock({
       <div className="df-time-card-shell">
         <TaskBlockContent className="df-time-card-main" title={title}>
           {timeRange && <time className="df-template-period-time">{timeRange}</time>}
+          {conflicting && <span className="df-template-conflict-badge">{conflictDetail || (lang === "zh" ? "冲突 · 将跳过" : "Conflict · skipped")}</span>}
         </TaskBlockContent>
       </div>
       {onResizeStart && <button type="button" tabIndex={-1} className="df-resize-dot bottom" aria-label={t(lang, "timeBlock.adjustEnd")}

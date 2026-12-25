@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import type { Language, Project, ProjectProgressBlock, Task } from "../types";
 import { PROJECT_LINK_LIMIT, normalizeProjectLinks, projectTaskProgress, sanitizeProjectLink } from "../utils/projectPrototype";
 import { isProjectProgressBlock } from "../utils/projectProgress";
+import { EditorRemove } from "./EntityEditor";
 import { Button, Input } from "./UiPrimitives";
 import { TaskActions, TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheckbox } from "./TaskBlock";
 import { categories, formatDuration, taskBlockPriorityFor } from "../WorkspacePresentation";
@@ -42,7 +43,7 @@ export function ProjectProgressFields({ block, lang, onSave, onDelete, onDirty }
     {(!valid || !dates.scheduledEndDate) && <p role="alert">{zh ? "结束时间须晚于开始时间，时长不能超过一天。" : "End must be after start, with a duration of at most one day."}</p>}
     <label>{zh ? "时间块备注" : "Time-block notes"}<textarea className="ui-input" value={notes} onChange={event => setNotes(event.currentTarget.value)} rows={2} /></label>
     <div className="df-project-progress-actions">
-      <Button variant="danger" onClick={onDelete}>{zh ? "删除时间块" : "Delete time block"}</Button>
+      <EditorRemove confirmLabel={zh ? "确认删除" : "Confirm"} onClick={onDelete}>{zh ? "删除时间块" : "Delete time block"}</EditorRemove>
       <Button disabled={!valid || !dates.scheduledEndDate} onClick={() => onSave(draft)}>{zh ? "保存时间块" : "Save time block"}</Button>
     </div>
   </section>;

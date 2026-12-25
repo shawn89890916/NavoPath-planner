@@ -59,6 +59,9 @@ export function CompactPluginDock({ lang, chat, activePanel, activeOwner, onNoti
 
   useEffect(() => {
     if (!moreOpen) return;
+    const frame = requestAnimationFrame(() => {
+      moreRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    });
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
@@ -66,8 +69,30 @@ export function CompactPluginDock({ lang, chat, activePanel, activeOwner, onNoti
       moreButtonRef.current?.focus();
     };
     window.addEventListener("keydown", close, true);
-    return () => window.removeEventListener("keydown", close, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", close, true);
+    };
   }, [moreOpen]);
+
+  function handleMoreMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'));
+    if (!items.length) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(current + 1) % items.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(current - 1 + items.length) % items.length].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    }
+  }
 
   function activate(key: string) {
     setMoreOpen(false);
@@ -147,8 +172,8 @@ export function CompactPluginDock({ lang, chat, activePanel, activeOwner, onNoti
         onClick={() => setMoreOpen(!moreOpen)}
       />
       {moreOpen && <>
-        <button type="button" className="df-mobile-menu-scrim" aria-label={zh ? "关闭更多菜单" : "Close More menu"} onClick={() => setMoreOpen(false)} />
-        <div ref={moreRef} className="df-mobile-more-menu" role="menu" aria-label={moreLabel} data-drop-active={dropZone === "more" || undefined}>
+        <div className="df-mobile-menu-scrim" aria-hidden="true" onClick={() => setMoreOpen(false)} />
+        <div ref={moreRef} className="df-mobile-more-menu" role="menu" aria-label={moreLabel} data-drop-active={dropZone === "more" || undefined} onKeyDown={handleMoreMenuKeyDown}>
           <button type="button" className="df-mobile-menu-item" role="menuitem" onClick={() => { setMoreOpen(false); onNotifications(); }}><UiBellIcon size={18} /><span>{zh ? "通知" : "Notifications"}{notificationCount > 0 ? ` · ${notificationCount}` : ""}</span></button>
           <button type="button" className="df-mobile-menu-item" role="menuitem" onClick={() => { setMoreOpen(false); onSearch(); }}><UiSearchIcon size={18} /><span>{zh ? "搜索" : "Search"}</span></button>
           {onHistory && <button type="button" className="df-mobile-menu-item" role="menuitem" onClick={() => { setMoreOpen(false); onHistory(); }}><UiHistoryIcon size={18} /><span>{zh ? "活动历史" : "Activity history"}</span></button>}

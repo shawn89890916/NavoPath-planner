@@ -1,15 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Language, PlannerData, Settings } from "../types";
-import { buildCommandSearchIndex, searchCommands, type CommandSearchResult } from "../utils/commandSearch";
+import { buildCommandSearchIndex, searchCommands, type CommandSearchBook, type CommandSearchResult } from "../utils/commandSearch";
 import { EmptyState } from "./EmptyState";
 import { Button, CloseButton } from "./UiPrimitives";
 import { UiCommandKindIcon, UiSearchIcon } from "./UiIcons";
+
+function renderHighlightedTitle(title: string, query: string) {
+  const trimmed = query.trim();
+  if (!trimmed) return title;
+  const idx = title.toLowerCase().indexOf(trimmed.toLowerCase());
+  if (idx < 0) return title;
+  // Center the visible snippet around late matches in long titles so match tokens are never hidden by ellipsis.
+  const startOffset = idx > 28 ? Math.max(0, idx - 16) : 0;
+  const prefix = startOffset > 0 ? "…" : "";
+  const visible = title.slice(startOffset);
+  const localIdx = idx - startOffset;
+  return (
+    <>
+      {prefix}
+      {visible.slice(0, localIdx)}
+      <mark className="df-command-mark">{visible.slice(localIdx, localIdx + trimmed.length)}</mark>
+      {visible.slice(localIdx + trimmed.length)}
+    </>
+  );
+}
 
 export default function CommandPalette({
   closing,
   query,
   data,
   settings,
+  readingBooks,
   lang,
   onQuery,
   onClose,
@@ -19,12 +40,13 @@ export default function CommandPalette({
   query: string;
   data?: PlannerData | null;
   settings?: Settings | null;
+  readingBooks?: readonly CommandSearchBook[];
   lang: Language;
   onQuery: (value: string) => void;
   onClose: () => void;
   onChoose: (result: CommandSearchResult) => void;
 }) {
-  const index = useMemo(() => (data && settings ? buildCommandSearchIndex(data, settings) : []), [data, settings]);
+  const index = useMemo(() => (data && settings ? buildCommandSearchIndex(data, settings, readingBooks) : []), [data, settings, readingBooks]);
   const results = useMemo(() => searchCommands(index, query), [index, query]);
   const [activeIndex, setActiveIndex] = useState(0);
   const zh = lang === "zh";
@@ -44,8 +66,10 @@ export default function CommandPalette({
     document.getElementById(`cmd-opt-${bounded}`)?.scrollIntoView?.({ block: "nearest" });
   };
   const kindLabel = (kind: CommandSearchResult["kind"]) =>
-    zh ? ({ action: "操作", task: "任务", project: "项目", habit: "习惯", setting: "设置", note: "备注" } as const)[kind]
+    zh ? ({ action: "操作", task: "任务", project: "项目", habit: "习惯", course: "课程", book: "书籍", setting: "设置", note: "备注" } as const)[kind]
       : kind[0].toUpperCase() + kind.slice(1);
+  const iconKind = (kind: CommandSearchResult["kind"]) =>
+    kind === "course" ? "action" : kind === "book" ? "note" : kind;
   const activeResult = results[activeIndex] ?? results[0];
   return (
     <>
@@ -86,16 +110,18 @@ export default function CommandPalette({
               type="button"
               onMouseEnter={() => setActiveIndex(idx)}
               onClick={() => onChoose(result)}
+              title={result.title}
             >
-              <span className="df-command-kind"><UiCommandKindIcon kind={result.kind} />{kindLabel(result.kind)}</span>
+              <span className="df-command-kind"><UiCommandKindIcon kind={iconKind(result.kind)} />{kindLabel(result.kind)}</span>
               <span className="df-command-main">
-                <strong>{result.title}</strong>
+                <strong>{renderHighlightedTitle(result.title, query)}</strong>
                 {result.subtitle && <small>{result.subtitle}</small>}
               </span>
             </button>
           ))}
           {results.length === 0 && <EmptyState compact announce={!!query.trim()}
-            title={query.trim() ? (zh ? "没有匹配结果" : "No matching results") : (zh ? "搜索任务、项目或设置" : "Find tasks, projects, or settings")}>
+            title={query.trim() ? (zh ? "没有匹配结果" : "No matching results") : (zh ? "可搜索任务、项目、习惯、课表、书架与设置" : "Search tasks, projects, habits, classes, books, or settings")}
+            description={query.trim() ? (zh ? "范围涵盖任务、项目、习惯（含已停用）、课表课程、书架与设置" : "Searches tasks, projects, habits (including disabled), classes, books, and settings") : undefined}>
             {query.trim() && <Button onClick={() => { onQuery(""); inputRef.current?.focus(); }}>{zh ? "清除搜索" : "Clear search"}</Button>}
           </EmptyState>}
         </div>

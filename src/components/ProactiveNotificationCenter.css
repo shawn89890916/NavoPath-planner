@@ -1,7 +1,7 @@
 .df-proactive-center-layer { position: fixed; animation: ui-fade-in var(--motion-fade-ms) var(--motion-ease) backwards; }
 .df-proactive-center-layer .df-proactive-center { animation: ui-surface-in var(--motion-base) var(--motion-ease) backwards; border-radius: var(--radius-card); corner-shape: var(--corner-shape, squircle); }
 .df-proactive-center-layer[data-motion-closing] { pointer-events: none; animation: ui-fade-out var(--motion-fade-ms) var(--motion-ease) forwards; }
-.df-proactive-center { overflow: auto; padding: 18px 20px; color: var(--text-main); background: var(--timeline-paper, var(--surface-main)); border: 1px solid var(--border-soft); border-radius: var(--radius-card); box-shadow: var(--paper-float-shadow); corner-shape: var(--corner-shape, squircle); }
+.df-proactive-center { width: min(440px, calc(100vw - 24px)); overflow: auto; padding: 18px 20px; color: var(--text-main); background: var(--timeline-paper, var(--surface-main)); border: 1px solid var(--border-soft); border-radius: var(--radius-card); box-shadow: var(--paper-float-shadow); corner-shape: var(--corner-shape, squircle); }
 .df-proactive-center-head { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--paper-rule); }
 .df-proactive-center-head > div { display: grid; gap: 4px; }
 .df-proactive-center-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -9,6 +9,7 @@
 .df-proactive-center-head small { color: var(--text-muted); font: 11px var(--paper-mono); }
 #root .df-app .df-proactive-center .df-proactive-center-close { width: 54px; height: 54px; margin: -13px -13px 0 0; padding: 0; border: 0; border-radius: 0; color: var(--text-muted); background: transparent; box-shadow: none; font-size: 32px; line-height: 1; cursor: pointer; }
 .df-proactive-center-list { display: grid; }
+.df-proactive-center-list:has(> .df-empty-state) { place-items: center; padding: 28px 12px; text-align: center; }
 .df-proactive-center-item { position: relative; display: grid; gap: 10px; padding: 15px 34px 15px 0; border-bottom: 1px solid var(--paper-rule); }
 .df-proactive-center-item:last-child { border-bottom: 0; }
 #root .df-app .df-proactive-center .df-proactive-center-item-dismiss { position: absolute; top: 9px; right: -8px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 0; color: var(--text-muted); opacity: .52; pointer-events: auto; background: transparent; box-shadow: none; font-size: 19px; line-height: 1; cursor: pointer; }

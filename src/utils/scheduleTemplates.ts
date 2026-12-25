@@ -11,7 +11,14 @@ export type TemplatePeriod = {
   durationMinutes: number;
 };
 
-export type TemplateInterval = { start: number; end: number };
+export type TemplateInterval = {
+  start: number;
+  end: number;
+  title?: string;
+  kind?: "task" | "course" | "event";
+  startTime?: string;
+  endTime?: string;
+};
 
 export function readTemplatePeriods(slots: ScheduleTemplate["slots"]): TemplatePeriod[] {
   return slots.map((slot) => ({
@@ -37,19 +44,24 @@ export function templateApplication(
     ? getIntervals(addDays(date, 1))
     : [];
   const skipped = new Set<string>();
+  const conflicts = new Map<string, TemplateInterval[]>();
   const available: TemplatePeriod[] = [];
 
   for (const period of [...periods].sort((a, b) => a.startMinutes - b.startMinutes)) {
     const end = templatePeriodEnd(period);
-    if (day.some((interval) => period.startMinutes < interval.end && end > interval.start)
-      || overnight.some((interval) => end - TEMPLATE_DAY_MINUTES > interval.start)) {
+    const matches = [
+      ...day.filter((interval) => period.startMinutes < interval.end && end > interval.start),
+      ...overnight.filter((interval) => end - TEMPLATE_DAY_MINUTES > interval.start),
+    ];
+    if (matches.length > 0) {
       skipped.add(period.id);
+      conflicts.set(period.id, matches);
     } else {
       available.push({ ...period, title: period.title.trim() || onEmptyTitle });
     }
   }
 
-  return { available, skipped };
+  return { available, skipped, conflicts };
 }
 
 export function prepareTemplateSchedule(

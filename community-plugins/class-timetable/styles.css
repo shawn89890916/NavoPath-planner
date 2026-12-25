@@ -164,9 +164,9 @@
   flex: none;
   min-height: 30px;
   padding: 0 8px;
-  border: 1px solid transparent;
+  border: 1px solid var(--paper-rule-strong, var(--border-soft));
   border-radius: var(--radius-control, 8px);
-  color: var(--text-muted);
+  color: var(--text-main);
   background: transparent;
   font-size: 12px;
   cursor: pointer;
@@ -185,7 +185,7 @@
 }
 
 #root .df-app.mode-execute .df-timeline-panel .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-kind="task"][data-course-overlap="true"]:is(:hover, :focus-within, .is-selected) {
-  --task-bg: var(--surface-card, var(--surface-main, #F8F7F3));
+  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) min(var(--class-timetable-overlap-opacity, 100%), 94%), transparent);
   background-color: var(--task-bg);
 }
 

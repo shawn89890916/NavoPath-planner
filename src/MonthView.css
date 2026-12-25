@@ -90,11 +90,21 @@
   color: var(--text-muted);
 }
 .df-month-cell-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 2px;
   margin-bottom: 4px;
+  background: var(--timeline-paper);
+}
+.df-month-week-row[data-week-parity="odd"] .df-month-cell:not(.today) .df-month-cell-header {
+  background: var(--timeline-hour-band);
+}
+.df-month-cell.today .df-month-cell-header {
+  background: color-mix(in srgb, var(--paper-note) 100%, var(--timeline-paper));
 }
 .df-month-cell-header .df-month-cell-strong {
   display: grid;
@@ -195,7 +205,7 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
 .df-month-cell.today { box-shadow: none; background: var(--paper-note);
   border-color: var(--mode-primary); }
 .df-app .df-month-cell.focus-month .df-month-cell-strong { color:var(--text-main); opacity:1; }
-.df-app .df-month-cell.muted .df-month-cell-strong { opacity:.34; }
+.df-app .df-month-cell.muted .df-month-cell-strong { opacity:.52; }
 .df-app .df-month-scroll::-webkit-scrollbar {
   display: none;
   width: 0;
@@ -291,6 +301,19 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
   .df-month-cell {
     padding: 4px 2px;
   }
+}
+@media (max-width: 480px) {
+  .df-month-cell-dots { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px; padding: 2px 0; }
+  .df-month-cell-dot { width: 5px; height: 5px; border-radius: 999px; flex: none; }
+  .df-month-cell-more { font: 500 9px/1 var(--paper-mono); color: var(--text-muted); }
+  .df-month-agenda { display: flex; flex-direction: column; gap: 6px; max-height: 44%; overflow-y: auto; margin-top: 8px; padding: 8px 6px 4px; border-top: 1px solid var(--paper-rule); }
+  .df-month-agenda-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-main); }
+  .df-month-agenda-list { display: flex; flex-direction: column; gap: 4px; }
+  .df-month-agenda-empty { margin: 4px 0; font-size: 12px; color: var(--text-muted); }
+  .df-month-agenda-item { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-control); background: var(--surface-main); color: var(--text-main); text-align: left; font: inherit; cursor: pointer; }
+  .df-month-agenda-item.is-course { cursor: default; opacity: .88; }
+  .df-month-agenda-item time { flex: none; font: 11px/1.2 var(--paper-mono); color: var(--text-muted); }
+  .df-month-agenda-item span { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
 }
 @media (min-width: 981px) and (orientation: landscape) {
   #root .df-app.mode-execute.is-ai-docked :is(.df-timeline-content, .df-timeline-daily, .df-timeline-3day, .df-week-view, .df-month-view, .df-month-body) {

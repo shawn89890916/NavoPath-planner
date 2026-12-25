@@ -105,6 +105,8 @@ function createWidgetWindowService(deps) {
     }
     const workArea = deps.screen.getPrimaryDisplay().workArea;
     widgetWindow = new deps.BrowserWindow({
+      x: Math.max(workArea.x + WINDOW_MARGIN, workArea.x + workArea.width - DEFAULT_WIDGET_WIDTH - WINDOW_MARGIN),
+      y: workArea.y + WINDOW_MARGIN,
       width: DEFAULT_WIDGET_WIDTH,
       height: DEFAULT_WIDGET_HEIGHT,
       minWidth: WIDGET_MIN_WIDTH,

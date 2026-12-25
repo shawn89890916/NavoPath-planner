@@ -470,6 +470,8 @@ export function buildReadingBookContextMenu(ctx: Base & { busy: boolean; expande
     action(ctx.expanded ? t("收起详情", "Hide details") : t("查看详情", "View details"), "view", undefined, { icon: UiListChecksIcon }),
     action(t("编辑进度", "Edit progress"), "details", undefined, { disabled: ctx.busy, icon: UiPencilIcon }),
     ...(ctx.canAdd ? [action(t("添加阅读任务", "Add reading task"), "new", undefined, { disabled: ctx.busy, icon: UiPlusIcon })] : []),
+    separator,
+    action(t("删除书籍", "Delete book"), "delete", undefined, { disabled: ctx.busy, danger: true, icon: UiTrashIcon }),
   ];
 }
 export function buildProjectProgressContextMenu(ctx: { lang: Language; onOpen: () => void; onDelete: () => void }): Item[] {

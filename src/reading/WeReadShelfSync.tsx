@@ -7,7 +7,7 @@ import {weReadDesktopAvailable,type WeReadItem,type WeReadProgress} from "./were
 import {applyWeReadProgress,importWeRead,recentLinkedItems,sourceKey,sourceMatches,suggestedBook,matchingBooks,syncWeReadShelf} from "./wereadSync";
 import type {ReadingMutate} from "./ReadingShelf";
 import WeReadStatisticsPanel from "./WeReadStatisticsPanel";
-export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshToken}:{account:string;library:ReadingLibrary;mutate:ReadingMutate;zh:boolean;busy:boolean;refreshToken:string}){
+export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshToken,onOpenSettings}:{account:string;library:ReadingLibrary;mutate:ReadingMutate;zh:boolean;busy:boolean;refreshToken:string;onOpenSettings?:()=>void}){
   const [connected,setConnected]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(""),[synced,setSynced]=useState("");
   const [preview,setPreview]=useState<{connectionId:string;accountId:string;items:WeReadItem[]}|null>(null);
   const [choices,setChoices]=useState<Record<string,string>>({}),[search,setSearch]=useState(""),[limit,setLimit]=useState(60),[autoImport,setAutoImport]=useState(false);
@@ -99,7 +99,11 @@ export default function WeReadShelfSync({account,library,mutate,zh,busy,refreshT
   }
   if(!weReadDesktopAvailable())return null;
   return <div className="reading-sync">
-    <div className="reading-heading"><span className="reading-muted">{connected?(synced?tr("微信读书 · 已同步 ","WeRead · Synced ")+new Date(synced).toLocaleTimeString():tr("微信读书 · 已连接","WeRead · Connected")):tr("微信读书 · 未连接（在阅读设置中连接）","WeRead · Not connected (connect in Reading settings)")}</span>
+    <div className="reading-heading"><span className="reading-muted">{connected?(synced?tr("微信读书 · 已同步 ","WeRead · Synced ")+new Date(synced).toLocaleTimeString():tr("微信读书 · 已连接","WeRead · Connected")):<>
+      {tr("微信读书 · 未连接（","WeRead · Not connected (")}
+      {onOpenSettings?<Button variant="text" onClick={onOpenSettings}>{tr("在阅读设置中连接","connect in Reading settings")}</Button>:tr("在阅读设置中连接","connect in Reading settings")}
+      {tr("）",")")}
+    </>}</span>
     {connected&&<div className="reading-actions"><Button variant="ghost" disabled={busy||loading} onClick={()=>void run()}>{tr("同步","Sync")}</Button><Button variant="secondary" disabled={busy||loading} onClick={()=>void run(true)}>{tr("导入书籍","Import books")}</Button></div>}</div>
     {error&&<p role="alert" className="reading-muted">{tr("微信读书同步失败，原有数据已保留。","WeRead sync failed. Existing data is preserved.")} ({error})</p>}
     {loading&&<p role="status" className="reading-muted">{tr("正在读取微信读书…","Reading WeRead…")}</p>}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { observeAnchor, viewportBounds } from "../motion/anchor";
 import { t } from "../i18n";
 import type { Language } from "../types";
@@ -34,6 +34,7 @@ export function EditorActionRow({ children, className = "" }: { children: ReactN
 
 export function EditorRemove({ children, confirmLabel, onClick, ...props }: ComponentProps<typeof Button> & { confirmLabel?: string }) {
   const [confirming, setConfirming] = useState(false);
+  useEffect(() => { setConfirming(false); }, [confirmLabel, children]);
   const armed = confirming && Boolean(confirmLabel);
   return <Button {...props} variant="danger" className="df-detail-remove" data-confirming={armed || undefined}
     onClick={(event) => {
@@ -99,7 +100,7 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
       <div className="df-notes-editor-actions">
         {editing && onCommit && draft !== value ? <>
           <Button variant="text" onClick={() => saveNote(draft)}>{t(lang, "drawer.save")}</Button>
-          <Button variant="text" onClick={() => setDraft(null)}>{t(lang, "drawer.cancel")}</Button>
+          <Button variant="text" onClick={() => { onChange(value); setDraft(null); }}>{t(lang, "drawer.cancel")}</Button>
         </> : <IconButton icon={<UiPencilIcon size={14} />} label={editing ? t(lang, "form.close") : t(lang, "taskCard.editNotes")}
           className="ui-icon-button--borderless" aria-expanded={editing} onClick={() => setDraft(editing ? null : value)} />}
         <IconButton icon={<UiExpandIcon size={15} />} label={expandLabel} className="ui-icon-button--borderless" aria-haspopup="dialog"
@@ -109,7 +110,7 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
     {editing ? <div className="df-notes-editor">
       <textarea autoFocus rows={4} aria-label={notes} placeholder={t(lang, "drawer.addNotePlaceholder")} value={draft} onChange={(event) => {
         setDraft(event.target.value);
-        if (!onCommit) onChange(event.target.value);
+        onChange(event.target.value);
       }} />
     </div> : value && <div className="df-notes-preview df-notes-preview--readonly"><p>{value}</p></div>}
     <Modal open={expanded} overlayRef={overlayRef} label={notes} portalContainer={typeof document === "undefined" ? undefined : document.querySelector?.(".df-app")}

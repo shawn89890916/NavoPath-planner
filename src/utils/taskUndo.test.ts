@@ -59,6 +59,7 @@ describe("operation-scoped task undo", () => {
     const refreshed = refreshTaskCreationUndo(undo, current, enriched, next);
 
     expect(undoTaskChanges(normalizeData(next), refreshed, stamp).tasks).toEqual(before.tasks);
+    expect(refreshed.added[0].estimatedHours).toBe(created.estimatedHours);
     expect(refreshTaskCreationUndo(undo, { ...current, title: "Manually renamed" }, enriched, next)).toBe(undo);
   });
 

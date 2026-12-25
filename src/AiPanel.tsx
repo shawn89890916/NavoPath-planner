@@ -178,14 +178,27 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     setComposerMenu(null);
   }, [conversationListOpen]);
   useEffect(() => {
-    if (!composerPopover || typeof document === "undefined") return;
-    const closeComposerMenu = (event: PointerEvent) => {
+    if (!composerPopover || typeof window === "undefined") return;
+    const closeComposerMenu = (event: PointerEvent | MouseEvent) => {
       const target = event.target instanceof Node ? event.target : null;
       if (target && (composerMenuRef.current?.contains(target) || composerMenuButtonRef.current?.contains(target))) return;
       setComposerPopover(null);
     };
-    document.addEventListener("pointerdown", closeComposerMenu);
-    return () => document.removeEventListener("pointerdown", closeComposerMenu);
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setComposerPopover(null);
+      composerMenuButtonRef.current?.focus();
+    };
+    window.addEventListener("pointerdown", closeComposerMenu, true);
+    window.addEventListener("mousedown", closeComposerMenu, true);
+    window.addEventListener("keydown", closeOnEscape, true);
+    return () => {
+      window.removeEventListener("pointerdown", closeComposerMenu, true);
+      window.removeEventListener("mousedown", closeComposerMenu, true);
+      window.removeEventListener("keydown", closeOnEscape, true);
+    };
   }, [composerPopover]);
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -356,16 +369,20 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     if (event.key !== "Escape") return;
     if (composerMenu) {
       setComposerMenu(null);
+      event.preventDefault();
       event.stopPropagation();
     } else if (composerPopover) {
       setComposerPopover(null);
       composerTextareaRef.current?.focus();
-      event.stopPropagation();
+      event.preventDefault?.();
+      event.stopPropagation?.();
     } else if (editMenu) {
       setEditMenu(null);
+      event.preventDefault();
       event.stopPropagation();
     } else if (headMoreRef.current?.open) {
       headMoreRef.current.open = false;
+      event.preventDefault();
       event.stopPropagation();
     }
   };

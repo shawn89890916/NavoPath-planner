@@ -23,7 +23,7 @@
   background: var(--accent-active);
   box-shadow: 0 0 0 2px var(--surface-main);
 }
-.df-extension-page-content { contain: layout paint; min-width: 0; }
+.df-extension-page-content { contain: layout paint; min-width: 0; overflow-x: auto; }
 .df-extension-view-error { color: var(--danger-ink, var(--text-main)); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   #root .df-app .df-extension-header-launcher { transition: none; }

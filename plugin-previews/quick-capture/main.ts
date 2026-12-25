@@ -91,9 +91,14 @@ function mountQuickCapture(ctx: PluginContextV2, container: HTMLElement, setting
   async function capture(event: Event) {
     event.preventDefault();
     if (!current() || busy || !ready) return;
+    const now = new Date();
+    const todayLabel = `${now.getMonth() + 1}/${now.getDate()}`;
     const title = input.value.trim();
     if (!title || title.length > 500) {
-      status.textContent = t("请输入 1–500 个字符的任务名称。", "Enter a task title of 1–500 characters.");
+      status.setAttribute("role", "alert");
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      status.textContent = t("请输入 1–500 个非空白字符的任务名称。", "Enter a task title (1–500 non-whitespace characters).");
       return;
     }
     const projectId = select.value;
@@ -102,6 +107,7 @@ function mountQuickCapture(ctx: PluginContextV2, container: HTMLElement, setting
     }
     busy = true;
     setControls();
+    status.setAttribute("role", "status");
     status.textContent = "";
     try {
       const result = await ctx.tasks.execute({
@@ -120,7 +126,7 @@ function mountQuickCapture(ctx: PluginContextV2, container: HTMLElement, setting
       }
       retry = undefined;
       if (input.value.trim() === title) input.value = "";
-      status.textContent = t("已加入今天的候选任务。", "Added to today's candidates.");
+      status.textContent = t(`已加入今日任务（${todayLabel}）。`, `Added to today's tasks (${todayLabel}).`);
       input.focus();
     } catch {
       if (current()) status.textContent = t("保存失败，请重试。", "Could not save. Please try again.");
@@ -130,25 +136,30 @@ function mountQuickCapture(ctx: PluginContextV2, container: HTMLElement, setting
   }
 
   const options = { signal: controller.signal };
+  const now = new Date();
+  const todayLabel = `${now.getMonth() + 1}/${now.getDate()}`;
+  const clearStatus = () => { if (status.textContent) { status.textContent = ""; status.setAttribute("role", "status"); input.removeAttribute("aria-invalid"); } };
   if (settings) {
     select.addEventListener("change", () => { void saveDefault(); }, options);
   } else {
+    root.noValidate = true;
     const label = doc.createElement("label");
     label.style.display = "grid";
     label.style.gap = "var(--space-2)";
     label.textContent = t("任务名称", "Task title");
     input.className = "ui-input";
-    input.required = true;
+    input.setAttribute("aria-required", "true");
     input.maxLength = 500;
     input.autocomplete = "off";
     label.append(input);
     submit.type = "submit";
     submit.className = "ui-button ui-button--primary";
     submit.style.justifySelf = "start";
-    submit.textContent = t("加入今天的候选任务", "Add to today's candidates");
+    submit.textContent = t(`加入今日任务（${todayLabel}）`, `Add to today's tasks (${todayLabel})`);
     root.append(label, projectLabel, submit);
     root.addEventListener("submit", event => { void capture(event); }, options);
-    select.addEventListener("change", () => { selected = select.value; }, options);
+    input.addEventListener("input", clearStatus, options);
+    select.addEventListener("change", () => { selected = select.value; clearStatus(); }, options);
   }
   if (settings) root.append(projectLabel);
   root.append(status);

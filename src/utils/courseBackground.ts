@@ -71,6 +71,32 @@ export function hasCourseOverlap(task: Task, backgrounds: TimelineBackgroundSlic
       background.scheduledDate, background.scheduledStart!, background.scheduledEnd!));
 }
 
+/** In wide Day / 3-Day lanes, inset an overlapping task beside the course rail so both stay readable and clickable. */
+export function computeCourseOverlapTrack(
+  task: Task,
+  backgrounds: TimelineBackgroundSlice[],
+  lane: { left: number; width: number },
+  minColumnWidth = 180,
+): { left: number; width: number } | null {
+  if (lane.width < minColumnWidth || !hasCourseOverlap(task, backgrounds)) return null;
+  const courseRail = Math.round(Math.min(Math.max(lane.width * 0.36, 72), 140));
+  const gap = 4;
+  return { left: lane.left + courseRail + gap, width: Math.max(lane.width - courseRail - gap, 80) };
+}
+
+export function courseBusyEvents(events: CalendarEvent[], dateRange: string[]) {
+  return expandCourseBackgrounds(events, dateRange)
+    .filter((slice): slice is TimelineBackgroundSlice & { scheduledStart: string; scheduledEnd: string } => Boolean(slice.scheduledStart && slice.scheduledEnd))
+    .map(slice => ({
+      id: slice.id,
+      title: slice.title,
+      scheduledDate: slice.scheduledDate,
+      scheduledStart: slice.scheduledStart,
+      scheduledEnd: slice.scheduledEnd,
+      fixedCourse: true as const,
+    }));
+}
+
 /** Keep the slider on the supported 80–100% range and 5-point increments. */
 export function normalizeCourseOverlapOpacity(value: unknown): number {
   if (value == null || value === "") return 100;

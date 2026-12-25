@@ -103,7 +103,7 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
   const suppressTouchClick = useRef(false);
   const wasOpen = useRef(active);
   const date = selectedDate < today ? today : selectedDate;
-  const { available, skipped } = templateApplication(selection.periods, date, getIntervals, zh ? "模板时间段" : "Template block");
+  const { available, skipped, conflicts } = templateApplication(selection.periods, date, getIntervals, zh ? "模板时间段" : "Template block");
   const pixelsPerMinute = slotHeight / SLOT_MINUTES;
   const hourHeight = 60 * pixelsPerMinute;
   const dateLabel = date === today ? (zh ? "今天" : "Today") : new Intl.DateTimeFormat(zh ? "zh-CN" : "en-US", {
@@ -162,12 +162,20 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
 
   useEffect(() => {
     if (!selectorOpen) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(listId);
+      (target?.querySelector<HTMLButtonElement>(".df-template-picker-name[aria-current='true']")
+        || target?.querySelector<HTMLButtonElement>(".df-template-picker-name"))?.focus({ preventScroll: true });
+    });
     const closeOutside = (event: PointerEvent) => {
       if (!selectorRef.current?.parentElement?.contains(event.target as Node)) setSelectorOpen(false);
     };
     document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
-  }, [selectorOpen]);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", closeOutside);
+    };
+  }, [selectorOpen, listId]);
 
   function activate(next: Selection, editTemplate = false) {
     setTemplateEditing(editTemplate);
@@ -402,10 +410,26 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
           <div className="df-template-chooser">
             <Button ref={selectorRef} variant="ghost" className="df-template-picker-title"
               aria-expanded={selectorOpen} aria-controls={selectorOpen ? listId : undefined} title={selectedTitle}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setSelectorOpen(true);
+                }
+              }}
               onClick={() => setSelectorOpen((open) => !open)}>
               <span>{selectedTitle}</span><UiChevronDownIcon size={16} />
             </Button>
-            {selectorOpen && <div id={listId} className="df-template-picker-sheet">
+            {selectorOpen && <div id={listId} className="df-template-picker-sheet" onKeyDown={(event) => {
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+              const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".df-template-picker-name:not(:disabled)"));
+              if (!items.length) return;
+              event.preventDefault();
+              const index = items.indexOf(document.activeElement as HTMLButtonElement);
+              const next = event.key === "Home" ? 0
+                : event.key === "End" ? items.length - 1
+                  : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+              items[next].focus();
+            }}>
               <div className="df-template-picker-list">
                 {templates.map((template) => {
                   const selected = template.id === selection.key;
@@ -466,11 +490,23 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
                     const label = minutesToTime(period.startMinutes) + "–"
                       + (end > TEMPLATE_DAY_MINUTES ? (zh ? "次日 " : "next day ") : "")
                       + (end === TEMPLATE_DAY_MINUTES ? "24:00" : minutesToTime(end));
+                    const periodConflicts = conflicts.get(period.id) || [];
+                    const conflictDetail = periodConflicts.length > 0
+                      ? (() => {
+                          const first = periodConflicts[0];
+                          const range = first.startTime && first.endTime ? `${first.startTime}–${first.endTime}` : `${minutesToTime(first.start)}–${minutesToTime(first.end)}`;
+                          const name = first.title ? `「${first.title}」` : "";
+                          return zh
+                            ? `将跳过 · 与${first.kind === "course" ? "课程" : ""}${name} ${range} 重叠${periodConflicts.length > 1 ? `等${periodConflicts.length}项` : ""}`
+                            : `Skipped · overlaps ${name || (first.kind === "course" ? "class" : "event")} ${range}${periodConflicts.length > 1 ? ` (+${periodConflicts.length - 1})` : ""}`;
+                        })()
+                      : undefined;
                     return <TimelineEventBlock key={period.id}
                       title={period.title}
                       timeRange={label}
                       style={positionBlock(period)}
                       conflicting={!templateEditing && skipped.has(period.id)}
+                      conflictDetail={!templateEditing ? conflictDetail : undefined}
                       onPointerDown={templateEditing ? (event) => begin(event, period, "move") : undefined}
                       onEdit={templateEditing ? () => setEditing(period) : undefined}
                       onResizeStart={templateEditing ? (edge, event) => begin(event, period, edge) : undefined}
@@ -496,7 +532,7 @@ export default function ScheduleTemplatePanel({ active, lang, today, weekStartsO
         </> : <>
         {(notice || skipped.size > 0) && <div className="df-template-status" role="status">
           {notice && <span>{notice}</span>}
-          {skipped.size > 0 && <span>{zh ? skipped.size + " 个时间段与现有日程重叠，将跳过。" : skipped.size + (skipped.size === 1 ? " block overlaps" : " blocks overlap") + " the schedule and will be skipped."}</span>}
+          {skipped.size > 0 && <span>{zh ? skipped.size + " 个时间段与现有日程重叠，将跳过（检查范围：任务、日历事件与课表课程）。" : skipped.size + (skipped.size === 1 ? " block overlaps" : " blocks overlap") + " existing tasks, events, or classes and will be skipped."}</span>}
         </div>}
         <div className="df-template-apply-date" ref={dateGroupRef}>
           <span>{zh ? "应用到" : "Apply to"}</span>

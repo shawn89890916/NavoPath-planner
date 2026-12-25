@@ -23,6 +23,7 @@ const definitions = [
   ["corner-radius", "themeCornerRadii", "basic"],
   ["timeline-font", "timelineFontScale", "advanced"],
   ["default-timeline", "defaultTimelineView", "basic"],
+  ["week-starts-on", "weekStartsOn", "basic"],
   ["hide-completed", "hideCompleted", "basic"],
   ["day-start", "dayStartTime", "advanced"],
   ["continuous-scroll", "continuousCrossDayScroll", "advanced"],
@@ -95,6 +96,7 @@ export function registeredPreferenceValue(pref: RegisteredPreference, settings: 
   if (typeof value === "boolean") return value ? (zh ? "开启" : "On") : (zh ? "关闭" : "Off");
   if (pref.search.id === "corner-radius") return themeCorners(settings).value + " px";
   if (pref.search.id === "timeline-font") return Math.round(Number(value) * 100) + "%";
+  if (pref.search.id === "week-starts-on") return Number(value) === 0 ? (zh ? "周日" : "Sunday") : (zh ? "周一" : "Monday");
   if (pref.search.id === "schedule-buffer" || pref.search.id === "ai-gap-threshold") return String(value) + (zh ? " 分钟" : " min");
   const names: Record<string, [string, string]> = {
     zh: ["中文", "Chinese"], en: ["英语", "English"],

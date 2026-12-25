@@ -13,6 +13,14 @@ function timerModeIcon(mode: string) {
   return <Icon size={14} />;
 }
 
+type FocusTaskPicker = {
+  taskChoice?: string;
+  tasks: Task[];
+  projects: Project[];
+  onTaskChoice: (id?: string) => void;
+  onCreateTask: () => Promise<void>;
+};
+
 type PomodoroControls = {
   runtime: WidgetTimerRuntime;
   started: boolean;
@@ -41,6 +49,7 @@ type FocusTimerPanelProps = {
   canReset: boolean;
   resuming: boolean;
   pomodoro?: PomodoroControls;
+  taskPicker?: FocusTaskPicker;
   onOpenTasks?: () => void;
   onToggle: () => void;
   onSave: () => void;
@@ -49,7 +58,7 @@ type FocusTimerPanelProps = {
 
 function PomodoroTaskMenu({ lang, controls, task, project }: {
   lang: Language;
-  controls: PomodoroControls;
+  controls: FocusTaskPicker;
   task?: Task | null;
   project?: Project;
 }) {
@@ -112,7 +121,7 @@ function PomodoroTaskMenu({ lang, controls, task, project }: {
 }
 
 export function FocusTimerPanel({
-  lang, mode, modes, onModeChange, clock, clockFont, note, task, project, running, canStart, canSave, canReset, resuming, pomodoro, onOpenTasks, onToggle, onSave, onReset,
+  lang, mode, modes, onModeChange, clock, clockFont, note, task, project, running, canStart, canSave, canReset, resuming, pomodoro, taskPicker, onOpenTasks, onToggle, onSave, onReset,
 }: FocusTimerPanelProps) {
   const zh = lang === "zh";
   let status = note;
@@ -136,6 +145,11 @@ export function FocusTimerPanel({
   }
 
   const canEndUnlinked = pomodoro?.started && pomodoro.runtime.unlinked;
+  const activePicker = pomodoro && !pomodoro.started
+    ? pomodoro
+    : !pomodoro && !running && !resuming && taskPicker
+      ? taskPicker
+      : undefined;
   return <div className="df-focus-panel">
     <SegmentedControl className="df-focus-mode-switch" label={zh ? "计时模式" : "Timer mode"}
       value={mode} items={modes.map(item=>({value:item.mode,label:item[lang],icon:timerModeIcon(item.mode)}))} onChange={onModeChange} />
@@ -150,8 +164,8 @@ export function FocusTimerPanel({
       {canReset && !canEndUnlinked && <Button variant="ghost" onClick={onReset}>{zh ? "重置" : "Reset"}</Button>}
     </div>
     <div className="df-focus-task-row">
-      {pomodoro && !pomodoro.started
-        ? <PomodoroTaskMenu lang={lang} controls={pomodoro} task={task} project={project} />
+      {activePicker
+        ? <PomodoroTaskMenu lang={lang} controls={activePicker} task={task} project={project} />
         : !task && !running && !pomodoro?.started && onOpenTasks
           ? <EmptyState compact title={zh ? "选一件事开始专注" : "Choose a task to focus on"}>
               <Button onClick={onOpenTasks}>{zh ? "打开任务" : "Open Tasks"}</Button>

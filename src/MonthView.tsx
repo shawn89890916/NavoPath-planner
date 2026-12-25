@@ -28,6 +28,16 @@ export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgro
 }) {
   const menus=useMenuBindings();
   const [focus, setFocus] = useState(selectedDate.slice(0, 7));
+  const [narrowAgenda, setNarrowAgenda] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 480px)").matches);
+  useLayoutEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(max-width: 480px)");
+    const sync = () => setNarrowAgenda(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+  const agendaMode = narrowAgenda;
   const [pointerDropDate, setPointerDropDate] = useState("");
   const [focusedWeek, setFocusedWeek] = useState<string>();
   const [{ first, last }, setVisibleRange] = useState({ first: 0, last: -1 });
@@ -123,14 +133,30 @@ export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgro
                 if(cmd==="view")open();
                 if(cmd==="plan")onPlanDate?.(date);
               }}), undefined, { focusable: false }))} className={`df-month-cell${date.slice(0, 7) === focus ? " focus-month" : " muted"}${date === today ? " today" : ""}${activeDrag ? " drag-active" : ""}${(pointerDropDate || dropDate) === date ? " drag-hover" : ""}`}
-              onClick={(event) => { if (!(event.target as HTMLElement).closest("button,input,.df-quick-add-input-box")) open(); }}>
+              onClick={(event) => {
+                if ((event.target as HTMLElement).closest("button,input,.df-quick-add-input-box")) return;
+                if (agendaMode) onSelectDate(date);
+                else open();
+              }}>
               <div className="df-month-cell-header">
                 <button type="button" className="df-month-cell-strong" aria-label={dateFormatter.format(dateObj)} aria-current={date === today ? "date" : undefined}
-                  onClick={(event) => { event.stopPropagation(); open(); }}>{dateObj.getDate()}</button>
-                <IconButton className="df-month-add" label={lang === "zh" ? `在 ${date} 添加任务` : `Add task on ${date}`} icon={<UiPlusIcon size={12} />}
-                  onClick={(event) => { event.stopPropagation(); onAddTask(date); }} />
+                  aria-pressed={agendaMode ? date === selectedDate : undefined}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (agendaMode) onSelectDate(date);
+                    else open();
+                  }}>{dateObj.getDate()}</button>
+                {!agendaMode && <IconButton className="df-month-add" label={lang === "zh" ? `在 ${date} 添加任务` : `Add task on ${date}`} icon={<UiPlusIcon size={12} />}
+                  onClick={(event) => { event.stopPropagation(); onAddTask(date); }} />}
               </div>
-              <div className="df-month-cell-tasks">
+              {agendaMode ? (
+                <div className="df-month-cell-dots" aria-hidden="true">
+                  {dayTasks.slice(0, 3).map((item) => (
+                    <span key={item.id} className="df-month-cell-dot" style={{ background: isMonthCourseBackground(item) ? (item.timetableColor || "var(--text-muted)") : projects.find((project) => project.id === item.projectId)?.color || projectColor(item) }} />
+                  ))}
+                  {dayTasks.length > 3 && <small className="df-month-cell-more">+{dayTasks.length - 3}</small>}
+                </div>
+              ) : <div className="df-month-cell-tasks">
                 {dayTasks.map((item) => {
                   const isCourse = isMonthCourseBackground(item);
                   const task = isCourse ? undefined : item;
@@ -160,12 +186,32 @@ export default function MonthView({ onPlanDate, weeks, tasks, schedules, backgro
                   );
                 })}
                 {!activeDrag && renderQuickAdd(date)}
-              </div>
+              </div>}
             </div>;
           })}
           </div>)}
         </div>
       </div>
+      {agendaMode && (() => {
+        const selectedItems = buckets.get(selectedDate) || [];
+        return <section className="df-month-agenda" aria-label={dateFormatter.format(new Date(`${selectedDate}T00:00:00`))}>
+          <header className="df-month-agenda-head">
+            <strong>{selectedDate}</strong>
+            <IconButton label={lang === "zh" ? `在 ${selectedDate} 添加任务` : `Add task on ${selectedDate}`} icon={<UiPlusIcon size={14} />} onClick={() => onAddTask(selectedDate)} />
+          </header>
+          <div className="df-month-agenda-list">
+            {selectedItems.length === 0 ? <p className="df-month-agenda-empty">{lang === "zh" ? "当天暂无安排" : "No items on this day"}</p> : selectedItems.map((item) => {
+              const isCourse = isMonthCourseBackground(item);
+              const task = isCourse ? undefined : item;
+              return <button key={item.id} type="button" className={`df-month-agenda-item${isCourse ? " is-course" : ""}`} disabled={isCourse} onClick={() => task && onEditTask(task)}>
+                <time>{item.scheduledStart || (isCourse ? (lang === "zh" ? "课程" : "Class") : (lang === "zh" ? "全天" : "All day"))}</time>
+                <span>{item.title}</span>
+              </button>;
+            })}
+            {!activeDrag && renderQuickAdd(selectedDate)}
+          </div>
+        </section>;
+      })()}
     </div>
     {monthDrag.overlay}
   </div>;

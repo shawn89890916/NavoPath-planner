@@ -5,7 +5,7 @@ import type { TaskOperation } from "../components/TaskOperationHistory";
 import { t } from "../i18n";
 import { undoExternalActivity } from "../utils/externalActivity";
 import { commitExternalCounter, type ExternalActivityHistoryHost } from "../utils/externalActivityHistory";
-import { prepareReadingTask } from "./model";
+import { linkReadingTask } from "./model";
 
 export interface ReadingTaskHost {
   getWorkspaceKey(): string;
@@ -14,23 +14,70 @@ export interface ReadingTaskHost {
   readingEnabled: boolean;
   isReadingActive(): boolean;
   saveNewTask(data: PlannerData, task: Task, notify: boolean): Promise<unknown>;
+  onAlreadyExists?(task: Task): void;
   uid(prefix: string): string;
   today: string;
   workspaceNow(): Date;
   lang: Language;
 }
+
+const inFlightEnsure = new Map<string, Promise<Task>>();
+
 export async function ensureReadingTask(bookId: string, notify: boolean, host: ReadingTaskHost): Promise<Task> {
   const scope = host.getWorkspaceKey(), current = host.getData();
   if (!current || !host.readingEnabled) throw new Error("Reading unavailable");
-  const library = await host.mutateReading(value => value);
-  const linked = library.taskLinks.find(link => link.bookId === bookId && current.tasks.some(task => task.id === link.taskId));
-  const existing = linked && current.tasks.find(task => task.id === linked.taskId);
-  if (existing) return existing;
-  const task = await prepareReadingTask(host.mutateReading, bookId, host.uid("task"), host.today, host.workspaceNow().toISOString(), host.lang);
-  const latest = host.getData();
-  if (!latest || scope !== host.getWorkspaceKey() || !host.isReadingActive()) throw new Error("Workspace changed");
-  await host.saveNewTask({ ...latest, tasks: [...latest.tasks, task] }, task, notify);
-  return task;
+  const flightKey = `${scope}:${bookId}`;
+  const pending = inFlightEnsure.get(flightKey);
+  if (pending) return pending;
+  const run = (async () => {
+    let existing: Task | undefined;
+    let created: Task | undefined;
+    const id = host.uid("task");
+    const now = host.workspaceNow().toISOString();
+    await host.mutateReading(library => {
+      const latestData = host.getData() ?? current;
+      const linked = library.taskLinks.find(link =>
+        link.bookId === bookId && latestData.tasks.some(task => task.id === link.taskId && !task.completed));
+      if (linked) {
+        existing = latestData.tasks.find(task => task.id === linked.taskId);
+        return library;
+      }
+      const book = library.books.find(item => item.id === bookId);
+      if (!book || book.status === "finished") throw new Error("Book no longer available");
+      created = {
+        id,
+        title: (host.lang === "zh" ? "阅读 " : "Read ") + book.title,
+        category: "personal",
+        priority: null,
+        notes: "",
+        dueDate: "",
+        goalId: "",
+        completed: false,
+        estimatedHours: 0.5,
+        createdAt: now,
+        updatedAt: now,
+        plannedForDate: host.today,
+        executionLane: "candidate",
+        order: Date.now(),
+      };
+      return linkReadingTask(library, bookId, id);
+    });
+    if (existing) {
+      if (notify) host.onAlreadyExists?.(existing);
+      return existing;
+    }
+    if (!created) throw new Error("Reading task unavailable");
+    const latest = host.getData();
+    if (!latest || scope !== host.getWorkspaceKey() || !host.isReadingActive()) throw new Error("Workspace changed");
+    await host.saveNewTask({ ...latest, tasks: [...latest.tasks, created] }, created, notify);
+    return created;
+  })();
+  inFlightEnsure.set(flightKey, run);
+  try {
+    return await run;
+  } finally {
+    if (inFlightEnsure.get(flightKey) === run) inFlightEnsure.delete(flightKey);
+  }
 }
 export interface ReadingUndoHost {
   getData(): PlannerData | null;

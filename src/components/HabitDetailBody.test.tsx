@@ -48,4 +48,34 @@ describe("habit editor save on exit", () => {
     act(() => tree.unmount());
     expect(ref.current).toBeNull();
   });
+
+  it("rejects negative target counts and keeps calendar week aligned with weekStartsOn", () => {
+    vi.stubGlobal("window", {
+      requestAnimationFrame: () => 0, cancelAnimationFrame: vi.fn(),
+      setTimeout: () => 0, clearTimeout: vi.fn(),
+    });
+    vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const ref = createRef<{ save: () => void }>();
+    const onSave = vi.fn();
+    const habit: Habit = {
+      id: "habit-val", title: "Drink water", defaultDurationMinutes: 15, targetCount: -1,
+      createdAt: "2026-12-24T00:00:00Z", updatedAt: "2026-12-24T00:00:00Z",
+    };
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(<HabitDetailBody ref={ref} habit={habit} projects={[]} dailyStates={[]}
+        today="2026-12-24" weekStartsOn={0} zh weekdays={["日", "一", "二", "三", "四", "五", "六"]}
+        onSave={onSave} onToggleDay={vi.fn()} onDelete={vi.fn()} onBack={vi.fn()} onConvertTo={vi.fn()} />);
+    });
+    const text = JSON.stringify(tree.toJSON());
+    expect(text).toContain("12/20 - 12/26");
+    expect(text).toContain("本周完成");
+    expect(tree.root.findByProps({ role: "alert" }).children.join("")).toContain("1–1000");
+    act(() => ref.current!.save());
+    expect(onSave).not.toHaveBeenCalled();
+    act(() => tree.root.findByProps({ type: "number" }).props.onChange({ target: { value: "3" } }));
+    act(() => ref.current!.save());
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ targetCount: 3 }));
+    act(() => tree.unmount());
+  });
 });

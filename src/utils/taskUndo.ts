@@ -217,7 +217,8 @@ export function refreshTaskCreationUndo(undo: TaskUndo, current: Task, updated: 
     const saved = comparableData(next).tasks.find((t) => t.id === updated.id);
     const savedAdded = new Map(undo.savedAdded);
     if (saved) savedAdded.set(updated.id, saved); else savedAdded.delete(updated.id);
-    return { ...undo, added: undo.added.map((t) => t === original ? updated : t), savedAdded };
+    // Preserve the originally displayed estimate in `undo.added` so activity history never contradicts the creation toast.
+    return { ...undo, savedAdded };
   }
   const change = undo.changes.find((c) => c.id === current.id);
   if (!change || !change.fields.every((f) => same(current[f.key], f.after) || ("savedAfter" in f && same(current[f.key], f.savedAfter)))) return undo;

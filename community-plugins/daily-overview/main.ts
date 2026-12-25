@@ -1,11 +1,36 @@
 import type { CalendarEvent, PluginContext, Task } from "../../integrations/navopath-plugin-api";
 
+function eventMatchesDate(event: CalendarEvent, date: string) {
+  if (event.fixedCourse && event.timetableHidden) return false;
+  const start = (event.startDate || event.date || "").slice(0, 10);
+  const end = (event.endDate || start).slice(0, 10);
+  if (start && end && start <= date && end >= date) return true;
+  const rec = event.recurrence;
+  if (!rec || !start || date < (rec.startDate || start)) return false;
+  if (rec.endDate && date > rec.endDate) return false;
+  const startDate = new Date(`${rec.startDate || start}T12:00:00`);
+  const targetDate = new Date(`${date}T12:00:00`);
+  const dayDiff = Math.round((targetDate.getTime() - startDate.getTime()) / 86_400_000);
+  if (dayDiff < 0) return false;
+  if (rec.frequency === "daily") return true;
+  if (rec.frequency === "weekly") return dayDiff % 7 === 0;
+  if (rec.frequency === "biweekly") return dayDiff % 14 === 0;
+  if (rec.frequency === "weekdays") return targetDate.getDay() >= 1 && targetDate.getDay() <= 5;
+  if (rec.frequency === "weekends") return targetDate.getDay() === 0 || targetDate.getDay() === 6;
+  if (rec.frequency === "monthly") return targetDate.getDate() === startDate.getDate();
+  if (rec.frequency === "quarterly") {
+    const monthDiff = (targetDate.getFullYear() - startDate.getFullYear()) * 12 + (targetDate.getMonth() - startDate.getMonth());
+    return monthDiff % 3 === 0 && targetDate.getDate() === startDate.getDate();
+  }
+  return false;
+}
+
 export function dailyOverview(tasks: Task[], events: CalendarEvent[], now = new Date()) {
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const pending = tasks.filter(task => !task.completed);
   const overdue = pending.filter(task => task.dueDate && task.dueDate.slice(0, 10) < date).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const today = pending.filter(task => task.plannedForDate === date || task.dueDate?.slice(0, 10) === date || task.scheduledDate === date || task.timelineRecords?.some(record => record.scheduledDate === date && record.executionStatus === "scheduled"));
-  const calendar = events.filter(event => (event.startDate || event.date) <= date && (event.endDate || event.startDate || event.date) >= date).sort((a, b) => (a.startTime || "").localeCompare(b.startTime || ""));
+  const calendar = events.filter(event => eventMatchesDate(event, date)).sort((a, b) => (a.startTime || "").localeCompare(b.startTime || ""));
   return { date, overdue, today, calendar };
 }
 
@@ -32,7 +57,7 @@ export default {
         const data = read(); content.replaceChildren(); summary.replaceChildren();
         date.textContent = new Date(`${data.date}T12:00:00`).toLocaleDateString(ctx.language, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
         const projects = new Map(ctx.projects.list().map(project => [project.id, project.title]));
-        for (const [label, value] of [[zh ? "今日任务" : "Tasks today", data.today.length], [zh ? "逾期" : "Overdue", data.overdue.length], [zh ? "日历" : "Calendar", data.calendar.length]] as [string, number][]) {
+        for (const [label, value] of [[zh ? "今日任务" : "Tasks today", data.today.length], [zh ? "逾期" : "Overdue", data.overdue.length], [zh ? "日历/课程" : "Calendar/Classes", data.calendar.length]] as [string, number][]) {
           const metric = document.createElement("div"); metric.className = "navopath-daily-overview-metric";
           const count = document.createElement("strong"); count.textContent = String(value);
           const caption = document.createElement("span"); caption.textContent = label;
@@ -48,7 +73,7 @@ export default {
         const taskLine = (task: Task) => `${task.title}${task.projectId && projects.has(task.projectId) ? ` · ${projects.get(task.projectId)}` : ""}${task.dueDate ? ` · ${task.dueDate.slice(0, 10)}` : ""}`;
         group(zh ? "今天的任务" : "Today's tasks", data.today.map(taskLine), zh ? "今天没有任务。可在「任务」添加一件今天要做的事。" : "No tasks for today. Add something for today in Tasks.");
         group(zh ? "逾期任务" : "Overdue tasks", data.overdue.map(taskLine), zh ? "没有逾期任务。" : "No overdue tasks.");
-        group(zh ? "日历安排" : "Calendar", data.calendar.map(event => `${event.startTime || (zh ? "全天" : "All day")}${event.endTime ? `–${event.endTime}` : ""} · ${event.title}`), zh ? "今天没有日历事件。可在日历中添加事件。" : "No calendar events today. Add an event from the calendar.");
+        group(zh ? "日历与课程安排" : "Calendar & classes", data.calendar.map(event => `${event.startTime || (zh ? "全天" : "All day")}${event.endTime ? `–${event.endTime}` : ""} · ${event.fixedCourse ? (zh ? "[课程] " : "[Class] ") : ""}${event.title}`), zh ? "今天没有日历事件或课程。可在日历或「课表」插件中添加。" : "No calendar events or classes today. Add events in Calendar or Class Timetable.");
       };
       const offClick = ctx.on(refresh, "click", render);
       const offData = ctx.events.on("data:changed", render);

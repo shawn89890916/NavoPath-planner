@@ -545,11 +545,12 @@ function normalizeSubtasks(
     const id = persistedId(subtask.id) || uid("sub");
     if (seenIds.has(id)) continue;
     seenIds.add(id);
+    const trimmedTitle = boundedPersistedString(subtask.title, MAX_PERSISTED_TITLE_LENGTH).trim();
     const plannedTaskId = persistedId(subtask.plannedTaskId);
     result.push({
       ...subtask,
       id,
-      title: boundedPersistedString(subtask.title, MAX_PERSISTED_TITLE_LENGTH),
+      title: trimmedTitle,
       plannedTaskId: plannedTaskId && (!taskIds || taskIds.has(plannedTaskId))
         ? plannedTaskId
         : undefined,
@@ -983,8 +984,8 @@ export function normalizeData(data: PlannerData): PlannerData {
         nextTaskId: persistedId(project.nextTaskId) || undefined,
         links: normalizeProjectLinks(project.links),
         color: persistedProjectColor(project.color),
-        importance: project.importance || "high",
-        urgency: project.urgency || "low",
+        importance: project.importance === "high" || project.importance === "medium" || project.importance === "low" ? project.importance : null,
+        urgency: project.urgency === "high" || project.urgency === "medium" || project.urgency === "low" ? project.urgency : null,
         createdAt,
         updatedAt: persistedTimestamp(project.updatedAt) || createdAt,
       };
@@ -1418,12 +1419,15 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
             updatedAt: now(),
           };
           if (Array.isArray(action.subtasks) && action.subtasks.length > 0) {
-            task.subtasks = action.subtasks.map((subtask: any) => ({
-              id: uid("sub"),
-              title: String(subtask.title || subtask),
-              completed: false,
-              createdAt: now(),
-            }));
+            task.subtasks = action.subtasks
+              .map((subtask: any) => String(subtask?.title ?? subtask ?? "").trim())
+              .filter(Boolean)
+              .map((title: string) => ({
+                id: uid("sub"),
+                title,
+                completed: false,
+                createdAt: now(),
+              }));
           }
           data.tasks.push(task);
           applied.push({ type: "add_task", id: task.id, title: task.title });

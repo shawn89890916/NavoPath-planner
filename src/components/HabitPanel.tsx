@@ -17,6 +17,7 @@ export default function HabitPanel(props: {
   draft: Habit | null;
   data: PlannerData;
   today: string;
+  weekStartsOn?: 0 | 1;
   lang: Language;
   onClose: () => void;
   onEditHabit: (habitId: string) => void;
@@ -52,9 +53,9 @@ export default function HabitPanel(props: {
   return (
     <RightUtilityPanel className={`df-habit-panel${props.mode === "detail" ? " df-habit-panel-detail" : ""}`} label={label} closeLabel={zh ? "关闭" : "Close"} onClose={close} focusOnOpen={!creating}>
       {props.mode === "overview" ? (
-        <HabitOverviewBody recurrence={props.recurrence} metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
+        <HabitOverviewBody recurrence={props.recurrence} metrics={metrics} archivedHabits={archivedHabits} dailyStates={props.data.habitDailyStates || []} zh={zh} today={props.today} weekStartsOn={props.weekStartsOn ?? 1} onEditHabit={props.onEditHabit} onArchive={props.onArchive} onToggleDay={props.onToggleDay} onCreateHabit={props.onCreateHabit} />
       ) : detailHabit ? (
-        <Suspense fallback={<p className="df-habit-empty">{zh ? "正在打开习惯…" : "Opening habit…"}</p>}><HabitDetailBodyLazy recurrence={props.recurrence} key={detailHabit.id} ref={editorRef} habit={detailHabit} creating={creating} projects={props.data.projects} dailyStates={props.data.habitDailyStates || []} today={props.today} zh={zh} weekdays={weekdays} onSave={(patch) => props.onSave(detailHabit.id, patch)} onToggleDay={(date, completed) => props.onToggleDay(detailHabit.id, date, completed)} onDelete={() => props.onDeleteHabit(detailHabit.id)} onBack={() => { editorRef.current?.save(); props.onBack(); }} onConvertTo={(targetType) => { editorRef.current?.save(); props.onConvertTo(detailHabit, targetType); }} /></Suspense>
+        <Suspense fallback={<p className="df-habit-empty">{zh ? "正在打开习惯…" : "Opening habit…"}</p>}><HabitDetailBodyLazy recurrence={props.recurrence} key={detailHabit.id} ref={editorRef} habit={detailHabit} creating={creating} projects={props.data.projects} dailyStates={props.data.habitDailyStates || []} today={props.today} weekStartsOn={props.weekStartsOn ?? 1} zh={zh} weekdays={weekdays} onSave={(patch) => props.onSave(detailHabit.id, patch)} onToggleDay={(date, completed) => props.onToggleDay(detailHabit.id, date, completed)} onDelete={() => props.onDeleteHabit(detailHabit.id)} onBack={() => { editorRef.current?.save(); props.onBack(); }} onConvertTo={(targetType) => { editorRef.current?.save(); props.onConvertTo(detailHabit, targetType); }} /></Suspense>
       ) : (
         <p className="df-habit-empty">{zh ? "未找到该习惯。" : "Habit not found."}</p>
       )}
@@ -69,26 +70,27 @@ function HabitOverviewBody(props: {
   dailyStates: HabitDailyState[];
   zh: boolean;
   today: string;
+  weekStartsOn: 0 | 1;
   onEditHabit: (habitId: string) => void;
   onArchive: (habitId: string, archived: boolean) => void;
   onToggleDay: (habitId: string, date: string, completed: boolean) => void;
   onCreateHabit: () => void;
 }) {
-  const { metrics, zh } = props;
+  const { metrics, zh, weekStartsOn } = props;
   const [weekOffset, setWeekOffset] = useState(0);
   const [listOpen, setListOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [datePickerMonth, setDatePickerMonth] = useState(props.today.slice(0, 7));
   const baseDay = addDays(props.today, weekOffset * 7);
   const baseDate = new Date(`${baseDay}T00:00:00`);
-  const mondayOffset = (baseDate.getDay() + 6) % 7;
-  const weekStart = addDays(baseDay, -mondayOffset);
+  const startDayOffset = (baseDate.getDay() - weekStartsOn + 7) % 7;
+  const weekStart = addDays(baseDay, -startDayOffset);
   const weekDays = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
   const fmt = (iso: string) => iso.slice(5).replace("-", "/");
   const weekRange = `${fmt(weekDays[0])} - ${fmt(weekDays[6])}`;
   const selectDate = (date: string) => {
-    const dateWeekStart = addDays(date, -((new Date(`${date}T00:00:00`).getDay() + 6) % 7));
-    const todayWeekStart = addDays(props.today, -((new Date(`${props.today}T00:00:00`).getDay() + 6) % 7));
+    const dateWeekStart = addDays(date, -((new Date(`${date}T00:00:00`).getDay() - weekStartsOn + 7) % 7));
+    const todayWeekStart = addDays(props.today, -((new Date(`${props.today}T00:00:00`).getDay() - weekStartsOn + 7) % 7));
     const offset = Math.round((Date.parse(`${dateWeekStart}T00:00:00Z`) - Date.parse(`${todayWeekStart}T00:00:00Z`)) / 604800000);
     setWeekOffset(offset);
     setDatePickerOpen(false);
@@ -116,7 +118,7 @@ function HabitOverviewBody(props: {
           </div>
         </header>
 
-        {<DateQuickPicker open={datePickerOpen} month={datePickerMonth} selectedDate={weekDays[0]} today={props.today} weekStartsOn={1} lang={zh ? "zh" : "en"} onMonthChange={setDatePickerMonth} onSelect={selectDate} />}
+        {<DateQuickPicker open={datePickerOpen} month={datePickerMonth} selectedDate={weekDays[0]} today={props.today} weekStartsOn={weekStartsOn} lang={zh ? "zh" : "en"} onMonthChange={setDatePickerMonth} onSelect={selectDate} />}
 
         <div className="df-habit-overview-table" role="grid">
           <div className="df-habit-overview-thead" role="row">

@@ -21,6 +21,9 @@ function checkedHabitEditorForm(form: V2HabitEditorForm) {
         new Set(field.options.map(option => option?.value)).size === 2 && field.options.every(option =>
           (option?.value === "click-counter" || option?.value === "duration") && validText(option.label))
       : field.key === "target" ? validNumber(field.min)
+        && (field.step === undefined || (validNumber(field.step) && field.step > 0))
+        && (field.placeholder === undefined || validText(field.placeholder))
+        && (field.help === undefined || validText(field.help))
       : field.key === "duration" ? [field.min, field.max, field.step].every(validNumber) && field.step > 0 && field.max >= field.min && validText(field.help)
       : field.key === "weekdays" && Array.isArray(field.order as unknown) && field.order.length > 0 && new Set(field.order).size === field.order.length &&
         field.order.every(day => Number.isInteger(day) && day >= 0 && day <= 6);
@@ -295,16 +298,17 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
           check("recurrence.editor");
           const result = editor.resolve(structuredClone(draft), structuredClone(previous));
           if (result === null) return null;
-          const { title, projectId, notes, trackingType, defaultDurationMinutes, startDate, endDate, activeWeekdays, targetCount, archived } = result;
+          const { title, projectId, notes, trackingType, defaultDurationMinutes, startDate, endDate, activeWeekdays, frequencyRule, targetCount, archived } = result;
           if (typeof title !== "string" || typeof notes !== "string" || typeof startDate !== "string" ||
               (projectId !== undefined && typeof projectId !== "string") || (endDate !== undefined && typeof endDate !== "string") ||
               (trackingType !== "click-counter" && trackingType !== "duration") || typeof archived !== "boolean" ||
+              (frequencyRule !== undefined && frequencyRule !== "daily" && frequencyRule !== "custom") ||
               !Number.isFinite(defaultDurationMinutes) || defaultDurationMinutes <= 0 ||
               (targetCount !== undefined && (!Number.isFinite(targetCount) || targetCount < 0)) ||
               !Array.isArray(activeWeekdays) || activeWeekdays.some(day => !Number.isInteger(day) || day < 0 || day > 6)) {
             throw new V2ContractError("INVALID_INPUT", "Invalid recurrence edit");
           }
-          return { title, projectId, notes, trackingType, defaultDurationMinutes, startDate, endDate, activeWeekdays: [...activeWeekdays], targetCount, archived };
+          return { title, projectId, notes, trackingType, defaultDurationMinutes, startDate, endDate, activeWeekdays: [...activeWeekdays], ...(frequencyRule ? { frequencyRule } : {}), targetCount, archived };
         },
       } }),
     } : presets ? {

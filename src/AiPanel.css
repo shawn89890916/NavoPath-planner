@@ -990,9 +990,11 @@
   right: 0;
   bottom: calc(100% + 8px);
   z-index: 95;
+  pointer-events: none;
 }
 
 .df-ai-codex-popover {
+  pointer-events: auto;
   width: min(460px, 100%);
   max-height: min(360px, 48vh);
   overflow-y: auto;

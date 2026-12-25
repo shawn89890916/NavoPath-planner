@@ -3,6 +3,10 @@
 body:has(.ui-narrow-menu-layer) .df-mobile-floating-actions {
   visibility: hidden;
 }
+body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-actions {
+  visibility: hidden;
+  pointer-events: none;
+}
 
 .df-mobile-execution-controls[data-desktop] {
   position: fixed;
@@ -564,3 +568,12 @@ body:has(.ui-narrow-menu-layer) .df-mobile-floating-actions {
   .df-portrait-return-rail[data-hovered] { background: var(--surface-main); color: var(--text-main); }
 }
 @media (orientation: landscape) { .df-portrait-return-rail { display: none; } }
+@media (max-width: 380px) {
+  :is(.df-app[data-phone-execution], .df-mobile-floating-actions[data-side-workspace], .df-mobile-dock--viewport[data-side-workspace]) {
+    --side-workspace-peek: 0px;
+    --side-workspace-width: 100vw;
+  }
+  .df-mobile-dock--viewport[data-side-workspace][data-side-workspace-open] {
+    translate: 0 0;
+  }
+}

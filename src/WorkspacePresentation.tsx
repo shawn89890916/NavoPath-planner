@@ -1,3 +1,4 @@
+import { subtaskDisplayTitle } from "./utils/taskDefaults";
 import { UiFolderIcon } from "./components/UiIcons";
 import { accentColorInk } from "./utils/theme";
 import { UiMoreIcon } from "./components/UiIcons";
@@ -289,7 +290,7 @@ export function CandidateSubtaskItem({
   const hasChildren = children.length > 0;
   const done = Boolean(subtask.completed || subtask.done);
   const planned = Boolean(subtask.plannedTaskId);
-  const displayTitle = subtask.title.trimStart();
+  const displayTitle = subtaskDisplayTitle(subtask.title, lang);
 
   return (
     <div
@@ -655,7 +656,7 @@ export function TaskCard({
             onClick();
           }
         }}
-        title={demo ? undefined : compact ? (lang === "zh" ? "长按后拖到时间轴排程" : "Long press, then drag to schedule") : t(lang, "taskCard.dragHint")}
+        title={demo ? undefined : displayTitle}
         rowClassName={scheduleSummary ? "df-candidate-summary-row" : undefined}
         row={<>
           {!isEvent && (isProjectPreview ? <UiFolderIcon size={14} /> : <TaskCheckbox lang={lang}
@@ -750,6 +751,11 @@ export function TaskCard({
           <div className="df-repeat-modal" role="dialog" aria-modal="true" aria-label={t(lang, "drawer.setRepeat")} onClick={(event) => event.stopPropagation()}>
             <div className="df-repeat-modal-head"><h3>{lang === "zh" ? "设置重复规则" : "Set repeat rule"}</h3><CloseButton label={lang === "zh" ? "关闭" : "Close"} onClick={() => setRepeatOpen(false)} /></div>
             <div className="df-repeat-modal-body">
+              <p className="df-repeat-hint">
+                {lang === "zh"
+                  ? `从开始日期起按需持续生成，无自动结束日期；可随时取消或修改规则。${recurrenceDraft.frequency === "weekdays" ? "（工作日为周一至周五）" : recurrenceDraft.frequency === "weekends" ? "（周末为周六与周日）" : recurrenceDraft.frequency === "monthly" || recurrenceDraft.frequency === "quarterly" ? "（短月自动对齐至月末）" : ""}`
+                  : `Repeats continuously on visible dates from the start date until cleared or stopped.${recurrenceDraft.frequency === "weekdays" ? " (Weekdays = Mon–Fri)" : recurrenceDraft.frequency === "weekends" ? " (Weekends = Sat–Sun)" : recurrenceDraft.frequency === "monthly" || recurrenceDraft.frequency === "quarterly" ? " (Clamps to month-end in shorter months)" : ""}`}
+              </p>
               <label className={`df-repeat-option ${recurrenceDraft.mode === "flexible" ? "selected" : ""}`}><input type="radio" name={`recurrence-mode-${task.id}`} checked={recurrenceDraft.mode === "flexible"} onChange={() => setRecurrenceDraft((current) => ({ ...current, mode: "flexible" }))} /><div><strong>{lang === "zh" ? "灵活重复" : "Flexible repeat"}</strong><span>{lang === "zh" ? "每次重复任务回到候选区，等待单独安排。" : "Each occurrence returns to Candidates for individual scheduling."}</span></div></label>
               <label className={`df-repeat-option ${recurrenceDraft.mode === "scheduled" ? "selected" : ""}`}><input type="radio" name={`recurrence-mode-${task.id}`} checked={recurrenceDraft.mode === "scheduled"} onChange={() => setRecurrenceDraft((current) => ({ ...current, mode: "scheduled" }))} /><div><strong>{lang === "zh" ? "固定重复" : "Fixed repeat"}</strong><span>{lang === "zh" ? "每次重复按固定日期与时间出现在时间轴。" : "Each occurrence appears on the timeline at a fixed date and time."}</span></div></label>
               {recurrenceDraft.mode === "flexible" ? <div className="df-repeat-form"><label><span>{lang === "zh" ? "开始重复于" : "Repeat from"}</span><input type="date" value={recurrenceDraft.startDate || focusDate} onChange={(event) => setRecurrenceDraft((current) => ({ ...current, startDate: event.target.value }))} /></label><label><span>{t(lang, "drawer.frequency")}</span><select value={recurrenceDraft.frequency} onChange={(event) => setRecurrenceDraft((current) => ({ ...current, frequency: event.target.value as RecurrenceFrequency }))}>{recurrenceChoices.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label></div>
@@ -785,13 +791,15 @@ export function ReturnedToPlanIcon({ color }: { color?: string }) {
   );
 }
 
-export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, extraStyle }: {
+export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, extraStyle, dragging = false, onOpenMenu }: {
   background: TimelineBackgroundSlice;
   viewMode: "daily" | "3day" | "weekly";
   lang: Language;
   dayStartHour?: number;
   hourHeight?: number;
   extraStyle?: CSSProperties;
+  dragging?: boolean;
+  onOpenMenu?: (event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>, background: TimelineBackgroundSlice) => void;
 }) {
   if (!background.scheduledStart || !background.scheduledEnd) return null;
   const start = background.scheduledStart;
@@ -800,10 +808,21 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
   const minSlotHeight = hourHeight * SLOT_MINUTES / 60;
   const height = Math.max(timeBlockHeight(start, end, dayStartHour, hourHeight), minSlotHeight);
   const suppliedTop = typeof extraStyle?.top === "number" ? extraStyle.top : null;
+  const label = lang === "zh" ? `${background.title}，${start}–${end}，课程` : `${background.title}, ${start}–${end}, Class`;
   return (
     <TaskBlock as="div" variant="course" className="df-course-background" accent={<></>}
+      role="button" tabIndex={0} ariaLabel={label} title={label}
       dataAttrs={{ kind: "course", "course-id": background.sourceEventId, "view-mode": viewMode }}
-      style={{ position: "absolute", ...extraStyle, "--df-course-color": background.timetableColor, top: suppliedTop ?? top, height, bottom: "auto", pointerEvents: "none", zIndex: 0 } as CSSProperties}>
+      style={{ position: "absolute", ...extraStyle, "--df-course-color": background.timetableColor, top: suppliedTop ?? top, height, bottom: "auto", pointerEvents: dragging ? "none" : "auto", zIndex: 0 } as CSSProperties}
+      onClick={onOpenMenu ? (event) => { event.stopPropagation(); onOpenMenu(event, background); } : undefined}
+      onContextMenu={onOpenMenu ? (event) => { event.preventDefault(); event.stopPropagation(); onOpenMenu(event, background); } : undefined}
+      onKeyDown={onOpenMenu ? (event) => {
+        if (event.key === "Enter" || event.key === " " || event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenMenu(event, background);
+        }
+      } : undefined}>
       <span className="df-course-background-title">{background.title}</span>
       <span className="df-course-background-meta"><time>{start}–{end}</time><small>{lang === "zh" ? "课程" : "Class"}</small></span>
     </TaskBlock>
@@ -884,7 +903,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
     }} onPointerDown={isExternalEvent || isSkipped ? undefined : onDragStart} onClick={(event) => { event.stopPropagation(); onSelect(event); }} onDoubleClick={projectInteractive ? (event) => { event.stopPropagation(); onEdit(); } : undefined} title={isExternalEvent ? (lang === "zh" ? "外部日历（只读）" : "External calendar (read-only)") : isReturnedUnfinished ? t(lang, "timeBlock.returnedHint") : undefined}>
       {isPreview && <span className="df-preview-badge">{t(lang, "timeBlock.pending")}</span>}
       <TaskRecurrenceIndicator recurrence={task.recurrence} lang={lang} />
-      {canResize && !isPreview && !isProjectPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.start !== false && <button type="button" className="df-resize-dot top" aria-label={t(lang, "timeBlock.adjustStart")} onPointerDown={(event) => onResizeStart(event, "start")} onClick={(event) => event.stopPropagation()} />}
+      {canResize && !isPreview && !isProjectPreview && !dragState && resizeEdges?.start !== false && <button type="button" className="df-resize-dot top" aria-label={t(lang, "timeBlock.adjustStart")} onPointerDown={(event) => onResizeStart(event, "start")} onClick={(event) => event.stopPropagation()} />}
       <div className="df-time-card-shell">
       <TaskBlockRow className="df-time-card-row" align="start">
         {projectProgress ? (
@@ -919,7 +938,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
           setProjectOpen((open) => !open);
         }}># {projectName}</button> : <span className="df-block-project" title={projectName}># {projectName}</span>}
       </span>}
-      {canResize && !isPreview && !isProjectPreview && !dragState && (hovered || showResizeHint || preview) && resizeEdges?.end !== false && <button type="button" className="df-resize-dot bottom" aria-label={t(lang, "timeBlock.adjustEnd")} onPointerDown={(event) => onResizeStart(event, "end")} onClick={(event) => event.stopPropagation()} />}
+      {canResize && !isPreview && !isProjectPreview && !dragState && resizeEdges?.end !== false && <button type="button" className="df-resize-dot bottom" aria-label={t(lang, "timeBlock.adjustEnd")} onPointerDown={(event) => onResizeStart(event, "end")} onClick={(event) => event.stopPropagation()} />}
       {compactMenu && projectOpen && projectBtnRef.current && createPortal(
         <div style={{ position: 'fixed', inset: 0, zIndex: 99998 }} onClick={() => setProjectOpen(false)}>
           <div className="df-project-popover-portal ui-divided-list" onClick={(event) => event.stopPropagation()} style={{
@@ -937,7 +956,7 @@ export function TimeBlock({ task, showRange, blockRef, resolvedUnfinished, engag
   );
 }
 
-export function PreviewBlock({ task, date, startTime, duration, onConfirm, lang, extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT }: { task?: Task; date?: string; startTime: string; duration: number; onConfirm?: () => void; lang?: Language; extraStyle?: CSSProperties; dayStartHour?: number; hourHeight?: number }) {
+export function PreviewBlock({ task, date, startTime, duration, courseConflict, onConfirm, lang, extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT }: { task?: Task; date?: string; startTime: string; duration: number; courseConflict?: string; onConfirm?: () => void; lang?: Language; extraStyle?: CSSProperties; dayStartHour?: number; hourHeight?: number }) {
   if (!task) return null;
   const top = timeBlockTop(startTime, dayStartHour, hourHeight);
   const endTime = addMinutes(startTime, duration);
@@ -945,11 +964,12 @@ export function PreviewBlock({ task, date, startTime, duration, onConfirm, lang,
   const color = categories[task.category]?.color || "#888";
   const isPlacementPreview = Boolean(extraStyle && (extraStyle as Record<string, unknown>)["--df-preview" as string]);
   const isEvent = isEventDisplayTask(task);
-  const label = lang === "zh" ? `安排“${task.title}”到 ${date || ""} ${startTime}` : `Schedule “${task.title}” at ${date || ""} ${startTime}`;
-  return <button type="button" className={`df-drop-preview ${isPlacementPreview ? "placement-preview" : ""} ${isEvent ? "is-event" : ""}`} data-kind={isEvent ? "event" : "task"} data-placement-preview-task={task.id} style={{ height, "--cat": projectColorInk(color), ...extraStyle, top: extraStyle?.top ?? top } as CSSProperties} aria-label={label} title={label} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onConfirm?.(); }}>
+  const conflictSuffix = courseConflict ? (lang === "zh" ? ` · 与课程「${courseConflict}」重叠` : ` · overlaps class “${courseConflict}”`) : "";
+  const label = (lang === "zh" ? `安排“${task.title}”到 ${date || ""} ${startTime}` : `Schedule “${task.title}” at ${date || ""} ${startTime}`) + conflictSuffix;
+  return <button type="button" className={`df-drop-preview ${isPlacementPreview ? "placement-preview" : ""} ${isEvent ? "is-event" : ""}`} data-kind={isEvent ? "event" : "task"} data-placement-preview-task={task.id} data-course-overlap={courseConflict ? "true" : undefined} style={{ height, "--cat": projectColorInk(color), ...extraStyle, top: extraStyle?.top ?? top } as CSSProperties} aria-label={label} title={label} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onConfirm?.(); }}>
     <span className="df-placement-preview-icon" aria-hidden="true"><img src={PRODUCT_ICON_SRC} alt="" /><UiCalendarCheckIcon className="df-placement-preview-confirm-icon" size={16} /></span>
     <strong>{task.title}</strong>
-    <span className="df-placement-preview-time">{startTime} · {formatMinutes(Math.round(duration))}</span>
+    <span className="df-placement-preview-time">{startTime} · {formatMinutes(Math.round(duration))}{courseConflict ? (lang === "zh" ? ` · 重叠: ${courseConflict}` : ` · Overlaps: ${courseConflict}`) : ""}</span>
   </button>;
 }
 

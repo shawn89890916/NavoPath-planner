@@ -22,10 +22,11 @@ describe("template application", () => {
 
   it("checks the target and the following day without treating touching blocks as conflicts", () => {
     const result = templateApplication(periods, date, (day) => day === date
-      ? [{ start: 530, end: 535 }, { start: 850, end: 855 }]
+      ? [{ start: 530, end: 535 }, { start: 850, end: 855, title: "Spanish", kind: "course", startTime: "14:10", endTime: "14:15" }]
       : day === nextDay ? [{ start: 5, end: 20 }] : [], "Block");
     expect(result.available.map(({ id, startMinutes }) => [id, startMinutes])).toEqual([["morning", 535]]);
     expect([...result.skipped]).toEqual(["afternoon", "late"]);
+    expect(result.conflicts.get("afternoon")).toMatchObject([{ title: "Spanish", kind: "course" }]);
     const touching = templateApplication(periods, date, (day) => day === nextDay ? [{ start: 10, end: 20 }] : [], "Block");
     expect(touching.available.map(({ id }) => id)).toEqual(["morning", "afternoon", "late"]);
   });

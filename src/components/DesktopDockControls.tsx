@@ -30,6 +30,19 @@ const SAFE_CORRIDOR_HORIZONTAL_PAD = 4;
 const SAFE_APEX_VERTICAL_SLACK = 2;
 export const DOCK_SAFE_TRIANGLE_GRACE_MS = 220;
 
+let postUndockHoverGuard: { screenX: number; screenY: number } | null = null;
+export function resetPostUndockHoverGuardForTests() {
+  postUndockHoverGuard = null;
+}
+function isSuppressedByUndockGuard(point: { screenX: number; screenY: number }): boolean {
+  if (!postUndockHoverGuard) return false;
+  if (Math.hypot(point.screenX - postUndockHoverGuard.screenX, point.screenY - postUndockHoverGuard.screenY) > 4) {
+    postUndockHoverGuard = null;
+    return false;
+  }
+  return true;
+}
+
 import { isPointInTriangle } from "../utils/triangle";
 export { isPointInTriangle };
 
@@ -270,13 +283,15 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
     }
   }
 
-  async function handleTriggerClick() {
+  async function handleTriggerClick(screenPoint: { screenX: number; screenY: number }) {
     const api = window.desktopApi?.dockWindow;
     if (busy || !api) return;
+    postUndockHoverGuard = null;
     setBusy(true);
     try {
       const restored = await api.undock();
       if (restored) {
+        postUndockHoverGuard = screenPoint;
         closeChoosing();
         onSideChange(null);
       } else {
@@ -310,7 +325,7 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
     ref={controlRef}
     className={`df-brand-dock-control${side ? " is-docked" : ""}`}
     onMouseEnter={(event) => {
-      if (side || disabled) return;
+      if (side || disabled || isSuppressedByUndockGuard(event)) return;
       clearGraceTimer();
       hoverArmedRef.current = true;
       if (!choosing) {
@@ -321,6 +336,7 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
       }
     }}
     onMouseLeave={(event) => {
+      postUndockHoverGuard = null;
       if (!choosing || side) return;
       const relatedTarget = asDomNode(event.relatedTarget);
       if (!relatedTarget) {
@@ -344,14 +360,14 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
       aria-expanded={choosing}
       disabled={disabled || busy}
       onMouseMove={(event) => {
-        if (side || disabled) return;
+        if (side || disabled || isSuppressedByUndockGuard(event)) return;
         clearGraceTimer();
         hoverArmedRef.current = true;
         enteredMenuRef.current = false;
         anchorRef.current = { x: event.clientX, y: event.clientY };
         prevCorridorPointRef.current = null;
       }}
-      onClick={(event) => { event.stopPropagation(); void handleTriggerClick(); }}
+      onClick={(event) => { event.stopPropagation(); void handleTriggerClick({ screenX: event.screenX, screenY: event.screenY }); }}
     >{trigger}</button>
     {choosing && !side && <div ref={menuRef} className="df-brand-dock-menu" role="group" aria-label={lang === "zh" ? "选择 Dock 贴边方向" : "Choose Dock side"}>
       <div className="df-brand-dock-choices">

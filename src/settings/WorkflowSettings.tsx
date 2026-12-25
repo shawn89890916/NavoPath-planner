@@ -51,6 +51,22 @@ export function WorkflowSettings({
           }
         />
         <SettingRow
+          anchor="week-starts-on"
+          title={lang === "zh" ? "每周开始日" : "Week starts on"}
+          description={lang === "zh" ? "统一用于日历、习惯周视图与统计中的“本周”计算。" : "Used consistently across calendars, habits, and “this week” metrics."}
+          control={
+            <SettingSegments<"sun" | "mon">
+              value={(settings.weekStartsOn ?? 1) === 0 ? "sun" : "mon"}
+              ariaLabel={lang === "zh" ? "每周开始日" : "Week starts on"}
+              onChange={(value) => onSave({ weekStartsOn: value === "sun" ? 0 : 1 })}
+              options={[
+                { value: "sun", label: lang === "zh" ? "周日" : "Sun" },
+                { value: "mon", label: lang === "zh" ? "周一" : "Mon" },
+              ]}
+            />
+          }
+        />
+        <SettingRow
           anchor="hide-completed"
           title={t(lang, "settings.hideCompleted")}
           control={

@@ -21,14 +21,17 @@ export const applyCloudActions = async (api: PlannerApi, actions: AiAction[]) =>
             notes: action.notes || "",
             goalId: action.goalId || "goal_admission",
             completed: false,
-            subtasks: (action.subtasks || []).map((subtask) => ({
-              id: uid("sub"),
-              title: subtask.title,
-              completed: false,
-              done: false,
-              order: 0,
-              createdAt: now()
-            })),
+            subtasks: (action.subtasks || [])
+              .map((subtask) => String(subtask.title || "").trim())
+              .filter(Boolean)
+              .map((title) => ({
+                id: uid("sub"),
+                title,
+                completed: false,
+                done: false,
+                order: 0,
+                createdAt: now()
+              })),
             createdAt: now(),
             updatedAt: now()
           };

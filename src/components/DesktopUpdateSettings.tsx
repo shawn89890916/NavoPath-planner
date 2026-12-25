@@ -44,12 +44,14 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
     ? (lang === "zh" ? "重启并更新" : "Restart to update")
     : state?.status === "available" && state.manualDownload
       ? (lang === "zh" ? "下载安装包" : "Download update")
-      : (lang === "zh" ? "立即检查更新" : "Check for updates");
+      : state?.status === "error"
+        ? (lang === "zh" ? "重试检查" : "Try again")
+        : (lang === "zh" ? "立即检查更新" : "Check for updates");
 
   return <section className="df-update-card" aria-label={lang === "zh" ? "桌面应用更新" : "Desktop app updates"}>
     <div>{state?.currentVersion && <strong>{lang === "zh" ? "当前版本" : "Current version"} {formatVersionLabel(state.currentVersion)}</strong>}
-      {statusText && <small role="status">{statusText}</small>}</div>
-    <SettingActionButton tone="primary" disabled={busy} onClick={() => canInstall ? void api?.installUpdate() : void api?.checkForUpdates().then(setState)}>{actionLabel}</SettingActionButton>
+      {statusText && <small role={state?.status === "error" ? "alert" : "status"} data-status={state?.status}>{statusText}</small>}</div>
+    <SettingActionButton tone="primary" disabled={busy} onClick={() => canInstall ? void api?.installUpdate() : void api?.checkForUpdates().then(setState).catch(() => setState(current => current ? { ...current, status: "error" } : { status: "error", currentVersion: "", availableVersion: "", progress: 0, message: "" }))}>{actionLabel}</SettingActionButton>
     {state?.status === "downloading" && <progress max="100" value={state.progress} />}
     {state?.manualDownload && (
       <p className="df-update-mac-guide">
@@ -62,6 +64,7 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
       <strong>{index ? (lang === "zh" ? "当前版本亮点" : "Highlights in this version") : (lang === "zh" ? "本次更新" : "What's new")}</strong>
       <UpdateHighlightList lang={lang} points={points} onNavigate={index ? onNavigate : undefined} />
     </div> : null)}
+    {state?.status === "error" && <a href={DESKTOP_RELEASES_PAGE_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "前往官方下载页" : "Open official downloads"}</a>}
     <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "查看发布说明" : "View release notes"}</a>
   </section>;
 }

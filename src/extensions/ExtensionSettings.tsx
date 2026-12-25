@@ -8,6 +8,7 @@ import { ActionDisclosure, Button, CloseButton, IconButton, Modal } from "../com
 import { UiLinkIcon, UiPlusIcon, UiRefreshIcon, UiRotateCcwIcon, UiSearchIcon, UiTrashIcon } from "../components/UiIcons";
 import { PluginMarketIdentity } from "./PluginMarketIdentity";
 import { extensionService } from "./service";
+import marketZh from "./marketLocaleZh.json";
 import type { CatalogEntry, CompactPluginPlacement, ExtensionKind, ThemeOption, PluginSettingOption } from "./types";
 import { getAppHeaderPlugins } from "./compactDock";
 import { COMPACT_DOCK_LIMITS, DEFAULT_COMPACT_DOCK_LIMIT } from "./packages";
@@ -90,8 +91,11 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const zh = lang === "zh", plugin = kind === "plugin";
   const text = (cn: string, en: string) => zh ? cn : en;
   const displayName = (item: Parameters<typeof pluginDisplayName>[0]) => pluginDisplayName(item, lang);
-  const [query, setQuery] = useState("");
+  const [marketQuery, setMarketQuery] = useState("");
+  const [installedQuery, setInstalledQuery] = useState("");
   const [view, setView] = useState<"installed" | "market" | "sources" | "url">(openMarket ? "market" : "installed");
+  const query = view === "market" || appearanceCatalog ? marketQuery : installedQuery;
+  const setQuery = view === "market" || appearanceCatalog ? setMarketQuery : setInstalledQuery;
   const [sourceUrl, setSourceUrl] = useState("");
   const [sourceName, setSourceName] = useState("");
   const [packageUrl, setPackageUrl] = useState("");
@@ -113,13 +117,9 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const setPageId = onSelectPage || setLocalPageId;
   const [onlyInstalled, setOnlyInstalled] = useState(false);
   const [marketSort, setMarketSort] = useState(kind === "theme" ? "featured" : "name");
-  const [marketZh, setMarketZh] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (view === "market" && plugin && zh) void import("./marketLocaleZh.json").then(({ default: messages }) => setMarketZh(messages)).catch(() => {});
-  }, [view, plugin, zh]);
   const marketSummary = (entry: CatalogEntry) =>
     isNavoLiquidGlass(entry.manifest) ? text("带折射和交互动效的清透主题。", "A clear theme with refractive interactions.") : zh && entry.sourceId === "official" && Object.hasOwn(marketZh, entry.manifest.id)
-      ? marketZh[entry.manifest.id] : entry.manifest.description;
+      ? (marketZh as Record<string, string>)[entry.manifest.id] : entry.manifest.description;
   const [marketTier, setMarketTier] = useState<"all" | PluginTier>("all");
   const [previewMode, setPreviewMode] = useState<PreviewMode>("split");
   const [selectedCatalogKey, setSelectedCatalogKey] = useState<string | null>(null);
@@ -136,14 +136,40 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
     return grant ? [{ item, grant }] : [];
   });
   const toolbarOwners = plugin ? getAppHeaderPlugins(snapshot).owners : undefined;
-  const matches = (item: (typeof installed)[number] | CatalogEntry) =>
-    `${item.manifest.name} ${pluginDisplayName(item, "zh")} ${item.manifest.description} ${item.manifest.author}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const filtered = appearanceCatalog ? installed : installed.filter(matches);
+  const searchAliases: Record<string, string> = {
+    pomodoro: "专注 计时 番茄 倒计时 心流 focus timer countdown flowtime",
+    metrics: "时间 统计 分析 趋势 time analytics stats",
+    "desktop-widget": "悬浮 计时 小组件 floating timer widget",
+    "class-timetable": "课程 课表 schedule class timetable",
+    reading: "书籍 书架 微信读书 阅读 book library weread",
+    habits: "习惯 打卡 连续 habit streak",
+    "quick-capture": "快速 收集 录入 capture inbox",
+    "schedule-templates": "日程 模板 规划 template schedule",
+    "daily-overview": "每日 概览 今日 总结 daily overview summary",
+    kanban: "看板 分组 列 board kanban",
+    matrix: "矩阵 四象限 重要 紧急 matrix eisenhower",
+    list: "列表 清单 list",
+    weather: "天气 weather",
+    "navo-ai": "ai 助手 对话 assistant chat",
+    engagement: "专注度 投入 评分 engagement rating",
+    "cloud-drive-sync": "云盘 同步 备份 sync backup",
+    "super-productivity-sync": "sp 同步 super productivity sync",
+  };
+  const matchesFor = (item: (typeof installed)[number] | CatalogEntry, rawQuery: string) => {
+    const q = rawQuery.trim().toLocaleLowerCase();
+    if (!q) return true;
+    const id = item.manifest.id;
+    const localized = item.sourceId === "official" ? (marketZh as Record<string, string>)[id] || "" : "";
+    const glassText = item.sourceId === "official" && isNavoLiquidGlass(item.manifest) ? "液态玻璃 半透明 磨砂 liquid glass" : "";
+    const alias = item.sourceId === "official" ? searchAliases[id] || "" : "";
+    return `${id} ${item.manifest.name} ${pluginDisplayName(item, "zh")} ${item.manifest.description} ${localized} ${glassText} ${alias} ${item.manifest.author}`.toLocaleLowerCase().includes(q);
+  };
+  const filtered = appearanceCatalog ? installed : installed.filter((item) => matchesFor(item, installedQuery));
   const featuredRank = (entry: CatalogEntry) => {
     const index = entry.sourceId === "official" ? ["retro-98", "neumorphic", "liquid-glass"].indexOf(entry.manifest.id) : -1;
     return index < 0 ? 3 : index;
   };
-  const catalog = snapshot.catalog.filter(entry => entry.manifest.kind === kind && (!plugin || marketTier === "all" || pluginTier(entry) === marketTier) && matches(entry) && (!onlyInstalled || installed.some(item => item.sourceId === entry.sourceId && item.manifest.id === entry.manifest.id))).sort((a, b) =>
+  const catalog = snapshot.catalog.filter(entry => entry.manifest.kind === kind && (!plugin || marketTier === "all" || pluginTier(entry) === marketTier) && matchesFor(entry, marketQuery) && (!onlyInstalled || installed.some(item => item.sourceId === entry.sourceId && item.manifest.id === entry.manifest.id))).sort((a, b) =>
     marketSort === "featured" ? featuredRank(a) - featuredRank(b) || displayName(a).localeCompare(displayName(b), lang)
       : marketSort === "downloads" ? (b.downloads ?? -1) - (a.downloads ?? -1)
       : marketSort === "updated" ? (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0)
@@ -192,7 +218,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
     try { await action(); } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
     finally { if (label) setPending(current => current === label ? "" : current); }
   }
-  function navigate(next: typeof view) { if (view === "market" && next !== "market" && openMarket) onCloseMarket?.(); setView(next); setQuery(""); setMarketTier("all"); setSelectedCatalogKey(null); setConfirmation(null); setError(""); setNotice(""); }
+  function navigate(next: typeof view) { if (view === "market" && next !== "market" && openMarket) onCloseMarket?.(); if (next === "market" && view !== "market") setMarketQuery(""); setView(next); setMarketTier("all"); setSelectedCatalogKey(null); setConfirmation(null); setError(""); setNotice(""); }
   function browseMarket() {
     if (appearanceCatalog) {
       setSelectedCatalogKey(null);
@@ -229,7 +255,14 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   </div>;
   function statusLabel(value: string) { const parts = value.split(" / "); return parts.length === 2 ? parts[zh ? 0 : 1] : value; }
   useEffect(() => { if (pageId && !page) setPageId(null); }, [pageId, page]);
-  const search = <label className="df-extension-search"><UiSearchIcon size={16} /><SettingTextInput value={query} placeholder={view === "market" || appearanceCatalog ? (plugin ? text("搜索插件…", "Search plugins…") : text("搜索名称、作者或描述…", "Search name, author or description…")) : text(plugin ? "搜索已安装的插件…" : "搜索已安装的主题…", plugin ? "Search installed plugins…" : "Search installed themes…")} ariaLabel={text("搜索扩展", "Search extensions")} onChange={setQuery} /></label>;
+  const renderSearch = (scope: "market" | "installed") => {
+    const value = scope === "market" ? marketQuery : installedQuery;
+    const onChange = scope === "market" ? setMarketQuery : setInstalledQuery;
+    const placeholder = scope === "market"
+      ? (plugin ? text("搜索插件…", "Search plugins…") : text("搜索名称、作者或描述…", "Search name, author or description…"))
+      : text(plugin ? "搜索已安装的插件…" : "搜索已安装的主题…", plugin ? "Search installed plugins…" : "Search installed themes…");
+    return <label className="df-extension-search"><UiSearchIcon size={16} /><SettingTextInput value={value} placeholder={placeholder} ariaLabel={text("搜索扩展", "Search extensions")} onChange={onChange} /></label>;
+  };
   const marketSortControl = <SettingSelect value={marketSort} ariaLabel={text("市场排序", "Sort market")} options={[
     ...(!plugin ? [{ value: "featured", label: text("推荐", "Featured") }] : []),
     { value: "name", label: text("按名称", "Name") }, { value: "author", label: text("按作者", "Author") },
@@ -305,7 +338,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const marketContent = <>
       {!plugin && <label className="df-extension-preview-control"><span>{text("预览外观", "Preview appearance")}</span><SettingSelect value={previewMode} ariaLabel={text("预览外观", "Preview appearance")} options={[{ value: "split", label: text("浅色与深色", "Light and dark") }, { value: "light", label: text("浅色", "Light") }, { value: "dark", label: text("深色", "Dark") }]} onChange={value => setPreviewMode(value as PreviewMode)} /></label>}
       {!selectedCatalog && <div className="df-extension-market-toolbar">
-        {search}
+        {renderSearch("market")}
         {plugin ? <div className="df-extension-market-tools">
           <IconButton label={checkLabel} icon={<UiRefreshIcon size={18} />} disabled={Boolean(checkingUpdates) || batchRunning} onClick={() => void run(() => extensionService.checkUpdates())} />
           <ActionDisclosure label={text("筛选和排序", "Filter and sort")}>
@@ -329,9 +362,9 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
         </article> : <>
           {plugin && catalog.length === 0 && <div hidden>{marketCount}</div>}
           {catalog.length === 0 && !catalogLoading && !error && !snapshot.error && (
-            <EmptyState announce title={query.trim() || onlyInstalled || (plugin && marketTier !== "all") ? text("没有找到匹配的扩展", "No matching extensions") : text("暂无可用扩展", "No extensions available")}>
-              {query.trim() || onlyInstalled || (plugin && marketTier !== "all")
-                ? <Button onClick={() => { setQuery(""); setOnlyInstalled(false); setMarketTier("all"); }}>{text("清除筛选", "Clear filters")}</Button>
+            <EmptyState announce title={marketQuery.trim() || onlyInstalled || (plugin && marketTier !== "all") ? text("没有找到匹配的扩展", "No matching extensions") : text("暂无可用扩展", "No extensions available")}>
+              {marketQuery.trim() || onlyInstalled || (plugin && marketTier !== "all")
+                ? <Button onClick={() => { setMarketQuery(""); setOnlyInstalled(false); setMarketTier("all"); }}>{text("清除筛选", "Clear filters")}</Button>
                 : <Button onClick={() => navigate("sources")}>{text("管理来源", "Manage sources")}</Button>}
             </EmptyState>
           )}
@@ -385,13 +418,13 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       </SettingSection>}
       {(updateCount > 0 || batch || (!appearanceCatalog && snapshot.catalogStatus && snapshot.catalogStatus !== "idle")) && updateControls(false)}
       <SettingSection variant="grouped" anchor={plugin ? "installed-plugin-list" : "installed-theme-list"} title={text(plugin ? "已安装插件" : "已安装主题", plugin ? "Installed plugins" : "Installed themes")}>
-        {!appearanceCatalog && installed.length > 0 && search}
+        {!appearanceCatalog && installed.length > 0 && renderSearch("installed")}
         <div className="df-extension-list">
           {filtered.length === 0 && !error && !snapshot.error && (
-            <EmptyState announce title={query.trim() ? text("没有找到匹配项", "No matches found")
+            <EmptyState announce title={installedQuery.trim() ? text("没有找到匹配项", "No matches found")
               : text(plugin ? "还没有安装插件" : "还没有安装社区主题", plugin ? "No plugins installed yet" : "No community themes installed yet")}>
-              {query.trim()
-                ? <Button onClick={() => setQuery("")}>{text("清除搜索", "Clear search")}</Button>
+              {installedQuery.trim()
+                ? <Button onClick={() => setInstalledQuery("")}>{text("清除搜索", "Clear search")}</Button>
                 : appearanceCatalog ? null : <Button variant="primary" onClick={browseMarket}>{text("浏览市场", "Browse market")}</Button>}
             </EmptyState>
           )}

@@ -427,7 +427,8 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
     if (profileCache?.userId === user.id && profileCache.revision > 0) {
       const { data: revRow, error: revError } = await retryTransientRequest(() => profileQuery(user.id, "revision")
         .maybeSingle(), { retryNetworkFailures: true });
-      if (!revError && revRow && Number(revRow.revision || 0) === profileCache.revision) {
+      if (revError) throw revError;
+      if (revRow && Number(revRow.revision || 0) === profileCache.revision) {
         return profileCache;
       }
     }

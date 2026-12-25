@@ -7,20 +7,22 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
 .df-widget-root[data-theme="dark"], .df-widget-popover-root[data-theme="dark"] { color-scheme: dark; }
 .df-widget-root[data-theme="light"], .df-widget-popover-root[data-theme="light"] { color-scheme: light; }
 .df-widget-root {
-  --widget-border: color-mix(in srgb, var(--widget-ink) 26%, transparent);
-  --widget-muted: color-mix(in srgb, var(--widget-ink) 65%, transparent);
-  --widget-wash: color-mix(in srgb, var(--widget-ink) 7%, transparent);
+  --widget-border: color-mix(in srgb, var(--widget-ink) 32%, transparent);
+  --widget-muted: color-mix(in srgb, var(--widget-ink) 72%, transparent);
+  --widget-wash: color-mix(in srgb, var(--widget-ink) 8%, transparent);
   position: relative; width: 100vw; height: 100vh; padding: clamp(4px, 5cqh, 8px); overflow: hidden;
   color: var(--widget-ink); font-family: var(--widget-font); user-select: none;
+  background: rgba(127, 127, 127, 0.01);
   container-type: size; -webkit-app-region: no-drag;
 }
 .df-widget-card {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: clamp(6px, 8cqh, 16px);
   width: 100%; height: 100%; min-width: 0; padding: clamp(2px, 4cqh, 10px) clamp(8px, 13cqh, 22px);
-  overflow: hidden; border-radius: clamp(12px, 18cqh, 24px); -webkit-app-region: drag; corner-shape: var(--corner-shape, squircle);
+  overflow: hidden; border: 1px solid var(--widget-border); border-radius: clamp(12px, 18cqh, 24px);
+  background: rgba(127, 127, 127, 0.01); cursor: grab; -webkit-app-region: drag; corner-shape: var(--corner-shape, squircle);
 }
 .df-widget-card::before {
-  content: ""; position: absolute; inset: 0; z-index: 0; border: 1px solid var(--widget-border); border-radius: inherit;
+  content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit;
   background: var(--widget-bg); opacity: var(--widget-opacity); pointer-events: none; corner-shape: var(--corner-shape, squircle);
 }
 .df-widget-card > * { position: relative; z-index: 1; }
@@ -41,6 +43,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
   align-self: center; min-width: 0; overflow: hidden; color: var(--widget-ink);
   font-size: calc(clamp(17px, 24cqh, 34px) * var(--widget-font-scale)); font-weight: 700; line-height: 1.15;
   text-overflow: ellipsis; white-space: nowrap;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--widget-bg) 90%, transparent);
 }
 .df-widget-right { display: flex; align-items: center; justify-content: flex-end; align-self: stretch; min-width: 0; gap: clamp(6px, 8cqh, 16px); }
 .df-widget-timer {

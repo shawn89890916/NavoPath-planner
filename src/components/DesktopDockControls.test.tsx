@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import DesktopDockControls, { asDomNode, isPointInDockSafeArea, type DockRect } from "./DesktopDockControls";
+import DesktopDockControls, { asDomNode, isPointInDockSafeArea, resetPostUndockHoverGuardForTests, type DockRect } from "./DesktopDockControls";
 
 const triggerRect: DockRect = { left: 8, top: 11, right: 44, bottom: 47 };
 const menuRect: DockRect = { left: 8, top: 43, right: 212, bottom: 155 };
@@ -82,5 +82,6 @@ describe("DesktopDockControls safe triangle", () => {
     );
     expect(docked).toContain('title="取消 Dock"');
     expect(docked).toContain('aria-label="点击 N 恢复普通窗口"');
+    resetPostUndockHoverGuardForTests();
   });
 });

@@ -150,6 +150,17 @@ describe("browser fallback preview mode", () => {
     expect(normalizeData(persisted).tasks[0]).toMatchObject({ scheduleLocked: true, hardDeadline: true });
   });
 
+  it("preserves null project importance and urgency instead of coercing defaults", () => {
+    const persisted = fallbackData() as any;
+    const projectId = persisted.projects[0].id;
+    persisted.projects[0].importance = null;
+    persisted.projects[0].urgency = null;
+
+    const normalizedProject = normalizeData(persisted).projects.find((project) => project.id === projectId);
+    expect(normalizedProject?.importance).toBeNull();
+    expect(normalizedProject?.urgency).toBeNull();
+  });
+
   it("bounds excessively deep persisted subtask trees", () => {
     const malformed = fallbackData() as any;
     let nested = { id: "subtask-99", title: "Level 99", completed: false };

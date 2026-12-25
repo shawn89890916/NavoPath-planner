@@ -1,4 +1,4 @@
-import { parseTimetableJson, mergeTimetable, listTimetables, updateTimetable, removeTimetable, TIMETABLE_COLORS } from './parser';
+import { parseTimetableJson, mergeTimetable, listTimetables, updateTimetable, removeTimetable, findOverlappingCourses, TIMETABLE_COLORS } from './parser';
 
 export default {
   onload(ctx: any) {
@@ -120,6 +120,13 @@ export default {
         const groups = listTimetables(ctx.app.getData());
         countBadge.textContent = zh ? `${groups.length} 套课表` : `${groups.length} timetable${groups.length === 1 ? '' : 's'}`;
         empty.hidden = groups.length > 0;
+        const overlaps = findOverlappingCourses(ctx.app.getData().events || []);
+        if (overlaps.length > 0 && !status.textContent) {
+          const [first, second] = overlaps[0];
+          status.textContent = zh
+            ? `发现 ${overlaps.length} 处课程时间重叠：「${first.title}」(${first.startTime}–${first.endTime}) 与「${second.title}」(${second.startTime}–${second.endTime})`
+            : `${overlaps.length} course overlap(s): “${first.title}” (${first.startTime}–${first.endTime}) and “${second.title}” (${second.startTime}–${second.endTime})`;
+        }
         groupsContainer.replaceChildren();
         for (const group of groups) {
           const title = group.name || (zh ? '原有课表' : 'Original timetable');
@@ -261,7 +268,9 @@ export default {
               failures.push(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
             }
           }
-          report([imported && (zh ? `已导入 ${imported} 套课表。` : `Imported ${imported} timetable(s).`), ...failures].filter(Boolean).join(' · '));
+          const overlapCount = findOverlappingCourses(ctx.app.getData().events || []).length;
+          const overlapNote = overlapCount ? (zh ? `注意：存在 ${overlapCount} 处课程时间重叠` : `Note: ${overlapCount} overlapping course pair(s) detected`) : '';
+          report([imported && (zh ? `已导入 ${imported} 套课表。` : `Imported ${imported} timetable(s).`), overlapNote, ...failures].filter(Boolean).join(' · '));
         });
       };
 

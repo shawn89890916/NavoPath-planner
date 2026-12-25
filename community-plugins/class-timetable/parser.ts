@@ -86,6 +86,27 @@ export function updateTimetable(data: PlannerData, id: string, patch: Partial<Om
   return changed ? { ...data, events } : data;
 }
 
+export function findOverlappingCourses(events: CalendarEvent[]): Array<[CalendarEvent, CalendarEvent]> {
+  const courses = events.filter(event => event.fixedCourse && !event.timetableHidden && event.startTime && event.endTime);
+  const toMin = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  const weekday = (date: string) => new Date(`${date}T12:00:00`).getDay();
+  const pairs: Array<[CalendarEvent, CalendarEvent]> = [];
+  for (let i = 0; i < courses.length; i++) {
+    const a = courses[i];
+    const aStart = toMin(a.startTime!);
+    const aEnd = toMin(a.endTime!);
+    const aWeekly = a.recurrence?.frequency === "weekly";
+    for (let j = i + 1; j < courses.length; j++) {
+      const b = courses[j];
+      const bWeekly = b.recurrence?.frequency === "weekly";
+      const sameDay = a.date === b.date || ((aWeekly || bWeekly) && weekday(a.date) === weekday(b.date));
+      if (!sameDay) continue;
+      if (aStart < toMin(b.endTime!) && aEnd > toMin(b.startTime!)) pairs.push([a, b]);
+    }
+  }
+  return pairs;
+}
+
 export function removeTimetable(data: PlannerData, id: string): PlannerData {
   const events = data.events.filter(event => !event.fixedCourse || timetableId(event) !== id);
   return events.length < data.events.length ? { ...data, events } : data;

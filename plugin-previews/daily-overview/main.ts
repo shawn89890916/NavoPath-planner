@@ -71,7 +71,7 @@ function mountOverview(ctx: PluginContextV2, container: HTMLElement, refreshers:
       body.replaceChildren(
         group(t("今天的任务", "Today's tasks"), snapshot.today.map(taskLine), t("今天没有任务。", "No tasks for today.")),
         group(t("逾期任务", "Overdue tasks"), snapshot.overdue.map(taskLine), t("没有逾期任务。", "No overdue tasks.")),
-        group(t("日历安排", "Calendar"), calendar, t("今天没有日历事件。", "No calendar events today.")),
+        group(t("日历与课程安排", "Calendar & classes"), calendar, t("今天没有日历事件或课程。可在日历或「课表」插件中添加。", "No calendar events or classes today. Add events in Calendar or Class Timetable.")),
       );
       status.textContent = "";
     } catch {

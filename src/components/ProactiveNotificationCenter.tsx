@@ -1,7 +1,8 @@
 import { EmptyState } from "./EmptyState";
 import { noticeHistory } from "../noticeHistory";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMotionPresence } from "../useMotionPresence";
+import { useModalFocus } from "../useModalFocus";
 import type { Language, PlannerData } from "../types";
 import { recordGapActivity, type ProactiveNotification } from "../proactiveAssistant";
 import { Button, CloseButton } from "./UiPrimitives";
@@ -46,6 +47,19 @@ export function ProactiveNotificationCenter({
   },[open,noticeOwner,localHistory]);
   const announcements = shared && shared.owner===noticeOwner ? shared.rows : localHistory;
   const presence = useMotionPresence(open);
+  const panelRef = useRef<HTMLElement>(null);
+  useModalFocus(open && !presence.closing, panelRef);
+  useEffect(() => {
+    if (!open || presence.closing || typeof window === "undefined") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, presence.closing, onClose]);
 
   if (!presence.present) return null;
   const logGap = (item: ProactiveNotification) => {
@@ -67,7 +81,7 @@ export function ProactiveNotificationCenter({
   };
 
   return <div className="df-proactive-center-layer" data-workspace-backdrop data-motion-closing={presence.closing || undefined} inert={presence.closing} role="presentation" onMouseDown={onClose}>
-    <section className="df-proactive-center" data-workspace-panel role="dialog" aria-labelledby="df-proactive-center-title" onMouseDown={(event) => event.stopPropagation()}>
+    <section ref={panelRef} tabIndex={-1} className="df-proactive-center" data-workspace-panel role="dialog" aria-modal="true" aria-labelledby="df-proactive-center-title" onMouseDown={(event) => event.stopPropagation()}>
       <header className="df-proactive-center-head">
         <div><strong id="df-proactive-center-title">{lang === "zh" ? "主动助理" : "Proactive assistant"}</strong><small>{lang === "zh" ? `${notifications.length} 条待处理提醒` : `${notifications.length} pending message${notifications.length === 1 ? "" : "s"}`}</small></div>
         <span className="df-proactive-center-head-actions">
@@ -80,7 +94,7 @@ export function ProactiveNotificationCenter({
           <summary>{lang === "zh" ? "公告" : "Announcement"} · {(lang === "zh" ? item.zh || item.en : item.en || item.zh)?.slice(0, 32)}</summary>
           <p>{lang === "zh" ? item.zh || item.en : item.en || item.zh}</p>
         </details>)}
-        {!announcements?.length && notifications.length === 0 && <EmptyState compact title={lang === "zh" ? "目前没有新的提醒" : "You’re all caught up"} />}
+        {!announcements?.length && notifications.length === 0 && <EmptyState compact title={lang === "zh" ? "目前没有新的提醒" : "You’re all caught up"} description={lang === "zh" ? "当有开工简报、未完成任务或未安排空档时，提醒会出现在这里。" : "Briefs, unfinished tasks, and unplanned gap prompts will appear here."} />}
         {notifications.map((item) => <article key={item.id} className="df-proactive-center-item">
           <CloseButton className="df-proactive-center-item-dismiss" onClick={() => onDismiss(item)} label={lang === "zh" ? `关闭${item.title}` : `Dismiss ${item.title}`} />
           <div className="df-proactive-center-item-copy"><strong>{item.title}</strong><p>{item.body}</p></div>

@@ -106,7 +106,7 @@
   padding: 0 var(--space-2);
   border: 1px solid var(--paper-rule-strong, var(--border-default, rgba(88, 77, 61, .21)));
   border-radius: var(--radius-control);
-  color: var(--color-muted, #7b7062);
+  color: var(--text-main, var(--color-ink, #27231E));
   background: transparent;
   cursor: pointer;
   corner-shape: var(--corner-shape, squircle);
@@ -136,7 +136,7 @@
 
 .ui-button:disabled,
 #root .df-app .ui-button:disabled {
-  opacity: .42;
+  opacity: .56;
   cursor: not-allowed;
 }
 .ui-button[class~="ui-button--primary"]:not(:disabled),

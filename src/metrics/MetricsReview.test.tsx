@@ -55,7 +55,7 @@ describe("Measured time views",()=>{
     expect(html).toContain("No measured time in the previous period; no comparison");
     expect(html).not.toContain("Measured time change by project");
     const series=renderToStaticMarkup(<MetricsTimeSeries {...fixture} chart="table" grain="day" setChart={()=>{}} setGrain={()=>{}}/>);
-    expect(series).toContain("Measured time</span><strong>40 min");
+    expect(series).toMatch(/Measured time<\/span><strong[^>]*>40 min/);
     expect(series).not.toContain("1039 min");
     expect(series).toContain("Weekday × hour: completed schedules");
     const days = (result:typeof fixture.result) => timeBuckets(result.days,fixture.allocation.range,"day",0,1).rows;
