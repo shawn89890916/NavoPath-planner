@@ -38,6 +38,7 @@ import { NotificationBadge } from "./NotificationBadge";
 import type { ToolbarPluginChoice } from "./ToolbarCustomizeDrawer";
 
 const WebDownloadCta = lazy(() => import("./WebDownloadCta").then((module) => ({ default: module.WebDownloadCta })));
+const DesktopUpdateAction = lazy(() => import("./DesktopDockControls").then(({ DesktopUpdateAction }) => ({ default: DesktopUpdateAction })));
 
 const ToolbarCustomizeDrawer = lazy(() =>
   import("./ToolbarCustomizeDrawer").then((module) => ({ default: module.ToolbarCustomizeDrawer })),
@@ -63,7 +64,6 @@ export interface WorkspaceToolbarProps {
   announcement: ReactNode;
   saveStatusText: string;
   savePhase: string;
-  updateCta: ReactNode;
   notificationCount: number;
   showNotificationBadge: boolean;
   activeOwner?: string;
@@ -90,7 +90,6 @@ export function WorkspaceToolbar({
   announcement,
   saveStatusText,
   savePhase,
-  updateCta,
   notificationCount,
   showNotificationBadge,
   activeOwner,
@@ -270,11 +269,10 @@ export function WorkspaceToolbar({
           </span>
         );
       case "builtin:update-cta":
-        if (updateCta) return updateCta;
-        if (!window.desktopApi) {
-          return <Suspense fallback={null}><WebDownloadCta lang={lang} /></Suspense>;
+        if (window.desktopApi) {
+          return <Suspense fallback={null}><DesktopUpdateAction lang={lang} /></Suspense>;
         }
-        return editing ? <span className="df-toolbar-drawer-sync">{zh ? "更新 / 下载" : "Update"}</span> : null;
+        return <Suspense fallback={null}><WebDownloadCta lang={lang} /></Suspense>;
       case "builtin:search":
         return (
           <button

@@ -167,7 +167,6 @@ const AuthGate = lazy(() => import("./AuthGate"));
 const loadDesktopControls = () => import("./components/DesktopDockControls");
 const DesktopDockControls = lazy(loadDesktopControls);
 const PlatformAnnouncement = lazy(() => import("./PlatformAnnouncement").then(m => ({ default: m.PlatformAnnouncement })));
-const DesktopUpdateAction = lazy(() => loadDesktopControls().then(({ DesktopUpdateAction }) => ({ default: DesktopUpdateAction })));
 const PostUpdateNotice = lazy(() => loadDesktopControls().then(({ PostUpdateNotice }) => ({ default: PostUpdateNotice })));
 const PluginGuidePageLazy = lazy(() => import("./PluginGuidePage"));
 const loadSettingsPanel = () => import("./SettingsPanel");
@@ -11143,6 +11142,10 @@ if (cached?.data && cached?.settings) {
           ? "offline"
           : null;
 
+  const announcementBanner = !productDemo ? (
+    <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
+      history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>
+  ) : null;
   const workspaceSwitcherProps = {
     lang,
     isCloudMode: authState?.mode === "cloud" && Boolean(authState.user),
@@ -11190,17 +11193,9 @@ if (cached?.data && cached?.settings) {
             editing={toolbarEditing && !compactLayout}
             brandControl={brandControl}
             workspaceSwitcher={<Suspense fallback={null}><AccountWorkspaceSwitcher {...workspaceSwitcherProps} /></Suspense>}
-            announcement={
-              <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
-                history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>
-            }
+            announcement={announcementBanner}
             saveStatusText={saveStatusText}
             savePhase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}
-            updateCta={
-              window.desktopApi && !compactLayout ? (
-                <Suspense fallback={null}><DesktopUpdateAction lang={lang} /></Suspense>
-              ) : null
-            }
             notificationCount={proactiveNotifications.length}
             showNotificationBadge={showNotificationBadge}
             activeOwner={workspacePanel?.owner}
@@ -11340,8 +11335,7 @@ if (cached?.data && cached?.settings) {
                 </Suspense>
               )}
             </div>}
-            {compactLayout && !productDemo && <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
-              history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
+            {compactLayout && announcementBanner}
             {compactLayout && !productDemo && <span className="df-workspace-save-feedback df-compact-save-feedback" role="status" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>{saveStatusText}</span>}
             {!mobileExecution && !narrowSplitLayout && <nav className="df-compact-execute-tabs" inert={compactLayout && compactToolbarBlocked} aria-label={lang === "zh" ? "执行视图" : "Execute view"}>
               <button
