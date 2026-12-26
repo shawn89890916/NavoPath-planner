@@ -276,6 +276,40 @@ describe("createSupabasePlannerApi", () => {
     expect(eq).toHaveBeenCalledWith("user_id", user.id);
   });
 
+  it("skips full profile download in getBootstrap when cached revision matches", async () => {
+    const user = { id: "user_1", email: "user@example.com" };
+    const cachedData = { tasks: [], projects: [], events: [] } as any;
+    const cachedSettings = { language: "zh" } as any;
+    const remoteFull = { data: { tasks: [{ id: "t2" }], projects: [], events: [] }, settings: { language: "en" }, revision: 8 };
+    const maybeSingle = vi.fn()
+      .mockResolvedValueOnce({ data: { revision: 7 }, error: null })
+      .mockResolvedValueOnce({ data: { revision: 8 }, error: null })
+      .mockResolvedValueOnce({ data: remoteFull, error: null });
+    const eq = vi.fn(() => ({ maybeSingle }));
+    const select = vi.fn(() => ({ eq }));
+    const from = vi.fn(() => ({ select }));
+    createClientMock.mockReturnValue({
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: { user } }, error: null }),
+        onAuthStateChange: vi.fn(),
+      },
+      from,
+    });
+
+    const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
+    const api = createSupabasePlannerApi("https://supabase.test", "anon");
+    const first = await api.getBootstrap?.({ force: true, cachedProfile: { userId: user.id, data: cachedData, settings: cachedSettings, revision: 7 } });
+    expect(first?.revision).toBe(7);
+    expect(first?.data).toBe(cachedData);
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(select).toHaveBeenNthCalledWith(1, "revision");
+
+    const second = await api.getBootstrap?.({ force: true, cachedProfile: { userId: user.id, data: cachedData, settings: cachedSettings, revision: 7 } });
+    expect(second?.revision).toBe(8);
+    expect(select).toHaveBeenNthCalledWith(2, "revision");
+    expect(select).toHaveBeenNthCalledWith(3, "data, settings, revision");
+  });
+
   it("routes production Supabase fetches through the NavoPath origin", async () => {
     window.location = { origin: "https://navopath.com", href: "https://navopath.com/app" } as any;
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));

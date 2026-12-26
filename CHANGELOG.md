@@ -2,6 +2,12 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 28
+
+#### 改进
+
+- 启动或重载工作区时，若本机缓存已与云端版本一致，现在仅核验轻量版本号而不再重复下载完整数据；前台备用轮询也已降频并增加切窗冷却时间，减少不必要的云端流量消耗，同时保持实时同步即时生效。
+
 ### Desktop · 2.2.3 Beta 27
 
 #### 新增
@@ -4391,6 +4397,12 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 28
+
+#### Improved
+
+- When local cache already matches the latest cloud revision, startup and workspace reloads now verify only the lightweight revision instead of re-downloading the full profile; foreground fallback polling is also paced with a short cooldown to reduce redundant traffic while keeping realtime updates immediate.
 
 ### Desktop · 2.2.3 Beta 27
 

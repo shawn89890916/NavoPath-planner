@@ -581,11 +581,28 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         configured: true
       };
       if (!user) return { auth, data: null, settings: null };
+      const requestAuthVersion = authVersion;
       const space = selectedSpace(user.id);
       const key = scopeKey(user.id, space);
       const cached = options?.cachedProfile;
-      if (cached?.userId === user.id && !profileCache.has(key)) {
-        profileCache.set(key, { userId: user.id, data: cached.data, settings: cached.settings, revision: cached.revision ?? 0 });
+      const cachedRev = cached?.userId === user.id ? Number(cached.revision || 0) : 0;
+      if (cached && cachedRev > 0) {
+        if (!profileCache.has(key)) {
+          profileCache.set(key, { userId: user.id, data: cached.data, settings: cached.settings, revision: cachedRev });
+        }
+        if (options?.force) {
+          try {
+            const { data: revRow, error: revError } = await retryTransientRequest(
+              () => profileQuery(user.id, "revision", space).maybeSingle(),
+              { retryNetworkFailures: true },
+            );
+            if (!revError && revRow && Number(revRow.revision || 0) === cachedRev && isCurrentScope(user.id, space, requestAuthVersion)) {
+              return { auth, data: cached.data, settings: cached.settings, revision: cachedRev };
+            }
+          } catch {
+            // Fall through to full profile load.
+          }
+        }
       }
       const profile = await ensureProfile(user, Boolean(options?.force), space);
       return { auth, data: profile.data, settings: profile.settings, revision: profile.revision };

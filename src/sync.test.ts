@@ -25,7 +25,7 @@ describe("sync host account isolation", () => {
   });
 
   it("keeps a paced foreground revision fallback when Realtime is unavailable", () => {
-    expect(mainSource).toContain("const REMOTE_REVISION_POLL_MS = 30_000;");
+    expect(mainSource).toContain("const REMOTE_REVISION_POLL_MS = 120_000;");
     expect(mainSource).toContain("const SAVE_DEBOUNCE_MS = 750;");
     expect(mainSource).toContain("window.plannerApi.getRemoteRevision");
     expect(mainSource).toContain('window.addEventListener("pageshow", onForeground)');

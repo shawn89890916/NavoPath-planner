@@ -225,7 +225,7 @@ const SLOT_HEIGHT = 20;
 const PLANNING_THEME_PRESETS_LIGHT = ["#7EA172", "#584D3D", "#D7816A", "#0F0326", "#BE185D", "#D97706", "#2563EB"];
 const PLANNING_THEME_PRESETS_DARK  = ["#7EA172", "#FBF9FF", "#D7816A", "#584D3D", "#EC4899", "#F59E0B", "#3B82F6"];
 const SAVE_DEBOUNCE_MS = 750;
-const REMOTE_REVISION_POLL_MS = 30_000;
+const REMOTE_REVISION_POLL_MS = 120_000;
 const SYNC_RETRY_DELAYS = [1000, 3000, 8000, 20000, 30000];
 const SYNC_FAILURE_NOTICE_AFTER = 3;
 const isJevModelVersion = (modelVersion: string | undefined) =>
@@ -2156,11 +2156,15 @@ function App() {
     if (!authState?.user || !window.plannerApi.getRemoteRevision) return;
     const userId = authState.user.id;
     let disposed = false;
-    const reconcileIfNeeded = async () => {
+    let lastCheckAt = 0;
+    const reconcileIfNeeded = async (minGapMs = 0) => {
+      const now = Date.now();
       if (disposed
         || document.visibilityState !== "visible"
         || (typeof navigator !== "undefined" && navigator.onLine === false)
-        || remoteRevisionPollInFlightRef.current) return;
+        || remoteRevisionPollInFlightRef.current
+        || (minGapMs > 0 && now - lastCheckAt < minGapMs)) return;
+      lastCheckAt = now;
       remoteRevisionPollInFlightRef.current = true;
       try {
         const incomingRevision = Number(await window.plannerApi.getRemoteRevision?.() || 0);
@@ -2181,9 +2185,10 @@ function App() {
       }
     };
     const onForeground = () => {
-      if (document.visibilityState === "visible") void reconcileIfNeeded();
+      if (document.visibilityState === "visible") void reconcileIfNeeded(10_000);
     };
-    void reconcileIfNeeded();
+    if (!cloudBaselineReadyRef.current) void reconcileIfNeeded();
+    else lastCheckAt = Date.now();
     const interval = window.setInterval(() => void reconcileIfNeeded(), REMOTE_REVISION_POLL_MS);
     document.addEventListener("visibilitychange", onForeground);
     window.addEventListener("focus", onForeground);
@@ -2386,8 +2391,11 @@ if (cached?.data && cached?.settings) {
       if (cached.settings.defaultTimelineView) setTimelineView(cached.settings.defaultTimelineView);
     }
     if (cached?.remoteRevision) remoteRevisionRef.current = Math.max(remoteRevisionRef.current, cached.remoteRevision);
+    const cachedProfile = auth.mode === "cloud" && auth.user?.id && cached?.data && cached?.settings && Number(cached.remoteRevision || 0) > 0
+      ? { userId: auth.user.id, data: cached.data, settings: cached.settings, revision: Number(cached.remoteRevision) }
+      : undefined;
     let bootstrap = verifiedBootstrap ?? (api.getBootstrap
-      ? await api.getBootstrap({ force: auth.mode === "cloud" })
+      ? await api.getBootstrap({ force: auth.mode === "cloud", ...(cachedProfile ? { cachedProfile } : {}) })
       : {
         auth,
         data: await api.getData(),
