@@ -1,0 +1,25 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0-beta.1",
+  "apiVersion": 2,
+  "minAppVersion": "2.2.3-beta.27",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "class-timetable",
+  "name": "Class Timetable",
+  "description": "Import and color multiple class timetables on the timeline.",
+  "main": "main.js",
+  "permissions": [
+    "calendar.background",
+    "calendar.courses",
+    "settings.read",
+    "settings.write",
+    "ui.workspace"
+  ]
+}

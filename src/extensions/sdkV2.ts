@@ -9,7 +9,8 @@ export type V2Capability =
   | "tasks.read" | "tasks.write" | "activity.read"
   | "storage.read" | "storage.write" | "projects.read" | "settings.read" | "settings.write"
   | "ui.tasksGroup" | "ui.workspace" | "ui.planning" | "ui.settings" | "ui.toast"
-  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets" | "timer.mode" | "timer.focusPreset" | "recurrence.rule" | "recurrence.editor";
+  | "metrics.provider" | "connections.weread" | "activity.recordCounter" | "workspace.today.read" | "ui.command" | "ui.taskList" | "ui.taskBoard" | "ui.timelinePresets" | "timer.mode" | "timer.focusPreset" | "recurrence.rule" | "recurrence.editor"
+  | "network.weather" | "ui.launcherStatus" | "calendar.background" | "calendar.courses";
 
 export interface V2ManifestContract {
   readonly apiVersion: 2;
@@ -286,6 +287,54 @@ export type V2WeReadReply =
       readonly accountId?: string; readonly checkedAt?: string; readonly payload?: V2Json }
   | { readonly ok: false; readonly code: string };
 
+export type V2WeatherGlyph = "sun" | "cloud" | "fog" | "rain" | "snow" | "storm" | "unknown";
+export interface V2LauncherStatus {
+  readonly label: string;
+  readonly weather?: V2WeatherGlyph;
+  readonly active?: boolean;
+}
+export interface V2CalendarBackgroundEvent {
+  readonly fixedCourse?: boolean;
+  readonly timetableHidden?: boolean;
+  readonly timetableId?: string;
+}
+export interface V2CourseRecurrence {
+  readonly mode: "scheduled";
+  readonly frequency: "weekly";
+  readonly startDate: string;
+  readonly startTime: string;
+  readonly durationMinutes: number;
+  readonly interval?: number;
+  readonly weekdays?: readonly number[];
+}
+export interface V2CourseEvent {
+  readonly id: string;
+  readonly title: string;
+  readonly date: string;
+  readonly startTime: string;
+  readonly endTime: string;
+  readonly details?: string;
+  readonly recurrence?: V2CourseRecurrence;
+  readonly timetableId?: string;
+  readonly timetableName?: string;
+  readonly timetableColor?: string;
+  readonly timetableHidden?: boolean;
+}
+export interface V2CourseGroupMeta {
+  readonly id: string;
+  readonly name: string;
+  readonly color: string;
+  readonly hidden?: boolean;
+}
+export interface V2CourseGroupPatch {
+  readonly name?: string;
+  readonly color?: string;
+  readonly hidden?: boolean;
+}
+export interface V2CourseMergeResult {
+  readonly added: number;
+  readonly total: number;
+}
 export interface PluginContextV2 {
   readonly apiVersion: 2;
   readonly id: string;
@@ -341,7 +390,22 @@ export interface PluginContextV2 {
     registerWorkspacePage(page: V2Page): V2Dispose;
     registerPlanningView(page: V2Page): V2Dispose;
     registerSettingsPage(page: V2Page): V2Dispose;
+    setLauncherStatus(status: V2LauncherStatus | null): void;
     toast(message: string): void;
+  };
+  readonly network: {
+    fetchWeatherJson(url: string, options?: { readonly timeoutMs?: number }): Promise<V2Json>;
+  };
+  readonly calendar: {
+    registerBackground(predicate: (event: V2CalendarBackgroundEvent) => boolean): V2Dispose;
+    readonly courses: {
+      list(): Promise<readonly V2CourseEvent[]>;
+      merge(events: readonly V2CourseEvent[], group?: V2CourseGroupMeta): Promise<V2CourseMergeResult>;
+      updateGroup(id: string, patch: V2CourseGroupPatch): Promise<boolean>;
+      removeGroup(id: string): Promise<boolean>;
+      removeCourse(id: string): Promise<boolean>;
+      subscribe(listener: () => void): V2Dispose;
+    };
   };
   readonly connections: {
     readonly weread: {

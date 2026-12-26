@@ -37,6 +37,18 @@ test("Reading v2 builds independently of the host", async () => {
   assert.equal(pkg.manifest.id,"reading");
 });
 
+test("Weather and Class Timetable v2 build independently within budget", async () => {
+  for (const id of ["weather", "class-timetable"]) {
+    const a = await buildPluginPreview(id);
+    const b = await buildPluginPreview(id);
+    assert.equal(a.sha256, b.sha256);
+    assert.ok(Buffer.byteLength(a.data) <= MAX_PREVIEW_PACKAGE_BYTES, `${id} size ${Buffer.byteLength(a.data)}`);
+    const pkg = await readPackage(new TextEncoder().encode(a.data));
+    assert.equal(pkg.manifest.apiVersion, 2);
+    assert.equal(pkg.manifest.id, id);
+  }
+});
+
 test("protocol 2 release artifacts use a separate catalog and immutable hashed paths",async()=>{
   const first=await buildPreviewCatalog("https://navopath.com/extensions-preview/",["reading"]);
   const second=await buildPreviewCatalog("https://navopath.com/extensions-preview/",["reading"]);

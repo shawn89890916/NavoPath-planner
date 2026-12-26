@@ -655,12 +655,13 @@ export class ExtensionService {
     const weReadApi = (window.desktopApi as {
       readingWeReadV2?: (scope: string, command: WeReadRequest) => Promise<WeReadReply>;
     } | undefined)?.readingWeReadV2;
+    const setLauncherStatus = (status?: PluginLauncherStatus) => { if (sameWorkspace()) this.setLauncherStatus(key, status); };
     return loadV2Preview(pkg, {
-      key, host, platform: platform(), isCurrent, storage,
+      key, host, platform: platform(), isCurrent, storage, setLauncherStatus,
       timer: (key === "official:pomodoro") ? {
         canSettle: sameWorkspace,
         readConfig: () => sameWorkspace() ? this.getConfig(key) : {},
-        setLauncherStatus: (status) => { if (sameWorkspace()) this.setLauncherStatus(key, status); },
+        setLauncherStatus,
       } : undefined,
       settings: {
         read: (name) => {

@@ -1,7 +1,8 @@
-import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose } from "./types";
+import type { ExtensionContribution, ExtensionTaskGroup, ExtensionHost, ExtensionPackage, ExtensionPlatform, Dispose, PluginLauncherStatus } from "./types";
 import type { PluginModuleV2, V2ContributionKind, V2Page, V2TaskGroup, V2Task, V2TaskQuery, V2MetricsProvider, V2Command, V2TaskListView, V2TaskBoardView, V2TimelinePresets, V2RecurrenceRules, V2TimerMode, V2FocusTimerPreset } from "./sdkV2";
 import { activateV2, negotiateV2, V2ContractError, type V2HostAdapter } from "./runtimeV2";
-import { createResourceUrls } from "./runtime";
+import { createResourceUrls, emitPluginEvent } from "./runtime";
+import { registerCalendarBackground } from "./calendarBackgrounds";
 import { registerFocusTimerPreset } from "./timers";
 import { registerV2Timer, type V2TimerBridge } from "./runtimeV2Timer";
 import { v2PreviewCapabilities, validV2PreviewPermissions } from "./v2PreviewPolicy";
@@ -20,7 +21,9 @@ export interface V2PreviewBridge {
   subscribeWorkspace?(listener: () => void): Dispose;
   subscribeProjects?(listener: () => void): Dispose;
   registerCommand?(command: V2Command): Dispose;
+  setLauncherStatus?(status?: PluginLauncherStatus): void;
   weread?: V2HostAdapter["weread"];
+  fetch?: typeof globalThis.fetch;
   engagementEnabled?(): boolean;
   register(kind: "views" | "settingsPages", contribution: ExtensionContribution): Dispose;
 }
@@ -82,7 +85,11 @@ export async function loadV2Preview(
       (capability !== "timer.focusPreset" || bridge.key === "official:pomodoro") &&
       (!capability.startsWith("recurrence.") || (bridge.key === "official:habits" && !!bridge.registerHabitRecurrence)) &&
       (capability !== "ui.timelinePresets" || bridge.key === "official:schedule-templates") &&
-      (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)))),
+      (capability !== "connections.weread" || (bridge.key === "official:reading" && !!bridge.weread)) &&
+      (capability !== "network.weather" || bridge.key === "official:weather") &&
+      (capability !== "ui.launcherStatus" || (bridge.key === "official:weather" && !!bridge.setLauncherStatus)) &&
+      (capability !== "calendar.background" || bridge.key === "official:class-timetable") &&
+      (capability !== "calendar.courses" || (bridge.key === "official:class-timetable" && !!bridge.subscribeWorkspace)))),
     granted: new Set(permissions), isCurrent: bridge.isCurrent,
     tasks: { list: query => listTasks(bridge, query),
       async resolveEntityLinks(taskIds, entityIds, signal) {
@@ -112,6 +119,84 @@ export async function loadV2Preview(
     settings: bridge.settings,
     storage: bridge.storage,
     weread: bridge.weread,
+    setLauncherStatus: bridge.setLauncherStatus,
+    network: bridge.key === "official:weather" ? {
+      async fetchWeatherJson(rawUrl, options, signal) {
+        const { validateWeatherUrl, readBoundedJson } = await import("./runtimeV2Courses");
+        const url = validateWeatherUrl(rawUrl);
+        if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Weather is inactive");
+        const timeoutMs = Math.max(1000, Math.min(15_000, Number(options?.timeoutMs) || 15_000));
+        const request = new AbortController();
+        const onAbort = () => request.abort();
+        signal.addEventListener("abort", onAbort, { once: true });
+        const timer = setTimeout(() => request.abort(), timeoutMs);
+        try {
+          const fetcher = bridge.fetch ?? globalThis.fetch;
+          const response = await fetcher(url.href, { signal: request.signal, cache: "no-store", redirect: "error" });
+          return await readBoundedJson(response);
+        } finally {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", onAbort);
+        }
+      },
+    } : undefined,
+    calendar: bridge.key === "official:class-timetable" ? {
+      registerBackground(predicate) {
+        let active = true;
+        const off = registerCalendarBackground(event => active && bridge.isCurrent() && predicate({
+          fixedCourse: event.fixedCourse,
+          timetableHidden: event.timetableHidden,
+          timetableId: event.timetableId,
+        }));
+        emitPluginEvent("calendar:backgrounds-changed");
+        return () => {
+          if (!active) return;
+          active = false;
+          off();
+          emitPluginEvent("calendar:backgrounds-changed");
+        };
+      },
+      courses: bridge.subscribeWorkspace ? {
+        async list(signal) {
+          const { listCourses } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          return listCourses(bridge.host.getData());
+        },
+        async merge(events, group, signal) {
+          const { mergeCourses } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, result } = mergeCourses(current, events, group);
+          if (next !== current) await bridge.host.saveData(next);
+          return result;
+        },
+        async updateGroup(id, patch, signal) {
+          const { updateCourseGroup } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, changed } = updateCourseGroup(current, id, patch);
+          if (changed) await bridge.host.saveData(next);
+          return changed;
+        },
+        async removeGroup(id, signal) {
+          const { removeCourseGroup } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, changed } = removeCourseGroup(current, id);
+          if (changed) await bridge.host.saveData(next);
+          return changed;
+        },
+        async removeCourse(id, signal) {
+          const { removeCourseById } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, changed } = removeCourseById(current, id);
+          if (changed) await bridge.host.saveData(next);
+          return changed;
+        },
+        subscribe: bridge.subscribeWorkspace,
+      } : undefined,
+    } : undefined,
     activity: {
       ownsBackground: () => bridge.host.counterActivity?.ownsBackground() === true,
       async recordCounter(command, signal) {

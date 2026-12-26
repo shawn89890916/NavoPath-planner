@@ -1,0 +1,27 @@
+{
+  "author": "NavoPath",
+  "version": "2.0.0-beta.1",
+  "apiVersion": 2,
+  "minAppVersion": "2.2.3-beta.27",
+  "platforms": [
+    "desktop",
+    "web",
+    "mobile"
+  ],
+  "repository": "https://github.com/shawn89890916/NavoPath-planner",
+  "license": "MIT",
+  "kind": "plugin",
+  "id": "weather",
+  "name": "Weather",
+  "description": "Real current weather and daily high, low and precipitation from Open-Meteo.",
+  "main": "main.js",
+  "permissions": [
+    "network.weather",
+    "settings.read",
+    "settings.write",
+    "storage.read",
+    "storage.write",
+    "ui.launcherStatus",
+    "ui.workspace"
+  ]
+}

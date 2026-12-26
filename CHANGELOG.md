@@ -2,6 +2,24 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 27
+
+#### 新增
+
+- 扩展插件运行时 2.0 能力，支持受限天气网络请求、启动器状态展示以及课表固定课程背景与分组管理。
+
+### Plugin · weather · 2.0.0-beta.1
+
+#### 新增
+
+- 新增天气插件 Runtime 2 预览包，支持城市搜索、离线天气缓存、本机独立保存 API 密钥及与旧版设置的兼容回滚。
+
+### Plugin · class-timetable · 2.0.0-beta.1
+
+#### 新增
+
+- 新增课表插件 Runtime 2 预览包，支持固定课程背景显隐、多套课表 JSON 导入、冲突检测及与旧版数据的兼容回滚。
+
 ### Desktop · 2.2.3 Beta 26
 
 #### 改进
@@ -4373,6 +4391,24 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 27
+
+#### Added
+
+- Extended Plugin Runtime 2.0 with restricted weather network access, launcher status publishing, and fixed-course background and timetable group management.
+
+### Plugin · weather · 2.0.0-beta.1
+
+#### Added
+
+- Added the Weather Runtime 2 preview package with city search, offline forecast caching, device-local API key isolation, and V1 setting compatibility for rollback.
+
+### Plugin · class-timetable · 2.0.0-beta.1
+
+#### Added
+
+- Added the Class Timetable Runtime 2 preview package with fixed-course background visibility, multi-timetable JSON import, overlap detection, and V1 data compatibility for rollback.
 
 ### Desktop · 2.2.3 Beta 26
 

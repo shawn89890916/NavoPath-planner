@@ -3,6 +3,7 @@ import type {
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
   V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2RecurrenceInput, V2RecurrenceRules, V2HabitEditorDraft, V2HabitEdit, V2HabitEditorForm, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode, V2FocusTimerPreset,
+  V2LauncherStatus, V2WeatherGlyph, V2CalendarBackgroundEvent, V2CourseEvent, V2CourseGroupMeta, V2CourseGroupPatch, V2CourseMergeResult,
 } from "./sdkV2";
 
 function checkedHabitEditorForm(form: V2HabitEditorForm) {
@@ -76,6 +77,21 @@ export interface V2HostAdapter {
     request(command: V2WeReadRequest, signal: AbortSignal): Promise<V2WeReadReply>;
   };
   contribute?<K extends V2ContributionKind>(kind: K, stableId: string, value: V2ContributionMap[K]): V2Dispose;
+  network?: {
+    fetchWeatherJson(url: string, options: { readonly timeoutMs?: number } | undefined, signal: AbortSignal): Promise<V2Json>;
+  };
+  setLauncherStatus?(status?: V2LauncherStatus): void;
+  calendar?: {
+    registerBackground?(predicate: (event: V2CalendarBackgroundEvent) => boolean): V2Dispose;
+    courses?: {
+      list(signal: AbortSignal): Promise<readonly V2CourseEvent[]>;
+      merge(events: readonly V2CourseEvent[], group: V2CourseGroupMeta | undefined, signal: AbortSignal): Promise<V2CourseMergeResult>;
+      updateGroup(id: string, patch: V2CourseGroupPatch, signal: AbortSignal): Promise<boolean>;
+      removeGroup(id: string, signal: AbortSignal): Promise<boolean>;
+      removeCourse(id: string, signal: AbortSignal): Promise<boolean>;
+      subscribe(listener: () => void): V2Dispose;
+    };
+  };
   toast?(message: string): void;
 }
 export class V2ContractError extends Error {
@@ -84,7 +100,9 @@ export class V2ContractError extends Error {
 const capabilities = new Set<V2Capability>([
   "tasks.read", "tasks.write", "activity.read", "storage.read", "storage.write", "projects.read", "settings.read", "settings.write",
   "ui.tasksGroup", "ui.workspace", "ui.planning", "ui.settings", "ui.toast", "metrics.provider", "connections.weread", "activity.recordCounter", "workspace.today.read", "ui.command", "ui.taskList", "ui.taskBoard", "ui.timelinePresets", "timer.mode", "timer.focusPreset", "recurrence.rule", "recurrence.editor",
+  "network.weather", "ui.launcherStatus", "calendar.background", "calendar.courses",
 ]);
+const weatherGlyphSet = new Set<V2WeatherGlyph>(["sun", "cloud", "fog", "rain", "snow", "storm", "unknown"]);
 function validId(id: string) { return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(id); }
 function validateTaskBoard(board: V2TaskBoardView): V2TaskBoardView {
   const invalid = () => new V2ContractError("INVALID_INPUT", "Task board groups must cover each allowed destination once");
@@ -147,8 +165,13 @@ export function negotiateV2(manifest: V2ManifestContract, host: V2HostAdapter): 
       : capability === "storage.read" ? host.storage?.read
       : capability === "storage.write" ? host.storage?.write
       : capability === "connections.weread" ? host.weread?.request
+      : capability === "network.weather" ? host.network?.fetchWeatherJson
+      : capability === "ui.launcherStatus" ? host.setLauncherStatus
+      : capability === "calendar.background" ? host.calendar?.registerBackground
+      : capability === "calendar.courses" ? host.calendar?.courses?.list
       : capability === "ui.toast" ? host.toast : host.contribute;
-    if (!adapter || (capability === "workspace.today.read" && !host.dailyOverview?.subscribe) || (capability === "projects.read" && !host.projects?.subscribe) || (capability === "activity.recordCounter" && !host.activity?.ownsBackground) || (capability === "storage.read" && !host.storage?.subscribe)) {
+    if (!adapter || (capability === "workspace.today.read" && !host.dailyOverview?.subscribe) || (capability === "projects.read" && !host.projects?.subscribe) || (capability === "activity.recordCounter" && !host.activity?.ownsBackground) || (capability === "storage.read" && !host.storage?.subscribe) ||
+        (capability === "calendar.courses" && (!host.calendar?.courses?.merge || !host.calendar?.courses?.updateGroup || !host.calendar?.courses?.removeGroup || !host.calendar?.courses?.removeCourse || !host.calendar?.courses?.subscribe))) {
       throw new V2ContractError("UNSUPPORTED_CAPABILITY", capability);
     }
   }
@@ -159,6 +182,7 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
   const controller = new AbortController();
   const cleanups = new Set<V2Dispose>();
   const contributionKeys = new Set<string>();
+  let launcherStatusTracked = false;
   let closing: Promise<void> | undefined;
   const check = (capability?: V2Capability) => {
     if (controller.signal.aborted || !host.isCurrent()) throw new V2ContractError("INACTIVE", "Plugin activation ended");
@@ -442,7 +466,65 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
       registerWorkspacePage: (page: V2Page) => contribute("ui.workspace", page),
       registerPlanningView: (page: V2Page) => contribute("ui.planning", page),
       registerSettingsPage: (page: V2Page) => contribute("ui.settings", page),
+      setLauncherStatus: (status: V2LauncherStatus | null) => {
+        check("ui.launcherStatus");
+        if (!launcherStatusTracked) {
+          launcherStatusTracked = true;
+          cleanups.add(() => { host.setLauncherStatus?.(undefined); });
+        }
+        if (status === null) { host.setLauncherStatus!(undefined); return; }
+        if (!status || typeof status.label !== "string" || !status.label.trim()) {
+          throw new V2ContractError("INVALID_INPUT", "Invalid launcher status");
+        }
+        if (status.weather !== undefined && !weatherGlyphSet.has(status.weather)) {
+          throw new V2ContractError("INVALID_INPUT", "Invalid weather glyph");
+        }
+        host.setLauncherStatus!({
+          label: status.label.slice(0, 240),
+          ...(status.weather !== undefined ? { weather: status.weather } : {}),
+          active: status.active === true,
+        });
+      },
       toast: (message: string) => { check("ui.toast"); host.toast!(message); },
+    }),
+    network: Object.freeze({
+      fetchWeatherJson: (url: string, options?: { readonly timeoutMs?: number }) => call("network.weather", () => {
+        if (typeof url !== "string" || !url.trim()) throw new V2ContractError("INVALID_INPUT", "Invalid weather URL");
+        return host.network!.fetchWeatherJson(url, options ? { timeoutMs: options.timeoutMs } : undefined, controller.signal);
+      }),
+    }),
+    calendar: Object.freeze({
+      registerBackground: (predicate: (event: V2CalendarBackgroundEvent) => boolean) => {
+        check("calendar.background");
+        if (typeof predicate !== "function") throw new V2ContractError("INVALID_INPUT", "Invalid calendar background predicate");
+        let active = true;
+        const off = host.calendar!.registerBackground!(event => {
+          if (!active || controller.signal.aborted || !host.isCurrent()) return false;
+          return predicate({
+            fixedCourse: event.fixedCourse === true,
+            timetableHidden: event.timetableHidden === true,
+            ...(event.timetableId ? { timetableId: event.timetableId } : {}),
+          }) === true;
+        });
+        return track(async () => { active = false; await off(); });
+      },
+      courses: Object.freeze({
+        list: () => call("calendar.courses", () => host.calendar!.courses!.list(controller.signal)),
+        merge: (events: readonly V2CourseEvent[], group?: V2CourseGroupMeta) => call("calendar.courses", () =>
+          host.calendar!.courses!.merge(structuredClone(events), structuredClone(group), controller.signal)),
+        updateGroup: (id: string, patch: V2CourseGroupPatch) => call("calendar.courses", () =>
+          host.calendar!.courses!.updateGroup(id, structuredClone(patch), controller.signal)),
+        removeGroup: (id: string) => call("calendar.courses", () =>
+          host.calendar!.courses!.removeGroup(id, controller.signal)),
+        removeCourse: (id: string) => call("calendar.courses", () =>
+          host.calendar!.courses!.removeCourse(id, controller.signal)),
+        subscribe: (listener: () => void) => {
+          check("calendar.courses");
+          return track(host.calendar!.courses!.subscribe(() => {
+            if (!controller.signal.aborted && host.isCurrent()) listener();
+          }));
+        },
+      }),
     }),
     connections: Object.freeze({
       weread: Object.freeze({
