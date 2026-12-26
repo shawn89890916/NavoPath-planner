@@ -39,7 +39,7 @@ jobs:
         if: hashFiles('vite.developer.config.ts') == ''
         uses: actions/checkout@v7
         with:
-          ref: 5beb402a7134539e0cdc39ab576d8f99664f4de4
+          ref: ccb12f5e715412404002a6c7f5b8bedc2d6aa11d
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:

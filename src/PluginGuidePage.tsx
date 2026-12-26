@@ -87,6 +87,7 @@ export default function PluginGuidePage() {
   return <main className="df-doc-page changelog-like df-api-doc-page">
     <nav className="df-doc-topbar" aria-label={zh ? "文档导航" : "Documentation navigation"}>
       <a href="/app">← {labels.back}</a>
+      <a href="https://developer.navopath.com" target="_blank" rel="noopener noreferrer">developer.navopath.com ↗</a>
       <div className="df-doc-topbar-tools"><span>{zh ? "开发者文档" : "DEVELOPER DOCS"}</span>
         <div className="df-doc-language" aria-label={zh ? "文档语言" : "Documentation language"}>
           <button type="button" className={zh ? "active" : ""} aria-pressed={zh} onClick={() => setLanguage("zh")}>中文</button>
