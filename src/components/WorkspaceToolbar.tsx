@@ -269,7 +269,7 @@ export function WorkspaceToolbar({
           </span>
         );
       case "builtin:update-cta":
-        if (window.desktopApi) {
+        if (typeof window !== "undefined" && window.desktopApi) {
           return <Suspense fallback={null}><DesktopUpdateAction lang={lang} /></Suspense>;
         }
         return <Suspense fallback={null}><WebDownloadCta lang={lang} /></Suspense>;
@@ -420,9 +420,9 @@ export function WorkspaceToolbar({
             </div>
           );
         })}
-        {announcement}
         {error && <p className="df-extension-view-error" role="alert">{error}</p>}
       </div>
+      {announcement}
       {editing && (
         <Suspense fallback={null}>
           <ToolbarCustomizeDrawer

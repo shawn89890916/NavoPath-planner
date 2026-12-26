@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 import { ToolbarCustomizeDrawer } from "./ToolbarCustomizeDrawer";
+import { WorkspaceToolbar } from "./WorkspaceToolbar";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -87,6 +88,44 @@ describe("ToolbarCustomizeDrawer", () => {
     const text = JSON.stringify(tree.toJSON());
     expect(text).toContain("仅本机保存");
     expect(text).not.toContain("已移除「设置」按钮");
+    act(() => tree.unmount());
+  });
+});
+
+describe("WorkspaceToolbar", () => {
+  it("renders announcement outside .df-toolbar-flow so it is not clipped or squeezed", () => {
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(
+        <WorkspaceToolbar
+          lang="en"
+          accountScope="local"
+          settings={{ taskPaneSide: "left" }}
+          onSaveSettings={vi.fn()}
+          editing={false}
+          brandControl={<span>Brand</span>}
+          workspaceSwitcher={<span>Workspace</span>}
+          announcement={<div className="df-platform-announcement">Notice</div>}
+          saveStatusText="Saved"
+          savePhase="idle"
+          notificationCount={0}
+          showNotificationBadge={true}
+          onHistory={vi.fn()}
+          onOpenPage={vi.fn()}
+          onAddPlugins={vi.fn()}
+          onPluginSettings={vi.fn()}
+          onOpenSearch={vi.fn()}
+          onOpenNotifications={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onEditingChange={vi.fn()}
+        />,
+      );
+    });
+
+    const toolbarFlow = tree.root.findByProps({ className: "df-toolbar-flow" });
+    expect(toolbarFlow.findAllByProps({ className: "df-platform-announcement" })).toHaveLength(0);
+    const announcements = tree.root.findAllByProps({ className: "df-platform-announcement" });
+    expect(announcements).toHaveLength(1);
     act(() => tree.unmount());
   });
 });

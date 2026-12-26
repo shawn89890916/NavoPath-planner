@@ -17533,7 +17533,7 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
 #root .df-app.mode-execute.theme-dark .df-quick-add-submit { background: var(--bg-app); }
 /* Browser review follow-up: keep compact controls in the viewport and let the
    timeline own the remaining height instead of leaving a dead lower shelf. */
-#root .df-app .df-header-right > .df-user-avatar {
+#root .df-app :is(.df-header-right > .df-user-avatar, .df-toolbar-flow .df-user-avatar) {
   width: 36px;
   height: 36px;
   border: 0;
@@ -19321,6 +19321,28 @@ body[data-navopath-base-theme="light"],
 }
 .df-header-inner > .df-platform-announcement:is(:not([data-severity=info]),:has([aria-expanded=true])) {
   grid-column:1/-1; grid-row:2; width:100%; margin:0 0 5px; max-height:25vh; overflow:auto;
+}
+#root .df-app .df-header:has(> .df-toolbar-flow):has(> .df-platform-announcement) {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+}
+#root .df-app .df-header:has(> .df-platform-announcement) > .df-toolbar-flow {
+  height: var(--workspace-header-height);
+  flex: 0 0 auto;
+}
+.df-header > .df-platform-announcement {
+  align-self: center;
+  max-width: min(760px, calc(100% - 16px));
+  margin: 0 8px 5px;
+}
+.df-header > .df-platform-announcement:is(:not([data-severity=info]), :has([aria-expanded=true])) {
+  align-self: stretch;
+  width: calc(100% - 16px);
+  max-width: none;
+  margin: 0 8px 5px;
+  max-height: 25vh;
+  overflow: auto;
 }
 .df-notice-history { padding:12px; border-bottom:1px solid var(--paper-rule); overflow-wrap:anywhere; }
 .df-notice-history summary { cursor:pointer; }

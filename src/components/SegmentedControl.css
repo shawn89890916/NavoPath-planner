@@ -1,5 +1,5 @@
 /* One rail/selection shape. Themes set the material, not the gesture. */
-:is(#root .df-app, #root, .df-widget-popover-root) .np-segmented.np-segmented {
+:is(#root .df-app, #root, .df-widget-popover-root, .df-toolbar-drawer) .np-segmented.np-segmented {
   --np-segment-height: 34px;
   --np-segment-half: 17;
   --np-segment-inset: 4px;
