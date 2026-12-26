@@ -4,6 +4,7 @@ import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { McpAgent } from "agents/mcp";
 import { fromSupabaseUrl, withOAuthProtectedResource, withSupabase } from "@supabase/server";
 import { z } from "zod";
+import { withMcpPropsNamespace } from "./mcpNamespace";
 import { cloudDriveSyncAllowed, combineSyncSnapshot } from "./syncSnapshot";
 import { buildCalendarFeed, buildSuperProductivityHistoryFeed } from "./calendarFeed";
 import { createHistoryToken, parseHistoryToken, verifyHistoryToken } from "./calendarHistoryToken";
@@ -718,8 +719,9 @@ function oauthProtectedMcp(request: Request, env: Env, ctx: ExecutionContext) {
       if (!await admit(env,userClaims.id,"mcp")) return limited();
       // Existing tools use the NavoPath profile and sync bridge service path.
       // The user ID comes only from the verified Supabase JWT, never tool input.
-      (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: userClaims.id, scopeMode: "all", boundWorkspaceId: null };
-      return mcpHandler.fetch(oauthRequest, env, ctx);
+      const props: AgentProps = { userId: userClaims.id, scopeMode: "all", boundWorkspaceId: null };
+      (ctx as ExecutionContext & { props?: AgentProps }).props = props;
+      return mcpHandler.fetch(oauthRequest, withMcpPropsNamespace(env, props, request.method), ctx);
     }),
   );
   return oauthHandler(request, env).then((response) => {
@@ -895,8 +897,9 @@ export default {
       if (auth === tokenLookupUnavailable) return tokenLookupUnavailableResponse();
       if (auth) {
         if (!await admit(env,auth.userId,"mcp")) return limited();
-        (ctx as ExecutionContext & { props?: AgentProps }).props = { userId: auth.userId, scopeMode: auth.scopeMode, boundWorkspaceId: auth.boundWorkspaceId };
-        return mcpHandler.fetch(request, env, ctx);
+        const props: AgentProps = { userId: auth.userId, scopeMode: auth.scopeMode, boundWorkspaceId: auth.boundWorkspaceId };
+        (ctx as ExecutionContext & { props?: AgentProps }).props = props;
+        return mcpHandler.fetch(request, withMcpPropsNamespace(env, props, request.method), ctx);
       }
       return new Response(JSON.stringify({ error: "Invalid or revoked NavoPath device token." }), {
         status: 401,
