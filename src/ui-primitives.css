@@ -1096,3 +1096,11 @@
 @media (hover: none), (pointer: coarse) {
   :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button { min-height: 44px; }
 }
+
+.np-icon {
+  stroke-linecap: var(--np-icon-linecap, round);
+  stroke-linejoin: var(--np-icon-linejoin, round);
+}
+:root[data-navopath-brand-marks="monochrome"] .np-connection-icon path {
+  fill: currentColor;
+}

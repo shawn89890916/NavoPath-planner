@@ -3,6 +3,15 @@ import type { PluginMcpDeclaration } from "./pluginMcp";
 export type ExtensionKind = "plugin" | "theme";
 export type ExtensionPlatform = "desktop" | "web" | "mobile";
 export type ThemeSurfaceEngine = "liquid-glass";
+export interface ThemeIconStyle {
+  strokeWidth?: number;
+  linecap?: "round" | "butt" | "square";
+  brandMarks?: "color" | "monochrome";
+}
+export interface ThemeIconConfig {
+  style?: ThemeIconStyle;
+  overrides?: Record<string, string>;
+}
 type SelectOption = { type: "select"; default: string; choices: { value: string; label: string }[] };
 export type ThemeOption = { key: string; label: string; variable: string } & (
   | { type: "color" | "number" | "string" | "boolean"; default: string | number | boolean; min?: number; max?: number; step?: number }
@@ -23,6 +32,8 @@ export interface ExtensionManifest {
   main?: string; desktop?: string; styles?: string; preview?: string; previews?: { light: string; dark: string }; options?: ThemeOption[];
   /** Optional declarative surface renderer for themes (never executable code). */
   surfaceEngine?: ThemeSurfaceEngine;
+  /** Optional declarative icon styling and monochrome SVG overrides for themes. */
+  icons?: ThemeIconConfig;
   /** Simple plugin options use the same native controls as core settings. */
   settingsOptions?: PluginSettingOption[];
   /** Optional square, single-color SVG used by the market and host launcher. */

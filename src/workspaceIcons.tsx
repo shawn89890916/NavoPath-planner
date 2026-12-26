@@ -1,4 +1,6 @@
 import type { Language, WorkspaceInfo } from "./types";
+import { useIconOverride } from "./icons/iconPackStore";
+import { NavoSvgIcon } from "./icons/NavoSvgIcon";
 import {
   UiBookOpenIcon,
   UiBriefcaseIcon,
@@ -80,6 +82,11 @@ export function WorkspaceIcon({
   className?: string;
 }) {
   const key = normalizeWorkspaceIcon(icon, isDefault);
+  const iconId = `workspace.${key}`;
+  const override = useIconOverride(iconId);
+  if (override) {
+    return <NavoSvgIcon iconId={iconId} primitives={override} size={size} className={className} />;
+  }
   const Icon = {
     home: UiHomeIcon,
     folder: UiFolderIcon,
@@ -90,7 +97,7 @@ export function WorkspaceIcon({
     calendar: UiCalendarDaysIcon,
     file: UiFileTextIcon,
   }[key];
-  return <Icon size={size} className={className} />;
+  return <Icon size={size} className={className} data-navo-icon={iconId} />;
 }
 
 export function workspaceDisplayTitle(

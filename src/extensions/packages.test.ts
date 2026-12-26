@@ -144,4 +144,63 @@ describe("community extension packages", () => {
     plugin.manifest.surfaceEngine = "liquid-glass";
     expect(() => parsePackage(strToU8(JSON.stringify(plugin)))).toThrow("surface engine");
   });
+
+  it("validates declarative theme icons, rejects protected brand overrides, and validates bundled override SVGs", () => {
+    const validSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8"/></svg>';
+    const theme = JSON.parse(linenPackageText);
+    theme.manifest.icons = {
+      style: { strokeWidth: 1.5, linecap: "square", brandMarks: "monochrome" },
+      overrides: { "ui.settings": "icons/settings.svg", "workspace.home": "icons/home.svg" },
+    };
+    theme.files["icons/settings.svg"] = { encoding: "utf8", data: validSvg };
+    theme.files["icons/home.svg"] = { encoding: "utf8", data: validSvg };
+    expect(parsePackage(strToU8(JSON.stringify(theme))).manifest.icons).toEqual(theme.manifest.icons);
+
+    const plugin = JSON.parse(weatherPackageText);
+    plugin.manifest.icons = { style: { strokeWidth: 1.5 } };
+    expect(() => parsePackage(strToU8(JSON.stringify(plugin)))).toThrow("only supported for themes");
+
+    const brandOverride = JSON.parse(linenPackageText);
+    brandOverride.manifest.icons = { overrides: { "brand.navopath-mark": "icons/mark.svg" } };
+    brandOverride.files["icons/mark.svg"] = { encoding: "utf8", data: validSvg };
+    expect(() => parsePackage(strToU8(JSON.stringify(brandOverride)))).toThrow("Protected brand icon");
+
+    const badStroke = JSON.parse(linenPackageText);
+    badStroke.manifest.icons = { style: { strokeWidth: 3 } };
+    expect(() => parsePackage(strToU8(JSON.stringify(badStroke)))).toThrow("strokeWidth");
+
+    const lowStroke = JSON.parse(linenPackageText);
+    lowStroke.manifest.icons = { style: { strokeWidth: 0.5 } };
+    expect(() => parsePackage(strToU8(JSON.stringify(lowStroke)))).toThrow("strokeWidth");
+
+    const badCap = JSON.parse(linenPackageText);
+    badCap.manifest.icons = { style: { linecap: "triangle" } };
+    expect(() => parsePackage(strToU8(JSON.stringify(badCap)))).toThrow("linecap");
+
+    const badBrandMode = JSON.parse(linenPackageText);
+    badBrandMode.manifest.icons = { style: { brandMarks: "duotone" } };
+    expect(() => parsePackage(strToU8(JSON.stringify(badBrandMode)))).toThrow("brandMarks");
+
+    const badId = JSON.parse(linenPackageText);
+    badId.manifest.icons = { overrides: { "ui.does-not-exist": "icons/settings.svg" } };
+    badId.files["icons/settings.svg"] = { encoding: "utf8", data: validSvg };
+    expect(() => parsePackage(strToU8(JSON.stringify(badId)))).toThrow("Invalid theme icon id");
+
+    const badPath = JSON.parse(linenPackageText);
+    badPath.manifest.icons = { overrides: { "ui.settings": "../escape.svg" } };
+    expect(() => parsePackage(strToU8(JSON.stringify(badPath)))).toThrow("override path");
+
+    const badExt = JSON.parse(linenPackageText);
+    badExt.manifest.icons = { overrides: { "ui.settings": "icons/settings.png" } };
+    expect(() => parsePackage(strToU8(JSON.stringify(badExt)))).toThrow("override path");
+
+    const missingFile = JSON.parse(linenPackageText);
+    missingFile.manifest.icons = { overrides: { "ui.settings": "icons/missing.svg" } };
+    expect(() => parsePackage(strToU8(JSON.stringify(missingFile)))).toThrow("override SVG");
+
+    const unsafeSvg = JSON.parse(linenPackageText);
+    unsafeSvg.manifest.icons = { overrides: { "ui.settings": "icons/settings.svg" } };
+    unsafeSvg.files["icons/settings.svg"] = { encoding: "utf8", data: '<svg viewBox="0 0 24 24"><script>alert(1)</script></svg>' };
+    expect(() => parsePackage(strToU8(JSON.stringify(unsafeSvg)))).toThrow("override SVG");
+  });
 });

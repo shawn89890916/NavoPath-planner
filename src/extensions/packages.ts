@@ -3,7 +3,11 @@ import type { ExtensionManifest, ExtensionPackage, ExtensionPlatform, ExtensionP
 import type { Settings } from "../types";
 
 import { validV2PreviewPermissions } from "./v2PreviewPolicy.ts";
+import { parseSanitizedSvgPrimitives, validateMonochromeSvgIcon, type SanitizedSvgPrimitive } from "../icons/svgSanitize.ts";
+import { isProtectedBrandIconId, isValidNavoIconId } from "../icons/registry.ts";
 import packageInfo from "../../package.json" with { type: "json" };
+
+export { parseSanitizedSvgPrimitives, type SanitizedSvgPrimitive };
 
 export const APP_VERSION = packageInfo.version;
 export const COMPACT_DOCK_LIMITS = [4, 5, 6, 7];
@@ -79,6 +83,33 @@ function validPluginSettingOptions(input: unknown): boolean {
   }
   return true;
 }
+function validateThemeIcons(input: unknown, kind: string): void {
+  if (kind !== "theme") throw new Error("Theme icons are only supported for themes");
+  if (!isRecord(input)) throw new Error("Invalid theme icons declaration");
+  if (input.style !== undefined) {
+    if (!isRecord(input.style)) throw new Error("Invalid theme icon style");
+    if (input.style.strokeWidth !== undefined && (typeof input.style.strokeWidth !== "number" || !Number.isFinite(input.style.strokeWidth) || input.style.strokeWidth < 1 || input.style.strokeWidth > 2.6)) {
+      throw new Error("Theme icon strokeWidth must be a finite number between 1 and 2.6");
+    }
+    if (input.style.linecap !== undefined && !["round", "butt", "square"].includes(input.style.linecap)) {
+      throw new Error("Invalid theme icon linecap");
+    }
+    if (input.style.brandMarks !== undefined && !["color", "monochrome"].includes(input.style.brandMarks)) {
+      throw new Error("Invalid theme icon brandMarks mode");
+    }
+  }
+  if (input.overrides !== undefined) {
+    if (!isRecord(input.overrides)) throw new Error("Invalid theme icon overrides");
+    const entries = Object.entries(input.overrides);
+    if (entries.length > 120) throw new Error("Too many theme icon overrides");
+    for (const [iconId, path] of entries) {
+      if (isProtectedBrandIconId(iconId)) throw new Error(`Protected brand icon cannot be overridden: ${iconId}`);
+      if (!isValidNavoIconId(iconId)) throw new Error(`Invalid theme icon id: ${iconId}`);
+      if (typeof path !== "string" || !safePath(path) || !/\.svg$/i.test(path)) throw new Error(`Invalid theme icon override path: ${iconId}`);
+    }
+  }
+}
+
 export function validateManifest(input: unknown): ExtensionManifest {
   if (!isRecord(input) || !safeId(input.id) || !["plugin", "theme"].includes(input.kind) || ![1, 2].includes(input.apiVersion)) throw new Error("Invalid extension manifest / 插件声明无效");
   if (input.apiVersion === 2 && (input.kind !== "plugin" || !validV2PreviewPermissions(input.permissions) || input.desktop !== undefined || input.styles !== undefined || input.mcp !== undefined || input.settingsOptions !== undefined)) throw new Error("Unsupported protocol 2 preview declaration / V2 预览声明不受支持");
@@ -93,6 +124,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
   if (input.kind === "plugin" && !input.main) throw new Error("Plugin main.js is required");
   if (input.kind === "theme" && (input.main || input.desktop)) throw new Error("Themes contain CSS and resources only");
   if (input.surfaceEngine !== undefined && (input.kind !== "theme" || input.surfaceEngine !== "liquid-glass")) throw new Error("Invalid theme surface engine");
+  if (input.icons !== undefined) validateThemeIcons(input.icons, input.kind);
   if (input.options !== undefined && (!Array.isArray(input.options) || input.options.length > 100 || input.options.some(option => !validThemeOption(option)))) throw new Error("Invalid theme options");
   if (input.settingsOptions !== undefined && (input.kind !== "plugin" || !validPluginSettingOptions(input.settingsOptions))) throw new Error("Invalid plugin settings options");
   return structuredClone(input) as ExtensionManifest;
@@ -172,10 +204,15 @@ function validatePackage(pkg: ExtensionPackage): ExtensionPackage {
   }
   if (pkg.manifest.icon) {
     const icon = pkg.files[pkg.manifest.icon];
-    const source = icon?.data ?? "";
-    const viewBox = source.match(/\bviewBox\s*=\s*["']([^"']+)["']/i)?.[1].trim().split(/[\s,]+/).map(Number);
-    const squareViewBox = viewBox?.length === 4 && viewBox[0] === 0 && viewBox[1] === 0 && viewBox[2] === 24 && viewBox[3] === 24;
-    if (!icon || icon.encoding !== "utf8" || source.length > 64 * 1024 || !/^\s*<svg\b[\s\S]*<\/svg>\s*$/i.test(source) || !squareViewBox || /<(?:script|foreignObject|image)\b|\bon[a-z]+\s*=|\b(?:href|url)\s*=?/i.test(source) || /(?:fill|stroke)\s*=\s*["'](?!none|currentColor)[^"']+/i.test(source)) throw new Error("Plugin icon must be a bundled, square monochrome SVG using currentColor");
+    if (!icon || icon.encoding !== "utf8" || !validateMonochromeSvgIcon(icon.data)) throw new Error("Plugin icon must be a bundled, square monochrome SVG using currentColor");
+  }
+  if (pkg.manifest.icons?.overrides) {
+    for (const [iconId, relPath] of Object.entries(pkg.manifest.icons.overrides)) {
+      const file = pkg.files[relPath];
+      if (!file || file.encoding !== "utf8" || !validateMonochromeSvgIcon(file.data) || !parseSanitizedSvgPrimitives(file.data)) {
+        throw new Error(`Invalid theme icon override SVG: ${iconId}`);
+      }
+    }
   }
   for (const preview of [pkg.manifest.preview, pkg.manifest.previews?.light, pkg.manifest.previews?.dark]) if (preview && pkg.files[preview]?.encoding !== "base64") throw new Error("Missing binary preview resource");
   return pkg;

@@ -2,6 +2,13 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 30
+
+#### 新增
+
+- 外观主题现可统一调整界面图标的描边粗细、端点风格，并支持将第三方连接标识切换为随主题色变化的单色显示。
+- 社区主题现可附带经安全校验的单色 SVG 图标覆盖，切换或停用主题后立即生效并自动恢复默认图标；NavoPath 官方品牌标识保持受保护，不会被第三方主题覆盖。
+
 ### Desktop · 2.2.3 Beta 29
 
 #### 新增
@@ -4417,6 +4424,13 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 30
+
+#### Added
+
+- Appearance themes can now customize interface icon stroke weight and line caps, and switch third-party connection marks between original brand colors and theme-matched monochrome display.
+- Community themes can now bundle validated monochrome SVG icon overrides that apply and revert cleanly when switching or disabling a theme, while official NavoPath brand marks remain protected from theme overrides.
 
 ### Desktop · 2.2.3 Beta 29
 

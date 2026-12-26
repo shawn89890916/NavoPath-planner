@@ -34,6 +34,8 @@ import {
   UiCalendarCheckIcon,
 } from "./UiIcons";
 import marks from "./connectionMarks.json";
+import { useBrandMarkMode, useIconOverride } from "../icons/iconPackStore";
+import { NavoSvgIcon } from "../icons/NavoSvgIcon";
 import "./ConnectionCatalog.css";
 
 const availability = (zh: boolean, local: boolean) =>
@@ -112,6 +114,10 @@ const categories = [
 ];
 export function Mark({ id, children }: { id: string; children: ReactNode }) {
   const icon = marks[id as keyof typeof marks];
+  const iconId = `connection.${id}`;
+  const override = useIconOverride(iconId);
+  const brandMarks = useBrandMarkMode();
+  const monochrome = brandMarks === "monochrome" || (typeof document !== "undefined" && document.documentElement?.dataset?.navopathBrandMarks === "monochrome");
   const Fallback =
     id === "weread"
       ? UiBookOpenIcon
@@ -122,12 +128,14 @@ export function Mark({ id, children }: { id: string; children: ReactNode }) {
           : UiLinkIcon;
   return (
     <span className="df-connection-mark">
-      {icon ? (
-        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill={icon.color} d={icon.path} />
+      {override ? (
+        <NavoSvgIcon iconId={iconId} primitives={override} size={19} className="np-connection-icon" />
+      ) : icon ? (
+        <svg width="19" height="19" viewBox="0 0 24 24" className="np-icon np-connection-icon" data-navo-icon={iconId} aria-hidden="true">
+          <path fill={monochrome ? "currentColor" : icon.color} d={icon.path} />
         </svg>
       ) : (
-        <Fallback size={19} />
+        <Fallback size={19} className="np-connection-icon" data-navo-icon={iconId} />
       )}
       {children}
     </span>

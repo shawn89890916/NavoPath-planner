@@ -126,3 +126,7 @@ html:has(.df-widget-popover-root), body:has(.df-widget-popover-root), #root:has(
   .df-widget-root *, .df-widget-popover-root * { scroll-behavior: auto !important; transition-duration: .01ms !important; }
   .df-widget-root[data-phase="overrun"] .df-widget-timer { animation: none; }
 }
+.np-icon {
+  stroke-linecap: var(--np-icon-linecap, round);
+  stroke-linejoin: var(--np-icon-linejoin, round);
+}

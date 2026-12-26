@@ -7,6 +7,8 @@ import type { CatalogEntry, ExtensionContribution, InstalledExtension, PluginLau
 import { getAppHeaderPlugins, getCompactPluginGroups } from "./compactDock";
 import { useUnifiedDrag } from "../useUnifiedDrag";
 import { weatherGlyphs } from "./weatherGlyphs";
+import { useIconOverride } from "../icons/iconPackStore";
+import { NavoSvgIcon } from "../icons/NavoSvgIcon";
 import { useMenuBindings } from "../components/WorkspaceMenus";
 import type { ContextMenuItem } from "../components/ContextMenu";
 import "./ExtensionSurfaces.css";
@@ -25,11 +27,17 @@ function useLauncherMenu(lang: Language, onSettings: (owner: string) => void, on
   }, undefined, { focusable: false });
 }
 
+function WeatherGlyphIcon({ weather, size }: { weather: keyof typeof weatherGlyphs; size: number }) {
+  const iconId = `weather.${weather}`;
+  const override = useIconOverride(iconId);
+  return <NavoSvgIcon iconId={iconId} size={size} primitives={override} path={override ? undefined : weatherGlyphs[weather]} />;
+}
+
 function PluginLauncherIcon({ item, catalog, size, status }: { item: InstalledExtension; catalog: CatalogEntry[]; size: number; status?: PluginLauncherStatus }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   const iconUrl = extensionService.getPluginIcon(item.key) || catalog.find((entry) => entry.sourceId === item.sourceId && entry.manifest.id === item.manifest.id)?.iconUrl;
   const weather = status?.weather ?? (item.manifest.id === "weather" ? "unknown" : undefined);
-  if (weather && Object.hasOwn(weatherGlyphs, weather)) return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={weatherGlyphs[weather]} /></svg>;
+  if (weather && Object.hasOwn(weatherGlyphs, weather)) return <WeatherGlyphIcon weather={weather} size={size} />;
   if (iconUrl && iconUrl !== failedUrl) return <img src={iconUrl} alt="" draggable={false} onError={() => setFailedUrl(iconUrl)} />;
   const Icon = item.manifest.id === "metrics" ? UiMetricsIcon : item.manifest.id === "pomodoro" ? UiTimerIcon : item.manifest.id === "quick-capture" ? UiPencilIcon : item.manifest.id === "daily-overview" ? UiListChecksIcon : ["class-timetable", "schedule-templates"].includes(item.manifest.id) ? UiCalendarCheckIcon : UiZapIcon;
   return <Icon size={size} />;

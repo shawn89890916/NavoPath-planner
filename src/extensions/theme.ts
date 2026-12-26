@@ -1,6 +1,8 @@
 import type { ExtensionPackage, PackageFile, ThemeOption } from "./types";
 import { compatibleThemeOptions } from "./themePresets";
 import { setExtensionThemeSurface, updateExtensionThemeSurfaceOptions } from "./themeSurface";
+import { parseSanitizedSvgPrimitives, type SanitizedSvgPrimitive } from "./packages";
+import { clearActiveIconPack, setActiveIconPack } from "../icons/iconPackStore";
 
 export type ThemeCleanup = (() => void) & {
   updateOptions?: (nextOptions: Record<string, unknown>) => void;
@@ -29,18 +31,61 @@ function optionValue(option: ThemeOption, value: unknown): string {
   return /[;{}<>]/.test(text) ? String(option.default) : text;
 }
 
+function iconStyleDeclarations(pkg: ExtensionPackage): string[] {
+  const style = pkg.manifest.icons?.style;
+  if (!style) return [];
+  const declarations: string[] = [];
+  if (typeof style.strokeWidth === "number" && Number.isFinite(style.strokeWidth) && style.strokeWidth >= 1 && style.strokeWidth <= 2.6) {
+    declarations.push(`--np-icon-stroke-width:${style.strokeWidth}`);
+  }
+  if (style.linecap === "round" || style.linecap === "butt" || style.linecap === "square") {
+    declarations.push(`--np-icon-linecap:${style.linecap}`);
+    declarations.push(`--np-icon-linejoin:${style.linecap === "round" ? "round" : "miter"}`);
+  }
+  return declarations;
+}
+
 function customOptionsCss(pkg: ExtensionPackage, options: Record<string, unknown>): string {
-  return `body, .df-app, .df-mobile-dock, .df-mobile-floating-actions, .df-widget-root, .df-widget-popover-root {${(pkg.manifest.options ?? [])
-    .filter((option) => /^--[a-zA-Z][\w-]*$/.test(option.variable))
-    .map((option) => `${option.variable}:${optionValue(option, options[option.key] ?? option.default)}`)
-    .join(";")}}`;
+  const declarations = [
+    ...iconStyleDeclarations(pkg),
+    ...(pkg.manifest.options ?? [])
+      .filter((option) => /^--[a-zA-Z][\w-]*$/.test(option.variable))
+      .map((option) => `${option.variable}:${optionValue(option, options[option.key] ?? option.default)}`),
+  ];
+  return `body, .df-app, .df-mobile-dock, .df-mobile-floating-actions, .df-widget-root, .df-widget-popover-root {${declarations.join(";")}}`;
 }
 
 function syncThemePreset(pkg: ExtensionPackage, options: Record<string, unknown>) {
+  const dataset = document.documentElement?.dataset;
+  if (!dataset) return;
   const preset = pkg.manifest.options?.find(option => option.key === "preset" && option.type === "select");
-  const dataset = document.documentElement.dataset;
   if (preset) dataset.navopathThemePreset = optionValue(preset, options.preset);
   else delete dataset.navopathThemePreset;
+}
+
+function applyThemeIcons(pkg: ExtensionPackage) {
+  const brandMarks = pkg.manifest.icons?.style?.brandMarks === "monochrome" ? "monochrome" : "color";
+  const dataset = document.documentElement?.dataset;
+  if (dataset) {
+    if (brandMarks === "monochrome") dataset.navopathBrandMarks = "monochrome";
+    else delete dataset.navopathBrandMarks;
+  }
+  const overrides = new Map<string, readonly SanitizedSvgPrimitive[]>();
+  const rawOverrides = pkg.manifest.icons?.overrides;
+  if (rawOverrides) {
+    for (const [iconId, relPath] of Object.entries(rawOverrides)) {
+      if (iconId.toLowerCase().startsWith("brand.")) continue;
+      const file = pkg.files[relPath];
+      if (!file || file.encoding !== "utf8") continue;
+      const primitives = parseSanitizedSvgPrimitives(file.data);
+      if (primitives) overrides.set(iconId, primitives);
+    }
+  }
+  if (brandMarks === "monochrome" || overrides.size > 0) {
+    setActiveIconPack({ owner: pkg.manifest.id, brandMarks, overrides });
+  } else {
+    clearActiveIconPack();
+  }
 }
 
 function surfaceOptions(pkg: ExtensionPackage, options: Record<string, unknown>): Record<string, unknown> {
@@ -79,12 +124,17 @@ export function applyExtensionTheme(pkg: ExtensionPackage | null, options: Recor
   custom.textContent = customOptionsCss(pkg, options);
   document.head.append(style, custom);
   syncThemePreset(pkg, options);
+  applyThemeIcons(pkg);
   setExtensionThemeSurface(pkg.manifest.surfaceEngine ?? null, pkg.manifest.id, surfaceOptions(pkg, options));
   const cleanup: ThemeCleanup = () => {
     style.remove();
     custom.remove();
     for (const url of urls.values()) URL.revokeObjectURL(url);
-    delete document.documentElement.dataset.navopathThemePreset;
+    if (document.documentElement?.dataset) {
+      delete document.documentElement.dataset.navopathThemePreset;
+      delete document.documentElement.dataset.navopathBrandMarks;
+    }
+    clearActiveIconPack();
     setExtensionThemeSurface(null, null, {});
   };
   cleanup.updateOptions = (nextOptions: Record<string, unknown>) => {

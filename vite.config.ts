@@ -29,6 +29,23 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (
+            id.includes("vite/preload-helper") ||
+            id.includes("src/extensions/themePresets.ts") ||
+            id.includes("src/icons/iconPackStore.ts") ||
+            id.includes("src/icons/NavoSvgIcon.tsx")
+          ) {
+            return "themePresets";
+          }
+          if (
+            id.includes("src/extensions/packages.ts") ||
+            id.includes("src/extensions/v2PreviewPolicy.ts") ||
+            id.includes("shared/pluginMcp.ts") ||
+            id.includes("src/icons/svgSanitize.ts") ||
+            id.includes("src/icons/registry.ts")
+          ) {
+            return "packages";
+          }
           if (id.includes("node_modules/react-dom/") || id.includes("node_modules/react/")) {
             return "react-vendor";
           }

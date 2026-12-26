@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyExtensionTheme } from "./theme";
 import { getEffectiveSurfaceEngine, setPreferenceSurfaceEngine } from "./themeSurface";
+import { clearActiveIconPack, getActiveIconPack } from "../icons/iconPackStore";
 import type { ExtensionPackage } from "./types";
 
 afterEach(() => {
   setPreferenceSurfaceEngine(null);
+  clearActiveIconPack();
   vi.unstubAllGlobals();
 });
 
@@ -67,6 +69,58 @@ describe("community theme resources and options", () => {
     expect(getEffectiveSurfaceEngine()).toBe("liquid-glass");
     setPreferenceSurfaceEngine(null);
     expect(dataset.navopathThemeEngine).toBeUndefined();
+  });
+
+  it("injects theme icon style variables, monochrome brand mark mode, and icon overrides, and restores on dispose", () => {
+    const appended: any[] = [];
+    const dataset: Record<string, string> = {};
+    vi.stubGlobal("document", {
+      documentElement: { dataset },
+      createElement: () => ({ dataset: {}, textContent: "", remove: vi.fn() }),
+      head: { append: (...nodes: any[]) => appended.push(...nodes) },
+    });
+    const pkg: ExtensionPackage = {
+      manifest: {
+        id: "sharp-icons",
+        kind: "theme",
+        name: "Sharp",
+        description: "Sharp icons",
+        author: "Test",
+        version: "1.0.0",
+        apiVersion: 1,
+        minAppVersion: "1.0.0",
+        platforms: ["web"],
+        styles: "theme.css",
+        icons: {
+          style: { strokeWidth: 1.5, linecap: "square", brandMarks: "monochrome" },
+          overrides: {
+            "ui.settings": "icons/settings.svg",
+            "brand.navopath-mark": "icons/settings.svg",
+          },
+        },
+      },
+      files: {
+        "theme.css": { encoding: "utf8", data: ".df-app { color: inherit; }" },
+        "icons/settings.svg": { encoding: "utf8", data: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/></svg>' },
+      },
+    };
+    const dispose = applyExtensionTheme(pkg, {});
+    expect(appended[1].textContent).toContain("--np-icon-stroke-width:1.5");
+    expect(appended[1].textContent).toContain("--np-icon-linecap:square");
+    expect(appended[1].textContent).toContain("--np-icon-linejoin:miter");
+    expect(dataset.navopathBrandMarks).toBe("monochrome");
+    expect(getActiveIconPack().owner).toBe("sharp-icons");
+    expect(getActiveIconPack().brandMarks).toBe("monochrome");
+    expect(getActiveIconPack().overrides.get("ui.settings")).toEqual([
+      { tag: "rect", attrs: { x: "4", y: "4", width: "16", height: "16" } },
+    ]);
+    expect(getActiveIconPack().overrides.has("brand.navopath-mark")).toBe(false);
+
+    dispose();
+    expect(dataset.navopathBrandMarks).toBeUndefined();
+    expect(getActiveIconPack().owner).toBeNull();
+    expect(getActiveIconPack().brandMarks).toBe("color");
+    expect(getActiveIconPack().overrides.size).toBe(0);
   });
 
   it("does not inject anything for the default theme", () => {

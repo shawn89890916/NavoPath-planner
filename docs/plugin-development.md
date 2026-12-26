@@ -212,6 +212,31 @@ The bundled Pomodoro uses the host focus page. If no task is active, the user
 may start a standalone session. Reset that session before starting work linked
 to a task. Quick Capture and Daily Overview demonstrate workspace pages.
 
+### Theme icons (`manifest.icons`)
+
+Themes (`kind: "theme"`) may declare an optional `icons` object to coordinate
+icon styling and replace supported UI icons with bundled monochrome SVGs:
+
+```json
+"icons": {
+  "style": {
+    "strokeWidth": 1.6,
+    "linecap": "square",
+    "brandMarks": "monochrome"
+  },
+  "overrides": {
+    "ui.settings": "icons/settings.svg",
+    "workspace.home": "icons/home.svg"
+  }
+}
+```
+
+- `style.strokeWidth` (optional): finite number from `1` to `2.6` (default `1.8` via `--np-icon-stroke-width`).
+- `style.linecap` (optional): `"round"`, `"butt"`, or `"square"` (applies `--np-icon-linecap` and matching `--np-icon-linejoin`).
+- `style.brandMarks` (optional): `"color"` (default) or `"monochrome"` for third-party connection marks.
+- `overrides` (optional): up to `120` package-relative `.svg` files keyed by semantic IDs in the `ui.*`, `workspace.*`, `weather.*`, or `connection.*` namespaces. Each SVG must use a square `viewBox="0 0 24 24"`, monochrome `currentColor`/`none` strokes or fills, safe vector primitives only (`path`, `circle`, `rect`, `line`, `polyline`, `polygon`), and be at most 64 KB.
+- Protected NavoPath brand marks (`brand.*`, including `brand.navopath-mark` and `brand.navopath-wordmark`) cannot be overridden by themes. Disabling or switching themes restores the previous icon style and glyphs immediately.
+
 
 ## Catalog and release workflow
 
