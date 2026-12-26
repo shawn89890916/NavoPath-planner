@@ -1,3 +1,5 @@
+import { gentleLabels, useGentlePreferences } from "../useGentlePreferences";
+import { reminderKinds } from "../utils/localGentleReminders";
 import { Suspense, lazy } from "react";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingToggle } from "../components/SettingsControls";
 import { type SettingsTarget } from "../settingsNavigation";
@@ -9,11 +11,30 @@ const AutomaticUpdatePreference = lazy(() => import("../components/DesktopUpdate
 const BetaUpdatePreference = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.BetaUpdatePreference })));
 const DesktopDockSettings = lazy(() => import("../components/DesktopDockControls").then((module) => ({ default: module.DesktopDockSettings })));
 
+export function GentleSettings({ scope, lang }: { scope: string; lang: Language }) {
+  const { prefs, update } = useGentlePreferences(scope);
+  const zh = lang === "zh";
+  return <SettingSection anchor="gentle-reminders" title={zh ? "通知中心" : "Notification center"}
+    description={zh ? "仅在本机的当前工作区显示，不会弹窗或更改任务。" : "Only in this workspace on this device. No pop-ups or task changes."}>
+    {(["all", ...reminderKinds] as const).map(kind => {
+      const label = gentleLabels[kind][zh ? 0 : 1];
+      return <SettingRow key={kind} title={label} controlLayout="inline" control={
+        <SettingToggle checked={!prefs.off?.[kind]} ariaLabel={label} disabled={kind !== "all" && prefs.off?.all}
+          onChange={next => update(current => ({ ...current, off: { ...current.off, [kind]: !next } }))} />
+      } />;
+    })}
+    {Object.values(prefs.hidden ?? {}).some(until => until > Date.now()) && <SettingRow title={zh ? "已忽略或稍后提醒" : "Ignored or snoozed"} control={
+      <SettingActionButton onClick={() => update(current => ({ ...current, hidden: {} }))}>{zh ? "全部恢复" : "Restore all"}</SettingActionButton>
+    } />}
+  </SettingSection>;
+}
+
 export function GeneralSettings({
   lang,
   settings,
   onSave,
   isDesktopRuntime,
+  gentleScope,
   onOpenNotifications,
   openNotifications,
   navigateSettings,
@@ -25,6 +46,7 @@ export function GeneralSettings({
   settings: Settings;
   onSave: (patch: Partial<Settings>) => void;
   isDesktopRuntime: boolean;
+  gentleScope?: string;
   onOpenNotifications?: () => void;
   openNotifications: () => void;
   navigateSettings: (target: SettingsTarget) => void;
@@ -97,6 +119,7 @@ export function GeneralSettings({
           />
         )}
       </SettingSection>
+      {gentleScope && <GentleSettings scope={gentleScope} lang={lang} />}
       <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
         {isDesktopRuntime && (
           <SettingDisclosure title={lang === "zh" ? "桌面窗口与启动" : "Desktop windows and startup"}>

@@ -36,6 +36,8 @@
 
 #### 新增
 
+- 通知中心可在离线时显示昨日未开始、多日未启动、临近截止和项目近期无记录的轻提醒。可稍后查看、忽略或在通用设置中按类别关闭，不会自动调整任务。
+
 - 管理后台资源监控新增 Supabase 数据库容量与出站流量配额进度、预警及严重状态标识、配额超限提示和已验证管理员邮件接收人数显示。
 
 ### Desktop · 2.2.3 Beta 25
@@ -4431,6 +4433,8 @@
 ### Web
 
 #### Added
+
+- The notification center now shows local reminders for unstarted plans, repeated missed schedules, approaching deadlines and projects without recent activity, even offline. Snooze, ignore or turn off categories in General settings. Tasks stay unchanged.
 
 - Added Supabase database and egress quota progress bars, warning and critical status badges, quota-exceeded alerts, and verified admin email recipient counts to the Admin Console resource monitor.
 

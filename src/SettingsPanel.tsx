@@ -97,6 +97,7 @@ export type UtilityPanelProps = {
   isCurrentWorkspace?: () => boolean;
   onClearChatHistory: () => void;
   onShowAbout: () => void;
+  gentleScope?: string;
   onOpenNotifications?: () => void;
   onSignOut?: () => void;
   onDeleteAccount?: () => void;
@@ -149,6 +150,7 @@ function SettingsShell({
   isCurrentWorkspace,
   onClearChatHistory,
   onShowAbout,
+  gentleScope,
   onOpenNotifications,
   onSignOut,
   onDeleteAccount,
@@ -724,6 +726,7 @@ function SettingsShell({
                             settings,
                             onSave,
                             isDesktopRuntime,
+                            gentleScope,
                             onOpenNotifications,
                             openNotifications,
                             navigateSettings,
