@@ -49,7 +49,7 @@
     {
       "manifest": {
         "author": "NavoPath",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "apiVersion": 1,
         "minAppVersion": "2.2.3-beta.32",
         "platforms": [
@@ -68,7 +68,7 @@
         "icon": "icon.svg"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/custom-css.navopackage.json",
-      "sha256": "a39ab3e4f67da8166cce43a2dbe0f7551fed00eaeba855379c13de563b4ebc28",
+      "sha256": "41a2cc61b86f26d5b6b49855aa0b102d6414844f78bb4ae918c7e091cce5144d",
       "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/icons/custom-css.svg"
     },
     {

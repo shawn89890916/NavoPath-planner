@@ -37,7 +37,8 @@ export const STYLE_SCOPE_ATTR = "data-navopath-custom-css-scope";
 
 const LOCKOUT_PROP_RE =
   /(?:^|;)\s*(display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?=\s*(?:;|!|$))|pointer-events\s*:\s*none)\b/gi;
-const IMPORT_RE = /@import\s+([^;]+);/gi;
+// Consume comments and quoted text intact so only live imports have a capture.
+const IMPORT_RE = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@import\s+([^;]+);/gi;
 const ROOT_RE = /(?:^|[\s,(])(html|body|#root|\.df-app|\.df-header)(?=$|[\s.,#:[)])/i;
 
 function isSafeHttpsImport(target: string): boolean {
@@ -168,7 +169,8 @@ export function analyzeCustomCss(css: string): CssAnalysis {
   if (oversized) diagnostics.push({ level: "error", code: "oversized", message: "Exceeds 64 KB limit / 超过 64 KB 上限" });
 
   let blocked = 0, hasHttps = false;
-  const sanitizedCss = source.replace(IMPORT_RE, (full, target: string) => {
+  const sanitizedCss = source.replace(IMPORT_RE, (full, target?: string) => {
+    if (target === undefined) return full;
     if (isSafeHttpsImport(target)) { hasHttps = true; return full; }
     blocked += 1;
     return "";

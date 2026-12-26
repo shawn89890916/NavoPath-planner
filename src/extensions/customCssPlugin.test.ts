@@ -79,6 +79,7 @@ function createFakeDocument() {
   return {
     head,
     body,
+    documentElement: createContainer(),
     createElement(tag: string) {
       const node = createFakeStyleElement();
       node.tagName = tag.toUpperCase();
@@ -102,7 +103,7 @@ function createFakeDocument() {
             if (typeof item === "object" && item) children.push(item);
           }
         },
-        replaceChildren: vi.fn(),
+        replaceChildren: (...items: unknown[]) => children.splice(0, children.length, ...items),
         focus: vi.fn(),
         click: vi.fn(),
         dispatchEvent: vi.fn(),
@@ -158,6 +159,15 @@ describe("custom-css snippetEngine", () => {
     expect(res.sanitizedCss).toContain("https://fonts.example/b.css");
     expect(res.diagnostics.some((d) => d.code === "unsafe-import" && d.level === "warning")).toBe(true);
     expect(res.diagnostics.some((d) => d.code === "https-import" && d.level === "info")).toBe(true);
+  });
+
+  it("ignores commented imports but still blocks real insecure imports", () => {
+    const comment = '/* @import "http://example.org/comment.css"; */';
+    const css = comment + '.a/**/.b::after { content: \'@import "http://example.org/text";\' }';
+    expect(analyzeCustomCss(css)).toMatchObject({ diagnostics: [], sanitizedCss: css });
+    const result = analyzeCustomCss(comment + '@import "http://example.org/live.css";');
+    expect(result.diagnostics).toMatchObject([{ code: "unsafe-import", message: expect.stringContaining("Blocked 1") }]);
+    expect(result.sanitizedCss).not.toContain("live.css");
   });
 
   it("flags oversized snippets", () => {
@@ -222,6 +232,111 @@ describe("custom-css snippetEngine", () => {
     const device = normalizeSnippets([{ id: "d1", name: "Device", css: "b{}", enabled: true }, { id: "c1", name: "Dup", css: "x{}" }], "device");
     const merged = mergeScopedSnippets(cloud, device);
     expect(merged.map((s) => `${s.scope}:${s.id}`)).toEqual(["cloud:c1", "device:d1"]);
+  });
+});
+
+async function mountEditor() {
+  vi.useFakeTimers();
+  const doc = createFakeDocument();
+  vi.stubGlobal("document", doc);
+  const original = makeSnippet({});
+  const cloud = new Map<string, unknown>([["snippets-v1", [structuredClone(original)]]]);
+  const device = new Map<string, unknown>();
+  const main = doc.createElement("div");
+  const settings = doc.createElement("div");
+  const dispose = await customCssPlugin.onload({
+    language: "en",
+    storage: {
+      get: async (key: string) => cloud.get(key),
+      set: async (key: string, value: unknown) => { cloud.set(key, structuredClone(value)); },
+    },
+    localStorage: {
+      get: (key: string) => device.get(key),
+      set: (key: string, value: unknown) => device.set(key, structuredClone(value)),
+    },
+    ui: {
+      registerPage: (_: string, mount: Function) => mount(main),
+      setLauncherStatus: vi.fn(), toast: vi.fn(),
+    },
+    settings: { registerPage: (_: string, mount: Function) => mount(settings) },
+    commands: { register: vi.fn() },
+  } as any);
+  function find(label: string, node: any = main): any {
+    if (node.textContent === label || node.getAttribute("aria-label") === label) return node;
+    for (const child of node.children) {
+      const match = find(label, child);
+      if (match) return match;
+    }
+  }
+  const edit = (css: string) => {
+    const editor = find("CSS editor");
+    editor.value = css;
+    editor.oninput();
+  };
+  const bar = () => doc.documentElement.children[0];
+  return { doc, find, edit, bar, cloud, device, original, settings, dispose };
+}
+
+describe("custom-css editor", () => {
+  it("keeps the countdown outside body and restores the previous CSS at 10 seconds", async () => {
+    const { doc, edit, bar, original, cloud, dispose } = await mountEditor();
+    edit("body { display: none }");
+    vi.advanceTimersByTime(150);
+    expect(bar().getAttribute("role")).toBe("alertdialog");
+    expect(doc.body.children).toHaveLength(0);
+    vi.advanceTimersByTime(9999);
+    expect((bar() as any).children[0].textContent).toContain("1s");
+    vi.advanceTimersByTime(1);
+    expect(bar()).toBeUndefined();
+    expect(doc.head.children[0].textContent).toBe(original.css);
+    expect(cloud.get("snippets-v1")).toMatchObject([{ css: original.css, enabled: true }]);
+    dispose?.();
+  });
+
+  it.each([0, 150])("returns to pause when resuming %i ms after editing, then accepts Keep", async delay => {
+    const { doc, edit, find, bar, device, dispose } = await mountEditor();
+    const css = "body { opacity: 0 }";
+    find("Pause all").onclick();
+    edit(css);
+    vi.advanceTimersByTime(delay);
+    expect(bar()).toBeUndefined();
+    find("Resume all").onclick();
+    expect(bar()).toBeDefined();
+    expect(doc.head.children[0].textContent).toBe(css);
+    vi.advanceTimersByTime(10000);
+    expect(device.get("suspended-v1")).toBe(true);
+    expect(doc.head.children).toHaveLength(0);
+    find("Resume all").onclick();
+    find("Keep", bar()).onclick();
+    vi.advanceTimersByTime(12000);
+    expect(device.get("suspended-v1")).toBe(false);
+    expect(doc.head.children[0].textContent).toBe(css);
+    find("Pause all").onclick();
+    find("Resume all").onclick();
+    expect(bar()).toBeUndefined();
+    edit("body { pointer-events: none }");
+    vi.advanceTimersByTime(150);
+    find("Revert", bar()).onclick();
+    expect(doc.head.children[0].textContent).toBe(css);
+    dispose?.();
+  });
+
+  it("moves the snippet between stores and updates the open settings page on delete", async () => {
+    const { doc, find, cloud, device, settings, dispose } = await mountEditor();
+    for (const scope of ["device", "cloud"]) {
+      const select = find("Scope");
+      select.value = scope;
+      await select.onchange();
+      const entry = [{ id: "s1", scope }];
+      expect(cloud.get("snippets-v1")).toMatchObject(scope === "cloud" ? entry : []);
+      expect(device.get("device-snippets-v1")).toMatchObject(scope === "device" ? entry : []);
+      expect(doc.head.children[0].getAttribute(STYLE_SCOPE_ATTR)).toBe(scope);
+    }
+    const summary = settings.children[0].children[0];
+    expect(summary.textContent).toContain("1/1 active");
+    find("Del").onclick();
+    expect(summary.textContent).toContain("0/0 active");
+    dispose?.();
   });
 });
 

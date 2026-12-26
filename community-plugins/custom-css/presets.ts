@@ -16,15 +16,11 @@ export const CSS_PRESETS: readonly CssPreset[] = [
     id: "minimal-toolbar",
     zhName: "极简顶栏（悬停显现）",
     enName: "Minimal toolbar (reveal on hover)",
-    css: `[data-navo-region="toolbar"] [data-navo-toolbar-item="builtin:save-status"],
-[data-navo-region="toolbar"] [data-navo-toolbar-item="builtin:update-cta"] {
+    css: `[data-navo-region="toolbar"] :is([data-navo-toolbar-item="builtin:save-status"], [data-navo-toolbar-item="builtin:update-cta"]) {
   opacity: 0.25;
   transition: opacity 160ms ease;
 }
-[data-navo-region="toolbar"]:hover [data-navo-toolbar-item="builtin:save-status"],
-[data-navo-region="toolbar"]:hover [data-navo-toolbar-item="builtin:update-cta"],
-[data-navo-region="toolbar"]:focus-within [data-navo-toolbar-item="builtin:save-status"],
-[data-navo-region="toolbar"]:focus-within [data-navo-toolbar-item="builtin:update-cta"] {
+[data-navo-region="toolbar"]:is(:hover, :focus-within) :is([data-navo-toolbar-item="builtin:save-status"], [data-navo-toolbar-item="builtin:update-cta"]) {
   opacity: 1;
 }`,
   },

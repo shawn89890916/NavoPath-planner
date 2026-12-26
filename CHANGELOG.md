@@ -2,6 +2,20 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 34
+
+#### 修复
+
+- 自定义 CSS 隐藏主界面或禁止点击时，仍可使用倒计时确认条保留或回滚样式。暂停期间编辑高危片段后恢复全部，若 10 秒内未确认，将自动重新暂停。
+- 删除片段后设置页立即更新计数，注释中的外链导入不再触发警告。
+
+### Plugin · custom-css · 1.0.1
+
+#### 修复
+
+- 自定义 CSS 隐藏主界面或禁止点击时，仍可使用倒计时确认条保留或回滚样式。暂停期间编辑高危片段后恢复全部，若 10 秒内未确认，将自动重新暂停。
+- 删除片段后设置页立即更新计数，注释中的外链导入不再触发警告。
+
 ### Desktop · 2.2.3 Beta 33
 
 #### 新增
@@ -4448,6 +4462,20 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 34
+
+#### Fixed
+
+- The Custom CSS countdown stays usable when a rule hides the page body or blocks clicks. If you edit risky snippets while paused and resume them, CSS pauses again unless you confirm within 10 seconds.
+- Deleting a snippet updates the settings count immediately. Commented-out imports no longer trigger warnings.
+
+### Plugin · custom-css · 1.0.1
+
+#### Fixed
+
+- The Custom CSS countdown stays usable when a rule hides the page body or blocks clicks. If you edit risky snippets while paused and resume them, CSS pauses again unless you confirm within 10 seconds.
+- Deleting a snippet updates the settings count immediately. Commented-out imports no longer trigger warnings.
 
 ### Desktop · 2.2.3 Beta 33
 

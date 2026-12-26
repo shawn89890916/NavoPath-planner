@@ -18,7 +18,7 @@ const TRIAL_SECONDS = 10;
 
 interface TrialState {
   snippetId: string;
-  previous: CssSnippet | null;
+  onRevert: () => void;
   remaining: number;
   timer: ReturnType<typeof setInterval>;
   bar: HTMLElement;
@@ -90,40 +90,37 @@ export default {
 
     const revertTrial = () => {
       if (!trial) return;
-      const { snippetId, previous } = trial;
+      const { onRevert } = trial;
       clearTrial();
-      const idx = snippets.findIndex((s) => s.id === snippetId);
-      if (idx >= 0) {
-        snippets[idx] = previous ? { ...previous } : { ...snippets[idx], enabled: false };
-        void saveScope(snippets[idx].scope);
-      }
+      onRevert();
       apply();
       notify();
       ctx.ui.toast(t("已自动回滚高危 CSS", "Reverted risky CSS"));
     };
 
-    const startTrial = (snippetId: string, previous: CssSnippet | null, targetCss: string) => {
+    const startTrial = (snippetId: string, onRevert: () => void, onKeep: () => void) => {
       clearTrial();
       const bar = el(doc, "div");
       bar.setAttribute("role", "alertdialog");
       bar.setAttribute("data-navopath-custom-css-trial", "true");
       bar.style.cssText = "position:fixed!important;inset:auto 16px 16px auto!important;z-index:2147483647!important;display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;align-items:center!important;gap:10px!important;max-width:min(520px,calc(100vw - 32px))!important;padding:10px 14px!important;border-radius:10px!important;border:1px solid #d4ccc0!important;background:#262626!important;color:#ececec!important;font:500 13px/1.4 system-ui,sans-serif!important;box-shadow:0 14px 36px rgba(0,0,0,.35)!important";
       const msg = el(doc, "span");
-      const setMsg = (s: number) => { msg.textContent = t(`检测到可能锁定界面的 CSS，${s} 秒后自动回滚`, `Risky shell CSS detected. Reverting in ${s}s`); };
+      const setMsg = (s: number) => { msg.textContent = t(`高危 CSS，${s} 秒后自动回滚`, `Risky CSS. Reverting in ${s}s`); };
       setMsg(TRIAL_SECONDS);
+      const btnStyle = "padding:4px 10px!important;border-radius:6px!important;cursor:pointer!important;";
       const keep = mkBtn(doc, "", t("保留生效", "Keep"), () => {
-        confirmed.set(snippetId, targetCss);
+        onKeep();
         clearTrial();
         ctx.ui.toast(t("已保留该 CSS 规则", "Kept custom CSS"));
       });
-      keep.style.cssText = "padding:4px 10px!important;border-radius:6px!important;border:1px solid #888!important;background:#ececec!important;color:#171717!important;cursor:pointer!important";
+      keep.style.cssText = btnStyle + "border:1px solid #888!important;background:#ececec!important;color:#171717!important";
       const rev = mkBtn(doc, "", t("立即回滚", "Revert"), revertTrial);
-      rev.style.cssText = "padding:4px 10px!important;border-radius:6px!important;border:1px solid #e08c85!important;background:transparent!important;color:#e08c85!important;cursor:pointer!important";
+      rev.style.cssText = btnStyle + "border:1px solid #e08c85!important;background:transparent!important;color:#e08c85!important";
       bar.append(msg, keep, rev);
-      doc.body.appendChild(bar);
+      doc.documentElement.appendChild(bar);
       const current: TrialState = {
         snippetId,
-        previous,
+        onRevert,
         remaining: TRIAL_SECONDS,
         bar,
         timer: setInterval(() => {
@@ -135,14 +132,43 @@ export default {
       trial = current;
     };
 
-    const applyWithGuard = (next: CssSnippet, previous: CssSnippet | null) => {
-      apply();
-      if (!suspended && next.enabled && analyzeCustomCss(next.css).isLockoutRisk && confirmed.get(next.id) !== next.css) {
-        startTrial(next.id, previous, next.css);
-        return;
+    const needsTrial = (s: CssSnippet) =>
+      s.enabled && confirmed.get(s.id) !== s.css && analyzeCustomCss(s.css).isLockoutRisk;
+
+    const guardResume = () => {
+      clearTrial();
+      const risky = snippets.filter(needsTrial).map(s => ({ ...s }));
+      if (!risky.length) return saveSuspended();
+      // Keep the persisted pause until the user accepts the exact preview.
+      startTrial("", () => { suspended = true; saveSuspended(); }, () => {
+        for (const s of risky) {
+          confirmed.set(s.id, s.css);
+          lastSafe.set(s.id, s);
+        }
+        saveSuspended();
+      });
+    };
+
+    const applyWithGuard = (next: CssSnippet, previous: CssSnippet) => {
+      if (!snippets.includes(next)) return;
+      if (suspended) return updateLauncher();
+      if (trial && trial.snippetId !== next.id) {
+        guardResume();
+      } else if (needsTrial(next)) {
+        const css = next.css;
+        startTrial(next.id, () => {
+          next.css = previous.css;
+          next.enabled = previous.enabled;
+          void saveScope(next.scope);
+        }, () => {
+          confirmed.set(next.id, css);
+          lastSafe.set(next.id, { ...next, css });
+        });
+      } else {
+        clearTrial();
+        lastSafe.set(next.id, { ...next });
       }
-      lastSafe.set(next.id, { ...next });
-      if (trial?.snippetId === next.id) clearTrial();
+      apply();
     };
 
     const disableAll = async () => {
@@ -164,9 +190,9 @@ export default {
     };
 
     const toggleSuspend = () => {
-      clearTrial();
       suspended = !suspended;
-      saveSuspended();
+      if (suspended) { clearTrial(); saveSuspended(); }
+      else guardResume();
       apply();
       notify();
       ctx.ui.toast(suspended ? t("已暂停自定义 CSS", "Custom CSS paused") : t("已恢复自定义 CSS", "Custom CSS resumed"));
@@ -305,7 +331,7 @@ export default {
               snippets = snippets.filter((s) => s.id !== item.id);
               void saveScope(item.scope);
               apply();
-              render();
+              notify();
             }),
           );
           card.append(head, acts);
@@ -362,10 +388,13 @@ export default {
           current.updatedAt = new Date().toISOString();
           renderDiags(diagsEl, current.css);
           if (debounceTimer) clearTimeout(debounceTimer);
+          const editedWhilePaused = suspended;
           debounceTimer = setTimeout(() => {
             debounceTimer = null;
             if (disposed) return;
             void saveScope(current.scope);
+            // Resume already reviewed the latest editor value.
+            if (editedWhilePaused && !suspended) return;
             applyWithGuard(current, lastSafe.get(current.id) ?? { ...current, enabled: false });
           }, 150);
         };
