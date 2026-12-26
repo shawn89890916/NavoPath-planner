@@ -79,7 +79,6 @@ import { buildWeekWindow } from "./utils/monthWindow";
 import type { CommandSearchResult } from "./utils/commandSearch";
 import { buildDailyContinuousDates, dailyContinuousBlockTop, dailyContinuousCanvasHeight, dailyContinuousSlotCount, dailyContinuousTargetFromContentY, getContinuousTimelineDateForOffset } from "./utils/continuousTimeline";
 import { normalizeTaskCheckTone, normalizeTaskState, taskMetaPatch, validateProjectCompletion, workflowStatusForPatch } from "./utils/productivityModel";
-import { matchShortcut } from "./utils/shortcuts";
 import { buildTaskMetaBadges } from "./utils/taskMetaBadges";
 import { computeConflictLayout, computeConflictStyle, scheduleOverlap, scheduledDateTimesOverlap, scheduledTaskIntervalsOnDate } from "./utils/conflictLayout";
 import { expandTaskAllDayRecords, expandTaskTimelineSlices } from "./utils/taskTimelineSlices";
@@ -87,6 +86,9 @@ import { addDays, addMonths, buildRecurrenceOccurrenceId, canMoveRecurringOccurr
 import { loadOwnedAiAudit, ownsAiRequest } from "./utils/aiRequestOwnership";
 import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
+import { DailyIntentTabs } from "./components/DailyIntentTabs";
+import { intentDate, intentLabel, intents, intentTarget, setIntentDate, taskIntent, watchLocalClock, type Intent } from "./utils/dailyIntent";
+import { hasPendingReservation } from "./utils/overdueTasks";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
 import { archivedProjectIds, isArchivedProjectTask } from "./utils/projectVisibility";
 import { useInAppDialog } from "./InAppDialog";
@@ -685,8 +687,6 @@ function makeTask(form: FormState, intelligence?: { data: PlannerData; projects:
     urgency: form.urgency,
     estimatedHours: Math.max(estimatedMinutes / 60, 0.25),
     aiInference: durationInference || projectInference ? { duration: durationInference, project: projectInference } : undefined,
-    plannedForDate: form.dueDate && form.dueDate === todayIso() ? todayIso() : undefined,
-    executionLane: form.dueDate && form.dueDate === todayIso() ? "candidate" : undefined,
     order: Date.now(),
     subtasks: [],
     createdAt: now,
@@ -879,6 +879,7 @@ function App() {
   const pendingUndoRecordRef = useRef<Promise<void>>(Promise.resolve());
   const lastOperationAtRef = useRef(0);
   const syncUndoLockRef = useRef(false);
+  const intentRedo = useRef<NonNullable<ReturnType<typeof import("./utils/taskUndoRestore").intentReplay>>[]>([]);
   const shortcutUndoLockRef = useRef(false);
   const pausedSyncPairsRef = useRef(new Set<string>());
   taskOperationsRef.current = taskOperations;
@@ -888,6 +889,10 @@ function App() {
   const shelfMoreRef = useRef<HTMLButtonElement>(null);
   const planningSessionRef = useRef<PlanningViewSession | null>(null);
   const [projectFilterAnchor, setProjectFilterAnchor] = useState<HTMLSpanElement | null>(null);
+  const [intent, setIntent] = useState<Intent>("today");
+  const [intentDrop, setIntentDrop] = useState<Intent>();
+  const [shelfNow, setShelfNow] = useState(Date.now);
+  useEffect(() => productDemo ? undefined : watchLocalClock(setShelfNow), []);
   const [showScheduledCandidates, setShowScheduledCandidates] = useState(false);
   const shelfTitleRef = useRef<HTMLButtonElement>(null);
   const [compactLayout, setCompactLayout] = useState(() => !!window.matchMedia?.(COMPACT_LAYOUT_MEDIA_QUERY).matches);
@@ -1877,7 +1882,7 @@ function App() {
   const shelfView = shelfViews.find((view) => view.id === shelfViewId);
   const shelfTreeOpen = shelfView?.nativeMode === "tree";
   const candidateFeedback = mobileExecution && toast?.candidateFeedback;
-  const dockFeedback = candidateFeedback && candidateDrawerOpen && !shelfView && (!portraitLayout || dockMouseLayout);
+  const dockFeedback = mobileExecution && candidateDrawerOpen && !shelfView && Boolean(candidateFeedback || toast?.action);
   useLayoutEffect(() => {
     if (!dockFeedback || !candidateListAtEnd.current) return;
     const list = candidatePanelRef.current?.querySelector(".df-candidate-list");
@@ -2256,6 +2261,8 @@ function App() {
     cloudBaselineReadyRef.current = false;
     void localBackupQueue.then((queue) => queue.clear()).catch(() => undefined);
     setShelfViewId(productDemo?.feature === "planning" ? demoTreeView.id : "");
+    intentRedo.current = [];
+    setIntent("today");
     setTaskOperations([]);
     taskOperationsRef.current = [];
     lastOperationAtRef.current = 0;
@@ -3439,9 +3446,10 @@ if (cached?.data && cached?.settings) {
     });
   }
 
-  function saveTaskOperation(next: PlannerData, kind?: TaskOperationKind, options?: { title?: string; titles?: string[]; toast?: string; slot?: { id: string; date: string; start: string; minutes: number }; source?: AnalyticsSource; onRecorded?: (operation: TaskOperation) => void }) {
+  function saveTaskOperation(next: PlannerData, kind?: TaskOperationKind, options?: { redo?: boolean; title?: string; titles?: string[]; toast?: string; slot?: { id: string; date: string; start: string; minutes: number }; source?: AnalyticsSource; onRecorded?: (operation: TaskOperation) => void }) {
     const previous = dataRef.current;
     if (next === previous) return Promise.resolve();
+    if (!options?.redo) intentRedo.current = [];
     const workspaceKey = loadedWorkspaceKeyRef.current;
     const operationId = uid("operation");
     const at = nextOperationAt();
@@ -3535,7 +3543,7 @@ if (cached?.data && cached?.settings) {
       }).catch(fail);
     }
     if (operation.sync) return undoSyncOperation(operation, isStillTarget).then(isUndone).catch(fail);
-    return import("./utils/taskUndoRestore").then(({ undoTaskChanges }) => {
+    return import("./utils/taskUndoRestore").then(({ undoTaskChanges, intentReplay }) => {
       const latest = dataRef.current, action = findOp();
       if (!latest || !canUndo(action)) return false;
       const next = undoTaskChanges(latest, action.undo, workspaceNow().toISOString());
@@ -3549,6 +3557,13 @@ if (cached?.data && cached?.settings) {
       setAiMessages((ms) => ms.some((m) => m.importCommit?.operationId === action.id)
         ? ms.map((m) => m.importCommit?.operationId === action.id ? { ...m, actionState: "undone", importCommit: undefined } : m)
         : ms);
+      const replay = intentReplay(action);
+      if (replay) {
+        intentRedo.current.push(replay);
+        showToastWithAction(t(lang, "toast.undone"), lang === "zh" ? "重做" : "Redo", () => redoIntent(replay));
+        return true;
+      }
+      intentRedo.current = [];
       showToast(t(lang, "toast.undone"), action.kind === "schedule" ? "candidate" : undefined);
       return true;
     }).catch(fail);
@@ -3631,22 +3646,6 @@ if (cached?.data && cached?.settings) {
     }
   }, [data, settings]);
 
-  useEffect(() => {
-    if (!data) return;
-    if (loadedWorkspaceKeyRef.current.startsWith("cloud:") && !cloudBaselineReadyRef.current) return;
-    let active = true;
-    void import("./utils/overdueTasks").then(({ reconcileOverdueTasks }) => {
-      if (!active || !dataRef.current) return;
-      if (loadedWorkspaceKeyRef.current.startsWith("cloud:") && !cloudBaselineReadyRef.current) return;
-      const result = reconcileOverdueTasks(dataRef.current, todayIso());
-      if (!result.changed) return;
-      void saveData(result.data, "system");
-      if (result.overdueReturnedCount > 0) {
-        showToast(lang === "zh" ? `${result.overdueReturnedCount} 个逾期任务已回到任务` : `${result.overdueReturnedCount} overdue task${result.overdueReturnedCount === 1 ? "" : "s"} returned to Tasks`);
-      }
-    });
-    return () => { active = false; };
-  }, [data]);
 
   function makeSmartTask(nextForm: FormState) {
     const current = dataRef.current;
@@ -4533,7 +4532,7 @@ if (cached?.data && cached?.settings) {
       const hasActiveSchedule = (task.timelineRecords || []).some((r) => r.executionStatus === "scheduled") || Boolean(task.scheduledDate);
       if (hasActiveSchedule) return false;
       if (hasRecurrenceOccurrenceOnDate(task, today)) return false;
-      return task.plannedForDate === today || Boolean(task.plannedForDate && task.plannedForDate < today);
+      return task.plannedForDate === today;
     }).sort((a, b) => (a.order || 0) - (b.order || 0)),
     [tasks, today, archivedIds]
   );
@@ -4603,15 +4602,19 @@ if (cached?.data && cached?.settings) {
   const unscheduledShelfTasks = useMemo(() => tasks.filter((task) =>
     !isArchivedProjectTask(task, archivedIds) && !task.completed && !hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)
   ), [tasks, today, archivedIds]);
+  const activeIntent = !productDemo && !shelfView ? intent : undefined;
   const visibleCandidates = useMemo(() => {
+    const tomorrow = addDays(today, 1);
     const candidateTasks = productDemo ? (showCompletedCandidates ? [...todayCandidates, ...completedCandidates] : todayCandidates) :
       tasks.filter((task) =>
         (showCompletedCandidates || !task.completed) &&
-        (showScheduledCandidates || (!hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)))
+        (!activeIntent || taskIntent(task, today, tomorrow) === activeIntent) &&
+        (showScheduledCandidates || (!(activeIntent ? hasPendingReservation(task, today, shelfNow) : hasActiveTaskSchedule(task))
+          && !hasRecurrenceOccurrenceOnDate(task, today)))
       );
     return candidateTasks.filter(task => !isArchivedProjectTask(task, archivedIds))
       .sort((first, second) => (first.order || 0) - (second.order || 0));
-  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, archivedIds]);
+  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, archivedIds, activeIntent, shelfNow]);
   function focusCandidateSchedule(schedule: CandidateScheduleSummary) {
     setCompactExecuteView("schedule");
     setTimelineView("daily");
@@ -4821,6 +4824,27 @@ if (cached?.data && cached?.settings) {
     }
   }
 
+  function redoIntent(replay = intentRedo.current.at(-1)) {
+    const current = dataRef.current;
+    if (!current || !replay || replay !== intentRedo.current.at(-1)) return;
+    intentRedo.current.pop();
+    const next = replay(current, taskOperationsRef.current, workspaceNow().toISOString());
+    if (next === current) {
+      intentRedo.current = [];
+      return showToast(lang === "zh" ? "任务已变化，无法重做" : "Task changed. Cannot redo.");
+    }
+    void saveTaskOperation(next, "edit", { redo: true, toast: lang === "zh" ? "已重做" : "Redone" });
+  }
+
+  function moveIntent(id: string, target: Intent) {
+    const current = dataRef.current;
+    if (!current) return;
+    const next = setIntentDate(current, id, intentDate(target, todayIso()), workspaceNow().toISOString());
+    void saveTaskOperation(next, "edit", {
+      toast: (lang === "zh" ? "计划日期 · " : "Planned date · ") + intentLabel(target, lang),
+    });
+  }
+
   function reorderTodayCandidate(dragId: string, targetId: string, position: "before" | "after") {
     if (!dragId || !targetId || dragId === targetId) return;
     const current = dataRef.current;
@@ -4982,13 +5006,12 @@ if (cached?.data && cached?.settings) {
     const realTask = current.tasks.find((task) => task.timelineRecords?.some((record) => record.id === sourceRecordId));
     if (realTask) {
       const remainingRecords = (realTask.timelineRecords || []).filter((r) => r.id !== sourceRecordId);
-      const removeTask = remainingRecords.length === 0 && !hasRecurringRule(realTask) && !realTask.plannedForDate;
-      const nextTasks = removeTask ? current.tasks.filter((task) => task.id !== realTask.id)
-        : current.tasks.map((task) => task.id === realTask.id
-          ? { ...task, timelineRecords: remainingRecords, updatedAt: workspaceNow().toISOString() }
-          : task);
-      void saveTaskOperation({ ...current, tasks: nextTasks }, removeTask ? "delete" : "unschedule");
-      if (!removeTask) showToast(t(lang, "toast.cancelledPlan"));
+      // A missing intent (Later) does not imply a disposable task.
+      const nextTasks = current.tasks.map(task => task === realTask
+        ? { ...task, timelineRecords: remainingRecords, updatedAt: workspaceNow().toISOString() }
+        : task);
+      void saveTaskOperation({ ...current, tasks: nextTasks }, "unschedule");
+      showToast(t(lang, "toast.cancelledPlan"));
       return;
     }
     // Regular task deletion
@@ -5105,7 +5128,7 @@ if (cached?.data && cached?.settings) {
   function quickAddTask(sample = quickCandidateInputRef.current?.dataset.taskExampleValue, addToToday = true) {
     let title = quickTitle.trim() || sample || "";
     if (!data || !title) return;
-    let targetDate = today;
+    let targetDate = intentDate(activeIntent ?? "today", todayIso());
     const yearMatch = addToToday ? title.match(/^\/(\d{4})\s+/) : null;
     if (yearMatch) {
       const year = parseInt(yearMatch[1], 10);
@@ -7812,7 +7835,7 @@ if (cached?.data && cached?.settings) {
           ? { ...task, plannedForDate: targetDate, executionLane: undefined, timelineRecords: [createdRecord] }
           : mobileQuickAddDate
             ? { ...task, plannedForDate: form.dueDate || mobileQuickAddDate, scheduledDate: form.dueDate || mobileQuickAddDate, executionLane: undefined }
-            : task;
+            : activeIntent ? { ...task, plannedForDate: intentDate(activeIntent, todayIso()) } : task;
       void saveTaskOperation({ ...current, tasks: [...current.tasks, createdTask] }, "create");
       if (createdRecord) {
         requestTimelineFocus({ date: targetDate, startTime: form.dueTime, taskId: createdRecord.id, source: "schedule" });
@@ -8754,6 +8777,7 @@ if (cached?.data && cached?.settings) {
       else if (control?.classList.contains("df-compact-date-picker-trigger")) setMobileDatePickerOpen(true);
     };
     const cleanup = () => {
+      setIntentDrop(undefined);
       clearProjectExpandTimer();
       if (!committedProjectDrop && tempExpandedProjects.size > 0) {
         setCollapsedCandidateProjects((previous) => {
@@ -8800,6 +8824,8 @@ if (cached?.data && cached?.settings) {
       const pointedElement = document.elementFromPoint(pointerEvent.clientX, pointerEvent.clientY);
       const monthDate = monthDateAtPointer({ x: pointerEvent.clientX, y: pointerEvent.clientY });
       setMonthDropDate(monthDate);
+      if (source === "candidate" && options.allowCandidateReorder !== false && !task.completed)
+        setIntentDrop(intentTarget(pointedElement));
       const candidateRow = source === "candidate" && options.allowCandidateReorder !== false ? pointedElement?.closest<HTMLElement>("[data-candidate-task-id]") : null;
       if (candidateRow) {
         clearProjectExpandTimer();
@@ -8998,6 +9024,12 @@ if (cached?.data && cached?.settings) {
         // pointer has left the candidate list or moved onto the timeline.
         updateTarget(pointerEvent);
         const pointedElement = document.elementFromPoint(pointerEvent.clientX, pointerEvent.clientY);
+        const targetIntent = source === "candidate" && options.allowCandidateReorder !== false && intentTarget(pointedElement);
+        if (targetIntent) {
+          if (targetIntent !== activeIntent) moveIntent(task.id, targetIntent);
+          cleanup();
+          return;
+        }
         if (candidateTarget?.kind === "task") {
           committedProjectDrop = true;
           rememberDragLanding(task.id, "candidate");
@@ -9805,21 +9837,33 @@ if (cached?.data && cached?.settings) {
     }
   }
 
+  // Load the keyboard registry once alongside workspace initialization.
+  const shortcutMatcher = useRef<typeof import("./utils/shortcuts").matchShortcut | null>(null);
+  useEffect(() => {
+    void import("./utils/shortcuts").then(module => { shortcutMatcher.current = module.matchShortcut; }).catch(console.error);
+  }, []);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (event.isComposing || (event.target as Element)?.closest?.(".ui-context-root")) return;
-      const shortcut = matchShortcut(event);
+      const shortcut = shortcutMatcher.current?.(event);
       if (!shortcut) return;
       if (commandOpen && shortcut.id === "command-search") {
         event.preventDefault();
         document.querySelector<HTMLInputElement>(".df-command-palette input")?.focus();
         return;
       }
-      if (shortcut.id === "undo-task-operation") {
+      if (shortcut.id === "undo-task-operation" || shortcut.id === "redo-intent") {
         if (drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || habitPanel || drag || dragCreate
           || dragOverlay || mobilePlacement || commandOpen || scheduleTemplateOpen || dialog.host || unfinishedNotification || notificationCenterOpen || document.querySelector('[aria-modal="true"]')
           || (utilityPanel && activeExtensionPanel?.nativeMode !== "activity-history")) return;
         if (!dataRef.current) return;
+        if (shortcut.id === "redo-intent") {
+          if (!shortcutUndoLockRef.current && intentRedo.current.length) {
+            event.preventDefault();
+            redoIntent();
+          }
+          return;
+        }
         if (taskUndoMod && !latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime())) return;
         event.preventDefault();
         if (shortcutUndoLockRef.current) return;
@@ -9961,7 +10005,7 @@ if (cached?.data && cached?.settings) {
   }, [trayIdle, workspaceLoaded, hasOpenEditor, selectedDate]);
 
   const compactMenu = useCompactMenu(compactLayout);
-  const menus = useWorkspaceMenus([lang,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
+  const menus = useWorkspaceMenus([lang,intent,today,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
   const [menuRepeat,setMenuRepeat]=useState(false);
   useEffect(()=>{if(!drawerOpen)setMenuRepeat(false)},[drawerOpen]);
   if (workspaceSuspended) return null;
@@ -10272,7 +10316,9 @@ if (cached?.data && cached?.settings) {
       readingEnabled, ownsTimerClock, productDemo: !!productDemo, ensureReadingTask,
     });
   }
-  const candidatesEmpty = ordinaryCandidates.length === 0 && !hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length;
+  const showDailyGroups = !activeIntent || activeIntent === "today";
+  const candidatesEmpty = ordinaryCandidates.length === 0 && !readingCandidates.length
+    && (!showDailyGroups || (!hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length));
   const groupCandidates = (candidates: readonly Task[]) => {
     const candidatesByProject = new Map<string, Task[]>();
     projects.filter(project => !project.archivedAt).forEach(project => candidatesByProject.set(String(project.id), []));
@@ -10287,7 +10333,7 @@ if (cached?.data && cached?.settings) {
                 productDemo ? (
                   <div className="df-empty"><div className="blob-accent" /><strong>{productAiPresentation && demoHasSchedule ? (lang === "zh" ? "今天，已经安排好了。" : "Your day is arranged.") : t(lang, "candidate.demoEmptyTitle")}</strong></div>
                 ) : (
-                  <EmptyState announce title={todayHasBlocks ? (lang === "zh" ? "待安排的任务已清空" : "You’re caught up on scheduling") : t(lang, "candidate.emptyTitle")}>
+                  <EmptyState announce title={intent !== "today" ? (lang === "zh" ? "暂无任务" : "No tasks yet") : todayHasBlocks ? (lang === "zh" ? "待安排的任务已清空" : "You’re caught up on scheduling") : t(lang, "candidate.emptyTitle")}>
                     <Button variant="primary" onClick={openTaskDraft}>
                       {t(lang, "planning.addTask")}
                     </Button>
@@ -10540,6 +10586,11 @@ if (cached?.data && cached?.settings) {
           if (command === "copyText") return copyText(b.taskText(task));
           if (readonly || command === "cancel") return;
           const id = owner.id;
+          if (command === "intent") {
+            const target = intents.find(intent => intent === value);
+            if (target) moveIntent(id, target);
+            return;
+          }
           if (command === "details") return openTaskEdit(task);
           if (!batch && scope === "planning" && command === "planningSchedule") return openShelfTaskPlacement(owner);
           if (!batch && candidate && command === "candidateSchedule") return candidate.schedule();
@@ -11475,17 +11526,18 @@ if (cached?.data && cached?.settings) {
               </div>
             )}
             <Activity mode={shelfView ? "hidden" : "visible"}>
+            {activeIntent && <DailyIntentTabs lang={lang} active={activeIntent} target={intentDrop} onSelect={setIntent} />}
             <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
               onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
                 candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
               } : undefined}>
               {extensionSnapshot.taskGroups?.length && !productDemo ? <Suspense fallback={renderOrdinaryCandidates(ordinaryCandidates)}><PluginTaskGroupsLazy groups={extensionSnapshot.taskGroups} candidates={ordinaryCandidates} revision={tasks} lang={lang} dragging={!!drag} renderOrdinary={renderOrdinaryCandidates} renderTask={renderCandidateTask} /></Suspense> : renderOrdinaryCandidates(ordinaryCandidates)}
-              {readingEnabled && (
+              {readingEnabled && (showDailyGroups || readingCandidates.length > 0) && (
                 <Suspense fallback={null}><ReadingTaskGroupLazy library={reading.library} busy={reading.busy} error={reading.error} lang={lang} count={readingCandidates.length} onOpenLibrary={readingView ? openReading : undefined} onCreateTask={createReadingTask}>
                   {readingCandidates.map(renderCandidateTask)}
                 </ReadingTaskGroupLazy></Suspense>
               )}
-              {habitsEnabled && shouldShowHabitCandidates({ ...settings, featureHabitsEnabled: true }) && (
+              {showDailyGroups && habitsEnabled && shouldShowHabitCandidates({ ...settings, featureHabitsEnabled: true }) && (
                 <Suspense fallback={null}><HabitCandidateCard onArchive={id=>toggleHabitArchive(id,true)} onConvert={openHabitConvert}
                   recurrence={recurrence}
                   habits={habits}

@@ -28,6 +28,10 @@ it("uses portrait placement and duration choices while retaining conversion", ()
   expect(items.map(item => item.label)).not.toContain("Schedule at 14:30");
   items.find(item => item.label === "Plan")?.action?.();
   expect(run).toHaveBeenCalledWith("candidateSchedule", undefined);
+  const planned = items.find(item => item.label === "Planned date")?.submenu;
+  expect(planned?.map(item => item.label)).toEqual(["Today", "Tomorrow", "Later"]);
+  planned?.[2].action?.();
+  expect(run).toHaveBeenCalledWith("intent", "later");
   const estimates = items.find(item => item.label === "Estimate")?.submenu;
   estimates?.find(item => item.label === "75m")?.action?.();
   expect(run).toHaveBeenCalledWith("duration", "75");

@@ -1,3 +1,4 @@
+import { intentLabel, intents, taskIntent } from "./dailyIntent";
 import type { ContextMenuItem as Item } from "../components/ContextMenu";
 import {
   UiArchiveIcon,
@@ -53,6 +54,7 @@ export type Command =
   | "move"
   | "duration"
   | "customDuration"
+  | "intent"
   | "candidateSchedule"
   | "planningSchedule"
   | "project"
@@ -210,6 +212,12 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
     details,
     separator,
   ];
+  if (kind === "candidate" && !task.completed) {
+    const selected = taskIntent(task, ctx.today);
+    items.push(sub(t("计划日期", "Planned date"), intents.map(intent =>
+      action(intentLabel(intent, ctx.lang), "intent", intent, { checked: selected === intent })
+    ), false, UiCalendarDaysIcon));
+  }
   if (kind === "planning")
     items.push(action(
       ctx.scheduled ? t("查看安排", "View schedule") : t("安排时间…", "Schedule…"),

@@ -3,7 +3,10 @@ import { parseLocalPreviewData } from "../browserFallback";
 import { mergePlannerData } from "../syncMerge";
 import type { PlannerData, Task, TimelineRecord } from "../types";
 import { localIsoDate } from "./localDate";
-import { reconcileOverdueTasks } from "./overdueTasks";
+import { intentDate, setIntentDate, taskIntent } from "./dailyIntent";
+import { captureTaskUndo } from "./taskUndo";
+import { intentReplay, undoTaskChanges } from "./taskUndoRestore";
+import { hasManualOverdueDate, hasPendingReservation } from "./overdueTasks";
 import { returnScheduledTaskToToday } from "./todayCandidates";
 
 const createdAt = "2026-12-01T08:00:00.000Z";
@@ -32,17 +35,14 @@ function reopen(data: PlannerData): PlannerData {
   return loaded;
 }
 
-describe("task dates across storage, reconciliation and sync (XIA-13 baseline)", () => {
+describe("task dates across storage, reconciliation and sync (XIA-13 / XIA-14)", () => {
   it("reopens an offline snapshot without inventing a deadline, schedule, or completion", () => {
     const source = reopen(workspace(
       task("parent", { plannedForDate: yesterday, executionLane: "candidate" }),
       task("child", { plannedForDate: today, executionLane: "queued", parentTaskId: "parent" }),
       task("done", { plannedForDate: yesterday, completed: true, completedAt: "2026-12-02T12:00:00.000Z" }),
     ));
-    const result = reconcileOverdueTasks(source, "2026-12-06", new Date(2026, 11, 6, 8).toISOString());
-
-    // This is the current reader. Expiring stale intent is a subsequent behavior change.
-    expect(result.data).toBe(source);
+    expect(source.tasks.map(item => taskIntent(item, "2026-12-06"))).toEqual(["later", "later", "later"]);
     expect(source.tasks[0]).toMatchObject({ plannedForDate: yesterday, dueDate: "", completed: false, timelineRecords: [] });
     expect(source.tasks[1]).toMatchObject({ plannedForDate: today, executionLane: "queued", parentTaskId: "parent" });
     expect(source.tasks[2]).toMatchObject({ completed: true, completedAt: "2026-12-02T12:00:00.000Z" });
@@ -62,15 +62,19 @@ describe("task dates across storage, reconciliation and sync (XIA-13 baseline)",
     const atEnd = new Date(2026, 11, 3, 1, 0).toISOString();
 
     expect(loaded.tasks[0].timelineRecords?.find(item => item.id === overnight.id)?.scheduledEndDate).toBe(today);
-    expect(reconcileOverdueTasks(loaded, today, beforeEnd).data).toBe(loaded);
-    const after = reopen(reconcileOverdueTasks(loaded, today, atEnd).data);
+    expect(hasPendingReservation(loaded.tasks[0], today, Date.parse(beforeEnd))).toBe(true);
+    expect(hasPendingReservation(loaded.tasks[0], today, Date.parse(atEnd))).toBe(false);
+    const after = reopen(loaded);
     expect(after.tasks[0].timelineRecords).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "partial", executionStatus: "returned_unfinished" }),
-      expect.objectContaining({ id: "overnight", executionStatus: "returned_unfinished", scheduledEndDate: today }),
+      expect.objectContaining({ id: "overnight", executionStatus: "scheduled", scheduledEndDate: today }),
     ]));
     expect(after.timeEntries).toEqual([expect.objectContaining({ id: "effort", timelineRecordId: "partial", durationMinutes: 12 })]);
     expect(after.tasks[0]).toMatchObject({ completed: false, dueDate: "" });
-    expect(reconcileOverdueTasks(after, today, atEnd).data).toBe(after);
+    const moved = setIntentDate(after, "work", tomorrow, atEnd);
+    expect(moved.timeEntries).toBe(after.timeEntries);
+    expect(moved.tasks[0].timelineRecords).toBe(after.tasks[0].timelineRecords);
+    expect(undoTaskChanges(moved, captureTaskUndo(after, moved)).tasks[0].timelineRecords).toEqual(after.tasks[0].timelineRecords);
   });
 
   it("counts only manual or unclassified overdue deadlines and never rewrites their date", () => {
@@ -79,13 +83,35 @@ describe("task dates across storage, reconciliation and sync (XIA-13 baseline)",
       task("legacy", { dueDate: yesterday }),
       task("automatic", { dueDate: yesterday, dueDateSource: "automatic" }),
     ));
-    const now = new Date(2026, 11, 3, 9).toISOString();
-    const result = reconcileOverdueTasks(source, today, now);
-    expect(result.overdueReturnedCount).toBe(2);
-    expect(result.data.tasks[0]).toMatchObject({ dueDate: yesterday, hardDeadline: true, plannedForDate: today });
-    expect(result.data.tasks[1]).toMatchObject({ dueDate: yesterday, plannedForDate: today });
-    expect(result.data.tasks[2]).toBe(source.tasks[2]);
-    expect(reconcileOverdueTasks(result.data, today, now).overdueReturnedCount).toBe(0);
+    expect(source.tasks.map(task => hasManualOverdueDate(task, today))).toEqual([true, true, false]);
+    const original = { ...source, tasks: [{ ...source.tasks[0], parentTaskId: "legacy", plannedForDate: yesterday }, ...source.tasks.slice(1)] };
+    const moved = setIntentDate(original, "manual", tomorrow, createdAt);
+    expect(moved.tasks[0]).toEqual({ ...original.tasks[0], plannedForDate: tomorrow });
+    expect(setIntentDate(moved, "manual", tomorrow, createdAt)).toBe(moved);
+    const undone = undoTaskChanges(moved, captureTaskUndo(original, moved));
+    expect(undone.tasks[0]).toMatchObject({ plannedForDate: yesterday, parentTaskId: "legacy", hardDeadline: true, dueDate: yesterday });
+    const later = setIntentDate(moved, "manual", undefined, createdAt);
+    expect(reopen(later).tasks[0].plannedForDate).toBeUndefined();
+    const undo = captureTaskUndo(moved, later);
+    const restored = undoTaskChanges(later, undo);
+    expect(restored.tasks[0].plannedForDate).toBe(tomorrow);
+    const operation = { id: "change", workspaceKey: "local", kind: "edit" as const, at: createdAt, titles: ["manual"], undone: true, undo };
+    const replay = intentReplay(operation)!;
+    expect(replay(restored, [operation], createdAt).tasks[0]).toEqual(later.tasks[0]);
+    expect(replay(original, [operation], createdAt)).toBe(original);
+    expect(replay(restored, [], createdAt)).toBe(restored);
+  });
+
+  it("replays a quick draft even when normalization derives a workflow status", () => {
+    const draft = workspace(task("new", { plannedForDate: tomorrow, executionLane: "candidate" }));
+    const later = setIntentDate(draft, "new", undefined, createdAt);
+    const undo = captureTaskUndo(draft, later);
+    const operation = { id: "move", workspaceKey: "local", kind: "edit" as const, at: createdAt, titles: ["new"], undone: true, undo };
+    const restored = undoTaskChanges(later, undo);
+    expect(restored.tasks[0].plannedForDate).toBe(tomorrow);
+    const replayed = intentReplay(operation)!(restored, [operation], createdAt);
+    expect(replayed.tasks[0].plannedForDate).toBeUndefined();
+    expect(replayed.tasks[0].id).toBe("new");
   });
 
   it("keeps a newer manual change to the intended date when a stale device syncs", () => {
@@ -103,6 +129,18 @@ describe("task dates across storage, reconciliation and sync (XIA-13 baseline)",
     });
   });
 
+  it("inherits each entry and derives expiry without changing legacy or completed rows", () => {
+    const entries = (["today", "tomorrow", "later"] as const).map(intent =>
+      task(intent, { plannedForDate: intentDate(intent, today) }));
+    expect(entries.map(item => item.plannedForDate)).toEqual([today, tomorrow, undefined]);
+    expect(entries.map(item => taskIntent(item, today))).toEqual(["today", "tomorrow", "later"]);
+    expect(entries.map(item => taskIntent(item, tomorrow))).toEqual(["later", "today", "later"]);
+    expect(taskIntent(task("future", { plannedForDate: "2027-02-01" }), today)).toBe("later");
+    const done = workspace(task("done", { completed: true, completedAt: createdAt }));
+    expect(setIntentDate(done, "done", tomorrow, createdAt)).toBe(done);
+    expect(intentDate("tomorrow", "2026-12-31")).toBe("2027-01-01");
+  });
+
   it("uses the viewing zone for the logical day while leaving saved dates as calendar dates", () => {
     const instant = new Date("2026-12-02T16:30:00.000Z");
     expect(localIsoDate(instant, "Asia/Shanghai")).toBe(today);
@@ -110,6 +148,8 @@ describe("task dates across storage, reconciliation and sync (XIA-13 baseline)",
     const source = reopen(workspace(task("work", {
       plannedForDate: yesterday, dueDate: tomorrow, timelineRecords: [overnight],
     })));
+    expect(taskIntent(source.tasks[0], localIsoDate(instant, "America/Los_Angeles"))).toBe("today");
+    expect(taskIntent(source.tasks[0], localIsoDate(instant, "Asia/Shanghai"))).toBe("later");
     const result = returnScheduledTaskToToday(source, overnight.id, localIsoDate(instant, "Asia/Shanghai"), instant.toISOString());
     expect(result.data.tasks[0]).toMatchObject({
       plannedForDate: today, dueDate: tomorrow, executionLane: "candidate", timelineRecords: [],

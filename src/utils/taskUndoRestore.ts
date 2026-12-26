@@ -1,3 +1,5 @@
+import type { TaskOperation } from "../components/TaskOperationHistory";
+import { setIntentDate } from "./dailyIntent";
 import type { PlannerData, Task } from "../types";
 import {
   habitDayId,
@@ -272,5 +274,21 @@ export function undoTaskChanges(data: PlannerData, undo: TaskUndo, now = new Dat
     ...(undo.scheduleTemplates?.length ? { scheduleTemplates } : {}),
     ...(undo.events?.length ? { events } : {}),
     ...(undo.aiMemories?.length ? { aiMemories } : {}),
+  };
+}
+
+// Normalization can also derive workflowStatus from the date. Replay only
+// the explicit edit, and refuse a stale redo after an intervening date edit.
+export function intentReplay(action: TaskOperation) {
+  const { changes, added, removed } = action.undo;
+  if (action.kind !== "edit" || changes.length !== 1 || added.length || removed.length) return;
+  const [{ id, fields }] = changes;
+  const date = fields.find(field => field.key === "plannedForDate");
+  if (!date || fields.some(field => field !== date && (field.key !== "workflowStatus" || field.before !== field.after))) return;
+  return (data: PlannerData, history: TaskOperation[], now: string) => {
+    const task = data.tasks.find(task => task.id === id);
+    if (!task || task.completed || task.plannedForDate !== date.before
+      || !history.some(item => item.id === action.id && item.undone && item.workspaceKey === action.workspaceKey)) return data;
+    return setIntentDate(data, id, date.after as string | undefined, now);
   };
 }
