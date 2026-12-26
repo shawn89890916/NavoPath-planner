@@ -31,11 +31,10 @@ export const habitEditor: V2RecurrenceEditor = {
     if (draft.creating && !title) return null;
     const minutes = Number(draft.duration);
     const trimmedTarget = draft.targetCount.trim();
-    if (trimmedTarget) {
-      const parsed = Number(trimmedTarget);
-      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) return null;
-    }
-    const targetCount = trimmedTarget ? Number(trimmedTarget) : undefined;
+    const parsed = Number(trimmedTarget);
+    const targetCount = Number.isInteger(parsed) && parsed >= 1 && parsed <= 1000 ? parsed : undefined;
+    // Duration mode hides the counter input, so a stale invalid value cannot be corrected there.
+    if (draft.trackingType === "click-counter" && trimmedTarget && targetCount === undefined) return null;
     const activeWeekdays = [...draft.activeWeekdays];
     return {
       title: title || previous.title,

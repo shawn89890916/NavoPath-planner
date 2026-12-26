@@ -133,7 +133,15 @@ describe("protocol 2 production preview bridge", () => {
     expect(editor.form("en").fields.map(field => field.key)).toEqual(["project", "enabled", "tracking", "target", "duration", "weekdays"]);
     const draft = { creating: false, title: " Refined ", notes: "A note", projectId: "", trackingType: "duration" as const,
       duration: "31", startDate: "2026-12-01", endDate: "2026-11-30", activeWeekdays: [4], targetCount: "", enabled: true };
-    expect(editor.resolve(draft, { title: "Old", defaultDurationMinutes: 45 })).toMatchObject({
+    const previous = { title: "Old", defaultDurationMinutes: 45 };
+    const counter = { ...draft, trackingType: "click-counter" as const };
+    for (const targetCount of ["0", "1.5", "1001"]) {
+      expect(editor.resolve({ ...counter, targetCount }, previous)).toBeNull();
+      expect(editor.resolve({ ...draft, targetCount }, previous)).toMatchObject({ targetCount: undefined });
+    }
+    expect(editor.resolve({ ...counter, targetCount: "1000" }, previous)).toMatchObject({ targetCount: 1000, frequencyRule: "custom" });
+    expect(editor.resolve({ ...draft, activeWeekdays: [0, 1, 2, 3, 4, 5, 6] }, previous)).toMatchObject({ frequencyRule: "daily" });
+    expect(editor.resolve(draft, previous)).toMatchObject({
       title: "Refined", notes: "A note", defaultDurationMinutes: 45, activeWeekdays: [4], endDate: undefined,
     });
     expect(f.views.size).toBe(0);

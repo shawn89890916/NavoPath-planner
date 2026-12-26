@@ -8,6 +8,12 @@
 
 - 导入旧版习惯时，会保留已有打卡状态和关联排程，同一天的重复打卡只导入一次。
 
+### Plugin · habits · 2.0.0-beta.3
+
+#### 修复
+
+- 习惯按所选星期重复，点击计数的每日目标可留空或填写 1–1000 的整数。切换到累积时长后，隐藏的无效次数不再阻止保存。
+
 ### Desktop · 2.2.3 Beta 24
 
 #### 改进
@@ -4357,6 +4363,12 @@
 #### Fixed
 
 - Importing legacy habits now preserves existing check-ins and linked schedules and skips duplicate entries for the same day.
+
+### Plugin · habits · 2.0.0-beta.3
+
+#### Fixed
+
+- Habits repeat on the selected weekdays. Daily click targets accept whole numbers from 1 to 1000 or a blank value. A hidden invalid count no longer blocks saving after switching to duration tracking.
 
 ### Desktop · 2.2.3 Beta 24
 
