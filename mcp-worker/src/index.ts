@@ -138,6 +138,49 @@ async function authenticateCalendarHistoryToken(token: string, env: Env, ctx: Ex
   return row.user_id;
 }
 
+const splitRows = z.array(z.object({
+  title: z.string().trim().min(1).max(240),
+  notes: z.string().max(2000).optional(),
+  estimateMinutes: z.number().int().min(1).max(720).optional(),
+  parentIndex: z.number().int().nonnegative().optional().describe("Zero-based earlier row index. Omit for roots. Array order sets sibling order."),
+  selected: z.boolean().optional().describe("False excludes this row and its descendants."),
+}).strict()).min(1).max(30);
+
+const splitRequest = z.union([
+  z.object({ workspaceId: z.string().min(1), taskId: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/),
+    subtasks: splitRows, expected_revision: z.number().int().nonnegative(), idempotency_key: z.string().min(8).max(240) }).strict(),
+  z.object({ workspaceId: z.string().min(1), changeSetId: z.string().uuid() }).strict(),
+]);
+
+async function splitReviewApi(request: Request, env: Env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: syncCors });
+  if (request.method !== "POST") return syncResponse({ error: "Method not allowed" }, 405);
+  const account = await authenticateAccountBearer(request, env);
+  if (!account) return syncResponse({ error: "Sign in to NavoPath" }, 401);
+  try {
+    if (!await admit(env, account.userId, "mcp")) return syncResponse({ error: "Too many requests" }, 429);
+    const raw = await request.text();
+    if (raw.length > 150000) return syncResponse({ error: "Payload too large" }, 413);
+    const body = splitRequest.parse(JSON.parse(raw));
+    const { userId } = account;
+    const workspaceId = resolveWorkspaceTargetId({ userId, scopeMode: "all", boundWorkspaceId: null }, body.workspaceId);
+    if ("changeSetId" in body) {
+      await undoChange(env, userId, body.changeSetId, workspaceId, { splitOnly: true });
+      return syncResponse({ undone: true });
+    }
+    const outcome = await batchUpdateTasks(env, userId, {
+      workspaceId, operations: [{ type: "split_task", taskId: body.taskId, subtasks: body.subtasks }],
+      expectedRevision: body.expected_revision, idempotencyKey: body.idempotency_key, source: "manual", dryRun: false, commit: true,
+      summary: "Reviewed external task split",
+    });
+    if (!outcome.applied || !outcome.changeSet?.change_set_id) return syncResponse({ error: "Change no longer active" }, 409);
+    return syncResponse({ changeSetId: outcome.changeSet?.change_set_id });
+  } catch (error) {
+    const conflict = error instanceof Error && error.message.includes("PROFILE_REVISION_CONFLICT");
+    return syncResponse({ error: conflict ? "PROFILE_REVISION_CONFLICT" : "Cannot apply or undo this proposal" }, conflict ? 409 : 400);
+  }
+}
+
 async function calendarHistoryLinkApi(request: Request, env: Env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: syncCors });
   if (request.method !== "POST") return syncResponse({ error: "Method not allowed" }, 405);
@@ -646,11 +689,11 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
     const batchOperation = z.object({
       type: z.enum(["create_task", "update_task", "split_task", "reschedule_task", "upsert_schedule_block", "set_engagement"]),
       recordId: z.string().optional(), engagement: z.number().int().min(10).max(100).multipleOf(10).optional(),
-      taskId: z.string().optional(), blockId: z.string().optional(), title: z.string().optional(), projectId: z.string().nullable().optional(), dueDate: z.string().optional(), date: z.string().optional(), startTime: z.string().optional(), durationMinutes: z.number().optional(), notes: z.string().optional(), patch: z.record(z.string(), z.unknown()).optional(), subtasks: z.array(z.object({ title: z.string(), estimateMinutes: z.number().optional() })).optional(), reason: z.string().optional(),
+      taskId: z.string().optional(), blockId: z.string().optional(), title: z.string().optional(), projectId: z.string().nullable().optional(), dueDate: z.string().optional(), date: z.string().optional(), startTime: z.string().optional(), durationMinutes: z.number().optional(), notes: z.string().optional(), patch: z.record(z.string(), z.unknown()).optional(), subtasks: splitRows.optional(), reason: z.string().optional(),
     });
-    this.server.registerTool("batch_update_tasks", { description: "Preview or atomically commit a validated batch of task changes. Every committed batch is idempotent, audited, and undoable.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { operations: z.array(batchOperation).min(1).max(30), dry_run: z.boolean(), commit: z.boolean(), idempotency_key: z.string().min(8).max(240), summary: z.string().max(1200).optional(), reason: z.string().max(1200).optional(), workspaceId: workspaceIdParam } }, async ({ operations, dry_run, commit, idempotency_key, summary, reason, workspaceId }) => {
+    this.server.registerTool("batch_update_tasks", { description: "Preview or atomically commit audited, undoable changes. For split_task send one operation with taskId and subtasks, dry_run=true, commit=false. Give proposals[0] JSON to the user for drawer review OR after approval commit edited rows with the same key, workspace and expected_revision from preview. No scheduling by split.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { expected_revision: z.number().int().nonnegative().optional(), operations: z.array(batchOperation).min(1).max(30), dry_run: z.boolean(), commit: z.boolean(), idempotency_key: z.string().min(8).max(240), summary: z.string().max(1200).optional(), reason: z.string().max(1200).optional(), workspaceId: workspaceIdParam } }, async ({ operations, expected_revision, dry_run, commit, idempotency_key, summary, reason, workspaceId }) => {
       const targetId = this.resolveTargetId(workspaceId);
-      return result(await batchUpdateTasks(this.env, this.userId(), { operations, dryRun: dry_run, commit, idempotencyKey: idempotency_key, source: "mcp", summary, reason, workspaceId: targetId }));
+      return result(await batchUpdateTasks(this.env, this.userId(), { operations, expectedRevision: expected_revision, dryRun: dry_run, commit, idempotencyKey: idempotency_key, source: "mcp", summary, reason, workspaceId: targetId }));
     });
 
     this.server.registerTool("get_activity_history", { description: "Return recent audited cloud and MCP change sets.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { limit: z.number().int().min(1).max(100).default(30), workspaceId: workspaceIdParam } }, async ({ limit, workspaceId }) => {
@@ -658,7 +701,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ ...workspaceMeta(target), entries: await getActivityHistory(this.env, this.userId(), limit, target.workspaceId) });
     });
 
-    this.server.registerTool("undo_change", { description: "Undo an eligible change set if no later workspace revision has superseded it.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid(), workspaceId: workspaceIdParam } }, async ({ changeSetId, workspaceId }) => {
+    this.server.registerTool("undo_change", { description: "Undo an eligible change set if no later workspace revision has superseded it.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { changeSetId: z.string().uuid(), workspaceId: workspaceIdParam } }, async ({ changeSetId, workspaceId }) => {
       const targetId = this.resolveTargetId(workspaceId);
       return result(await undoChange(this.env, this.userId(), changeSetId, targetId));
     });
@@ -790,6 +833,7 @@ export default {
         },
       });
     }
+    if (url.pathname === "/api/task-split") return splitReviewApi(request, env);
     if (url.pathname === "/calendar/history-link") return calendarHistoryLinkApi(request, env);
     const calendarMatch = url.pathname.match(/^\/calendar\/(nvc_[a-f0-9]{64})(-history)?\.ics$/);
     const historyMatch = url.pathname.match(/^\/calendar\/(nvh_[0-9a-f-]{36}_[0-9a-f]{64})-history\.ics$/);

@@ -43,7 +43,9 @@ test("private reads and irreversible workspace mutations have appropriate approv
     assert.equal(tools.get(name)?.destructiveHint, true, name);
   }
   assert.equal(tools.get("update_settings")?.openWorldHint, true, "plugin installation fetches public catalog assets");
-  assert.equal(tools.get("batch_update_tasks")?.readOnlyHint, false, "committing mode must not inherit preview permissions");
+  for (const name of ["batch_update_tasks", "undo_change"]) {
+    assert.deepEqual(tools.get(name), { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, name);
+  }
 });
 
 test("background workflows declare their potential external effects", () => {

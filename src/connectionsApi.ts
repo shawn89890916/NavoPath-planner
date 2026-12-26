@@ -5,6 +5,27 @@ export const CONNECTION_ORIGIN =
   "https://navopath-connections.shawn89890916.workers.dev";
 import type { ConnectionRequest } from "./connectionTypes";
 export type { ConnectionRequest, ConnectionLink, ConnectionResponse } from "./connectionTypes";
+export async function reviewTaskSplit(
+  supabase: SupabaseClient,
+  owner: string,
+  request: import("../shared/taskSplit").SplitRequest,
+  origin: string,
+  isCurrent: (space: string) => boolean,
+) {
+  const space = request.workspaceId === "default" ? "" : request.workspaceId;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session || session.user.id !== owner || !isCurrent(space)) throw new Error("Workspace changed");
+  const response = await fetch(origin + "/api/task-split", {
+    method: "POST", redirect: "error", credentials: "omit", signal: AbortSignal.timeout(30000),
+    headers: { Authorization: "Bearer " + session.access_token, "content-type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  if (!response.ok) throw new Error(response.status === 409 ? "PROFILE_REVISION_CONFLICT" : "Split request failed");
+  const result = await response.json();
+  if (!isCurrent(space)) throw new Error("Workspace changed");
+  return result;
+}
+
 export async function requestConnection(
   payload: ConnectionRequest,
   userId: string,

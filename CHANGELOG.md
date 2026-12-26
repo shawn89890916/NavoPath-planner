@@ -60,6 +60,8 @@
 
 #### 新增
 
+- 可在云端任务详情中粘贴外部 Agent 的拆分提案，逐项修改、排序和勾选，核对总估时后添加子任务。拆分保留原有执行记录，不会自动排程。24 小时内若工作空间没有后续修改，可一键撤销。
+
 - 定时资源监控现会评估 Supabase 数据库空间与出站流量用量，在达到免费套餐上限前（70% 预警、85% 严重）或上游返回超限时，通过邮件向已验证管理员发送告警通知。
 
 #### 修复
@@ -4455,6 +4457,8 @@
 ### Cloud
 
 #### Added
+
+- Paste an external agent’s proposal into cloud task details, edit, reorder and select subtasks, then check the total estimate before adding them. Splitting preserves execution history and creates no schedule blocks. Undo within 24 hours if the workspace has not changed since.
 
 - Scheduled resource monitoring now evaluates Supabase database and egress quota usage and emails verified administrators before reaching free-tier limits (70% warning, 85% critical) or when upstream returns quota-exceeded errors.
 

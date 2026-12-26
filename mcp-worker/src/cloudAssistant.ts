@@ -1,3 +1,4 @@
+import { normalizeSplit, splitSummary, type SplitRow, type SplitProposal } from "../../shared/taskSplit.ts";
 import { setEngagement } from "./engagement.ts";
 import { loadCachedProfile, loadProfileMeta } from "./profileCache.ts";
 import { resolvedFromRow, readWorkspaceWithMeta, workspaceMeta, type ResolvedWorkspace } from "./workspaces.ts";
@@ -22,7 +23,7 @@ export type TaskOperation =
   | { type: "create_task"; title: string; projectId?: string; dueDate?: string; date?: string; startTime?: string; durationMinutes?: number; notes?: string; reason?: string }
   | { type: "update_task"; taskId: string; patch: Json; reason?: string }
   | { type: "set_engagement"; taskId: string; recordId?: string; engagement: number; reason?: string }
-  | { type: "split_task"; taskId: string; subtasks: Array<{ title: string; estimateMinutes?: number }>; reason?: string }
+  | { type: "split_task"; taskId: string; subtasks: SplitRow[]; reason?: string }
   | { type: "reschedule_task"; taskId: string; date: string; startTime: string; durationMinutes: number; reason?: string }
   | { type: "upsert_schedule_block"; taskId: string; blockId?: string; date: string; startTime: string; durationMinutes: number; reason?: string };
 
@@ -33,7 +34,7 @@ async function assistantMeta(env: CloudAssistantEnv, userId: string) {
   if (row?.revision == null || !Number.isSafeInteger(Number(row.revision))) throw new Error("Workspace not found");
   return { revision: Number(row.revision), updated_at: row.updated_at || "", settings: row.settings || {} };
 }
-type Change = { entity: "task" | "schedule_block"; taskId: string; before: unknown; after: unknown; reason: string };
+type Change = { requestHash?: string; split?: ReturnType<typeof splitSummary> & { existingRoots: number; timelineRecords: number; timeEntries: number }; entity: "task" | "schedule_block"; taskId: string; before: unknown; after: unknown; reason: string };
 type InverseOperation =
   | { type: "delete_task"; taskId: string }
   | { type: "restore_task"; taskId: string; task: Json }
@@ -358,6 +359,7 @@ export function normalizeTaskOperations(value: unknown): TaskOperation[] {
       continue;
     }
     const taskId = cleanText(item.taskId, 200);
+    if (item.type === "split_task" && (!SAFE_ID.test(taskId) || taskId !== item.taskId)) throw new Error("Invalid split taskId");
     if (!SAFE_ID.test(taskId)) continue;
     if (item.type === "set_engagement") {
       if (!Number.isInteger(item.engagement) || item.engagement < 10 || item.engagement > 100 || item.engagement % 10 !== 0) throw new Error("Engagement must be 10–100 in steps of 10");
@@ -377,9 +379,8 @@ export function normalizeTaskOperations(value: unknown): TaskOperation[] {
       if (Object.keys(patch).length) operations.push({ type: "update_task", taskId, patch, reason });
       continue;
     }
-    if (item.type === "split_task" && Array.isArray(item.subtasks)) {
-      const subtasks = item.subtasks.slice(0, 12).map((subtask: Json) => ({ title: cleanText(subtask?.title, 240), estimateMinutes: Math.max(15, Math.min(720, Math.round(Number(subtask?.estimateMinutes) || 30))) })).filter((subtask: Json) => subtask.title);
-      if (subtasks.length) operations.push({ type: "split_task", taskId, subtasks, reason });
+    if (item.type === "split_task") {
+      operations.push({ type: "split_task", taskId, subtasks: normalizeSplit(item.subtasks), reason });
       continue;
     }
     if (item.type === "reschedule_task" || item.type === "upsert_schedule_block") {
@@ -395,7 +396,10 @@ export function normalizeTaskOperations(value: unknown): TaskOperation[] {
 }
 
 export function previewTaskOperations(data: Json, input: unknown, options: { allowProtected?: boolean } = {}) {
-  const operations = normalizeTaskOperations(input);
+  return previewNormalized(data, normalizeTaskOperations(input), options);
+}
+
+function previewNormalized(data: Json, operations: TaskOperation[], options: { allowProtected?: boolean } = {}) {
   const next = clone(data);
   const changes: Change[] = [];
   const inverseOperations: InverseOperation[] = [];
@@ -452,10 +456,27 @@ export function previewTaskOperations(data: Json, input: unknown, options: { all
       const before = clone(task);
       const existing = Array.isArray(task.subtasks) ? task.subtasks : [];
       const timestamp = isoNow();
-      const added = operation.subtasks.map((subtask, offset) => ({ id: generatedId("subtask"), title: subtask.title, completed: false, order: existing.length + offset, estimateMinutes: subtask.estimateMinutes, createdAt: timestamp }));
-      const updated = { ...task, subtasks: [...existing, ...added], updatedAt: timestamp };
+      const summary = splitSummary(operation.subtasks);
+      if (!summary.count) throw new Error("No selected subtasks");
+      const roots = [...existing];
+      const nodes: Json[] = [];
+      const firstOrder = existing.reduce((max: number, row: Json, i: number) =>
+        Math.max(max, Number.isFinite(row.order) ? row.order : i), -1) + 1;
+      operation.subtasks.forEach((row, i) => {
+        if (!summary.included[i]) return;
+        const siblings = row.parentIndex === undefined ? roots : nodes[row.parentIndex].subtasks;
+        const node = { id: generatedId("subtask"), title: row.title, notes: row.notes,
+          completed: false, order: row.parentIndex === undefined ? firstOrder + roots.length - existing.length : siblings.length,
+          estimateMinutes: row.estimateMinutes, createdAt: timestamp, subtasks: [] };
+        nodes[i] = node;
+        siblings.push(node);
+      });
+      const updated = { ...task, subtasks: roots, updatedAt: timestamp };
       tasks[index] = updated;
-      changes.push({ entity: "task", taskId: task.id, before, after: updated, reason: operation.reason || "Split into actionable subtasks" });
+      const split = { ...summary, existingRoots: existing.length, timelineRecords: task.timelineRecords?.length || 0,
+        timeEntries: (next.timeEntries || []).filter((entry: Json) => entry.taskId === task.id).length };
+      changes.push({ entity: "task", taskId: task.id, before, after: updated, split,
+        reason: operation.reason || "Split into actionable subtasks" });
       inverseOperations.unshift({ type: "restore_task", taskId: task.id, task: before });
       continue;
     }
@@ -536,6 +557,7 @@ export type BatchUpdateTasksResult = {
   workspaceId: string;
   workspaceTitle: string;
   isDefaultWorkspace: boolean;
+  proposals?: SplitProposal[];
   dryRun?: boolean;
   applied?: boolean;
   revision?: number;
@@ -550,6 +572,7 @@ export async function batchUpdateTasks(
   userId: string,
   params: {
     operations: unknown;
+    expectedRevision?: number;
     dryRun: boolean;
     commit: boolean;
     idempotencyKey: string;
@@ -565,15 +588,49 @@ export async function batchUpdateTasks(
   const { target, profile } = await getCloudProfileWithMeta(env, userId, targetWorkspaceId);
   const meta = workspaceMeta(target);
   if ((params.source === "cloud_assistant" || params.source === "workspace_event") && !navoAiPluginEnabled(profile.settings)) throw new Error("AI_PLUGIN_DISABLED");
-  const preview = previewTaskOperations(profile.data, params.operations);
+  const operations = normalizeTaskOperations(params.operations);
+  const hasSplit = operations.some(op => op.type === "split_task");
+  const writing = params.commit && !params.dryRun;
+  if (hasSplit && writing && (params.source ?? "mcp") === "mcp" && params.expectedRevision === undefined) {
+    throw new Error("Split requires expected_revision from dry_run");
+  }
+  const requestHash = writing && (hasSplit || params.expectedRevision !== undefined)
+    ? await sha256(JSON.stringify([params.expectedRevision, operations])) : undefined;
+  async function replay(): Promise<BatchUpdateTasksResult | undefined> {
+    const [prior] = await dbJson<Json[]>(env, "navopath_cloud_change_sets?select=id,workspace_id,status,change_cursor,applied_revision,changes"
+      + "&user_id=eq." + encodeURIComponent(userId) + "&idempotency_key=eq." + encodeURIComponent(params.idempotencyKey) + "&limit=1");
+    if (!prior) return;
+    if ((prior.workspace_id ?? null) !== targetWorkspaceId) throw new Error("IDEMPOTENCY_KEY_WORKSPACE_MISMATCH");
+    if (!requestHash || prior.changes?.[0]?.requestHash !== requestHash) throw new Error("IDEMPOTENCY_KEY_REUSED");
+    return { ...meta, applied: prior.status === "applied", changes: prior.changes,
+      changeSet: { change_set_id: prior.id, change_cursor: prior.change_cursor, revision: prior.applied_revision, status: prior.status, duplicate: true } };
+  }
+  if (params.expectedRevision !== undefined && params.expectedRevision !== profile.revision) {
+    const prior = writing && await replay();
+    if (prior) return prior;
+    throw new Error("PROFILE_REVISION_CONFLICT");
+  }
+  const preview = previewNormalized(profile.data, operations);
+  if (hasSplit && preview.confirmationRequired.length) throw new Error("Submit protected changes separately from split_task");
   const publicPreview = { operations: preview.operations, changes: preview.changes, confirmationRequired: preview.confirmationRequired };
-  if (params.dryRun || !params.commit) return { ...meta, dryRun: true, revision: profile.revision, ...publicPreview };
+  if (!writing) {
+    const single = operations.length === 1 && operations[0];
+    const proposals = single && single.type === "split_task" ? [{ workspaceId: meta.workspaceId, taskId: single.taskId,
+      idempotency_key: params.idempotencyKey, expected_revision: profile.revision, subtasks: single.subtasks }] : undefined;
+    return { ...meta, dryRun: true, revision: profile.revision, proposals, ...publicPreview };
+  }
   if (preview.confirmationRequired.length) {
     const rows = await dbJson<Json[]>(env, "rpc/record_navopath_pending_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, expected_revision: profile.revision, next_idempotency_key: params.idempotencyKey, next_source: params.source || "mcp", next_summary: params.summary || "Confirmation required", next_reason: params.reason || "Protected schedule or deadline", next_changes: preview.confirmationRequired, target_workspace_id: targetWorkspaceId }) });
     return { ...meta, applied: false, confirmationRequired: preview.confirmationRequired, changeSet: rows[0] };
   }
   if (!preview.changes.length) return { ...meta, applied: false, revision: profile.revision, changes: [] };
+  if (requestHash) preview.changes[0].requestHash = requestHash;
   const rows = await dbJson<Json[]>(env, "rpc/apply_navopath_cloud_change_set", { method: "POST", body: JSON.stringify({ target_user_id: userId, expected_revision: profile.revision, next_data: preview.data, next_idempotency_key: params.idempotencyKey, next_source: params.source || "mcp", next_summary: params.summary || `${preview.changes.length} task change(s)`, next_reason: params.reason || "Validated NavoPath tool call", next_changes: preview.changes, next_inverse_operations: preview.inverseOperations, next_undo_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), target_workspace_id: targetWorkspaceId }) });
+  if (rows[0]?.duplicate && requestHash) {
+    const prior = await replay();
+    if (!prior) throw new Error("Change set not found");
+    return prior;
+  }
   return { ...meta, applied: true, changeSet: rows[0], changes: preview.changes };
 }
 
@@ -591,14 +648,15 @@ export async function getActivityHistory(env: CloudAssistantEnv, userId: string,
   return dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,workspace_id,change_cursor,source,status,summary,reason,changes,base_revision,applied_revision,undo_expires_at,undone_at,created_at&user_id=eq.${encodeURIComponent(userId)}&${workspaceFilterQuery(workspaceId)}&order=change_cursor.desc&limit=${Math.max(1, Math.min(100, Math.floor(limit)))}`);
 }
 
-export async function undoChange(env: CloudAssistantEnv, userId: string, changeSetId: string, workspaceId: string | null = null) {
-  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,workspace_id,status,applied_revision,undo_expires_at,inverse_operations&user_id=eq.${encodeURIComponent(userId)}&id=eq.${encodeURIComponent(changeSetId)}&limit=1`);
+export async function undoChange(env: CloudAssistantEnv, userId: string, changeSetId: string, workspaceId: string | null = null, options: { splitOnly?: boolean } = {}) {
+  const rows = await dbJson<Json[]>(env, `navopath_cloud_change_sets?select=id,workspace_id,status,applied_revision,undo_expires_at,inverse_operations${options.splitOnly ? ",changes" : ""}&user_id=eq.${encodeURIComponent(userId)}&id=eq.${encodeURIComponent(changeSetId)}&limit=1`);
   const change = rows[0];
   if (!change) throw new Error("Change set not found");
   const changeWorkspaceId: string | null = change.workspace_id || null;
   if (changeWorkspaceId !== (workspaceId ?? null)) {
     throw new Error("WORKSPACE_SCOPE_FORBIDDEN: Change set does not belong to the target workspace.");
   }
+  if (options.splitOnly && (change.changes?.length !== 1 || !change.changes[0].split)) throw new Error("Not a split");
   const { target, profile } = await getCloudProfileWithMeta(env, userId, changeWorkspaceId);
   if (change.status !== "applied" || change.applied_revision !== profile.revision) throw new Error("Later workspace changes prevent undo");
   if (!change.undo_expires_at || Date.parse(change.undo_expires_at) < Date.now()) throw new Error("Undo window expired");

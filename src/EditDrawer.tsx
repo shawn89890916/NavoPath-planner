@@ -68,7 +68,10 @@ const TaskDetailSchedule = lazy(() => import("./components/TaskDetailSchedule").
 const MobileTaskSummary = lazy(() => import("./MobileTaskSummary"));
 const EngagementRating = lazy(() => import("./components/EngagementRating").then(module => ({ default: module.EngagementRating })));
 
+const SplitReview = lazy(() => import("./components/SplitReview"));
+
 export default function EditDrawer(props: {
+  splitReview?: import("./components/SplitReview").ReviewContext;
   onOpenProjectMetrics?: (projectId: string) => void;
   onProjectUpdate?: (projectId: string, patch: Partial<Project>) => void;
   projectProgress?: ProjectProgressBlock;
@@ -262,6 +265,9 @@ export default function EditDrawer(props: {
             <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 2v8M2 6h8" /></svg>
           </button>
         </div>
+        {(subtask.estimateMinutes || subtask.notes) && <small className="df-split-meta">
+          {[subtask.estimateMinutes && formatMinutes(subtask.estimateMinutes), subtask.notes].filter(Boolean).join(" · ")}
+        </small>}
         {(subtask.subtasks || []).length > 0 && <div className="df-subtask-tree-children ui-divided-list">{renderSubtaskRows(subtask.subtasks || [], depth + 1)}</div>}
       </div>
     );
@@ -766,6 +772,10 @@ export default function EditDrawer(props: {
               <IconButton className="ui-icon-button--borderless" icon={<UiPlusIcon size={15} />} label={t(props.lang, "drawer.addSubtask")} onClick={() => void addSubtask()} />
             </div>
           </div>
+          {props.splitReview && <Suspense fallback={null}>
+            <SplitReview key={JSON.stringify([props.splitReview.owner, props.splitReview.workspaceId, props.task.id])}
+              {...props.splitReview} taskId={props.task.id} zh={zh} />
+          </Suspense>}
           <div className="df-subtask-list-new ui-divided-list">
             {renderSubtaskRows(props.task.subtasks || [])}
           </div>

@@ -33,7 +33,7 @@ export default {
     }
     if (path === "/.well-known/caldav") return Response.redirect(new URL("/caldav/", url).href, 307);
     if (!["/mcp", "/mcp/oauth-protected-resource", "/.well-known/oauth-protected-resource",
-      "/calendar/history-link", "/caldav"].includes(path)
+      "/api/task-split", "/calendar/history-link", "/caldav"].includes(path)
       && !path.startsWith("/caldav/") && !api.test(path) && !feed.test(path)) {
       return new Response("Not found", { status: 404 });
     }

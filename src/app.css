@@ -19343,3 +19343,32 @@ body[data-navopath-base-theme="light"],
   }
 }
 .df-platform-announcement button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.df-split-meta, .df-split-review {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  margin-block: 6px;
+}
+.df-split-review summary { cursor: pointer; }
+.df-split-review fieldset {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  border-top: 1px solid var(--paper-rule);
+  padding: 8px 0;
+}
+.df-split-review :is(input:not([type="checkbox"]), textarea, select) {
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  padding: 4px;
+  background: transparent;
+  border: 1px solid var(--paper-rule);
+  border-radius: 5px;
+}
+.df-split-review fieldset > input:last-of-type { grid-column: 2 / -1; }
+.df-split-review textarea { margin-top: 8px; resize: vertical; }
