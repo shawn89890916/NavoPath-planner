@@ -2,6 +2,12 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 35
+
+#### 新增
+
+- 插件指南新增开发者站入口，可直接浏览品牌图标、试用控件并编写主题。
+
 ### Desktop · 2.2.3 Beta 34
 
 #### 修复
@@ -100,6 +106,7 @@
 
 #### 新增
 
+- 新增中英双语开发者站，支持检索品牌与界面图标、操作真实任务块和工具栏、预览七套主题与自定义 CSS，并导出样式和图标包。开发者文档集中提供插件接口、稳定选择器和 MCP 客户端配置。
 - 管理后台资源监控新增 Supabase 数据库容量与出站流量配额进度、预警及严重状态标识、配额超限提示和已验证管理员邮件接收人数显示。
 
 ### Desktop · 2.2.3 Beta 25
@@ -4463,6 +4470,12 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 35
+
+#### Added
+
+- The plugin guide now links to the developer site for browsing icons, trying controls and creating themes.
+
 ### Desktop · 2.2.3 Beta 34
 
 #### Fixed
@@ -4561,6 +4574,7 @@
 
 #### Added
 
+- The bilingual developer site lets you search icons, try task blocks and toolbar layouts, preview seven themes with custom CSS, and export styles and icon packs. Its documentation covers plugin APIs, stable selectors and MCP client setup.
 - Added Supabase database and egress quota progress bars, warning and critical status badges, quota-exceeded alerts, and verified admin email recipient counts to the Admin Console resource monitor.
 
 ### Desktop · 2.2.3 Beta 25

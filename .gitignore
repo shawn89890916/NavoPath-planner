@@ -12,3 +12,4 @@ output/playwright/
 .worktrees/
 *.log
 *.bak
+dist-developer/

@@ -560,7 +560,7 @@
 @media (max-width: 600px) {
   .df-doc-topbar { padding: 24px 20px 14px; }
   .df-api-layout { padding-inline: 20px; padding-bottom: 48px; }
-  .df-doc-topbar { align-items: flex-start; gap: 18px; }
+  .df-doc-topbar { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
   .df-doc-topbar-tools { align-items: flex-end; flex-direction: column-reverse; gap: 8px; }
   .df-doc-topbar-tools > span { display: none; }
   .df-doc-page.changelog-like.df-api-doc-page .df-doc-content { margin-top: 46px; }

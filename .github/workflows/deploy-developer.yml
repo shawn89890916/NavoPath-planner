@@ -1,0 +1,48 @@
+name: Deploy NavoPath Developer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "developer-site/**"
+      - "src/developer/**"
+      - "src/icons/**"
+      - "src/components/**"
+      - "src/extensions/**"
+      - "src/toolbar/**"
+      - "src/liquid-glass/**"
+      - "src/PluginGuidePage.tsx"
+      - "src/workspaceIcons.tsx"
+      - "src/*.css"
+      - "community-plugins/*/styles.css"
+      - "community-plugins/*/manifest.json"
+      - "community-plugins/custom-css/*.ts"
+      - "assets/brand/**"
+      - "vite.developer.config.ts"
+      - "package.json"
+      - "package-lock.json"
+permissions:
+  contents: read
+concurrency:
+  group: navopath-developer-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run css:check
+      - run: npx vitest run src/developer src/icons
+      - run: npm run build:developer
+      - name: Deploy developer.navopath.com
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages deploy dist-developer --project-name navopath-developer --branch production

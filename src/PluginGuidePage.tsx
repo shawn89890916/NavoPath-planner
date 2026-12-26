@@ -18,14 +18,15 @@ function DocCodeBlock({ value, label, language }: { value: string; label: string
   </div>;
 }
 
-export default function PluginGuidePage() {
-  const [language, setLanguage] = useState<Language>(detectSystemLanguage());
+export default function PluginGuidePage({ embedded }: { embedded?: Language } = {}) {
+  const [language, setLanguage] = useState<Language>(() => embedded ?? detectSystemLanguage());
   const zh = language === "zh";
   useEffect(() => {
+    if (embedded) return;
     const previous = document.title;
     document.title = zh ? "NavoPath 插件 API 与 MCP 文档" : "NavoPath Plugin API & MCP Docs";
     return () => { document.title = previous; };
-  }, [zh]);
+  }, [zh, embedded]);
   useEffect(() => {
     if (location.pathname !== "/plugin-guidelines") return;
     window.history.replaceState(null, "", `/guidelines${location.search}${location.hash}`);
@@ -97,15 +98,16 @@ export default function PluginGuidePage() {
 }`;
 
   return <main className="df-doc-page changelog-like df-api-doc-page">
-    <nav className="df-doc-topbar" aria-label={zh ? "文档导航" : "Documentation navigation"}>
+    {!embedded && <nav className="df-doc-topbar" aria-label={zh ? "文档导航" : "Documentation navigation"}>
       <a href="/app">← {labels.back}</a>
+      <a href="https://developer.navopath.com" target="_blank" rel="noopener noreferrer">developer.navopath.com ↗</a>
       <div className="df-doc-topbar-tools"><span>{zh ? "开发者文档" : "DEVELOPER DOCS"}</span>
         <div className="df-doc-language" aria-label={zh ? "文档语言" : "Documentation language"}>
           <button type="button" className={zh ? "active" : ""} aria-pressed={zh} onClick={() => setLanguage("zh")}>中文</button>
           <button type="button" className={!zh ? "active" : ""} aria-pressed={!zh} onClick={() => setLanguage("en")}>EN</button>
         </div>
       </div>
-    </nav>
+    </nav>}
     <div className="df-api-layout">
     <article className="df-doc-content">
       <header className="df-doc-hero"><span>{labels.tag}</span><h1>{labels.title}</h1><p>{labels.intro}</p></header>

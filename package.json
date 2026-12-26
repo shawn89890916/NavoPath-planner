@@ -1,6 +1,6 @@
 {
   "name": "navopath",
-  "version": "2.2.3-beta.34",
+  "version": "2.2.3-beta.35",
   "description": "NavoPath — Navigate your next step.",
   "author": "NavoPath",
   "main": "electron/main.cjs",
@@ -9,6 +9,9 @@
     "dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && set VITE_DEV_SERVER_URL=http://127.0.0.1:5173&& electron .\"",
     "build": "npm run build:navopath",
     "dev:admin": "vite --config vite.admin.config.ts --host 127.0.0.1 --port 5174",
+    "dev:developer": "vite --config vite.developer.config.ts --host 127.0.0.1 --port 5175",
+    "build:developer": "tsc && vite build --config vite.developer.config.ts",
+    "preview:developer": "vite preview --config vite.developer.config.ts --host 127.0.0.1 --port 4175",
     "build:admin": "tsc && vite build --config vite.admin.config.ts",
     "preview:admin": "vite preview --config vite.admin.config.ts --host 127.0.0.1 --port 4174",
     "build:navopath": "tsc && vite build",
