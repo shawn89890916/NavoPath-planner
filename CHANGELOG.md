@@ -2,6 +2,12 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 25
+
+#### 修复
+
+- 导入旧版习惯时，会保留已有打卡状态和关联排程，同一天的重复打卡只导入一次。
+
 ### Desktop · 2.2.3 Beta 24
 
 #### 改进
@@ -4497,6 +4503,12 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 25
+
+#### Fixed
+
+- Importing legacy habits now preserves existing check-ins and linked schedules and skips duplicate entries for the same day.
 
 ### Desktop · 2.2.3 Beta 24
 
