@@ -1,5 +1,6 @@
 import { setEngagement } from "./engagement.ts";
-import { readWorkspaceWithMeta, workspaceMeta, type ResolvedWorkspace } from "./workspaces.ts";
+import { loadCachedProfile, loadProfileMeta } from "./profileCache.ts";
+import { resolvedFromRow, readWorkspaceWithMeta, workspaceMeta, type ResolvedWorkspace } from "./workspaces.ts";
 
 export type Json = Record<string, any>;
 
@@ -26,6 +27,12 @@ export type TaskOperation =
   | { type: "upsert_schedule_block"; taskId: string; blockId?: string; date: string; startTime: string; durationMinutes: number; reason?: string };
 
 type Profile = { data: Json; settings: Json; revision: number };
+// Assistant state and events are per-account and only target the default workspace.
+async function assistantMeta(env: CloudAssistantEnv, userId: string) {
+  const [row] = await dbJson<Json[]>(env, `dayflow_profiles?select=revision,updated_at,settings&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
+  if (row?.revision == null || !Number.isSafeInteger(Number(row.revision))) throw new Error("Workspace not found");
+  return { revision: Number(row.revision), updated_at: row.updated_at || "", settings: row.settings || {} };
+}
 type Change = { entity: "task" | "schedule_block"; taskId: string; before: unknown; after: unknown; reason: string };
 type InverseOperation =
   | { type: "delete_task"; taskId: string }
@@ -38,6 +45,7 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SAFE_ID = /^[A-Za-z0-9._:-]{1,200}$/;
 const EVENT_SETTLE_SECONDS = 30;
 export const CLOUD_ASSISTANT_POLICY_VERSION = "proactive-v2";
+const ASSISTANT_SNAPSHOT_VERSION = 1;
 
 export function isQuarterHourTime(value: unknown): value is string {
   return typeof value === "string" && CLOCK.test(value) && Number(value.slice(3)) % 15 === 0;
@@ -100,11 +108,11 @@ export async function verifyWebhookSignature(timestamp: string, signatureHeader:
 }
 
 function shanghaiDate(date = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  return shanghaiDateTime(date.toISOString())!.date;
 }
 
 function shanghaiClockMinutes(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
+  const parts = SHANGHAI_DATE_TIME_FORMATTER.formatToParts(date);
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return Number(values.hour) * 60 + Number(values.minute);
 }
@@ -163,13 +171,15 @@ function clockLabel(value: number) {
   return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 }
 
+const SHANGHAI_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 function shanghaiDateTime(value: unknown) {
   const date = new Date(typeof value === "string" ? value : "");
   if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(date);
+  const parts = SHANGHAI_DATE_TIME_FORMATTER.formatToParts(date);
   const item = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return { date: `${item.year}-${item.month}-${item.day}`, minutes: Number(item.hour) * 60 + Number(item.minute) };
 }
@@ -758,6 +768,43 @@ function mergeFileSnapshot(previous: unknown, events: Json[]) {
   return [...files.values()].sort((a, b) => String(a.timestamp || "").localeCompare(String(b.timestamp || ""))).slice(-100);
 }
 
+/**
+ * Reuse the last compact planner and behavior snapshots while the source
+ * workspace revision and planning date are unchanged. File snapshots only
+ * need to be merged when new workspace events arrive.
+ */
+export function hasReusableAssistantSnapshots(state: Json, revision: number, date: string) {
+  const lastSnapshot = state?.last_snapshot;
+  const cachedPlanner = lastSnapshot?.planner;
+  const cachedBehaviorProfile = state?.behavior_profile;
+  return Boolean(
+    lastSnapshot?.version === ASSISTANT_SNAPSHOT_VERSION &&
+    cachedPlanner &&
+    cachedPlanner.revision === revision &&
+    cachedPlanner.date === date &&
+    cachedBehaviorProfile &&
+    typeof cachedBehaviorProfile === "object" &&
+    !Array.isArray(cachedBehaviorProfile),
+  );
+}
+
+export function buildAssistantSnapshots(profile: Profile, state: Json, events: Json[], date: string) {
+  const lastSnapshot = state?.last_snapshot;
+  const cacheVersionMatches = lastSnapshot?.version === ASSISTANT_SNAPSHOT_VERSION;
+  const reuse = hasReusableAssistantSnapshots(state, profile.revision, date);
+  const plannerSnapshot = reuse ? lastSnapshot.planner : compactWorkspace(profile, date);
+  const behaviorProfile = reuse ? state.behavior_profile : buildBehaviorProfile(profile.data, date);
+  const cachedFiles = lastSnapshot?.files;
+  const fileSnapshotCacheHit = cacheVersionMatches && events.length === 0 && Array.isArray(cachedFiles);
+  // Pre-versioned snapshots still hold the only history for unchanged files.
+  const previous = cacheVersionMatches || lastSnapshot?.version == null ? lastSnapshot : null;
+  const fileSnapshot = fileSnapshotCacheHit ? cachedFiles : mergeFileSnapshot(previous, events);
+  return {
+    plannerSnapshot, behaviorProfile, fileSnapshot,
+    cacheHits: { planner: reuse, behaviorProfile: reuse, fileSnapshot: fileSnapshotCacheHit },
+  };
+}
+
 const resultTool = {
   type: "function",
   function: {
@@ -831,12 +878,23 @@ function settingClock(settings: Json, primary: string, fallback: string) {
   return value;
 }
 
-async function processNotificationTick(env: CloudAssistantEnv, userId: string, date: string, preloadedSettings?: Json) {
+type NotificationProfile = { user_id?: string; tasks?: Json[]; settings?: Json; revision?: number };
+
+async function processNotificationTick(
+  env: CloudAssistantEnv,
+  userId: string,
+  date: string,
+  preloadedSettings?: Json,
+  now = new Date(),
+  preloadedProfile?: NotificationProfile | null,
+) {
   const [profileRows, settingsRows] = await Promise.all([
-    dbJson<Array<{ tasks?: Json[]; settings?: Json; revision?: number }>>(
-      env,
-      `dayflow_profiles?select=revision,settings,tasks:data-%3Etasks&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
-    ),
+    preloadedProfile === undefined
+      ? dbJson<Array<NotificationProfile>>(
+          env,
+          `dayflow_profiles?select=revision,settings,tasks:data-%3Etasks&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+        )
+      : Promise.resolve(preloadedProfile ? [preloadedProfile] : []),
     preloadedSettings
       ? Promise.resolve([preloadedSettings])
       : dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(userId)}&limit=1`),
@@ -850,7 +908,6 @@ async function processNotificationTick(env: CloudAssistantEnv, userId: string, d
   };
   const assistantSettings = settingsRows[0] || {};
   if (!navoAiPluginEnabled(profile.settings) || assistantSettings.enabled !== true || profile.settings.proactiveAssistantEnabled === false) return { skipped: "disabled" };
-  const now = new Date();
   const local = shanghaiDateTime(now.toISOString());
   if (!local) return { skipped: "invalid_clock" };
   if (local.minutes >= 8 * 60 + 30 && local.minutes < 19 * 60) {
@@ -919,12 +976,20 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
   const job = await claimJob(env, message, eventIds, key);
   if (!job?.claimed) return { skipped: "duplicate_job" };
   try {
-    const [profile, settingsRows, stateRows, activityRows] = await Promise.all([
-      getCloudProfile(env, message.userId),
-      dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
-      dbJson<Json[]>(env, `navopath_cloud_assistant_state?select=*&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
-      dbJson<Json[]>(env, `navopath_cloud_change_sets?select=source,status,summary,reason,created_at&user_id=eq.${encodeURIComponent(message.userId)}&order=change_cursor.desc&limit=20`),
+    const gap = message.trigger === "gap_check";
+    const db = (path: string, init?: RequestInit) => serviceDb(env, path, init);
+    const [meta, settingsRows, stateRows, activityRows] = await Promise.all([
+      gap ? loadProfileMeta(db, message.userId) : assistantMeta(env, message.userId),
+      dbJson<Json[]>(env, `navopath_cloud_assistant_settings?select=enabled,intro_seen,preferences,quiet_after&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
+      dbJson<Json[]>(env, `navopath_cloud_assistant_state?select=${gap ? "behavior_profile" : "last_snapshot,behavior_profile,last_scan_summary,event_cursor"}&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`),
+      gap
+        ? Promise.resolve([] as Json[])
+        : dbJson<Json[]>(env, `navopath_cloud_change_sets?select=source,status,summary,reason,created_at&user_id=eq.${encodeURIComponent(message.userId)}&order=change_cursor.desc&limit=20`),
     ]);
+    const reuse = "settings" in meta && hasReusableAssistantSnapshots(stateRows[0], meta.revision, date);
+    const profile: Profile = reuse
+      ? { ...meta, data: {} }
+      : await loadCachedProfile<Json, Json>(env.SUPABASE_URL, db, message.userId, { knownMeta: meta });
     const assistantSettings = settingsRows[0] || {};
     if (!navoAiPluginEnabled(profile.settings) || (message.trigger !== "workspace_event" && (assistantSettings.enabled !== true || profile.settings.proactiveAssistantEnabled === false))) {
       // Keep the original workspace facts, but do not keep retrying disabled AI jobs.
@@ -946,22 +1011,28 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
       await updateJob(env, job.job_id, { status: "completed", result, finished_at: isoNow() });
       return result;
     }
-    const behaviorProfile = buildBehaviorProfile(profile.data, date);
+    const { behaviorProfile, plannerSnapshot, fileSnapshot } = buildAssistantSnapshots(profile, stateRows[0] || {}, events, date);
     const weatherPreferences = { ...(assistantSettings.preferences || {}), location: profile.settings.proactiveAssistantLocation || assistantSettings.preferences?.location };
     const weather = message.trigger === "morning" ? await fetchLocalWeather(weatherPreferences).catch(() => null) : null;
     const eventContext = events.map((event) => ({ changed_files: event.changed_files, fragments: event.fragments, summary: event.summary, schedule_impact: event.schedule_impact, timestamp: event.source_timestamp }));
-    const plannerSnapshot = compactWorkspace(profile, date);
-    const fileSnapshot = mergeFileSnapshot(stateRows[0]?.last_snapshot, events);
     const context = { trigger: message.trigger, timezone: "Asia/Shanghai", language: profile.settings.language === "zh" ? "zh" : "en", workspace: plannerSnapshot, weather, events: eventContext, workspaceSnapshot: fileSnapshot.slice(-40).map((file) => ({ ...file, excerpt: cleanText(file.excerpt, 800) })), persistentState: { preferences: { ...(assistantSettings.preferences || {}), autoAdjust: profile.settings.proactiveAssistantAutoAdjust !== false }, behaviorProfile, lastScanSummary: stateRows[0]?.last_scan_summary || "", eventCursor: stateRows[0]?.event_cursor || 0, recentActivity: activityRows } };
     await updateJob(env, job.job_id, { model_called: true });
     const decision = await callDecisionModel(env, context);
-    const latestSettingsRows = await dbJson<Array<{ settings?: Json }>>(env, `dayflow_profiles?select=settings&user_id=eq.${encodeURIComponent(message.userId)}&limit=1`);
-    if (!navoAiPluginEnabled(latestSettingsRows[0]?.settings ?? profile.settings)) {
+    const latestMeta = await assistantMeta(env, message.userId);
+    if (!navoAiPluginEnabled(latestMeta.settings)) {
       if (events.length) await serviceDb(env, `navopath_workspace_events?id=in.(${events.map((event) => event.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ status: "processed", processed_at: isoNow(), failure_reason: "AI plugin disabled" }) });
       await updateJob(env, job.job_id, { status: "completed", result: { skipped: "disabled" }, finished_at: isoNow() });
       return { skipped: "disabled" };
     }
-    const applied = await batchUpdateTasks(env, message.userId, { operations: message.trigger === "evening" || profile.settings.proactiveAssistantAutoAdjust === false ? [] : decision.operations, dryRun: false, commit: true, idempotencyKey: key, source: message.trigger === "workspace_event" ? "workspace_event" : "cloud_assistant", summary: decision.summary, reason: decision.reason });
+    const operations = message.trigger === "evening" || profile.settings.proactiveAssistantAutoAdjust === false || latestMeta.settings.proactiveAssistantAutoAdjust === false ? [] : decision.operations;
+    // Never pass a partial profile into task validation or reuse a pre-model revision for writes.
+    const applied: BatchUpdateTasksResult = operations.length
+      ? await batchUpdateTasks(env, message.userId, {
+          operations, dryRun: false, commit: true, idempotencyKey: key,
+          source: message.trigger === "workspace_event" ? "workspace_event" : "cloud_assistant",
+          summary: decision.summary, reason: decision.reason,
+        })
+      : { ...workspaceMeta(resolvedFromRow(null, latestMeta)), applied: false, revision: latestMeta.revision, changes: [] };
     const scheduledSummary = message.trigger === "morning" || message.trigger === "evening"
       ? await sendNotification(env, message.userId, {
           kind: message.trigger === "evening" ? "daily_review" : "summary",
@@ -977,7 +1048,7 @@ export async function processAssistantMessage(env: CloudAssistantEnv, message: A
         ? await sendNotification(env, message.userId, { ...decision.notification, idempotency_key: `${key}:notification`.slice(0, 240), metadata: { changeSetId: applied.changeSet?.change_set_id || null } })
         : null;
     const maxCursor = events.reduce((max, event) => Math.max(max, Number(event.event_cursor) || 0), Number(stateRows[0]?.event_cursor) || 0);
-    await serviceDb(env, "navopath_cloud_assistant_state?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: message.userId, event_cursor: maxCursor, last_snapshot: { planner: plannerSnapshot, files: fileSnapshot }, behavior_profile: behaviorProfile, last_scan_summary: decision.summary, last_model_call_at: isoNow(), ...(message.trigger === "morning" ? { last_morning_run_date: date } : {}), ...(message.trigger === "evening" ? { last_evening_run_date: date } : {}), updated_at: isoNow() }) });
+    await serviceDb(env, "navopath_cloud_assistant_state?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ user_id: message.userId, event_cursor: maxCursor, last_snapshot: { version: ASSISTANT_SNAPSHOT_VERSION, planner: plannerSnapshot, files: fileSnapshot }, behavior_profile: behaviorProfile, last_scan_summary: decision.summary, last_model_call_at: isoNow(), ...(message.trigger === "morning" ? { last_morning_run_date: date } : {}), ...(message.trigger === "evening" ? { last_evening_run_date: date } : {}), updated_at: isoNow() }) });
     if (events.length) await serviceDb(env, `navopath_workspace_events?id=in.(${events.map((event) => event.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ status: "processed", processed_at: isoNow() }) });
     const result = { model: decision.model, summary: decision.summary, applied, notification: scheduledSummary };
     await updateJob(env, job.job_id, { status: "completed", result, finished_at: isoNow() });
@@ -997,13 +1068,26 @@ export async function scheduleCloudRuns(env: CloudAssistantEnv, trigger: "mornin
 }
 
 /** Run minute-level deterministic checks without spending Queue operations. */
-export async function processNotificationTicks(env: CloudAssistantEnv, date = shanghaiDate()) {
+export async function processNotificationTicks(env: CloudAssistantEnv, date = shanghaiDate(), tickNow = new Date()) {
   const rows = await dbJson<Array<{ user_id: string } & Json>>(
     env,
     "navopath_cloud_assistant_settings?select=user_id,enabled,email_enabled,morning_time,evening_time,quiet_after,quiet_until,preferences&enabled=eq.true",
   );
-  const results = await Promise.allSettled(rows.map((row) => processNotificationTick(env, row.user_id, date, row)));
-  const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
-  if (failed.length) throw new Error(`${failed.length} notification tick(s) failed`);
+  let failed = 0;
+  for (let offset = 0; offset < rows.length; offset += 50) {
+    const batch = rows.slice(offset, offset + 50);
+    const userIds = batch.map((row) => encodeURIComponent(row.user_id)).join(",");
+    const profiles = await dbJson<NotificationProfile[]>(
+      env,
+      `dayflow_profiles?select=user_id,revision,settings,tasks:data-%3Etasks&user_id=in.(${userIds})`,
+    ).catch(() => null);
+    // A failed batch falls back to isolated reads. A missing row stays missing.
+    const byUser = profiles && new Map(profiles.map((profile) => [profile.user_id, profile]));
+    const results = await Promise.allSettled(batch.map((row) => processNotificationTick(
+      env, row.user_id, date, row, tickNow, byUser ? byUser.get(row.user_id) ?? null : undefined,
+    )));
+    failed += results.filter((result) => result.status === "rejected").length;
+  }
+  if (failed) throw new Error(`${failed} notification tick(s) failed`);
   return rows.length;
 }

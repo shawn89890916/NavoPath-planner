@@ -138,7 +138,7 @@ function normalizeDefaultMeta(settings: unknown): { title: string; icon: string 
   };
 }
 
-function resolvedFromRow(
+export function resolvedFromRow(
   workspaceId: string | null,
   row: Record<string, any>,
 ): ResolvedWorkspace {
