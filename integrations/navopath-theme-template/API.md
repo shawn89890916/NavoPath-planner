@@ -238,6 +238,23 @@ icon styling and replace supported UI icons with bundled monochrome SVGs:
 - Protected NavoPath brand marks (`brand.*`, including `brand.navopath-mark` and `brand.navopath-wordmark`) cannot be overridden by themes. Disabling or switching themes restores the previous icon style and glyphs immediately.
 
 
+### Stable semantic layout & icon selectors
+
+Themes and the official **Custom CSS** plugin (`custom-css`) may target these
+stable attributes alongside the design tokens documented in `NavoPathStyle.md`:
+
+- **Workspace regions**: `data-navo-region="toolbar" | "workspace" | "task-pane" | "timeline-pane" | "workspace-overlay" | "ai-panel" | "mobile-dock"`
+- **Task pane side**: `data-task-pane-side="left" | "right"` (on `[data-navo-region="workspace"]`)
+- **Toolbar items**: `data-navo-toolbar-item="<ToolbarItemId>"` (for example `builtin:save-status`, `builtin:search`, `builtin:notifications`, `builtin:settings`, `builtin:activity-history`, `builtin:task-pane-side`, `plugin:<owner>`)
+- **Icons & tokens**: `data-navo-icon="<NavoIconId>"` (for example `ui.settings`, `ui.plus`, `workspace.home`, `weather.sun`, `connection.github`), `--np-icon-stroke-width`, `--np-icon-linecap`, `--np-icon-linejoin`, and `data-navopath-brand-marks="monochrome"`
+
+The official `custom-css` plugin manages live CSS snippets stored in account-synced
+storage (`cloud`, default) or device-only storage (`device`), includes five
+light/dark presets, strips non-HTTPS `@import` rules, runs a 10-second
+confirmation trial on rules that hide or disable pointer events on root shell
+containers, and binds `mod+alt+shift+c` (`Ctrl+Alt+Shift+C` / `Cmd+Option+Shift+C`)
+to disable all snippets immediately.
+
 ## Catalog and release workflow
 
 A catalog JSON has `{ "version": 1, "name": "Your catalog", "packages": [...] }`.

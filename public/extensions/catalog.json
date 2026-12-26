@@ -49,6 +49,31 @@
     {
       "manifest": {
         "author": "NavoPath",
+        "version": "1.0.0",
+        "apiVersion": 1,
+        "minAppVersion": "2.2.3-beta.32",
+        "platforms": [
+          "desktop",
+          "web",
+          "mobile"
+        ],
+        "repository": "https://github.com/shawn89890916/NavoPath-planner",
+        "license": "MIT",
+        "kind": "plugin",
+        "id": "custom-css",
+        "name": "Custom CSS",
+        "description": "Customize NavoPath appearance and layout with live CSS snippets, presets, and anti-lockout safeguards.",
+        "main": "main.js",
+        "styles": "styles.css",
+        "icon": "icon.svg"
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/custom-css.navopackage.json",
+      "sha256": "a39ab3e4f67da8166cce43a2dbe0f7551fed00eaeba855379c13de563b4ebc28",
+      "iconUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/icons/custom-css.svg"
+    },
+    {
+      "manifest": {
+        "author": "NavoPath",
         "version": "1.0.2",
         "apiVersion": 1,
         "minAppVersion": "1.7.0-beta.13",

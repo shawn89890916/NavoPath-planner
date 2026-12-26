@@ -2,6 +2,14 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 33
+
+#### 新增
+
+- 新增官方「自定义 CSS」插件，可通过多条实时 CSS 片段自由调整界面外观与布局，默认跟随云端同步并支持按片段切换为仅本机保存。
+- 插件内置五套兼容浅色与深色模式的样式预设、常用布局区域与图标令牌快捷插入，以及导入导出 CSS 文件能力。
+- 内置防锁死安全护栏：自动拦截非 HTTPS 外链导入、实时提示语法与高危规则，并对可能隐藏或锁定主界面的规则启用 10 秒自动回滚确认；支持快捷键 `Ctrl+Alt+Shift+C` / `Cmd+Option+Shift+C`、插件右键菜单、设置恢复页与安全模式一键停用。
+
 ### Desktop · 2.2.3 Beta 32
 
 #### 修复
@@ -4440,6 +4448,14 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 33
+
+#### Added
+
+- Added the official Custom CSS plugin for tailoring NavoPath appearance and layout with live CSS snippets that sync to the cloud by default and can be switched per snippet to device-only storage.
+- Included five light/dark-compatible presets, quick-insert buttons for stable layout regions and icon tokens, and CSS file import and export.
+- Added anti-lockout safeguards that strip non-HTTPS external imports, display live syntax and safety diagnostics, run a 10-second auto-reverting trial for rules that may hide or lock the shell, and allow instant recovery via `Ctrl+Alt+Shift+C` / `Cmd+Option+Shift+C`, the launcher context menu, plugin settings, or Safe Mode.
 
 ### Desktop · 2.2.3 Beta 32
 
