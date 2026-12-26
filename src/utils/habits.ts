@@ -223,7 +223,7 @@ export function weekdayLabels(lang: "zh" | "en"): string[] {
   return lang === "zh" ? WEEKDAY_LABELS_ZH : WEEKDAY_LABELS_EN;
 }
 
-function scheduledHabitId(task: Task): string | undefined {
+export function scheduledHabitId(task: Task): string | undefined {
   return /^habit-task-(.+)-\d{4}-\d{2}-\d{2}$/.exec(task.id)?.[1];
 }
 

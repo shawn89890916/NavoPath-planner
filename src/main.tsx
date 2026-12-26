@@ -10914,7 +10914,7 @@ if (cached?.data && cached?.settings) {
           </Suspense>
         </ModuleErrorBoundary>
       </MetricsPanelShell>}
-      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "设置" : "Settings"} resetKey={utilityPanel}><Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
+      {utilityPanel && utilityPanel !== "metrics" && utilityPanel !== "extension" && settings && <ModuleErrorBoundary lang={lang} moduleLabel={lang === "zh" ? "设置" : "Settings"} resetKey={utilityPanel}><Suspense fallback={<SettingsLoading lang={lang} onClose={() => closeUtilityPanel()} />}><UtilityPanel gentleScope={productDemo ? undefined : loadedWorkspaceKeyRef.current} kind={utilityPanel} effectiveTheme={effectiveTheme} settings={settings} initialSection={settingsSectionTarget} compactLayout={compactLayout} data={data} isCurrentWorkspace={((key) => () => key === loadedWorkspaceKeyRef.current)(loadedWorkspaceKeyRef.current)} authEmail={authState?.user?.email || ""} readingLibrary={reading.library} readingBusy={reading.busy} onReadingLibraryChange={reading.mutate} onClose={() => closeUtilityPanel()} onRestartOnboarding={() => {
         closeUtilityPanel(() => {
           void saveSettings(ONBOARDING_START);
           setShelfViewId("");
@@ -11138,12 +11138,12 @@ if (cached?.data && cached?.settings) {
           >
             <UiSearchIcon size={20} />
           </button>
-          {authState?.mode === "cloud" && <button
+          {!productDemo && <button
             className={`df-user-avatar df-proactive-notification-button${showNotificationBadge && proactiveNotifications.length ? " has-unread" : ""}`}
             type="button"
             onClick={() => setWorkspacePanelOpen("notifications", (open) => !open)}
-            aria-label={lang === "zh" ? `主动助理提醒${proactiveNotifications.length ? `，${proactiveNotifications.length} 条未读` : ""}` : `Proactive assistant messages${proactiveNotifications.length ? `, ${proactiveNotifications.length} unread` : ""}`}
-            title={lang === "zh" ? "主动助理提醒" : "Proactive assistant messages"}
+            aria-label={lang === "zh" ? `通知中心${proactiveNotifications.length ? `，${proactiveNotifications.length} 条未读` : ""}` : `Notification center${proactiveNotifications.length ? `, ${proactiveNotifications.length} unread` : ""}`}
+            title={lang === "zh" ? "通知中心" : "Notification center"}
           >
             <UiBellIcon size={20} />
             <NotificationBadge count={proactiveNotifications.length} enabled={showNotificationBadge} />
@@ -11234,6 +11234,12 @@ if (cached?.data && cached?.settings) {
       </Suspense>
       {dialog.host}
       {!productDemo && (notificationCenterOpen || !workspacePanel) && <Suspense fallback={null}><ProactiveNotificationCenter
+        gentle={{
+          scope: loadedWorkspaceKeyRef.current,
+          timerId: focusSessionTaskId ?? timerTaskId,
+          onTask: task => { setNotificationCenterOpen(false); openTaskEdit(task); },
+          onProject: project => { setNotificationCenterOpen(false); openProjectEdit(project); },
+        }}
         noticeOwner={authState?.user?.id}
         announcements={settings?.dismissedAnnouncements}
         data={data}

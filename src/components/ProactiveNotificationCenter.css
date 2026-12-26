@@ -8,7 +8,10 @@
 .df-proactive-center-head-actions .ui-button { min-height: 44px; padding: 0 6px; white-space: nowrap; }
 .df-proactive-center-head small { color: var(--text-muted); font: 11px var(--paper-mono); }
 #root .df-app .df-proactive-center .df-proactive-center-close { width: 54px; height: 54px; margin: -13px -13px 0 0; padding: 0; border: 0; border-radius: 0; color: var(--text-muted); background: transparent; box-shadow: none; font-size: 32px; line-height: 1; cursor: pointer; }
-.df-proactive-center-list { display: grid; }
+.df-proactive-center-list { display: grid; grid-template-columns: minmax(0, 1fr); }
+.df-gentle-list { padding-top: 12px; overflow-wrap: anywhere; }
+.df-gentle-list small { color: var(--text-muted); }
+.df-gentle-list .df-proactive-center-item { padding-inline-end: 0; }
 .df-proactive-center-list:has(> .df-empty-state) { place-items: center; padding: 28px 12px; text-align: center; }
 .df-proactive-center-item { position: relative; display: grid; gap: 10px; padding: 15px 34px 15px 0; border-bottom: 1px solid var(--paper-rule); }
 .df-proactive-center-item:last-child { border-bottom: 0; }

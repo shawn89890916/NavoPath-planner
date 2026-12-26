@@ -1,3 +1,4 @@
+import { GentleReminderList, type GentleContext } from "./GentleReminderList";
 import { EmptyState } from "./EmptyState";
 import { noticeHistory } from "../noticeHistory";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import "./ProactiveNotificationCenter.css";
 export function ProactiveNotificationCenter({
   data,
   lang,
+  gentle,
   noticeOwner, announcements: localHistory,
   notifications,
   open,
@@ -23,6 +25,7 @@ export function ProactiveNotificationCenter({
 }: {
   data: PlannerData;
   lang: Language;
+  gentle?: GentleContext;
   noticeOwner?: string;
   announcements?: import("../types").Settings["dismissedAnnouncements"];
   notifications: ProactiveNotification[];
@@ -80,12 +83,14 @@ export function ProactiveNotificationCenter({
     onDismiss(item);
   };
 
+  const empty = !announcements?.length && notifications.length === 0
+    ? <EmptyState compact title={lang === "zh" ? "目前没有新的提醒" : "You’re all caught up"} /> : null;
   return <div className="df-proactive-center-layer" data-workspace-backdrop data-motion-closing={presence.closing || undefined} inert={presence.closing} role="presentation" onMouseDown={onClose}>
     <section ref={panelRef} tabIndex={-1} className="df-proactive-center" data-workspace-panel role="dialog" aria-modal="true" aria-labelledby="df-proactive-center-title" onMouseDown={(event) => event.stopPropagation()}>
       <header className="df-proactive-center-head">
-        <div><strong id="df-proactive-center-title">{lang === "zh" ? "主动助理" : "Proactive assistant"}</strong><small>{lang === "zh" ? `${notifications.length} 条待处理提醒` : `${notifications.length} pending message${notifications.length === 1 ? "" : "s"}`}</small></div>
+        <div><strong id="df-proactive-center-title">{lang === "zh" ? "通知中心" : "Notification center"}</strong>{(!gentle || notifications.length > 0) && <small>{lang === "zh" ? `${notifications.length} 条助理消息` : `${notifications.length} assistant message${notifications.length === 1 ? "" : "s"}`}</small>}</div>
         <span className="df-proactive-center-head-actions">
-          <Button variant="ghost" disabled={notifications.length === 0} onClick={() => (onDismissAll ? onDismissAll(notifications) : notifications.forEach(onDismiss))}>{lang === "zh" ? "一键清除" : "Clear all"}</Button>
+          {(!gentle || notifications.length > 0) && <Button variant="ghost" disabled={notifications.length === 0} onClick={() => (onDismissAll ? onDismissAll(notifications) : notifications.forEach(onDismiss))}>{gentle ? (lang === "zh" ? "清除助理消息" : "Clear messages") : (lang === "zh" ? "一键清除" : "Clear all")}</Button>}
           <CloseButton className="df-proactive-center-close" onClick={onClose} label={lang === "zh" ? "关闭通知中心" : "Close notifications"} />
         </span>
       </header>
@@ -94,7 +99,7 @@ export function ProactiveNotificationCenter({
           <summary>{lang === "zh" ? "公告" : "Announcement"} · {(lang === "zh" ? item.zh || item.en : item.en || item.zh)?.slice(0, 32)}</summary>
           <p>{lang === "zh" ? item.zh || item.en : item.en || item.zh}</p>
         </details>)}
-        {!announcements?.length && notifications.length === 0 && <EmptyState compact title={lang === "zh" ? "目前没有新的提醒" : "You’re all caught up"} description={lang === "zh" ? "当有开工简报、未完成任务或未安排空档时，提醒会出现在这里。" : "Briefs, unfinished tasks, and unplanned gap prompts will appear here."} />}
+        {gentle?.scope ? <GentleReminderList key={gentle.scope} context={gentle} lang={lang} data={data} empty={empty} /> : empty}
         {notifications.map((item) => <article key={item.id} className="df-proactive-center-item">
           <CloseButton className="df-proactive-center-item-dismiss" onClick={() => onDismiss(item)} label={lang === "zh" ? `关闭${item.title}` : `Dismiss ${item.title}`} />
           <div className="df-proactive-center-item-copy"><strong>{item.title}</strong><p>{item.body}</p></div>

@@ -33,6 +33,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("modified-settings", { category: "general" }, "已修改的设置", "Modified settings", "changed preferences reset default 恢复 默认 自定义"),
   entry("language", { category: "general" }, "语言", "Language", "中文 English locale"),
   entry("task-start-reminders", { category: "general" }, "任务开始提醒", "Task start reminders", "schedule notification 提醒 排程"),
+  entry("gentle-reminders", { category: "general" }, "本地轻提醒", "Local reminders", "deadline snooze yesterday project 延期 截止 忽略 昨日 项目"),
   entry("notification-badge", { category: "general" }, "应用内通知角标", "In-app notification badge", "unread count notifications badge 通知 未读 提醒 角标"),
   entry("day-start", { category: "workflow" }, "一天开始时间", "Day start time", "timeline boundary 跨天"),
   entry("default-timeline", { category: "workflow" }, "默认时间轴视图", "Default timeline view", "day 3-day week month 日 周 月"),
