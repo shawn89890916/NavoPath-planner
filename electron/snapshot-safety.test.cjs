@@ -45,6 +45,17 @@ test("serializes only bounded object-shaped snapshot payloads", () => {
   );
 });
 
+test("compacts snapshots without dropping non-ASCII text or embedded packages", () => {
+  const payload = { data: { tasks: [{ title: "阅读" }] }, pluginData: { version: 1, packages: { plugin: "QUJD" } } };
+  const time = "2026-07-27T00:00:00.000Z";
+  const full = JSON.parse(serializeSnapshot(payload, "1.2.3", time));
+  const compactBytes = Buffer.byteLength(JSON.stringify(full), "utf8");
+  const compact = serializeSnapshot(payload, "1.2.3", time, compactBytes);
+  assert.equal(Buffer.byteLength(compact, "utf8"), compactBytes);
+  assert.deepEqual(JSON.parse(compact), full);
+  assert.throws(() => serializeSnapshot(payload, "1.2.3", time, compactBytes - 1), /maximum local file size/);
+});
+
 test("atomically replaces snapshots and rejects oversized reads before parsing", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "navopath-snapshot-"));
   const filePath = path.join(directory, "snapshot.json");

@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const MAX_SNAPSHOT_BYTES = 21 * 1024 * 1024;
+const { workspaceBackupBytes: MAX_SNAPSHOT_BYTES } = require("./backup-limits.json");
 const MAX_AUTOMATIC_LOCAL_BACKUPS = 50;
 const LEGACY_LATEST = "navopath-snapshot-latest.json";
 const MANUAL_PREFIX = "navopath-snapshot-manual-";
@@ -39,14 +39,17 @@ function serializeSnapshot(payload, appVersion, exportedAt = new Date().toISOStr
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new TypeError("Snapshot byte limit must be a non-negative safe integer.");
   }
-  const source = JSON.stringify({
+  const snapshot = {
     exportedAt,
     appVersion,
     data: payload.data ?? null,
     settings: payload.settings ?? null,
     authUser: payload.authUser ?? null,
     pluginData: payload.pluginData,
-  }, null, 2);
+  };
+  const formatted = JSON.stringify(snapshot, null, 2);
+  if (Buffer.byteLength(formatted, "utf8") <= maxBytes) return formatted;
+  const source = JSON.stringify(snapshot);
   if (Buffer.byteLength(source, "utf8") > maxBytes) {
     throw new RangeError("Snapshot exceeds the maximum local file size.");
   }
