@@ -45,6 +45,8 @@ export interface Project {
 }
 
 export interface Subtask {
+  notes?: string;
+  estimateMinutes?: number;
   dueDate?: string;
   /** Original independent task fields retained when nested through Tree. */
   treeTaskSnapshot?: Omit<Task, "subtasks">;
@@ -808,6 +810,7 @@ export interface PlannerApi {
   saveSettings: (settings: Partial<Settings>) => Promise<Settings>;
   chatGptMcp?: ChatGptMcpActions;
   listMcpTokens?: () => Promise<McpTokenMetadata[]>;
+  reviewTaskSplit?: (owner: string, request: import("../shared/taskSplit").SplitRequest) => Promise<{ changeSetId?: string; undone?: boolean }>;
   createMcpToken?: (name: string, options?: { scopeMode?: McpTokenScopeMode; workspaceId?: string | null }) => Promise<{ token: string; metadata: McpTokenMetadata }>;
   revokeMcpToken?: (id: string) => Promise<void>;
   listSyncBridgeStatuses?: () => Promise<SyncBridgeStatus[]>;

@@ -884,6 +884,11 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
         return { accessToken: session.access_token, isCurrent: () => authVersion === accountVersion && cachedUser?.id === session.user.id };
       }, nativeFetch)
       : undefined,
+    reviewTaskSplit: !gateway.connectOrigin ? undefined : async (owner, request) => {
+      const version = authVersion;
+      return (await import("./connectionsApi")).reviewTaskSplit(supabase, owner, request, gateway.connectOrigin,
+        space => isCurrentScope(owner, space, version));
+    },
     listMcpTokens: async () => (await credentials()).listMcpTokens(),
     createMcpToken: async (name, options) => (await credentials()).createMcpToken(name, options),
     revokeMcpToken: async (id) => (await credentials()).revokeMcpToken(id),

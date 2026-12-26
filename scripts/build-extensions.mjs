@@ -107,7 +107,8 @@ console.log(`${check ? 'Validated' : 'Built'} ${catalog.packages.length} extensi
 // copyable template. They are generated from the actual host contracts.
 const apiTypes = (await readFile(resolve(root, 'src/extensions/types.ts'), 'utf8')).replaceAll('\r\n','\n').replaceAll('"../types"', '"./models"').replaceAll('"./timers"', '"./timer"').replaceAll('"./model"', '"./extensions"').replaceAll('"./sdkV2"', '"./v2"');
 const modelTypes = (await readFile(resolve(root, 'src/types.ts'), 'utf8')).replaceAll('\r\n','\n').replaceAll('"./extensions/model"', '"./extensions"').replace('"../shared/pluginMcp"', '"./pluginMcp"')
-  // ChatGPT MCP account authorization belongs only to the first-party app.
+  // Account authorization and task split review belong only to the first-party app.
+  .replace(/^  reviewTaskSplit\?:.*\n/m, '')
   // Its implementation/types are not part of the standalone plugin SDK.
   .replace('import type { ChatGptMcpActions } from "./mcpChatGptConnection";\n', '')
   .replace('  chatGptMcp?: ChatGptMcpActions;\n', '');

@@ -44,6 +44,8 @@ export interface Project {
 }
 
 export interface Subtask {
+  notes?: string;
+  estimateMinutes?: number;
   dueDate?: string;
   /** Original independent task fields retained when nested through Tree. */
   treeTaskSnapshot?: Omit<Task, "subtasks">;

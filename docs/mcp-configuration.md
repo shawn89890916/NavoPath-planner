@@ -307,6 +307,30 @@ npx @modelcontextprotocol/inspector@latest
 
 写入操作遵循网页端相同的 profile revision 约束。遇到 `PROFILE_REVISION_CONFLICT` 时，重新读取相关数据，再重试当前写入。
 
+### 外部 Agent 拆分任务
+
+使用已授权批量写入的连接。受限的 ChatGPT 自助 OAuth 不提供批量写入。由外部 Agent 提出拆分，不需要启用 Navo AI。先调用 `batch_update_tasks`，例如：
+
+```json
+{
+  "workspaceId": "default", "dry_run": true, "commit": false,
+  "idempotency_key": "outline-20261226-01",
+  "operations": [{
+    "type": "split_task", "taskId": "task-id",
+    "subtasks": [
+      { "title": "整理材料", "estimateMinutes": 15 },
+      { "title": "核对来源", "parentIndex": 0, "notes": "检查引用", "estimateMinutes": 20 },
+      { "title": "可选附录", "selected": false }
+    ]
+  }]
+}
+```
+
+- 每次拆分 1–30 行。按数组顺序追加同级节点，`parentIndex` 只引用前面的行，从 0 开始，包含取消勾选的行。省略时挂在原任务下。估时 1–720 分钟，默认 30；父项填自身工作量，勾选的父子项分别计入总和。取消父项会排除整支。
+- 预览返回 `revision`、`changes[].before/after` 和 `changes[].split`（新增数量、总分钟、逐行深度和有效选择、原有根节点与执行记录数）。预览生成的节点 ID 仅供预览。不会创建排程，也不会移动已有任务或执行记录。
+- 二选一提交。单个拆分操作可复制返回的 `proposals[0]` 对象，在官方云端任务详情 → 子任务 → 审核外部 Agent 拆分提案中粘贴、编辑、上移或取消勾选，点击添加所选项。这个入口通过已登录账户访问同一工作空间，不需要粘贴令牌。也可让外部 Agent 经用户确认后重发编辑过的 operations，设 `dry_run=false`、`commit=true`，顶层传入预览版本 `expected_revision`，保留工作空间和幂等键。已有调用方需补齐拆分提交的版本参数。需要单独确认的受保护操作请另行提交。
+- 重试同一提交保留全部参数。版本冲突后重新读取、预览并确认。通过详情内的撤销按钮，或从 `get_activity_history` 获取 ID 后在同一工作空间调用 `undo_change`，限 24 小时内且没有后续版本。审核草稿和撤销按钮只保留到关闭详情。
+
 ### Engagement 示例
 
 - “查看最近一周的投入度和投入时长。”
