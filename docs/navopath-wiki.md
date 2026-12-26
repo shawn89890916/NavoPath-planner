@@ -111,7 +111,7 @@ The core product model is shared across both. The main difference is how the app
 If you are trying to understand or extend the project, these files are the best starting points:
 
 - `README.md`: product-level overview and setup
-- `docs/dayflow-web-deploy.md`: deployment notes for Cloudflare Pages and Supabase
+- `docs/web-deploy.md`: deployment notes for Cloudflare Pages and Supabase
 - `src/main.tsx`: main application shell and workspace orchestration
 - `src/PlanningView.tsx`: planning tree UI
 - `src/autoSchedule.ts`: deterministic scheduling logic

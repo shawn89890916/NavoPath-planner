@@ -11,6 +11,7 @@ import ExtensionsView from "./views/ExtensionsView";
 import DiagnosticsView from "./views/DiagnosticsView";
 import OperationsView from "./views/OperationsView";
 import DevToolsView, { svgIconDataUrl } from "./views/DevToolsView";
+import { ResourceMonitor } from "./views/ResourceMonitor";
 import type { Props } from "./views/shared";
 
 const auth = vi.hoisted(() => {
@@ -283,4 +284,53 @@ it("clears the probe credential synchronously and never renders or persists it",
   expect(text().includes(secret)).toBe(false);
   expect(storage.setItem.mock.calls.length).toBe(0);
   expect(JSON.stringify(storage).includes(secret)).toBe(false);
+});
+
+it.each([
+  {
+    name: "healthy",
+    quota: {
+      dbBytes: 16 * 1048576, dbLimitBytes: 500 * 1048576, dbPct: 3.2,
+      egressBytes: 0.45 * 1073741824, egressLimitBytes: 5 * 1073741824, egressPct: 9.0,
+      egressSource: "estimated", upstreamStatus: "healthy", updatedAt: "2026-12-26T03:00:00Z", adminRecipientsCount: 1,
+    },
+    expectText: ["Healthy", "Estimated", "9.0%", "1 verified admin"],
+    expectAlert: false,
+  },
+  {
+    name: "warning",
+    quota: {
+      dbBytes: 40 * 1048576, dbLimitBytes: 500 * 1048576, dbPct: 8.0,
+      egressBytes: 3.7 * 1073741824, egressLimitBytes: 5 * 1073741824, egressPct: 74.0,
+      egressSource: "estimated", upstreamStatus: "warning", updatedAt: "2026-12-26T03:00:00Z", adminRecipientsCount: 2,
+    },
+    expectText: ["Warning · ≥70%", "74.0%", "2 verified admins"],
+    expectAlert: false,
+  },
+  {
+    name: "quota_exceeded",
+    quota: {
+      dbBytes: 50 * 1048576, dbLimitBytes: 500 * 1048576, dbPct: 10.0,
+      egressBytes: 5.1 * 1073741824, egressLimitBytes: 5 * 1073741824, egressPct: 102.0,
+      egressSource: "reported", upstreamStatus: "quota_exceeded", lastError: "HTTP 402", updatedAt: "2026-12-26T03:00:00Z", adminRecipientsCount: 0,
+    },
+    expectText: ["HTTP 402", "Exceeded (402)", "No verified admin email recipients"],
+    expectAlert: true,
+  },
+])("renders ResourceMonitor quota state: $name", async ({ quota, expectText, expectAlert }) => {
+  replies["resources.overview"] = {
+    limits: { global: 1000, default: 120 },
+    databaseBytes: quota.dbBytes,
+    peak: 12,
+    current: 3,
+    usage: [{ source: "scheduled", accepted: 10, denied: 0 }],
+    accounts: [],
+    alerts: [{ subject: "supabase_egress", severity: quota.upstreamStatus === "warning" ? "warning" : "critical", hits: 1, last_seen: "2026-12-26T03:00:00Z", sent: "2026-12-26T03:01:00Z" }],
+    quota,
+  };
+  await render(<ResourceMonitor t={t} revision={0} />);
+  const rendered = text();
+  for (const snippet of expectText) expect(rendered).toContain(snippet);
+  expect(rendered).toContain("Supabase egress");
+  expect(root().findAllByProps({ role: "alert" }).length > 0).toBe(expectAlert);
 });

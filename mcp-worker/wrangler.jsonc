@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-06-18",
   "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
-  "secrets": { "required": ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"] },
+  "secrets": { "required": ["SUPABASE_SERVICE_ROLE_KEY"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "durable_objects": { "bindings": [{ "name": "MCP_OBJECT", "class_name": "NavoPathMCP" }] },
   "queues": {
@@ -16,6 +16,7 @@
   "vars": {
     "RESOURCE_MONITOR": "1",
     "MCP_SERVER_NAME": "NavoPath",
-    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_KIyAcHjs4geATzn3uyiuBA_3HIN6Om-"
+    "SUPABASE_URL": "https://qbfqiruwgyaxbzdyshdf.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_DnuiXiQgN4wL1UnkZHo22Q_leznkhKr"
   }
 }

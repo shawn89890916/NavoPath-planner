@@ -2,6 +2,18 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 26
+
+#### 改进
+
+- 更新桌面 Beta 26 发布包，同步最新的云端资源监控配置与部署说明。
+
+### Web
+
+#### 新增
+
+- 管理后台资源监控新增 Supabase 数据库容量与出站流量配额进度、预警及严重状态标识、配额超限提示和已验证管理员邮件接收人数显示。
+
 ### Desktop · 2.2.3 Beta 25
 
 #### 修复
@@ -21,6 +33,10 @@
 - 在自建工作空间中生成 MCP 令牌时，默认选中“仅当前空间”，减少误签发为全部空间权限的风险；切回默认空间时仍默认“全部空间”。
 
 ### Cloud
+
+#### 新增
+
+- 定时资源监控现会评估 Supabase 数据库空间与出站流量用量，在达到免费套餐上限前（70% 预警、85% 严重）或上游返回超限时，通过邮件向已验证管理员发送告警通知。
 
 #### 修复
 
@@ -4358,6 +4374,18 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 26
+
+#### Improved
+
+- Updated the Desktop Beta 26 release package with the latest cloud resource monitoring configuration and deployment documentation.
+
+### Web
+
+#### Added
+
+- Added Supabase database and egress quota progress bars, warning and critical status badges, quota-exceeded alerts, and verified admin email recipient counts to the Admin Console resource monitor.
+
 ### Desktop · 2.2.3 Beta 25
 
 #### Fixed
@@ -4377,6 +4405,10 @@
 - When generating an MCP token inside a custom workspace, the scope selector now defaults to “Current only” to prevent accidentally issuing an all-workspaces token; returning to the default workspace defaults back to “All workspaces”.
 
 ### Cloud
+
+#### Added
+
+- Scheduled resource monitoring now evaluates Supabase database and egress quota usage and emails verified administrators before reaching free-tier limits (70% warning, 85% critical) or when upstream returns quota-exceeded errors.
 
 #### Fixed
 

@@ -1,5 +1,5 @@
 import { listHabits } from "./listHabits.ts";
-import {admit, limited, sendResourceAlerts} from "./resourceMeter.ts";
+import {admit, limited, reportSupabaseQuota, sendResourceAlerts} from "./resourceMeter.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { McpAgent } from "agents/mcp";
@@ -910,7 +910,7 @@ export default {
     return oauthProtectedMcp(request, env, ctx);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(sendResourceAlerts(env));
+    ctx.waitUntil(reportSupabaseQuota(env).catch(()=>null).then(()=>sendResourceAlerts(env)));
     ctx.waitUntil(processNotificationTicks(env).then((count) => console.log("Processed NavoPath notification ticks", { count })));
   },
   async queue(batch: MessageBatch<AssistantMessage>, env: Env) {

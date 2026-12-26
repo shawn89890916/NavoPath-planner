@@ -8,9 +8,19 @@
 .np-meter summary,.np-meter button {cursor:pointer}
 .np-meter details {margin-top:16px}
 .np-source {display:grid;grid-template-columns:88px minmax(12px,1fr) auto auto;align-items:center;gap:12px;min-height:36px}
-.np-source meter {width:100%;height:13px}
-.np-source meter::-webkit-meter-bar {background:var(--wash);border:0}
-.np-source meter::-webkit-meter-optimum-value {background:#508574;border-radius:5px}
+.np-source meter,.np-quota-row meter {width:100%;height:13px}
+.np-source meter::-webkit-meter-bar,.np-quota-row meter::-webkit-meter-bar {background:var(--wash);border:0}
+.np-source meter::-webkit-meter-optimum-value,.np-quota-row meter::-webkit-meter-optimum-value {background:#508574;border-radius:5px}
+.np-quota-row[data-level="warning"] meter::-webkit-meter-optimum-value {background:#b7791f}
+.np-quota-row[data-level="critical"] meter::-webkit-meter-optimum-value {background:var(--danger-ink)}
+.np-quota-row {display:grid;grid-template-columns:88px minmax(12px,1fr) auto auto;align-items:center;gap:12px;min-height:36px}
+.np-quota-badge {font-size:12px;color:var(--ink-muted);padding:2px 8px;border:1px solid var(--line);border-radius:999px;white-space:nowrap}
+.np-quota-badge[data-level="warning"] {color:#8a5a00;border-color:color-mix(in srgb,#b7791f 40%,var(--line))}
+.np-quota-badge[data-level="critical"] {color:var(--danger-ink);border-color:color-mix(in srgb,var(--danger-ink) 40%,var(--line))}
+.np-quota-banner {margin:8px 0 12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--danger-ink) 35%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--danger-ink) 8%,var(--paper-raised));color:var(--danger-ink)}
+.np-quota-meta {margin:6px 0 14px;color:var(--ink-muted);font-size:13px}
+.np-quota-meta.warning,.np-alert .warning {color:var(--danger-ink)}
 .np-alert {border-top:1px solid var(--line);overflow-wrap:anywhere}
 .np-alert time,.np-source span:last-child {color:var(--ink-muted)}
-.np-alert .warning {color:var(--danger-ink)}
+.np-alert .np-caution {color:#8a5a00}
+@media (max-width:640px){.np-quota-row{grid-template-columns:72px minmax(12px,1fr) auto}.np-quota-badge{grid-column:2 / -1;justify-self:start}}
