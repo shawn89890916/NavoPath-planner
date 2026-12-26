@@ -18,7 +18,7 @@
 | 边界 | 当前行为与待改点 |
 | --- | --- |
 | 创建、候选和排程 | [`src/main.tsx`](../src/main.tsx) 的 `makeTask` 在截止日等于今天时也写入计划日期。Today 候选接受过去的计划日期，完成区也会保留过去的意向。部分全天排程入口会补写 `dueDate`，取消最后一条排程时可能以 `plannedForDate` 是否存在决定是否删除整条普通任务。解耦前须区分普通任务与临时生成的任务，防止清空旧意向后误删。 |
-| 跨日协调 | [`reconcileOverdueTasks`](../src/utils/overdueTasks.ts) 在数据加载或变动后的 effect 运行。它目前在昨天的时段结束后自动标记 `returned_unfinished`，无需开始证据，并把此类任务或有真实逾期日期的任务写回 Today，可能覆盖较新的显式意向。单纯过期的意向在存储中保留，未写入完成事实。 |
+| 跨日协调 | 已移除会静默写入 `returned_unfinished` 或覆盖显式意向的 `reconcileOverdueTasks`。当前由派生的 [`hasPendingReservation`](../src/utils/overdueTasks.ts) 判断过期预留是否仍占用时间轴，由 [`Today / Tomorrow / Later` 意向视图](../src/utils/dailyIntent.ts)（XIA-14）按本地日历日派生归类：`Tomorrow` 跨日自然进入 `Today`，昨日未开始意向自然回到 `Later`，不改写截止日、历史记录或任务 ID。 |
 | 本地、导入和旧记录 | [`normalizeData` / `parseLocalPreviewData`](../src/browserFallback.ts) 校验日期和 lane，保留旧版单时段与现代记录，并兼容缺少结束日期的跨夜记录。[JSON 导入](../src/dataExport.ts) 使用同一规范化入口。CSV 只提供摘要，当前将有意向的任务标为 Scheduled，因此不能作为完整恢复来源。 |
 | 双向同步与云盘 | [`mergePlannerData`](../src/syncMerge.ts) 和 [云盘快照合并](../mcp-worker/src/syncSnapshot.ts) 复用 [`mergeWorkspaceData`](../shared/workspaceMerge.ts)。任务按 ID 及行时间戳选择整条记录，不做字段级合并。新版意向能抵御较旧快照，晚到且带较新时间戳的旧客户端写入仍可能覆盖字段或重新带回过期日期。时间条目是独立集合。 |
 | MCP 与云助手 | [MCP 工具定义](../mcp-worker/src/index.ts) 区分 `dueDate` 和排程 `date`，未提供独立的意向写入字段。[云助手](../mcp-worker/src/cloudAssistant.ts) 的创建/排程、完成及提醒走自己的操作路径。缺少排程日期的内部创建可回退到截止日或上海日期。客户端本地跨日逻辑不得由云侧上海日界替代。 |

@@ -101,7 +101,7 @@ describe("Compact workspace and prerelease artwork contracts", () => {
 
   it("routes the empty candidate state to the shared task-creation entry", () => {
     const main = read("src/main.tsx");
-    const match = main.match(/<EmptyState announce title={todayHasBlocks[\s\S]*?<\/EmptyState>/);
+    const match = main.match(/<EmptyState announce title=\{[^}]*todayHasBlocks[\s\S]*?<\/EmptyState>/);
     expect(match).not.toBeNull();
     expect(match?.[0]).toContain('<Button variant="primary" onClick={openTaskDraft}>');
     expect(match?.[0]).toContain('{t(lang, "planning.addTask")}');

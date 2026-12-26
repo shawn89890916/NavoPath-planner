@@ -2,6 +2,25 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 29
+
+#### 新增
+
+- 任务候选区新增「今天 / 明天 / 以后」轻量计划视角，支持按当前视角新建并继承计划日期、拖拽或右键快速改期与撤销/重做；跨日后「明天」自然进入「今天」，昨日未开始计划自然回到「以后」，不修改截止日期与历史执行记录。
+- 通知中心现可在离线或本地模式下打开，并显示昨日未开始、多日排程未启动、今明两天截止与活跃项目近期无记录四类本地轻提醒；支持查看、4 小时后提醒、忽略、撤销隐藏，以及在通用设置中按类别开关，不会自动更改任务。
+- 云端任务详情的子任务区域新增「审核外部 Agent 拆分提案」入口，可粘贴提案、逐项编辑、调整顺序与勾选，核对总估时后添加子任务；拆分保留原有执行记录且不自动排程，24 小时内无后续修改时可一键撤销。
+
+#### 改进
+
+- Liquid Glass 设置开关的滑动更从容，按下时玻璃折射更明显，松手后平滑回到静止外观。
+
+#### 修复
+
+- 备份导出与导入统一使用 21 MiB 大小上限：导出接近上限时自动转为紧凑格式，超限时不再下载无法恢复的文件，并在部分本地插件包未内嵌时提示另行保留原安装包。
+- Windows 安装程序在替换现有安装前先检查临时文件所在磁盘至少有 256 MB 可用空间，空间不足时中止并保护当前安装。
+- 候选区的任务与习惯标题和勾选框保持垂直居中；较短时间轴日程块的勾选框按卡片高度自适应缩放，不再被底边裁切。
+- 修复工作区切换或重载瞬间活跃计时器回调可能读取到空设置的问题。
+
 ### Desktop · 2.2.3 Beta 28
 
 #### 改进
@@ -36,8 +55,6 @@
 
 #### 新增
 
-- 通知中心可在离线时显示昨日未开始、多日未启动、临近截止和项目近期无记录的轻提醒。可稍后查看、忽略或在通用设置中按类别关闭，不会自动调整任务。
-
 - 管理后台资源监控新增 Supabase 数据库容量与出站流量配额进度、预警及严重状态标识、配额超限提示和已验证管理员邮件接收人数显示。
 
 ### Desktop · 2.2.3 Beta 25
@@ -62,8 +79,7 @@
 
 #### 新增
 
-- 可在云端任务详情中粘贴外部 Agent 的拆分提案，逐项修改、排序和勾选，核对总估时后添加子任务。拆分保留原有执行记录，不会自动排程。24 小时内若工作空间没有后续修改，可一键撤销。
-
+- 批量任务接口新增外部 Agent 结构化多级子任务拆分提案、按版本乐观锁校验提交与拆分变更集撤销能力。
 - 定时资源监控现会评估 Supabase 数据库空间与出站流量用量，在达到免费套餐上限前（70% 预警、85% 严重）或上游返回超限时，通过邮件向已验证管理员发送告警通知。
 
 #### 修复
@@ -4402,6 +4418,25 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 29
+
+#### Added
+
+- Added Today, Tomorrow, and Later lightweight planning views in the task candidate list with entry date inheritance, drag or context-menu rescheduling, and undo/redo; across midnight, Tomorrow moves naturally into Today and unstarted yesterday plans return to Later without altering deadlines or execution history.
+- Opened the notification center in offline and local modes with local reminders for unstarted yesterday plans, repeated unstarted schedules, approaching deadlines, and active projects without recent activity; supports viewing, 4-hour snooze, ignore, undo hide, and per-category toggles in General settings without modifying tasks.
+- Added an external agent task-split review panel in cloud task details to paste proposals, edit, reorder, and select subtasks, and verify total estimates before adding; splitting preserves existing execution history without creating schedule blocks and can be undone within 24 hours if no later changes occurred.
+
+#### Improved
+
+- Refined Liquid Glass settings switches to slide more gently with stronger refraction on press and a smoother settle back to their resting appearance.
+
+#### Fixed
+
+- Aligned backup export and import to a shared 21 MiB limit, automatically compacting whitespace near the cap, refusing unimportable oversized downloads, and warning when unbundled local plugin packages should be kept separately.
+- The Windows installer now verifies at least 256 MB of free space on the temporary drive before replacing an existing installation, aborting safely when space is insufficient.
+- Vertically centered task and habit titles with their checkboxes in the candidate list, and scaled short timeline block checkboxes to the block height so they are no longer clipped at the bottom edge.
+- Guarded active timer callbacks against temporarily empty workspace settings during workspace switches or reloads.
+
 ### Desktop · 2.2.3 Beta 28
 
 #### Improved
@@ -4436,8 +4471,6 @@
 
 #### Added
 
-- The notification center now shows local reminders for unstarted plans, repeated missed schedules, approaching deadlines and projects without recent activity, even offline. Snooze, ignore or turn off categories in General settings. Tasks stay unchanged.
-
 - Added Supabase database and egress quota progress bars, warning and critical status badges, quota-exceeded alerts, and verified admin email recipient counts to the Admin Console resource monitor.
 
 ### Desktop · 2.2.3 Beta 25
@@ -4462,8 +4495,7 @@
 
 #### Added
 
-- Paste an external agent’s proposal into cloud task details, edit, reorder and select subtasks, then check the total estimate before adding them. Splitting preserves execution history and creates no schedule blocks. Undo within 24 hours if the workspace has not changed since.
-
+- Extended the batch task API with structured multi-level subtask split proposals for external agents, revision-checked commits, and split-scoped undo.
 - Scheduled resource monitoring now evaluates Supabase database and egress quota usage and emails verified administrators before reaching free-tier limits (70% warning, 85% critical) or when upstream returns quota-exceeded errors.
 
 #### Fixed
