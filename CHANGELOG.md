@@ -8,6 +8,12 @@
 
 - 插件指南新增开发者站入口，可检索品牌与界面图标、试用任务块和工具栏、预览主题与自定义 CSS，并查阅插件和 MCP 文档。
 
+### Desktop · 2.2.3 Beta 35
+
+#### 新增
+
+- 插件指南新增开发者站入口，可直接浏览品牌图标、试用控件并编写主题。
+
 ### Desktop · 2.2.3 Beta 34
 
 #### 修复
@@ -4564,6 +4570,12 @@
 #### Added
 
 - The plugin guide now links to the developer site for searching icons, trying task blocks and toolbars, previewing themes and custom CSS, and reading plugin and MCP documentation.
+
+### Desktop · 2.2.3 Beta 35
+
+#### Added
+
+- The plugin guide now links to the developer site for browsing icons, trying controls and creating themes.
 
 ### Desktop · 2.2.3 Beta 34
 
