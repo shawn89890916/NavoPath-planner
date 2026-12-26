@@ -562,6 +562,34 @@ export type WidgetBoundsUpdate = Partial<WidgetBounds> & {
   fixedEdges?: WidgetResizeFixedEdges;
 };
 
+export type TaskPaneSide = "left" | "right";
+
+export type BuiltinToolbarItemId =
+  | "builtin:brand"
+  | "builtin:workspace-switcher"
+  | "builtin:activity-history"
+  | "builtin:task-pane-side"
+  | "builtin:save-status"
+  | "builtin:update-cta"
+  | "builtin:search"
+  | "builtin:notifications"
+  | "builtin:desktop-widget"
+  | "builtin:add-plugins"
+  | "builtin:settings";
+
+export type ToolbarItemId =
+  | BuiltinToolbarItemId
+  | `plugin:${string}`
+  | `spacer:flex:${string}`
+  | `spacer:fixed:${string}`
+  | `divider:${string}`;
+
+export interface ToolbarLayoutConfig {
+  version: 1;
+  items: ToolbarItemId[];
+  hidden?: ToolbarItemId[];
+}
+
 export interface Settings {
   workspaceIdentity?: WorkspaceInfo;
   defaultWorkspaceMeta?: { title?: string; icon?: string };
@@ -594,6 +622,8 @@ export interface Settings {
   apiKeyPreview: string;
   displayName: string;
   avatarDataUrl?: string;
+  taskPaneSide?: TaskPaneSide;
+  toolbarLayout?: ToolbarLayoutConfig;
   workspaceGuideStep?: WorkspaceGuideStep;
   workspaceGuideTaskId?: string;
   dailyFocusTime: string;

@@ -170,5 +170,24 @@ describe("plugin settings normalization", () => {
     expect(normalizeSettings({ surfaceStyle: "neon" }).surfaceStyle).toBe("flat");
   });
 
+  it("normalizes taskPaneSide and lightweight toolbarLayout shape", () => {
+    expect(normalizeSettings({}).taskPaneSide).toBe("left");
+    expect(normalizeSettings({ taskPaneSide: "right" }).taskPaneSide).toBe("right");
+    expect(normalizeSettings({ taskPaneSide: "bottom" }).taskPaneSide).toBe("left");
+
+    const normalized = normalizeSettings({
+      toolbarLayout: {
+        version: 1,
+        items: ["builtin:brand", 123, ...Array.from({ length: 90 }, (_, i) => `divider:${i}`)],
+        hidden: ["plugin:official:weather", null],
+      },
+    });
+    expect(normalized.toolbarLayout?.version).toBe(1);
+    expect(normalized.toolbarLayout?.items).toHaveLength(80);
+    expect(normalized.toolbarLayout?.hidden).toEqual(["plugin:official:weather"]);
+
+    expect(normalizeSettings({ toolbarLayout: { version: 2, items: [] } }).toolbarLayout).toBeUndefined();
+  });
+
 
 });

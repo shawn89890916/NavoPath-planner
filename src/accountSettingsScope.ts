@@ -17,6 +17,8 @@ export const ACCOUNT_LEVEL_SETTING_KEYS: ReadonlyArray<keyof Settings> = [
   "surfaceStyle",
   "workspaceCornerRadius",
   "themeCornerRadii",
+  "taskPaneSide",
+  "toolbarLayout",
   "weekStartsOn",
 ];
 

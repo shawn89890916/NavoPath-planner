@@ -92,6 +92,8 @@ export type UtilityPanelProps = {
   onSave: (patch: Partial<Settings>) => void | Promise<void>;
   onSaveProfile: (patch: Partial<Pick<Settings, "displayName" | "avatarDataUrl">>) => Promise<void>;
   onWidgetAction: (action: WidgetAction) => void;
+  accountScope?: string;
+  onCustomizeToolbar?: () => void;
   onSaveData: (next: PlannerData) => void | Promise<void>;
   onSaveOperation?: (next: PlannerData, kind?: TaskOperationKind, options?: { title?: string; titles?: string[]; toast?: string }) => void | Promise<void>;
   isCurrentWorkspace?: () => boolean;
@@ -145,6 +147,8 @@ function SettingsShell({
   onSave: saveSettingsPatch,
   onSaveProfile,
   onWidgetAction,
+  accountScope,
+  onCustomizeToolbar,
   onSaveData,
   onSaveOperation,
   isCurrentWorkspace,
@@ -738,7 +742,7 @@ function SettingsShell({
                       )}
 
                       {settingsTarget.category === "appearance" && (
-                        <AppearanceSettings {...{ lang, settings, onSave, extensionSnapshot, effectiveTheme, selectedAccent, saveAccent }} />
+                        <AppearanceSettings {...{ lang, settings, onSave, extensionSnapshot, effectiveTheme, selectedAccent, saveAccent, accountScope: accountScope || activeAccountId || "local", onCustomizeToolbar: onCustomizeToolbar ? () => { onClose(); onCustomizeToolbar(); } : undefined }} />
                       )}
 
                       {settingsTarget.category === "workflow" && (

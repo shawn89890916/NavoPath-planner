@@ -114,7 +114,7 @@ export default function PostUpdateNotice({
   const title = zh ? "更新完成" : "Update complete";
   const points = notice.highlights[zh ? "zh" : "en"];
   const headerRight = !compactLayout && typeof document !== "undefined"
-    ? document.querySelector(".df-header-right")
+    ? document.querySelector(".df-header-right, [data-navo-toolbar-item='builtin:update-cta'], [data-navo-region='toolbar'] .df-toolbar-flow")
     : null;
 
   function dismissNow() {

@@ -866,6 +866,7 @@
 /* Workspace action visuals do not set hit area, row geometry, or placement. */
 #root .df-app :is(
   .df-header-right > .df-user-avatar,
+  .df-toolbar-flow .df-user-avatar,
   .df-header .df-extension-header-launcher,
   .df-panel-title :is(.df-candidate-header-icon, .df-ai-plan-title-icon),
   .df-project-group-actions > .df-project-group-action,

@@ -52,6 +52,8 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("motion-preference", { category: "appearance" }, "动效强度", "Motion intensity", "动画 减少动态 效果 animation reduce motion"),
   entry("timeline-font", { category: "appearance" }, "时间轴字体大小", "Timeline font size", "scale 字号"),
   entry("accent-colors", { category: "appearance" }, "自定义点缀色", "Customize accent colors", "execute planning color 强调色"),
+  entry("task-pane-side", { category: "appearance" }, "任务区位置", "Task pane side", "left right swap layout 任务区 左侧 右侧 布局"),
+  entry("layout-toolbar", { category: "appearance" }, "布局与工具栏", "Layout & toolbar", "customize toolbar sync local 顶栏 自定义 工具栏 云同步 本机"),
 
   entry("planning-views", { category: "workflow" }, "规划视图", "Planning views", "kanban matrix list 看板 四象限 列表"),
   entry("schedule-start", { category: "workflow" }, "规划开始", "Planning starts", "AI schedule 排程"),

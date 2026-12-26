@@ -26,7 +26,7 @@ export function WorkspaceOverlay({ panel, avoidingDrag }: { panel: PanelContent 
   const visiblePanel = panel ?? lastPanel.current;
   if (!present || !visiblePanel) return null;
 
-  return <div className="df-workspace-overlay" data-state={closing ? "closing" : "open"} data-avoiding-drag={avoidingDrag || undefined}>
+  return <div className="df-workspace-overlay" data-navo-region="workspace-overlay" data-state={closing ? "closing" : "open"} data-avoiding-drag={avoidingDrag || undefined}>
     <div className="df-workspace-overlay-card" inert={closing || avoidingDrag}>
       {outgoing && <div key={outgoing.key} className="df-workspace-overlay-content" data-outgoing inert>{outgoing.children}</div>}
       <div key={visiblePanel.key} className="df-workspace-overlay-content">

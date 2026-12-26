@@ -2,6 +2,14 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 31
+
+#### 新增
+
+- 桌面端新增任务区左/右位置切换：可在「设置 → 外观 → 布局与工具栏」、命令面板或顶栏右键菜单中将待安排任务区停靠在左侧或右侧；左边缘调宽、折叠/展开方向、浮层停靠与 AI 侧栏联动同步适配。
+- 桌面端顶栏升级为可自定义工具栏：可通过顶栏右键菜单、命令面板或外观设置进入编辑态，支持拖拽或键盘重排原生按钮、插件入口、弹性空白、固定间距与分隔线，提供「恢复默认」与移除「设置」按钮时的防锁死提示。
+- 新增「同步布局与工具栏到云端」开关（默认开启）：关闭后，当前设备的任务区位置与顶栏排布仅保存在本机，不影响其他设备，重新开启时按云端优先或本机补传规则自动衔接。
+
 ### Desktop · 2.2.3 Beta 30
 
 #### 新增
@@ -4424,6 +4432,14 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 31
+
+#### Added
+
+- Added a desktop task pane side toggle so you can dock the task list on the left or right from Settings → Appearance → Layout & toolbar, the command palette, or the header right-click menu; resizing, collapse/expand direction, overlay docking, and AI sidebar layout automatically adapt.
+- Upgraded the desktop header into a customizable toolbar: enter edit mode from the header right-click menu, command palette, or Appearance settings to reorder built-in controls, plugin entries, flexible spaces, fixed spaces, and dividers by drag or keyboard, with a one-click reset and lockout protection if Settings is hidden.
+- Added a "Sync layout & toolbar to cloud" toggle (on by default): when off, task pane side and toolbar order stay on this device only without affecting other devices, and re-enabling adopts existing cloud choices or uploads your local customization when the cloud has none.
 
 ### Desktop · 2.2.3 Beta 30
 

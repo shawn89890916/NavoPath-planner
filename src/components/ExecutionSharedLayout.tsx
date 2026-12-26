@@ -18,6 +18,7 @@ export function ExecutionSplitLayout({
   right,
   className,
   style,
+  taskPaneSide = "left",
   children,
 }: {
   left?: React.ReactNode;
@@ -25,12 +26,15 @@ export function ExecutionSplitLayout({
   children?: React.ReactNode;
   className?: string;
   style?: CSSProperties;
+  taskPaneSide?: "left" | "right";
 }) {
   return (
     <main
       className={`df-execute${className ? ` ${className}` : ""}`}
       style={style}
       data-reuse="execution-split-layout"
+      data-navo-region="workspace"
+      data-task-pane-side={taskPaneSide}
     >
       {children ?? (
         <>
@@ -90,6 +94,7 @@ export function CandidatePanelShell({
       onDrop={onDrop}
       onPointerDown={onPointerDown}
       data-reuse="candidate-panel-shell"
+      data-navo-region="task-pane"
     >
       {children}
     </section>

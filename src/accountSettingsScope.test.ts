@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { ACCOUNT_LEVEL_SETTING_KEYS, pickAccountLevelSettings } from "./accountSettingsScope";
+import { getDefaultSettings } from "./defaultSettings";
+
+describe("accountSettingsScope", () => {
+  it("includes taskPaneSide and toolbarLayout as account-level settings", () => {
+    expect(ACCOUNT_LEVEL_SETTING_KEYS).toContain("taskPaneSide");
+    expect(ACCOUNT_LEVEL_SETTING_KEYS).toContain("toolbarLayout");
+
+    const picked = pickAccountLevelSettings({
+      ...getDefaultSettings(),
+      taskPaneSide: "right",
+      toolbarLayout: { version: 1, items: ["builtin:brand", "builtin:settings"] },
+    });
+    expect(picked.taskPaneSide).toBe("right");
+    expect(picked.toolbarLayout).toEqual({ version: 1, items: ["builtin:brand", "builtin:settings"] });
+  });
+});

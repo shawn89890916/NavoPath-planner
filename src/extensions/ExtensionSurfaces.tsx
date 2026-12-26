@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import type { Language } from "../types";
-import { ActionDisclosure, Button, IconButton } from "../components/UiPrimitives";
+import { IconButton } from "../components/UiPrimitives";
 import { extensionService } from "./service";
-import { UiZapIcon, UiPencilIcon, UiMetricsIcon, UiHistoryIcon, UiListChecksIcon, UiCalendarCheckIcon, UiBellIcon, UiSearchIcon, UiSettingsIcon, UiMoreIcon, UiTimerIcon, UiPlusIcon, UiLayoutTemplateIcon } from "../components/UiIcons";
+import { UiZapIcon, UiPencilIcon, UiMetricsIcon, UiHistoryIcon, UiListChecksIcon, UiCalendarCheckIcon, UiBellIcon, UiSearchIcon, UiSettingsIcon, UiMoreIcon, UiTimerIcon } from "../components/UiIcons";
 import type { CatalogEntry, ExtensionContribution, InstalledExtension, PluginLauncherStatus } from "./types";
 import { getAppHeaderPlugins, getCompactPluginGroups } from "./compactDock";
 import { useUnifiedDrag } from "../useUnifiedDrag";
@@ -13,7 +13,7 @@ import { useMenuBindings } from "../components/WorkspaceMenus";
 import type { ContextMenuItem } from "../components/ContextMenu";
 import "./ExtensionSurfaces.css";
 
-function useLauncherMenu(lang: Language, onSettings: (owner: string) => void, onError: (message: string) => void) {
+export function useLauncherMenu(lang: Language, onSettings: (owner: string) => void, onError: (message: string) => void) {
   const menus = useMenuBindings();
   return (owner: string, extra: ContextMenuItem[] = []) => menus?.bind(() => {
     const commands: ContextMenuItem[] = extensionService.getLauncherCommands(owner).map(({ name, run }) => ({
@@ -33,7 +33,7 @@ function WeatherGlyphIcon({ weather, size }: { weather: keyof typeof weatherGlyp
   return <NavoSvgIcon iconId={iconId} size={size} primitives={override} path={override ? undefined : weatherGlyphs[weather]} />;
 }
 
-function PluginLauncherIcon({ item, catalog, size, status }: { item: InstalledExtension; catalog: CatalogEntry[]; size: number; status?: PluginLauncherStatus }) {
+export function PluginLauncherIcon({ item, catalog, size, status }: { item: InstalledExtension; catalog: CatalogEntry[]; size: number; status?: PluginLauncherStatus }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   const iconUrl = extensionService.getPluginIcon(item.key) || catalog.find((entry) => entry.sourceId === item.sourceId && entry.manifest.id === item.manifest.id)?.iconUrl;
   const weather = status?.weather ?? (item.manifest.id === "weather" ? "unknown" : undefined);
@@ -194,118 +194,5 @@ export function CompactPluginDock({ lang, chat, activePanel, activeOwner, onNoti
     </div>
     {error && <span className="df-mobile-plugin-error" role="alert">{error}</span>}
     {drag.overlay}
-  </div>;
-}
-
-/** The host renders the same launcher for every registered workspace page. */
-export function ExtensionHeader({ lang, activeOwner, historyActive, onHistory, onOpenPage, onAddPlugins, onPluginSettings, widget }: { lang: Language; activeOwner?: string; historyActive?: boolean; onHistory?: () => void; onOpenPage: (page: ExtensionContribution) => void; onAddPlugins: () => void; onPluginSettings: (owner: string) => void; widget?: { open: () => Promise<unknown>; close: () => Promise<unknown> } }) {
-  const snapshot = useSyncExternalStore(extensionService.subscribe, extensionService.getSnapshot);
-  const [error, setError] = useState("");
-  const launcherMenu = useLauncherMenu(lang, onPluginSettings, setError);
-  const [dragOwner, setDragOwner] = useState<string | null>(null);
-  const [dropOwner, setDropOwner] = useState<string | null>(null);
-  const [hasOverflow, setHasOverflow] = useState(false);
-  const hasOverflowRef = useRef(false);
-  const headerRef = useRef<HTMLDivElement>(null);
-  const headerViewportRef = useRef<HTMLDivElement>(null);
-  const headerItemsRef = useRef<HTMLDivElement>(null);
-  const { pages, owners } = getAppHeaderPlugins(snapshot);
-  const stored = snapshot.preferences.headerOrder || [];
-  const headerOrder = [...stored.filter((owner) => owners.has(owner)), ...[...owners].filter((owner) => !stored.includes(owner))];
-  useEffect(() => {
-    const header = headerRef.current;
-    const viewport = headerViewportRef.current;
-    const items = headerItemsRef.current;
-    if (!header || !viewport || !items) return;
-    let frame = 0;
-    const measure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const disclosure = header.querySelector<HTMLElement>(".ui-action-disclosure");
-        const gap = Number.parseFloat(getComputedStyle(header).columnGap) || 0;
-        const reserved = hasOverflowRef.current && disclosure ? disclosure.getBoundingClientRect().width + gap : 0;
-        const next = items.scrollWidth > viewport.clientWidth + reserved + 1;
-        if (next !== hasOverflowRef.current) {
-          hasOverflowRef.current = next;
-          setHasOverflow(next);
-        }
-      });
-    };
-    const resizeObserver = new ResizeObserver(measure);
-    resizeObserver.observe(header);
-    resizeObserver.observe(viewport);
-    resizeObserver.observe(items);
-    const mutationObserver = new MutationObserver(measure);
-    mutationObserver.observe(items, { childList: true, subtree: true, attributes: true, characterData: true });
-    window.addEventListener("resize", measure);
-    measure();
-    return () => {
-      cancelAnimationFrame(frame);
-      resizeObserver.disconnect();
-      mutationObserver.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [headerOrder.length]);
-  async function moveHeader(owner: string, direction: -1 | 1) {
-    const from = headerOrder.indexOf(owner), to = Math.max(0, Math.min(headerOrder.length - 1, from + direction));
-    if (from < 0 || from === to) return;
-    const next = [...headerOrder]; next.splice(from, 1); next.splice(to, 0, owner);
-    try { await extensionService.setPreference({ headerOrder: next }); }
-    catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
-  }
-  async function dropHeader(target: string) {
-    if (!dragOwner || dragOwner === target) { setDragOwner(null); setDropOwner(null); return; }
-    const next = [...headerOrder], from = next.indexOf(dragOwner), to = next.indexOf(target);
-    if (from < 0 || to < 0) { setDragOwner(null); setDropOwner(null); return; }
-    next.splice(from, 1); next.splice(to, 0, dragOwner);
-    setDragOwner(null); setDropOwner(null);
-    try { await extensionService.setPreference({ headerOrder: next }); }
-    catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
-  }
-  return <div ref={headerRef} className="df-extension-header">
-    {onHistory && <IconButton className="df-extension-header-launcher" label={lang === "zh" ? "活动历史" : "Activity history"} aria-pressed={Boolean(historyActive)} icon={<UiHistoryIcon size={20} />} onClick={onHistory} />}
-    <div ref={headerViewportRef} className="df-extension-header-viewport" role="toolbar" aria-label={lang === "zh" ? "插件入口，可横向滚动" : "Plugin entries, horizontally scrollable"}>
-      <div ref={headerItemsRef} className="df-extension-header-content">
-        {headerOrder.map((owner) => {
-          const page = pages.get(owner)!;
-          const item = snapshot.preferences.installed[owner];
-          const status = snapshot.launcherStatus[owner];
-          const menu = launcherMenu(owner);
-          return <IconButton key={owner} className="df-extension-header-launcher" data-plugin={item.manifest.id} label={status?.label || page.name}
-            aria-pressed={activeOwner === owner} data-running={status?.active || undefined} aria-busy={snapshot.busy || undefined}
-            data-dragging={dragOwner === owner || undefined} data-drop-target={dropOwner === owner && dragOwner !== owner || undefined}
-            {...menu}
-            draggable
-            onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", owner); setDragOwner(owner); }}
-            onDragOver={(event) => { event.preventDefault(); setDropOwner(owner); }}
-            onDrop={(event) => { event.preventDefault(); void dropHeader(owner); }}
-            onDragEnd={() => { setDragOwner(null); setDropOwner(null); }}
-            onKeyDown={(event) => {
-              menu?.onKeyDown(event);
-              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-              event.preventDefault();
-              void moveHeader(owner, event.key === "ArrowLeft" ? -1 : 1);
-            }}
-            onClick={() => onOpenPage(page)} icon={<PluginLauncherIcon item={item} catalog={snapshot.catalog} size={20} status={status} />}
-          />;
-        })}
-      </div>
-    </div>
-    {hasOverflow && <ActionDisclosure label={lang === "zh" ? "插件工具" : "Plugin tools"}>
-      {headerOrder.map((owner) => {
-        const page = pages.get(owner)!;
-        return <Button key={owner} className="df-extension-overflow-action" variant="ghost" {...launcherMenu(owner)} onClick={() => onOpenPage(page)}>{page.name}</Button>;
-      })}
-    </ActionDisclosure>}
-    {widget && <IconButton className="df-extension-header-launcher" data-plugin="desktop-widget"
-      label={lang === "zh" ? "桌面小组件" : "Desktop widget"} icon={<UiLayoutTemplateIcon size={20} />}
-      {...launcherMenu("official:desktop-widget", [{
-        type: "action", label: lang === "zh" ? "关闭小组件" : "Close widget",
-        action: () => { void widget.close().catch(() => setError(lang === "zh" ? "无法关闭小组件" : "Could not close the widget")); },
-      }])}
-      onClick={() => { void widget.open().catch(() => setError(lang === "zh" ? "无法打开小组件" : "Could not open the widget")); }}
-    />}
-    <IconButton className="df-extension-header-launcher" label={lang === "zh" ? "添加插件" : "Add plugins"} icon={<UiPlusIcon size={20} />} onClick={onAddPlugins} />
-    {error && <p className="df-extension-view-error" role="alert">{error}</p>}
   </div>;
 }

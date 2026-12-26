@@ -46,7 +46,9 @@ export default defineConfig({
           ) {
             return "packages";
           }
-          if (id.includes("node_modules/react-dom/") || id.includes("node_modules/react/")) {
+          if (
+            id.includes("node_modules/react-dom/") || id.includes("node_modules/react/")
+          ) {
             return "react-vendor";
           }
           if (id.includes("node_modules/@supabase/")) {

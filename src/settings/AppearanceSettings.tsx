@@ -8,6 +8,7 @@ import { applyMotionPreference, readMotionPreference, type MotionPreference } fr
 import type { Language, Settings } from "../types";
 import { accentColorInk, buildThemePreferencePatch, getThemePreference, type EffectiveTheme } from "../utils/theme";
 const ExtensionSettings = lazy(() => import("../extensions/ExtensionSettings").then((module) => ({ default: module.ExtensionSettings })));
+const LayoutToolbarSettings = lazy(() => import("./LayoutToolbarSettings").then((module) => ({ default: module.LayoutToolbarSettings })));
 const ACCENT_PRESETS = ["#D7816A", "#584D3D", "#7EA172", "#0F0326", "#BE185D", "#D97706", "#2563EB"];
 function ThemeAccentSetting({
   presets,
@@ -57,6 +58,8 @@ export function AppearanceSettings({
   effectiveTheme,
   selectedAccent,
   saveAccent,
+  accountScope = "local",
+  onCustomizeToolbar,
 }: {
   lang: Language;
   settings: Settings;
@@ -65,6 +68,8 @@ export function AppearanceSettings({
   effectiveTheme: EffectiveTheme;
   selectedAccent: string;
   saveAccent: (color: string) => void;
+  accountScope?: string;
+  onCustomizeToolbar?: () => void;
 }) {
   const [motionPreference, setMotionPreference] = useState<MotionPreference>(() => readMotionPreference());
   return (
@@ -106,6 +111,15 @@ export function AppearanceSettings({
           }
         />
       </SettingSection>
+      <Suspense fallback={null}>
+        <LayoutToolbarSettings
+          lang={lang}
+          settings={settings}
+          onSave={onSave}
+          accountScope={accountScope}
+          onCustomizeToolbar={onCustomizeToolbar}
+        />
+      </Suspense>
       <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
         <SettingDisclosure title={lang === "zh" ? "主题管理" : "Manage themes"}>
           <Suspense fallback={null}>

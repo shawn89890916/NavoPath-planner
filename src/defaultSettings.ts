@@ -49,6 +49,7 @@ export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } 
   weekStartsOn: 0,
   theme: "light",
   surfaceStyle: "flat",
+  taskPaneSide: "left",
   typographyStyle: "editorial",
   workspaceCornerRadius: WORKSPACE_CORNER_RADIUS.defaultValue,
   themeCornerRadii: {},
@@ -328,6 +329,12 @@ export function normalizeSettings(value: unknown): Settings {
   normalized.workspaceGuideStep = allowedValue(normalized.workspaceGuideStep, WORKSPACE_GUIDE_STEPS, defaults.workspaceGuideStep!);
   normalized.weekStartsOn = allowedValue(normalized.weekStartsOn, [0, 1], defaults.weekStartsOn);
   normalized.theme = allowedValue(normalized.theme, ["light", "dark"], defaults.theme);
+  normalized.taskPaneSide = allowedValue(stored.taskPaneSide, ["left", "right"], "left");
+  if (isRecord(stored.toolbarLayout) && stored.toolbarLayout.version === 1 && Array.isArray(stored.toolbarLayout.items)) {
+    const pick = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 80) : [];
+    const hidden = pick(stored.toolbarLayout.hidden);
+    normalized.toolbarLayout = hidden.length ? { version: 1, items: pick(stored.toolbarLayout.items), hidden } : { version: 1, items: pick(stored.toolbarLayout.items) };
+  } else delete normalized.toolbarLayout;
   normalized.surfaceStyle = allowedValue(normalized.surfaceStyle, ["flat", "liquid-glass"], defaults.surfaceStyle!);
   normalized.typographyStyle = allowedValue(normalized.typographyStyle, ["editorial", "balanced", "sans"], defaults.typographyStyle);
   normalized.aiTone = allowedValue(normalized.aiTone, ["direct", "gentle", "strict"], defaults.aiTone);

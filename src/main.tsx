@@ -23,7 +23,6 @@ import { taskFormChanges } from "./utils/taskFormChanges";
 import { latestUndoableTaskOperation, recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
 import type { TaskOperation, TaskOperationKind } from "./components/TaskOperationHistory";
 import { MobileQuickAddButton } from "./components/MobileQuickAddButton";
-import { NotificationBadge } from "./components/NotificationBadge";
 import { getWorkspaceDemoRuntime, getWorkspaceStorage, workspaceNow } from "./workspaceEnvironment";
 import { useProjectFoldPreferences } from "./utils/projectFoldPreferences";
 import { normalizeEngagement } from "./utils/engagement";
@@ -106,7 +105,7 @@ import { ActionDisclosure, Button, CloseButton, IconButton, UndoButton } from ".
 import type { TaskScheduleRange } from "./components/TaskDetailSchedule";
 
 
-import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiCloseIcon, UiBellIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderIcon, UiFolderInputIcon, UiFolderPlusIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPanelLeftCloseIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSettingsIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon } from "./components/UiIcons";
+import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiCloseIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderIcon, UiFolderInputIcon, UiFolderPlusIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPanelLeftCloseIcon, UiPanelRightCloseIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon } from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings } from "./defaultSettings";
 import { themeCorners } from "./themeCorners";
@@ -121,7 +120,7 @@ const webNotificationOnboardingPromise = getWorkspaceDemoRuntime() ? Promise.res
 import { withDeletionTombstones } from "./syncMerge";
 import { SyncScheduler, isCurrentWorkspaceLoad, readSyncInterval, shouldApplyWorkspaceRevision, shouldReconcileRemoteRevision, shouldRequeueFailedSave } from "./sync";
 import { extensionService } from "./extensions/service";
-const ExtensionHeader = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.ExtensionHeader })));
+const WorkspaceToolbar = lazy(() => import("./components/WorkspaceToolbar").then(module => ({ default: module.WorkspaceToolbar })));
 const CompactPluginDock = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.CompactPluginDock })));
 import { emitPluginEvent, subscribePluginEvent } from "./extensions/runtime";
 import { SegmentedControl } from "./components/SegmentedControl";
@@ -179,7 +178,6 @@ const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistor
 const MobileExecutionControls = lazy(() => import("./components/MobileExecutionControls"));
 const WorkspaceSetup = lazy(() => import("./components/WorkspaceSetup").then((module) => ({ default: module.WorkspaceSetup })));
 
-const WebDownloadCta = lazy(() => import("./components/WebDownloadCta").then((module) => ({ default: module.WebDownloadCta })));
 const MobileQuickAddSheet = lazy(() => import("./MobileTaskSummary").then((module) => ({ default: module.MobileQuickAddSheet })));
 const loadTimelineQuickEditors = () => import("./components/TimelineQuickEditors");
 const LazyAllDayQuickAdd = lazy(() => loadTimelineQuickEditors().then(module => ({ default: module.AllDayQuickAddPopover })));
@@ -1306,6 +1304,21 @@ function App() {
   const quickAddButtonRef = useRef<HTMLButtonElement>(null);
   const compactQuickInputRef = useRef<HTMLInputElement>(null);
   const [candidatePanelCollapsed, setCandidatePanelCollapsed] = useState(false);
+  const [toolbarEditing, setToolbarEditing] = useState(false);
+  const [, setLayoutRevision] = useState(0);
+  useEffect(() => {
+    const f = () => setLayoutRevision((v) => v + 1);
+    const e = ["navopath:layout-change", "storage"];
+    e.forEach((n) => addEventListener(n, f));
+    return () => e.forEach((n) => removeEventListener(n, f));
+  }, []);
+  const layoutAccountScope = activeCloudUserId ?? accountRegistry.activeAccountId ?? "local";
+  let isRightTaskPane = settings?.taskPaneSide === "right";
+  try {
+    if (/^(1|true)$/.test(localStorage.getItem(`navopath:layout-local-only:${layoutAccountScope}`) || ""))
+      isRightTaskPane = JSON.parse(localStorage.getItem(`navopath:local-layout:${layoutAccountScope}`) || "{}").taskPaneSide === "right";
+  } catch {}
+  const effectiveTaskPaneSide = isRightTaskPane ? "right" : "left";
   const { collapsed: collapsedCandidateProjects, setCollapsed: setCollapsedCandidateProjects, setManualFold: setManualCandidateFold }
     = useProjectFoldPreferences(localStorage, "navopath-candidate-project-folds");
   const [savedSidebarWidth, setSavedSidebarWidth] = useState(loadCandidatePanelWidth);
@@ -9791,6 +9804,10 @@ if (cached?.data && cached?.settings) {
       if (result.settingsTarget) openSettingsSection(result.settingsTarget);
       else if (result.id === "action:new-task") openAdd("task");
       else if (result.id === "action:today") goToNow();
+      else if (result.id === "action:customize-toolbar" && !compactLayout) setToolbarEditing(true);
+      else if (result.id === "action:toggle-task-pane-side") {
+        void import("./toolbar/layoutScope").then((m) => m.updateWorkspaceLayout({ taskPaneSide: isRightTaskPane ? "left" : "right" }, { accountScope: layoutAccountScope, saveSettings }));
+      }
       return;
     }
     if (result.kind === "setting") {
@@ -10176,12 +10193,14 @@ if (cached?.data && cached?.settings) {
     const startWidth = panelRect.width;
     const overlayContainer = overlayMode ? shell.querySelector<HTMLElement>(".df-workspace-overlay") : null;
     const overlayCard = overlayMode ? shell.querySelector<HTMLElement>(".df-workspace-overlay-card") : null;
-    const overlayLeft = overlayCard && overlayContainer
-      ? overlayContainer.getBoundingClientRect().right - overlayCard.offsetWidth
-      : shellRect.right;
+    const overlayEdge = overlayCard && overlayContainer
+      ? (isRightTaskPane
+        ? overlayContainer.getBoundingClientRect().left + overlayCard.offsetWidth
+        : overlayContainer.getBoundingClientRect().right - overlayCard.offsetWidth)
+      : (isRightTaskPane ? shellRect.left : shellRect.right);
     const minWidth = overlayMode ? 220 : MIN_RESIZABLE_CANDIDATE_WIDTH;
     const maxWidth = overlayMode
-      ? Math.max(minWidth, Math.min(MAX_RESIZABLE_CANDIDATE_WIDTH, Math.floor(overlayLeft - panelRect.left - 220)))
+      ? Math.max(minWidth, Math.min(MAX_RESIZABLE_CANDIDATE_WIDTH, Math.floor((isRightTaskPane ? panelRect.right - overlayEdge : overlayEdge - panelRect.left) - 220)))
       : Math.max(minWidth, Math.min(MAX_RESIZABLE_CANDIDATE_WIDTH, shellRect.width - 390));
     const pointerId = event.pointerId;
     const previousOverlayWidth = overlaySidebarWidth;
@@ -10190,7 +10209,8 @@ if (cached?.data && cached?.settings) {
     setResizingCandidatePanel(true);
     const move = (pointerEvent: PointerEvent) => {
       if (pointerEvent.pointerId !== pointerId) return;
-      width = Math.round(Math.min(maxWidth, Math.max(minWidth, startWidth + pointerEvent.clientX - startX)));
+      const delta = isRightTaskPane ? startX - pointerEvent.clientX : pointerEvent.clientX - startX;
+      width = Math.round(Math.min(maxWidth, Math.max(minWidth, startWidth + delta)));
       if (overlayMode) setOverlaySidebarWidth(width);
       else setSavedSidebarWidth(width);
     };
@@ -10974,7 +10994,7 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} workspaces={workspaces} activeWorkspaceId={activeWorkspaceId} onSwitchWorkspace={handleSwitchWorkspace} onCreateWorkspace={handleCreateWorkspace} onEditWorkspace={handleEditWorkspace} onDeleteWorkspace={handleDeleteWorkspace} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} accountScope={layoutAccountScope} onCustomizeToolbar={compactLayout ? undefined : () => setToolbarEditing(true)} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} workspaces={workspaces} activeWorkspaceId={activeWorkspaceId} onSwitchWorkspace={handleSwitchWorkspace} onCreateWorkspace={handleCreateWorkspace} onEditWorkspace={handleEditWorkspace} onDeleteWorkspace={handleDeleteWorkspace} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
@@ -11123,6 +11143,26 @@ if (cached?.data && cached?.settings) {
           ? "offline"
           : null;
 
+  const workspaceSwitcherProps = {
+    lang,
+    isCloudMode: authState?.mode === "cloud" && Boolean(authState.user),
+    cloudConfigured: !productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud"),
+    accounts: accountRegistry.accounts,
+    activeAccountId: activeCloudUserId ?? accountRegistry.activeAccountId,
+    activeEmail: authState?.user?.email || "",
+    workspaces,
+    activeWorkspaceId,
+    busy: accountBusy,
+    onRefreshWorkspaces: refreshWorkspaces,
+    onSwitchWorkspace: handleSwitchWorkspace,
+    onCreateWorkspace: handleCreateWorkspace,
+    onEditWorkspace: handleEditWorkspace,
+    onDeleteWorkspace: handleDeleteWorkspace,
+    onSwitchAccount: handleSwitchAccount,
+    onSwitchToLocal: handleSwitchToLocalWorkspace,
+    onOpenSettings: (anchor?: string) => openSettingsSection({ category: "account-data", anchor }),
+  };
+
   return (
     <WorkspaceMenus.Provider value={menuBindings}>
     <div onKeyDownCapture={event => {
@@ -11135,75 +11175,47 @@ if (cached?.data && cached?.settings) {
     }} className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-return-peek={drag?.portraitReturn || undefined} data-ai-open={aiOpen || undefined} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
-      {(!compactLayout || productDemo) && <header className="df-header">
+      {(!compactLayout || productDemo) && <header className="df-header" data-navo-region="toolbar" data-toolbar-editing={toolbarEditing ? "true" : undefined}>
 
-        {productDemo?.navigation?.(<ProductIcon compact />) ?? <div className="df-header-inner">
+        {productDemo?.navigation?.(<ProductIcon compact />) ?? (productDemo ? <div className="df-header-inner">
           <div className="df-brand">
             {brandControl}
-            {!productDemo && (
-              <Suspense fallback={null}>
-                <AccountWorkspaceSwitcher
-                  lang={lang}
-                  isCloudMode={authState?.mode === "cloud" && Boolean(authState.user)}
-                  cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")}
-                  accounts={accountRegistry.accounts}
-                  activeAccountId={activeCloudUserId ?? accountRegistry.activeAccountId}
-                  activeEmail={authState?.user?.email || ""}
-                  workspaces={workspaces}
-                  activeWorkspaceId={activeWorkspaceId}
-                  busy={accountBusy}
-                  onRefreshWorkspaces={refreshWorkspaces}
-                  onSwitchWorkspace={handleSwitchWorkspace}
-                  onCreateWorkspace={handleCreateWorkspace}
-                  onEditWorkspace={handleEditWorkspace}
-                  onDeleteWorkspace={handleDeleteWorkspace}
-                  onSwitchAccount={handleSwitchAccount}
-                  onSwitchToLocal={handleSwitchToLocalWorkspace}
-                  onOpenSettings={(anchor) => openSettingsSection({ category: "account-data", anchor })}
-                />
-              </Suspense>
-            )}
-            {!productDemo && <Suspense fallback={null}><ExtensionHeader lang={lang} activeOwner={workspacePanel?.owner} historyActive={activeExtensionPanelId === coreHistoryView.id} onHistory={openTaskHistory} onOpenPage={openExtensionPage} onAddPlugins={() => openSettingsSection({ category: "plugins", anchor: "plugin-market" })} onPluginSettings={openPluginSettings} widget={widgetEnabled ? window.desktopApi?.widget : undefined} /></Suspense>}
           </div>
-        {!productDemo && <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
-              history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>}
-          {!productDemo && <div className="df-header-right">
-          <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}>
-            {saveStatusText}
-          </span>
-          {window.desktopApi && !compactLayout && (
-            <Suspense fallback={null}>
-              <DesktopUpdateAction lang={lang} />
-            </Suspense>
-          )}
-          {!window.desktopApi && !compactLayout && (
-            <Suspense fallback={null}>
-              <WebDownloadCta lang={lang} />
-            </Suspense>
-          )}
-          <button
-            className="df-user-avatar"
-            type="button"
-            onClick={() => { setWorkspacePanelOpen("search", (open) => !open); setCommandQuery(""); }}
-            aria-label={lang === "zh" ? "搜索" : "Search"}
-          >
-            <UiSearchIcon size={20} />
-          </button>
-          {!productDemo && <button
-            className={`df-user-avatar df-proactive-notification-button${showNotificationBadge && proactiveNotifications.length ? " has-unread" : ""}`}
-            type="button"
-            onClick={() => setWorkspacePanelOpen("notifications", (open) => !open)}
-            aria-label={lang === "zh" ? `通知中心${proactiveNotifications.length ? `，${proactiveNotifications.length} 条未读` : ""}` : `Notification center${proactiveNotifications.length ? `, ${proactiveNotifications.length} unread` : ""}`}
-            title={lang === "zh" ? "通知中心" : "Notification center"}
-          >
-            <UiBellIcon size={20} />
-            <NotificationBadge count={proactiveNotifications.length} enabled={showNotificationBadge} />
-          </button>}
-          <button className="df-user-avatar" onClick={() => openSettingsHome(true)} aria-label={t(lang, "header.settings")}>
-            <UiSettingsIcon size={20} />
-          </button>
-        </div>}
-        </div>}
+        </div> : <Suspense fallback={<div className="df-header-inner"><div className="df-brand">{brandControl}</div></div>}>
+          <WorkspaceToolbar
+            lang={lang}
+            accountScope={layoutAccountScope}
+            settings={settings}
+            onSaveSettings={saveSettings}
+            editing={toolbarEditing && !compactLayout}
+            brandControl={brandControl}
+            workspaceSwitcher={<Suspense fallback={null}><AccountWorkspaceSwitcher {...workspaceSwitcherProps} /></Suspense>}
+            announcement={
+              <Suspense fallback={null}><PlatformAnnouncement key={authState?.user?.id || "local"} owner={authState?.user?.id || "local"}
+                history={settings?.dismissedAnnouncements} save={saveSettings} lang={lang} desktop={window.desktopApi?.isDesktop?.() === true} /></Suspense>
+            }
+            saveStatusText={saveStatusText}
+            savePhase={storageWriteError && authState?.mode !== "cloud" ? "retrying" : savePhase}
+            updateCta={
+              window.desktopApi && !compactLayout ? (
+                <Suspense fallback={null}><DesktopUpdateAction lang={lang} /></Suspense>
+              ) : null
+            }
+            notificationCount={proactiveNotifications.length}
+            showNotificationBadge={showNotificationBadge}
+            activeOwner={workspacePanel?.owner}
+            historyActive={activeExtensionPanelId === coreHistoryView.id}
+            widget={widgetEnabled ? window.desktopApi?.widget : undefined}
+            onHistory={openTaskHistory}
+            onOpenPage={openExtensionPage}
+            onAddPlugins={() => openSettingsSection({ category: "plugins", anchor: "plugin-market" })}
+            onPluginSettings={openPluginSettings}
+            onOpenSearch={() => { setWorkspacePanelOpen("search", (open) => !open); setCommandQuery(""); }}
+            onOpenNotifications={() => setWorkspacePanelOpen("notifications", (open) => !open)}
+            onOpenSettings={() => openSettingsHome(true)}
+            onEditingChange={setToolbarEditing}
+          />
+        </Suspense>)}
       </header>}
       <div className="df-header-fade" />
       {activeWorkspaceNotice && (
@@ -11315,7 +11327,7 @@ if (cached?.data && cached?.settings) {
         onDismiss={dismissProactiveNotification}
       /></Suspense>}
 
-        <ExecutionSplitLayout className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}${resizingCandidatePanel ? " is-resizing-candidate" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth || (isOverlayPanelOpen && overlaySidebarWidth !== null) ? {
+        <ExecutionSplitLayout taskPaneSide={effectiveTaskPaneSide} className={`${narrowSplitLayout && !mobileExecution ? "shelf-timeline-split " : ""}${candidatePanelCollapsed ? "candidate-collapsed" : ""}${fullscreen ? " fullscreen" : ""}${simpleView ? " simple-view" : ""}${resizingCandidatePanel ? " is-resizing-candidate" : ""}`} style={candidatePanelCollapsed || savedSidebarWidth || (isOverlayPanelOpen && overlaySidebarWidth !== null) ? {
           ...(candidatePanelCollapsed || savedSidebarWidth ? { "--df-candidate-width": candidatePanelCollapsed ? "44px" : `${savedSidebarWidth}px` } : {}),
           ...(isOverlayPanelOpen && !candidatePanelCollapsed && overlaySidebarWidth !== null ? { "--df-candidate-overlay-width": `${overlaySidebarWidth}px` } : {}),
         } as CSSProperties : undefined}>
@@ -11324,26 +11336,7 @@ if (cached?.data && cached?.settings) {
               {portraitLayout && brandControl}
               {!productDemo && (
                 <Suspense fallback={null}>
-                  <AccountWorkspaceSwitcher
-                    compact
-                    lang={lang}
-                    isCloudMode={authState?.mode === "cloud" && Boolean(authState.user)}
-                    cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")}
-                    accounts={accountRegistry.accounts}
-                    activeAccountId={activeCloudUserId ?? accountRegistry.activeAccountId}
-                    activeEmail={authState?.user?.email || ""}
-                    workspaces={workspaces}
-                    activeWorkspaceId={activeWorkspaceId}
-                    busy={accountBusy}
-                    onRefreshWorkspaces={refreshWorkspaces}
-                    onSwitchWorkspace={handleSwitchWorkspace}
-                    onCreateWorkspace={handleCreateWorkspace}
-                    onEditWorkspace={handleEditWorkspace}
-                    onDeleteWorkspace={handleDeleteWorkspace}
-                    onSwitchAccount={handleSwitchAccount}
-                    onSwitchToLocal={handleSwitchToLocalWorkspace}
-                    onOpenSettings={(anchor) => openSettingsSection({ category: "account-data", anchor })}
-                  />
+                  <AccountWorkspaceSwitcher compact {...workspaceSwitcherProps} />
                 </Suspense>
               )}
             </div>}
@@ -11424,8 +11417,9 @@ if (cached?.data && cached?.settings) {
             inert={candidatesFoldedForOverlay || (isOverlayPanelOpen && overlayFillsWorkspace) || (mobileExecution && !candidateDrawerOpen)}
             onPointerDown={(event) => {
               if (compactLayout || candidatePanelCollapsed || event.button) return;
-              const panel = event.currentTarget;
-              if (panel.getBoundingClientRect().right - event.clientX > 18) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const edgeDistance = isRightTaskPane ? event.clientX - rect.left : rect.right - event.clientX;
+              if (edgeDistance > 18) return;
               startCandidatePanelResize(event);
             }}
             onDragOver={(event) => event.preventDefault()}
@@ -11438,7 +11432,7 @@ if (cached?.data && cached?.settings) {
               <div className="df-candidate-collapsed-strip">
                 <button ref={candidateExpandRef} className="df-candidate-expand-btn" title={t(lang, "candidate.expand")} aria-label={t(lang, "candidate.expand")} onClick={() => {
                   setCandidatePanelCollapsed(false);
-                }}>&#9654;</button>
+                }}>{isRightTaskPane ? "\u25C0" : "\u25B6"}</button>
                 <span className="df-candidate-collapsed-label">{term(lang, "todayCandidates")}</span>
                 <div className="df-candidate-collapsed-actions">
                   <button className={`df-candidate-strip-btn${fullscreen ? " active" : ""}`} title={t(lang, "candidate.fullscreen")} aria-label={t(lang, "candidate.fullscreen")} onClick={() => setFullscreen((value) => !value)}>⛶</button>
@@ -11506,7 +11500,7 @@ if (cached?.data && cached?.settings) {
                 <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); cancelAutoSchedule(); }}><UiCloseIcon size={15} /><span>{t(lang, "timeline.cancelPreview")}</span></Button>
               </>}
               {compactLayout && groupByProject && !shelfView && groupCandidates(ordinaryCandidates).map(([id, tasks]) => <Button key={id} variant="ghost" disabled={autoScheduleState === "generating" || autoScheduleState === "committing"} onClick={() => { setShelfMoreOpen(false); void planMyDay(undefined, tasks); }}><UiSparklesIcon size={15} /><span>{lang === "zh" ? "规划" : "Plan"} · {projects.find((project) => project.id === id)?.title || t(lang, "candidate.unassigned")}</span></Button>)}
-              {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setCandidatePanelCollapsed(true); setFullscreen(false); }}><UiPanelLeftCloseIcon size={15} /><span>{t(lang, "candidate.collapse")}</span></Button>}
+              {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setCandidatePanelCollapsed(true); setFullscreen(false); }}>{isRightTaskPane ? <UiPanelRightCloseIcon size={15} /> : <UiPanelLeftCloseIcon size={15} />}<span>{t(lang, "candidate.collapse")}</span></Button>}
             </AnchoredNarrowMenu>
             <AnchoredNarrowMenu open={shelfMenuOpen} anchorRef={shelfTitleRef} placement="below" focusOnOpen label={switchViewsLabel} onClose={() => setShelfMenuOpen(false)} className="df-shelf-view-menu" intentPreload={planningViewPromise ? undefined : preloadPlanningView}>
               <Button variant="ghost" aria-pressed={!shelfView} onClick={() => selectShelfView("")}><UiListChecksIcon size={16} />{shelfTitle}</Button>
@@ -11634,6 +11628,7 @@ if (cached?.data && cached?.settings) {
             className={`df-timeline-panel${compactTimelineActive ? " compact-active" : " compact-inactive"}`}
             aria-hidden={compactLayout && !compactTimelineActive}
             id="df-execute-timeline"
+            data-navo-region="timeline-pane"
             data-cross-day-scroll={settings.continuousCrossDayScroll !== false ? "true" : "false"}
             onWheelCapture={handleTimelinePanelWheel}
           >
@@ -12386,7 +12381,7 @@ if (cached?.data && cached?.settings) {
       )}
 
       {!productAiPresentation && compactLayout && !compactOverlayOpen && (
-        createPortal(<nav className={`df-mobile-dock df-mobile-dock--viewport theme-${effectiveTheme}`} style={workspaceVars} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} aria-label={lang === "zh" ? "工作区导航" : "Workspace navigation"}>
+        createPortal(<nav className={`df-mobile-dock df-mobile-dock--viewport theme-${effectiveTheme}`} style={workspaceVars} data-navo-region="mobile-dock" data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} aria-label={lang === "zh" ? "工作区导航" : "Workspace navigation"}>
           {productDemo ? <div className="df-mobile-dock-slots">{compactChat}</div> : <Suspense fallback={<div className="df-mobile-dock-slots">{compactChat}<IconButton className="df-mobile-dock-action df-mobile-more-wrap" label={lang === "zh" ? "更多" : "More"} icon={<UiMoreIcon />} /></div>}>
             <CompactPluginDock lang={lang} chat={compactChat} activePanel={workspacePanel?.kind} activeOwner={workspacePanel?.owner} notificationCount={showNotificationBadge ? proactiveNotifications.length : 0} onNotifications={() => setNotificationCenterOpen(true)} onSearch={() => { setCommandQuery(""); setCommandOpen(true); }} onSettings={() => openSettingsHome()} onHistory={openTaskHistory} onOpenPage={openExtensionPage} onPluginSettings={openPluginSettings} />
           </Suspense>}

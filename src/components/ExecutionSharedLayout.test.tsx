@@ -1,6 +1,6 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { describe, expect, it } from "vitest";
-import { DailyTimelineGrid, TimelineDayBoundaries } from "./ExecutionSharedLayout";
+import { CandidatePanelShell, DailyTimelineGrid, ExecutionSplitLayout, TimelineDayBoundaries } from "./ExecutionSharedLayout";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -55,6 +55,23 @@ describe("time-axis rendering", () => {
     expect(weeks[0].props.style.top).toBe(1920);
     expect(weeks[0].props["aria-label"]).toMatch(/Oct 30.*Nov 5/);
     expect(weeks[0].findByType("span").children.filter((child) => typeof child === "string")).toEqual(["10/30", "–11/5"]);
+    act(() => tree.unmount());
+  });
+
+  it("emits semantic workspace, task-pane-side, and task-pane anchors", () => {
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(
+        <ExecutionSplitLayout taskPaneSide="right">
+          <CandidatePanelShell><div>Tasks</div></CandidatePanelShell>
+        </ExecutionSplitLayout>,
+      );
+    });
+    const main = tree.root.findByType("main");
+    const section = tree.root.findByType("section");
+    expect(main.props["data-navo-region"]).toBe("workspace");
+    expect(main.props["data-task-pane-side"]).toBe("right");
+    expect(section.props["data-navo-region"]).toBe("task-pane");
     act(() => tree.unmount());
   });
 });
