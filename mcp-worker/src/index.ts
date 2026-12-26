@@ -1,3 +1,4 @@
+import { listHabits } from "./listHabits.ts";
 import {admit, limited, sendResourceAlerts} from "./resourceMeter.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -513,9 +514,7 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
     } }, async ({ habitId, includeArchived, from, to, workspaceId }) => {
       if (from && to && from > to) throw new Error("from must be on or before to");
       const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
-      const habits = (data.habits || []).filter((habit: Json) => (!habitId || habit.id === habitId) && (includeArchived || !habit.archived)).sort((a: Json, b: Json) => (a.order || 0) - (b.order || 0));
-      const ids = new Set(habits.map((habit: Json) => habit.id));
-      return result({ ...workspaceMeta(target), habits, dailyStates: (data.habitDailyStates || []).filter((state: Json) => ids.has(state.habitId) && (!from || state.date >= from) && (!to || state.date <= to)) });
+      return result({ ...workspaceMeta(target), ...listHabits(data, { habitId, includeArchived, from, to }) });
     });
 
     this.server.registerTool("list_plugin_mcp_capabilities", {

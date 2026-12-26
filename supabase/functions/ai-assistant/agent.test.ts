@@ -67,6 +67,29 @@ test("executes a low-risk command and restores it with its inverse", () => {
   assert.equal(undone.data.tasks[0].completed, false);
 });
 
+test("habit commands preserve scheduled history through check-in and undo", () => {
+  const options = { timestamp: "2026-08-20T18:00:00.000Z", timezone: "Asia/Shanghai" };
+  const created = executeAgentCommands(data(), {}, [{ id: "add", entity: "habit", operation: "create", values: { title: "Read" } }], options);
+  const targetId = created.data.habits[0].id;
+  const saved = { id: "day", habitId: targetId, date: "2026-08-21", timelineRecordId: "slot", completed: false };
+  const input = { ...created.data, habitDailyStates: [saved] };
+  const check = { id: "check", entity: "habit", operation: "checkin", targetId } as const;
+  assert.throws(() => executeAgentCommands(input, {}, [{ ...check, targetId: "missing" }], options), /habit not found/);
+  assert.throws(() => executeAgentCommands(input, {}, [{ ...check, values: { date: "2026-02-30" } }], options), /Invalid habit/);
+  const result = executeAgentCommands(input, {}, [
+    { ...check, id: "edit", operation: "update", values: { title: "Books" } }, check,
+    { ...check, id: "archive", operation: "archive" },
+  ], options);
+  assert.equal(result.data.habits[0].title, "Books");
+  assert.equal(result.data.habits[0].archived, true);
+  assert.equal(result.data.habitDailyStates.length, 1);
+  assert.equal(result.data.habitDailyStates[0].completed, true);
+  assert.equal(result.data.habitDailyStates[0].timelineRecordId, "slot");
+  const undone = executeAgentCommands(result.data, {}, result.inverseCommands, { ...options, allowInternalRestore: true });
+  assert.deepEqual(undone.data.habitDailyStates, [saved]);
+  assert.deepEqual(undone.data.habits, input.habits);
+});
+
 test("deletion and undo maintain sync tombstones", () => {
   const deleted = executeAgentCommands(data(), {}, [{ id: "delete", entity: "task", operation: "delete", targetId: "t1" }], { timestamp: "2026-08-20T08:00:00.000Z" });
   assert.equal(deleted.data.tasks.some((item: { id: string }) => item.id === "t1"), false);

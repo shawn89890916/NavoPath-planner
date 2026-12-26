@@ -2,6 +2,18 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 25
+
+#### 修复
+
+- 导入旧版习惯时，会保留已有打卡状态和关联排程，同一天的重复打卡只导入一次。
+
+### Plugin · habits · 2.0.0-beta.3
+
+#### 修复
+
+- 习惯按所选星期重复，点击计数的每日目标可留空或填写 1–1000 的整数。切换到累积时长后，隐藏的无效次数不再阻止保存。
+
 ### Desktop · 2.2.3 Beta 24
 
 #### 改进
@@ -12,6 +24,7 @@
 
 #### 修复
 
+- AI 为习惯打卡时会拒绝无效日期和已删除的习惯。未指定日期时，按请求中的时区确定当天。
 - 桌面 Beta 连接网关（`connect.navopath.com`）与云端数据库完成多工作空间迁移与令牌作用域校验上线，确保锁定单个自建空间的 MCP 令牌仅能发现并读写该空间的数据，无法越权访问默认空间。
 
 ## 2026-12-25
@@ -4345,6 +4358,18 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 25
+
+#### Fixed
+
+- Importing legacy habits now preserves existing check-ins and linked schedules and skips duplicate entries for the same day.
+
+### Plugin · habits · 2.0.0-beta.3
+
+#### Fixed
+
+- Habits repeat on the selected weekdays. Daily click targets accept whole numbers from 1 to 1000 or a blank value. A hidden invalid count no longer blocks saving after switching to duration tracking.
+
 ### Desktop · 2.2.3 Beta 24
 
 #### Improved
@@ -4355,6 +4380,7 @@
 
 #### Fixed
 
+- AI habit check-ins now reject invalid dates and deleted habits. When no date is specified, the day follows the time zone supplied with the request.
 - Rolled out the multi-workspace schema migration and workspace-scoped MCP enforcement to the Desktop Beta connection gateway (`connect.navopath.com`), ensuring single-workspace tokens can only discover and access their bound custom workspace without falling back to the default workspace.
 
 ## 2026-12-25

@@ -85,7 +85,7 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
   const beta150 = join(dir, "catalog-v2-beta150.json");
   let quickAsset, dailyAsset, listAsset, templatesAsset;
   const boardAssets = [];
-  const timerAssets = [];
+  const additionalAssets = [];
   try {
     await writeFile(legacy, JSON.stringify(empty));
     await writeFile(beta150, JSON.stringify(empty));
@@ -137,17 +137,27 @@ test("publishes upgraded tools in separate fields for each compatible host", asy
     assert.deepEqual(olderCatalog, { ...validOnOlderHosts, packagesV2Beta19 });
     for (const id of ["pomodoro"]) {
       const asset = await stagePluginRelease(id, dir, candidate, "plugin-v2/" + id + "/v2.1.0");
-      timerAssets.push([asset, id + "-2.1.0.md"]);
+      additionalAssets.push([asset, id + "-2.1.0.md"]);
       const bytes = await readFile(join(dir, asset));
       await promotePluginRelease(dir, candidate, async () => new Response(bytes));
     }
     const timers = JSON.parse(await readFile(beta150, "utf8"));
     assert.deepEqual(timers.packagesV2Beta23.map(({ manifest }) => manifest.id), ["pomodoro"]);
     assert.deepEqual(timers.packagesBeta152, published.packagesBeta152);
+    const { version } = JSON.parse(await readFile(new URL("../plugin-previews/habits/manifest.json", import.meta.url), "utf8"));
+    const asset = await stagePluginRelease("habits", dir, candidate, "plugin-v2/habits/v" + version);
+    additionalAssets.push([asset, "habits-" + version + ".md"]);
+    const habitBytes = await readFile(join(dir, asset));
+    await promotePluginRelease(dir, candidate, async () => new Response(habitBytes));
+    const { packagesV2Beta32, ...prior } = JSON.parse(await readFile(beta150, "utf8"));
+    assert.deepEqual(prior, timers);
+    assert.deepEqual(packagesV2Beta32.map(({ manifest }) => [manifest.id, manifest.minAppVersion, manifest.permissions]), [
+      ["habits", "2.0.0-beta.32", ["recurrence.rule", "recurrence.editor"]],
+    ]);
     assert.deepEqual(JSON.parse(await readFile(legacy, "utf8")), empty);
   } finally {
     for (const path of [candidate, legacy, beta150]) await rm(path, { force: true });
-    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"], [templatesAsset, "schedule-templates-2.0.0.md"], ...boardAssets, ...timerAssets]) {
+    for (const [asset, note] of [[quickAsset, "quick-capture-2.0.0.md"], [dailyAsset, "daily-overview-2.0.0.md"], [listAsset, "list-2.0.0.md"], [templatesAsset, "schedule-templates-2.0.0.md"], ...boardAssets, ...additionalAssets]) {
       if (!asset) continue;
       await rm(join(dir, asset), { force: true });
       await rm(join(dir, "release-notes", note), { force: true });
