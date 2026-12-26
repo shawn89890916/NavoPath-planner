@@ -2,6 +2,14 @@
 
 ## 2026-12-26
 
+### Desktop · 2.2.3 Beta 32
+
+#### 修复
+
+- 修复自定义工具栏抽屉在深色模式与社区主题下无法正确继承主题表面、边框与控件配色的问题。
+- 修复桌面端平台公告在新顶栏内被单行裁切或挤压工具栏的问题，确保普通及展开/警告态公告在工具栏下方独立展示与滚动。
+- 修复桌面端顶栏搜索、通知与设置图标按钮尺寸回归，恢复为与插件入口一致的 36px 方形点击区。
+
 ### Desktop · 2.2.3 Beta 31
 
 #### 新增
@@ -4537,6 +4545,14 @@
 # NavoPath Changelog
 
 ## 2026-12-26
+
+### Desktop · 2.2.3 Beta 32
+
+#### Fixed
+
+- Fixed the customize toolbar drawer failing to inherit dark mode and community theme surface, border, and control colors when rendered in a top-level layer.
+- Fixed desktop platform announcements being clipped or crowding the single-row toolbar, so standard, warning, and expanded announcements now display and scroll cleanly beneath the toolbar.
+- Fixed a sizing regression on desktop toolbar search, notifications, and settings buttons so they match the 36px square sizing of plugin entries.
 
 ### Desktop · 2.2.3 Beta 31
 
