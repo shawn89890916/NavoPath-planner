@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-26
+
+### Desktop · 2.2.3 Beta 24
+
+#### 改进
+
+- 在自建工作空间中生成 MCP 令牌时，默认选中“仅当前空间”，减少误签发为全部空间权限的风险；切回默认空间时仍默认“全部空间”。
+
 ## 2026-12-25
 
 ### Desktop · 2.2.3 Beta 23
@@ -4487,6 +4495,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-26
+
+### Desktop · 2.2.3 Beta 24
+
+#### Improved
+
+- When generating an MCP token inside a custom workspace, the scope selector now defaults to “Current only” to prevent accidentally issuing an all-workspaces token; returning to the default workspace defaults back to “All workspaces”.
 
 ## 2026-12-25
 
