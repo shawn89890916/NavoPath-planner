@@ -49,12 +49,18 @@ function quarterHourDuration(value: unknown, fallback = 30) {
   return Math.max(15, Math.min(1440, Math.round(safe / 15) * 15));
 }
 
+function serviceAuthHeaders(serviceRoleKey: string): Record<string, string> {
+  return {
+    apikey: serviceRoleKey,
+    ...(serviceRoleKey.startsWith("sb_secret_") ? {} : { authorization: `Bearer ${serviceRoleKey}` }),
+  };
+}
+
 export async function serviceDb(env: CloudAssistantEnv, path: string, init?: RequestInit) {
   return fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      ...serviceAuthHeaders(env.SUPABASE_SERVICE_ROLE_KEY),
       "content-type": "application/json",
       ...(init?.headers || {}),
     },
@@ -686,7 +692,7 @@ export async function sendNotification(env: CloudAssistantEnv, userId: string, i
 
 async function sendEmail(env: CloudAssistantEnv, userId: string, subject: string, body: string) {
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) return;
-  const userResponse = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(userId)}`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` } });
+  const userResponse = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(userId)}`, { headers: serviceAuthHeaders(env.SUPABASE_SERVICE_ROLE_KEY) });
   if (!userResponse.ok) return;
   const email = (await userResponse.json() as Json).email;
   if (typeof email !== "string" || !email.includes("@")) return;
@@ -773,7 +779,7 @@ const resultTool = {
 };
 
 async function callDecisionModel(env: CloudAssistantEnv, context: Json) {
-  const response = await fetch(`${env.SUPABASE_URL}/functions/v1/ai-assistant`, { method: "POST", headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ mode: "cloud_decision", cloudContext: context, cloudTool: resultTool }), signal: AbortSignal.timeout(55_000) });
+  const response = await fetch(`${env.SUPABASE_URL}/functions/v1/ai-assistant`, { method: "POST", headers: { ...serviceAuthHeaders(env.SUPABASE_SERVICE_ROLE_KEY), "content-type": "application/json" }, body: JSON.stringify({ mode: "cloud_decision", cloudContext: context, cloudTool: resultTool }), signal: AbortSignal.timeout(55_000) });
   if (!response.ok) throw new Error(`Decision model failed (${response.status})`);
   const payload = await response.json() as Json;
   const call = payload?.toolCall;

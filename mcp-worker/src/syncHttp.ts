@@ -140,11 +140,17 @@ export async function saveProfileAsServiceAck(
       const msg = !Array.isArray(ackRows) && ackRows && typeof ackRows === "object" && "message" in ackRows
         ? String((ackRows as { message?: unknown }).message || "")
         : "";
+      if (ackResponse.status === 409 && msg === "PROFILE_REVISION_CONFLICT") {
+        throw new Error("PROFILE_REVISION_CONFLICT");
+      }
       throw new Error(msg || "Workspace changed concurrently; retry");
     }
   }
   const response = await db("rpc/save_dayflow_profile_as_service", { method: "POST", body: payload });
   const rows = (await response.json()) as SyncProfile[] | { message?: string };
+  if (response.status === 409 && !Array.isArray(rows) && rows.message === "PROFILE_REVISION_CONFLICT") {
+    throw new Error("PROFILE_REVISION_CONFLICT");
+  }
   if (!response.ok || !Array.isArray(rows) || !rows[0]) {
     throw new Error(!Array.isArray(rows) && rows.message ? rows.message : "Workspace changed concurrently; retry");
   }

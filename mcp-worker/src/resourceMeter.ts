@@ -14,7 +14,7 @@ async function meter(env: Access, name:string, params:Record<string,unknown>) {
   if (!key) throw Error("Meter unavailable");
   const response=await fetch(env.SUPABASE_URL+"/rest/v1/rpc/"+name,{
     method:"POST",redirect:"error",signal:AbortSignal.timeout(4000),
-    headers:{apikey:key,"Content-Type":"application/json",...(env.SUPABASE_SERVICE_ROLE_KEY ? {authorization:"Bearer "+key}:{})},
+    headers:{apikey:key,"Content-Type":"application/json",...(env.SUPABASE_SERVICE_ROLE_KEY && !key.startsWith("sb_secret_") ? {authorization:"Bearer "+key}:{})},
     body:JSON.stringify(params),
   });
   if(!response.ok) throw Error("Meter unavailable");

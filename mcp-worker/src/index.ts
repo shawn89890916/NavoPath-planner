@@ -7,6 +7,7 @@ import { z } from "zod";
 import { cloudDriveSyncAllowed, combineSyncSnapshot } from "./syncSnapshot";
 import { buildCalendarFeed, buildSuperProductivityHistoryFeed } from "./calendarFeed";
 import { createHistoryToken, parseHistoryToken, verifyHistoryToken } from "./calendarHistoryToken";
+import { handleCalDav } from "./caldav";
 import { listEngagement } from "./engagement";
 import { PLUGIN_OWNER_PATTERN } from "../../shared/pluginMcp";
 import { listPluginMcpCapabilities, readPluginSettings, writePluginSettings } from "./pluginMcp";
@@ -14,6 +15,7 @@ import { createScheduleTemplate, listScheduleTemplates, templateId, templateSlot
 import { validatePluginPreferences } from "./extensions";
 import { applySyncSnapshot, buildActions, confirmInitialSync, createInitialPreview, emptySyncState, normalizeSyncSnapshot, resolveSyncConflict, restoreSyncEntity, type SyncSide, type SyncState } from "./superProductivitySync";
 import { checkSyncBridgeRevision, lookupSpSyncState, parseKnownRevision, saveProfileAsServiceAck, saveSpSyncState, shouldTouchLastUsedAt } from "./syncHttp";
+import { loadCachedProfile, loadProfileMeta, type ProfileMeta } from "./profileCache";
 import {
   assertNotLockedToCustomWorkspace,
   authenticateMcpToken,
@@ -47,8 +49,11 @@ import {
   type CloudAssistantEnv,
 } from "./cloudAssistant";
 
-interface Env extends CloudAssistantEnv {
-  RESOURCE_MONITOR?:string;
+export interface Env extends CloudAssistantEnv {
+  CONNECTIONS_ONLY?: string;
+  SCOPED_OAUTH_DATA_ENABLED?: string;
+  OAUTH_ISSUER?: string;
+  RESOURCE_MONITOR?: string;
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
@@ -73,10 +78,15 @@ const tokenLookupUnavailableResponse = () => new Response(JSON.stringify({ error
   headers: { "content-type": "application/json", "cache-control": "no-store" },
 });
 
-async function db(env: Env, path: string, init?: RequestInit) {
+export async function db(env: Env, path: string, init?: RequestInit) {
   return fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
-    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "content-type": "application/json", ...(init?.headers || {}) },
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      ...(env.SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_secret_") ? {} : { authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` }),
+      "content-type": "application/json",
+      ...(init?.headers || {}),
+    },
   });
 }
 
@@ -140,7 +150,7 @@ async function calendarHistoryLinkApi(request: Request, env: Env) {
 }
 
 async function authenticateSuperProductivityToken(token: string, env: Env, ctx: ExecutionContext) {
-  if (!/^nvs_[a-f0-9]{64}$/.test(token)) return null;
+  if (!(env.CONNECTIONS_ONLY === "true" ? /^nvs_v2_[a-f0-9]{64}$/ : /^nvs_[a-f0-9]{64}$/).test(token)) return null;
   const response = await db(env, `navopath_sp_sync_tokens?select=id,user_id,last_used_at&token_hash=eq.${await sha256(token)}&revoked_at=is.null&limit=1`);
   if (!response.ok) return null;
   const match = (await response.json() as Array<{ id: string; user_id: string; last_used_at?: string | null }>)[0];
@@ -172,7 +182,7 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
   try { if (rawBody) body = JSON.parse(rawBody); } catch { return syncResponse({ error: "Invalid JSON" }, 400); }
   if (url.pathname.endsWith("/exchange")) {
     if (request.method !== "POST" || typeof body.code !== "string" || body.code.length < 30 || body.code.length > 100) return syncResponse({ error: "Invalid pairing code" }, 400);
-    const token = `nvs_${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
+    const token = `nvs_${env.CONNECTIONS_ONLY === "true" ? "v2_" : ""}${Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
     let response: Response;
     try {
       response = await db(env, "rpc/exchange_navopath_sp_pairing_code", { method: "POST", body: JSON.stringify({ pairing_code_hash: await sha256(body.code), new_token_hash: await sha256(token), new_token_prefix: token.slice(0, 12) }) });
@@ -267,15 +277,37 @@ async function superProductivitySyncApi(request: Request, env: Env, ctx: Executi
   return syncResponse({ error: "Not found" }, 404);
 }
 
-async function getProfile(env: Env, userId: string, workspaceId: string | null = null): Promise<Profile> {
+class ProfileConflictError extends Error {}
+
+async function getProfile(
+  env: Env,
+  userId: string,
+  workspaceId: string | null = null,
+  options?: { knownMeta?: ProfileMeta; waitUntil?: (promise: Promise<unknown>) => void },
+): Promise<Profile> {
+  if (workspaceId === null && options) {
+    return loadCachedProfile<Json, Json>(
+      env.SUPABASE_URL,
+      (path, init) => db(env, path, init),
+      userId,
+      options,
+    );
+  }
   return readWorkspaceProfile((path, init) => db(env, path, init), userId, workspaceId);
 }
 
 async function saveProfile(env: Env, userId: string, profile: Profile, patch: Partial<Profile>, workspaceId: string | null = null) {
-  if (workspaceId === null) {
-    return saveProfileAsServiceAck((path, init) => db(env, path, init), userId, profile, patch);
+  try {
+    if (workspaceId === null) {
+      return await saveProfileAsServiceAck((path, init) => db(env, path, init), userId, profile, patch);
+    }
+    return await saveWorkspaceProfileAck((path, init) => db(env, path, init), userId, workspaceId, profile, patch);
+  } catch (error) {
+    if (error instanceof Error && error.message === "PROFILE_REVISION_CONFLICT") {
+      throw new ProfileConflictError(error.message);
+    }
+    throw error;
   }
-  return saveWorkspaceProfileAck((path, init) => db(env, path, init), userId, workspaceId, profile, patch);
 }
 
 const snapshot = (profile: Profile, userId: string) => ({
@@ -345,6 +377,25 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
   }
 
   private async resolveAndReadSpace(requestedWorkspaceId?: string): Promise<{ target: ResolvedWorkspace; profile: Profile }> {
+    const targetId = this.resolveTargetId(requestedWorkspaceId);
+    if (targetId === null) {
+      const profile = await loadCachedProfile<Json, Json>(
+        this.env.SUPABASE_URL,
+        (path, init) => db(this.env, path, init),
+        this.userId(),
+      );
+      const rawMeta = profile.settings?.defaultWorkspaceMeta;
+      return {
+        target: {
+          workspaceId: null,
+          key: "default",
+          title: (typeof rawMeta?.title === "string" && rawMeta.title.trim()) || "Default workspace",
+          icon: (typeof rawMeta?.icon === "string" && rawMeta.icon.trim()) || "home",
+          isDefault: true,
+        },
+        profile,
+      };
+    }
     return resolveAndReadWorkspace((path, init) => db(this.env, path, init), this.agentProps(), requestedWorkspaceId);
   }
 
@@ -394,21 +445,21 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ ...workspaceMeta(target), projects: (data.projects || []).length, openTasks: tasks.filter((task: Json) => !task.completed).length, completedTasks: tasks.filter((task: Json) => task.completed).length });
     });
 
-    this.server.registerTool("sync_get_snapshot", { description: "Read the complete workspace for a user-owned folder sync bridge. The result contains private planner data; keep it in the user's chosen sync folder only.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_get_snapshot", { description: "Read the complete workspace for a user-owned folder sync bridge. The result contains private planner data; keep it in the user's chosen sync folder only.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: {} }, async () => {
       assertNotLockedToCustomWorkspace(this.agentProps(), "sync_get_snapshot");
       const profile = await getProfile(this.env, this.userId());
       if (!cloudDriveSyncAllowed(profile.settings)) throw new Error("SYNC_BRIDGE_DISABLED");
       return result(snapshot(profile, this.userId()));
     });
 
-    this.server.registerTool("sync_merge_snapshot", { description: "Merge a versioned folder snapshot into this workspace by record modification time and deletion tombstones.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_merge_snapshot", { description: "Merge a versioned folder snapshot into this workspace by record modification time and deletion tombstones.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: {
       version: z.literal(1), accountId: z.string(), updatedAt: z.string(), data: z.record(z.string(), z.unknown()), settings: z.record(z.string(), z.unknown()),
     } }, async (input) => {
       assertNotLockedToCustomWorkspace(this.agentProps(), "sync_merge_snapshot");
       return result(await mergeSyncSnapshot(this.env, this.userId(), input));
     });
 
-    this.server.registerTool("sync_report_status", { description: "Report the health of a local folder sync bridge.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("sync_report_status", { description: "Report the health of a local folder sync bridge.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: {
       deviceId: z.string(), deviceName: z.string(), folderPath: z.string(), status: z.enum(["running", "error", "stopped"]), lastSuccessAt: z.string().optional(), error: z.string().optional(),
     } }, async (input) => {
       assertNotLockedToCustomWorkspace(this.agentProps(), "sync_report_status");
@@ -617,22 +668,22 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result(await confirmChange(this.env, this.userId(), changeSetId, targetId));
     });
 
-    this.server.registerTool("get_workspace_events", { description: "Read this account's uploaded Obsidian/workspace file changes and bounded excerpts. Omit cursor for a recent baseline, then use next_cursor to read only newer events. This does not access live iCloud files or unuploaded note contents.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(), limit: z.number().int().min(1).max(10).default(5) } }, async ({ cursor, limit }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("get_workspace_events", { description: "Read this account's uploaded Obsidian/workspace file changes and bounded excerpts. Omit cursor for a recent baseline, then use next_cursor to read only newer events. This does not access live iCloud files or unuploaded note contents.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { cursor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(), limit: z.number().int().min(1).max(10).default(5) } }, async ({ cursor, limit }) => {
       assertNotLockedToCustomWorkspace(this.agentProps(), "get_workspace_events");
       return result(await getWorkspaceEvents(this.env, this.userId(), cursor, limit));
     });
 
-    this.server.registerTool("ingest_workspace_event", { description: "Ingest an incremental workspace change event. Duplicate dedupe_key values are ignored and only bounded excerpts are accepted.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { changed_files: z.array(z.union([z.string().max(500), z.object({ path: z.string().max(500), change_type: z.string().max(32).optional(), content_hash: z.string().max(128).optional() })])).max(100), fragments: z.array(z.object({ path: z.string().max(500), excerpt: z.string().max(4000), content_hash: z.string().max(128).optional() })).max(20).optional(), summary: z.string().max(4000), schedule_impact: z.string().max(2000), timestamp: z.string().max(64), dedupe_key: z.string().min(8).max(200) } }, async (payload) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("ingest_workspace_event", { description: "Ingest an incremental workspace change event. Duplicate dedupe_key values are ignored and only bounded excerpts are accepted.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { changed_files: z.array(z.union([z.string().max(500), z.object({ path: z.string().max(500), change_type: z.string().max(32).optional(), content_hash: z.string().max(128).optional() })])).max(100), fragments: z.array(z.object({ path: z.string().max(500), excerpt: z.string().max(4000), content_hash: z.string().max(128).optional() })).max(20).optional(), summary: z.string().max(4000), schedule_impact: z.string().max(2000), timestamp: z.string().max(64), dedupe_key: z.string().min(8).max(200) } }, async (payload) => {
       assertNotLockedToCustomWorkspace(this.agentProps(), "ingest_workspace_event");
       return result(await ingestWorkspaceEvent(this.env, this.userId(), payload));
     });
 
-    this.server.registerTool("send_notification", { description: "Queue an in-app notification, respecting quiet hours except urgent deadline risk.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { kind: z.enum(["summary", "material_change", "deadline_risk", "weather", "needs_input"]), title: z.string().min(1).max(160), body: z.string().min(1).max(2000), urgency: z.enum(["normal", "urgent"]).default("normal"), idempotency_key: z.string().min(8).max(240) } }, async (payload) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("send_notification", { description: "Queue an in-app notification, respecting quiet hours except urgent deadline risk.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { kind: z.enum(["summary", "material_change", "deadline_risk", "weather", "needs_input"]), title: z.string().min(1).max(160), body: z.string().min(1).max(2000), urgency: z.enum(["normal", "urgent"]).default("normal"), idempotency_key: z.string().min(8).max(240) } }, async (payload) => {
       assertNotLockedToCustomWorkspace(this.agentProps(), "send_notification");
       return result(await sendNotification(this.env, this.userId(), payload));
     });
 
-    this.server.registerTool("configure_cloud_assistant", { description: "Opt the current account into or out of the 08:30/20:30 Asia/Shanghai cloud assistant and optional email delivery.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { enabled: z.boolean(), email_enabled: z.boolean().default(false) } }, async ({ enabled, email_enabled }) => {
+    if (this.env.CONNECTIONS_ONLY !== "true") this.server.registerTool("configure_cloud_assistant", { description: "Opt the current account into or out of the 08:30/20:30 Asia/Shanghai cloud assistant and optional email delivery.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }, inputSchema: { enabled: z.boolean(), email_enabled: z.boolean().default(false) } }, async ({ enabled, email_enabled }) => {
       assertNotLockedToCustomWorkspace(this.agentProps(), "configure_cloud_assistant");
       return result(await configureCloudAssistant(this.env, this.userId(), enabled, email_enabled));
     });
@@ -697,10 +748,15 @@ function protectedResourceMetadata(request: Request, env: Env) {
     headers.set("allow", "GET, OPTIONS");
     return new Response("Method not allowed", { status: 405, headers });
   }
+  const useScopedIssuer = Boolean(env.OAUTH_ISSUER) || env.CONNECTIONS_ONLY === "true";
+  const authServer = useScopedIssuer
+    ? (env.OAUTH_ISSUER || "https://mcp-beta.navopath.com/mcp-connect")
+    : fromSupabaseUrl(env.SUPABASE_URL);
   headers.set("content-type", "application/json; charset=utf-8");
   return new Response(JSON.stringify({
     resource: new URL(request.url).origin + "/mcp",
-    authorization_servers: [fromSupabaseUrl(env.SUPABASE_URL)],
+    authorization_servers: [authServer],
+    ...(useScopedIssuer ? { scopes_supported: ["planner:tasks-schedule"] } : {}),
     bearer_methods_supported: ["header"],
   }), { headers });
 }
@@ -711,6 +767,28 @@ export default {
     if (url.pathname.startsWith("/api/super-productivity/")) return superProductivitySyncApi(request, env, ctx);
     if (url.pathname === "/") return new Response(JSON.stringify({ name: env.MCP_SERVER_NAME, endpoint: "/mcp", transport: "streamable-http", version: "2.0.0" }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     if (url.pathname === oauthProtectedResourcePath) return protectedResourceMetadata(request, env);
+    if (url.pathname === "/caldav" || url.pathname.startsWith("/caldav/")) {
+      if (url.protocol !== "https:") return Response.redirect("https://navopath.com" + url.pathname, 308);
+      return handleCalDav(request, {
+        async authenticate(username, password) {
+          const digest = await sha256(password);
+          const lookup = await db(env, "navopath_caldav_credentials?select=user_id,timezone&user_id=eq." + username + "&password_hash=eq." + digest);
+          if (!lookup.ok) throw new Error("Calendar authentication unavailable");
+          const [row] = await lookup.json() as { user_id: string; timezone: string }[];
+          return row ? { userId: row.user_id, timezone: row.timezone } : null;
+        },
+        load: (userId) => getProfile(env, userId, null, { waitUntil: (promise) => ctx.waitUntil(promise) }),
+        async save(userId, profile, data) {
+          try {
+            await saveProfile(env, userId, profile, { data });
+            return true;
+          } catch (error) {
+            if (error instanceof ProfileConflictError) return false;
+            throw error;
+          }
+        },
+      });
+    }
     if (url.pathname === "/calendar/history-link") return calendarHistoryLinkApi(request, env);
     const calendarMatch = url.pathname.match(/^\/calendar\/(nvc_[a-f0-9]{64})(-history)?\.ics$/);
     const historyMatch = url.pathname.match(/^\/calendar\/(nvh_[0-9a-f-]{36}_[0-9a-f]{64})-history\.ics$/);
@@ -718,9 +796,9 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
       const userId = historyMatch ? await authenticateCalendarHistoryToken(historyMatch[1], env, ctx) : await authenticateCalendarToken(calendarMatch![1], env, ctx);
       if (!userId) return new Response("Calendar subscription not found", { status: 404, headers: { "cache-control": "no-store" } });
-      const profile = await getProfile(env, userId);
+      const meta = await loadProfileMeta((path, init) => db(env, path, init), userId);
       const history = Boolean(historyMatch || calendarMatch?.[2]);
-      const etag = `W/"navopath-calendar-${history ? "history-" : ""}${profile.revision}"`;
+      const etag = `W/"navopath-calendar-${history ? "history-" : ""}${meta.revision}"`;
       const headers = {
         "content-type": "text/calendar; charset=utf-8",
         "content-disposition": history ? "inline; filename=navopath-history.ics" : "inline; filename=navopath.ics",
@@ -730,7 +808,9 @@ export default {
         etag,
       };
       if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
-      return new Response(request.method === "HEAD" ? null : history ? buildSuperProductivityHistoryFeed(profile.data) : buildCalendarFeed(profile.data), { headers });
+      if (request.method === "HEAD") return new Response(null, { status: 200, headers });
+      const profile = await getProfile(env, userId, null, { knownMeta: meta, waitUntil: (promise) => ctx.waitUntil(promise) });
+      return new Response(history ? buildSuperProductivityHistoryFeed(profile.data) : buildCalendarFeed(profile.data), { headers });
     }
     if (url.pathname === "/api/workspace-events") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });

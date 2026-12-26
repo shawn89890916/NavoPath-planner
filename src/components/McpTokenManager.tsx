@@ -37,7 +37,10 @@ export default function McpTokenManager({
 }) {
   const [tokens, setTokens] = useState<McpTokenMetadata[]>([]);
   const [name, setName] = useState("");
-  const [scopeChoice, setScopeChoice] = useState("all");
+  const [scopeChoice, setScopeChoice] = useState(() => (activeWorkspaceId ? "current" : "all"));
+  useEffect(() => {
+    setScopeChoice(activeWorkspaceId ? "current" : "all");
+  }, [activeWorkspaceId]);
   const [rawToken, setRawToken] = useState("");
   const [createdScope, setCreatedScope] = useState<{ scopeMode: McpTokenScopeMode; workspaceId?: string; workspaceTitle?: string }>({ scopeMode: "all" });
   const [busy, setBusy] = useState(false);
