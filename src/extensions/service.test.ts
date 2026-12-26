@@ -40,6 +40,34 @@ beforeEach(() => {
 });
 afterEach(async () => { await current.configure(null); vi.unstubAllGlobals(); });
 
+it("keeps active timer callbacks safe while workspace settings are cleared", async () => {
+  const key = "imported:weather";
+  const { host } = fixture();
+  await host.saveSettings({ extensionConfigs: { [key]: { city: "Shanghai" } } });
+  let timerCallbacks: Pick<import("./runtime").RuntimeBridge, "config" | "canSettleTimer"> | undefined;
+  mocks.load.mockImplementation(async (pkg, bridge) => {
+    if (pkg.manifest.id === "weather" && bridge.key === key) timerCallbacks = bridge;
+    return { dispose: vi.fn(), configChanged: vi.fn() };
+  });
+  await current.configure(host);
+  await current.importFile(new File([weatherPackageText], "weather.navopackage.json"));
+  await current.toggle(key, true);
+
+  const callbacks = timerCallbacks!;
+  expect(callbacks.config()).toEqual({ city: "Shanghai" });
+  expect(callbacks.canSettleTimer?.()).toBe(true);
+
+  // The live ref is cleared before React can detach the old plugin host.
+  const settings = vi.spyOn(host, "getSettings").mockReturnValue(null!);
+  expect(callbacks.config()).toEqual({});
+  expect(callbacks.canSettleTimer?.()).toBe(false);
+  await expect(current.saveConfig(key, { city: "Do not save" })).rejects.toThrow("Open a workspace first");
+
+  settings.mockRestore();
+  expect(callbacks.config()).toEqual({ city: "Shanghai" });
+  expect(callbacks.canSettleTimer?.()).toBe(true);
+});
+
 it("scopes launcher commands to their owning active plugin and invalidates old menu actions", async () => {
   const key = "imported:weather";
   const run = vi.fn();
