@@ -373,8 +373,16 @@ export function executeAgentCommands(
     }
 
     if (command.operation === "checkin" && command.entity === "habit") {
+      const { collection } = collectionFor(data, "habit");
+      if (!command.targetId || !collection.some(habit => habit.id === command.targetId)) {
+        throw new Error(`habit not found: ${command.targetId}`);
+      }
       const states = Array.isArray(data.habitDailyStates) ? data.habitDailyStates as Array<Record<string, any>> : (data.habitDailyStates = []);
-      const date = boundedText(command.values?.date, 10, timestamp.slice(0, 10));
+      const date = command.values?.date ?? localDateTime(timestamp, options.timezone || "UTC").date;
+      if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+        throw new Error("Invalid habit check-in date");
+      }
       const existingIndex = states.findIndex((state) => state.habitId === command.targetId && state.date === date);
       const previous = existingIndex === -1 ? null : clone(states[existingIndex]);
       const next = { ...(previous || {}), id: previous?.id || generatedId("habit_state"), habitId: command.targetId, date, completed: command.values?.completed !== false, completedAt: command.values?.completed === false ? undefined : timestamp, createdAt: previous?.createdAt || timestamp, updatedAt: timestamp };

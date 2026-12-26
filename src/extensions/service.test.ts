@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ load: vi.fn(), loadV2: vi.fn(), put: vi.fn(), get: vi.fn(), setValue: vi.fn(), getValue: vi.fn(), removeValue: vi.fn(), theme: vi.fn() }));
-vi.mock("./runtime", () => ({ emitPluginEvent: vi.fn(), subscribePluginEvent: () => () => {}, loadPlugin: mocks.load }));
+vi.mock("./runtime", async importOriginal => ({ ...(await importOriginal<typeof import("./runtime")>()), emitPluginEvent: vi.fn(), subscribePluginEvent: () => () => {}, loadPlugin: mocks.load }));
 vi.mock("./runtimeV2Host", () => ({ loadV2Preview: mocks.loadV2 }));
 vi.mock("./theme", () => ({ applyExtensionTheme: mocks.theme }));
 vi.mock("./transport", () => ({ fetchExtensionBytes: vi.fn(() => Promise.reject(new Error("offline"))), getPrivatePackage: mocks.get, putPrivatePackage: mocks.put, getExtensionValue: mocks.getValue, setExtensionValue: mocks.setValue, removeExtensionValue: mocks.removeValue, subscribeExtensionValues: () => () => {} }));
@@ -789,6 +789,50 @@ describe("protocol 2 preview service routing", () => {
     await current.rollback(key);
     expect(current.getSnapshot().preferences.installed[key]).toMatchObject({ sha256: bundled.sha256, enabled: true, installedAt });
     expect(current.getConfig(key).defaultProjectId).toBe("new-project");
+  });
+  it("keeps host habit history through V2 disable, V1 rollback and V2 uninstall", async () => {
+    vi.stubGlobal("location", new URL("https://navopath.test/app?plugin-runtime-v2=1"));
+    const key = "official:habits", bundled = getBundledExtension("habits")!;
+    const f = fixture("preview", {
+      ...defaultExtensionPreferences(),
+      installed: { [key]: { ...bundled, key, sourceId: "official", enabled: true, installedAt: "2026-12-01T00:00:00Z" } },
+    });
+    const { migrateLegacyHabitTracker } = await import("../utils/habits");
+    const saved = migrateLegacyHabitTracker(f.host.getData(), {
+      "habit-tracker": { habits: "Read", doneByDate: { "2026-12-01": ["Read"] } },
+    });
+    await f.host.saveData(structuredClone(saved));
+    const write = vi.spyOn(f.host, "saveData");
+    const manifest = JSON.parse(readFileSync(new URL("../../plugin-previews/habits/manifest.json", import.meta.url), "utf8"));
+    const legacy = readFileSync(new URL("habits.navopackage.json", bundledDirectory));
+    await cachePut("account:preview:package:" + bundled.sha256, new Uint8Array(legacy));
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...JSON.parse(legacy.toString()), manifest }));
+    const hash = await sha256(bytes);
+    const entry = { manifest, sourceId: "official", sha256: hash,
+      downloadUrl: `https://navopath.com/extensions-preview/packages-v2/habits-${manifest.version}-${hash}.navopackage.json` };
+    const { loadV2Preview } = await vi.importActual<typeof import("./runtimeV2Host")>("./runtimeV2Host");
+    mocks.loadV2.mockImplementation((pkg, bridge) => loadV2Preview(pkg, bridge, () => import("../../plugin-previews/habits/main")));
+    await current.configure(f.host);
+    serve(entry, bytes, [{ ...bundled, sourceId: "official" }]);
+    await current.checkUpdates();
+    await current.update(key);
+    expect(current.getSnapshot().habitRecurrence?.id).toBe("habits");
+    await current.toggle(key, false);
+    expect(current.getSnapshot().habitRecurrence).toBeUndefined();
+    expect(f.host.getData()).toEqual(saved);
+    await current.toggle(key, true);
+    await current.rollback(key);
+    expect(current.getSnapshot().preferences.installed[key]).toMatchObject({ sha256: bundled.sha256, enabled: true });
+    expect(current.getSnapshot().habitRecurrence).toBeUndefined();
+    expect(f.host.getData()).toEqual(saved);
+    await current.checkUpdates();
+    await current.update(key);
+    expect(current.getSnapshot().habitRecurrence?.id).toBe("habits");
+    await current.uninstall(key);
+    expect(current.getSnapshot().preferences.installed[key]).toBeUndefined();
+    expect(current.getSnapshot().habitRecurrence).toBeUndefined();
+    expect(write).not.toHaveBeenCalled();
+    expect(f.host.getData()).toEqual(saved);
   });
   it("does not request the preview catalog or install V2 on signed-in accounts",async()=>{
     vi.stubGlobal("location",new URL("https://navopath.test/app?plugin-runtime-v2=1"));

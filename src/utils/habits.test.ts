@@ -20,6 +20,20 @@ const baseData: PlannerData = {
 };
 
 describe("habits", () => {
+  it("keeps newer host records and imports each missing legacy day only once", () => {
+    const config = { "habit-tracker": { habits: "Read", doneByDate: {
+      "2026-07-03": ["Read"], "2026-07-04": ["Read", "Read"],
+    } } };
+    const habitId = migrateLegacyHabitTracker(baseData, config).habits![0].id;
+    const saved = { habitId, id: "existing", date: "2026-07-03", completed: false,
+      timelineRecordId: "scheduled", createdAt: "before", updatedAt: "later" };
+    const result = migrateLegacyHabitTracker({ ...baseData, habitDailyStates: [saved] }, config);
+    expect(result.habitDailyStates).toEqual([saved, expect.objectContaining({ habitId, date: "2026-07-04", completed: true })]);
+    expect(migrateLegacyHabitTracker(result, config)).toBe(result);
+    const embedded = normalizeHabits({ ...baseData, pluginConfigs: config, habitDailyStates: [saved] }, result.habits![0].createdAt);
+    expect(embedded.habitDailyStates).toEqual(result.habitDailyStates);
+  });
+
   it("migrates legacy plugin defaults and completion history when core habits are missing", () => {
     const migrated = migrateLegacyHabitTracker({ ...baseData, pluginConfigs: undefined }, {
       "habit-tracker": { doneByDate: { "2026-07-03": ["复盘今天"] } },

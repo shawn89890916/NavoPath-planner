@@ -58,7 +58,7 @@ export function migrateLegacyHabitTracker(
   if ((data.habits || []).length > 0) return data;
 
   const legacy = pluginConfigs?.["habit-tracker"] as LegacyHabitTrackerConfig | undefined;
-  if (!legacy || typeof legacy !== "object") return data;
+  if (!legacy || typeof legacy !== "object" || Array.isArray(legacy)) return data;
 
   const customTitles = legacyHabitTitles(legacy.habits);
   const titles = customTitles.length > 0 ? customTitles : LEGACY_DEFAULT_HABITS;
@@ -76,11 +76,17 @@ export function migrateLegacyHabitTracker(
   const doneByDate = legacy.doneByDate && typeof legacy.doneByDate === "object"
     ? legacy.doneByDate as Record<string, unknown>
     : {};
-  const habitDailyStates: HabitDailyState[] = Object.entries(doneByDate).flatMap(([date, titlesForDate]) => {
+  // A partially migrated workspace may already have newer check-ins or schedule links.
+  const existing = Array.isArray(data.habitDailyStates) ? data.habitDailyStates : [];
+  const seen = new Set(existing.map(state => JSON.stringify([state.habitId, state.date])));
+  const imported: HabitDailyState[] = Object.entries(doneByDate).flatMap(([date, titlesForDate]) => {
     if (!Array.isArray(titlesForDate)) return [];
     return titlesForDate.flatMap((title) => {
       const habit = typeof title === "string" ? habitByTitle.get(title) : undefined;
       if (!habit) return [];
+      const key = JSON.stringify([habit.id, date]);
+      if (seen.has(key)) return [];
+      seen.add(key);
       return [{
         id: `habit-state-${habit.id}-${date}`,
         habitId: habit.id,
@@ -92,7 +98,7 @@ export function migrateLegacyHabitTracker(
     });
   });
 
-  return { ...data, habits, habitDailyStates };
+  return { ...data, habits, habitDailyStates: [...existing, ...imported] };
 }
 
 function addMinutes(date: string, time: string, minutes: number) {
@@ -107,21 +113,13 @@ function addMinutes(date: string, time: string, minutes: number) {
 }
 
 export function normalizeHabits(data: PlannerData, now = new Date().toISOString()): Pick<PlannerData, "habits" | "habitDailyStates"> {
-  if (Array.isArray(data.habits) && data.habits.length > 0) {
-    return { habits: data.habits, habitDailyStates: data.habitDailyStates || [] };
-  }
-  const titles = legacyHabitTitles(data.pluginConfigs?.["habit-tracker"]?.habits);
-  const habits: Habit[] = titles.map((title, index) => ({
-    id: uid("habit", title),
-    title,
-    defaultDurationMinutes: 15,
-    activeWeekdays: [1, 2, 3, 4, 5],
-    archived: false,
-    order: index,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  return { habits, habitDailyStates: data.habitDailyStates || [] };
+  const tracker = data.pluginConfigs?.["habit-tracker"];
+  // Read embedded legacy completions before plugin config normalization drops them.
+  const history = tracker?.doneByDate;
+  const migrated = !data.habits?.length && tracker &&
+    (legacyHabitTitles(tracker.habits).length || (history && typeof history === "object" && !Array.isArray(history)))
+    ? migrateLegacyHabitTracker(data, data.pluginConfigs, now) : data;
+  return { habits: Array.isArray(migrated.habits) ? migrated.habits : [], habitDailyStates: migrated.habitDailyStates || [] };
 }
 
 export function habitStateForDate(data: PlannerData, habitId: string, date: string): HabitDailyState | null {
