@@ -18586,6 +18586,19 @@ body[data-navopath-base-theme="light"],
 .df-shelf-view-menu .ui-button img { width: 16px; height: 16px; object-fit: contain; }
 .df-shelf-view-menu .ui-button img:not([hidden]) + svg { display: none; }
 .df-shelf-view-menu .ui-button[aria-pressed="true"] { font-weight: 650; }
+.df-intent-tabs {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  flex: none;
+  margin-block: var(--space-1);
+}
+#root .df-app .ui-choice-list.df-intent-tabs > .ui-choice-item {
+  min-width: 0;
+  padding-inline: var(--space-1);
+}
+.df-intent-tabs > [aria-pressed="true"] { font-weight: 600; }
+.df-intent-tabs > [data-drop-target] { outline: 1px solid var(--accent-active); outline-offset: -1px; }
+
 .df-shelf-scroll {
   flex: 1 1 auto;
   min-width: 0;

@@ -17,6 +17,7 @@ import { removeEmptyAiConversations } from "./aiConversationHistory";
 import { timeBlockTop, timeBlockHeight, HOUR_HEIGHT, resizedBlockTop } from "./timelineGeometry";
 import { t, weekdayName } from "./i18n";
 import { term } from "./terminology";
+import { hasManualOverdueDate } from "./utils/overdueTasks";
 import { candidateReturnedScheduleSummary, candidateScheduleSummary, type CandidateScheduleSummary } from "./utils/candidateSchedule";
 import { normalizeTaskCheckTone } from "./utils/productivityModel";
 import { addDays, addMonths, hasRecurringRule } from "./utils/recurrence";
@@ -516,7 +517,7 @@ export function TaskCard({
     endDate: task.recurrence?.endDate,
     count: task.recurrence?.count,
   }));
-  const overdue = task.dueDate && task.dueDate < focusDate ? dateDiff(task.dueDate, focusDate) : 0;
+  const overdue = hasManualOverdueDate(task, focusDate) ? dateDiff(task.dueDate, focusDate) : 0;
   const isEvent = isEventDisplayTask(task);
   const visualCompleted = (task.completed || Boolean(completing)) && !isEvent;
   const isProjectPreview = task.id.startsWith("project-preview:");

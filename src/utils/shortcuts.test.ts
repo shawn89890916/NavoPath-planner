@@ -39,7 +39,9 @@ describe("shortcuts", () => {
       ({ key: "z", ctrlKey: true, target: null, ...patch }) as KeyboardEvent;
     expect(matchShortcut(event())?.id).toBe("undo-task-operation");
     expect(matchShortcut(event({ ctrlKey: false, metaKey: true, key: "Z" }))?.id).toBe("undo-task-operation");
-    for (const patch of [{ ctrlKey: false }, { altKey: true }, { shiftKey: true }, { repeat: true },
+    expect(matchShortcut(event({ shiftKey: true }))?.id).toBe("redo-intent");
+    expect(matchShortcut(event({ shiftKey: true, target: input }))).toBeNull();
+    for (const patch of [{ ctrlKey: false }, { altKey: true }, { repeat: true },
       { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }, { target: input }, { target: editor }]) {
       expect(matchShortcut(event(patch))).toBeNull();
     }

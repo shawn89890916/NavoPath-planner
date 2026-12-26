@@ -17,6 +17,7 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { id: "command-search", labelZh: "搜索", labelEn: "Search", keys: ["Ctrl/Cmd+K"], scope: "global" },
   { id: "help", labelZh: "快捷键帮助", labelEn: "Shortcut help", keys: ["?"], scope: "global" },
   { id: "undo-task-operation", labelZh: "撤回上一步任务操作", labelEn: "Undo last task action", keys: ["Ctrl/Cmd+Z"], scope: "global" },
+  { id: "redo-intent", labelZh: "重做计划日期修改", labelEn: "Redo planned date change", keys: ["Ctrl/Cmd+Shift+Z"], scope: "global" },
   { id: "new-task", labelZh: "新任务", labelEn: "New task", keys: ["N"], scope: "global" },
   { id: "previous-date", labelZh: "上一时间范围（按当前视图步长）", labelEn: "Previous range (by view)", keys: ["J"], scope: "timeline" },
   { id: "next-date", labelZh: "下一时间范围（按当前视图步长）", labelEn: "Next range (by view)", keys: ["K"], scope: "timeline" },
@@ -71,6 +72,7 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const hasPrimary = event.ctrlKey || event.metaKey;
   return shortcuts.find((shortcut) => shortcut.keys.some((combo) => {
+    if (combo === "Ctrl/Cmd+Shift+Z") return hasPrimary && event.shiftKey && !event.altKey && !event.repeat && key === "Z";
     if (combo === "Ctrl/Cmd+Z") return hasPrimary && !event.shiftKey && !event.altKey && !event.repeat && key === "Z";
     if (combo === "Ctrl/Cmd+K") return hasPrimary && !event.altKey && !event.shiftKey && !event.repeat && key === "K";
     if (combo.toUpperCase() === "SPACE") {

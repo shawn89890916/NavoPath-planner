@@ -467,7 +467,7 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
   box-shadow: none;
 }
 #root .df-app .df-candidate-panel > .df-toast[data-dock-task-feedback] > .ui-button {
-  min-height: 42px;
+  min-height: 44px;
   padding-inline: 4px;
 }
 
