@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+### Desktop · 2.2.3 Beta 39
+
+#### 改进
+
+- 左侧任务区默认显示「全部任务」，同时保留阅读与习惯分组，便于直接找到所有待安排任务。
+- 顶栏默认将工作空间切换收入左上角 Dock（N）菜单中，并在切换至非默认空间或多账号时于图标右下角显示细小提示点；独立添加到顶栏的工作空间按钮也去掉描边，与其余图标保持统一。
+- 重构自定义界面：进入编辑模式直接呈现纯拖拽图标盘（覆盖顶栏、任务区快捷图标与时间轴控件），移除旋转晃动动画并改用静态编辑槽位；区域内的显示项开关改为右键对应区域或从任务区更多菜单点击「编辑显示项」两步展开勾选。
+
+#### 修复
+
+- 修复桌面端自定义图标盘中 Dock 图标加载失败的问题，并将名称统一为「Dock」；图标盘中的插件名称改为固定短名，不再显示实时状态文字。
+
 ### Desktop · 2.2.3 Beta 38
 
 #### 改进
@@ -4505,6 +4517,18 @@
 # NavoPath Changelog
 
 ## 2026-12-27
+
+### Desktop · 2.2.3 Beta 39
+
+#### Improved
+
+- The left task pane now defaults to All tasks while keeping Reading and Habits groups visible so every unscheduled task is easy to find.
+- Workspace switching now stays tucked inside the top-left Dock (N) menu by default, showing a subtle cue dot when on a non-default workspace or multiple accounts; the standalone workspace button also drops its border to match other toolbar icons.
+- Streamlined workspace customization: editing opens a pure drag-and-drop icon palette across the toolbar, task pane shortcuts, and timeline controls with static edit slots instead of wiggling animations. Visibility toggles move behind a two-step Edit visible items control in each region's right-click menu or the task pane more menu.
+
+#### Fixed
+
+- Fixed the missing Dock icon in the desktop icon palette and renamed it to Dock; plugin tiles now show stable short names instead of live status text.
 
 ### Desktop · 2.2.3 Beta 38
 

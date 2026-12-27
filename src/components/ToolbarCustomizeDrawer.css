@@ -27,16 +27,17 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px;
-  width: min(388px, 100vw - 16px);
-  max-height: min(576px, 100dvh - 90px);
+  width: min(496px, 100vw - 16px);
+  max-height: min(560px, 100dvh - 90px);
   overflow: auto;
   outline: none;
   --paper-rule: var(--border-subtle);
   --paper-note: var(--surface-tint);
 }
-.df-toolbar-drawer[data-grid="true"] { width: min(520px, 100vw - 16px); }
 .df-toolbar-drawer .ui-button { border: 0; box-shadow: none; }
 .df-toolbar-drawer img, .df-custom-ghost img { width: 18px; height: 18px; object-fit: contain; flex: none; }
+:is(html, body)[data-theme="dark"] .df-custom-brand-icon { filter: invert(1) opacity(0.88); }
+
 .df-toolbar-drawer > header, .df-toolbar-drawer > footer, .df-custom-preview, .df-custom-ghost {
   display: flex;
   align-items: center;
@@ -49,99 +50,124 @@
 .df-toolbar-drawer > footer { justify-content: space-between; border-top: 1px solid var(--border-subtle); padding-top: 8px; }
 .df-toolbar-drawer > footer button { font-size: 13px; }
 .df-toolbar-drawer .np-segmented { flex-shrink: 0; align-self: stretch; }
-.df-toolbar-drawer .np-segmented + .np-segmented { align-self: flex-start; }
-.df-toolbar-drawer small, .df-custom-scroll h4 { color: var(--text-secondary, var(--text-main)); font-size: 12px; }
-.df-custom-scroll h4 { margin: 12px 8px 4px; }
+.df-toolbar-drawer small, .df-custom-scroll h4 { color: var(--text-muted, var(--text-main)); font-size: 12px; }
+.df-custom-hint {
+  margin: -2px 2px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.df-custom-scroll h4 {
+  margin: 12px 2px 6px;
+  font-weight: 600;
+}
 .df-custom-scroll h4:first-child { margin-top: 2px; }
-.df-custom-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 3px; }
-[data-custom-row] { display: flex; position: relative; align-items: center; min-width: 0; }
-[data-custom-row] > .ui-button {
-  display: flex;
-  flex: 1;
-  gap: 11px;
-  min-width: 0;
-  justify-content: flex-start;
-  padding: 7px;
-  min-height: 39px;
-  font: inherit;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  transition: translate 140ms var(--paper-ease, ease);
-}
-[data-custom-row] svg { flex-shrink: 0; }
-.df-custom-handle { display: grid; place-items: center; width: 34px; height: 38px; opacity: .6; cursor: grab; touch-action: none; }
-.df-custom-check {
+.df-custom-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px; }
+
+.df-custom-palette {
   display: grid;
-  place-items: center;
-  width: 17px;
-  height: 17px;
-  flex: none;
-  border: 1px solid var(--border-soft);
-  border-radius: 50%;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 6px;
 }
-[aria-checked="true"] > .df-custom-check { background: var(--text-main); color: var(--surface-main); }
-[aria-disabled="true"] > .df-custom-check { opacity: .55; }
-[data-grid="true"] .df-custom-scroll { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 5px; }
-[data-grid="true"] [data-custom-row] > .ui-button {
+
+[data-custom-row] {
+  display: flex;
+  position: relative;
+  min-width: 0;
+}
+[data-custom-row] > .ui-button {
+  position: relative;
+  display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  height: 100%;
-  min-height: 72px;
+  width: 100%;
+  min-width: 0;
+  min-height: 70px;
+  padding: 8px 6px;
   gap: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-control, 10px);
+  color: var(--text-muted);
+  font: 500 12px/1.25 var(--paper-sans, "Segoe UI", sans-serif);
   text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
   touch-action: none;
+  cursor: grab;
+  transition: background-color 140ms var(--paper-ease, ease), color 140ms var(--paper-ease, ease);
 }
-[data-grid="true"] .df-custom-check { display: none; }
-[data-grid="true"] [aria-checked="true"] { background: var(--surface-tint); }
-.df-custom-space { display: grid; place-items: center; width: 19px; height: 18px; line-height: 1; border: 1px dashed currentColor; }
-.df-custom-preview { overflow-x: auto; padding: 5px; white-space: nowrap; scrollbar-width: thin; }
-.df-custom-preview > span { display: inline-flex; }
+[data-custom-row] > .ui-button:hover {
+  background: color-mix(in srgb, var(--surface-tint) 72%, transparent);
+  color: var(--text-main);
+}
+[data-custom-row] > .ui-button[aria-pressed="true"] {
+  background: var(--surface-tint);
+  color: var(--text-main);
+}
+[data-custom-row] > .ui-button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-active);
+}
+[data-custom-row] > .ui-button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.72;
+}
+[data-custom-row] svg { flex-shrink: 0; }
+
+.df-custom-space { display: grid; place-items: center; width: 19px; height: 18px; line-height: 1; border: 1px dashed currentColor; border-radius: 3px; }
+.df-custom-preview { overflow-x: auto; padding: 6px 4px 2px; white-space: nowrap; scrollbar-width: thin; border-top: 1px solid var(--border-subtle); }
+.df-custom-preview > span { display: inline-flex; color: var(--text-muted); }
 .df-custom-preview > span:has([data-kind="flex"]) { margin-right: auto; }
 .df-custom-ghost { pointer-events: none; padding: 9px 14px; transform: translate(12px, 10px); z-index: 9002; }
-.df-custom-ghost[data-removing="true"] { opacity: .78; }
-.df-toolbar-drawer .is-dragging-source { opacity: .4; }
+.df-custom-ghost[data-removing="true"] { opacity: .82; color: var(--danger-ink, var(--text-main)); }
+.df-toolbar-drawer .is-dragging-source { opacity: .38; }
 
-@keyframes df-customize-wiggle {
-  from { rotate: -1.6deg; }
-  to { rotate: 1.6deg; }
-}
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-title, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
-  animation: df-customize-wiggle 230ms ease-in-out infinite alternate;
+/* Static paper-editorial edit slots (no wiggle/rotation). */
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
   touch-action: none;
   cursor: grab;
   user-select: none;
-  transition: translate 140ms var(--paper-ease, ease);
+  outline: 1px dashed color-mix(in srgb, var(--text-muted) 42%, transparent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control, 8px);
+  transition: translate 140ms var(--paper-ease, ease), outline-color 140ms var(--paper-ease, ease), background-color 140ms var(--paper-ease, ease);
 }
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-title, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) > * { pointer-events: none; }
-[data-workspace-customizing] :is(.df-toolbar-item:nth-child(even), [data-custom-action]:nth-child(even) > *, .df-ai-fab) { animation-delay: -180ms; }
-[data-workspace-customizing] :is(.df-intent-tabs, .df-task-group-header) { touch-action: none; cursor: grab; }
-[data-workspace-customizing] .df-toolbar-item:nth-child(3n) { animation-delay: -95ms; }
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-title, .df-view-switch-vertical, .df-add-fab, .df-ai-fab):is(:hover, .is-dragging-source) {
-  animation: none;
-  translate: 0 -2px;
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) > * {
+  pointer-events: none;
+}
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab):is(:hover, .is-dragging-source) {
+  outline: 1px solid var(--accent-active);
+  translate: 0 -1px;
+}
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab).is-dragging-source {
+  opacity: 0.38;
+  outline-style: dashed;
 }
 [data-workspace-customizing] .df-toolbar-item:is([data-toolbar-kind$="spacer"], [data-toolbar-kind="divider"]) {
-  min-width: 16px;
+  min-width: 18px;
   justify-content: center;
-  background: var(--surface-tint);
-  border-radius: var(--np-corner);
+  background: color-mix(in srgb, var(--surface-tint) 70%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--text-muted) 48%, transparent);
+  outline-offset: -1px;
+  border-radius: var(--radius-control, 8px);
 }
-[data-workspace-customizing] .df-task-group-header.is-dragging-source .df-task-group-title { animation: none; }
-[data-workspace-customizing] .df-toolbar-item.is-dragging-source { opacity: .4; }
-[data-workspace-customizing] .df-toolbar-item[data-gap] { box-shadow: -3px 0 var(--accent-active); translate: 6px 0; }
+
+[data-workspace-customizing] .df-toolbar-item[data-gap="before"] { box-shadow: -3px 0 var(--accent-active); translate: 6px 0; }
 [data-workspace-customizing] .df-toolbar-item[data-gap="after"] { box-shadow: 3px 0 var(--accent-active); translate: -6px 0; }
-[data-custom-row][data-gap="before"] { box-shadow: inset 0 2px var(--accent-active); }
-[data-custom-row][data-gap="after"] { box-shadow: inset 0 -2px var(--accent-active); }
-[data-custom-row][data-gap="before"] > button { translate: 0 5px; }
-[data-custom-row][data-gap="after"] > button { translate: 0 -5px; }
+[data-workspace-customizing] [data-custom-action][data-gap="before"] > * { box-shadow: -3px 0 var(--accent-active); translate: 5px 0; }
+[data-workspace-customizing] [data-custom-action][data-gap="after"] > * { box-shadow: 3px 0 var(--accent-active); translate: -5px 0; }
+[data-workspace-customizing] [data-custom-section][data-gap="before"] > * { box-shadow: inset 0 2px var(--accent-active); translate: 0 4px; }
+[data-workspace-customizing] [data-custom-section][data-gap="after"] > * { box-shadow: inset 0 -2px var(--accent-active); translate: 0 -4px; }
+
 @media (prefers-reduced-motion: reduce) {
-  [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-title, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
-    animation: none;
-    outline: 1px solid color-mix(in srgb, var(--accent-active) 32%, transparent);
+  [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab),
+  [data-custom-row] > .ui-button {
     transition: none;
   }
-  [data-custom-row] > .ui-button { transition: none; }
 }

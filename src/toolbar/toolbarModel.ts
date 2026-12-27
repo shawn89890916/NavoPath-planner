@@ -5,7 +5,7 @@ export const MAX_TOOLBAR_ITEMS = 80;
 export function toolbarItemLabel(id: ToolbarItemId, lang: Language, pluginName?: string): string {
   const zh = lang === "zh";
   switch (id) {
-    case "builtin:brand": return zh ? "品牌标志" : "Brand";
+    case "builtin:brand": return "Dock";
     case "builtin:workspace-switcher": return zh ? "工作空间切换" : "Workspace switcher";
     case "builtin:activity-history": return zh ? "活动历史" : "Activity history";
     case "builtin:task-pane-side": return zh ? "任务区左右切换" : "Swap task pane side";

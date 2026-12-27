@@ -65,6 +65,7 @@ export function CandidatePanelShell({
   onDragOver,
   onDrop,
   onPointerDown,
+  onContextMenu,
   children,
 }: {
   panelRef?: React.Ref<HTMLElement>;
@@ -78,6 +79,7 @@ export function CandidatePanelShell({
   onDragOver?: React.DragEventHandler<HTMLElement>;
   onDrop?: React.DragEventHandler<HTMLElement>;
   onPointerDown?: React.PointerEventHandler<HTMLElement>;
+  onContextMenu?: React.MouseEventHandler<HTMLElement>;
   children: React.ReactNode;
 }) {
   return (
@@ -93,6 +95,7 @@ export function CandidatePanelShell({
       onDragOver={onDragOver}
       onDrop={onDrop}
       onPointerDown={onPointerDown}
+      onContextMenu={onContextMenu}
       data-reuse="candidate-panel-shell"
       data-navo-region="task-pane"
     >

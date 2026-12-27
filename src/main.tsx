@@ -884,7 +884,7 @@ function App() {
   const shelfMoreRef = useRef<HTMLButtonElement>(null);
   const planningSessionRef = useRef<PlanningViewSession | null>(null);
   const [projectFilterAnchor, setProjectFilterAnchor] = useState<HTMLSpanElement | null>(null);
-  const [intent, setIntent] = useState<Intent | "all">("today");
+  const [intent, setIntent] = useState<Intent | "all">("all");
   const [filterId, setFilterId] = useState("");
   const [editor, setEditor] = useState<SavedTaskFilter | null>();
   const [intentDrop, setIntentDrop] = useState<Intent>();
@@ -1303,7 +1303,7 @@ function App() {
   const quickAddButtonRef = useRef<HTMLButtonElement>(null);
   const compactQuickInputRef = useRef<HTMLInputElement>(null);
   const [candidatePanelCollapsed, setCandidatePanelCollapsed] = useState(false);
-  const [toolbarEditing, setToolbarEditing] = useState<boolean | "tasks">(false);
+  const [toolbarEditing, setToolbarEditing] = useState<false | "toolbar" | "tasks" | "timeline">(false);
   const layoutAccountScope = activeCloudUserId ?? accountRegistry.activeAccountId ?? "local";
   const [layoutSource, setLayoutSource] = useState<{ resolve: typeof import("./toolbar/layoutScope").resolveWorkspaceLayout }>();
   useEffect(() => {
@@ -1318,6 +1318,9 @@ function App() {
     return () => { active = false; dispose?.(); };
   }, []);
   const layout = useMemo(() => layoutSource?.resolve(settings ?? {}, layoutAccountScope), [layoutSource, settings, layoutAccountScope]);
+  const updateWorkspaceLayoutLazy = (patch: import("./toolbar/layoutScope").WorkspaceLayout) => {
+    void import("./toolbar/layoutScope").then((m) => m.updateWorkspaceLayout(patch, { accountScope: layoutAccountScope, saveSettings }));
+  };
   const isRightTaskPane = (layout ?? settings)?.taskPaneSide === "right";
   const hiddenControls = layout?.timelineLayout?.hiddenControls;
   const effectiveTaskPaneSide = isRightTaskPane ? "right" : "left";
@@ -2277,7 +2280,7 @@ function App() {
     void localBackupQueue.then((queue) => queue.clear()).catch(() => undefined);
     setShelfViewId(productDemo?.feature === "planning" ? demoTreeView.id : "");
     intentRedo.current = [];
-    setIntent("today");
+    setIntent("all");
     setFilterId("");
     setEditor(undefined);
     setTaskOperations([]);
@@ -4629,13 +4632,13 @@ if (cached?.data && cached?.settings) {
         if (!showCompletedCandidates && task.completed) return false;
         if (activeFilter) return matchesSavedTaskFilter(task, activeFilter, today, tomorrow, shelfNow);
         if (activeIntent && taskIntent(task, today, tomorrow) !== activeIntent) return false;
-        if (showScheduledCandidates && (activeIntent || shelfView)) return true;
+        if (showScheduledCandidates && (activeIntent || intent === "all" || shelfView)) return true;
         const scheduled = shelfView ? hasActiveTaskSchedule(task) : hasPendingReservation(task, today, shelfNow);
         return !scheduled && !hasRecurrenceOccurrenceOnDate(task, today);
       });
     return candidateTasks.filter(task => !isArchivedProjectTask(task, archivedIds))
       .sort((first, second) => (first.order || 0) - (second.order || 0));
-  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, archivedIds, activeFilter, shelfView, activeIntent, shelfNow]);
+  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, archivedIds, activeFilter, shelfView, activeIntent, intent, shelfNow]);
   function focusCandidateSchedule(schedule: CandidateScheduleSummary) {
     setCompactExecuteView("schedule");
     setTimelineView("daily");
@@ -9814,10 +9817,8 @@ if (cached?.data && cached?.settings) {
       if (result.settingsTarget) openSettingsSection(result.settingsTarget);
       else if (result.id === "action:new-task") openAdd("task");
       else if (result.id === "action:today") goToNow();
-      else if (result.id === "action:customize-toolbar" && !compactLayout) setToolbarEditing(true);
-      else if (result.id === "action:toggle-task-pane-side") {
-        void import("./toolbar/layoutScope").then((m) => m.updateWorkspaceLayout({ taskPaneSide: isRightTaskPane ? "left" : "right" }, { accountScope: layoutAccountScope, saveSettings }));
-      }
+      else if (result.id === "action:customize-toolbar" && !compactLayout) setToolbarEditing("toolbar");
+      else if (result.id === "action:toggle-task-pane-side") updateWorkspaceLayoutLazy({ taskPaneSide: isRightTaskPane ? "left" : "right" });
       return;
     }
     if (result.kind === "setting") {
@@ -10033,6 +10034,10 @@ if (cached?.data && cached?.settings) {
 
   const compactMenu = useCompactMenu(compactLayout);
   const menus = useWorkspaceMenus([lang,intent,filterId,today,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
+  const openTimelineCustomizeMenu = (event: React.MouseEvent<HTMLElement>) => {
+    if (productDemo) return;
+    menus.open(event, (b) => b.buildTimelineCustomizeItems({ lang, layout, onUpdate: updateWorkspaceLayoutLazy, onCustomize: () => setToolbarEditing("timeline") }));
+  };
   const [menuRepeat,setMenuRepeat]=useState(false);
   useEffect(()=>{if(!drawerOpen)setMenuRepeat(false)},[drawerOpen]);
   if (workspaceSuspended) return null;
@@ -10346,7 +10351,7 @@ if (cached?.data && cached?.settings) {
       readingEnabled, ownsTimerClock, productDemo: !!productDemo, ensureReadingTask,
     });
   }
-  const showDailyGroups = !!productDemo || activeIntent === "today";
+  const showDailyGroups = !!productDemo || activeIntent === "today" || (!activeFilter && !shelfView && intent === "all");
   const candidatesEmpty = ordinaryCandidates.length === 0 && !readingCandidates.length
     && (!showDailyGroups || (!hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length));
   const groupCandidates = (candidates: readonly Task[]) => {
@@ -10489,11 +10494,11 @@ if (cached?.data && cached?.settings) {
   const compactOverlayOpen = Boolean(quickAddOpen || drawerOpen || mobilePlacement);
   const compactToolbarBlocked = compactOverlayOpen || Boolean(workspacePanel);
   const compactFloatingActionsHidden = compactToolbarBlocked || mobileDatePickerOpen || Boolean(dragCreate?.committed);
-  const renderBrand = (workspaceLabel?: string, onWorkspace?: () => void, open?: boolean) => window.desktopApi?.dockWindow
+  const renderBrand = (workspaceLabel?: string, onWorkspace?: () => void, open?: boolean, workspaceCue?: boolean) => window.desktopApi?.dockWindow
     ? <Suspense fallback={<button className="df-brand-ai-button" type="button" disabled aria-label="NavoPath"><ProductIcon compact /></button>}>
       <DesktopDockControls
         lang={lang}
-        workspaceLabel={workspaceLabel} onWorkspace={onWorkspace}
+        workspaceLabel={workspaceLabel} workspaceCue={workspaceCue} onWorkspace={onWorkspace}
         side={desktopDockSide}
         trigger={<ProductIcon compact />}
         onSideChange={(side) => { setDesktopDockSide(side); setHoveredBlock(""); setFullscreen(false); }}
@@ -10502,6 +10507,7 @@ if (cached?.data && cached?.settings) {
     </Suspense>
     : <button className="df-brand-ai-button" type="button" aria-expanded={open} aria-haspopup={onWorkspace ? "dialog" : undefined} onClick={onWorkspace ?? (() => { if (compactLayout && aiEnabled) setAiOpen(true); })} aria-label={compactLayout ? (lang === "zh" ? "打开 Navo AI" : "Open Navo AI") : "NavoPath"} disabled={!onWorkspace && (!compactLayout || !aiEnabled)}>
       <ProductIcon compact />
+      {workspaceCue && <span className="df-brand-workspace-dot" aria-hidden="true" />}
     </button>;
   const brandControl = renderBrand();
   function toggleTimelineDatePicker() {
@@ -10897,7 +10903,7 @@ if (cached?.data && cached?.settings) {
           ?.timelinePresets?.resolve(data?.scheduleTemplates || [], lang) ||
         data?.scheduleTemplates ||
         [];
-      return b.buildTimelineSlotContextMenu({
+      const slotItems = b.buildTimelineSlotContextMenu({
         lang,
         date,
         startTime,
@@ -10928,6 +10934,12 @@ if (cached?.data && cached?.settings) {
           if (cmd === "view") changeTimelineView(value as TimelineView);
         },
       });
+      if (compactLayout || productDemo) return slotItems;
+      return [
+        ...slotItems,
+        { type: "separator" as const },
+        ...b.buildTimelineCustomizeItems({ lang, layout, onUpdate: updateWorkspaceLayoutLazy, onCustomize: () => setToolbarEditing("timeline") }),
+      ];
     });
   }
   const renderAllDayBlock = (task: Task) => (
@@ -11006,7 +11018,7 @@ if (cached?.data && cached?.settings) {
           setCandidateDrawerOpen(false);
           setCompactExecuteView(mobileExecution ? "schedule" : "tasks");
         });
-      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} accountScope={layoutAccountScope} onCustomizeToolbar={compactLayout ? undefined : () => setToolbarEditing(true)} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} workspaces={workspaces} activeWorkspaceId={activeWorkspaceId} onSwitchWorkspace={handleSwitchWorkspace} onCreateWorkspace={handleCreateWorkspace} onEditWorkspace={handleEditWorkspace} onDeleteWorkspace={handleDeleteWorkspace} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
+      }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} accountScope={layoutAccountScope} onCustomizeToolbar={compactLayout ? undefined : () => setToolbarEditing("toolbar")} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} workspaces={workspaces} activeWorkspaceId={activeWorkspaceId} onSwitchWorkspace={handleSwitchWorkspace} onCreateWorkspace={handleCreateWorkspace} onEditWorkspace={handleEditWorkspace} onDeleteWorkspace={handleDeleteWorkspace} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
           <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
@@ -11203,10 +11215,10 @@ if (cached?.data && cached?.settings) {
             accountScope={layoutAccountScope}
             settings={settings}
             onSaveSettings={saveSettings}
-            taskEditor={toolbarEditing === "tasks"}
+            initialArea={toolbarEditing || "toolbar"}
             readingEnabled={readingEnabled}
             habitsEnabled={habitsEnabled}
-            editing={toolbarEditing && !compactLayout}
+            editing={Boolean(toolbarEditing) && !compactLayout}
             brandControl={(separate) => <Suspense fallback={brandControl}><AccountWorkspaceSwitcher {...workspaceSwitcherProps} brand={renderBrand} separate={separate} /></Suspense>}
             workspaceSwitcher={<Suspense fallback={null}><AccountWorkspaceSwitcher {...workspaceSwitcherProps} /></Suspense>}
             announcement={announcementBanner}
@@ -11432,6 +11444,20 @@ if (cached?.data && cached?.settings) {
               if (edgeDistance > 18) return;
               startCandidatePanelResize(event);
             }}
+            onContextMenu={(event) => {
+              if (compactLayout || productDemo) return;
+              const target = event.target as Element;
+              if (target.closest('[data-select-scope], .df-project-group-header, input, textarea, select, [contenteditable="true"]')) return;
+              menus.open(event, (b) => b.buildTaskPaneRegionMenu({
+                lang,
+                layout,
+                readingEnabled,
+                habitsEnabled,
+                groups: extensionSnapshot.taskGroups,
+                onUpdate: updateWorkspaceLayoutLazy,
+                onCustomize: () => setToolbarEditing("tasks"),
+              }));
+            }}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
             event.preventDefault();
@@ -11480,7 +11506,10 @@ if (cached?.data && cached?.settings) {
               setProjectFilterAnchor={setProjectFilterAnchor} addProject={() => openAdd("project")}
               groupByProject={groupByProject} setGroupByProject={setGroupByProject}
               showCompletedCandidates={showCompletedCandidates} setShowCompletedCandidates={setShowCompletedCandidates}
-              canShowScheduled={!activeFilter && intent !== "all"} showScheduledCandidates={showScheduledCandidates} setShowScheduledCandidates={setShowScheduledCandidates}
+              canShowScheduled={!activeFilter} showScheduledCandidates={showScheduledCandidates} setShowScheduledCandidates={setShowScheduledCandidates}
+              readingEnabled={readingEnabled} habitsEnabled={habitsEnabled} pluginGroups={extensionSnapshot.taskGroups}
+              resolvedLayout={layout}
+              onUpdateLayout={updateWorkspaceLayoutLazy}
               preview={schedulePreviews.length > 0 && autoScheduleState === "preview"} acceptAllPreviews={acceptAllPreviews} cancelAutoSchedule={cancelAutoSchedule}
               groups={compactLayout && groupByProject && !shelfView ? groupCandidates(ordinaryCandidates) : []}
               busy={autoScheduleState === "generating" || autoScheduleState === "committing"} plan={tasks => void planMyDay(undefined, tasks)}
@@ -11514,7 +11543,7 @@ if (cached?.data && cached?.settings) {
                 void saveSettings({ savedTaskFilters: next });
                 if (id !== undefined) {
                   setFilterId(id);
-                  setIntent("today");
+                  setIntent("all");
                   selectShelfView("");
                 }
                 setEditor(undefined);
@@ -12357,6 +12386,7 @@ if (cached?.data && cached?.settings) {
               </div>
               {!productPresentation && !compactLayout && !hiddenControls?.includes("view-switch") && <SegmentedControl<TimelineView> className="df-view-switch-vertical"
                 vertical inert={isOverlayPanelOpen} label={t(lang, "timeline.switchView")} value={timelineView}
+                onContextMenu={openTimelineCustomizeMenu}
                 items={(["daily", "3day", "weekly", "month"] as const).map(value => ({
                   value, label: viewLabel(lang, value),
                   pointer: value === "month" ? { onPointerEnter: preloadMonthView, onFocus: preloadMonthView } : undefined,
@@ -12388,8 +12418,8 @@ if (cached?.data && cached?.settings) {
       )}
 
       {!productPresentation && !compactLayout && !aiOpen && !aiPresence.present && (!workspacePanel || isOverlayPanelOpen) && <>
-        {!hiddenControls?.includes("add-fab") && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-ai-hidden={settings.hideAi || hiddenControls?.includes("ai-fab") || undefined} data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />}
-        {showAiLauncher && !hiddenControls?.includes("ai-fab") && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} />}
+        {!hiddenControls?.includes("add-fab") && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-ai-hidden={settings.hideAi || hiddenControls?.includes("ai-fab") || undefined} data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} onContextMenu={openTimelineCustomizeMenu} />}
+        {showAiLauncher && !hiddenControls?.includes("ai-fab") && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} onContextMenu={openTimelineCustomizeMenu} />}
       </>}
       {createPortal(<div className={`df-mobile-floating-actions theme-${effectiveTheme}`} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} style={workspaceVars}>
         {(mobileExecution || mobilePlacement?.guided) && <Suspense fallback={null}><MobileExecutionControls

@@ -3,7 +3,6 @@ import { useLayoutEffect, useRef, type PointerEvent } from "react";
 const highlights = [
   '[data-navo-region="toolbar"]',
   '[data-navo-region="task-pane"] .df-panel-title',
-  ".df-project-group-header",
   ".df-intent-tabs",
   "[data-custom-section] .df-task-group-header",
   ".df-view-switch-vertical",

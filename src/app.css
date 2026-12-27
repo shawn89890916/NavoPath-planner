@@ -18681,6 +18681,11 @@ body[data-navopath-base-theme="light"],
   content: "✓";
   margin-left: auto;
 }
+.df-menu-check-spacer {
+  display: inline-block;
+  width: 14px;
+  flex: none;
+}
 .df-shelf-more-menu .df-project-filter-anchor {
   display: flex;
   position: relative;

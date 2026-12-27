@@ -149,8 +149,8 @@ export function DesktopDockSettings({ lang }: { lang: Language }) {
   </>;
 }
 
-export default function DesktopDockControls({ lang, side, onSideChange, onError, trigger, workspaceLabel, onWorkspace, disabled = false }: {
-  workspaceLabel?: string; onWorkspace?: () => void;
+export default function DesktopDockControls({ lang, side, onSideChange, onError, trigger, workspaceLabel, workspaceCue, onWorkspace, disabled = false }: {
+  workspaceLabel?: string; workspaceCue?: boolean; onWorkspace?: () => void;
   lang: Language; side: "left" | "right" | null; onSideChange: (side: "left" | "right" | null) => void; onError: (message: string) => void; trigger: ReactNode; disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -375,7 +375,7 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
         prevCorridorPointRef.current = null;
       }}
       onClick={(event) => { event.stopPropagation(); void handleTriggerClick({ screenX: event.screenX, screenY: event.screenY }); }}
-    >{trigger}</button>
+    >{trigger}{workspaceCue && !side && <span className="df-brand-workspace-dot" aria-hidden="true" />}</button>
     {choosing && !side && <div ref={menuRef} className="df-brand-dock-menu" style={{ left: Math.max(8, Math.min(triggerRef.current?.getBoundingClientRect().left ?? 8, window.innerWidth - 240)) }} role="group" aria-label={lang === "zh" ? "选择 Dock 贴边方向" : "Choose Dock side"}>
       {onWorkspace && <Button variant="ghost" onClick={() => { closeChoosing(); onWorkspace(); }}>
         {lang === "zh" ? "工作空间与账号" : "Workspaces & accounts"} ({workspaceLabel})

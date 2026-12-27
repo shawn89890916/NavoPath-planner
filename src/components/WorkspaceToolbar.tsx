@@ -11,6 +11,8 @@ import {
   updateWorkspaceLayout,
 } from "../toolbar/layoutScope";
 import {
+  BUILTIN_TOOLBAR_ITEM_IDS,
+  insertToolbarItem,
   isPluginToolbarItem,
   moveToolbarItem,
   pluginOwnerFromToolbarItem,
@@ -58,7 +60,7 @@ export interface WorkspaceToolbarProps {
   settings: import("../toolbar/layoutScope").WorkspaceLayout;
   readingEnabled?: boolean;
   habitsEnabled?: boolean;
-  taskEditor?: boolean;
+  initialArea?: "toolbar" | "tasks" | "timeline";
   onSaveSettings: (patch: Partial<Settings>) => void | Promise<unknown>;
   editing: boolean;
   brandControl: ReactNode | ((separate: boolean) => ReactNode);
@@ -78,13 +80,13 @@ export interface WorkspaceToolbarProps {
   onOpenSearch: () => void;
   onOpenNotifications: () => void;
   onOpenSettings: () => void;
-  onEditingChange: (editing: boolean) => void;
+  onEditingChange: (editing: false | "toolbar" | "tasks" | "timeline") => void;
 }
 
 export function WorkspaceToolbar({
   lang,
   accountScope,
-  settings, readingEnabled, habitsEnabled, taskEditor,
+  settings, readingEnabled, habitsEnabled, initialArea = "toolbar",
   onSaveSettings,
   editing,
   brandControl,
@@ -138,7 +140,7 @@ export function WorkspaceToolbar({
     return [{
       owner,
       itemId,
-      name: status?.label || page.name,
+      name: page.name,
       icon: <PluginLauncherIcon item={installed} catalog={snapshot.catalog} size={18} status={status} />,
     }];
   });
@@ -148,12 +150,32 @@ export function WorkspaceToolbar({
     setLayoutTick((tick) => tick + 1);
   };
 
+  const toggleToolbarItem = (id: ToolbarItemId) => {
+    const shown = layout.items.includes(id);
+    if (shown && id === "builtin:brand") return;
+    onChangeLayout(shown ? removeToolbarItem(layout, id) : insertToolbarItem(layout, id, layout.items.length));
+  };
+
+  const visibilitySubmenuItems: ContextMenuItem[] = [
+    ...BUILTIN_TOOLBAR_ITEM_IDS.filter((id) => id !== "builtin:brand"),
+    ...pluginChoices.map((plugin) => plugin.itemId),
+  ].map((id) => {
+    const plugin = pluginChoices.find((p) => p.itemId === id);
+    return {
+      type: "action" as const,
+      label: toolbarItemLabel(id, lang, plugin?.name),
+      checked: layout.items.includes(id),
+      keepOpen: true,
+      action: () => toggleToolbarItem(id),
+    };
+  });
+
   const toolbarContextItems = (): ContextMenuItem[] => [
     {
       type: "action",
-      label: editing ? (zh ? "完成工具栏编辑" : "Done customizing toolbar") : (zh ? "自定义界面" : "Customize workspace"),
+      label: editing ? (zh ? "完成工具栏编辑" : "Done customizing toolbar") : (zh ? "自定义图标…" : "Customize icons…"),
       icon: UiSlidersIcon,
-      action: () => onEditingChange(!editing),
+      action: () => onEditingChange(editing ? false : "toolbar"),
     },
     {
       type: "action",
@@ -162,6 +184,11 @@ export function WorkspaceToolbar({
         : (zh ? "将任务区移至右侧" : "Move task pane to right"),
       icon: taskPaneSide === "right" ? UiPanelLeftOpenIcon : UiPanelRightOpenIcon,
       action: () => onChangeTaskPaneSide(taskPaneSide === "right" ? "left" : "right"),
+    },
+    {
+      type: "submenu",
+      label: zh ? "编辑显示项" : "Edit visible items",
+      submenu: visibilitySubmenuItems,
     },
     { type: "separator" },
     {
@@ -191,7 +218,7 @@ export function WorkspaceToolbar({
       const status = snapshot.launcherStatus[owner];
       const menu = editing ? undefined : launcherMenu(owner, [
         { type: "separator" },
-        { type: "action", label: zh ? "自定义界面" : "Customize workspace", icon: UiSlidersIcon, action: () => onEditingChange(true) },
+        { type: "action", label: zh ? "自定义图标…" : "Customize icons…", icon: UiSlidersIcon, action: () => onEditingChange("toolbar") },
       ]);
       return (
         <IconButton
@@ -365,7 +392,7 @@ export function WorkspaceToolbar({
             lang={lang}
             layout={layout}
             plugins={pluginChoices}
-            initialArea={taskEditor ? "tasks" : "toolbar"}
+            initialArea={initialArea}
             groups={snapshot.taskGroups}
             readingEnabled={readingEnabled}
             habitsEnabled={habitsEnabled}

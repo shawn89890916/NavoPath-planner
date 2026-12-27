@@ -26,7 +26,7 @@ import {
 export interface AccountWorkspaceSwitcherProps {
   lang: Language;
   compact?: boolean;
-  brand?: (label: string, toggle: () => void, open: boolean) => React.ReactNode;
+  brand?: (label: string, toggle: () => void, open: boolean, hasCue: boolean) => React.ReactNode;
   separate?: boolean;
   isCloudMode: boolean;
   cloudConfigured: boolean;
@@ -574,8 +574,8 @@ export default function AccountWorkspaceSwitcher({
 
   return (
     <div ref={triggerRef} className={`df-space-switcher${compact ? " df-space-switcher--compact" : ""}`}>
-      {brand?.(triggerLabel, () => open ? closeMenu() : setOpen(true), open)}
-      {(!brand || (!separate && (showIdentityCue || normalizedWorkspaces.length > 1))) && <button
+      {brand?.(triggerLabel, () => open ? closeMenu() : setOpen(true), open, showIdentityCue)}
+      {!brand && <button
         type="button"
         className="df-space-switcher-trigger"
         disabled={busy}

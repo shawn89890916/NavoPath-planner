@@ -35,9 +35,9 @@ export default function FilterChoices({ lang, filters, intent, activeFilter, onS
 }) {
   return <AnchoredNarrowMenu open anchorRef={anchor} placement="below" focusOnOpen label={label} onClose={onClose}
     className="df-shelf-view-menu" intentPreload={preload}>
-    {[...intents, "all" as const].map(key => <Button key={key} variant="ghost" aria-pressed={intent === key}
+    {(["all", ...intents] as const).map(key => <Button key={key} variant="ghost" aria-pressed={intent === key}
       onClick={() => onSelect(key)}>
-      {key === "all" ? (lang === "zh" ? "全部未安排" : "All unscheduled") : intentLabel(key, lang)}
+      {key === "all" ? (lang === "zh" ? "全部任务" : "All tasks") : intentLabel(key, lang)}
     </Button>)}
     {filters.map(f => <div key={f.id} className="df-filter-row">
       <Button variant="ghost" aria-pressed={activeFilter === f} onClick={() => onSelect("today", f.id)}>{f.name}</Button>

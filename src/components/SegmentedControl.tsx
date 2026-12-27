@@ -13,9 +13,10 @@ type Props<T extends string> = {
   vertical?: boolean;
   inert?: boolean;
   tabs?: { idPrefix: string; panelId: string };
+  onContextMenu?: React.MouseEventHandler<HTMLDivElement>;
 };
 
-export function SegmentedControl<T extends string>({ label, value, items, onReselect, onChange, className, vertical, inert, tabs }: Props<T>) {
+export function SegmentedControl<T extends string>({ label, value, items, onReselect, onChange, className, vertical, inert, tabs, onContextMenu }: Props<T>) {
   const indicator = useRef<HTMLSpanElement>(null);
   const watch = useRef<{ id: number; start: number; moved: boolean } | null>(null);
   const suppress = useRef(false);
@@ -35,6 +36,7 @@ export function SegmentedControl<T extends string>({ label, value, items, onRese
   return <div className={["np-segmented", className].filter(Boolean).join(" ")}
     inert={inert} data-np-segmented="" data-axis={vertical ? "vertical" : "horizontal"}
     role={tabs ? "tablist" : "radiogroup"} aria-label={label}
+    onContextMenu={onContextMenu}
     onKeyDown={e => {
       const root = e.currentTarget;
       if (e.key === "Escape" && watch.current?.moved) {

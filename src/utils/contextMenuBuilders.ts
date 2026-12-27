@@ -33,12 +33,15 @@ import {
   UiReturnIcon,
   UiRotateCcwIcon,
   UiSkipForwardIcon,
+  UiSlidersIcon,
   UiSparklesIcon,
   UiSquareCheckIcon,
   UiTrashIcon,
   UiZapIcon,
 } from "../components/UiIcons";
 import type { Language, Project, Task } from "../types";
+import { taskPaneVisibilityItems, timelineVisibilityItems, type VisibilityItem } from "../toolbar/workspaceCustomizeModel";
+import type { ResolvedWorkspaceLayout, WorkspaceLayout } from "../toolbar/layoutScope";
 import { addDays, addMonths } from "./recurrence";
 import { normalizeEngagement } from "./engagement";
 
@@ -507,4 +510,43 @@ export function buildHabitContextMenu(ctx: Base & { done: boolean; available: bo
     action(t("归档习惯", "Archive habit"), "archive", undefined, { danger: true, icon: UiArchiveIcon }),
   ];
 }
+function regionCustomizeMenu(lang: Language, items: VisibilityItem[], onCustomize: () => void): Item[] {
+  const zh = lang === "zh";
+  return [
+    {
+      type: "submenu",
+      label: zh ? "编辑显示项" : "Edit visible items",
+      submenu: items.map((item) => ({
+        type: "action" as const,
+        label: item.label,
+        checked: item.checked,
+        keepOpen: true,
+        action: item.toggle,
+      })),
+    },
+    { type: "action", label: zh ? "自定义图标…" : "Customize icons…", icon: UiSlidersIcon, action: onCustomize },
+  ];
+}
+
+export function buildTaskPaneRegionMenu(ctx: {
+  lang: Language;
+  layout?: ResolvedWorkspaceLayout;
+  readingEnabled?: boolean;
+  habitsEnabled?: boolean;
+  groups?: readonly { id: string; name: string }[];
+  onUpdate: (patch: WorkspaceLayout) => void;
+  onCustomize: () => void;
+}): Item[] {
+  return regionCustomizeMenu(ctx.lang, taskPaneVisibilityItems(ctx), ctx.onCustomize);
+}
+
+export function buildTimelineCustomizeItems(ctx: {
+  lang: Language;
+  layout?: ResolvedWorkspaceLayout;
+  onUpdate: (patch: WorkspaceLayout) => void;
+  onCustomize: () => void;
+}): Item[] {
+  return regionCustomizeMenu(ctx.lang, timelineVisibilityItems(ctx), ctx.onCustomize);
+}
+
 export { prepareSubtasks } from "./menuOperations";

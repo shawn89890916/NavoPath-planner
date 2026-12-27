@@ -13,6 +13,7 @@ export type ContextMenuItem = {
   accessory?: React.ReactNode;
   icon?: typeof UiCheckIcon;
   checked?: boolean;
+  keepOpen?: boolean;
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -38,10 +39,12 @@ function Panel({
   const panel = useRef<HTMLDivElement>(null);
   const child = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Branch>();
+  const [toggled, setToggled] = useState<Record<number, boolean>>({});
   const last = useRef<{ x: number; y: number } | undefined>(undefined);
   const delay = useRef<number | undefined>(undefined);
   const cancel = () => window.clearTimeout(delay.current);
   useEffect(() => cancel, []);
+  useEffect(() => { setToggled({}); }, [items]);
   const enabled = () => Array.from(panel.current!.querySelectorAll<HTMLButtonElement>("button:enabled"));
   useLayoutEffect(() => {
     const el = panel.current!;
@@ -147,6 +150,8 @@ function Panel({
               <div className="ui-divided-list" role="group">
                 {group.map((item, k) => {
                   const Icon = item.icon;
+                  const itemIndex = items.indexOf(item);
+                  const checked = item.checked === undefined ? undefined : (toggled[itemIndex] ?? item.checked);
                   const hasLeading = group.some((entry) => entry.type !== "header" && Boolean(entry.icon || entry.colorDot));
                   return item.accessory ? <React.Fragment key={k}>{item.accessory}</React.Fragment> : item.type === "header" ? (
                     <div key={k} className="ui-context-heading">
@@ -155,8 +160,8 @@ function Panel({
                   ) : (
                     <Button
                       key={k}
-                      role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                      aria-checked={item.checked}
+                      role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                      aria-checked={checked}
                       tabIndex={-1}
                       aria-haspopup={item.submenu ? "menu" : undefined}
                       aria-expanded={item.submenu ? active?.item === item : undefined}
@@ -166,7 +171,10 @@ function Panel({
                       onClick={(e) => {
                         cancel();
                         if (item.submenu) setActive({ item, button: e.currentTarget, keyboard: true });
-                        else {
+                        else if (item.keepOpen) {
+                          if (checked !== undefined) setToggled((prev) => ({ ...prev, [itemIndex]: !checked }));
+                          item.action?.();
+                        } else {
                           close(true);
                           item.action?.();
                         }
@@ -179,7 +187,7 @@ function Panel({
                       )}
                       <span>{item.label}</span>
                       {item.shortcut && <kbd>{item.shortcut}</kbd>}
-                      {item.checked && <UiCheckIcon size={15} />}
+                      {checked && <UiCheckIcon size={15} />}
                       {item.submenu && <UiChevronRightIcon size={15} />}
                     </Button>
                   );

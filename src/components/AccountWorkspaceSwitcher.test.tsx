@@ -158,19 +158,24 @@ describe("OAuthConsentPage account switching", () => {
   });
 });
 
-it("collapses the default workspace into N and shows a text trigger for multiple spaces", async () => {
+it("tucks workspaces into N even with multiple spaces and reports identity cue", async () => {
+  let receivedCue = false;
   const props = {
     lang: "en" as const, isCloudMode: true, cloudConfigured: true, accounts: [], activeAccountId: null,
-    activeEmail: "a@example.com", activeWorkspaceId: "", brand: () => <button>N</button>,
+    activeEmail: "a@example.com", activeWorkspaceId: "",
+    brand: (_label: string, _toggle: () => void, _open: boolean, hasCue: boolean) => {
+      receivedCue = hasCue;
+      return <button>N</button>;
+    },
     workspaces: [{ id: "", title: "Home", isDefault: true, icon: "home" }],
     onSwitchWorkspace: vi.fn(), onCreateWorkspace: vi.fn(), onEditWorkspace: vi.fn(), onDeleteWorkspace: vi.fn(),
     onSwitchAccount: vi.fn(), onSwitchToLocal: vi.fn(), onOpenSettings: vi.fn(),
   };
   await act(async () => { renderer = create(<AccountWorkspaceSwitcher {...props} />); });
   expect(renderer!.root.findAllByType("button")).toHaveLength(1);
+  expect(receivedCue).toBe(false);
   await act(async () => renderer!.update(<AccountWorkspaceSwitcher {...props} activeWorkspaceId="x"
     workspaces={[...props.workspaces, { id: "x", title: "Work", isDefault: false, icon: "book" }]} />));
-  const trigger = renderer!.root.findByProps({ className: "df-space-switcher-trigger" });
-  expect(nodeText(trigger)).toBe("Work");
-  expect(trigger.findAllByType("svg")).toHaveLength(0);
+  expect(renderer!.root.findAllByType("button")).toHaveLength(1);
+  expect(receivedCue).toBe(true);
 });
