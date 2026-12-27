@@ -567,13 +567,16 @@ export type TaskPaneActionId = "group-by-project" | "completed-toggle" | "ai-pla
 export type TimelineControlId = "view-switch" | "add-fab" | "ai-fab";
 export interface TaskPaneCustomizeConfig {
   version: 1;
+  /** Sections in display order, including temporarily unavailable plugin groups. */
   sectionOrder: TaskPaneSectionId[];
+  /** The ordinary task list always remains visible. */
   hiddenSections?: TaskPaneSectionId[];
   actionOrder?: TaskPaneActionId[];
   hiddenActions?: TaskPaneActionId[];
 }
 export interface TimelineCustomizeConfig {
   version: 1;
+  /** Omitted controls retain their normal platform and feature availability. */
   hiddenControls?: TimelineControlId[];
 }
 

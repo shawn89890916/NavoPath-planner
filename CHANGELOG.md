@@ -7,6 +7,7 @@
 #### 新增
 
 - 右键顶栏或从任务区更多菜单打开「自定义界面」，可在浮窗中勾选、拖动排序或从图标盘添加工具。任务模块、标题栏快捷按钮和时间轴控件也能单独显隐，布局可同步到云端或仅保存在本机。
+- 将工具拖到暗色背景即可隐藏。用键盘编辑时，按空格或回车切换显隐，按方向键调整顺序，按 Esc 取消拖动或退出编辑。
 
 ## 2026-12-26
 
@@ -4483,6 +4484,7 @@
 #### Added
 
 - Right-click the toolbar or open the task pane menu to customize your workspace. Use the floating checklist to show or reorder items, or drag tools from the palette. Choose which task sections, header shortcuts and timeline controls to show, and sync your layout or keep it on this device.
+- Drag tools onto the dimmed background to hide them. With the keyboard, press Space or Enter to toggle visibility, use the arrow keys to reorder items and press Esc to cancel a drag or finish editing.
 
 ## 2026-12-26
 
