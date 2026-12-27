@@ -6,7 +6,7 @@
 
 #### 改进
 
-- 自定义界面时，在清单中取消勾选顶栏工具后再勾选，可在本次编辑中恢复原来的位置。
+- 拖动清单手柄时可预览工作区的新顺序。取消勾选顶栏工具后，在同一次编辑中重新勾选即可恢复原位。
 
 ### Desktop · 2.2.3 Beta 37
 
@@ -4504,7 +4504,7 @@
 
 #### Improved
 
-- When customizing the workspace, uncheck a toolbar tool and check it again in the same editing session to restore its previous position.
+- Drag a checklist handle to preview the new order in the workspace. Uncheck a toolbar tool and check it again in the same editing session to restore its previous position.
 
 ### Desktop · 2.2.3 Beta 37
 

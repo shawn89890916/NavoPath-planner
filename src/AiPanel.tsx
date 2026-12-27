@@ -4,7 +4,7 @@ import React, { type CSSProperties, Suspense, lazy, useEffect, useLayoutEffect, 
 import type { AgentAuditEntry, AiConversation, Language, PlannerData, Settings } from "./types";
 import { fetchAiQuota, watchAiQuota, type AiQuota, type AiAction } from "./aiAssistantApi";
 import type { ParsedAttachment } from "./fileParser";
-import { buildAdaptiveAiWelcome, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
+import { buildAdaptiveAiWelcome, buildAiMentions, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
 import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { t } from "./i18n";
 import { Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
@@ -241,13 +241,10 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     () => buildAdaptiveAiWelcome({ data: workspaceData, installedPlugins: installedPluginMap, enabled: adaptivePersonalizationEnabled, lang }),
     [workspaceData, installedPluginMap, adaptivePersonalizationEnabled, lang],
   );
-  const allMentions = useMemo<AiMention[]>(() => [
-    ...tasks.slice(0, 40).map((item) => ({ kind: "task" as const, id: item.id, title: item.title })),
-    ...projects.slice(0, 24).map((item) => ({ kind: "project" as const, id: item.id, title: item.title })),
-    ...habits.slice(0, 20).map((item) => ({ kind: "habit" as const, id: item.id, title: item.title })),
-    ...notes.slice(-12).reverse().map((item) => ({ kind: "note" as const, id: item.id, title: item.content.replace(/\s+/g, " ").trim().slice(0, 36) || (zh ? "笔记" : "Note") })),
-    ...plugins.map((item) => ({ kind: "plugin" as const, id: item.id, title: item.title, detail: item.enabled ? (zh ? "已启用" : "Enabled") : (zh ? "未启用" : "Available") })),
-  ], [tasks, projects, habits, notes, plugins, zh]);
+  const allMentions = useMemo(
+    () => buildAiMentions(tasks, projects, habits, notes, plugins, lang),
+    [tasks, projects, habits, notes, plugins, lang],
+  );
   const filteredMentions = useMemo(
     () => filterAiMentions(allMentions, composerPopover?.mode === "mention" ? composerPopover.query : ""),
     [allMentions, composerPopover],
@@ -256,18 +253,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     thinking: lang === "zh" ? "正在思考" : "Thinking",
     chats: lang === "zh" ? "对话" : "Chats",
     newChat: lang === "zh" ? "新对话" : "New",
-    noChats: lang === "zh" ? "暂无对话" : "No conversations",
     historyTitle: lang === "zh" ? "历史对话" : "Conversation history",
-    recentChats: lang === "zh" ? "最近的对话" : "Recent conversations",
-    untitled: lang === "zh" ? "未命名对话" : "Untitled",
-    rename: lang === "zh" ? "重命名" : "Rename",
-    pin: lang === "zh" ? "置顶" : "Pin",
-    unpin: lang === "zh" ? "取消置顶" : "Unpin",
-    pinned: lang === "zh" ? "已置顶" : "Pinned",
-    delete: lang === "zh" ? "删除" : "Delete",
-    save: lang === "zh" ? "保存" : "Save",
-    cancel: lang === "zh" ? "取消" : "Cancel",
-    more: lang === "zh" ? "更多会话操作" : "More conversation actions",
     parsed: lang === "zh" ? "建议操作" : "Suggested actions",
     selectAll: lang === "zh" ? "全选" : "All",
     selectNone: lang === "zh" ? "全不选" : "None",
@@ -277,7 +263,6 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     cancelRound: lang === "zh" ? "取消本轮" : "Reject round",
     addSelected: lang === "zh" ? "一键添加选中项" : "Add selected",
     viewMemory: lang === "zh" ? "查看记忆" : "View memory",
-    upload: lang === "zh" ? "上传文件" : "Upload file",
   };
   const timeOptions = ["08:00", "09:00", "10:00", "14:00", "16:00", "18:00", "20:00", "21:00"];
   const durationOptions = [15, 30, 45, 60, 90, 120, 150, 180];

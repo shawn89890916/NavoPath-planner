@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   buildAdaptiveAiWelcome,
+  buildAiMentions,
   buildModelMenuItems,
   buildSafetyMenuItems,
   filterAiMentions,
@@ -113,4 +114,12 @@ it("uses readable names without changing the selected model ID", () => {
   expect(items.at(-1)?.submenu?.[0].label).toBe("GPT-6.2 Sol Work");
   items[1].action?.();
   expect(select).toHaveBeenCalledWith("gpt-6.3-astra");
+});
+
+it("keeps mention limits, recent notes and localized plugin availability", () => {
+  const items = Array.from({ length: 42 }, (_, i) => ({ id: String(i), title: String(i), content: "  " }));
+  const mentions = buildAiMentions(items, items, items, items, [{ id: "reading", title: "Reading", enabled: true }], "zh");
+  expect(mentions).toHaveLength(40 + 24 + 20 + 12 + 1);
+  expect(mentions[84]).toEqual({ kind: "note", id: "41", title: "笔记" });
+  expect(mentions.at(-1)).toMatchObject({ kind: "plugin", detail: "已启用" });
 });

@@ -407,6 +407,26 @@ export function formatMentionContextBlock(mentions: AiMention[], lang: Language)
   return `\n\n${zh ? "已引用工作区对象（请直接基于以下对象读取或操作）：" : "Referenced workspace entities:"}\n${lines.join("\n")}`;
 }
 
+type MentionSource = Pick<AiMention, "id" | "title">;
+
+export function buildAiMentions(
+  tasks: MentionSource[],
+  projects: MentionSource[],
+  habits: MentionSource[],
+  notes: { id: string; content: string }[],
+  plugins: (MentionSource & { enabled: boolean })[],
+  lang: Language,
+): AiMention[] {
+  const zh = lang === "zh";
+  return [
+    ...tasks.slice(0, 40).map((item) => ({ kind: "task" as const, id: item.id, title: item.title })),
+    ...projects.slice(0, 24).map((item) => ({ kind: "project" as const, id: item.id, title: item.title })),
+    ...habits.slice(0, 20).map((item) => ({ kind: "habit" as const, id: item.id, title: item.title })),
+    ...notes.slice(-12).reverse().map((item) => ({ kind: "note" as const, id: item.id, title: item.content.replace(/\s+/g, " ").trim().slice(0, 36) || (zh ? "笔记" : "Note") })),
+    ...plugins.map((item) => ({ kind: "plugin" as const, id: item.id, title: item.title, detail: item.enabled ? (zh ? "已启用" : "Enabled") : (zh ? "未启用" : "Available") })),
+  ];
+}
+
 export function filterAiMentions(items: AiMention[], query: string, limit = 16): AiMention[] {
   const q = query.trim().toLowerCase();
   const matched = q
