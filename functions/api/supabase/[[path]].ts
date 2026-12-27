@@ -1,4 +1,4 @@
-const SUPABASE_ORIGIN = "https://qplymrkgsnaaamxggwxw.supabase.co";
+const SUPABASE_ORIGIN = "https://qbfqiruwgyaxbzdyshdf.supabase.co";
 const ALLOWED_ROOTS = new Set(["auth", "rest", "functions"]);
 const ALLOWED_AUTH_ENDPOINTS = new Set(["token", "signup", "logout", "recover", "verify", "user", "resend"]);
 

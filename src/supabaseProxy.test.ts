@@ -21,7 +21,7 @@ describe("Supabase same-origin proxy", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url.toString()).toBe("https://qplymrkgsnaaamxggwxw.supabase.co/rest/v1/dayflow_profiles?select=revision");
+    expect(url.toString()).toBe("https://qbfqiruwgyaxbzdyshdf.supabase.co/rest/v1/dayflow_profiles?select=revision");
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer test-token");
   });
 
@@ -61,7 +61,7 @@ describe("Supabase same-origin proxy", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(fetchMock.mock.calls[0][0].toString()).toBe("https://qplymrkgsnaaamxggwxw.supabase.co/functions/v1/ai-assistant");
+    expect(fetchMock.mock.calls[0][0].toString()).toBe("https://qbfqiruwgyaxbzdyshdf.supabase.co/functions/v1/ai-assistant");
 
     const rejected = await onRequest({
       request: new Request("https://navopath.com/api/supabase/functions/v1/other", { method: "POST" }),

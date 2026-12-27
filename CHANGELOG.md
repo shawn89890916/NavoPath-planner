@@ -8,6 +8,12 @@
 
 - 拖动清单手柄时可预览工作区的新顺序。取消勾选顶栏工具后，在同一次编辑中重新勾选即可恢复原位。
 
+### Web
+
+#### 修复
+
+- 网页端云服务已切换到当前云项目，登录与云端同步不再指向已停用的旧项目。
+
 ### Desktop · 2.2.3 Beta 37
 
 #### 新增
@@ -4505,6 +4511,12 @@
 #### Improved
 
 - Drag a checklist handle to preview the new order in the workspace. Uncheck a toolbar tool and check it again in the same editing session to restore its previous position.
+
+### Web
+
+#### Fixed
+
+- The web app now connects to the current cloud project, so sign-in and cloud sync no longer point at the retired project.
 
 ### Desktop · 2.2.3 Beta 37
 

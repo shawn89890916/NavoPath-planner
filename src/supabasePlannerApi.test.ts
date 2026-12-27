@@ -357,7 +357,7 @@ describe("createSupabasePlannerApi", () => {
     createClientMock.mockReturnValueOnce(plannerClient).mockReturnValueOnce(oauthClient);
 
     const { createSupabasePlannerApi } = await import("./supabasePlannerApi");
-    const api = createSupabasePlannerApi("https://qplymrkgsnaaamxggwxw.supabase.co", "publishable");
+    const api = createSupabasePlannerApi("https://qbfqiruwgyaxbzdyshdf.supabase.co", "publishable");
 
     await expect(api.getOAuthAuthorizationDetails?.("authorization_test")).resolves.toEqual({ data: authDetails, error: null });
     await expect(api.approveOAuthAuthorization?.("authorization_test")).resolves.toEqual({ data: { redirect_url: "http://localhost/callback?code=redacted" }, error: null });
