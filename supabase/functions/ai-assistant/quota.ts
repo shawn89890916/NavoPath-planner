@@ -1,3 +1,15 @@
+export function constantTimeEqual(a: string, b: string): boolean {
+  const encoder = new TextEncoder();
+  const left = encoder.encode(a);
+  const right = encoder.encode(b);
+  const length = Math.max(left.length, right.length);
+  let mismatch = left.length ^ right.length;
+  for (let i = 0; i < length; i += 1) {
+    mismatch |= (left[i] ?? 0) ^ (right[i] ?? 0);
+  }
+  return mismatch === 0;
+}
+
 export function quotaWeek(now = new Date()) {
   const local = new Date(now.getTime() + 8 * 3600000);
   local.setUTCDate(local.getUTCDate() - (local.getUTCDay() + 6) % 7);

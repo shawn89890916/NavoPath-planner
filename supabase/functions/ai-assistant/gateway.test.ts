@@ -292,3 +292,35 @@ test("ChatGPT keeps each GPT-6 effort level on the wire", () => {
   }
   assert.deepEqual(reasoningParameters(provider, "instant"), {});
 });
+
+test("does not echo raw non-JSON upstream error bodies", async () => {
+  await assert.rejects(
+    callAiGateway({
+      providers: providers.slice(0, 1),
+      messages: [{ role: "user", content: "hello" }],
+      maxTokens: 100,
+      fetchImpl: async () => new Response("internal metadata secret html", { status: 400 }),
+    }),
+    (error: unknown) => error instanceof AiGatewayError
+      && error.attempts[0]?.detail === undefined
+      && !JSON.stringify(error).includes("internal metadata"),
+  );
+});
+
+test("fails fast without retrying when fetchImpl throws a non-retryable AiGatewayError", async () => {
+  let calls = 0;
+  await assert.rejects(
+    callAiGateway({
+      providers,
+      messages: [{ role: "user", content: "hello" }],
+      maxTokens: 100,
+      fetchImpl: async () => {
+        calls += 1;
+        throw new AiGatewayError("AI_PROVIDER", "Provider URL must be a public HTTPS address", false, [
+          { provider: "custom", code: "AI_PROVIDER", elapsedMs: 0, detail: "Provider URL must be a public HTTPS address" },
+        ]);
+      },
+    }),
+    (error: unknown) => error instanceof AiGatewayError && !error.retryable && calls === 1,
+  );
+});

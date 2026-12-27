@@ -60,7 +60,43 @@ test("desktop RPC isolates owners, unloads on stop and rejects pending work on e
     await host.stop(owner, "test.plugin");
     await rejected;
     assert.equal(processes[0].killed, true);
+    assert.deepEqual(fs.readdirSync(directory).filter((name) => name.startsWith("run-")), []);
     await assert.rejects(host.invoke(owner, "test.plugin", "echo", {}), /not running/);
+  } finally { host.dispose(); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test("cleans up stale, replaced, and failed extension runtime directories", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "navopath-extension-cleanup-"));
+  const stale = path.join(directory, "run-stale-000000000000-abc");
+  const keep = path.join(directory, "keep-data");
+  fs.mkdirSync(stale, { recursive: true });
+  fs.mkdirSync(keep, { recursive: true });
+  let failStartup = false;
+  const utilityProcess = { fork: () => {
+    const process = new EventEmitter();
+    process.postMessage = (message) => queueMicrotask(() => process.emit("message", { id: message.id, result: null }));
+    process.kill = () => { process.emit("exit", 0); };
+    queueMicrotask(() => process.emit("message", failStartup ? { type: "startup-error", error: "boom" } : { type: "ready" }));
+    return process;
+  } };
+  const host = createExtensionHost({ rootDirectory: () => directory, utilityProcess, shell: {} });
+  const owner = Object.assign(new EventEmitter(), { id: 1 });
+  const files = { "entry.cjs": { encoding: "utf8", data: "module.exports={}" } };
+  const hash = crypto.createHash("sha256").update(JSON.stringify(files)).digest("hex");
+  const runDirs = () => fs.readdirSync(directory).filter((name) => name.startsWith("run-"));
+  try {
+    await host.start(owner, "test.plugin", hash, files, "entry.cjs");
+    assert.equal(runDirs().length, 1);
+    assert.equal(fs.existsSync(stale), false);
+    assert.equal(fs.existsSync(keep), true);
+
+    await host.start(owner, "test.plugin", hash, files, "entry.cjs");
+    assert.equal(runDirs().length, 1);
+
+    failStartup = true;
+    await assert.rejects(host.start(owner, "test.plugin", hash, files, "entry.cjs"), /boom/);
+    assert.deepEqual(runDirs(), []);
+    assert.equal(fs.existsSync(keep), true);
   } finally { host.dispose(); fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

@@ -18,6 +18,23 @@ const workingRef = process.env.EXTENSION_CATALOG_REF
 const catalogRef = workingRef === 'desktop-beta' ? 'desktop-beta' : 'main';
 const base = `https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/${catalogRef}/public/extensions`;
 const check = process.argv.includes('--check');
+const offline = process.argv.includes('--offline');
+const TRANSIENT_NETWORK_RE = /ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE|ABORT_ERR|socket hang up|timed out|operation was aborted/i;
+async function fetchWithRetry(url, attempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await fetchExtensionPackage(url);
+    } catch (error) {
+      lastError = error;
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+      const message = error instanceof Error ? `${error.name} ${code} ${error.message}` : String(error);
+      if (attempt === attempts || !TRANSIENT_NETWORK_RE.test(message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 500 : 1500));
+    }
+  }
+  throw lastError;
+}
 const catalog = { version: 1, name: 'NavoPath Community', packages: [] };
 const output = resolve(root, 'public/extensions/packages');
 await mkdir(output, { recursive: true });
@@ -96,12 +113,14 @@ for (const entry of registry) {
   if (entry.publishedAt !== undefined && (typeof entry.publishedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(entry.publishedAt) || !Number.isFinite(Date.parse(entry.publishedAt)))) throw new Error(`Invalid publish date: ${manifest.id}`);
   const iconUrl = entry.iconUrl ? publicHttps(entry.iconUrl) : undefined;
   if (manifest.icon && !iconUrl) throw new Error(`Community plugin icon needs iconUrl: ${manifest.id}`);
-  if (check) {
-    const bytes = await fetchExtensionPackage(downloadUrl);
+  if (check && !offline) {
+    const bytes = await fetchWithRetry(downloadUrl);
     if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw new Error(`Release hash mismatch: ${manifest.id}`);
     const { readPackage } = await import('../src/extensions/packages.ts');
     const pkg = await readPackage(new Uint8Array(bytes));
     if (JSON.stringify(pkg.manifest) !== JSON.stringify(manifest)) throw new Error(`Release manifest mismatch: ${manifest.id}`);
+  } else if (check && offline) {
+    console.log(`Skipped remote release verification (--offline): ${manifest.id}`);
   }
   catalog.packages.push({manifest,downloadUrl,sha256:entry.sha256,...(entry.previewUrl ? {previewUrl:publicHttps(entry.previewUrl)} : {}),...(entry.previewUrls ? {previewUrls:{light:publicHttps(entry.previewUrls.light),dark:publicHttps(entry.previewUrls.dark)}} : {}),...(iconUrl ? {iconUrl} : {}),...(entry.downloads !== undefined ? {downloads:entry.downloads} : {}),...(entry.publishedAt ? {publishedAt:entry.publishedAt} : {})});
 }

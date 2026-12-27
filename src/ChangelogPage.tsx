@@ -235,7 +235,22 @@ function accountLanguage(): Language {
 
 export default function ChangelogPage() {
   const [language, setLanguage] = useState<Language>(accountLanguage);
-  const { blocks, dates } = useMemo(() => parseStructuredChangelog(changelog, language), [language]);
+  const loader = changelog as unknown as string | (() => Promise<string>);
+  const [source, setSource] = useState<string>(() => (typeof loader === "string" ? loader : ""));
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    if (typeof loader === "string") return;
+    let active = true;
+    setLoadError(false);
+    void loader().then(
+      (text) => { if (active) setSource(text); },
+      () => { if (active) setLoadError(true); },
+    );
+    return () => { active = false; };
+  }, [loader]);
+
+  const { blocks, dates } = useMemo(() => parseStructuredChangelog(source, language), [source, language]);
 
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
@@ -252,29 +267,40 @@ export default function ChangelogPage() {
         </div>
       </div>
     </nav>
-    <div className="np-changelog-layout">
-      <article>{blocks.map((block, index) => {
-        if (block.type === "h1") return <Fragment key={index}>
-          <h1>{block.text}</h1>
-          <details className="np-changelog-mobile-toc">
-            <summary>{language === "zh" ? "本页快速目录" : "On this page"}</summary>
-            <nav aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>
-              {dates.map(({ id, date }) => <a key={id} href={`#${id}`}>{date}</a>)}
-            </nav>
-          </details>
-        </Fragment>;
-        if (block.type === "h2") return <h2 id={block.id} key={index}>{block.text}</h2>;
-        if (block.type === "h3") return <h3 key={index}>{block.text}</h3>;
-        if (block.type === "h4") return <h4 key={index}>{block.text}</h4>;
-        if (block.type === "li") return <p className="entry" key={index}>{block.text}</p>;
-        return <p key={index}>{block.text}</p>;
-      })}</article>
-      <aside className="np-changelog-toc">
-        <nav className="np-changelog-desktop-toc" aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>
-          <span>{language === "zh" ? "本页内容" : "ON THIS PAGE"}</span>
-          {dates.map(({ id, date }) => <a key={id} href={`#${id}`}>{date}</a>)}
-        </nav>
-      </aside>
-    </div>
+    {!source ? (
+      <div className="np-changelog-layout">
+        <article>
+          <h1>{language === "zh" ? "NavoPath 更新日志" : "NavoPath Changelog"}</h1>
+          <p>{loadError
+            ? (language === "zh" ? "更新日志暂时无法加载，请刷新页面重试。" : "Release notes could not be loaded. Refresh to try again.")
+            : (language === "zh" ? "正在加载更新日志…" : "Loading release notes…")}</p>
+        </article>
+      </div>
+    ) : (
+      <div className="np-changelog-layout">
+        <article>{blocks.map((block, index) => {
+          if (block.type === "h1") return <Fragment key={index}>
+            <h1>{block.text}</h1>
+            <details className="np-changelog-mobile-toc">
+              <summary>{language === "zh" ? "本页快速目录" : "On this page"}</summary>
+              <nav aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>
+                {dates.map(({ id, date }) => <a key={id} href={`#${id}`}>{date}</a>)}
+              </nav>
+            </details>
+          </Fragment>;
+          if (block.type === "h2") return <h2 id={block.id} key={index}>{block.text}</h2>;
+          if (block.type === "h3") return <h3 key={index}>{block.text}</h3>;
+          if (block.type === "h4") return <h4 key={index}>{block.text}</h4>;
+          if (block.type === "li") return <p className="entry" key={index}>{block.text}</p>;
+          return <p key={index}>{block.text}</p>;
+        })}</article>
+        <aside className="np-changelog-toc">
+          <nav className="np-changelog-desktop-toc" aria-label={language === "zh" ? "更新日志目录" : "Changelog contents"}>
+            <span>{language === "zh" ? "本页内容" : "ON THIS PAGE"}</span>
+            {dates.map(({ id, date }) => <a key={id} href={`#${id}`}>{date}</a>)}
+          </nav>
+        </aside>
+      </div>
+    )}
   </main>;
 }

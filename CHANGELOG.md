@@ -2,6 +2,31 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 42
+
+#### 改进
+
+- 桌面端插件停止、重启或启动失败后自动清理临时运行目录，并在启动新插件时顺手回收历史遗留目录，避免长期占用磁盘空间。
+- 同步删除记录现在会在保留 180 天后自动过期清理，减小长期同步和备份的体积。
+- 更新日志改为按需加载紧凑二进制资源，显著减小页面脚本体积。
+
+#### 修复
+
+- 修复后台定时同步进行中或暂停时手动点击同步可能复用该次结果、导致未实际执行或未提示错误的问题。
+- 修复自定义工作区时鼠标划过非当前区域控件仍显示抓手光标与高亮描边的问题。
+
+### Cloud
+
+#### 修复
+
+- 修复不符合规范的外部日历地址被误报为服务器内部错误的问题，现返回明确的拒绝提示。
+- 修复 AI 日期计算在不同本地时区下可能偏移一天的问题，统一使用 UTC 日期运算。
+
+#### 安全与兼容性
+
+- 自定义 AI 服务地址与外部日历订阅现均实施严格的公网 HTTPS 与解析地址校验，阻止内网、本地、保留及非规范 IPv6 地址访问，并在请求连接阶段固定已校验地址。
+- 服务间密钥校验改用恒定时间比较，不再回显上游非结构化错误正文。
+
 ### Desktop · 2.2.3 Beta 41
 
 #### 改进
@@ -4536,6 +4561,31 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 42
+
+#### Improved
+
+- Desktop extensions now automatically remove temporary runtime directories when stopped, restarted, or failing to start, and sweep leftover directories on startup to prevent unbounded disk growth.
+- Sync deletion records older than 180 days are now automatically pruned to keep ongoing sync snapshots and backups compact.
+- Release notes now load from a compact binary asset on demand, substantially reducing page script size.
+
+#### Fixed
+
+- Fixed manual sync potentially reusing an in-flight or paused background sync tick instead of running its own sync and surfacing errors.
+- Fixed workspace customization showing a grab cursor and hover outline on controls outside the currently active editing area.
+
+### Cloud
+
+#### Fixed
+
+- Fixed disallowed external calendar URLs being reported as generic server errors instead of clear permission errors.
+- Fixed AI date calculations shifting by a day in certain local time zones by using UTC date arithmetic consistently.
+
+#### Security & Compatibility
+
+- Custom AI provider URLs and external calendar feeds now enforce strict public HTTPS and DNS-pinned validation, blocking private, local, reserved, and non-canonical IPv6 destinations at connection time.
+- Service-to-service key checks now use constant-time comparison, and unstructured upstream error bodies are no longer echoed to callers.
 
 ### Desktop · 2.2.3 Beta 41
 

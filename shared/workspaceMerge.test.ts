@@ -26,4 +26,14 @@ describe("external activity sync deduplication",()=>{
   const merged=mergeWorkspaceData(workspace([removed]),workspace([],{deleted:{"timeEntries:gone":"2026-11-29T08:02:00Z"}}),"2026-11-29T09:00:00Z");
   expect(merged.timeEntries).toEqual([]);expect(merged.sync.deleted["timeEntries:gone"]).toBe("2026-11-29T08:02:00Z");
  });
+ it("prunes tombstones older than 180 days after filtering stale items",()=>{
+  const stale=entry("old",100,160,"2026-01-01T08:00:00Z","2026-01-01T08:01:00Z","2026-01-01T08:01:00Z");
+  const merged=mergeWorkspaceData(
+   workspace([stale]),
+   workspace([],{deleted:{"timeEntries:old":"2026-01-02T00:00:00Z","timeEntries:recent":"2026-10-01T00:00:00Z"}}),
+   "2026-12-28T00:00:00Z",
+  );
+  expect(merged.timeEntries).toEqual([]);
+  expect(merged.sync.deleted).toEqual({"timeEntries:recent":"2026-10-01T00:00:00Z"});
+ });
 });

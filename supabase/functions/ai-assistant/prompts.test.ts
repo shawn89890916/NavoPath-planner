@@ -37,3 +37,10 @@ test("global agent final responses declare Markdown format", () => {
   assert.match(prompt, /"format":"markdown"/);
   assert.match(prompt, /Never include raw HTML/);
 });
+
+test("chat prompt computes yesterday using UTC across month and year boundaries", () => {
+  const jan1 = chatPrompt({ ...context, currentDate: "2027-01-01", tomorrow: "2027-01-02", dayAfterTomorrow: "2027-01-03" });
+  assert.match(jan1, /"昨天" → 2026-12-31/);
+  const mar1 = chatPrompt({ ...context, currentDate: "2027-03-01", tomorrow: "2027-03-02", dayAfterTomorrow: "2027-03-03" });
+  assert.match(mar1, /"昨天" → 2027-02-28/);
+});

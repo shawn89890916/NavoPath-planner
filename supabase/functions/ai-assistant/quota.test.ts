@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorizeAi, quotaWeek } from "./quota.ts";
+import { authorizeAi, constantTimeEqual, quotaWeek } from "./quota.ts";
 
 const auth = async () => "user";
 const usage = { used: 35, remaining: 0, allowed: true };
@@ -54,3 +54,12 @@ for (const limit of [100, 0]) {
     assert.equal((await authorizeAi("quota", "", 35, auth, read)).quota?.limit, limit);
   });
 }
+
+test("constantTimeEqual compares full strings without early exit", () => {
+  assert.equal(constantTimeEqual("secret-token", "secret-token"), true);
+  assert.equal(constantTimeEqual("", ""), true);
+  assert.equal(constantTimeEqual("secret-token", "secret-tokeN"), false);
+  assert.equal(constantTimeEqual("short", "much-longer"), false);
+  assert.equal(constantTimeEqual("密钥", "密钥"), true);
+  assert.equal(constantTimeEqual("密钥", "密匙"), false);
+});

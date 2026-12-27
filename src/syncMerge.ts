@@ -1,7 +1,7 @@
 import type { PlannerData } from "./types";
 import { normalizeData } from "./browserFallback";
 import {
-  SYNC_COLLECTIONS, mergeDeleted, mergeWorkspaceData, pruneSupersededTombstones,
+  SYNC_COLLECTIONS, mergeDeleted, mergeWorkspaceData, pruneExpiredTombstones, pruneSupersededTombstones,
   syncItems, syncReferenceTime, tombstoneTime,
 } from "../shared/workspaceMerge";
 
@@ -27,6 +27,7 @@ export function withDeletionTombstones(
     }
   }
   pruneSupersededTombstones(next, deleted, deletionTime);
+  pruneExpiredTombstones(deleted, deletionTime);
   if (!previous && Object.keys(deleted).length === 0 && !next.sync) return next;
   return { ...next, sync: { deleted } };
 }

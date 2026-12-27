@@ -11,6 +11,7 @@ export type WorkspaceShape = { sync?: { deleted?: Record<string, string> } };
 const COLLECTION_NAMES = new Set<string>(SYNC_COLLECTIONS);
 const MAX_CLOCK_SKEW_MS = 7 * 24 * 60 * 60 * 1_000;
 const MAX_TIMESTAMP_MS = Date.parse("9999-12-31T23:59:59.999Z");
+export const TOMBSTONE_TTL_MS = 180 * 24 * 60 * 60 * 1_000;
 
 export function syncItems(data: WorkspaceShape, collection: SyncCollection): SyncItem[] {
   const value = (data as Record<string, unknown>)[collection];
@@ -56,6 +57,14 @@ export function pruneSupersededTombstones(data: WorkspaceShape, deleted: Record<
       const deletedAt = tombstoneTime(deleted[key], referenceTime);
       if (deletedAt !== null && deletedAt < syncItemTime(item)) delete deleted[key];
     }
+  }
+}
+
+export function pruneExpiredTombstones(deleted: Record<string, string>, referenceTime: number) {
+  const cutoff = referenceTime - TOMBSTONE_TTL_MS;
+  for (const [key, value] of Object.entries(deleted)) {
+    const time = tombstoneTime(value, referenceTime);
+    if (time === null || time < cutoff) delete deleted[key];
   }
 }
 
@@ -126,11 +135,13 @@ export function mergeWorkspaceData<T extends WorkspaceShape>(remote: T, local: T
   for (const collection of SYNC_COLLECTIONS) {
     const byId = new Map<string, SyncItem>();
     for (const item of syncItems(remote, collection)) if (item.id) byId.set(item.id, item);
-    const taskIds = new Set(syncItems(merged, "tasks").map(task => task.id).filter((id): id is string => typeof id === "string"));
+    const taskIds = collection === "timeEntries"
+      ? new Set(syncItems(merged, "tasks").map(task => task.id).filter((id): id is string => typeof id === "string"))
+      : null;
     for (const item of syncItems(local, collection)) {
       if (!item.id) continue;
       const current = byId.get(item.id);
-      if (collection === "timeEntries" && current && isWeReadCounter(current) && isWeReadCounter(item) &&
+      if (taskIds && current && isWeReadCounter(current) && isWeReadCounter(item) &&
           current.external!.provider === item.external!.provider && current.external!.streamId === item.external!.streamId &&
           current.external!.fromSeconds === item.external!.fromSeconds) {
         byId.set(item.id, mergeExternalCounterPair(current, item, taskIds));
@@ -140,10 +151,11 @@ export function mergeWorkspaceData<T extends WorkspaceShape>(remote: T, local: T
       const deletedAt = tombstoneTime(deleted[`${collection}:${item.id}`], referenceTime);
       return deletedAt === null || deletedAt < syncItemTime(item);
     });
-    if (collection === "timeEntries") values = dedupeExternalCounters(values, taskIds);
+    if (taskIds) values = dedupeExternalCounters(values, taskIds);
     merged[collection] = values;
   }
   pruneSupersededTombstones(merged, deleted, referenceTime);
+  pruneExpiredTombstones(deleted, referenceTime);
   const localRecord = local as Record<string, unknown>;
   const remoteRecord = remote as Record<string, unknown>;
   merged.chat = localRecord.chat || remoteRecord.chat || [];

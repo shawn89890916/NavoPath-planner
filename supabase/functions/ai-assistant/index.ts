@@ -35,7 +35,8 @@ const corsHeaders = {
   "Content-Type": "application/json; charset=utf-8",
 };
 
-import { authorizeAi } from "./quota.ts";
+import { authorizeAi, constantTimeEqual } from "./quota.ts";
+import { createPinnedAiFetch, validateAiProviderBaseUrl } from "./network.ts";
 const STABLE_MODEL = Deno.env.get("DEEPSEEK_DEFAULT_MODEL")?.trim() || "deepseek-v4.1-flash";
 const MANAGED_WEEKLY_CHAT_LIMIT = Number(Deno.env.get("AI_MANAGED_WEEKLY_CHAT_LIMIT") || "35") || 35;
 const AI_GATEWAY_VERSION = "2026-09-24.1";
@@ -53,14 +54,14 @@ function resolveModel(model: string): string {
 }
 
 function getTomorrow(dateStr: string): string {
-  const d = new Date(`${dateStr}T00:00:00`);
-  d.setDate(d.getDate() + 1);
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
 
 function getDayAfterTomorrow(dateStr: string): string {
-  const d = new Date(`${dateStr}T00:00:00`);
-  d.setDate(d.getDate() + 2);
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 2);
   return d.toISOString().slice(0, 10);
 }
 
@@ -142,9 +143,20 @@ async function callDeepSeek(
   const configuredKey = providerConfig?.apiKey || apiKey;
   if (configuredKey) {
     const isChatGpt = providerConfig?.provider === "chatgpt";
+    const resolvedBaseUrl = isChatGpt ? "https://api.openai.com/v1" : (providerConfig?.baseUrl || Deno.env.get("DEEPSEEK_BASE_URL") || "https://api.deepseek.com");
+    if (providerConfig?.apiKey && !isChatGpt && providerConfig.baseUrl) {
+      try {
+        validateAiProviderBaseUrl(providerConfig.baseUrl);
+      } catch {
+        const providerName = providerConfig?.provider === "siliconflow" || providerConfig?.provider === "openai" || providerConfig?.provider === "anthropic" || providerConfig?.provider === "zhipu" || providerConfig?.provider === "qwen" || providerConfig?.provider === "openai-compatible" ? providerConfig.provider : "deepseek";
+        throw new AiGatewayError("AI_PROVIDER", "Provider URL must be a public HTTPS address", false, [
+          { provider: providerName, code: "AI_PROVIDER", elapsedMs: 0, detail: "Provider URL must be a public HTTPS address" },
+        ]);
+      }
+    }
     providers.push({
       name: isChatGpt || providerConfig?.provider === "siliconflow" || providerConfig?.provider === "openai" || providerConfig?.provider === "anthropic" || providerConfig?.provider === "zhipu" || providerConfig?.provider === "qwen" || providerConfig?.provider === "openai-compatible" ? providerConfig.provider : "deepseek",
-      baseUrl: isChatGpt ? "https://api.openai.com/v1" : (providerConfig?.baseUrl || Deno.env.get("DEEPSEEK_BASE_URL") || "https://api.deepseek.com"),
+      baseUrl: resolvedBaseUrl,
       apiKey: configuredKey,
       model: providerConfig?.model || model,
       supportsReasoning: true,
@@ -166,6 +178,7 @@ async function callDeepSeek(
     reasoningMode,
     perProviderTimeoutMs: 25_000,
     totalTimeoutMs: 30_000,
+    fetchImpl: providerConfig?.apiKey ? createPinnedAiFetch() : undefined,
     signal,
     onAttempt: (attempt) => console.log("AI gateway attempt", { requestId, ...attempt }),
   });
@@ -743,13 +756,23 @@ serve(async (req: Request) => {
     const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY")?.trim() || "";
     const jevApiKey = Deno.env.get("AI_GATEWAY_API_KEY")?.trim() || "";
     const localProviderKey = typeof providerConfig?.apiKey === "string" && providerConfig.apiKey.length <= 8192 ? providerConfig.apiKey.trim() : "";
+    if (localProviderKey && providerConfig?.provider !== "chatgpt" && providerConfig?.baseUrl) {
+      try {
+        validateAiProviderBaseUrl(providerConfig.baseUrl);
+      } catch {
+        return new Response(JSON.stringify({
+          ok: false,
+          error: { code: "AI_PROVIDER", retryable: false, message: "自定义 AI 服务地址必须为公网 HTTPS 地址。" },
+        }), { status: 400, headers: corsHeaders });
+      }
+    }
     const configuredProviders = [localProviderKey ? "local" : "", apiKey ? "deepseek" : "", typeSafeApiKey ? "typesafe-jev" : "", openRouterApiKey ? "openrouter-jev" : "", jevApiKey ? "vercel-jev" : ""].filter(Boolean);
     const hasGenerativeProvider = Boolean(localProviderKey || apiKey);
 
     if (mode === "cloud_decision") {
       const keys = supabaseKeys();
       const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
-      if (!keys.serviceKey || bearer !== keys.serviceKey) return new Response(JSON.stringify({ error: "AI_AUTH" }), { status: 401, headers: corsHeaders });
+      if (!keys.serviceKey || !constantTimeEqual(bearer, keys.serviceKey)) return new Response(JSON.stringify({ error: "AI_AUTH" }), { status: 401, headers: corsHeaders });
       if (!apiKey) return new Response(JSON.stringify({ error: "AI_NOT_CONFIGURED" }), { status: 503, headers: corsHeaders });
       try {
         const decision = await runCloudDecision(apiKey, Deno.env.get("DEEPSEEK_BASE_URL") || "https://api.deepseek.com", STABLE_MODEL, { context: body.cloudContext, tool: body.cloudTool });

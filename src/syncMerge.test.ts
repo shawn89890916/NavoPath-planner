@@ -164,4 +164,13 @@ describe("sync deletion tombstones", () => {
     expect(mergePlannerData(current, tracked).tasks.map((item) => item.id)).toEqual(["restored"]);
     expect(restored.tasks[0].updatedAt).toBe("2026-07-26T12:00:00.001Z");
   });
+
+  it("prunes expired tombstones while keeping tombstones inside the 180-day window", () => {
+    const previous = data([], {
+      "tasks:expired": "2026-01-01T00:00:00.000Z",
+      "tasks:kept": "2026-07-02T00:00:00.000Z",
+    });
+    const next = withDeletionTombstones(previous, data([]), "2026-12-28T00:00:00.000Z");
+    expect(next.sync?.deleted).toEqual({ "tasks:kept": "2026-07-02T00:00:00.000Z" });
+  });
 });

@@ -142,6 +142,7 @@ export class SyncScheduler {
   private timer: ReturnType<typeof setInterval> | null = null;
   private runningPromise: Promise<SyncTickResult> | null = null;
   private runningDirection: SyncDirection | null = null;
+  private runningReason: SyncReason | null = null;
   private queuedPromise: Promise<SyncTickResult> | null = null;
   private queuedDirection: SyncDirection | null = null;
   private queuedReason: SyncReason | null = null;
@@ -200,7 +201,10 @@ export class SyncScheduler {
 
   private runScheduled(reason: SyncReason, direction: SyncDirection): Promise<SyncTickResult> {
     if (!this.runningPromise) return this.startTick(reason, direction);
-    if (this.runningDirection === "both" || this.runningDirection === direction) {
+    if (
+      (this.runningDirection === "both" || this.runningDirection === direction)
+      && (reason !== "manual" || this.runningReason === "manual")
+    ) {
       return this.runningPromise;
     }
 
@@ -236,9 +240,11 @@ export class SyncScheduler {
       if (this.runningPromise === trackedPromise) {
         this.runningPromise = null;
         this.runningDirection = null;
+        this.runningReason = null;
       }
     });
     this.runningDirection = direction;
+    this.runningReason = reason;
     this.runningPromise = trackedPromise;
     return trackedPromise;
   }

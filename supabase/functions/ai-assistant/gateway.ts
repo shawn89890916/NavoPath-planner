@@ -51,13 +51,9 @@ async function responseDetail(response: Response): Promise<string | undefined> {
   try {
     const text = await response.text();
     if (!text) return undefined;
-    try {
-      const payload = JSON.parse(text) as Record<string, unknown>;
-      const nested = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : undefined;
-      return safeProviderDetail(nested?.message || payload.message || nested?.code || payload.code || text);
-    } catch {
-      return safeProviderDetail(text);
-    }
+    const payload = JSON.parse(text) as Record<string, unknown>;
+    const nested = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : undefined;
+    return safeProviderDetail(nested?.message || payload.message || nested?.code || payload.code);
   } catch {
     return undefined;
   }
@@ -288,6 +284,7 @@ export async function callAiGateway(params: {
       params.onAttempt?.({ provider: provider.name, ok: true, status: response.status, elapsedMs });
       return { content, provider: provider.name, model: provider.model, attempts: attempts.length + 1 };
     } catch (error) {
+      if (error instanceof AiGatewayError && !error.retryable) throw error;
       const elapsedMs = Date.now() - startedAt;
       const code: GatewayErrorCode = error instanceof DOMException && error.name === "AbortError" ? "AI_TIMEOUT" : "AI_PROVIDER";
       attempts.push({ provider: provider.name, code, elapsedMs });

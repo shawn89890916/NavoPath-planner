@@ -2,7 +2,8 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parseIcsOccurrences } from "./ics.ts";
 import { removeSourceAfterInitialSyncFailure, replaceOccurrences } from "./occurrences.ts";
-import { assertPublicCalendarHost, validateCalendarUrl } from "./security.ts";
+import { fetchCalendar, safeCalendarError } from "./fetch.ts";
+import { validateCalendarUrl } from "./security.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,25 +13,9 @@ const corsHeaders = {
 };
 
 const MAX_SOURCES = 10;
-const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_REDIRECTS = 3;
-const FETCH_TIMEOUT_MS = 10_000;
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
-}
-
-function safeCalendarError(error: unknown) {
-  const message = error instanceof Error ? error.message : "";
-  if (/exceeds 5 MB/i.test(message)) return "Calendar feed exceeds 5 MB";
-  if (/redirect limit/i.test(message)) return "Calendar redirect limit exceeded";
-  if (/request failed \(\d{3}\)/i.test(message)) return message.match(/Calendar request failed \(\d{3}\)/i)?.[0] || "Calendar request failed";
-  if (/encryption is not configured/i.test(message)) return "ICS encryption is not configured";
-  if (/authentication required/i.test(message)) return "Authentication required";
-  if (/malformed|invalid calendar|invalid ics|parse/i.test(message)) return "Calendar feed is invalid";
-  if (/abort|timed? out|timeout/i.test(message)) return "Calendar request timed out";
-  if (/https|port 443|private|loopback|link-local|public address|dns resolution/i.test(message)) return "Calendar address is not permitted";
-  return "Calendar sync failed";
 }
 
 function bytesToBase64(bytes: Uint8Array) {
@@ -65,56 +50,6 @@ async function encryptUrl(admin: CalendarClient, value: string) {
 async function decryptUrl(admin: CalendarClient, ciphertext: string, iv: string) {
   const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64ToBytes(iv) }, await encryptionKey(admin), base64ToBytes(ciphertext));
   return new TextDecoder().decode(decrypted);
-}
-
-async function fetchCalendar(rawUrl: string, conditional: { etag?: string; lastModified?: string } = {}) {
-  let url = validateCalendarUrl(rawUrl);
-  for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
-    await assertPublicCalendarHost(url);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    try {
-      const result = await fetch(url, {
-        redirect: "manual",
-        signal: controller.signal,
-        headers: {
-          accept: "text/calendar,text/plain;q=0.8",
-          ...(conditional.etag ? { "if-none-match": conditional.etag } : {}),
-          ...(conditional.lastModified ? { "if-modified-since": conditional.lastModified } : {}),
-        },
-      });
-      if (result.status === 304) return { notModified: true as const, etag: conditional.etag, lastModified: conditional.lastModified };
-      if (result.status >= 300 && result.status < 400) {
-        const location = result.headers.get("location");
-        if (!location || redirect === MAX_REDIRECTS) throw new Error("Calendar redirect limit exceeded");
-        url = validateCalendarUrl(new URL(location, url).toString());
-        continue;
-      }
-      if (!result.ok || !result.body) throw new Error(`Calendar request failed (${result.status})`);
-      const declared = Number(result.headers.get("content-length"));
-      if (declared > MAX_BYTES) throw new Error("Calendar feed exceeds 5 MB");
-      const reader = result.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > MAX_BYTES) {
-          await reader.cancel();
-          throw new Error("Calendar feed exceeds 5 MB");
-        }
-        chunks.push(value);
-      }
-      const body = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
-      return { notModified: false as const, text: new TextDecoder().decode(body), etag: result.headers.get("etag") || undefined, lastModified: result.headers.get("last-modified") || undefined };
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-  throw new Error("Calendar redirect limit exceeded");
 }
 
 function syncWindow() {

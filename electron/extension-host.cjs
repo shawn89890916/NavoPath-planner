@@ -47,7 +47,32 @@ function createExtensionHost({ rootDirectory, utilityProcess, shell }) {
   const operations = new Map();
   const owners = new WeakSet();
   let disposed = false;
+  let swept = false;
   let sequence = 0;
+  function cleanupDirectory(directory) {
+    if (!directory) return;
+    try {
+      const root = path.resolve(rootDirectory());
+      const target = path.resolve(directory);
+      if (target.startsWith(`${root}${path.sep}`) && path.basename(target).startsWith("run-")) {
+        fs.rmSync(target, { recursive: true, force: true });
+      }
+    } catch { /* ignore cleanup errors for already-removed or locked files */ }
+  }
+  function sweepStaleDirectories() {
+    if (swept) return;
+    swept = true;
+    try {
+      const root = rootDirectory();
+      if (!fs.existsSync(root)) return;
+      const active = new Set([...workers.values()].map((worker) => path.resolve(worker.directory)));
+      for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !entry.name.startsWith("run-")) continue;
+        const target = path.resolve(root, entry.name);
+        if (!active.has(target)) cleanupDirectory(target);
+      }
+    } catch { /* ignore stale sweep failures */ }
+  }
   function ownedKey(owner, key) { validateKey(key); return `${owner.id}:${key}`; }
   function serialize(owner, key, operation) {
     const id = ownedKey(owner, key);
@@ -78,6 +103,7 @@ function createExtensionHost({ rootDirectory, utilityProcess, shell }) {
     });
     for (const pending of worker.pending.values()) pending.reject(new Error("Extension stopped"));
     worker.pending.clear();
+    cleanupDirectory(worker.directory);
   }
   async function start(owner, key, hash, files, entry) {
     const id = ownedKey(owner, key);
@@ -96,16 +122,23 @@ function createExtensionHost({ rootDirectory, utilityProcess, shell }) {
     // mkdtemp supplies a fresh directory even when hash prefixes coincide.
     const root = rootDirectory();
     fs.mkdirSync(root, { recursive: true });
+    sweepStaleDirectories();
     const label = `run-${crypto.createHash("sha256").update(key).digest("hex").slice(0, 12)}-${hash.slice(0, 12)}-`;
     const directory = fs.mkdtempSync(path.join(root, label));
-    for (const [name, bytes] of decoded) {
-      const destination = path.resolve(directory, name);
-      if (!destination.startsWith(`${path.resolve(directory)}${path.sep}`)) throw new Error("Extension path escaped package");
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.writeFileSync(destination, bytes, { flag: "wx" });
+    let process;
+    try {
+      for (const [name, bytes] of decoded) {
+        const destination = path.resolve(directory, name);
+        if (!destination.startsWith(`${path.resolve(directory)}${path.sep}`)) throw new Error("Extension path escaped package");
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.writeFileSync(destination, bytes, { flag: "wx" });
+      }
+      process = utilityProcess.fork(path.join(__dirname, "extension-worker.cjs"), [path.join(directory, entry)], { cwd: directory, serviceName: `NavoPath extension ${key}`, stdio: "ignore" });
+    } catch (error) {
+      cleanupDirectory(directory);
+      throw error;
     }
-    const process = utilityProcess.fork(path.join(__dirname, "extension-worker.cjs"), [path.join(directory, entry)], { cwd: directory, serviceName: `NavoPath extension ${key}`, stdio: "ignore" });
-    const worker = { process, owner, key, pending: new Map() };
+    const worker = { process, owner, key, directory, pending: new Map() };
     workers.set(id, worker);
     const ready = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Extension startup timed out")), 15_000);
@@ -127,6 +160,7 @@ function createExtensionHost({ rootDirectory, utilityProcess, shell }) {
         if (workers.get(id) === worker) workers.delete(id);
         for (const pending of worker.pending.values()) pending.reject(new Error("Extension process exited"));
         worker.pending.clear();
+        cleanupDirectory(worker.directory);
       });
     });
     if (!owners.has(owner)) {
@@ -148,7 +182,16 @@ function createExtensionHost({ rootDirectory, utilityProcess, shell }) {
     },
     async fetch(url) { return Array.from(await fetchExtensionPackage(url)); },
     async openDirectory() { const directory = rootDirectory(); fs.mkdirSync(directory, { recursive: true }); const error = await shell.openPath(directory); if (error) throw new Error(error); },
-    dispose() { disposed = true; for (const worker of workers.values()) { worker.process.kill(); for (const pending of worker.pending.values()) pending.reject(new Error("Application closed")); } workers.clear(); },
+    dispose() {
+      disposed = true;
+      for (const worker of workers.values()) {
+        worker.process.once("exit", () => cleanupDirectory(worker.directory));
+        worker.process.kill();
+        cleanupDirectory(worker.directory);
+        for (const pending of worker.pending.values()) pending.reject(new Error("Application closed"));
+      }
+      workers.clear();
+    },
   };
 }
 module.exports = { createExtensionHost, validateKey, validateFilePath, decodeFiles, readOfficialPackage };

@@ -145,10 +145,12 @@
 [data-edit-area="tasks"] :is([data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add),
 [data-edit-area="timeline"] :is(.df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
   --edit-rule: color-mix(in srgb, var(--text-muted) 36%, transparent);
+  --edit-cursor: grab;
+  --edit-hover-outline: var(--accent-active);
 }
 [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
   touch-action: none;
-  cursor: grab;
+  cursor: var(--edit-cursor, default);
   user-select: none;
   outline: 1px dashed var(--edit-rule, transparent);
   outline-offset: 2px;
@@ -158,10 +160,11 @@
 [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) > * {
   pointer-events: none;
 }
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab):is(:hover, .is-dragging-source) {
-  outline: 1px solid var(--accent-active);
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab):hover {
+  outline: 1px solid var(--edit-hover-outline, transparent);
 }
 [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab).is-dragging-source {
+  outline: 1px solid var(--accent-active);
   opacity: 0.38;
 }
 [data-edit-area="toolbar"] .df-toolbar-item:is([data-toolbar-kind$="spacer"], [data-toolbar-kind="divider"]) {

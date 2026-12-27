@@ -368,4 +368,55 @@ describe("SyncScheduler", () => {
       vi.useRealTimers();
     }
   });
+
+  it("queues a manual run behind an in-flight interval tick so errors surface", async () => {
+    vi.useFakeTimers();
+    let releaseFirst: (() => void) | undefined;
+    const firstBlocked = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let attempts = 0;
+    const scheduler = new SyncScheduler({
+      pushLocal: async () => {
+        attempts += 1;
+        if (attempts === 1) await firstBlocked;
+        throw new Error("boom");
+      },
+    });
+    try {
+      scheduler.setIntervalMinutes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(attempts).toBe(1);
+
+      const manual = scheduler.runNow();
+      releaseFirst?.();
+      await expect(manual).rejects.toThrow("boom");
+      expect(attempts).toBe(2);
+    } finally {
+      scheduler.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("queues a manual run behind a paused interval tick so manual sync still executes", async () => {
+    vi.useFakeTimers();
+    let paused = true;
+    let pushes = 0;
+    const scheduler = new SyncScheduler({
+      isPaused: () => paused,
+      pushLocal: async () => { pushes += 1; },
+      onTick: () => { /* hook */ },
+    });
+    try {
+      scheduler.setIntervalMinutes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(pushes).toBe(0);
+
+      const result = await scheduler.runNow();
+      expect(result.pushedLocal).toBe(true);
+      expect(pushes).toBe(1);
+      paused = false;
+    } finally {
+      scheduler.stop();
+      vi.useRealTimers();
+    }
+  });
 });

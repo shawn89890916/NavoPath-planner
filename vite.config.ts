@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { defineConfig } from "vite";
-import { buildChangelogBrowserModule } from "./scripts/changelog-browser-asset.mjs";
+import { compressChangelogBrowserSource } from "./scripts/changelog-browser-asset.mjs";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
@@ -11,7 +11,17 @@ export default defineConfig({
     enforce: "pre",
     async load(id) {
       if (!id.endsWith("/CHANGELOG.md?raw")) return;
-      return buildChangelogBrowserModule(await readFile(id.slice(0, -4), "utf8"));
+      const source = compressChangelogBrowserSource(await readFile(id.slice(0, -4), "utf8"));
+      const refId = this.emitFile({ type: "asset", name: "changelog.deflate", source });
+      return `import {inflateSync} from "fflate";
+let cached;
+export default async function loadChangelog() {
+  if (cached !== undefined) return cached;
+  const response = await fetch(import.meta.ROLLUP_FILE_URL_${refId});
+  if (!response.ok) throw new Error("Failed to load changelog");
+  cached = new TextDecoder().decode(inflateSync(new Uint8Array(await response.arrayBuffer())));
+  return cached;
+}`;
     },
   }],
   server: {
