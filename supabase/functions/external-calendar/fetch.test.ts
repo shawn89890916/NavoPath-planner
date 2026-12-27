@@ -142,3 +142,39 @@ test("safeCalendarError maps all URL and DNS validation errors to permission den
   assert.equal(safeCalendarError(new Error("Calendar feed exceeds 5 MB")), "Calendar feed exceeds 5 MB");
   assert.equal(safeCalendarError(new Error("Response too large")), "Calendar feed exceeds 5 MB");
 });
+
+test("fetchCalendar decodes gzip ICS feeds and fails over across validated IPs", async () => {
+  const icsText = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR";
+  const gz = new Uint8Array(await new Response(new Blob([icsText]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  const head = new TextEncoder().encode(`HTTP/1.1 200 OK\r\nContent-Type: text/calendar\r\nContent-Encoding: gzip\r\nContent-Length: ${gz.byteLength}\r\n\r\n`);
+  const payload = new Uint8Array(head.byteLength + gz.byteLength);
+  payload.set(head, 0);
+  payload.set(gz, head.byteLength);
+  const tried: string[] = [];
+
+  const result = await fetchCalendar("https://calendar.example.com/feed.ics", {}, {
+    resolveDns: async (_host, type) => type === "A" ? ["93.184.216.34", "93.184.216.35"] : [],
+    network: {
+      async connect(ip) {
+        tried.push(ip);
+        if (ip === "93.184.216.34") throw new Error("unreachable");
+        let off = 0;
+        return {
+          async read(buf) {
+            if (off >= payload.byteLength) return null;
+            const n = Math.min(buf.byteLength, payload.byteLength - off);
+            buf.set(payload.subarray(off, off + n));
+            off += n;
+            return n;
+          },
+          async write(buf) { return buf.byteLength; },
+          close() {},
+        };
+      },
+      async startTls(conn) { return conn; },
+    },
+  });
+  assert.deepEqual(tried, ["93.184.216.34", "93.184.216.35"]);
+  assert.equal(result.notModified, false);
+  if (!result.notModified) assert.equal(result.text, icsText);
+});

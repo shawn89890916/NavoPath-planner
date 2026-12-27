@@ -1,4 +1,4 @@
-import { pinnedHttpRequest, type PinnedNetwork } from "../extension-download/pinned-http.ts";
+import { connectAndRequestPinned, decodePinnedBody, type PinnedNetwork } from "../extension-download/pinned-http.ts";
 import { resolvePublicCalendarHost, validateCalendarUrl } from "./security.ts";
 
 export const MAX_CALENDAR_BYTES = 5 * 1024 * 1024;
@@ -52,7 +52,7 @@ export async function fetchCalendar(
     const addresses = await resolvePublicCalendarHost(url, deps?.resolveDns);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    let result: Awaited<ReturnType<typeof pinnedHttpRequest>> | undefined;
+    let result: Awaited<ReturnType<typeof connectAndRequestPinned>> | undefined;
     try {
       const headers = [
         `GET ${url.pathname}${url.search} HTTP/1.1`,
@@ -64,10 +64,11 @@ export async function fetchCalendar(
       if (etag) headers.push(`If-None-Match: ${etag}`);
       if (lastModified) headers.push(`If-Modified-Since: ${lastModified}`);
       const requestBytes = encoder.encode([...headers, "", ""].join("\r\n"));
-      result = await pinnedHttpRequest(url, addresses[0], controller.signal, network, {
+      result = await connectAndRequestPinned(url, addresses, controller.signal, network, {
         request: requestBytes,
         maxBodyBytes: MAX_CALENDAR_BYTES,
         statusOnly: false,
+        allowCompressed: true,
       });
 
       const status = result.statusCode;
@@ -91,9 +92,10 @@ export async function fetchCalendar(
         if (size > MAX_CALENDAR_BYTES) throw new Error("Calendar feed exceeds 5 MB");
         chunks.push(new Uint8Array(chunk));
       }
-      const body = new Uint8Array(size);
+      const rawBody = new Uint8Array(size);
       let offset = 0;
-      for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
+      for (const chunk of chunks) { rawBody.set(chunk, offset); offset += chunk.length; }
+      const body = await decodePinnedBody(rawBody, result.headers["content-encoding"], MAX_CALENDAR_BYTES);
       return {
         notModified: false as const,
         text: new TextDecoder().decode(body),

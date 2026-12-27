@@ -24,7 +24,8 @@
 
 #### 安全与兼容性
 
-- 自定义 AI 服务地址与外部日历订阅现均实施严格的公网 HTTPS 与解析地址校验，阻止内网、本地、保留及非规范 IPv6 地址访问，并在请求连接阶段固定已校验地址。
+- 自定义 AI 服务地址与外部日历订阅现均实施严格的公网 HTTPS 与解析地址校验，阻止内网、本地、保留及非规范 IPv6 地址访问，并在请求连接阶段固定已校验地址，同时支持受限大小的 gzip/deflate 响应解压与多节点连接顺延重试。
+- ChatGPT 登录授权对话继续使用原生流式传输通道以保持最佳兼容性。
 - 服务间密钥校验改用恒定时间比较，不再回显上游非结构化错误正文。
 
 ### Desktop · 2.2.3 Beta 41
@@ -4584,7 +4585,8 @@
 
 #### Security & Compatibility
 
-- Custom AI provider URLs and external calendar feeds now enforce strict public HTTPS and DNS-pinned validation, blocking private, local, reserved, and non-canonical IPv6 destinations at connection time.
+- Custom AI provider URLs and external calendar feeds now enforce strict public HTTPS and DNS-pinned validation, blocking private, local, reserved, and non-canonical IPv6 destinations at connection time, with bounded gzip/deflate response decoding and pre-write multi-address connect failover.
+- ChatGPT sign-in conversations retain native streaming transport for best compatibility.
 - Service-to-service key checks now use constant-time comparison, and unstructured upstream error bodies are no longer echoed to callers.
 
 ### Desktop · 2.2.3 Beta 41

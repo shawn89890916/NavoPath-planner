@@ -1,5 +1,5 @@
 import { isForbiddenExtensionAddress, validateExtensionUrl } from "../extension-download/download.ts";
-import { pinnedHttpRequest, type PinnedNetwork } from "../extension-download/pinned-http.ts";
+import { connectAndRequestPinned, decodePinnedBody, type PinnedNetwork } from "../extension-download/pinned-http.ts";
 import { AiGatewayError } from "./gateway.ts";
 
 const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -103,12 +103,13 @@ export function createPinnedAiFetch(deps?: {
     requestBytes.set(bodyBytes, headBytes.byteLength);
 
     const signal = init?.signal ?? new AbortController().signal;
-    let res: Awaited<ReturnType<typeof pinnedHttpRequest>> | undefined;
+    let res: Awaited<ReturnType<typeof connectAndRequestPinned>> | undefined;
     try {
-      res = await pinnedHttpRequest(url, addresses[0], signal, network, {
+      res = await connectAndRequestPinned(url, addresses, signal, network, {
         request: requestBytes,
         maxBodyBytes,
         statusOnly: false,
+        allowCompressed: true,
       });
       const chunks: Uint8Array[] = [];
       let total = 0;
@@ -117,16 +118,26 @@ export function createPinnedAiFetch(deps?: {
         if (total > maxBodyBytes) throw new Error("Response too large");
         chunks.push(new Uint8Array(chunk));
       }
-      const responseBody = new Uint8Array(total);
+      const rawBody = new Uint8Array(total);
       let offset = 0;
       for (const chunk of chunks) {
-        responseBody.set(chunk, offset);
+        rawBody.set(chunk, offset);
         offset += chunk.byteLength;
       }
+      const encoding = res.headers["content-encoding"]?.trim().toLowerCase();
+      const responseBody = await decodePinnedBody(rawBody, encoding, maxBodyBytes);
+      const responseHeaders = encoding && encoding !== "identity"
+        ? (() => {
+            const copy = { ...res.headers };
+            delete copy["content-encoding"];
+            delete copy["content-length"];
+            return copy;
+          })()
+        : res.headers;
       const nullBodyStatus = res.statusCode === 204 || res.statusCode === 205 || res.statusCode === 304;
       return new Response(nullBodyStatus ? null : responseBody, {
         status: res.statusCode,
-        headers: res.headers,
+        headers: responseHeaders,
       });
     } catch (error) {
       if (signal.aborted) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pinnedHttpRequest, type Connection } from "./pinned-http.ts";
+import { connectAndRequestPinned, decodePinnedBody, pinnedHttpRequest, type Connection } from "./pinned-http.ts";
 
 function fixture(response: string, fragment = 7) {
   const bytes = new TextEncoder().encode(response);
@@ -56,4 +56,102 @@ test("native Edge transport aborts a pending TCP connection and closes it if it 
   const pending = pinnedHttpRequest(new URL("https://example.com/x"), "8.8.8.8", controller.signal, { ...f.network, connect: () => new Promise(resolve => { finish = resolve; }) });
   controller.abort(); await assert.rejects(pending, /timed out/);
   finish(f.connection); await Promise.resolve(); assert.equal(f.closed(), 1);
+});
+
+async function compressBytes(text: string, format: CompressionFormat): Promise<Uint8Array> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream(format));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+test("allowCompressed accepts gzip and deflate responses and enforces decompressed size cap", async () => {
+  const gz = await compressBytes("hello compressed world", "gzip");
+  assert.equal(new TextDecoder().decode(await decodePinnedBody(gz, "gzip", 1024)), "hello compressed world");
+  const df = await compressBytes("hello deflate world", "deflate");
+  assert.equal(new TextDecoder().decode(await decodePinnedBody(df, "deflate", 1024)), "hello deflate world");
+  assert.equal(new TextDecoder().decode(await decodePinnedBody(new TextEncoder().encode("plain"), "identity", 1024)), "plain");
+
+  const bomb = await compressBytes("A".repeat(2048), "gzip");
+  await assert.rejects(() => decodePinnedBody(bomb, "gzip", 128), /Response too large/);
+  await assert.rejects(() => decodePinnedBody(gz, "br", 1024), /Unsupported content encoding/);
+
+  const wire = new TextEncoder().encode(`HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: ${gz.byteLength}\r\n\r\n`);
+  const full = new Uint8Array(wire.byteLength + gz.byteLength);
+  full.set(wire, 0);
+  full.set(gz, wire.byteLength);
+  const mkNet = () => {
+    let off = 0;
+    const conn: Connection = {
+      async read(buf) {
+        if (off >= full.byteLength) return null;
+        const n = Math.min(buf.byteLength, full.byteLength - off);
+        buf.set(full.subarray(off, off + n));
+        off += n;
+        return n;
+      },
+      async write(buf) { return buf.byteLength; },
+      close() {},
+    };
+    return { connect: async () => conn, startTls: async (c: Connection) => c };
+  };
+  await assert.rejects(
+    pinnedHttpRequest(new URL("https://example.com/x"), "8.8.8.8", new AbortController().signal, mkNet()),
+    /Compressed extension downloads are unsupported/,
+  );
+  const allowed = await pinnedHttpRequest(
+    new URL("https://example.com/x"),
+    "8.8.8.8",
+    new AbortController().signal,
+    mkNet(),
+    { request: new TextEncoder().encode("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n"), maxBodyBytes: 1024, statusOnly: false, allowCompressed: true },
+  );
+  const chunks: Uint8Array[] = [];
+  for await (const c of allowed) chunks.push(new Uint8Array(c));
+  const raw = new Uint8Array(chunks.reduce((s, c) => s + c.byteLength, 0));
+  let o = 0;
+  for (const c of chunks) { raw.set(c, o); o += c.byteLength; }
+  assert.equal(new TextDecoder().decode(await decodePinnedBody(raw, allowed.headers["content-encoding"], 1024)), "hello compressed world");
+});
+
+test("connectAndRequestPinned fails over before writing but never retries after bytes are written", async () => {
+  const attempted: string[] = [];
+  const f = fixture("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+  const res = await connectAndRequestPinned(
+    new URL("https://example.com/x"),
+    ["1.1.1.1", "8.8.8.8"],
+    new AbortController().signal,
+    {
+      async connect(ip) {
+        attempted.push(ip);
+        if (ip === "1.1.1.1") throw new Error("connect ECONNREFUSED");
+        return f.connection;
+      },
+      async startTls(c) { return c; },
+    },
+    { request: new TextEncoder().encode("POST /x HTTP/1.1\r\nHost: example.com\r\n\r\n"), maxBodyBytes: 1024, statusOnly: false },
+  );
+  assert.deepEqual(attempted, ["1.1.1.1", "8.8.8.8"]);
+  assert.equal(await body(res), "ok");
+
+  const attemptedAfterWrite: string[] = [];
+  await assert.rejects(
+    connectAndRequestPinned(
+      new URL("https://example.com/x"),
+      ["1.1.1.1", "8.8.8.8"],
+      new AbortController().signal,
+      {
+        async connect(ip) {
+          attemptedAfterWrite.push(ip);
+          return {
+            read: async () => { throw new Error("reset after write"); },
+            write: async (buf) => buf.byteLength,
+            close() {},
+          };
+        },
+        async startTls(c) { return c; },
+      },
+      { request: new TextEncoder().encode("POST /x HTTP/1.1\r\nHost: example.com\r\n\r\n"), maxBodyBytes: 1024, statusOnly: false },
+    ),
+    /reset after write/,
+  );
+  assert.deepEqual(attemptedAfterWrite, ["1.1.1.1"]);
 });

@@ -113,3 +113,41 @@ test("createPinnedAiFetch rejects private/mapped DNS before connecting and maps 
     (error: unknown) => error instanceof DOMException && error.name === "AbortError",
   );
 });
+
+test("createPinnedAiFetch decodes gzip JSON responses and fails over across validated IPs", async () => {
+  const jsonText = '{"choices":[{"message":{"content":"ok"}}]}';
+  const gz = new Uint8Array(await new Response(new Blob([jsonText]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  const head = new TextEncoder().encode(`HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: ${gz.byteLength}\r\n\r\n`);
+  const payload = new Uint8Array(head.byteLength + gz.byteLength);
+  payload.set(head, 0);
+  payload.set(gz, head.byteLength);
+  const tried: string[] = [];
+
+  const pinnedFetch = createPinnedAiFetch({
+    resolve: async () => ["93.184.216.34", "93.184.216.35"],
+    network: {
+      async connect(ip) {
+        tried.push(ip);
+        if (ip === "93.184.216.34") throw new Error("unreachable");
+        let off = 0;
+        return {
+          async read(buf) {
+            if (off >= payload.byteLength) return null;
+            const n = Math.min(buf.byteLength, payload.byteLength - off);
+            buf.set(payload.subarray(off, off + n));
+            off += n;
+            return n;
+          },
+          async write(buf) { return buf.byteLength; },
+          close() {},
+        };
+      },
+      async startTls(conn) { return conn; },
+    },
+  });
+
+  const res = await pinnedFetch("https://api.example.com/v1/chat/completions", { method: "POST", body: "{}" });
+  assert.deepEqual(tried, ["93.184.216.34", "93.184.216.35"]);
+  assert.equal(res.headers.get("content-encoding"), null);
+  assert.equal(await res.text(), jsonText);
+});

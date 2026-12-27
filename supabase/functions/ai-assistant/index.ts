@@ -178,7 +178,7 @@ async function callDeepSeek(
     reasoningMode,
     perProviderTimeoutMs: 25_000,
     totalTimeoutMs: 30_000,
-    fetchImpl: providerConfig?.apiKey ? createPinnedAiFetch() : undefined,
+    fetchImpl: providerConfig?.apiKey && providerConfig.provider !== "chatgpt" ? createPinnedAiFetch() : undefined,
     signal,
     onAttempt: (attempt) => console.log("AI gateway attempt", { requestId, ...attempt }),
   });

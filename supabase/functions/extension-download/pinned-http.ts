@@ -45,7 +45,7 @@ class Reader {
   }
 }
 export async function pinnedHttpRequest(url: URL, address: string, signal: AbortSignal, network: PinnedNetwork,
-  options?: { request: Uint8Array; maxBodyBytes: number; statusOnly: boolean }): Promise<PinnedResponse> {
+  options?: { request: Uint8Array; maxBodyBytes: number; statusOnly: boolean; allowCompressed?: boolean }): Promise<PinnedResponse> {
   let connection: Connection | undefined;
   let closed = false;
   let rejectConnection: ((error: Error) => void) | undefined;
@@ -107,7 +107,9 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
     const length = headers["content-length"];
     if (transfer && (transfer !== "chunked" || length !== undefined)) throw new Error("Unsupported extension transfer framing");
     if (length !== undefined && (!/^\d+$/.test(length) || !Number.isSafeInteger(Number(length)))) throw new Error("Invalid extension content length");
-    if (headers["content-encoding"] && headers["content-encoding"].toLowerCase() !== "identity") throw new Error("Compressed extension downloads are unsupported");
+    const encoding = headers["content-encoding"]?.toLowerCase();
+    const compressedAllowed = Boolean(options?.allowCompressed && encoding && (encoding === "gzip" || encoding === "x-gzip" || encoding === "deflate"));
+    if (encoding && encoding !== "identity" && !compressedAllowed) throw new Error("Compressed extension downloads are unsupported");
     const cap = options?.maxBodyBytes ?? 20 * 1024 * 1024;
     async function* body() {
       try {
@@ -144,4 +146,73 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
     }
     return Object.assign(body(), { statusCode, headers, destroy });
   } catch (error) { destroy(); throw error; }
+}
+
+export async function decodePinnedBody(raw: Uint8Array, encoding: string | undefined, maxBytes: number): Promise<Uint8Array> {
+  const normalized = encoding?.trim().toLowerCase();
+  if (!normalized || normalized === "identity") return raw;
+  const format: CompressionFormat = normalized === "gzip" || normalized === "x-gzip"
+    ? "gzip"
+    : normalized === "deflate"
+      ? "deflate"
+      : (() => { throw new Error("Unsupported content encoding"); })();
+  const reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream(format)).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Response too large");
+      }
+      chunks.push(new Uint8Array(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
+}
+
+export async function connectAndRequestPinned(
+  url: URL,
+  addresses: string[],
+  signal: AbortSignal,
+  network: PinnedNetwork,
+  options?: { request: Uint8Array; maxBodyBytes: number; statusOnly: boolean; allowCompressed?: boolean },
+): Promise<PinnedResponse> {
+  const candidates = addresses.slice(0, 3);
+  let lastError: unknown;
+  for (let i = 0; i < candidates.length; i += 1) {
+    let wrote = false;
+    const trackedNetwork: PinnedNetwork = {
+      connect: (address) => network.connect(address),
+      async startTls(conn, hostname) {
+        const tlsConn = await network.startTls(conn, hostname);
+        return {
+          read: (buffer) => tlsConn.read(buffer),
+          async write(buffer) {
+            wrote = true;
+            return tlsConn.write(buffer);
+          },
+          close: () => tlsConn.close(),
+        };
+      },
+    };
+    try {
+      return await pinnedHttpRequest(url, candidates[i], signal, trackedNetwork, options);
+    } catch (error) {
+      lastError = error;
+      if (wrote || signal.aborted || i + 1 >= candidates.length) throw error;
+    }
+  }
+  throw lastError ?? new Error("No validated addresses available");
 }
