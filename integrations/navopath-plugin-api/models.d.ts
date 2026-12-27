@@ -607,7 +607,19 @@ export interface ToolbarLayoutConfig {
   hidden?: ToolbarItemId[];
 }
 
+export type SavedTaskFilterDateScope = "all" | "today" | "tomorrow" | "later" | "due7d" | "overdue";
+export interface SavedTaskFilter {
+  id: string;
+  name: string;
+  dateScope: SavedTaskFilterDateScope;
+  projectIds?: string[];
+  priorities?: Priority[];
+  maxMinutes?: number;
+  includeScheduled?: boolean;
+}
+
 export interface Settings {
+  savedTaskFilters?: SavedTaskFilter[];
   workspaceIdentity?: WorkspaceInfo;
   defaultWorkspaceMeta?: { title?: string; icon?: string };
   dismissedAnnouncements?: { revision: string; zh: string | null; en: string | null }[];

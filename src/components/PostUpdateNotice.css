@@ -111,11 +111,11 @@
   }
 }
 
-#root .df-app .df-post-update-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 45;
+body .df-post-update-popover {
+  position: fixed;
+  top: calc(var(--workspace-header-height, 58px) + 6px);
+  z-index: 100;
+  box-sizing: border-box;
   width: min(340px, calc(100vw - 24px));
   padding: 14px 16px;
   border: 1px solid var(--border-soft);
@@ -127,16 +127,16 @@
   overflow-wrap: anywhere;
 }
 
-#root .df-app .df-post-update-popover::before {
+body .df-post-update-popover::before {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
   bottom: 100%;
-  height: 10px;
+  height: 24px;
 }
 
-#root .df-app .df-post-update-popover-head {
+body .df-post-update-popover-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -144,25 +144,25 @@
   margin-bottom: 10px;
 }
 
-#root .df-app .df-post-update-popover-head > div {
+body .df-post-update-popover-head > div {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-#root .df-app .df-post-update-popover-head strong {
+body .df-post-update-popover-head strong {
   font-size: 14px;
   font-weight: 640;
   color: var(--text-main);
 }
 
-#root .df-app .df-post-update-popover-head span {
+body .df-post-update-popover-head span {
   font: 500 12px/1.2 var(--paper-mono, var(--paper-sans));
   color: var(--text-muted);
 }
 
-#root .df-app .df-post-update-close {
+body .df-post-update-close {
   display: inline-grid;
   place-items: center;
   width: 24px;
@@ -177,26 +177,28 @@
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-#root .df-app .df-post-update-close:hover {
+body .df-post-update-close:hover {
   background: var(--surface-tint);
   color: var(--text-main);
 }
 
-#root .df-app .df-post-update-close:focus-visible {
+body .df-post-update-close:focus-visible {
   outline: 2px solid var(--accent-active);
   outline-offset: 2px;
 }
 
-#root .df-app .df-post-update-popover > ul {
+body .df-post-update-popover > ul {
+  max-height: calc(100dvh - var(--workspace-header-height, 58px) - 140px);
+  overflow-y: auto;
   font-size: 13px;
   color: var(--text-main);
 }
 
-#root .df-app .df-post-update-popover > ul > li + li {
+body .df-post-update-popover > ul > li + li {
   margin-top: 5px;
 }
 
-#root .df-app .df-post-update-popover-foot {
+body .df-post-update-popover-foot {
   display: flex;
   justify-content: flex-end;
   margin-top: 10px;
@@ -204,21 +206,29 @@
   border-top: 1px solid var(--paper-rule);
 }
 
-#root .df-app .df-post-update-notes-link {
+body .df-post-update-notes-link {
   color: var(--text-muted);
   font-size: 12px;
   text-decoration: none;
   border-bottom: 1px solid var(--paper-rule);
 }
 
-#root .df-app .df-post-update-notes-link:hover {
+body .df-post-update-notes-link:hover {
   color: var(--text-main);
   border-bottom-color: var(--text-muted);
 }
 
-#root .df-app .df-post-update-notes-link:focus-visible {
+body .df-post-update-notes-link:focus-visible {
   outline: 2px solid var(--accent-active);
   outline-offset: 2px;
+}
+
+:is(html[data-theme="dark"], body[data-theme="dark"]) .df-post-update-popover {
+  color-scheme: dark;
+  background: var(--surface-raised, #2c2c2c);
+  color: var(--text-main, #eee);
+  border-color: var(--border-soft, #494949);
+  box-shadow: var(--shadow-soft, 0 8px 30px rgb(0 0 0 / 28%));
 }
 
 @media (prefers-reduced-motion: reduce) {

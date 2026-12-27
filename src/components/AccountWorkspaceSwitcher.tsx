@@ -26,6 +26,8 @@ import {
 export interface AccountWorkspaceSwitcherProps {
   lang: Language;
   compact?: boolean;
+  brand?: (label: string, toggle: () => void, open: boolean) => React.ReactNode;
+  separate?: boolean;
   isCloudMode: boolean;
   cloudConfigured: boolean;
   accounts: StoredAccountSummary[];
@@ -47,6 +49,7 @@ export interface AccountWorkspaceSwitcherProps {
 export default function AccountWorkspaceSwitcher({
   lang,
   compact = false,
+  brand, separate,
   isCloudMode,
   cloudConfigured,
   accounts,
@@ -66,7 +69,7 @@ export default function AccountWorkspaceSwitcher({
 }: AccountWorkspaceSwitcherProps) {
   const zh = lang === "zh";
   const t = (cn: string, en: string) => (zh ? cn : en);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const [open, setOpen] = useState(false);
@@ -116,7 +119,7 @@ export default function AccountWorkspaceSwitcher({
   const closeMenu = () => {
     setOpen(false);
     resetForms();
-    triggerRef.current?.focus({ preventScroll: true });
+    triggerRef.current?.querySelector("button")?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
@@ -570,10 +573,9 @@ export default function AccountWorkspaceSwitcher({
   );
 
   return (
-    <div className={`df-space-switcher${compact ? " df-space-switcher--compact" : ""}`}>
-      {!compact && <span className="df-space-switcher-divider" aria-hidden="true" />}
-      <button
-        ref={triggerRef}
+    <div ref={triggerRef} className={`df-space-switcher${compact ? " df-space-switcher--compact" : ""}`}>
+      {brand?.(triggerLabel, () => open ? closeMenu() : setOpen(true), open)}
+      {(!brand || (!separate && (showIdentityCue || normalizedWorkspaces.length > 1))) && <button
         type="button"
         className="df-space-switcher-trigger"
         disabled={busy}
@@ -590,17 +592,17 @@ export default function AccountWorkspaceSwitcher({
           return !current;
         })}
       >
-        <span className="df-space-switcher-trigger-icon" aria-hidden="true">
+        {compact && <span className="df-space-switcher-trigger-icon" aria-hidden="true">
           {isCloudMode
             ? <WorkspaceIcon icon={currentWorkspace?.icon} isDefault={currentWorkspace?.isDefault} size={14} />
             : <UiLaptopIcon size={14} />}
-        </span>
+        </span>}
         <span className="df-space-switcher-trigger-text">
           <span className="df-space-switcher-trigger-label">{triggerLabel}</span>
-          {showIdentityCue && <span className="df-space-switcher-trigger-cue" aria-hidden="true" />}
+          {compact && showIdentityCue && <span className="df-space-switcher-trigger-cue" aria-hidden="true" />}
         </span>
-        <UiChevronDownIcon size={13} className="df-space-switcher-trigger-chevron" />
-      </button>
+        {compact && <UiChevronDownIcon size={13} className="df-space-switcher-trigger-chevron" />}
+      </button>}
 
       {open && compact && (
         <Modal

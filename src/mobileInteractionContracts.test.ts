@@ -281,7 +281,8 @@ describe("portrait interaction contracts", () => {
   it("keeps the task-prediction undo action readable after global button resets", () => {
     expect(main).toContain('<UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>');
     expect(main).toContain("{!dockFeedback && toastNotice}");
-    expect(main).toContain('tree: ["项目树", "Tree", UiListTreeIcon]');
+    expect(main).toContain('tree: ["项目树", "Tree"]');
+    expect(readFileSync(resolve(__dirname, "components/FilterChoices.tsx"), "utf8")).toContain("tree: UiListTreeIcon");
     expect(planning).toMatch(/df-collapse-btn[^>]*aria-expanded=/);
     const executionCss = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
     expect(executionCss).toMatch(/\.df-toast\[data-portrait-task-feedback\]\s*\{[^}]*flex-direction:\s*row;/);

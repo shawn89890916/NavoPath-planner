@@ -61,7 +61,7 @@ export interface WorkspaceToolbarProps {
   taskEditor?: boolean;
   onSaveSettings: (patch: Partial<Settings>) => void | Promise<unknown>;
   editing: boolean;
-  brandControl: ReactNode;
+  brandControl: ReactNode | ((separate: boolean) => ReactNode);
   workspaceSwitcher: ReactNode;
   announcement: ReactNode;
   saveStatusText: string;
@@ -209,7 +209,7 @@ export function WorkspaceToolbar({
     }
     switch (itemId) {
       case "builtin:brand":
-        return brandControl;
+        return typeof brandControl === "function" ? brandControl(layout.items.includes("builtin:workspace-switcher")) : brandControl;
       case "builtin:workspace-switcher":
         return workspaceSwitcher;
       case "builtin:activity-history":

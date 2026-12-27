@@ -32,7 +32,7 @@ describe("Multi-account & unified workspace switcher UI", () => {
     expect(html).not.toContain("NavoAI");
   });
 
-  it("renders top-bar AccountWorkspaceSwitcher trigger with monochrome icon and active workspace label", () => {
+  it("renders top-bar AccountWorkspaceSwitcher trigger with only the active workspace label", () => {
     const html = renderToStaticMarkup(
       <AccountWorkspaceSwitcher
         lang="zh"
@@ -60,7 +60,7 @@ describe("Multi-account & unified workspace switcher UI", () => {
 
     expect(html).toContain("研究空间");
     expect(html).toContain("df-space-switcher-trigger");
-    expect(html).toContain("<svg");
+    expect(html).not.toContain("<svg");
     expect(html).not.toContain("📚");
     expect(html).not.toContain("🏠");
   });

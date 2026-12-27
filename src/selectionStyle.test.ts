@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const main = readFileSync(resolve(__dirname, "main.tsx"), "utf8") + readFileSync(resolve(__dirname, "EditDrawer.tsx"), "utf8") + readFileSync(resolve(__dirname, "SettingsPanel.tsx"), "utf8") + readFileSync(resolve(__dirname, "WorkspacePresentation.tsx"), "utf8") + readFileSync(resolve(__dirname, "AiPanel.tsx"), "utf8");
+const main = readFileSync(resolve(__dirname, "components/FilterChoices.tsx"), "utf8") + readFileSync(resolve(__dirname, "main.tsx"), "utf8") + readFileSync(resolve(__dirname, "EditDrawer.tsx"), "utf8") + readFileSync(resolve(__dirname, "SettingsPanel.tsx"), "utf8") + readFileSync(resolve(__dirname, "WorkspacePresentation.tsx"), "utf8") + readFileSync(resolve(__dirname, "AiPanel.tsx"), "utf8");
 const primitives = readFileSync(resolve(__dirname, "ui-primitives.css"), "utf8");
 const appCss = readFileSync(resolve(__dirname, "app.css"), "utf8");
 const notificationCss = readFileSync(resolve(__dirname, "components/ProactiveNotificationCenter.css"), "utf8");
@@ -20,7 +20,7 @@ describe("shared option-list visual contract", () => {
     expect(main).not.toContain('className="df-settings-subtabs');
     expect(main).toContain("<ConnectionProviders");
     expect(main).toContain('className="df-shelf-view-menu"');
-    expect(main).toContain('aria-pressed={shelfViewId === view.id}');
+    expect(main).toContain('aria-pressed={selected === view.id}');
   });
 
   it("keeps light application surfaces on the timeline paper color", () => {

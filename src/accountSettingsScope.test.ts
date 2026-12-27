@@ -17,3 +17,8 @@ describe("accountSettingsScope", () => {
     expect(picked.toolbarLayout).toEqual({ version: 1, items: ["builtin:brand", "builtin:settings"] });
   });
 });
+
+it("shares saved filters across workspaces", () => {
+  const savedTaskFilters = [{ id: "1", name: "Soon", dateScope: "due7d" as const }];
+  expect(pickAccountLevelSettings({ ...getDefaultSettings(), savedTaskFilters }).savedTaskFilters).toEqual(savedTaskFilters);
+});

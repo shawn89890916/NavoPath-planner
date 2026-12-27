@@ -86,7 +86,7 @@ describe("Compact workspace and prerelease artwork contracts", () => {
     const appCss = read("src/app.css");
     const mobileControls = read("src/components/MobileExecutionControls.tsx");
 
-    expect(main).toContain("df-shelf-more-menu");
+    expect(read("src/components/ShelfOptions.tsx")).toContain("df-shelf-more-menu");
     expect(main).toContain("collapsedCandidateProjects");
     expect(main).toContain("tempExpandedProjects");
     expect(main).toContain("updateSideWorkspaceDragExposure");

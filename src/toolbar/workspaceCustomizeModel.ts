@@ -59,7 +59,7 @@ export function defaultWorkspace(plugins: TaskPaneSectionId[] = []): WorkspaceLa
   return {
     taskPaneLayout: normalizeTaskPane(undefined, plugins),
     timelineLayout: normalizeTimeline(),
-    showIntentFilterBar: true,
+    showIntentFilterBar: false,
     taskPaneSide: "left",
   };
 }

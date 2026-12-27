@@ -1,3 +1,4 @@
+import { normalizeSavedTaskFilters } from "./utils/taskFilters";
 import { normalizeThemeCorners, THEME_CORNER_DEFAULT, THEME_CORNER_DEFAULTS_VERSION, themeCorners } from "./themeCorners";
 import { WORKSPACE_GUIDE_STEPS } from "./onboarding";
 import { isSafePluginConfigKey, normalizePluginMcpAccess } from "../shared/pluginMcp";
@@ -25,6 +26,8 @@ export const defaultSettings: Settings & { themeCornerDefaultsVersion: number } 
   acceptBetaUpdates: false,
   autoLocalBackupEnabled: true,
   language: "en",
+  showIntentFilterBar: false,
+  savedTaskFilters: [],
   planningView: "tree",
   planningSidebarCollapsed: false,
   planningSidebarWidth: 216,
@@ -270,6 +273,8 @@ function normalizeCollapsedSettingIds(value: unknown[]): string[] {
 export function normalizeSettings(value: unknown): Settings {
   const defaults = getDefaultSettings();
   const stored = isRecord(value) ? { ...value } : {};
+  stored.savedTaskFilters = normalizeSavedTaskFilters(stored.savedTaskFilters);
+  stored.showIntentFilterBar = stored.showIntentFilterBar === true;
   // Discard retired tutorial fields when loading or saving preferences.
   delete stored.onboardingVersion;
   delete stored.onboardingStep;
@@ -334,7 +339,6 @@ export function normalizeSettings(value: unknown): Settings {
     const config = stored[key];
     if (!isRecord(config) || config.version !== 1) delete normalized[key];
   }
-  if (typeof stored.showIntentFilterBar !== "boolean") delete normalized.showIntentFilterBar;
   normalized.taskPaneSide = allowedValue(stored.taskPaneSide, ["left", "right"], "left");
   if (isRecord(stored.toolbarLayout) && stored.toolbarLayout.version === 1 && Array.isArray(stored.toolbarLayout.items)) {
     const pick = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 80) : [];

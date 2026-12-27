@@ -29,6 +29,7 @@ export default function PostUpdateNotice({
   const [pinned, setPinned] = useState(false);
   const [closing, setClosing] = useState(false);
   const [cycle, setCycle] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const wasPausedRef = useRef(false);
 
@@ -97,15 +98,24 @@ export default function PostUpdateNotice({
   }, [notice, paused, closing, cycle]);
 
   useEffect(() => {
-    if (!pinned || typeof document === "undefined") return;
+    if (!expanded || typeof document === "undefined") return;
     const handlePointerDown = (event: PointerEvent) => {
-      if (!bannerRef.current?.contains(event.target as Node)) {
+      if (!bannerRef.current?.contains(event.target as Node) && !panelRef.current?.contains(event.target as Node)) {
+        setHovered(false);
+        setFocused(false);
         setPinned(false);
       }
     };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") dismissNow();
+    };
+    document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [pinned]);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [expanded]);
 
   if (!notice) return null;
 
@@ -126,12 +136,16 @@ export default function PostUpdateNotice({
   }
 
   function handleBlur(event: FocusEvent<HTMLDivElement>) {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !panelRef.current?.contains(event.relatedTarget as Node | null)) {
       setFocused(false);
     }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Tab" && expanded && !event.shiftKey && bannerRef.current?.contains(event.target as Node)) {
+      event.preventDefault();
+      panelRef.current?.querySelector("button")?.focus();
+    }
     if (event.key === "Escape") {
       event.stopPropagation();
       dismissNow();
@@ -151,10 +165,7 @@ export default function PostUpdateNotice({
         setHovered(true);
         setClosing(false);
       }}
-      onMouseLeave={() => {
-        setHovered(false);
-        setPinned(false);
-      }}
+      onMouseLeave={() => setHovered(false)}
       onFocus={() => {
         setFocused(true);
         setClosing(false);
@@ -187,8 +198,9 @@ export default function PostUpdateNotice({
           />
         </span>
       </button>
-      {expanded && (
-        <div className="df-post-update-popover df-update-highlights" role="dialog" aria-label={title}>
+      {expanded && createPortal(
+        <div ref={panelRef} className="df-post-update-popover df-update-highlights" role="dialog" aria-label={title}
+          style={{ right: Math.max(12, Math.min(window.innerWidth - 352, window.innerWidth - (bannerRef.current?.getBoundingClientRect().right ?? window.innerWidth))) }}>
           <div className="df-post-update-popover-head">
             <div>
               <strong>{title}</strong>
@@ -225,7 +237,7 @@ export default function PostUpdateNotice({
               {zh ? "查看发布说明" : "View release notes"}
             </a>
           </div>
-        </div>
+        </div>, document.body
       )}
     </div>
   );

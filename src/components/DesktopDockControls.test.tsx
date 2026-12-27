@@ -33,8 +33,8 @@ describe("Desktop Dock workspace alignment", () => {
     const menuRule = appCss.match(/#root \.df-app \.df-brand-dock-menu\s*\{([^}]*)\}/s);
     expect(menuRule?.[1]).toContain("border-radius: var(--radius-card);");
     expect(menuRule?.[1]).toContain("corner-shape: var(--corner-shape, squircle);");
-    const desktopHeaderMenuRule = appCss.match(/#root \.df-app\.mode-execute \.df-header \.df-brand-dock-menu\s*\{([^}]*)\}/s);
-    expect(desktopHeaderMenuRule?.[1]).toContain("top: calc(100% + (var(--workspace-header-height) - 36px) / 2 + 6px);");
+    expect(menuRule?.[1]).toContain("position: fixed;");
+    expect(menuRule?.[1]).toContain("top: calc(var(--workspace-header-height, 58px) + 4px);");
   });
 });
 

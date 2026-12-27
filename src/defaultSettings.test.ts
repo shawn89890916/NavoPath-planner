@@ -199,5 +199,12 @@ it("preserves optional workspace preferences without inventing cloud values", ()
   const invalid = normalizeSettings({ taskPaneLayout: null, timelineLayout: { version: 2 }, showIntentFilterBar: "no" });
   expect(invalid.taskPaneLayout).toBeUndefined();
   expect(invalid.timelineLayout).toBeUndefined();
-  expect(invalid.showIntentFilterBar).toBeUndefined();
+  expect(invalid.showIntentFilterBar).toBe(false);
+});
+
+it("keeps valid saved filters and opts in to the date bar only with true", () => {
+  const filter = { id: "1", name: "Soon", dateScope: "due7d" };
+  expect(normalizeSettings({ savedTaskFilters: [null, filter], showIntentFilterBar: "true" }))
+    .toMatchObject({ savedTaskFilters: [filter], showIntentFilterBar: false });
+  expect(normalizeSettings({ showIntentFilterBar: true }).showIntentFilterBar).toBe(true);
 });

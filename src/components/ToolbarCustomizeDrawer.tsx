@@ -234,8 +234,8 @@ export function ToolbarCustomizeDrawer({
     id: "intent",
     label: zh ? "快捷计划日期条（今天 / 明天 / 以后）" : "Planned date bar (Today / Tomorrow / Later)",
     icon: <UiCalendarDaysIcon size={18} />,
-    checked: resolved.showIntentFilterBar !== false,
-    toggle: () => save({ showIntentFilterBar: resolved.showIntentFilterBar === false }),
+    checked: resolved.showIntentFilterBar === true,
+    toggle: () => save({ showIntentFilterBar: resolved.showIntentFilterBar !== true }),
   };
   const all = [...tools, ...spaces, ...sections, ...actions, ...switches, intent];
   const pointer = usePointerReorder<Source>({

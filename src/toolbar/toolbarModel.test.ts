@@ -16,7 +16,6 @@ describe("toolbarModel", () => {
     expect(layout.version).toBe(1);
     expect(layout.items).toEqual([
       "builtin:brand",
-      "builtin:workspace-switcher",
       "builtin:activity-history",
       "plugin:official:pomodoro",
       "plugin:official:weather",
@@ -74,7 +73,7 @@ describe("toolbarModel", () => {
 
   it("reorders items immutably and ignores out-of-bounds moves", () => {
     const layout = createDefaultToolbarLayout([]);
-    const moved = moveToolbarItem(layout, 2, 0);
+    const moved = moveToolbarItem(layout, layout.items.indexOf("builtin:activity-history"), 0);
     expect(moved.items[0]).toBe("builtin:activity-history");
     expect(layout.items[0]).toBe("builtin:brand");
     expect(moveToolbarItem(layout, -1, 2)).toBe(layout);

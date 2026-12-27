@@ -2,6 +2,12 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from "rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PostUpdateNotice, { POST_UPDATE_CLOSE_MS, POST_UPDATE_DISMISS_MS } from "./PostUpdateNotice";
 
+vi.mock("react-dom", async importOriginal => ({
+  ...await importOriginal<typeof import("react-dom")>(),
+  createPortal: vi.fn(child => child),
+}));
+import { createPortal } from "react-dom";
+
 let renderer: ReactTestRenderer | undefined;
 
 function nodeText(node: ReactTestInstance): string {
@@ -26,6 +32,7 @@ function setupNoticeEnvironment(points = { zh: ["后台静默下载更新，可�
     },
   });
   vi.stubGlobal("document", {
+    body: {},
     hidden: false,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
@@ -45,6 +52,16 @@ afterEach(async () => {
 });
 
 describe("PostUpdateNotice", () => {
+  it("keeps the trigger in the toolbar and portals details to body", async () => {
+    setupNoticeEnvironment();
+    const toolbar = { className: "df-toolbar-flow" };
+    document.querySelector = vi.fn(() => toolbar) as any;
+    await act(async () => { renderer = create(<PostUpdateNotice lang="en" onNavigate={vi.fn()} />); });
+    const banner = renderer!.root.findByProps({ "data-post-update-banner": "true" });
+    await act(async () => banner.props.onMouseEnter());
+    expect(createPortal).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ role: "dialog" }) }), document.body);
+    expect(createPortal).toHaveBeenCalledWith(expect.anything(), toolbar);
+  });
   it("renders a compact top-right banner with an auto-dismiss progress bar", async () => {
     setupNoticeEnvironment();
     await act(async () => {

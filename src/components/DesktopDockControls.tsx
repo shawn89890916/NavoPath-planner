@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import dockPreferenceLimits from "../../electron/dock-preference-limits.json";
 import type { DesktopDockPreferences, Language } from "../types";
-import { IconButton } from "./UiPrimitives";
+import { Button, IconButton } from "./UiPrimitives";
 import { UiDockLeftIcon, UiDockRightIcon, UiInfoIcon } from "./UiIcons";
 import { SettingDescription, SettingDisclosure, SettingNumberInput, SettingRow, SettingSegments } from "./SettingsControls";
 
@@ -149,7 +149,8 @@ export function DesktopDockSettings({ lang }: { lang: Language }) {
   </>;
 }
 
-export default function DesktopDockControls({ lang, side, onSideChange, onError, trigger, disabled = false }: {
+export default function DesktopDockControls({ lang, side, onSideChange, onError, trigger, workspaceLabel, onWorkspace, disabled = false }: {
+  workspaceLabel?: string; onWorkspace?: () => void;
   lang: Language; side: "left" | "right" | null; onSideChange: (side: "left" | "right" | null) => void; onError: (message: string) => void; trigger: ReactNode; disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -286,6 +287,12 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
   async function handleTriggerClick(screenPoint: { screenX: number; screenY: number }) {
     const api = window.desktopApi?.dockWindow;
     if (busy || !api) return;
+    if (onWorkspace && !side) {
+      setChoosing(true);
+      clearGraceTimer();
+      hoverArmedRef.current = false;
+      return;
+    }
     postUndockHoverGuard = null;
     setBusy(true);
     try {
@@ -369,7 +376,10 @@ export default function DesktopDockControls({ lang, side, onSideChange, onError,
       }}
       onClick={(event) => { event.stopPropagation(); void handleTriggerClick({ screenX: event.screenX, screenY: event.screenY }); }}
     >{trigger}</button>
-    {choosing && !side && <div ref={menuRef} className="df-brand-dock-menu" role="group" aria-label={lang === "zh" ? "选择 Dock 贴边方向" : "Choose Dock side"}>
+    {choosing && !side && <div ref={menuRef} className="df-brand-dock-menu" style={{ left: Math.max(8, Math.min(triggerRef.current?.getBoundingClientRect().left ?? 8, window.innerWidth - 240)) }} role="group" aria-label={lang === "zh" ? "选择 Dock 贴边方向" : "Choose Dock side"}>
+      {onWorkspace && <Button variant="ghost" onClick={() => { closeChoosing(); onWorkspace(); }}>
+        {lang === "zh" ? "工作空间与账号" : "Workspaces & accounts"} ({workspaceLabel})
+      </Button>}
       <div className="df-brand-dock-choices">
         <IconButton className="df-brand-dock-option" icon={<><UiDockLeftIcon size={21} /><span>{lang === "zh" ? "左侧" : "Left"}</span></>} label={lang === "zh" ? "贴到屏幕左侧" : "Dock to left edge"} disabled={busy} onClick={() => {
           closeChoosing();

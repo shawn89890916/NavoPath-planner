@@ -7059,11 +7059,10 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   z-index: 1;
 }
 #root .df-app .df-brand-dock-menu {
-  position: absolute;
-  top: calc(100% - 4px);
-  left: 0;
-  z-index: 1;
-  width: min(204px, calc(100vw - 16px));
+  position: fixed;
+  top: calc(var(--workspace-header-height, 58px) + 4px);
+  z-index: 45;
+  width: min(232px, calc(100vw - 16px));
   padding: 8px;
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
@@ -17308,9 +17307,6 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
     corner-shape: var(--corner-shape, squircle);
     background: var(--timeline-paper, var(--surface-main));
   }
-  #root .df-app.mode-execute .df-header .df-brand-dock-menu {
-    top: calc(100% + (var(--workspace-header-height) - 36px) / 2 + 6px);
-  }
   #root .df-app.mode-execute > .df-execute:not(.df-template-shell) .df-candidate-panel:not(.collapsed) {
     grid-column: 1;
     position: relative;
@@ -18581,6 +18577,14 @@ body[data-navopath-base-theme="light"],
 }
 .df-shelf-title-button svg { flex: none; color: var(--text-muted); }
 .df-shelf-title-button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.df-brand-dock-menu > .ui-button { width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.df-filter-modal form { display: grid; gap: 16px; padding: 20px; }
+.df-filter-modal fieldset { margin: 0; padding: 0; border: 0; min-width: 0; max-height: 150px; overflow: auto; }
+.df-filter-modal legend { margin-bottom: 4px; color: var(--text-muted); }
+.df-filter-modal footer, .df-filter-row { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.df-filter-modal .ui-button[aria-pressed="true"] { background: var(--surface-tint); color: var(--text-main); font-weight: 650; }
+.df-shelf-view-menu hr { border: 0; border-top: 1px solid var(--paper-rule); margin: 5px 0; }
+.df-filter-row .ui-button { min-width: 0; overflow: hidden; white-space: nowrap; }
 .df-shelf-view-menu .ui-button { width: 100%; justify-content: flex-start; }
 .df-shelf-view-menu .ui-button img { width: 16px; height: 16px; object-fit: contain; }
 .df-shelf-view-menu .ui-button img:not([hidden]) + svg { display: none; }

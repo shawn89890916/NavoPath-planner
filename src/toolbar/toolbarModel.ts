@@ -46,7 +46,6 @@ const DIVIDER_ITEM_PATTERN = /^divider:[a-zA-Z0-9_-]{1,40}$/;
 
 const DEFAULT_LEADING_ITEMS: readonly BuiltinToolbarItemId[] = [
   "builtin:brand",
-  "builtin:workspace-switcher",
   "builtin:activity-history",
 ];
 

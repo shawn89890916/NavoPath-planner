@@ -17,5 +17,5 @@ it("sanitizes untrusted controls and restores fresh defaults", () => {
   expect(normalizeTaskPane(raw).sectionOrder).toEqual(["ordinary", "reading", "habits"]);
   expect(toggleHidden(normalizeTimeline(raw).hiddenControls, "add-fab")).toEqual(["ai-fab", "add-fab"]);
   expect(defaultWorkspace()).toMatchObject({ taskPaneLayout: { hiddenActions: [], hiddenSections: [] },
-    timelineLayout: { hiddenControls: [] }, taskPaneSide: "left", showIntentFilterBar: true });
+    timelineLayout: { hiddenControls: [] }, taskPaneSide: "left", showIntentFilterBar: false });
 });

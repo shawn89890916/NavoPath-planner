@@ -30,7 +30,7 @@ import { resolveEngagementPreference } from "./metrics/engagementPreference";
 import { DEFAULT_TASK_PRIORITY, normalizeTaskPriority } from "./utils/taskDefaults";
 import { recordLocalAnalyticsChange, recordTimerTransition, recoverAnalytics, captureDailyPlan } from "./metrics/activityBridge";
 import type { AnalyticsOperationLink, AnalyticsSource, TimerTransition } from "./metrics/activityEvents";
-import { AnchoredNarrowMenu } from "./components/AnchoredNarrowMenu";
+
 import { ExtensionMount } from "./extensions/ExtensionMount";
 import { MetricsPanelShell } from "./metrics/MetricsPanelShell";
 import { RightUtilityPanel } from "./components/RightUtilityPanel";
@@ -39,7 +39,7 @@ import type { ExtensionContribution } from "./extensions/types";
 import { DailyTimelineGrid, TimelineDayBoundaries } from "./components/ExecutionSharedLayout";
 import { applyDocumentTheme, getThemePreference, resolveEffectiveTheme, resolveInitialBootTheme, subscribeSystemTheme, systemIsDark } from "./utils/theme";
 import { themeVars } from "./WorkspacePresentation";
-import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TaskMoreButton, TimeBlock, CourseBackgroundBlock, PreviewBlock, ProjectColorPicker, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
+import { COMPACT_LAYOUT_MEDIA_QUERY, SLOT_MINUTES, DURATION_OPTIONS, DEFAULT_PROJECT_COLOR, PROJECT_COLOR_PRESETS, taskBlockPriorityFor, categories, isEventDisplayTask, isExternalCalendarDisplayTask, hexToRgb, minutesToTime, timeToMinutes, addMinutes, taskDuration, sortAiConversations, ProductIcon, recurrenceOptions, recurrenceLabel, TaskRecurrenceIndicator, TaskCard, formatMinutes, formatDuration, ReturnedToPlanIcon, TaskMoreButton, TimeBlock, CourseBackgroundBlock, PreviewBlock, ProjectChoice, ProjectCreateRow, AiPanel, type AutoScheduleState, type TimelineFocusTarget, type PlacementPreview, type PlacementChoice, type ResizePreview, type AiAttachmentSnapshot, type AiSessionMessage } from "./WorkspacePresentation";
 export { ProductIcon } from "./WorkspacePresentation";
 import React, { Activity, type CSSProperties, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -85,7 +85,15 @@ import { addDays, addMonths, buildRecurrenceOccurrenceId, canMoveRecurringOccurr
 import { loadOwnedAiAudit, ownsAiRequest } from "./utils/aiRequestOwnership";
 import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
-import { DailyIntentTabs } from "./components/DailyIntentTabs";
+import { matchesSavedTaskFilter, defaultsForSavedTaskFilter } from "./utils/taskFilters";
+import type { SavedTaskFilter } from "./types";
+import type { QuickProjectProps } from "./components/QuickProjectOptions";
+const ShelfOptions = lazy(() => import("./components/ShelfOptions"));
+const QuickProjectOptions = lazy(() => import("./components/QuickProjectOptions"));
+const OverlapMenu = lazy(() => import("./components/OverlapMenu"));
+const FilterChoices = lazy(() => import("./components/FilterChoices"));
+const DailyIntentTabs = lazy(() => import("./components/DailyIntentTabs").then(m => ({ default: m.DailyIntentTabs })));
+const TaskFilterModal = lazy(() => import("./components/TaskFilterModal"));
 import { intentDate, intentLabel, intents, intentTarget, setIntentDate, taskIntent, watchLocalClock, type Intent } from "./utils/dailyIntent";
 import { hasPendingReservation } from "./utils/overdueTasks";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
@@ -105,7 +113,7 @@ import { ActionDisclosure, Button, CloseButton, IconButton, UndoButton } from ".
 import type { TaskScheduleRange } from "./components/TaskDetailSchedule";
 
 
-import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiCloseIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderIcon, UiFolderInputIcon, UiFolderPlusIcon, UiKanbanIcon, UiListChecksIcon, UiListIcon, UiListTreeIcon, UiMatrixIcon, UiMoreIcon, UiPanelLeftCloseIcon, UiPanelRightCloseIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon } from "./components/UiIcons";
+import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiCloseIcon, UiCalendarCheckIcon, UiCopyIcon, UiCursorIcon, UiFolderIcon, UiFolderInputIcon, UiListChecksIcon, UiMoreIcon, UiPencilIcon, UiPlusIcon, UiPointingHandIcon, UiSearchIcon, UiSparklesIcon, UiTimerIcon, UiTrashIcon } from "./components/UiIcons";
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings } from "./defaultSettings";
 import { themeCorners } from "./themeCorners";
@@ -239,21 +247,11 @@ const TIME_OPTIONS = Array.from({ length: ((TIMELINE_END - TIMELINE_START) * 60)
 const categoryOrder: Category[] = ["exam", "project", "essay", "materials", "uk", "us", "personal"];
 
 const candidateViewNames = {
-  tree: ["项目树", "Tree", UiListTreeIcon],
-  list: ["列表", "List", UiListChecksIcon],
-  eisenhower: ["矩阵", "Matrix", UiMatrixIcon],
-  kanban: ["看板", "Kanban", UiKanbanIcon],
+  tree: ["项目树", "Tree"],
+  list: ["列表", "List"],
+  eisenhower: ["四象限", "Matrix"],
+  kanban: ["看板", "Kanban"],
 } as const;
-
-function CandidateViewIcon({ view }: { view: ExtensionContribution }) {
-  if (view.owner === "official:reading") return <UiListChecksIcon size={16} />;
-  const mode = view.nativeMode;
-  if (mode && mode !== "metrics" && mode !== "activity-history") {
-    const Icon = candidateViewNames[mode][2];
-    return <Icon size={16} />;
-  }
-  return <>{view.iconUrl && <img src={view.iconUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}<UiListIcon size={16} /></>;
-}
 
 function candidateViewName(view: ExtensionContribution, lang: Language) {
   if (view.owner === "official:reading") return lang === "zh" ? "阅读" : "Reading";
@@ -887,7 +885,9 @@ function App() {
   const shelfMoreRef = useRef<HTMLButtonElement>(null);
   const planningSessionRef = useRef<PlanningViewSession | null>(null);
   const [projectFilterAnchor, setProjectFilterAnchor] = useState<HTMLSpanElement | null>(null);
-  const [intent, setIntent] = useState<Intent>("today");
+  const [intent, setIntent] = useState<Intent | "all">("today");
+  const [filterId, setFilterId] = useState("");
+  const [editor, setEditor] = useState<SavedTaskFilter | null>();
   const [intentDrop, setIntentDrop] = useState<Intent>();
   const [shelfNow, setShelfNow] = useState(Date.now);
   useEffect(() => productDemo ? undefined : watchLocalClock(setShelfNow), []);
@@ -2279,6 +2279,8 @@ function App() {
     setShelfViewId(productDemo?.feature === "planning" ? demoTreeView.id : "");
     intentRedo.current = [];
     setIntent("today");
+    setFilterId("");
+    setEditor(undefined);
     setTaskOperations([]);
     taskOperationsRef.current = [];
     lastOperationAtRef.current = 0;
@@ -4618,19 +4620,23 @@ if (cached?.data && cached?.settings) {
   const unscheduledShelfTasks = useMemo(() => tasks.filter((task) =>
     !isArchivedProjectTask(task, archivedIds) && !task.completed && !hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)
   ), [tasks, today, archivedIds]);
-  const activeIntent = !productDemo && !shelfView && layout?.showIntentFilterBar !== false ? intent : undefined;
+  const filters = settings?.savedTaskFilters ?? [];
+  const activeFilter = !productDemo && !shelfView ? filters.find(f => f.id === filterId) : undefined;
+  const activeIntent = !productDemo && !shelfView && !activeFilter && intent !== "all" ? intent : undefined;
   const visibleCandidates = useMemo(() => {
     const tomorrow = addDays(today, 1);
     const candidateTasks = productDemo ? (showCompletedCandidates ? [...todayCandidates, ...completedCandidates] : todayCandidates) :
-      tasks.filter((task) =>
-        (showCompletedCandidates || !task.completed) &&
-        (!activeIntent || taskIntent(task, today, tomorrow) === activeIntent) &&
-        (showScheduledCandidates || (!(activeIntent ? hasPendingReservation(task, today, shelfNow) : hasActiveTaskSchedule(task))
-          && !hasRecurrenceOccurrenceOnDate(task, today)))
-      );
+      tasks.filter(task => {
+        if (!showCompletedCandidates && task.completed) return false;
+        if (activeFilter) return matchesSavedTaskFilter(task, activeFilter, today, tomorrow, shelfNow);
+        if (activeIntent && taskIntent(task, today, tomorrow) !== activeIntent) return false;
+        if (showScheduledCandidates && (activeIntent || shelfView)) return true;
+        const scheduled = shelfView ? hasActiveTaskSchedule(task) : hasPendingReservation(task, today, shelfNow);
+        return !scheduled && !hasRecurrenceOccurrenceOnDate(task, today);
+      });
     return candidateTasks.filter(task => !isArchivedProjectTask(task, archivedIds))
       .sort((first, second) => (first.order || 0) - (second.order || 0));
-  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, archivedIds, activeIntent, shelfNow]);
+  }, [tasks, today, todayCandidates, completedCandidates, showScheduledCandidates, showCompletedCandidates, archivedIds, activeFilter, shelfView, activeIntent, shelfNow]);
   function focusCandidateSchedule(schedule: CandidateScheduleSummary) {
     setCompactExecuteView("schedule");
     setTimelineView("daily");
@@ -5144,7 +5150,8 @@ if (cached?.data && cached?.settings) {
   function quickAddTask(sample = quickCandidateInputRef.current?.dataset.taskExampleValue, addToToday = true) {
     let title = quickTitle.trim() || sample || "";
     if (!data || !title) return;
-    let targetDate = intentDate(activeIntent ?? "today", todayIso());
+    const defaults = activeFilter && defaultsForSavedTaskFilter(activeFilter, todayIso());
+    let targetDate = defaults ? defaults.plannedForDate : activeIntent ? intentDate(activeIntent, todayIso()) : undefined;
     const yearMatch = addToToday ? title.match(/^\/(\d{4})\s+/) : null;
     if (yearMatch) {
       const year = parseInt(yearMatch[1], 10);
@@ -5161,14 +5168,15 @@ if (cached?.data && cached?.settings) {
     const task = makeSmartTask({
       ...defaultForm("task"),
       title,
-      projectId: quickProjectId,
+      projectId: quickProjectId || (projects.find(p => p.id === defaults?.projectId)?.id ?? ""),
+      ...(defaults?.priority && { priority: defaults.priority }),
     });
     const createdTask: Task = addToToday ? { ...task, plannedForDate: targetDate, executionLane: "candidate", order: Date.now() } : task;
     void saveTaskOperation({ ...data, tasks: [...data.tasks, createdTask] }, "create");
     void enrichTaskInBackground(createdTask);
     if (!compactLayout) setQuickTitle("");
     setQuickAddOpen(false);
-    const inferredProject = !quickProjectId && task.projectId ? projects.find((project) => project.id === task.projectId) : undefined;
+    const inferredProject = !quickProjectId && !defaults?.projectId && task.projectId ? projects.find((project) => project.id === task.projectId) : undefined;
     if (inferredProject) {
       window.setTimeout(() => showUndoToast(
         lang === "zh" ? `已估时 ${Math.round((task.estimatedHours || 0.5) * 60)} 分钟，并归入「${inferredProject.title}」` : `Estimated ${Math.round((task.estimatedHours || 0.5) * 60)} min and assigned to “${inferredProject.title}”`,
@@ -10025,7 +10033,7 @@ if (cached?.data && cached?.settings) {
   }, [trayIdle, workspaceLoaded, hasOpenEditor, selectedDate]);
 
   const compactMenu = useCompactMenu(compactLayout);
-  const menus = useWorkspaceMenus([lang,intent,today,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
+  const menus = useWorkspaceMenus([lang,intent,filterId,today,groupByProject,showCompletedCandidates,showScheduledCandidates,shelfViewId,timelineView,compactExecuteView,drawerOpen,quickAddOpen,habitPanel,workspacePanel?.kind,selectedDate,!!dragCreate,!!allDayQuickAdd,!!monthQuickAdd,!!dialog.host,commandOpen,aiOpen,notificationCenterOpen].join("|"),Boolean(drag || dragCreate || resizePreview));
   const [menuRepeat,setMenuRepeat]=useState(false);
   useEffect(()=>{if(!drawerOpen)setMenuRepeat(false)},[drawerOpen]);
   if (workspaceSuspended) return null;
@@ -10300,7 +10308,7 @@ if (cached?.data && cached?.settings) {
                 >
                   {<TaskCard completing={isCompleting} compact={compactLayout} demo={Boolean(productDemo)} task={task} onFocusSchedule={focusCandidateSchedule} projects={projects} focusDate={today} placementPreview={placementPreview} placementChoices={placementChoices.filter((choice) => choice.taskId === task.id)} isPlacementLocated={locatedPlacementTaskId === task.id} onLocatePlacement={(schedule) => locateCandidatePlacement(task.id, schedule)} onReturnFromPlacementLocation={() => returnFromCandidatePlacement(task.id)} onQuickDuration={(minutes) => updateTask(task.id, { estimatedHours: minutes / 60 })} onProjectChange={(projectId) => updateTask(task.id, { projectId: projectId || undefined })} onDelete={() => deleteTaskById(task.id)} onMobileSchedule={mobileExecution ? () => startMobilePlacement(task.id) : undefined} onStartPlacementPreview={() => { if (!mobileExecution) startPlacementPreview(task.id); }} onCancelPlacementPreview={() => { if (!mobilePlacementRef.current) cancelPlacementPreview(); }} onConfirmPlacementPreview={() => confirmPlacementPreview(task.id)} onConfirmPlacementChoice={confirmPlacementChoice} onScheduleDate={(date) => scheduleCandidateOnDate(task.id, date)} onSaveDueDate={(date) => updateTask(task.id, { dueDate: date, dueDateSource: date ? "manual" : undefined })} onSaveRecurrence={(recurrence) => saveTaskRecurrence(task.id, recurrence)} onClick={() => openTaskEdit(task)} onPointerDragStart={(event) => beginShelfDrag(event, task, "candidate")} onToggleDone={() => toggleTaskDone(task.id)} onToggleSubtask={(subtaskId) => updateTask(task.id, { subtasks: toggleSubtaskInTree(task.subtasks || [], subtaskId) })} onSubtaskDragStart={(event, subtaskId) => beginCandidateSubtaskDrag(event, task, subtaskId)} onMarkUnfinished={() => markCandidateUnfinished(task.id)} onUnschedule={() => unscheduleTask(task.id)} onMetaUpdate={(patch) => updateTask(task.id, patch)} dragState={drag?.source === "candidate" && drag.taskId === task.id ? "source-placeholder" : undefined} lang={lang} />}
                 </div>; };
-  const shelfTitle = term(lang, "todayCandidates");
+  const shelfTitle = activeFilter?.name ?? (intent === "all" ? (lang === "zh" ? "全部任务" : "All tasks") : intentLabel(intent, lang));
   const readingTaskIds = new Set(reading.library?.taskLinks.map(link => link.taskId) ?? []);
   const readingCandidates = readingEnabled ? visibleCandidates.filter(task => readingTaskIds.has(task.id)) : [];
   const ordinaryCandidates = readingEnabled ? visibleCandidates.filter(task => !readingTaskIds.has(task.id)) : visibleCandidates;
@@ -10339,7 +10347,7 @@ if (cached?.data && cached?.settings) {
       readingEnabled, ownsTimerClock, productDemo: !!productDemo, ensureReadingTask,
     });
   }
-  const showDailyGroups = !activeIntent || activeIntent === "today";
+  const showDailyGroups = !!productDemo || activeIntent === "today";
   const candidatesEmpty = ordinaryCandidates.length === 0 && !readingCandidates.length
     && (!showDailyGroups || (!hasActiveHabits && !readingEnabled && !extensionSnapshot.taskGroups?.length));
   const groupCandidates = (candidates: readonly Task[]) => {
@@ -10478,23 +10486,25 @@ if (cached?.data && cached?.settings) {
     const date = task.scheduledDate || "";
     return timelineView === "month" ? date.startsWith(timelineWindowAnchorDate.slice(0, 7)) : timelineRange.includes(date);
   });
-  const switchViewsLabel = lang === "zh" ? "切换左浮栏视图" : "Switch task views";
+  const switchViewsLabel = lang === "zh" ? "筛选与视图" : "Filters and views";
   const compactOverlayOpen = Boolean(quickAddOpen || drawerOpen || mobilePlacement);
   const compactToolbarBlocked = compactOverlayOpen || Boolean(workspacePanel);
   const compactFloatingActionsHidden = compactToolbarBlocked || mobileDatePickerOpen || Boolean(dragCreate?.committed);
-  const brandControl = window.desktopApi?.dockWindow
+  const renderBrand = (workspaceLabel?: string, onWorkspace?: () => void, open?: boolean) => window.desktopApi?.dockWindow
     ? <Suspense fallback={<button className="df-brand-ai-button" type="button" disabled aria-label="NavoPath"><ProductIcon compact /></button>}>
       <DesktopDockControls
         lang={lang}
+        workspaceLabel={workspaceLabel} onWorkspace={onWorkspace}
         side={desktopDockSide}
         trigger={<ProductIcon compact />}
         onSideChange={(side) => { setDesktopDockSide(side); setHoveredBlock(""); setFullscreen(false); }}
         onError={showToast}
       />
     </Suspense>
-    : <button className="df-brand-ai-button" type="button" onClick={() => { if (compactLayout && aiEnabled) setAiOpen(true); }} aria-label={compactLayout ? (lang === "zh" ? "打开 Navo AI" : "Open Navo AI") : "NavoPath"} disabled={!compactLayout || !aiEnabled}>
+    : <button className="df-brand-ai-button" type="button" aria-expanded={open} aria-haspopup={onWorkspace ? "dialog" : undefined} onClick={onWorkspace ?? (() => { if (compactLayout && aiEnabled) setAiOpen(true); })} aria-label={compactLayout ? (lang === "zh" ? "打开 Navo AI" : "Open Navo AI") : "NavoPath"} disabled={!onWorkspace && (!compactLayout || !aiEnabled)}>
       <ProductIcon compact />
     </button>;
+  const brandControl = renderBrand();
   function toggleTimelineDatePicker() {
     setMobileDatePickerMonth(timelineWindowAnchorDate.slice(0, 7));
     setMobileDatePickerOpen((open) => !open);
@@ -11198,7 +11208,7 @@ if (cached?.data && cached?.settings) {
             readingEnabled={readingEnabled}
             habitsEnabled={habitsEnabled}
             editing={toolbarEditing && !compactLayout}
-            brandControl={brandControl}
+            brandControl={(separate) => <Suspense fallback={brandControl}><AccountWorkspaceSwitcher {...workspaceSwitcherProps} brand={renderBrand} separate={separate} /></Suspense>}
             workspaceSwitcher={<Suspense fallback={null}><AccountWorkspaceSwitcher {...workspaceSwitcherProps} /></Suspense>}
             announcement={announcementBanner}
             saveStatusText={saveStatusText}
@@ -11444,10 +11454,11 @@ if (cached?.data && cached?.settings) {
             <CandidatePanelHeader
               title={
                 <button ref={shelfTitleRef} type="button" className="df-shelf-title-button" aria-label={switchViewsLabel} aria-expanded={shelfMenuOpen} onClick={() => setShelfMenuOpen((open) => !open)}>
-                  <span>{shelfView ? candidateViewName(shelfView, lang) : mobileExecution ? (lang === "zh" ? "任务" : "Tasks") : shelfTitle}{usesLocalPreview() && !productDemo && !shelfView && <small className="df-preview-label">{lang === "zh" ? "示例" : "Demo"}</small>}</span><UiChevronDownIcon size={15} />
+                  <span>{shelfView ? candidateViewName(shelfView, lang) : shelfTitle}{usesLocalPreview() && !productDemo && !shelfView && <small className="df-preview-label">{lang === "zh" ? "示例" : "Demo"}</small>}</span><UiChevronDownIcon size={15} />
                 </button>
               }
               actions={<>
+                {activeFilter && <IconButton icon={<UiPencilIcon size={15} />} label={lang === "zh" ? "编辑筛选" : "Edit filter"} onClick={() => setEditor(activeFilter)} />}
                 {!compactLayout && shelfTreeOpen ? <>
                   <span ref={setProjectFilterAnchor} className="df-project-filter-anchor" />
                   {!productDemo && <IconButton icon={<UiPlusIcon size={17} />} label={lang === "zh" ? "新建项目" : "New project"} onClick={() => openAdd("project")} />}
@@ -11464,27 +11475,24 @@ if (cached?.data && cached?.settings) {
               </>
             }
             />
-            <AnchoredNarrowMenu open={shelfMoreOpen} anchorRef={shelfMoreRef} placement="below" focusOnOpen label={lang === "zh" ? "更多候选操作" : "More task options"} onClose={() => setShelfMoreOpen(false)} className="df-shelf-more-menu">
-              {!compactLayout && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setToolbarEditing("tasks"); }}><UiListChecksIcon size={15} />{lang === "zh" ? "自定义任务区" : "Customize task pane"}</Button>}
-              {compactLayout && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openQuickTaskAdd(); }}><UiPlusIcon size={15} /><span>{t(lang, "fab.add")}</span></Button>}
-              {compactLayout && shelfTreeOpen && <span ref={setProjectFilterAnchor} className="df-project-filter-anchor" />}
-              {compactLayout && shelfTreeOpen && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openAdd("project"); }}><UiFolderPlusIcon size={15} /><span>{lang === "zh" ? "新建项目" : "New project"}</span></Button>}
-              {compactLayout && !shelfView && <Button variant="ghost" aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)}><UiFolderIcon size={15} /><span>{lang === "zh" ? "按项目分类" : "Group by project"}</span></Button>}
-              {compactLayout && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)}><UiCheckIcon size={15} /><span>{t(lang, "candidate.showCompleted")}</span></Button>}
-              {!productDemo && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showScheduledCandidates} onClick={() => setShowScheduledCandidates((show) => !show)}><UiCalendarCheckIcon size={15} /><span>{lang === "zh" ? "显示已安排" : "Show scheduled"}</span></Button>}
-              {compactLayout && schedulePreviews.length > 0 && autoScheduleState === "preview" && <>
-                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); acceptAllPreviews(); }}><UiCheckIcon size={15} /><span>{t(lang, "timeline.adoptAll")}</span></Button>
-                <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); cancelAutoSchedule(); }}><UiCloseIcon size={15} /><span>{t(lang, "timeline.cancelPreview")}</span></Button>
-              </>}
-              {compactLayout && groupByProject && !shelfView && groupCandidates(ordinaryCandidates).map(([id, tasks]) => <Button key={id} variant="ghost" disabled={autoScheduleState === "generating" || autoScheduleState === "committing"} onClick={() => { setShelfMoreOpen(false); void planMyDay(undefined, tasks); }}><UiSparklesIcon size={15} /><span>{lang === "zh" ? "规划" : "Plan"} · {projects.find((project) => project.id === id)?.title || t(lang, "candidate.unassigned")}</span></Button>)}
-              {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setCandidatePanelCollapsed(true); setFullscreen(false); }}>{isRightTaskPane ? <UiPanelRightCloseIcon size={15} /> : <UiPanelLeftCloseIcon size={15} />}<span>{t(lang, "candidate.collapse")}</span></Button>}
-            </AnchoredNarrowMenu>
-            <AnchoredNarrowMenu open={shelfMenuOpen} anchorRef={shelfTitleRef} placement="below" focusOnOpen label={switchViewsLabel} onClose={() => setShelfMenuOpen(false)} className="df-shelf-view-menu" intentPreload={planningViewPromise ? undefined : preloadPlanningView}>
-              <Button variant="ghost" aria-pressed={!shelfView} onClick={() => selectShelfView("")}><UiListChecksIcon size={16} />{shelfTitle}</Button>
-              {shelfViews.map((view) => <Button key={view.id} variant="ghost" aria-pressed={shelfViewId === view.id}
-                data-intent-preload={view.nativeMode ? "" : undefined} onPointerEnter={view.nativeMode ? preloadPlanningView : undefined} onFocus={view.nativeMode ? preloadPlanningView : undefined}
-                onClick={() => selectShelfView(view.id)}><CandidateViewIcon view={view} />{candidateViewName(view, lang)}</Button>)}
-            </AnchoredNarrowMenu>
+            {shelfMoreOpen && <Suspense fallback={null}><ShelfOptions
+              lang={lang} shelfMoreRef={shelfMoreRef} close={() => setShelfMoreOpen(false)} compactLayout={compactLayout}
+              customize={() => setToolbarEditing("tasks")} editable={!productDemo} shelfTreeOpen={shelfTreeOpen} shelfView={!!shelfView} openQuickTaskAdd={openQuickTaskAdd}
+              setProjectFilterAnchor={setProjectFilterAnchor} addProject={() => openAdd("project")}
+              groupByProject={groupByProject} setGroupByProject={setGroupByProject}
+              showCompletedCandidates={showCompletedCandidates} setShowCompletedCandidates={setShowCompletedCandidates}
+              canShowScheduled={!activeFilter && intent !== "all"} showScheduledCandidates={showScheduledCandidates} setShowScheduledCandidates={setShowScheduledCandidates}
+              preview={schedulePreviews.length > 0 && autoScheduleState === "preview"} acceptAllPreviews={acceptAllPreviews} cancelAutoSchedule={cancelAutoSchedule}
+              groups={compactLayout && groupByProject && !shelfView ? groupCandidates(ordinaryCandidates) : []}
+              busy={autoScheduleState === "generating" || autoScheduleState === "committing"} plan={tasks => void planMyDay(undefined, tasks)}
+              projects={projects} canCollapseCandidatePanel={canCollapseCandidatePanel} isRightTaskPane={isRightTaskPane}
+              collapse={() => { setCandidatePanelCollapsed(true); setFullscreen(false); }}
+            /></Suspense>}
+            {shelfMenuOpen && <Suspense fallback={null}><FilterChoices lang={lang} filters={filters} intent={shelfView || activeFilter ? undefined : intent} activeFilter={activeFilter}
+              anchor={shelfTitleRef} label={switchViewsLabel} views={shelfViews} selected={shelfViewId} name={candidateViewName}
+              preload={preloadPlanningView} onView={selectShelfView} onClose={() => setShelfMenuOpen(false)}
+              onSelect={(key, id = "") => { setFilterId(id); setIntent(key); selectShelfView(""); }}
+              onEdit={filter => { setShelfMenuOpen(false); setEditor(filter); }} /></Suspense>}
             {candidateDropActive && (
               <div className="df-candidate-return-hint" role="status">
                 {lang === "zh" ? "松手后移回任务" : "Release to return to Tasks"}
@@ -11502,8 +11510,18 @@ if (cached?.data && cached?.settings) {
                 </details>}
               </div>
             )}
+            {editor !== undefined && <Suspense fallback={null}><TaskFilterModal lang={lang} projects={projects} filter={editor ?? undefined}
+              filters={filters} activeId={filterId} onClose={() => setEditor(undefined)} onSave={(next, id) => {
+                void saveSettings({ savedTaskFilters: next });
+                if (id !== undefined) {
+                  setFilterId(id);
+                  setIntent("today");
+                  selectShelfView("");
+                }
+                setEditor(undefined);
+              }} /></Suspense>}
             <Activity mode={shelfView ? "hidden" : "visible"}>
-            {activeIntent && <DailyIntentTabs lang={lang} active={activeIntent} target={intentDrop} onSelect={setIntent} />}
+            {layout?.showIntentFilterBar === true && !shelfView && !productDemo && <Suspense fallback={null}><DailyIntentTabs lang={lang} active={activeIntent} target={intentDrop} onSelect={key => { setFilterId(""); setIntent(key); }} /></Suspense>}
             <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
               onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
                 candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
@@ -11957,7 +11975,7 @@ if (cached?.data && cached?.settings) {
                                     const top = continuousTimelineEnabled ? continuousTimedTop(task.scheduledDate!, start) : timeBlockTop(start, dayStartHour, timelineHourHeight);
                                     const height = Math.max(timelineSlotHeight, ...items.map(item =>
                                       (timeToMinutes(item.scheduledStart!) - timeToMinutes(start) + clockTimeSpanMinutes(item.scheduledStart!, item.scheduledEnd!)) * timelineHourHeight / 60));
-                                    return <OverlapMenu items={items} projects={projects} onToggle={toggleTaskDone} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} />;
+                                    return <Suspense fallback={null}><OverlapMenu items={items} projects={projects} onToggle={toggleTaskDone} lang={lang} style={{ ...bounds, top, height }} onSelect={openTaskEdit} /></Suspense>;
                                   }
                                   const isPreview = previewIdByClonedId.has(task.id);
                                   const baseLane = cs ? { left: cs.left, width: cs.width } : bounds;
@@ -12602,61 +12620,6 @@ function TaskMetaIconBar({ task, lang, onUpdate }: { task: Task; lang: Language;
  *  Three horizontal bars + a checkmark in the bottom-right.
  *  Uses the project color for fill/stroke via currentColor. */
 
-function OverlapMenu({ items, projects, lang, style, onSelect, onToggle }: {
-  items: Task[]; projects: Project[]; lang: Language; style: CSSProperties;
-  onSelect: (task: Task) => void; onToggle: (id: string) => void;
-}) {
-  const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState<"hover" | "focus" | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const clear = () => window.clearTimeout(timer.current);
-  useEffect(() => clear, []);
-  const close = () => { clear(); setOpen(null); };
-  const leave = () => {
-    clear();
-    if (open === "hover") timer.current = window.setTimeout(close, 220);
-  };
-  const label = items.length + (lang === "zh" ? " 项重叠" : " overlapping");
-  const project = (item: Task) => projects.find(p => p.id === item.projectId);
-  const colors = [...new Set(items.map(item => project(item)?.color || "var(--text-muted)"))];
-  return <>
-    <button type="button" className="df-overlap-trigger" ref={anchor} style={style} aria-expanded={!!open}
-      aria-label={label} onPointerEnter={event => {
-        clear();
-        if (event.pointerType === "mouse" && !event.buttons && !open) timer.current = window.setTimeout(() => setOpen("hover"), 130);
-      }} onPointerLeave={leave} onPointerDown={event => event.stopPropagation()}
-      onClick={event => { event.stopPropagation(); clear(); setOpen(open === "focus" ? null : "focus"); }}
-      onKeyDown={event => { if (event.key === "Escape") close(); }}>
-      {Number(style.width) < (lang === "zh" ? 70 : 92) ? items.length + (lang === "zh" ? " 项" : " items") : label}
-      {Number(style.height) >= 36 && <span aria-hidden="true">{colors.slice(0, 5).map(color => <i key={color} style={{ background: color }} />)}</span>}
-    </button>
-    <AnchoredNarrowMenu open={!!open} anchorRef={anchor} label={label} focusOnOpen={open === "focus"} onClose={close} className="df-overlap-menu">
-      <div onPointerEnter={clear} onPointerLeave={leave} onFocus={e => { clear(); if (e.target.matches(":focus-visible")) setOpen("focus"); }} onPointerDown={e => e.stopPropagation()}>
-        {items.map(item => {
-          const owner = project(item);
-          const toggle = lang === "zh" ? (item.completed ? "标为未完成" : "标为完成") : (item.completed ? "Mark incomplete" : "Mark complete");
-          return <TaskBlock key={item.id} as="div" className="df-overlap-item" variant="candidate" appearance="calm"
-            checked={item.completed} projectColor={owner?.color} priority={taskBlockPriorityFor(item.priority)}>
-            <TaskBlockRow>
-            {!isEventDisplayTask(item) && <TaskCheckbox lang={lang} checked={item.completed} tone={normalizeTaskCheckTone(item)}
-              priority={item.priority} ariaLabel={toggle + " · " + item.title}
-              onClick={e => { e.stopPropagation(); onToggle(item.id); }}>
-              {item.completed && <UiCheckIcon size={12} strokeWidth={4.5} />}
-            </TaskCheckbox>}
-            <button type="button" onClick={event => { event.stopPropagation(); close(); onSelect(item); }}>
-              <TaskBlockContent title={item.title}>
-                <small>{owner?.title || (lang === "zh" ? "未归属" : "Unassigned")}</small>
-                <time>{item.scheduledStart}–{item.scheduledEnd}</time>
-              </TaskBlockContent>
-            </button>
-            </TaskBlockRow>
-          </TaskBlock>;
-        })}
-      </div>
-    </AnchoredNarrowMenu>
-  </>;
-}
-
 function SnappedTimelineDragBlock({ task, showRange, startTime, duration, projectName, projects, viewMode, lang, extraStyle, dayStartHour = 0, hourHeight = HOUR_HEIGHT }: { task?: Task; showRange?: boolean; startTime: string; duration: number; projectName: string; projects: Project[]; viewMode: "daily" | "3day" | "weekly"; lang: Language; extraStyle?: CSSProperties; dayStartHour?: number; hourHeight?: number }) {
   if (!task) return null;
   const snappedTask = { ...task, scheduledStart: startTime, scheduledEnd: addMinutes(startTime, duration) };
@@ -12689,23 +12652,9 @@ function SnappedTimelineDragBlock({ task, showRange, startTime, duration, projec
   );
 }
 
-function QuickProjectPicker(props: {
-  projects: Project[];
-  value: string;
-  open: boolean;
-  newTitle: string;
-  newColor: string;
-  onOpenChange: (open: boolean) => void;
-  onChange: (projectId: string) => void;
-  onTitleChange: (title: string) => void;
-  onColorChange: (color: string) => void;
-  onProjectColorChange: (projectId: string, color: string) => void;
-  onCreate: () => void;
-  lang: Language;
-}) {
+function QuickProjectPicker(props: QuickProjectProps) {
   const selected = props.projects.find((project) => String(project.id) === String(props.value));
   const selectedColor = selected?.color || PROJECT_COLOR_PRESETS[0];
-  const [newColorOpen, setNewColorOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -12713,7 +12662,6 @@ function QuickProjectPicker(props: {
     const closeOnOutsidePress = (event: MouseEvent) => {
       if (!pickerRef.current?.contains(event.target as Node)) {
         props.onOpenChange(false);
-        setNewColorOpen(false);
       }
     };
     document.addEventListener("mousedown", closeOnOutsidePress);
@@ -12726,18 +12674,7 @@ function QuickProjectPicker(props: {
         <span className="df-project-color-dot" style={{ "--project-color": projectColorInk(selectedColor) } as CSSProperties} />
         <span className="df-quick-project-label">{selected ? `# ${selected.title}` : "#"}</span><UiChevronDownIcon size={12} />
       </button>
-      {props.open && <div className="df-project-popover df-quick-project-popover up ui-divided-list">
-        <button type="button" onClick={() => { props.onChange(""); props.onOpenChange(false); }}>{t(props.lang, "timeBlock.unassigned")}</button>
-        {props.projects.map((project) => <ProjectChoice key={project.id} project={project} selected={selected === project} onChoose={() => { props.onChange(project.id); props.onOpenChange(false); }} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
-        <ProjectCreateRow lang={props.lang} value={props.newTitle} onValueChange={props.onTitleChange} onCreate={props.onCreate}>
-          <span className="df-create-color-wrap" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="df-project-color-dot-button" aria-label="新项目颜色" onClick={() => setNewColorOpen((v) => !v)}>
-              <span className="df-project-color-dot" style={{ "--project-color": projectColorInk(props.newColor) } as CSSProperties} />
-            </button>
-            {newColorOpen && <ProjectColorPicker value={props.newColor} onChange={(c) => { props.onColorChange(c); }} compact />}
-          </span>
-        </ProjectCreateRow>
-      </div>}
+      {props.open && <Suspense fallback={null}><QuickProjectOptions {...props} /></Suspense>}
     </div>
   );
 }

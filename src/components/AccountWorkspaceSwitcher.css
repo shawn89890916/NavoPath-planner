@@ -6,15 +6,6 @@
   max-width: 220px;
 }
 
-.df-space-switcher-divider {
-  display: inline-block;
-  width: 1px;
-  height: 14px;
-  margin-inline: 2px 6px;
-  background: var(--border-soft);
-  flex: 0 0 auto;
-}
-
 .df-space-switcher-trigger {
   display: inline-flex;
   align-items: center;
@@ -24,9 +15,9 @@
   min-height: 34px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 0;
   background: transparent;
-  color: var(--header-fg);
+  color: var(--text-muted);
   font: 500 13px/1.2 var(--paper-sans);
   cursor: pointer;
   white-space: nowrap;
@@ -90,10 +81,6 @@
 
 .df-space-switcher--compact {
   max-width: 148px;
-}
-
-.df-space-switcher--compact .df-space-switcher-divider {
-  display: none;
 }
 
 .df-space-switcher--compact .df-space-switcher-trigger {

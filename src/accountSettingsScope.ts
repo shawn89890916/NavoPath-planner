@@ -6,6 +6,7 @@ import type { Settings } from "./types";
  */
 export const ACCOUNT_LEVEL_SETTING_KEYS: ReadonlyArray<keyof Settings> = [
   "language",
+  "savedTaskFilters",
   "theme",
   "baseMode",
   "displayName",
