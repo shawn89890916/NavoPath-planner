@@ -164,6 +164,21 @@ export function ToolbarCustomizeDrawer({
   const save = (patch: WorkspaceLayout) => updateWorkspaceLayout(patch, options);
   const toolbar = (toolbarLayout: ToolbarLayoutConfig) => save({ toolbarLayout });
   const { items } = layout;
+  // Keep unchecked tools in their original checklist slots for this edit session.
+  // A permanent order for hidden built-ins would change the saved layout format.
+  const slots = useRef<ToolbarItemId[]>([]);
+  const visible = new Set(items);
+  const ordered = [...items];
+  for (const [index, id] of slots.current.entries()) {
+    if (!visible.has(id) && (id.startsWith("builtin:") || plugins.some(p => p.itemId === id))) {
+      ordered.splice(index, 0, id);
+    }
+  }
+  useLayoutEffect(() => { slots.current = ordered; });
+  const restoreIndex = (id: ToolbarItemId) => {
+    const slot = ordered.indexOf(id);
+    return slot < 0 ? items.length : ordered.slice(0, slot).filter(item => visible.has(item)).length;
+  };
   const defaults = createDefaultToolbarLayout(plugins.map((plugin) => plugin.owner));
   const pluginIds = groups.map((group) => `plugin-group:${group.id}` as const);
   const task = normalizeTaskPane(resolved.taskPaneLayout, pluginIds);
@@ -179,12 +194,12 @@ export function ToolbarCustomizeDrawer({
       toggle:
         checked && id === "builtin:brand"
           ? undefined
-          : () => toolbar(checked ? removeToolbarItem(layout, id) : insertToolbarItem(layout, id, items.length)),
+          : () => toolbar(checked ? removeToolbarItem(layout, id) : insertToolbarItem(layout, id, restoreIndex(id))),
       order: items,
       move: checked ? (to) => toolbar({ ...layout, items: reorder(items, items.indexOf(id), to) }) : undefined,
     };
   };
-  const tools = [...new Set([...items, ...BUILTIN_TOOLBAR_ITEM_IDS, ...plugins.map((p) => p.itemId)])].map(tool);
+  const tools = [...new Set([...ordered, ...BUILTIN_TOOLBAR_ITEM_IDS, ...plugins.map((p) => p.itemId)])].map(tool);
   const spaces = (["fixed", "flex", "divider"] as const).map((kind) => tool(createUtilityItemId(kind, items)));
   const labels: Record<string, [string, typeof UiListIcon]> = {
     ordinary: [zh ? "常规任务" : "Tasks", UiListIcon],
@@ -474,7 +489,7 @@ export function ToolbarCustomizeDrawer({
           >
             {resolved.localOnly ? (zh ? "仅本机" : "This device only") : zh ? "云同步" : "Cloud sync"}
           </Button>
-          <Button variant="ghost" onClick={() => save({ ...defaultWorkspace(pluginIds), toolbarLayout: defaults })}>
+          <Button variant="ghost" onClick={() => { slots.current = []; save({ ...defaultWorkspace(pluginIds), toolbarLayout: defaults }); }}>
             {zh ? "恢复默认" : "Restore defaults"}
           </Button>
         </footer>

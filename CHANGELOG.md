@@ -2,6 +2,12 @@
 
 ## 2026-12-27
 
+### Desktop · 2.2.3 Beta 38
+
+#### 改进
+
+- 自定义界面时，在清单中取消勾选顶栏工具后再勾选，可在本次编辑中恢复原来的位置。
+
 ### Desktop · 2.2.3 Beta 37
 
 #### 新增
@@ -4493,6 +4499,12 @@
 # NavoPath Changelog
 
 ## 2026-12-27
+
+### Desktop · 2.2.3 Beta 38
+
+#### Improved
+
+- When customizing the workspace, uncheck a toolbar tool and check it again in the same editing session to restore its previous position.
 
 ### Desktop · 2.2.3 Beta 37
 

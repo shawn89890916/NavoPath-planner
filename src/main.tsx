@@ -87,9 +87,8 @@ import { autoScrollAtDragEdge } from "./utils/dragAutoScroll";
 import { addSubtaskToTree, findSubtaskInTree, removeSubtaskFromTree, toggleSubtaskInTree, type TreeDragNode, type TreeDropTarget } from "./utils/treeOrder";
 import { matchesSavedTaskFilter, defaultsForSavedTaskFilter } from "./utils/taskFilters";
 import type { SavedTaskFilter } from "./types";
-import type { QuickProjectProps } from "./components/QuickProjectOptions";
 const ShelfOptions = lazy(() => import("./components/ShelfOptions"));
-const QuickProjectOptions = lazy(() => import("./components/QuickProjectOptions"));
+const QuickProjectPicker = lazy(() => import("./components/QuickProjectOptions"));
 const OverlapMenu = lazy(() => import("./components/OverlapMenu"));
 const FilterChoices = lazy(() => import("./components/FilterChoices"));
 const DailyIntentTabs = lazy(() => import("./components/DailyIntentTabs").then(m => ({ default: m.DailyIntentTabs })));
@@ -11563,7 +11562,7 @@ if (cached?.data && cached?.settings) {
               quickAddTask();
             }}>
               <input ref={quickExampleRef} aria-label={lang === "zh" ? "任务名称" : "Task name"} value={quickTitle} onChange={(event) => setQuickTitle(event.target.value)} placeholder={t(lang, "candidate.addPlaceholder")} />
-              <QuickProjectPicker
+              <Suspense fallback={null}><QuickProjectPicker
                 projects={projects}
                 value={quickProjectId}
                 open={quickProjectOpen}
@@ -11576,7 +11575,7 @@ if (cached?.data && cached?.settings) {
                 onProjectColorChange={(projectId, color) => updateProject(projectId, { color })}
                 onCreate={createQuickProject}
                 lang={lang}
-              />
+              /></Suspense>
               <button className="df-quick-add-submit" type="submit" aria-label={t(lang, "candidate.add")} disabled={!quickTitle.trim() && onboardingStep !== "add"}>
                 {t(lang, "candidate.add")}
               </button>
@@ -12649,33 +12648,6 @@ function SnappedTimelineDragBlock({ task, showRange, startTime, duration, projec
       hourHeight={hourHeight}
       dragState="overlay"
     />
-  );
-}
-
-function QuickProjectPicker(props: QuickProjectProps) {
-  const selected = props.projects.find((project) => String(project.id) === String(props.value));
-  const selectedColor = selected?.color || PROJECT_COLOR_PRESETS[0];
-  const pickerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!props.open) return;
-    const closeOnOutsidePress = (event: MouseEvent) => {
-      if (!pickerRef.current?.contains(event.target as Node)) {
-        props.onOpenChange(false);
-      }
-    };
-    document.addEventListener("mousedown", closeOnOutsidePress);
-    return () => document.removeEventListener("mousedown", closeOnOutsidePress);
-  }, [props.open, props.onOpenChange]);
-
-  return (
-    <div ref={pickerRef} className="df-quick-project-picker" onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-      <button type="button" className="df-quick-project-trigger" title={selected?.title || t(props.lang, "timeBlock.unassigned")} aria-label={selected ? `# ${selected.title}` : t(props.lang, "timeBlock.unassigned")} aria-expanded={props.open} onClick={() => props.onOpenChange(!props.open)}>
-        <span className="df-project-color-dot" style={{ "--project-color": projectColorInk(selectedColor) } as CSSProperties} />
-        <span className="df-quick-project-label">{selected ? `# ${selected.title}` : "#"}</span><UiChevronDownIcon size={12} />
-      </button>
-      {props.open && <Suspense fallback={null}><QuickProjectOptions {...props} /></Suspense>}
-    </div>
   );
 }
 

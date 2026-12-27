@@ -6,6 +6,21 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("ToolbarCustomizeDrawer", () => {
+  it("restores the previous slot when a tool is checked again", () => {
+    const saveSettings = vi.fn();
+    const render = (shown: boolean) => <ToolbarCustomizeDrawer lang="en" accountScope="test" settings={{}}
+      resolved={{ taskPaneSide: "left", localOnly: false }} saveSettings={saveSettings} plugins={[]} onDone={vi.fn()}
+      layout={{ version: 1, items: shown ? ["builtin:search", "builtin:settings"] : ["builtin:settings"] }} />;
+    let tree!: ReactTestRenderer;
+    act(() => { tree = create(render(true)); });
+    const toggle = () => act(() => tree.root.findByProps({ role: "checkbox", "aria-label": "Search" }).props.onClick());
+    toggle();
+    act(() => tree.update(render(false)));
+    toggle();
+    expect(saveSettings).toHaveBeenLastCalledWith({ toolbarLayout: { version: 1, items: ["builtin:search", "builtin:settings"] } });
+    act(() => tree.unmount());
+  });
+
   it("switches regions, toggles items, offers a palette and keeps a recovery path", () => {
     const saveSettings = vi.fn();
     let tree!: ReactTestRenderer;
