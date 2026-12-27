@@ -1,3 +1,4 @@
+import { workspaceItemIcon } from "./workspaceItemIcon";
 import { useOrderPreview } from "../toolbar/useOrderPreview";
 import { Suspense, lazy, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Language, Settings, TaskPaneSide, ToolbarItemId, ToolbarLayoutConfig } from "../types";
@@ -31,7 +32,7 @@ import {
   UiPlusIcon,
   UiSearchIcon,
   UiSettingsIcon,
-  UiSlidersIcon,
+  UiSlidersIcon, UiListChecksIcon, UiRotateCcwIcon,
 } from "./UiIcons";
 import { useMenuBindings } from "./WorkspaceMenus";
 import type { ContextMenuItem } from "./ContextMenu";
@@ -150,20 +151,23 @@ export function WorkspaceToolbar({
     setLayoutTick((tick) => tick + 1);
   };
 
+  let menuLayout = layout;
   const toggleToolbarItem = (id: ToolbarItemId) => {
-    const shown = layout.items.includes(id);
-    if (shown && id === "builtin:brand") return;
-    onChangeLayout(shown ? removeToolbarItem(layout, id) : insertToolbarItem(layout, id, layout.items.length));
+    menuLayout = menuLayout.items.includes(id)
+      ? removeToolbarItem(menuLayout, id)
+      : insertToolbarItem(menuLayout, id, menuLayout.items.length);
+    onChangeLayout(menuLayout);
   };
 
   const visibilitySubmenuItems: ContextMenuItem[] = [
-    ...BUILTIN_TOOLBAR_ITEM_IDS.filter((id) => id !== "builtin:brand"),
+    ...BUILTIN_TOOLBAR_ITEM_IDS.filter((id) => id !== "builtin:task-pane-side"),
     ...pluginChoices.map((plugin) => plugin.itemId),
   ].map((id) => {
     const plugin = pluginChoices.find((p) => p.itemId === id);
     return {
       type: "action" as const,
       label: toolbarItemLabel(id, lang, plugin?.name),
+      icon: workspaceItemIcon(id),
       checked: layout.items.includes(id),
       keepOpen: true,
       action: () => toggleToolbarItem(id),
@@ -178,22 +182,16 @@ export function WorkspaceToolbar({
       action: () => onEditingChange(editing ? false : "toolbar"),
     },
     {
-      type: "action",
-      label: taskPaneSide === "right"
-        ? (zh ? "将任务区移至左侧" : "Move task pane to left")
-        : (zh ? "将任务区移至右侧" : "Move task pane to right"),
-      icon: taskPaneSide === "right" ? UiPanelLeftOpenIcon : UiPanelRightOpenIcon,
-      action: () => onChangeTaskPaneSide(taskPaneSide === "right" ? "left" : "right"),
-    },
-    {
       type: "submenu",
       label: zh ? "编辑显示项" : "Edit visible items",
+      icon: UiListChecksIcon,
       submenu: visibilitySubmenuItems,
     },
     { type: "separator" },
     {
       type: "action",
-      label: zh ? "恢复默认工具栏" : "Reset toolbar",
+      label: zh ? "恢复默认顶栏" : "Reset toolbar",
+      icon: UiRotateCcwIcon,
       action: handleReset,
     },
   ];
@@ -353,7 +351,7 @@ export function WorkspaceToolbar({
           const pluginName = isPluginToolbarItem(itemId)
             ? pages.get(pluginOwnerFromToolbarItem(itemId)!)?.name
             : undefined;
-          const removable = editing && itemId !== "builtin:brand";
+          const removable = editing;
           return (
             <div
               key={itemId}

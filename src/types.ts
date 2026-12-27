@@ -562,9 +562,9 @@ export type WidgetBoundsUpdate = Partial<WidgetBounds> & {
   fixedEdges?: WidgetResizeFixedEdges;
 };
 
-export type TaskPaneSectionId = "ordinary" | "reading" | "habits" | `plugin-group:${string}`;
-export type TaskPaneActionId = "group-by-project" | "completed-toggle" | "ai-plan" | "collapse-panel";
-export type TimelineControlId = "view-switch" | "add-fab" | "ai-fab";
+export type TaskPaneSectionId = "intent" | "ordinary" | "reading" | "habits" | `plugin-group:${string}`;
+export type TaskPaneActionId = "group-by-project" | "completed-toggle" | "show-scheduled" | "ai-plan" | "collapse-panel" | "more-options";
+export type TimelineControlId = "view-switch" | "add-fab" | "ai-fab" | "date-arrows" | "all-day-bar";
 export interface TaskPaneCustomizeConfig {
   version: 1;
   /** Sections in display order, including temporarily unavailable plugin groups. */
@@ -573,6 +573,7 @@ export interface TaskPaneCustomizeConfig {
   hiddenSections?: TaskPaneSectionId[];
   actionOrder?: TaskPaneActionId[];
   hiddenActions?: TaskPaneActionId[];
+  hideQuickAdd?: boolean;
 }
 export interface TimelineCustomizeConfig {
   version: 1;

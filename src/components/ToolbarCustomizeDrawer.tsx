@@ -23,12 +23,11 @@ import { SegmentedControl } from "./SegmentedControl";
 import { usePointerReorder, type ReorderInsertion } from "../usePointerReorder";
 import {
   controls,
-  defaultWorkspace,
+  areaDefaults,
   normalizeTaskPane,
-  normalizeTimeline,
+  timelineVisibilityItems,
   reorder,
-  toggleHidden,
-  workspaceItemLabel,
+  taskPaneVisibilityItems,
 } from "../toolbar/workspaceCustomizeModel";
 import {
   setLayoutCloudSync,
@@ -37,29 +36,8 @@ import {
   type WorkspaceLayout,
 } from "../toolbar/layoutScope";
 import { CustomizeBackdrop, useFloatingPanel } from "./CustomizeBackdrop";
-import {
-  UiBellIcon,
-  UiBookOpenIcon,
-  UiCalendarDaysIcon,
-  UiChatIcon,
-  UiCheckIcon,
-  UiDownloadIcon,
-  UiFolderIcon,
-  UiGripVerticalIcon,
-  UiHistoryIcon,
-  UiLayoutTemplateIcon,
-  UiListChecksIcon,
-  UiListIcon,
-  UiPanelLeftCloseIcon,
-  UiPanelLeftOpenIcon,
-  UiPanelRightOpenIcon,
-  UiPlusIcon,
-  UiRepeatIcon,
-  UiSearchIcon,
-  UiSettingsIcon,
-  UiSparklesIcon,
-  UiZapIcon,
-} from "./UiIcons";
+import { workspaceItemIcon } from "./workspaceItemIcon";
+import { UiGripVerticalIcon } from "./UiIcons";
 import "./ToolbarCustomizeDrawer.css";
 
 export interface ToolbarPluginChoice {
@@ -70,40 +48,20 @@ export interface ToolbarPluginChoice {
 }
 
 function BuiltinChipIcon({ id }: { id: ToolbarItemId }) {
-  switch (id) {
-    case "builtin:activity-history":
-      return <UiHistoryIcon size={18} />;
-    case "builtin:task-pane-side":
-      return <UiPanelRightOpenIcon size={18} />;
-    case "builtin:search":
-      return <UiSearchIcon size={18} />;
-    case "builtin:notifications":
-      return <UiBellIcon size={18} />;
-    case "builtin:desktop-widget":
-      return <UiLayoutTemplateIcon size={18} />;
-    case "builtin:add-plugins":
-      return <UiPlusIcon size={18} />;
-    case "builtin:settings":
-      return <UiSettingsIcon size={18} />;
-    case "builtin:workspace-switcher":
-      return <UiPanelLeftOpenIcon size={18} />;
-    case "builtin:brand":
-      return <img className="df-custom-brand-icon" src={PRODUCT_ICON_SRC} alt="" />;
-    case "builtin:save-status":
-      return <UiCheckIcon size={18} />;
-    case "builtin:update-cta":
-      return <UiDownloadIcon size={18} />;
-    default:
-      return (
-        <span className="df-custom-space" data-kind={id.split(":")[1]}>
-          {id.startsWith("divider") ? "│" : id.startsWith("spacer:flex") ? "↔" : ""}
-        </span>
-      );
+  if (id === "builtin:brand") return <img className="df-custom-brand-icon" src={PRODUCT_ICON_SRC} alt="" />;
+  if (/^(spacer|divider):/.test(id)) {
+    return (
+      <span className="df-custom-space" data-kind={id.split(":")[1]}>
+        {id.startsWith("divider") ? "│" : id.startsWith("spacer:flex") ? "↔" : ""}
+      </span>
+    );
   }
+  const Icon = workspaceItemIcon(id);
+  return <Icon size={18} />;
 }
 
 type Area = "toolbar" | "tasks" | "timeline";
-type Zone = "toolbar" | "task-action" | "task-section" | "timeline" | "intent";
+type Zone = "toolbar" | "task-action" | "task-section" | "timeline" | "quick-add";
 type Row = {
   id: string;
   zone: Zone;
@@ -124,7 +82,9 @@ function wrapperRect(el: HTMLElement): DOMRect | null {
 
 function locate(event: PointerEvent, { row, fromPalette }: Source): ReorderInsertion {
   const { clientX: x, clientY: y } = event;
-  const hit = document.elementFromPoint(x, y);
+  const hit = fromPalette && !row.checked
+    ? document.elementsFromPoint(x, y).find((el) => !el.closest(".df-customize-backdrop"))
+    : document.elementFromPoint(x, y);
   if (row.checked && row.toggle) {
     if (hit?.closest(".df-customize-backdrop")) return { id: "remove", position: "after" };
     if (!fromPalette && hit?.closest(".df-toolbar-drawer")) return { id: "remove", position: "after" };
@@ -163,8 +123,8 @@ function locate(event: PointerEvent, { row, fromPalette }: Source): ReorderInser
   if (row.zone === "timeline") {
     return hit?.closest('[data-navo-region="timeline-pane"]') ? { id: row.id, position: "after" } : null;
   }
-  if (row.zone === "intent") {
-    return hit?.closest('[data-navo-region="task-pane"]') ? { id: "intent", position: "after" } : null;
+  if (row.zone === "quick-add") {
+    return hit?.closest('[data-navo-region="task-pane"]') ? { id: row.id, position: "after" } : null;
   }
   return null;
 }
@@ -224,7 +184,7 @@ export function ToolbarCustomizeDrawer({
   const defaults = createDefaultToolbarLayout(plugins.map((plugin) => plugin.owner));
   const pluginIds = groups.map((group) => `plugin-group:${group.id}` as const);
   const task = normalizeTaskPane(resolved.taskPaneLayout, pluginIds);
-  const timeline = normalizeTimeline(resolved.timelineLayout);
+
 
   const tool = (id: ToolbarItemId): Row => {
     const plugin = plugins.find((p) => p.itemId === id);
@@ -235,10 +195,7 @@ export function ToolbarCustomizeDrawer({
       checked,
       label: toolbarItemLabel(id, lang, plugin?.name),
       icon: plugin?.icon ?? <BuiltinChipIcon id={id} />,
-      toggle:
-        checked && id === "builtin:brand"
-          ? undefined
-          : () => toolbar(checked ? removeToolbarItem(layout, id) : insertToolbarItem(layout, id, restoreIndex(id))),
+      toggle: () => toolbar(checked ? removeToolbarItem(layout, id) : insertToolbarItem(layout, id, restoreIndex(id))),
       order: items,
       move: checked ? (to) => toolbar({ ...layout, items: reorder(items, items.indexOf(id), to) }) : undefined,
     };
@@ -249,78 +206,28 @@ export function ToolbarCustomizeDrawer({
     .map(tool);
   const spaces = (["fixed", "flex", "divider"] as const).map((kind) => tool(createUtilityItemId(kind, items)));
 
-  const icons: Record<string, typeof UiListIcon> = {
-    ordinary: UiListIcon,
-    reading: UiBookOpenIcon,
-    habits: UiRepeatIcon,
-    "group-by-project": UiFolderIcon,
-    "completed-toggle": UiListChecksIcon,
-    "ai-plan": UiSparklesIcon,
-    "collapse-panel": UiPanelLeftCloseIcon,
-    "view-switch": UiCalendarDaysIcon,
-    "add-fab": UiPlusIcon,
-    "ai-fab": UiChatIcon,
-  };
-
-  function makeRows<T extends string>(
-    zone: Zone,
-    order: T[],
-    hidden: T[],
-    hide: (ids: T[]) => void,
-    sort?: (ids: T[]) => void,
-  ): Row[] {
-    return order.map((id) => {
-      const Icon = icons[id] ?? UiZapIcon;
-      return {
-        id,
-        zone,
-        order,
-        label: workspaceItemLabel(id, lang, groups),
-        icon: <Icon size={18} />,
-        checked: !hidden.includes(id),
-        toggle: id === "ordinary" ? undefined : () => hide(toggleHidden(hidden, id)),
-        move: sort ? (index) => sort(reorder(order, order.indexOf(id), index)) : undefined,
-      };
+  const scope = { layout: resolved, lang, onUpdate: save };
+  const visibility = taskPaneVisibilityItems({ ...scope, groups, habitsEnabled, readingEnabled });
+  function rowFor(item: typeof visibility[number], zone: Zone): Row {
+    const Icon = workspaceItemIcon(item.id);
+    return { ...item, zone, icon: <Icon size={18} /> };
+  }
+  function orderedRows(key: "sectionOrder" | "actionOrder", zone: Zone) {
+    const order: string[] = task[key];
+    return order.flatMap((id) => {
+      const item = visibility.find((entry) => entry.id === id);
+      if (!item) return [];
+      return [{
+        ...rowFor(item, zone), order,
+        move: (index: number) => save({ taskPaneLayout: { ...task, [key]: reorder(order, order.indexOf(id), index) } }),
+      }];
     });
   }
-
-  const enabled = new Set<TaskPaneSectionId>(["ordinary", ...pluginIds]);
-  if (readingEnabled) enabled.add("reading");
-  if (habitsEnabled) enabled.add("habits");
-
-  const sections = makeRows(
-    "task-section",
-    task.sectionOrder,
-    task.hiddenSections,
-    (hiddenSections) => save({ taskPaneLayout: { ...task, hiddenSections } }),
-    (sectionOrder) => save({ taskPaneLayout: { ...task, sectionOrder } }),
-  ).filter((row) => enabled.has(row.id as TaskPaneSectionId));
-
-  const actions = makeRows(
-    "task-action",
-    task.actionOrder,
-    task.hiddenActions,
-    (hiddenActions) => save({ taskPaneLayout: { ...task, hiddenActions } }),
-    (actionOrder) => save({ taskPaneLayout: { ...task, actionOrder } }),
-  );
-
-  const switches = makeRows(
-    "timeline",
-    controls,
-    timeline.hiddenControls,
-    (hiddenControls) => save({ timelineLayout: { ...timeline, hiddenControls } }),
-  );
-
-  const intent: Row = {
-    id: "intent",
-    zone: "intent",
-    label: workspaceItemLabel("intent", lang),
-    icon: <UiCalendarDaysIcon size={18} />,
-    checked: resolved.showIntentFilterBar === true,
-    toggle: () => save({ showIntentFilterBar: resolved.showIntentFilterBar !== true }),
-  };
-
-  const all = [...tools, ...spaces, ...sections, ...actions, ...switches, intent];
+  const sections = orderedRows("sectionOrder", "task-section");
+  const actions = orderedRows("actionOrder", "task-action");
+  const switches = timelineVisibilityItems(scope).map((item) => rowFor(item, "timeline"));
+  const quickAdd = rowFor(visibility.find((item) => item.id === "quick-add")!, "quick-add");
+  const all = [...tools, ...spaces, ...sections, ...actions, ...switches, quickAdd];
 
   const pointer = usePointerReorder<Source>({
     selector: "[data-custom-row]",
@@ -352,10 +259,10 @@ export function ToolbarCustomizeDrawer({
         const to = insertionIndex(task.sectionOrder, id, { id: target, position });
         const nextOrder = target !== id ? reorder(task.sectionOrder, task.sectionOrder.indexOf(id as TaskPaneSectionId), to) : task.sectionOrder;
         const nextHidden = task.hiddenSections.filter((entry) => entry !== id);
-        save({ taskPaneLayout: { ...task, sectionOrder: nextOrder, hiddenSections: nextHidden } });
+        save({ taskPaneLayout: { ...task, sectionOrder: nextOrder, hiddenSections: nextHidden }, ...(id === "intent" ? { showIntentFilterBar: true } : {}) });
         return;
       }
-      if ((row.zone === "timeline" || row.zone === "intent") && !row.checked) {
+      if ((row.zone === "timeline" || row.zone === "quick-add") && !row.checked) {
         row.toggle?.();
       }
     },
@@ -377,11 +284,12 @@ export function ToolbarCustomizeDrawer({
       if (!target.closest(".df-app")) return;
       event.stopPropagation();
       const source = target.closest<HTMLElement>(
-        ".df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab",
+        ".df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab",
       );
       if (!source) return;
-      const id = source.matches(".df-intent-tabs")
-        ? "intent"
+      const id = source.matches(".df-quick-add") ? "quick-add"
+        : source.matches(".df-date-arrow") ? "date-arrows"
+        : source.matches(".df-timeline-allday, .df-timeline-3day-allday") ? "all-day-bar"
         : (source.dataset.navoToolbarItem ??
           source.closest<HTMLElement>("[data-custom-action]")?.dataset.customAction ??
           source.closest<HTMLElement>("[data-custom-section]")?.dataset.customSection ??
@@ -454,8 +362,7 @@ export function ToolbarCustomizeDrawer({
   }, [drag, insertion, removing]);
 
   function renderTile(row: Row) {
-    const canDrag = row.zone === "toolbar" || row.zone === "task-action" || row.zone === "task-section" || row.zone === "timeline" || row.zone === "intent";
-    const handle = canDrag ? (event: React.PointerEvent) => pointer.beginDrag(event, { row, fromPalette: true }) : undefined;
+    const handle = (event: React.PointerEvent) => pointer.beginDrag(event, { row, fromPalette: true });
     return (
       <div
         key={row.id}
@@ -525,10 +432,9 @@ export function ToolbarCustomizeDrawer({
               <h4>{zh ? "标题栏图标" : "Header icons"}</h4>
               <div className="df-custom-palette">
                 {actions.map(renderTile)}
-                {renderTile(intent)}
               </div>
               <h4>{zh ? "内容模块" : "Sections"}</h4>
-              <div className="df-custom-palette">{sections.map(renderTile)}</div>
+              <div className="df-custom-palette">{sections.map(renderTile)}{renderTile(quickAdd)}</div>
             </>
           )}
           {area === "timeline" && (
@@ -568,18 +474,18 @@ export function ToolbarCustomizeDrawer({
           <Button
             variant="ghost"
             onClick={() => {
-              slots.current = [];
-              save({ ...defaultWorkspace(pluginIds), toolbarLayout: defaults });
+              if (area === "toolbar") slots.current = [];
+              save(areaDefaults(area, defaults, pluginIds));
             }}
           >
-            {zh ? "恢复默认" : "Restore defaults"}
+            {({ toolbar: zh ? "恢复顶栏默认" : "Reset toolbar", tasks: zh ? "恢复任务区默认" : "Reset task pane", timeline: zh ? "恢复时间轴默认" : "Reset timeline" })[area]}
           </Button>
         </footer>
-        {!items.includes("builtin:settings") && (
+        {(!items.includes("builtin:settings") || !items.includes("builtin:brand") || task.hiddenActions.includes("more-options")) && (
           <small role="status">
             {zh
-              ? "已隐藏设置。右键顶栏或从命令面板打开「自定义图标」即可恢复。"
-              : "Settings is hidden. Right-click the toolbar or use the command palette to restore it."}
+              ? "右键顶栏或任务区，或用命令面板打开「自定义图标」即可恢复。"
+              : "Restore hidden icons via right-click or the command palette."}
           </small>
         )}
       </div>

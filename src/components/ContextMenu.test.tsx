@@ -1,3 +1,4 @@
+import { UiSlidersIcon } from "./UiIcons";
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi, afterEach } from "vitest";
@@ -41,8 +42,10 @@ it("navigates menus, executes and dismisses on outside press", () => {
     y: 20,
     trigger: rows[0] as unknown as HTMLElement,
     items: [
-      { type: "submenu" as const, label: "More", submenu: [{ type: "action" as const, label: "Inside", action }] },
+      { type: "submenu" as const, label: "More", icon: UiSlidersIcon, submenu: [{ type: "action" as const, label: "Inside", action }] },
+      { type: "separator" as const },
       { type: "action" as const, label: "Run", action },
+      { type: "action" as const, label: "Stay", checked: false, keepOpen: true, action: vi.fn() },
     ],
   };
   let root: ReactTestRenderer;
@@ -65,6 +68,10 @@ it("navigates menus, executes and dismisses on outside press", () => {
         .at(-1)!
         .props.onKeyDown({ key, preventDefault() {}, stopPropagation() {} });
     });
+  expect(root!.root.findAllByProps({ className: "ui-context-leading" })).toHaveLength(3);
+  act(() => buttons()[2].props.onClick({}));
+  expect(buttons()[2].props["aria-checked"]).toBe(true);
+  expect(close).not.toHaveBeenCalled();
   expect(doc.activeElement).toBe(rows[0]);
   key("ArrowDown");
   expect(doc.activeElement).toBe(rows[1]);
@@ -94,7 +101,7 @@ it("navigates menus, executes and dismisses on outside press", () => {
   act(() => root.unmount());
 });
 
-it("renders fixed leading slots across a menu group only when an item has an icon or colorDot", () => {
+it("renders fixed leading slots across all menu groups when an item has an icon or colorDot", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { innerWidth: 800, innerHeight: 600, clearTimeout }));
   vi.stubGlobal("Node", EventTarget);
@@ -136,8 +143,8 @@ it("renders fixed leading slots across a menu group only when an item has an ico
   expect(buttons).toHaveLength(4);
   expect(buttons[0].findAllByProps({ className: "ui-context-leading" })).toHaveLength(1);
   expect(buttons[1].findAllByProps({ className: "ui-context-leading" })).toHaveLength(1);
-  expect(buttons[2].findAllByProps({ className: "ui-context-leading" })).toHaveLength(0);
-  expect(buttons[3].findAllByProps({ className: "ui-context-leading" })).toHaveLength(0);
+  expect(buttons[2].findAllByProps({ className: "ui-context-leading" })).toHaveLength(1);
+  expect(buttons[3].findAllByProps({ className: "ui-context-leading" })).toHaveLength(1);
   act(() => root.unmount());
 });
 

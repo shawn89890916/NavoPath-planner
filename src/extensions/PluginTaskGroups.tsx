@@ -1,5 +1,5 @@
 import { useOrderPreview } from "../toolbar/useOrderPreview";
-import { normalizeTaskPane } from "../toolbar/workspaceCustomizeModel";
+import { normalizeTaskPane, workspaceItemLabel } from "../toolbar/workspaceCustomizeModel";
 import { useEffect, useState, type ReactNode } from "react";
 import { TaskGroup } from "../components/TaskBlock";
 import { UiChevronDownIcon, UiChevronRightIcon } from "../components/UiIcons";
@@ -12,6 +12,8 @@ import { resolveTaskGroups, type TaskGroupSelection } from "./taskGroupPartition
 type Props = {
   groups?: readonly ExtensionTaskGroup[];
   layout?: import("../types").TaskPaneCustomizeConfig;
+  editing?: boolean;
+  intent?: ReactNode;
   reading?: ReactNode;
   habits?: ReactNode;
   candidates: readonly Task[];
@@ -96,6 +98,8 @@ function GroupAction({
 const emptyGroups: readonly ExtensionTaskGroup[] = [];
 export default function PluginTaskGroups({
   layout,
+  editing,
+  intent,
   reading,
   habits,
   groups = emptyGroups,
@@ -154,7 +158,11 @@ export default function PluginTaskGroups({
           {children}
         </div>
       );
-    if (id === "ordinary") return section(renderOrdinary(ordinary));
+    if (id === "ordinary") return section(<>
+      {editing && <div className="df-task-group-header">{workspaceItemLabel(id, lang)}</div>}
+      {renderOrdinary(ordinary)}
+    </>);
+    if (id === "intent") return section(intent);
     if (id === "reading") return section(reading);
     if (id === "habits") return section(habits);
     const group = groups.find((item) => `plugin-group:${item.id}` === id);

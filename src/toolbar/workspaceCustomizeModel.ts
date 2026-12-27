@@ -8,14 +8,19 @@ import type {
 } from "../types";
 import type { ResolvedWorkspaceLayout, WorkspaceLayout } from "./layoutScope";
 
-export const actions: TaskPaneActionId[] = ["group-by-project", "completed-toggle", "ai-plan", "collapse-panel"];
-export const controls: TimelineControlId[] = ["view-switch", "add-fab", "ai-fab"];
-const sections: TaskPaneSectionId[] = ["ordinary", "reading", "habits"];
+export const actions: TaskPaneActionId[] = ["group-by-project", "completed-toggle", "show-scheduled", "ai-plan", "collapse-panel", "more-options"];
+export const controls: TimelineControlId[] = ["view-switch", "add-fab", "ai-fab", "date-arrows", "all-day-bar"];
+const sections: TaskPaneSectionId[] = ["intent", "ordinary", "reading", "habits"];
 const isSection = (id: TaskPaneSectionId) => sections.includes(id) || /^plugin-group:[^\s]{1,200}$/.test(id);
 
 export function workspaceItemLabel(id: string, lang: Language, groups?: readonly { id: string; name: string }[]): string {
   const zh = lang === "zh";
   switch (id) {
+    case "more-options": return zh ? "更多" : "More";
+    case "show-scheduled": return zh ? "显示已安排" : "Show scheduled";
+    case "quick-add": return zh ? "底部快速添加栏" : "Quick add bar";
+    case "date-arrows": return zh ? "翻页箭头" : "Date arrows";
+    case "all-day-bar": return zh ? "全天任务栏" : "All-day bar";
     case "ordinary": return zh ? "常规任务" : "Tasks";
     case "reading": return zh ? "阅读" : "Reading";
     case "habits": return zh ? "习惯" : "Habits";
@@ -48,10 +53,16 @@ export function taskPaneVisibilityItems({
   groups?: readonly { id: string; name: string }[];
   onUpdate: (patch: WorkspaceLayout) => void;
 }): VisibilityItem[] {
-  const zh = lang === "zh";
   const pluginIds = groups.map((group) => `plugin-group:${group.id}` as const);
   const task = normalizeTaskPane(layout?.taskPaneLayout, pluginIds);
+  // Keep-open menus retain their original callbacks across layout updates.
+  function updateTask(patch: Partial<typeof task>) {
+    Object.assign(task, patch);
+    onUpdate({ taskPaneLayout: { ...task } });
+  }
+  let intent = layout?.showIntentFilterBar === true;
   const sectionIds: TaskPaneSectionId[] = [
+    "ordinary",
     ...(readingEnabled ? ["reading" as const] : []),
     ...(habitsEnabled ? ["habits" as const] : []),
     ...pluginIds,
@@ -61,25 +72,25 @@ export function taskPaneVisibilityItems({
       id,
       label: workspaceItemLabel(id, lang, groups),
       checked: !task.hiddenSections.includes(id),
-      toggle: () => onUpdate({ taskPaneLayout: { ...task, hiddenSections: toggleHidden(task.hiddenSections, id) } }),
+      toggle: () => updateTask({ hiddenSections: toggleHidden(task.hiddenSections, id) }),
     })),
     ...task.actionOrder.map((id) => ({
       id,
       label: workspaceItemLabel(id, lang),
       checked: !task.hiddenActions.includes(id),
-      toggle: () => onUpdate({ taskPaneLayout: { ...task, hiddenActions: toggleHidden(task.hiddenActions, id) } }),
+      toggle: () => updateTask({ hiddenActions: toggleHidden(task.hiddenActions, id) }),
     })),
+    {
+      id: "quick-add",
+      label: workspaceItemLabel("quick-add", lang),
+      checked: !task.hideQuickAdd,
+      toggle: () => updateTask({ hideQuickAdd: !task.hideQuickAdd }),
+    },
     {
       id: "intent",
       label: workspaceItemLabel("intent", lang),
-      checked: layout?.showIntentFilterBar === true,
-      toggle: () => onUpdate({ showIntentFilterBar: layout?.showIntentFilterBar !== true }),
-    },
-    {
-      id: "task-pane-side",
-      label: zh ? "任务区置于右侧" : "Dock task pane right",
-      checked: layout?.taskPaneSide === "right",
-      toggle: () => onUpdate({ taskPaneSide: layout?.taskPaneSide === "right" ? "left" : "right" }),
+      checked: intent,
+      toggle: () => onUpdate({ showIntentFilterBar: (intent = !intent) }),
     },
   ];
 }
@@ -93,21 +104,17 @@ export function timelineVisibilityItems({
   layout?: ResolvedWorkspaceLayout;
   onUpdate: (patch: WorkspaceLayout) => void;
 }): VisibilityItem[] {
-  const zh = lang === "zh";
   const timeline = normalizeTimeline(layout?.timelineLayout);
   return [
     ...controls.map((id) => ({
       id,
       label: workspaceItemLabel(id, lang),
       checked: !timeline.hiddenControls.includes(id),
-      toggle: () => onUpdate({ timelineLayout: { ...timeline, hiddenControls: toggleHidden(timeline.hiddenControls, id) } }),
+      toggle: () => {
+        timeline.hiddenControls = toggleHidden(timeline.hiddenControls, id);
+        onUpdate({ timelineLayout: { ...timeline } });
+      },
     })),
-    {
-      id: "task-pane-side",
-      label: zh ? "任务区置于右侧" : "Dock task pane right",
-      checked: layout?.taskPaneSide === "right",
-      toggle: () => onUpdate({ taskPaneSide: layout?.taskPaneSide === "right" ? "left" : "right" }),
-    },
   ];
 }
 
@@ -121,9 +128,10 @@ export function normalizeTaskPane(value?: TaskPaneCustomizeConfig, plugins: Task
   const saved = value?.version === 1 ? value : undefined;
   return {
     version: 1 as const,
-    sectionOrder: [...new Set([...unique(saved?.sectionOrder, isSection), "ordinary" as const, ...plugins, ...sections])],
-    hiddenSections: unique<TaskPaneSectionId>(saved?.hiddenSections, (id) => id !== "ordinary" && isSection(id)),
+    sectionOrder: [...new Set([...(Array.isArray(saved?.sectionOrder) && saved.sectionOrder.includes("intent") ? [] : ["intent" as const]), ...unique(saved?.sectionOrder, isSection), "ordinary" as const, ...plugins, ...sections])],
+    hiddenSections: unique<TaskPaneSectionId>(saved?.hiddenSections, (id) => id !== "intent" && isSection(id)),
     actionOrder: [...new Set([...unique<TaskPaneActionId>(saved?.actionOrder, (id) => actions.includes(id)), ...actions])],
+    hideQuickAdd: saved?.hideQuickAdd === true,
     hiddenActions: unique<TaskPaneActionId>(saved?.hiddenActions, (id) => actions.includes(id)),
   };
 }
@@ -144,7 +152,7 @@ export function normalizeCustomization(value: WorkspaceLayout) {
 }
 
 export function toggleHidden<T extends string>(hidden: T[], id: T) {
-  return id === "ordinary" || hidden.includes(id) ? hidden.filter((item) => item !== id) : [...hidden, id];
+  return hidden.includes(id) ? hidden.filter((item) => item !== id) : [...hidden, id];
 }
 
 export function reorder<T>(items: T[], from: number, to: number) {
@@ -154,11 +162,10 @@ export function reorder<T>(items: T[], from: number, to: number) {
   return next;
 }
 
-export function defaultWorkspace(plugins: TaskPaneSectionId[] = []): WorkspaceLayout {
-  return {
-    taskPaneLayout: normalizeTaskPane(undefined, plugins),
-    timelineLayout: normalizeTimeline(),
-    showIntentFilterBar: false,
-    taskPaneSide: "left",
-  };
+export function areaDefaults(area: "toolbar" | "tasks" | "timeline", toolbarLayout: WorkspaceLayout["toolbarLayout"], plugins: TaskPaneSectionId[] = []): WorkspaceLayout {
+  switch (area) {
+    case "toolbar": return { toolbarLayout };
+    case "tasks": return { taskPaneLayout: normalizeTaskPane(undefined, plugins), showIntentFilterBar: false };
+    case "timeline": return { timelineLayout: normalizeTimeline() };
+  }
 }

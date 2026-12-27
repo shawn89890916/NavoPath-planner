@@ -4,6 +4,7 @@ const highlights = [
   '[data-navo-region="toolbar"]',
   '[data-navo-region="task-pane"] .df-panel-title',
   ".df-intent-tabs",
+  '.df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday',
   "[data-custom-section] .df-task-group-header",
   ".df-view-switch-vertical",
   ".df-add-fab",

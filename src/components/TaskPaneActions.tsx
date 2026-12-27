@@ -3,10 +3,10 @@ import type { Dispatch, SetStateAction } from "react";
 import { t, viewLabel } from "../i18n";
 import { formatMinutes } from "../WorkspacePresentation";
 import type { Language, Task, TaskPaneCustomizeConfig } from "../types";
-import { normalizeTaskPane } from "../toolbar/workspaceCustomizeModel";
+import { normalizeTaskPane, workspaceItemLabel } from "../toolbar/workspaceCustomizeModel";
 import { IconButton, Button, CloseButton } from "./UiPrimitives";
 import {
-  UiCheckIcon,
+  UiCheckIcon, UiMoreIcon, UiCalendarCheckIcon,
   UiFolderInputIcon,
   UiListChecksIcon,
   UiSparklesIcon,
@@ -19,6 +19,12 @@ export type AiPlanPrefs = {
   strategy: "random" | "byProject" | "alternativeProject" | "longShort";
 };
 interface Props {
+  shelfMoreRef: React.Ref<HTMLButtonElement>;
+  shelfMoreOpen: boolean;
+  setShelfMoreOpen: Dispatch<SetStateAction<boolean>>;
+  canShowScheduled: boolean;
+  showScheduledCandidates: boolean;
+  setShowScheduledCandidates: Dispatch<SetStateAction<boolean>>;
   lang: Language;
   layout?: TaskPaneCustomizeConfig;
   compactLayout: boolean;
@@ -51,7 +57,7 @@ interface Props {
 }
 
 export default function TaskPaneActions({
-  layout,
+  layout, shelfMoreRef, shelfMoreOpen, setShelfMoreOpen, canShowScheduled, showScheduledCandidates, setShowScheduledCandidates,
   shelfView,
   productDemo,
   preview,
@@ -83,6 +89,12 @@ export default function TaskPaneActions({
 }: Props) {
   const { actionOrder, hiddenActions } = normalizeTaskPane(layout);
   const buttons = {
+    "more-options": (!productDemo || collapse) && <IconButton ref={shelfMoreRef} className="df-candidate-header-icon" icon={<UiMoreIcon size={17} />} label={lang === "zh" ? "更多候选操作" : "More task options"} aria-expanded={shelfMoreOpen} onClick={() => setShelfMoreOpen((open) => !open)} />,
+    "show-scheduled": !compactLayout && !productDemo && canShowScheduled && (
+      <IconButton className="df-candidate-header-icon" icon={<UiCalendarCheckIcon size={17} />}
+        label={workspaceItemLabel("show-scheduled", lang)} aria-pressed={showScheduledCandidates}
+        onClick={() => setShowScheduledCandidates((show) => !show)} />
+    ),
     "group-by-project": !compactLayout && !shelfView && (
       <IconButton
         className={`df-icon-action df-candidate-header-icon${groupByProject ? " active" : ""}`}

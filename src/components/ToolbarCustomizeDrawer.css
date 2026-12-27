@@ -128,8 +128,17 @@
 .df-custom-ghost[data-removing="true"] { opacity: .82; color: var(--danger-ink, var(--text-main)); }
 .df-toolbar-drawer .is-dragging-source { opacity: .38; }
 
+#root .df-app[data-workspace-customizing] .df-timeline-panel .df-date-arrow:is(.left, .right) {
+  top: calc(50% - 20px);
+  bottom: auto;
+  height: 40px;
+  width: 40px;
+  min-width: 40px;
+  border-radius: var(--radius-control);
+}
+
 /* Static paper-editorial edit slots (no wiggle/rotation). */
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
   touch-action: none;
   cursor: grab;
   user-select: none;
@@ -138,14 +147,14 @@
   border-radius: var(--radius-control, 8px);
   transition: translate 140ms var(--paper-ease, ease), outline-color 140ms var(--paper-ease, ease), background-color 140ms var(--paper-ease, ease);
 }
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) > * {
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) > * {
   pointer-events: none;
 }
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab):is(:hover, .is-dragging-source) {
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab):is(:hover, .is-dragging-source) {
   outline: 1px solid var(--accent-active);
   translate: 0 -1px;
 }
-[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab).is-dragging-source {
+[data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab).is-dragging-source {
   opacity: 0.38;
   outline-style: dashed;
 }
@@ -166,7 +175,7 @@
 [data-workspace-customizing] [data-custom-section][data-gap="after"] > * { box-shadow: inset 0 -2px var(--accent-active); translate: 0 -4px; }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-view-switch-vertical, .df-add-fab, .df-ai-fab),
+  [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab),
   [data-custom-row] > .ui-button {
     transition: none;
   }

@@ -17,7 +17,7 @@ import {
   UiSlidersIcon,
   UiSparklesIcon,
 } from "./UiIcons";
-import { taskPaneVisibilityItems } from "../toolbar/workspaceCustomizeModel";
+import { taskPaneVisibilityItems, workspaceItemLabel } from "../toolbar/workspaceCustomizeModel";
 import type { ResolvedWorkspaceLayout, WorkspaceLayout } from "../toolbar/layoutScope";
 
 type Toggle = React.Dispatch<React.SetStateAction<boolean>>;
@@ -64,6 +64,7 @@ export default function ShelfOptions({
   onUpdateLayout?: (patch: WorkspaceLayout) => void;
 }) {
   const zh = lang === "zh";
+  const hidden = resolvedLayout?.taskPaneLayout?.hiddenActions;
   const [editingVisibility, setEditingVisibility] = useState(false);
   const visibilityItems = editingVisibility && resolvedLayout && onUpdateLayout
     ? taskPaneVisibilityItems({ lang, layout: resolvedLayout, readingEnabled, habitsEnabled, groups: pluginGroups, onUpdate: onUpdateLayout })
@@ -74,23 +75,22 @@ export default function ShelfOptions({
     {compactLayout && shelfTreeOpen && editable && <Button variant="ghost" onClick={() => { close(); addProject(); }}><UiFolderPlusIcon size={15} /><span>{zh ? "新建项目" : "New project"}</span></Button>}
     {compactLayout && !shelfView && <Button variant="ghost" aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)}><UiFolderIcon size={15} /><span>{zh ? "按项目分类" : "Group by project"}</span></Button>}
     {compactLayout && !shelfTreeOpen && <Button variant="ghost" aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)}><UiCheckIcon size={15} /><span>{t(lang, "candidate.showCompleted")}</span></Button>}
-    {editable && !shelfTreeOpen && canShowScheduled && <Button variant="ghost" aria-pressed={showScheduledCandidates} onClick={() => setShowScheduledCandidates((show) => !show)}><UiCalendarCheckIcon size={15} /><span>{zh ? "显示已安排" : "Show scheduled"}</span></Button>}
+    {editable && !shelfTreeOpen && canShowScheduled && (compactLayout || hidden?.includes("show-scheduled")) && <Button variant="ghost" aria-pressed={showScheduledCandidates} onClick={() => setShowScheduledCandidates((show) => !show)}><UiCalendarCheckIcon size={15} /><span>{workspaceItemLabel("show-scheduled", lang)}</span></Button>}
     {compactLayout && preview && <>
       <Button variant="ghost" onClick={() => { close(); acceptAllPreviews(); }}><UiCheckIcon size={15} /><span>{t(lang, "timeline.adoptAll")}</span></Button>
       <Button variant="ghost" onClick={() => { close(); cancelAutoSchedule(); }}><UiCloseIcon size={15} /><span>{t(lang, "timeline.cancelPreview")}</span></Button>
     </>}
     {compactLayout && groupByProject && !shelfView && groups.map(([id, tasks]) => <Button key={id} variant="ghost" disabled={busy} onClick={() => { close(); plan(tasks); }}><UiSparklesIcon size={15} /><span>{zh ? "规划" : "Plan"} · {projects.find((project) => project.id === id)?.title || t(lang, "candidate.unassigned")}</span></Button>)}
-    {canCollapseCandidatePanel && <Button variant="ghost" onClick={() => { close(); collapse(); }}>{isRightTaskPane ? <UiPanelRightCloseIcon size={15} /> : <UiPanelLeftCloseIcon size={15} />}<span>{t(lang, "candidate.collapse")}</span></Button>}
+    {canCollapseCandidatePanel && (compactLayout || hidden?.includes("collapse-panel")) && <Button variant="ghost" onClick={() => { close(); collapse(); }}>{isRightTaskPane ? <UiPanelRightCloseIcon size={15} /> : <UiPanelLeftCloseIcon size={15} />}<span>{t(lang, "candidate.collapse")}</span></Button>}
     {!compactLayout && editable && <>
-      <hr />
       {resolvedLayout && onUpdateLayout && <>
         <Button variant="ghost" aria-expanded={editingVisibility} onClick={() => setEditingVisibility((value) => !value)}>
           {editingVisibility ? <UiChevronDownIcon size={15} /> : <UiChevronRightIcon size={15} />}
           <span>{zh ? "编辑显示项" : "Edit visible items"}</span>
         </Button>
         {visibilityItems.map((item) => (
-          <Button key={item.id} variant="ghost" role="menuitemcheckbox" aria-checked={item.checked} onClick={item.toggle}>
-            {item.checked ? <UiCheckIcon size={14} /> : <span className="df-menu-check-spacer" aria-hidden="true" />}
+          <Button key={item.id} variant="ghost" role="menuitemcheckbox" aria-checked={item.checked} onClick={() => { if (item.id === "more-options" && item.checked) close(); item.toggle(); }}>
+            {item.checked ? <UiCheckIcon size={15} /> : <span className="df-menu-check-spacer" aria-hidden="true" />}
             <span>{item.label}</span>
           </Button>
         ))}

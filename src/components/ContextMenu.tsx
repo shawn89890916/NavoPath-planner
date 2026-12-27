@@ -84,6 +84,7 @@ function Panel({
     next();
   }
 
+  const hasLeading = items.some((entry) => entry.type !== "header" && Boolean(entry.icon || entry.colorDot));
   return (
     <>
       <div
@@ -152,7 +153,6 @@ function Panel({
                   const Icon = item.icon;
                   const itemIndex = items.indexOf(item);
                   const checked = item.checked === undefined ? undefined : (toggled[itemIndex] ?? item.checked);
-                  const hasLeading = group.some((entry) => entry.type !== "header" && Boolean(entry.icon || entry.colorDot));
                   return item.accessory ? <React.Fragment key={k}>{item.accessory}</React.Fragment> : item.type === "header" ? (
                     <div key={k} className="ui-context-heading">
                       {item.label}

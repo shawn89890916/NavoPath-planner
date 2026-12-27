@@ -11489,13 +11489,14 @@ if (cached?.data && cached?.settings) {
                   {!productDemo && <IconButton icon={<UiPlusIcon size={17} />} label={lang === "zh" ? "新建项目" : "New project"} onClick={() => openAdd("project")} />}
                 </> : <>
                 <Suspense fallback={null}><TaskPaneActions
+                  canShowScheduled={!activeFilter && !shelfTreeOpen}
+                  {...{ showScheduledCandidates, setShowScheduledCandidates, shelfMoreRef, shelfMoreOpen, setShelfMoreOpen }}
                   layout={layout?.taskPaneLayout} shelfView={shelfView} productDemo={!!productDemo}
                   preview={schedulePreviews.length > 0} right={isRightTaskPane}
                   collapse={canCollapseCandidatePanel ? () => { setCandidatePanelCollapsed(true); setFullscreen(false); } : undefined}
                   {...{ lang, compactLayout, groupByProject, setGroupByProject, showCompletedCandidates, setShowCompletedCandidates, aiEnabled, productAiPresentation, demoHasSchedule, demoPresetBusy, autoScheduleState, drawerOpen, demoTodayTasks, setAiPlanMenuOpen, runProductDemoPreset, planMyDay, acceptAllPreviews, cancelAutoSchedule, aiPlanMenuOpen, dailyCapacityRisk, aiPlanPrefs, setAiPlanPrefs, openDailyAiPrompt }}
                 /></Suspense>
                 {compactLayout && !productDemo && <IconButton className="df-candidate-header-icon" icon={<UiSearchIcon size={17} />} label={lang === "zh" ? "搜索任务" : "Search tasks"} onClick={() => { setCommandQuery(""); setCommandOpen(true); }} />}
-                {(!productDemo || canCollapseCandidatePanel) && <IconButton ref={shelfMoreRef} className="df-candidate-header-icon" icon={<UiMoreIcon size={17} />} label={lang === "zh" ? "更多候选操作" : "More task options"} aria-expanded={shelfMoreOpen} onClick={() => setShelfMoreOpen((open) => !open)} />}
                 </>}
               </>
             }
@@ -11549,15 +11550,15 @@ if (cached?.data && cached?.settings) {
                 setEditor(undefined);
               }} /></Suspense>}
             <Activity mode={shelfView ? "hidden" : "visible"}>
-            {layout?.showIntentFilterBar === true && !shelfView && !productDemo && <Suspense fallback={null}><DailyIntentTabs lang={lang} active={activeIntent} target={intentDrop} onSelect={key => { setFilterId(""); setIntent(key); }} /></Suspense>}
             <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
               onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
                 candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
               } : undefined}>
-              <Suspense fallback={renderOrdinaryCandidates(ordinaryCandidates)}>
+              <Suspense fallback={layout?.taskPaneLayout?.hiddenSections?.includes("ordinary") ? null : renderOrdinaryCandidates(ordinaryCandidates)}>
                 <PluginTaskGroupsLazy groups={productDemo ? undefined : extensionSnapshot.taskGroups}
-                  layout={layout?.taskPaneLayout} candidates={ordinaryCandidates} revision={tasks} lang={lang}
+                  editing={!!toolbarEditing} layout={layout?.taskPaneLayout} candidates={ordinaryCandidates} revision={tasks} lang={lang}
                   dragging={!!drag} renderOrdinary={renderOrdinaryCandidates} renderTask={renderCandidateTask}
+                  intent={layout?.showIntentFilterBar === true && !shelfView && !productDemo && <Suspense fallback={null}><DailyIntentTabs lang={lang} active={activeIntent} target={intentDrop} onSelect={key => { setFilterId(""); setIntent(key); }} /></Suspense>}
                   reading={readingEnabled && (showDailyGroups || readingCandidates.length > 0) && (
                 <Suspense fallback={null}><ReadingTaskGroupLazy library={reading.library} busy={reading.busy} error={reading.error} lang={lang} count={readingCandidates.length} onOpenLibrary={readingView ? openReading : undefined} onCreateTask={createReadingTask}>
                   {readingCandidates.map(renderCandidateTask)}
@@ -11586,7 +11587,7 @@ if (cached?.data && cached?.settings) {
               </Suspense>
               {productDemo && !productDemo.story && !productAiPresentation && <aside className="df-product-notes"><p>{lang === "zh" ? "从任务中挑选，再放进时间轴。" : "Pick a candidate and give it time on the timeline."}</p><p>{lang === "zh" ? "一天有变化，安排也可以调整。" : "Adjust the plan as your day changes."}</p></aside>}
             </div>
-            {productAiPresentation ? demoAiControls : <form ref={quickComposerRef} className="df-quick-add" onSubmit={(event) => {
+            {productAiPresentation ? demoAiControls : (compactLayout || !layout?.taskPaneLayout?.hideQuickAdd) && <form ref={quickComposerRef} className="df-quick-add" onSubmit={(event) => {
               event.preventDefault();
               quickAddTask();
             }}>
@@ -11657,6 +11658,9 @@ if (cached?.data && cached?.settings) {
             aria-hidden={compactLayout && !compactTimelineActive}
             id="df-execute-timeline"
             data-navo-region="timeline-pane"
+            onContextMenu={(event) => {
+              if (!event.defaultPrevented && !compactLayout) openTimelineCustomizeMenu(event);
+            }}
             data-cross-day-scroll={settings.continuousCrossDayScroll !== false ? "true" : "false"}
             onWheelCapture={handleTimelinePanelWheel}
           >
@@ -11672,7 +11676,7 @@ if (cached?.data && cached?.settings) {
                     : (count === 1 ? "Overlaps " + first + " by " + overlap + " min" : "Overlaps " + count + " items") + " · Free at " + nextTime}</span>;
                 })()}
               </div>}
-              {!productPresentation && !compactLayout && <>
+              {!productPresentation && !compactLayout && !hiddenControls?.includes("date-arrows") && <>
                 <button disabled={isOverlayPanelOpen && overlayFillsWorkspace} className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
                 <button disabled={isOverlayPanelOpen} className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} onClick={() => shiftTimeline(1)}>›</button>
               </>}
@@ -11728,7 +11732,7 @@ if (cached?.data && cached?.settings) {
                           })}
                         </div>
                       </div>
-                      <div className="df-timeline-3day-allday"
+                      {!hiddenControls?.includes("all-day-bar") && <div className="df-timeline-3day-allday"
                         onDragEnter={(e) => { e.preventDefault(); setAllDayDragOver(true); }}
                         onDragOver={(e) => { e.preventDefault(); if (!allDayDragOver) setAllDayDragOver(true); }}
                         onDragLeave={(e) => {
@@ -11792,7 +11796,7 @@ if (cached?.data && cached?.settings) {
                             );
                           })}
                         </div>
-                      </div>
+                      </div>}
                       <div className="df-timeline-3day-scroll" ref={attachTimelineScroll}>
                         <div className="df-timeline-3day-grid">
                           <div className="df-timeline-3day-ruler">
@@ -12144,7 +12148,7 @@ if (cached?.data && cached?.settings) {
                       {!productPresentation && <UiChevronDownIcon className={`df-date-title-chevron${mobileDatePickerOpen ? " open" : ""}`} size={14} />}
                     </TimelineDateTag>
                     {!compactLayout && timelineDatePicker}
-                    <div
+                    {!hiddenControls?.includes("all-day-bar") && <div
                       className="df-timeline-allday"
                       data-all-day-date={timelineWindowAnchorDate}
                       onDragEnter={(e) => { e.preventDefault(); setAllDayDragOver(true); }}
@@ -12188,7 +12192,7 @@ if (cached?.data && cached?.settings) {
                           ...eventVisibleTimeline.tasks.filter((task) => !task.scheduledStart && task.scheduledDate === timelineWindowAnchorDate),
                         ].map(renderAllDayBlock)}
                       </div>
-                    </div>
+                    </div>}
                     <TimelineCanvas
                       scrollRef={attachTimelineScroll}
                       canvasRef={timelineCanvasRef}

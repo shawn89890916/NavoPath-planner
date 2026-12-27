@@ -777,7 +777,7 @@
 .ui-narrow-menu-layer .ui-narrow-menu {
   display: grid;
   max-height: min(320px, var(--ui-narrow-menu-max-height, 320px));
-  padding: 6px;
+  padding: max(8px, calc(var(--radius-control) * .24)) var(--space-2);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -790,20 +790,24 @@
   corner-shape: var(--corner-shape, squircle);
 }
 
+:is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button,
 #root .ui-narrow-menu-layer .ui-narrow-menu > button,
 .ui-narrow-menu-layer .ui-narrow-menu > label {
   width: 100%;
-  min-height: 36px;
+  min-height: var(--navo-menu-row, 34px);
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 7px 9px;
+  justify-content: flex-start;
+  height: auto;
+  white-space: normal;
+  padding: var(--navo-menu-row-padding, 6px 12px);
   border: 0;
   border-radius: var(--radius-control, 4px);
   background: transparent;
   color: var(--text-main);
   box-shadow: none;
-  font: 600 12px/1.25 var(--paper-sans);
+  font: 13px/var(--navo-menu-leading, 1.4) var(--paper-sans, sans-serif);
   text-align: left;
   corner-shape: var(--corner-shape, squircle);
 }
@@ -1049,39 +1053,23 @@
   box-shadow: var(--paper-float-shadow);
 }
 .ui-context-panel {
-  padding-block: max(8px, calc(var(--radius-control) * .24));
+  padding: max(8px, calc(var(--radius-control) * .24)) var(--space-2);
   width: 264px;
   max-height: calc(100dvh - 16px);
   overflow: auto;
   overscroll-behavior: contain;
 }
-.ui-context-panel .ui-divider { margin-block: var(--space-1); background: var(--paper-rule); }
+.ui-context-panel .ui-divider { height: 0; }
+.ui-context-panel .ui-divider + [role="group"] { box-shadow: inset 0 1px var(--border-subtle); }
 .ui-context-heading { padding: 8px 12px; color: var(--text-muted); overflow-wrap: anywhere; }
-:is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button {
-  border: 0;
-  box-shadow: none;
-  background: transparent;
-  align-items: center;
-  display: flex;
-  justify-content: flex-start;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: var(--navo-menu-row, 34px);
-  height: auto;
-  padding: var(--navo-menu-row-padding, 6px 12px);
-  text-align: start;
-  font: inherit;
-  white-space: normal;
-  border-radius: var(--radius-control);
-  color: inherit;
-}
+
 :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button span:not(.ui-context-leading) { flex: 1; overflow-wrap: anywhere; }
 .ui-context-leading {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   flex: none;
   color: var(--text-muted);
 }

@@ -6,13 +6,13 @@ import { UiListChecksIcon, UiListTreeIcon, UiKanbanIcon, UiMatrixIcon, UiListIco
 import { Button, IconButton } from "./UiPrimitives";
 
 function CandidateViewIcon({ view }: { view: ExtensionContribution }) {
-  if (view.owner === "official:reading") return <UiListChecksIcon size={16} />;
+  if (view.owner === "official:reading") return <UiListChecksIcon size={15} />;
   const mode = view.nativeMode;
   if (mode && mode !== "metrics" && mode !== "activity-history") {
     const Icon = { tree: UiListTreeIcon, list: UiListChecksIcon, kanban: UiKanbanIcon, eisenhower: UiMatrixIcon }[mode];
-    return <Icon size={16} />;
+    return <Icon size={15} />;
   }
-  return <>{view.iconUrl && <img src={view.iconUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}<UiListIcon size={16} /></>;
+  return <>{view.iconUrl && <img src={view.iconUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}<UiListIcon size={15} /></>;
 }
 
 export default function FilterChoices({ lang, filters, intent, activeFilter, onSelect, onEdit,
@@ -41,10 +41,9 @@ export default function FilterChoices({ lang, filters, intent, activeFilter, onS
     </Button>)}
     {filters.map(f => <div key={f.id} className="df-filter-row">
       <Button variant="ghost" aria-pressed={activeFilter === f} onClick={() => onSelect("today", f.id)}>{f.name}</Button>
-      <IconButton icon={<UiPencilIcon size={14} />} label={(lang === "zh" ? "编辑 " : "Edit ") + f.name} onClick={() => onEdit(f)} />
+      <IconButton icon={<UiPencilIcon size={15} />} label={(lang === "zh" ? "编辑 " : "Edit ") + f.name} onClick={() => onEdit(f)} />
     </div>)}
     <Button variant="ghost" disabled={filters.length >= 20} onClick={() => onEdit(null)}><UiPlusIcon size={15} />{lang === "zh" ? "新建筛选" : "New filter"}</Button>
-    <hr />
     {views.map(view => <Button key={view.id} variant="ghost" aria-pressed={selected === view.id}
       data-intent-preload={view.nativeMode ? "" : undefined} onPointerEnter={view.nativeMode ? preload : undefined}
       onFocus={view.nativeMode ? preload : undefined} onClick={() => onView(view.id)}>

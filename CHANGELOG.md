@@ -1,5 +1,18 @@
 # NavoPath 更新日志
 
+## 2026-12-28
+
+### Desktop · 2.2.3 Beta 40
+
+#### 改进
+
+- 顶栏可隐藏 Dock，任务区可重排「更多」「显示已安排」和快捷计划日期条，也可隐藏常规任务或底部快速添加栏。各区域可单独恢复默认，隐藏入口后可右键或通过命令面板找回。
+- 时间轴可分别隐藏翻页箭头和全天任务栏，给日程留出更多空间。
+
+#### 修复
+
+- 统一右键菜单与「更多」菜单的间距和图标对齐，移除异常空行、重复操作和任务区换边选项。仍可在布局设置或图标盘调整任务区位置。
+
 ## 2026-12-27
 
 ### Desktop · 2.2.3 Beta 39
@@ -4515,6 +4528,19 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-28
+
+### Desktop · 2.2.3 Beta 40
+
+#### Improved
+
+- Hide Dock, rearrange More, Show scheduled and the planned date bar, or hide regular tasks and the quick add bar. Reset each area independently and restore hidden controls by right-clicking or using the command palette.
+- Hide the date arrows and all-day bar independently to make more room for the timeline.
+
+#### Fixed
+
+- Aligned icons and spacing across context and More menus and removed empty rows, duplicate actions and pane position commands. You can still switch sides in layout settings or the icon palette.
 
 ## 2026-12-27
 

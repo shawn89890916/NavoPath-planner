@@ -152,13 +152,13 @@ describe("layoutScope", () => {
     const options = { accountScope: "a", saveSettings };
     const taskPaneLayout = { version: 1 as const, sectionOrder: ["habits" as const] };
     setLayoutCloudSync(false, { ...options, currentSettings: { taskPaneLayout } });
-    expect(readLocalLayoutSnapshot("a")?.taskPaneLayout?.sectionOrder[0]).toBe("habits");
+    expect(readLocalLayoutSnapshot("a")?.taskPaneLayout?.sectionOrder.slice(0, 2)).toEqual(["intent", "habits"]);
     const timelineLayout = { version: 1 as const, hiddenControls: ["ai-fab" as const] };
     updateWorkspaceLayout({ timelineLayout, showIntentFilterBar: false }, options);
     expect(saveSettings).not.toHaveBeenCalled();
     expect(resolveWorkspaceLayout({}, "b").timelineLayout).toBeUndefined();
     const currentSettings = { taskPaneLayout: { ...taskPaneLayout, sectionOrder: [] } };
-    expect(resolveWorkspaceLayout(currentSettings, "a").taskPaneLayout?.sectionOrder[0]).toBe("habits");
+    expect(resolveWorkspaceLayout(currentSettings, "a").taskPaneLayout?.sectionOrder.slice(0, 2)).toEqual(["intent", "habits"]);
     setLayoutCloudSync(true, { ...options, currentSettings });
     expect(saveSettings).toHaveBeenCalledWith({ timelineLayout, showIntentFilterBar: false, taskPaneSide: "left" });
     setLayoutCloudSync(false, { ...options, currentSettings: {} });

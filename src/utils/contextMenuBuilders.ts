@@ -40,6 +40,7 @@ import {
   UiZapIcon,
 } from "../components/UiIcons";
 import type { Language, Project, Task } from "../types";
+import { workspaceItemIcon } from "../components/workspaceItemIcon";
 import { taskPaneVisibilityItems, timelineVisibilityItems, type VisibilityItem } from "../toolbar/workspaceCustomizeModel";
 import type { ResolvedWorkspaceLayout, WorkspaceLayout } from "../toolbar/layoutScope";
 import { addDays, addMonths } from "./recurrence";
@@ -516,9 +517,11 @@ function regionCustomizeMenu(lang: Language, items: VisibilityItem[], onCustomiz
     {
       type: "submenu",
       label: zh ? "编辑显示项" : "Edit visible items",
+      icon: UiListChecksIcon,
       submenu: items.map((item) => ({
         type: "action" as const,
         label: item.label,
+        icon: workspaceItemIcon(item.id),
         checked: item.checked,
         keepOpen: true,
         action: item.toggle,
