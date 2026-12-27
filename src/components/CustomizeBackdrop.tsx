@@ -1,5 +1,13 @@
 import { useLayoutEffect, useRef, type PointerEvent } from "react";
 
+// Only canvas drag handles qualify. A status chip or expanded button can
+// occupy the same slot as a single icon, so measure the untransformed box.
+const iconHandles = {
+  toolbar: '.df-toolbar-item:is([data-toolbar-kind="builtin"], [data-toolbar-kind="brand"], [data-toolbar-kind="plugin"]):not([data-navo-toolbar-item="builtin:save-status"])',
+  tasks: "[data-custom-action] > *",
+  timeline: ".df-date-arrow, .df-add-fab, .df-ai-fab",
+};
+
 const highlights = [
   '[data-navo-region="toolbar"]',
   '[data-navo-region="task-pane"] .df-panel-title',
@@ -49,9 +57,24 @@ export function CustomizeBackdrop({ area, dragging }: { area: "toolbar" | "tasks
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(paint);
     };
-    const observer = new ResizeObserver(schedule);
+    let handles = new Set<HTMLElement>();
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        if (!(target instanceof HTMLElement) || !handles.has(target)) continue;
+        const { offsetWidth: width, offsetHeight: height } = target;
+        if (width > 0 && height > 0 && width <= 56 && height <= 56) target.dataset.editIcon = "";
+        else delete target.dataset.editIcon;
+      }
+      schedule();
+    });
     const collect = () => {
       observer.disconnect();
+      const next = new Set(app.querySelectorAll<HTMLElement>(iconHandles[area]));
+      for (const handle of handles) {
+        if (!next.has(handle)) delete handle.dataset.editIcon;
+      }
+      handles = next;
+      for (const handle of handles) observer.observe(handle);
       app.querySelectorAll(highlights).forEach((element) => observer.observe(element));
       schedule();
     };
@@ -66,11 +89,12 @@ export function CustomizeBackdrop({ area, dragging }: { area: "toolbar" | "tasks
       cancelAnimationFrame(frame);
       observer.disconnect();
       mutations.disconnect();
+      for (const handle of handles) delete handle.dataset.editIcon;
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
       app.removeEventListener("transitionend", schedule);
     };
-  }, []);
+  }, [area]);
   return <div className="df-customize-backdrop" data-dragging={dragging || undefined} ref={layer} aria-hidden="true" />;
 }
 

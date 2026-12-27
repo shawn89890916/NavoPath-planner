@@ -2,6 +2,12 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 41
+
+#### 改进
+
+- 自定义工作区时，当前区域可拖动的小图标以轻微晃动代替虚线圈，悬停或拖动时停稳。长条控件保持静止，关闭动效或开启系统减少动态效果后图标也保持静止。
+
 ### Desktop · 2.2.3 Beta 40
 
 #### 改进
@@ -4530,6 +4536,12 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 41
+
+#### Improved
+
+- When customizing the workspace, draggable icons in the selected area gently wiggle in place of dashed rings. They settle on hover or drag. Wide controls stay still, as do icons when motion is off or the system requests reduced motion.
 
 ### Desktop · 2.2.3 Beta 40
 
