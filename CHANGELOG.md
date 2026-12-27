@@ -1,5 +1,22 @@
 # NavoPath 更新日志
 
+## 2026-12-27
+
+### Desktop · 2.2.3 Beta 37
+
+#### 新增
+
+- 可按计划日期、截止日期、项目、优先级和估时保存筛选，并选择是否包含已安排任务。快速添加任务时会沿用筛选中的计划日期、单个项目和单个优先级。
+
+#### 改进
+
+- 点击任务栏标题即可切换今天、明天、以后、全部未安排和规划视图，默认隐藏独立的日期栏。
+- 从左上角 N 菜单即可切换工作空间与账号。使用多个工作空间时，名称会显示在 N 旁边。
+
+#### 修复
+
+- 展开更新提示时，顶栏不再遮挡更新亮点和发布说明链接。
+
 ## 2026-12-26
 
 ### Web
@@ -4562,6 +4579,23 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-27
+
+### Desktop · 2.2.3 Beta 37
+
+#### Added
+
+- Save filters by planned date, deadline, project, priority and estimated duration, with the option to include scheduled tasks. Quick add inherits the planned date and any single project or priority selected in the filter.
+
+#### Improved
+
+- Click the task pane title to switch between Today, Tomorrow, Later, All unscheduled and planning views. The separate date bar is hidden by default.
+- Switch workspaces and accounts from the N menu in the upper left. When you have multiple workspaces, the current name appears beside N.
+
+#### Fixed
+
+- The toolbar no longer clips update highlights or the release notes link when you expand an update notice.
 
 ## 2026-12-26
 
