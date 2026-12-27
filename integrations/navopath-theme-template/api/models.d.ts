@@ -561,6 +561,21 @@ export type WidgetBoundsUpdate = Partial<WidgetBounds> & {
   fixedEdges?: WidgetResizeFixedEdges;
 };
 
+export type TaskPaneSectionId = "ordinary" | "reading" | "habits" | `plugin-group:${string}`;
+export type TaskPaneActionId = "group-by-project" | "completed-toggle" | "ai-plan" | "collapse-panel";
+export type TimelineControlId = "view-switch" | "add-fab" | "ai-fab";
+export interface TaskPaneCustomizeConfig {
+  version: 1;
+  sectionOrder: TaskPaneSectionId[];
+  hiddenSections?: TaskPaneSectionId[];
+  actionOrder?: TaskPaneActionId[];
+  hiddenActions?: TaskPaneActionId[];
+}
+export interface TimelineCustomizeConfig {
+  version: 1;
+  hiddenControls?: TimelineControlId[];
+}
+
 export type TaskPaneSide = "left" | "right";
 
 export type BuiltinToolbarItemId =
@@ -622,6 +637,9 @@ export interface Settings {
   displayName: string;
   avatarDataUrl?: string;
   taskPaneSide?: TaskPaneSide;
+  taskPaneLayout?: TaskPaneCustomizeConfig;
+  timelineLayout?: TimelineCustomizeConfig;
+  showIntentFilterBar?: boolean;
   toolbarLayout?: ToolbarLayoutConfig;
   workspaceGuideStep?: WorkspaceGuideStep;
   workspaceGuideTaskId?: string;
