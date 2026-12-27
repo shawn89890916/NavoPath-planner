@@ -1,3 +1,4 @@
+import { usePointerReorder } from "../usePointerReorder";
 import {
   useState,
   useContext,
@@ -41,7 +42,6 @@ import {
   insertToolbarItem,
   moveToolbarItem,
   toolbarItemLabel,
-  TOOLBAR_DND_MIME,
 } from "../toolbar/toolbarModel";
 import { iconCatalogMeta } from "./iconCatalogMeta";
 import { useText, LanguageContext } from "./shared";
@@ -134,6 +134,10 @@ export function MiniShell({ a }: { a: Appearance }) {
     [index, pick] = useState(0),
     [inspect, toggle] = useState(false),
     [hint, show] = useState("");
+  const reorder = usePointerReorder<string>({
+    selector: ".dv-toolbar-item", attrName: "navoToolbarItem", axis: "x", getId: id => id,
+    onReorder: (from, to) => move(layout.items.findIndex(id => id === from), layout.items.findIndex(id => id === to)),
+  });
   function move(from: number, to: number) {
     if (to < 0 || to >= layout.items.length || from < 0) return;
     set(moveToolbarItem(layout, from, to));
@@ -263,21 +267,8 @@ export function MiniShell({ a }: { a: Appearance }) {
                     title={label}
                     aria-label={label}
                     aria-pressed={i === index}
-                    draggable={!inspect}
-                    onDragStart={(e) =>
-                      e.dataTransfer.setData(TOOLBAR_DND_MIME, id)
-                    }
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      move(
-                        layout.items.findIndex(
-                          (x) => x === e.dataTransfer.getData(TOOLBAR_DND_MIME),
-                        ),
-                        i,
-                      );
-                    }}
-                    onClick={() => pick(i)}
+                    onPointerDown={inspect ? undefined : event => reorder.beginDrag(event, id)}
+                    onClick={() => { if (!reorder.suppressedRef.current) pick(i); }}
                   >
                     {icon?.render(17) ??
                       (id.startsWith("divider") ? "│" : "↔")}

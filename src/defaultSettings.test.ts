@@ -191,3 +191,13 @@ describe("plugin settings normalization", () => {
 
 
 });
+
+it("preserves optional workspace preferences without inventing cloud values", () => {
+  const patch = { taskPaneLayout: { version: 1, sectionOrder: ["reading"] },
+    timelineLayout: { version: 1, hiddenControls: ["ai-fab"] }, showIntentFilterBar: false };
+  expect(normalizeSettings(patch)).toMatchObject(patch);
+  const invalid = normalizeSettings({ taskPaneLayout: null, timelineLayout: { version: 2 }, showIntentFilterBar: "no" });
+  expect(invalid.taskPaneLayout).toBeUndefined();
+  expect(invalid.timelineLayout).toBeUndefined();
+  expect(invalid.showIntentFilterBar).toBeUndefined();
+});

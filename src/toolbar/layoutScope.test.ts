@@ -146,4 +146,22 @@ describe("layoutScope", () => {
     expect(resolveWorkspaceLayout({ taskPaneSide: "left" }, "acct-b").taskPaneSide).toBe("left");
     expect(resolveWorkspaceLayout({ taskPaneSide: "left" }, "acct-a").taskPaneSide).toBe("right");
   });
+
+  it("isolates every local customization and fills only missing fields on reconnect", () => {
+    const saveSettings = vi.fn();
+    const options = { accountScope: "a", saveSettings };
+    const taskPaneLayout = { version: 1 as const, sectionOrder: ["habits" as const] };
+    setLayoutCloudSync(false, { ...options, currentSettings: { taskPaneLayout } });
+    expect(readLocalLayoutSnapshot("a")?.taskPaneLayout?.sectionOrder[0]).toBe("habits");
+    const timelineLayout = { version: 1 as const, hiddenControls: ["ai-fab" as const] };
+    updateWorkspaceLayout({ timelineLayout, showIntentFilterBar: false }, options);
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(resolveWorkspaceLayout({}, "b").timelineLayout).toBeUndefined();
+    const currentSettings = { taskPaneLayout: { ...taskPaneLayout, sectionOrder: [] } };
+    expect(resolveWorkspaceLayout(currentSettings, "a").taskPaneLayout?.sectionOrder[0]).toBe("habits");
+    setLayoutCloudSync(true, { ...options, currentSettings });
+    expect(saveSettings).toHaveBeenCalledWith({ timelineLayout, showIntentFilterBar: false, taskPaneSide: "left" });
+    setLayoutCloudSync(false, { ...options, currentSettings: {} });
+    expect(readLocalLayoutSnapshot("a")?.timelineLayout).toBeUndefined();
+  });
 });

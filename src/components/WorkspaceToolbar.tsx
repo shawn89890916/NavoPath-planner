@@ -1,3 +1,4 @@
+import { useOrderPreview } from "../toolbar/useOrderPreview";
 import { Suspense, lazy, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Language, Settings, TaskPaneSide, ToolbarItemId, ToolbarLayoutConfig } from "../types";
 import { extensionService } from "../extensions/service";
@@ -10,13 +11,11 @@ import {
   updateWorkspaceLayout,
 } from "../toolbar/layoutScope";
 import {
-  insertToolbarItem,
   isPluginToolbarItem,
   moveToolbarItem,
   pluginOwnerFromToolbarItem,
   reconcileToolbarLayout,
   removeToolbarItem,
-  TOOLBAR_DND_MIME,
   toolbarItemLabel,
   toPluginToolbarItemId,
 } from "../toolbar/toolbarModel";
@@ -56,7 +55,10 @@ function toolbarItemKind(id: ToolbarItemId): string {
 export interface WorkspaceToolbarProps {
   lang: Language;
   accountScope: string;
-  settings: Pick<Settings, "taskPaneSide" | "toolbarLayout">;
+  settings: import("../toolbar/layoutScope").WorkspaceLayout;
+  readingEnabled?: boolean;
+  habitsEnabled?: boolean;
+  taskEditor?: boolean;
   onSaveSettings: (patch: Partial<Settings>) => void | Promise<unknown>;
   editing: boolean;
   brandControl: ReactNode;
@@ -82,7 +84,7 @@ export interface WorkspaceToolbarProps {
 export function WorkspaceToolbar({
   lang,
   accountScope,
-  settings,
+  settings, readingEnabled, habitsEnabled, taskEditor,
   onSaveSettings,
   editing,
   brandControl,
@@ -109,7 +111,8 @@ export function WorkspaceToolbar({
   const [error, setError] = useState("");
   const [, setLayoutTick] = useState(0);
   useEffect(() => subscribeLocalLayout(() => setLayoutTick((tick) => tick + 1)), []);
-  const { localOnly, taskPaneSide, toolbarLayout } = resolveWorkspaceLayout(settings, accountScope);
+  const resolved = resolveWorkspaceLayout(settings, accountScope);
+  const { taskPaneSide, toolbarLayout } = resolved;
   const onChangeLayout = (next: ToolbarLayoutConfig) => {
     updateWorkspaceLayout({ toolbarLayout: next }, { accountScope, saveSettings: onSaveSettings });
     setLayoutTick((tick) => tick + 1);
@@ -118,8 +121,6 @@ export function WorkspaceToolbar({
     updateWorkspaceLayout({ taskPaneSide: side }, { accountScope, saveSettings: onSaveSettings });
     setLayoutTick((tick) => tick + 1);
   };
-  const [dragItemId, setDragItemId] = useState<ToolbarItemId | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ id: ToolbarItemId; side: "before" | "after" } | null>(null);
   const menus = useMenuBindings();
   const launcherMenu = useLauncherMenu(lang, onPluginSettings, setError);
 
@@ -127,6 +128,7 @@ export function WorkspaceToolbar({
   const activePluginOwners = [...owners];
   const layout = reconcileToolbarLayout(toolbarLayout, activePluginOwners, snapshot.preferences.headerOrder);
 
+  const displayedItems = useOrderPreview(layout.items);
   const pluginChoices: ToolbarPluginChoice[] = activePluginOwners.flatMap((owner) => {
     const page = pages.get(owner);
     const installed = snapshot.preferences.installed[owner];
@@ -137,7 +139,7 @@ export function WorkspaceToolbar({
       owner,
       itemId,
       name: status?.label || page.name,
-      icon: <PluginLauncherIcon item={installed} catalog={snapshot.catalog} size={15} status={status} />,
+      icon: <PluginLauncherIcon item={installed} catalog={snapshot.catalog} size={18} status={status} />,
     }];
   });
 
@@ -149,7 +151,7 @@ export function WorkspaceToolbar({
   const toolbarContextItems = (): ContextMenuItem[] => [
     {
       type: "action",
-      label: editing ? (zh ? "完成工具栏编辑" : "Done customizing toolbar") : (zh ? "自定义工具栏" : "Customize toolbar"),
+      label: editing ? (zh ? "完成工具栏编辑" : "Done customizing toolbar") : (zh ? "自定义界面" : "Customize workspace"),
       icon: UiSlidersIcon,
       action: () => onEditingChange(!editing),
     },
@@ -171,39 +173,6 @@ export function WorkspaceToolbar({
 
   const headerMenu = menus?.bind(toolbarContextItems, undefined, { focusable: false });
 
-  const handleDropOnItem = (event: React.DragEvent<HTMLDivElement>, targetId: ToolbarItemId, targetIndex: number) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const rawId = event.dataTransfer.getData(TOOLBAR_DND_MIME) || event.dataTransfer.getData("text/plain");
-    const rect = event.currentTarget.getBoundingClientRect();
-    const insertAfter = event.clientX > rect.left + rect.width / 2;
-    const targetPos = insertAfter ? targetIndex + 1 : targetIndex;
-    setDragItemId(null);
-    setDropTarget(null);
-    if (!rawId) return;
-    const draggedId = rawId as ToolbarItemId;
-    const existingIndex = layout.items.indexOf(draggedId);
-    if (existingIndex >= 0) {
-      const adjusted = existingIndex < targetPos ? targetPos - 1 : targetPos;
-      onChangeLayout(moveToolbarItem(layout, existingIndex, Math.max(0, Math.min(layout.items.length - 1, adjusted))));
-    } else {
-      onChangeLayout(insertToolbarItem(layout, draggedId, targetPos));
-    }
-  };
-
-  const handleDropOnFlow = (event: React.DragEvent<HTMLDivElement>) => {
-    if (!editing) return;
-    event.preventDefault();
-    const rawId = event.dataTransfer.getData(TOOLBAR_DND_MIME) || event.dataTransfer.getData("text/plain");
-    setDragItemId(null);
-    setDropTarget(null);
-    if (!rawId) return;
-    const draggedId = rawId as ToolbarItemId;
-    if (!layout.items.includes(draggedId)) {
-      onChangeLayout(insertToolbarItem(layout, draggedId, layout.items.length));
-    }
-  };
-
   const renderItemContent = (itemId: ToolbarItemId): ReactNode => {
     if (itemId.startsWith("spacer:flex:")) {
       return <span className="df-toolbar-flex-spacer" aria-hidden="true" />;
@@ -222,7 +191,7 @@ export function WorkspaceToolbar({
       const status = snapshot.launcherStatus[owner];
       const menu = editing ? undefined : launcherMenu(owner, [
         { type: "separator" },
-        { type: "action", label: zh ? "自定义工具栏" : "Customize toolbar", icon: UiSlidersIcon, action: () => onEditingChange(true) },
+        { type: "action", label: zh ? "自定义界面" : "Customize workspace", icon: UiSlidersIcon, action: () => onEditingChange(true) },
       ]);
       return (
         <IconButton
@@ -263,9 +232,10 @@ export function WorkspaceToolbar({
           />
         );
       case "builtin:save-status":
+        if (!saveStatusText) return null;
         return (
           <span className="df-workspace-save-feedback" role="status" aria-live="polite" data-save-phase={savePhase}>
-            {saveStatusText || (editing ? (zh ? "保存状态" : "Save status") : "")}
+            {saveStatusText}
           </span>
         );
       case "builtin:update-cta":
@@ -298,7 +268,7 @@ export function WorkspaceToolbar({
           </button>
         );
       case "builtin:desktop-widget":
-        if (!widget && !editing) return null;
+        if (!widget) return null;
         return (
           <IconButton
             className="df-extension-header-launcher"
@@ -348,12 +318,10 @@ export function WorkspaceToolbar({
         role={editing ? "list" : "toolbar"}
         aria-label={zh ? "工作区工具栏" : "Workspace toolbar"}
         {...headerMenu}
-        onDragOver={editing ? (event) => event.preventDefault() : undefined}
-        onDrop={editing ? handleDropOnFlow : undefined}
       >
-        {layout.items.map((itemId, index) => {
+        {displayedItems.map((itemId, index) => {
           const content = renderItemContent(itemId);
-          if (content === null && !editing) return null;
+          if (content === null) return null;
           const kind = toolbarItemKind(itemId);
           const pluginName = isPluginToolbarItem(itemId)
             ? pages.get(pluginOwnerFromToolbarItem(itemId)!)?.name
@@ -365,28 +333,9 @@ export function WorkspaceToolbar({
               className="df-toolbar-item"
               data-navo-toolbar-item={itemId}
               data-toolbar-kind={kind}
-              data-dragging={dragItemId === itemId || undefined}
-              data-drop-side={dropTarget?.id === itemId && dragItemId !== itemId ? dropTarget.side : undefined}
               role={editing ? "listitem" : undefined}
               tabIndex={editing ? 0 : undefined}
               aria-label={editing ? toolbarItemLabel(itemId, lang, pluginName) : undefined}
-              draggable={editing}
-              onDragStart={editing ? (event) => {
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData(TOOLBAR_DND_MIME, itemId);
-                event.dataTransfer.setData("text/plain", itemId);
-                setDragItemId(itemId);
-              } : undefined}
-              onDragOver={editing ? (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                const rect = event.currentTarget.getBoundingClientRect();
-                const side = event.clientX > rect.left + rect.width / 2 ? "after" : "before";
-                setDropTarget({ id: itemId, side });
-              } : undefined}
-              onDragLeave={editing ? () => setDropTarget((current) => current?.id === itemId ? null : current) : undefined}
-              onDrop={editing ? (event) => handleDropOnItem(event, itemId, index) : undefined}
-              onDragEnd={editing ? () => { setDragItemId(null); setDropTarget(null); } : undefined}
               onKeyDown={editing ? (event) => {
                 if (event.key === "ArrowLeft" && index > 0) {
                   event.preventDefault();
@@ -404,19 +353,6 @@ export function WorkspaceToolbar({
               } : undefined}
             >
               {content}
-              {removable && (
-                <button
-                  type="button"
-                  className="df-toolbar-remove"
-                  aria-label={zh ? `移除${toolbarItemLabel(itemId, lang, pluginName)}` : `Remove ${toolbarItemLabel(itemId, lang, pluginName)}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onChangeLayout(removeToolbarItem(layout, itemId));
-                  }}
-                >
-                  ×
-                </button>
-              )}
             </div>
           );
         })}
@@ -427,14 +363,16 @@ export function WorkspaceToolbar({
         <Suspense fallback={null}>
           <ToolbarCustomizeDrawer
             lang={lang}
-            items={layout.items}
+            layout={layout}
             plugins={pluginChoices}
-            taskPaneSide={taskPaneSide}
-            localOnly={localOnly}
-            onChangeTaskPaneSide={onChangeTaskPaneSide}
-            onAddItem={(itemId) => onChangeLayout(insertToolbarItem(layout, itemId, layout.items.length))}
-            onRemoveItem={(itemId) => onChangeLayout(removeToolbarItem(layout, itemId))}
-            onReset={handleReset}
+            initialArea={taskEditor ? "tasks" : "toolbar"}
+            groups={snapshot.taskGroups}
+            readingEnabled={readingEnabled}
+            habitsEnabled={habitsEnabled}
+            resolved={resolved}
+            settings={settings}
+            accountScope={accountScope}
+            saveSettings={onSaveSettings}
             onDone={() => onEditingChange(false)}
           />
         </Suspense>

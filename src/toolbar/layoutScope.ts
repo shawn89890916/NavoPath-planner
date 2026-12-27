@@ -1,3 +1,4 @@
+import { normalizeCustomization } from "./workspaceCustomizeModel";
 import type { Settings, TaskPaneSide, ToolbarLayoutConfig } from "../types";
 import { createDefaultToolbarLayout, isValidToolbarItemId, MAX_TOOLBAR_ITEMS } from "./toolbarModel";
 import { getAppHeaderPlugins } from "../extensions/compactDock";
@@ -5,13 +6,13 @@ import { extensionService } from "../extensions/service";
 
 export const LAYOUT_CHANGE_EVENT = "navopath:layout-change";
 
-export interface LocalLayoutSnapshot {
-  taskPaneSide?: TaskPaneSide;
-  toolbarLayout?: ToolbarLayoutConfig;
+export type WorkspaceLayout = Pick<Settings, "taskPaneSide" | "toolbarLayout" | "taskPaneLayout" | "timelineLayout" | "showIntentFilterBar">;
+
+export interface LocalLayoutSnapshot extends WorkspaceLayout {
   updatedAt: string;
 }
 
-export interface ResolvedWorkspaceLayout {
+export interface ResolvedWorkspaceLayout extends WorkspaceLayout {
   localOnly: boolean;
   taskPaneSide: TaskPaneSide;
   toolbarLayout?: ToolbarLayoutConfig;
@@ -87,7 +88,7 @@ export function readLocalLayoutSnapshot(accountScope?: string | null): LocalLayo
     }
     const toolbarLayout = sanitizeToolbarLayout(parsed.toolbarLayout);
     if (toolbarLayout) snapshot.toolbarLayout = toolbarLayout;
-    return snapshot;
+    return { ...snapshot, ...normalizeCustomization(parsed) };
   } catch {
     return null;
   }
@@ -95,10 +96,13 @@ export function readLocalLayoutSnapshot(accountScope?: string | null): LocalLayo
 
 export function writeLocalLayoutSnapshot(
   accountScope: string | null | undefined,
-  patch: Partial<Pick<LocalLayoutSnapshot, "taskPaneSide" | "toolbarLayout">>,
+  patch: WorkspaceLayout,
+  replace = false,
 ): LocalLayoutSnapshot {
-  const existing = readLocalLayoutSnapshot(accountScope);
+  const existing = replace ? null : readLocalLayoutSnapshot(accountScope);
   const next: LocalLayoutSnapshot = {
+    ...normalizeCustomization(existing ?? {}),
+    ...normalizeCustomization(patch),
     updatedAt: new Date().toISOString(),
   };
   const taskPaneSide = patch.taskPaneSide !== undefined ? patch.taskPaneSide : existing?.taskPaneSide;
@@ -135,19 +139,21 @@ export function subscribeLocalLayout(listener: () => void): () => void {
 }
 
 export function resolveWorkspaceLayout(
-  settings: Pick<Settings, "taskPaneSide" | "toolbarLayout">,
+  settings: WorkspaceLayout,
   accountScope?: string | null,
 ): ResolvedWorkspaceLayout {
   const localOnly = readLayoutLocalOnly(accountScope);
   if (localOnly) {
     const snapshot = readLocalLayoutSnapshot(accountScope);
     return {
+      ...normalizeCustomization(snapshot ?? {}),
       localOnly: true,
       taskPaneSide: snapshot?.taskPaneSide === "right" ? "right" : "left",
       toolbarLayout: snapshot?.toolbarLayout,
     };
   }
   return {
+    ...normalizeCustomization(settings),
     localOnly: false,
     taskPaneSide: settings.taskPaneSide === "right" ? "right" : "left",
     toolbarLayout: sanitizeToolbarLayout(settings.toolbarLayout),
@@ -155,13 +161,13 @@ export function resolveWorkspaceLayout(
 }
 
 export function updateWorkspaceLayout(
-  patch: Partial<Pick<Settings, "taskPaneSide" | "toolbarLayout">>,
+  patch: Partial<WorkspaceLayout>,
   options: {
     accountScope?: string | null;
     saveSettings: (next: Partial<Settings>) => void | Promise<unknown>;
   },
 ): { localOnly: boolean; persisted: "local" | "cloud" } {
-  const normalizedPatch: Partial<Pick<Settings, "taskPaneSide" | "toolbarLayout">> = {};
+  const normalizedPatch: Partial<WorkspaceLayout> = normalizeCustomization(patch);
   if (patch.taskPaneSide === "left" || patch.taskPaneSide === "right") {
     normalizedPatch.taskPaneSide = patch.taskPaneSide;
   }
@@ -182,16 +188,17 @@ export function setLayoutCloudSync(
   enabled: boolean,
   options: {
     accountScope?: string | null;
-    currentSettings: Pick<Settings, "taskPaneSide" | "toolbarLayout">;
+    currentSettings: WorkspaceLayout;
     hasCloudTaskPaneSide?: boolean;
     saveSettings: (next: Partial<Settings>) => void | Promise<unknown>;
   },
-): { localOnly: boolean; pushedToCloud: Partial<Pick<Settings, "taskPaneSide" | "toolbarLayout">> | null } {
+): { localOnly: boolean; pushedToCloud: Partial<WorkspaceLayout> | null } {
   const storage = getStorage();
   const flagKey = layoutLocalOnlyKey(options.accountScope);
 
   if (!enabled) {
-    const snapshotPatch: Partial<Pick<LocalLayoutSnapshot, "taskPaneSide" | "toolbarLayout">> = {
+    const snapshotPatch: WorkspaceLayout = {
+      ...normalizeCustomization(options.currentSettings),
       taskPaneSide: options.currentSettings.taskPaneSide === "right" ? "right" : "left",
     };
     const sanitizedToolbar = sanitizeToolbarLayout(options.currentSettings.toolbarLayout);
@@ -205,7 +212,7 @@ export function setLayoutCloudSync(
         // Ignore storage errors.
       }
     }
-    writeLocalLayoutSnapshot(options.accountScope, snapshotPatch);
+    writeLocalLayoutSnapshot(options.accountScope, snapshotPatch, true);
     return { localOnly: true, pushedToCloud: null };
   }
 
@@ -218,7 +225,7 @@ export function setLayoutCloudSync(
     }
   }
 
-  const pushPatch: Partial<Pick<Settings, "taskPaneSide" | "toolbarLayout">> = {};
+  const pushPatch: Partial<WorkspaceLayout> = {};
   const cloudHasToolbar = sanitizeToolbarLayout(options.currentSettings.toolbarLayout) !== undefined;
   const cloudHasTaskPaneSide = options.hasCloudTaskPaneSide ?? (options.currentSettings.taskPaneSide === "right");
 
@@ -230,6 +237,11 @@ export function setLayoutCloudSync(
 
   if (!cloudHasToolbar && localSnapshot?.toolbarLayout) {
     pushPatch.toolbarLayout = localSnapshot.toolbarLayout;
+  }
+
+  const cloud = normalizeCustomization(options.currentSettings);
+  for (const [key, value] of Object.entries(normalizeCustomization(localSnapshot ?? {}))) {
+    if (!(key in cloud)) Object.assign(pushPatch, { [key]: value });
   }
 
   const hasPush = Object.keys(pushPatch).length > 0;

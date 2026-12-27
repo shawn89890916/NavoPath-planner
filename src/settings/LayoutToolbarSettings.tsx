@@ -109,7 +109,7 @@ export function LayoutToolbarSettings({
           <>
             {onCustomizeToolbar && (
               <SettingActionButton onClick={onCustomizeToolbar}>
-                {zh ? "自定义工具栏" : "Customize toolbar"}
+                {zh ? "自定义界面" : "Customize workspace"}
               </SettingActionButton>
             )}
             <SettingActionButton
@@ -129,8 +129,8 @@ export function LayoutToolbarSettings({
         controlLayout="inline"
         title={zh ? "同步布局与工具栏到云端" : "Sync layout & toolbar to cloud"}
         description={zh
-          ? "关闭后，当前设备的任务区位置与顶栏排布仅保存在本机，不会同步或覆盖其他设备。"
-          : "When off, task pane side and toolbar order stay on this device only without syncing to other devices."}
+          ? "关闭后，顶栏、任务区与时间轴布局仅保存在本机，不会同步或覆盖其他设备。"
+          : "When off, toolbar, task pane and timeline layouts stay on this device only without syncing to other devices."}
         control={
           <SettingToggle
             checked={!localOnly}

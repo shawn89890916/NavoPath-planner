@@ -8137,15 +8137,15 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-empty strong { color: var(--df-text); position: relative; margin-top: 14px; font-family: var(--paper-display); font-size: 15px; font-weight: 600; }
 .df-empty button { background: transparent;
   border-color: color-mix(in srgb, var(--accent-active) 38%, var(--border-soft)); color: var(--accent-active); position: relative; min-height: 32px; margin-top: 7px; border: 1px solid var(--accent-active); border-radius: var(--radius-control); box-shadow: none; }
-.df-app .df-candidate-list:has(> .df-empty) {
+.df-app .df-candidate-list:has(> [data-custom-section] > .df-empty) {
   background: transparent;
   box-shadow: none;
 }
-.df-app .df-candidate-list > .df-empty {
+.df-app .df-candidate-list > [data-custom-section] > .df-empty {
   background: transparent;
   box-shadow: none;
 }
-.df-app .df-candidate-list > .df-empty .blob-accent {
+.df-app .df-candidate-list > [data-custom-section] > .df-empty .blob-accent {
   display: none;
 }
 .df-candidate-subtasks {
@@ -10784,7 +10784,6 @@ body.df-timeline-pointer-drag * {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  order: -1;
 }
 .df-app .df-ai-plan-menu-visible {
   inset: calc(100% + 8px) 0 auto auto;
@@ -10928,7 +10927,7 @@ body.df-timeline-pointer-drag * {
   outline: none;
   border: none;
 }
-.df-app .df-candidate-list > .df-candidate-task-row:first-child {
+.df-app .df-candidate-list > [data-custom-section] > .df-candidate-task-row:first-child {
   margin-top: 0;
 }
 /* Defensive: candidate-list insertion lines must NEVER occupy layout space
@@ -15676,11 +15675,11 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-candidate-panel .df-ai-plan-title-tools {
     flex: 0 0 auto;
   }
-  #root .df-app.mode-execute .df-candidate-list:has(> .df-empty) {
+  #root .df-app.mode-execute .df-candidate-list:has(> [data-custom-section] > .df-empty) {
     border: 0;
     background: transparent;
   }
-  #root .df-app.mode-execute .df-candidate-list > .df-empty {
+  #root .df-app.mode-execute .df-candidate-list > [data-custom-section] > .df-empty {
     border: 0;
     background: transparent;
   }
@@ -17122,16 +17121,16 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
   -ms-overflow-style: none;
 }
 #root .df-app.mode-execute .df-candidate-list::-webkit-scrollbar { display: none; }
-#root .df-app.mode-execute .df-candidate-list:has(> .df-empty-state:only-child) {
+#root .df-app.mode-execute .df-candidate-list:has(> [data-custom-section] > .df-empty-state:only-child) {
   padding-block: 0;
 }
-#root .df-app.mode-execute .df-candidate-list > .df-empty-state {
+#root .df-app.mode-execute .df-candidate-list > [data-custom-section] > .df-empty-state {
   flex: 1;
   justify-items: center;
   margin: 0;
   text-align: center;
 }
-.df-candidate-list > .df-empty-state .df-empty-state-actions {
+.df-candidate-list > [data-custom-section] > .df-empty-state .df-empty-state-actions {
   justify-content: center;
 }
 /* Hang the recurrence mark from the upper-right corner without singling out its row width. */
@@ -19428,11 +19427,10 @@ body[data-navopath-base-theme="light"],
   overflow-y: hidden;
   scrollbar-width: none;
 }
+[data-custom-section], [data-custom-action] { display: contents; }
+.df-toolbar-item:empty { display: none; }
 .df-toolbar-flow::-webkit-scrollbar {
   display: none;
-}
-.df-header[data-toolbar-editing="true"] .df-toolbar-flow {
-  overflow: visible;
 }
 .df-toolbar-item {
   position: relative;
@@ -19464,50 +19462,6 @@ body[data-navopath-base-theme="light"],
 .df-toolbar-item[data-toolbar-kind="plugin"] {
   flex: 0 0 auto;
 }
-.df-header[data-toolbar-editing="true"] .df-toolbar-item {
-  border-radius: 8px;
-  outline: 1px dashed color-mix(in srgb, var(--text-main) 26%, transparent);
-  outline-offset: 2px;
-  cursor: grab;
-  user-select: none;
-}
-.df-header[data-toolbar-editing="true"] .df-toolbar-item[data-toolbar-kind="flex-spacer"],
-.df-header[data-toolbar-editing="true"] .df-toolbar-item[data-toolbar-kind="fixed-spacer"] {
-  background: color-mix(in srgb, var(--text-main) 6%, transparent);
-}
-.df-header[data-toolbar-editing="true"] .df-toolbar-item[data-dragging="true"] {
-  opacity: 0.42;
-}
-.df-header[data-toolbar-editing="true"] .df-toolbar-item[data-drop-side="before"] {
-  box-shadow: inset 2px 0 0 var(--accent-active);
-}
-.df-header[data-toolbar-editing="true"] .df-toolbar-item[data-drop-side="after"] {
-  box-shadow: inset -2px 0 0 var(--accent-active);
-}
-.df-header[data-toolbar-editing="true"] .df-toolbar-item > :not(.df-toolbar-remove) {
-  pointer-events: none;
-}
-.df-toolbar-remove {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  z-index: 4;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 1px solid var(--paper-rule-strong);
-  border-radius: 999px;
-  background: var(--surface-main);
-  color: var(--text-main);
-  font: 600 11px/1 var(--paper-sans);
-  cursor: pointer;
-}
-.df-toolbar-remove:hover {
-  background: var(--paper-note);
-}
-
 @media (min-width: 900px) {
   #root .df-app.mode-execute > .df-execute[data-task-pane-side="right"]:not(.fullscreen) {
     grid-template-columns: minmax(0, 1fr) var(--df-candidate-width, clamp(400px, 32vw, 470px));

@@ -6,6 +6,7 @@ describe("accountSettingsScope", () => {
   it("includes taskPaneSide and toolbarLayout as account-level settings", () => {
     expect(ACCOUNT_LEVEL_SETTING_KEYS).toContain("taskPaneSide");
     expect(ACCOUNT_LEVEL_SETTING_KEYS).toContain("toolbarLayout");
+    expect(ACCOUNT_LEVEL_SETTING_KEYS).toEqual(expect.arrayContaining(["taskPaneLayout", "timelineLayout", "showIntentFilterBar"]));
 
     const picked = pickAccountLevelSettings({
       ...getDefaultSettings(),

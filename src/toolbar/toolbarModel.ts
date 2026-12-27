@@ -1,7 +1,6 @@
 import type { BuiltinToolbarItemId, Language, ToolbarItemId, ToolbarLayoutConfig } from "../types";
 
 export const MAX_TOOLBAR_ITEMS = 80;
-export const TOOLBAR_DND_MIME = "application/x-navo-toolbar-item";
 
 export function toolbarItemLabel(id: ToolbarItemId, lang: Language, pluginName?: string): string {
   const zh = lang === "zh";
@@ -19,8 +18,8 @@ export function toolbarItemLabel(id: ToolbarItemId, lang: Language, pluginName?:
     case "builtin:settings": return zh ? "设置" : "Settings";
     default:
       if (id.startsWith("spacer:flex:")) return zh ? "弹性空白" : "Flexible space";
-      if (id.startsWith("spacer:fixed:")) return zh ? "固定间距" : "Fixed space";
-      if (id.startsWith("divider:")) return zh ? "分隔线" : "Divider";
+      if (id.startsWith("spacer:fixed:")) return zh ? "固定空白" : "Fixed space";
+      if (id.startsWith("divider:")) return zh ? "分隔线" : "Separator";
       if (id.startsWith("plugin:")) return pluginName || id.slice("plugin:".length);
       return id;
   }

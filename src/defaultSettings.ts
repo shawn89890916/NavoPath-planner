@@ -329,6 +329,12 @@ export function normalizeSettings(value: unknown): Settings {
   normalized.workspaceGuideStep = allowedValue(normalized.workspaceGuideStep, WORKSPACE_GUIDE_STEPS, defaults.workspaceGuideStep!);
   normalized.weekStartsOn = allowedValue(normalized.weekStartsOn, [0, 1], defaults.weekStartsOn);
   normalized.theme = allowedValue(normalized.theme, ["light", "dark"], defaults.theme);
+  // Keep absent values absent for per-field local/cloud reconciliation.
+  for (const key of ["taskPaneLayout", "timelineLayout"]) {
+    const config = stored[key];
+    if (!isRecord(config) || config.version !== 1) delete normalized[key];
+  }
+  if (typeof stored.showIntentFilterBar !== "boolean") delete normalized.showIntentFilterBar;
   normalized.taskPaneSide = allowedValue(stored.taskPaneSide, ["left", "right"], "left");
   if (isRecord(stored.toolbarLayout) && stored.toolbarLayout.version === 1 && Array.isArray(stored.toolbarLayout.items)) {
     const pick = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 80) : [];

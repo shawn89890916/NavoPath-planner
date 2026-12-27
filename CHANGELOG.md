@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-27
+
+### Desktop · 2.2.3 Beta 36
+
+#### 新增
+
+- 右键顶栏或从任务区更多菜单打开「自定义界面」，可在浮窗中勾选、拖动排序或从图标盘添加工具。任务模块、标题栏快捷按钮和时间轴控件也能单独显隐，布局可同步到云端或仅保存在本机。
+
 ## 2026-12-26
 
 ### Desktop · 2.2.3 Beta 35
@@ -4467,6 +4475,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-27
+
+### Desktop · 2.2.3 Beta 36
+
+#### Added
+
+- Right-click the toolbar or open the task pane menu to customize your workspace. Use the floating checklist to show or reorder items, or drag tools from the palette. Choose which task sections, header shortcuts and timeline controls to show, and sync your layout or keep it on this device.
 
 ## 2026-12-26
 

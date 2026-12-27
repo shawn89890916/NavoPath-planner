@@ -6,88 +6,37 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("ToolbarCustomizeDrawer", () => {
-  it("lists missing built-in items, hidden plugins, and utility elements, and triggers add/side/reset/done", () => {
-    const onChangeTaskPaneSide = vi.fn();
-    const onAddItem = vi.fn();
-    const onRemoveItem = vi.fn();
-    const onReset = vi.fn();
-    const onDone = vi.fn();
-
+  it("switches regions, toggles items, offers a palette and keeps a recovery path", () => {
+    const saveSettings = vi.fn();
     let tree!: ReactTestRenderer;
     act(() => {
-      tree = create(
-        <ToolbarCustomizeDrawer
-          lang="en"
-          items={["builtin:brand", "spacer:flex:main"]}
-          plugins={[
-            { owner: "official:weather", itemId: "plugin:official:weather", name: "Weather", icon: <span>W</span> },
-          ]}
-          taskPaneSide="left"
-          localOnly={false}
-          onChangeTaskPaneSide={onChangeTaskPaneSide}
-          onAddItem={onAddItem}
-          onRemoveItem={onRemoveItem}
-          onReset={onReset}
-          onDone={onDone}
-        />,
-      );
+      tree = create(<ToolbarCustomizeDrawer lang="en" accountScope="test" settings={{}}
+        resolved={{ taskPaneSide: "left", localOnly: false }} saveSettings={saveSettings}
+        layout={{ version: 1, items: ["builtin:brand", "builtin:search"] }}
+        plugins={[{ owner: "weather", itemId: "plugin:weather", name: "Weather", icon: <span>W</span> }]}
+        readingEnabled habitsEnabled onDone={vi.fn()} />);
     });
-
-    const text = JSON.stringify(tree.toJSON());
-    expect(text).toContain("Customize toolbar");
-    expect(text).toContain("Synced to cloud");
-    // Anti-lockout notice appears when builtin:settings is removed
-    expect(text).toContain("Settings button is hidden");
-    expect(text).toContain("Weather");
-
-    const textOf = (node: { children: Array<unknown> }): string =>
-      node.children
-        .map((child) => (typeof child === "string" ? child : child && typeof child === "object" && "children" in child ? textOf(child as { children: Array<unknown> }) : ""))
-        .join("");
-
-    const addButtons = tree.root.findAllByProps({ className: "df-toolbar-palette-chip" });
-    const swapChip = addButtons.find((btn) => textOf(btn).includes("Swap task pane side"));
-    expect(swapChip).toBeDefined();
-    act(() => { swapChip!.props.onClick(); });
-    expect(onAddItem).toHaveBeenCalledWith("builtin:task-pane-side");
-
-    const flexChip = addButtons.find((btn) => textOf(btn).includes("Flexible space"));
-    expect(flexChip).toBeDefined();
-    act(() => { flexChip!.props.onClick(); });
-    expect(onAddItem).toHaveBeenCalledWith("spacer:flex:1");
-
-    const buttons = tree.root.findAllByType("button");
-    const resetBtn = buttons.find((btn) => textOf(btn).includes("Reset"));
-    const doneBtn = buttons.find((btn) => textOf(btn).includes("Done"));
-    act(() => { resetBtn!.props.onClick(); });
-    act(() => { doneBtn!.props.onClick(); });
-    expect(onReset).toHaveBeenCalledOnce();
-    expect(onDone).toHaveBeenCalledOnce();
-
-    act(() => tree.unmount());
-  });
-
-  it("shows local-only sync status when cloud sync is disabled", () => {
-    let tree!: ReactTestRenderer;
-    act(() => {
-      tree = create(
-        <ToolbarCustomizeDrawer
-          lang="zh"
-          items={["builtin:brand", "builtin:settings"]}
-          plugins={[]}
-          taskPaneSide="right"
-          localOnly={true}
-          onChangeTaskPaneSide={vi.fn()}
-          onAddItem={vi.fn()}
-          onRemoveItem={vi.fn()}
-          onReset={vi.fn()}
-          onDone={vi.fn()}
-        />,
-      );
-    });
-    const text = JSON.stringify(tree.toJSON());
-    expect(text).toContain("仅本机保存");
-    expect(text).not.toContain("已移除「设置」按钮");
+    const select = (value: string) => act(() => tree.root.findByProps({ "data-mode": value }).props.onClick());
+    const checkbox = (label: string) => tree.root.findByProps({ role: "checkbox", "aria-label": label });
+    expect(JSON.stringify(tree.toJSON())).toContain("Settings is hidden");
+    expect(checkbox("Weather").props["aria-checked"]).toBe(false);
+    act(() => checkbox("Search").props.onClick());
+    expect(saveSettings).toHaveBeenCalledWith({ toolbarLayout: { version: 1, items: ["builtin:brand"] } });
+    select("grid");
+    expect(tree.root.findByProps({ "aria-label": "Default preview" })).toBeTruthy();
+    expect(checkbox("Flexible space")).toBeTruthy();
+    select("tasks");
+    expect(checkbox("Tasks").props["aria-disabled"]).toBe(true);
+    act(() => checkbox("Reading").props.onClick());
+    expect(saveSettings).toHaveBeenLastCalledWith({ taskPaneLayout: expect.objectContaining({ hiddenSections: ["reading"] }) });
+    select("timeline");
+    act(() => checkbox("Quick add").props.onClick());
+    expect(saveSettings).toHaveBeenLastCalledWith({ timelineLayout: { version: 1, hiddenControls: ["add-fab"] } });
+    select("right");
+    expect(saveSettings).toHaveBeenLastCalledWith({ taskPaneSide: "right" });
+    select("toolbar");
+    select("list");
+    expect(checkbox("Search").props["aria-checked"]).toBe(true);
     act(() => tree.unmount());
   });
 });

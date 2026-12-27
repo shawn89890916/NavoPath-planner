@@ -19,6 +19,9 @@ export const ACCOUNT_LEVEL_SETTING_KEYS: ReadonlyArray<keyof Settings> = [
   "themeCornerRadii",
   "taskPaneSide",
   "toolbarLayout",
+  "taskPaneLayout",
+  "timelineLayout",
+  "showIntentFilterBar",
   "weekStartsOn",
 ];
 

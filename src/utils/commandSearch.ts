@@ -54,9 +54,9 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings, r
     {
       id: "action:customize-toolbar",
       kind: "action",
-      title: zh ? "自定义工具栏" : "Customize toolbar",
+      title: zh ? "自定义界面" : "Customize workspace",
       subtitle: zh ? "外观与布局" : "Appearance & layout",
-      text: "toolbar customize layout buttons header 工具栏 自定义 布局 顶栏 按钮",
+      text: "workspace toolbar customize layout buttons header task pane timeline 工具栏 自定义 布局 顶栏 按钮 任务区 时间轴",
     },
     {
       id: "action:toggle-task-pane-side",

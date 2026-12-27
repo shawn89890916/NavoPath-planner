@@ -45,12 +45,14 @@ export type ReorderOptions<T> = {
   onReorder: (dragId: string, targetId: string, position: "before" | "after") => void;
   /** Movement threshold before drag activates. Defaults to 5 (matches candidate drag). */
   threshold?: number;
+  locate?: (event: PointerEvent, item: T) => ReorderInsertion;
+  axis?: "x" | "y";
 };
 
 export function usePointerReorder<T>(opts: ReorderOptions<T>): {
   drag: ReorderDrag<T>;
   insertion: ReorderInsertion;
-  beginDrag: (event: React.PointerEvent, item: T) => void;
+  beginDrag: (event: React.PointerEvent | PointerEvent, item: T, source?: HTMLElement) => void;
   /** True briefly after a real drag so onClick handlers can no-op. Resets on next tick. */
   suppressedRef: React.MutableRefObject<boolean>;
   /** Imperatively cancel an in-flight drag (e.g. on Escape or unmount). */
@@ -83,6 +85,7 @@ export function usePointerReorder<T>(opts: ReorderOptions<T>): {
     window.removeEventListener("pointermove", ctx.move);
     window.removeEventListener("pointerup", ctx.up);
     window.removeEventListener("pointercancel", ctx.cancel);
+    window.removeEventListener("blur", ctx.cancel);
     window.removeEventListener("keydown", ctx.keydown);
     document.body.classList.remove("df-timeline-pointer-drag");
     ctx.element.classList.remove("is-dragging-source");
@@ -94,12 +97,12 @@ export function usePointerReorder<T>(opts: ReorderOptions<T>): {
 
   useEffect(() => cancelDrag, [cancelDrag]);
 
-  const beginDrag = useCallback((event: React.PointerEvent, item: T) => {
-    if (event.button !== 0) return;
+  const beginDrag = useCallback((event: React.PointerEvent | PointerEvent, item: T, source?: HTMLElement) => {
+    if (ctxRef.current || event.button !== 0) return;
     // Don't start a reorder drag from interactive controls (rename input, action buttons).
-    const element = event.currentTarget as HTMLElement;
+    const element = source ?? event.currentTarget as HTMLElement;
     const control = (event.target as Element).closest("button,input,textarea,select,a");
-    if (control && control !== element) return;
+    if (!source && control && control !== element) return;
     const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
@@ -107,77 +110,53 @@ export function usePointerReorder<T>(opts: ReorderOptions<T>): {
     const offset = { x: startX - rect.left, y: startY - rect.top };
     let active = false;
 
-    const cleanup = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("keydown", keydown);
-      document.body.classList.remove("df-timeline-pointer-drag");
-      element.classList.remove("is-dragging-source");
-      if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
-      setDrag(null);
-      setInsertion(null);
-      ctxRef.current = null;
+    const locate = (pe: PointerEvent): ReorderInsertion => {
+      const { selector, attrName, getId, locate, axis } = optsRef.current;
+      if (locate) return locate(pe, item);
+      const row = document.elementFromPoint(pe.clientX, pe.clientY)?.closest<HTMLElement>(selector);
+      const id = row?.dataset[attrName];
+      if (!row || !id || id === getId(item)) return null;
+      const r = row.getBoundingClientRect();
+      const before = axis === "x" ? pe.clientX < r.left + r.width / 2 : pe.clientY < r.top + r.height / 2;
+      return { id, position: before ? "before" : "after" };
     };
 
     const move = (pe: PointerEvent) => {
+      if (pe.pointerId !== pointerId) return;
       if (!active) {
         const { threshold = 5 } = optsRef.current;
-        if (Math.abs(pe.clientX - startX) < threshold && Math.abs(pe.clientY - startY) < threshold) return;
+        if (Math.hypot(pe.clientX - startX, pe.clientY - startY) < threshold) return;
         active = true;
         document.body.classList.add("df-timeline-pointer-drag");
         element.classList.add("is-dragging-source");
         try { element.setPointerCapture(pointerId); } catch { /* ignore */ }
       }
       setDrag({ item, pointer: { x: pe.clientX, y: pe.clientY }, sourceRect: { width: rect.width, height: rect.height }, offset });
-      const { selector, attrName, getId } = optsRef.current;
-      const pointed = document.elementFromPoint(pe.clientX, pe.clientY);
-      const row = pointed ? pointed.closest<HTMLElement>(selector) : null;
-      if (row) {
-        const targetId = (row.dataset as Record<string, string | undefined>)[attrName] || "";
-        const dragId = getId(item);
-        if (targetId && targetId !== dragId) {
-          const r = row.getBoundingClientRect();
-          const position = (pe.clientY - r.top) < r.height / 2 ? "before" : "after";
-          setInsertion({ id: targetId, position });
-        } else {
-          setInsertion(null);
-        }
-      } else {
-        setInsertion(null);
-      }
+      setInsertion(locate(pe));
     };
 
     const up = (pe: PointerEvent) => {
+      if (pe.pointerId !== pointerId) return;
       if (active) {
-        const { selector, attrName, getId, onReorder } = optsRef.current;
-        const pointed = document.elementFromPoint(pe.clientX, pe.clientY);
-        const row = pointed ? pointed.closest<HTMLElement>(selector) : null;
-        if (row) {
-          const targetId = (row.dataset as Record<string, string | undefined>)[attrName] || "";
-          const dragId = getId(item);
-          if (targetId && targetId !== dragId) {
-            const r = row.getBoundingClientRect();
-            const position = (pe.clientY - r.top) < r.height / 2 ? "before" : "after";
-            onReorder(dragId, targetId, position);
-          }
-        }
+        const target = locate(pe);
+        if (target) optsRef.current.onReorder(optsRef.current.getId(item), target.id, target.position);
         // Suppress the click that fires right after pointerup so we don't select the dragged row.
         suppressedRef.current = true;
         window.setTimeout(() => { suppressedRef.current = false; }, 0);
       }
-      cleanup();
+      cancelDrag();
     };
 
-    const cancel = () => cleanup();
-    const keydown = (e: KeyboardEvent) => { if (e.key === "Escape") cleanup(); };
+    const cancel = () => cancelDrag();
+    const keydown = (e: KeyboardEvent) => { if (e.key === "Escape") cancelDrag(); };
 
     ctxRef.current = { pointerId, element, item, startX, startY, rect, offset, active, move, up, cancel, keydown };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
     window.addEventListener("keydown", keydown);
-  }, []);
+  }, [cancelDrag]);
 
   return { drag, insertion, beginDrag, suppressedRef, cancelDrag };
 }

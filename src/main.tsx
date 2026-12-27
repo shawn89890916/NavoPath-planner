@@ -304,7 +304,7 @@ function loadCandidatePanelWidth() {
 }
 
 
-type AiPlanPrefs = { scope: "day" | "3day" | "week"; strategy: "random" | "byProject" | "alternativeProject" | "longShort" };
+type AiPlanPrefs = import("./components/TaskPaneActions").AiPlanPrefs;
 type SettingsPatch = Partial<Settings>;
 type QueuedDataSave = { payload: PlannerData; version: number; pendingSavedAt: string };
 type QueuedSettingsSave = { payload: SettingsPatch; version: number; pendingSavedAt: string };
@@ -459,6 +459,7 @@ const PlanningViewLazy = lazy(loadPlanningView);
 const ReadingRuntimeLazy = lazy(() => import("./reading/ReadingRuntime"));
 const ReadingActivityLayerLazy = lazy(() => import("./reading/ReadingActivityLayer"));
 const ReadingShelfLazy = lazy(() => import("./reading/ReadingShelf"));
+const TaskPaneActions = lazy(() => import("./components/TaskPaneActions"));
 const PluginTaskGroupsLazy = lazy(() => import("./extensions/PluginTaskGroups"));
 const ReadingTaskGroupLazy = lazy(() => import("./reading/ReadingShelf").then(module => ({ default: module.ReadingTaskGroup })));
 const LandingPageLazy = lazy(() => import("./LandingPage"));
@@ -1303,20 +1304,23 @@ function App() {
   const quickAddButtonRef = useRef<HTMLButtonElement>(null);
   const compactQuickInputRef = useRef<HTMLInputElement>(null);
   const [candidatePanelCollapsed, setCandidatePanelCollapsed] = useState(false);
-  const [toolbarEditing, setToolbarEditing] = useState(false);
-  const [, setLayoutRevision] = useState(0);
-  useEffect(() => {
-    const f = () => setLayoutRevision((v) => v + 1);
-    const e = ["navopath:layout-change", "storage"];
-    e.forEach((n) => addEventListener(n, f));
-    return () => e.forEach((n) => removeEventListener(n, f));
-  }, []);
+  const [toolbarEditing, setToolbarEditing] = useState<boolean | "tasks">(false);
   const layoutAccountScope = activeCloudUserId ?? accountRegistry.activeAccountId ?? "local";
-  let isRightTaskPane = settings?.taskPaneSide === "right";
-  try {
-    if (/^(1|true)$/.test(localStorage.getItem(`navopath:layout-local-only:${layoutAccountScope}`) || ""))
-      isRightTaskPane = JSON.parse(localStorage.getItem(`navopath:local-layout:${layoutAccountScope}`) || "{}").taskPaneSide === "right";
-  } catch {}
+  const [layoutSource, setLayoutSource] = useState<{ resolve: typeof import("./toolbar/layoutScope").resolveWorkspaceLayout }>();
+  useEffect(() => {
+    let dispose: (() => void) | undefined;
+    let active = true;
+    void import("./toolbar/layoutScope").then(module => {
+      if (!active) return;
+      const refresh = () => setLayoutSource({ resolve: module.resolveWorkspaceLayout });
+      refresh();
+      dispose = module.subscribeLocalLayout(refresh);
+    });
+    return () => { active = false; dispose?.(); };
+  }, []);
+  const layout = useMemo(() => layoutSource?.resolve(settings ?? {}, layoutAccountScope), [layoutSource, settings, layoutAccountScope]);
+  const isRightTaskPane = (layout ?? settings)?.taskPaneSide === "right";
+  const hiddenControls = layout?.timelineLayout?.hiddenControls;
   const effectiveTaskPaneSide = isRightTaskPane ? "right" : "left";
   const { collapsed: collapsedCandidateProjects, setCollapsed: setCollapsedCandidateProjects, setManualFold: setManualCandidateFold }
     = useProjectFoldPreferences(localStorage, "navopath-candidate-project-folds");
@@ -4614,7 +4618,7 @@ if (cached?.data && cached?.settings) {
   const unscheduledShelfTasks = useMemo(() => tasks.filter((task) =>
     !isArchivedProjectTask(task, archivedIds) && !task.completed && !hasActiveTaskSchedule(task) && !hasRecurrenceOccurrenceOnDate(task, today)
   ), [tasks, today, archivedIds]);
-  const activeIntent = !productDemo && !shelfView ? intent : undefined;
+  const activeIntent = !productDemo && !shelfView && layout?.showIntentFilterBar !== false ? intent : undefined;
   const visibleCandidates = useMemo(() => {
     const tomorrow = addDays(today, 1);
     const candidateTasks = productDemo ? (showCompletedCandidates ? [...todayCandidates, ...completedCandidates] : todayCandidates) :
@@ -11175,7 +11179,7 @@ if (cached?.data && cached?.settings) {
           CSS.supports("selector(select:open)") && event.target.closest("select:open")) {
         event.stopPropagation();
       }
-    }} className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-layout={workspaceLayout} data-return-peek={drag?.portraitReturn || undefined} data-ai-open={aiOpen || undefined} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
+    }} className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-workspace-customizing={toolbarEditing && !compactLayout || undefined} data-workspace-layout={workspaceLayout} data-return-peek={drag?.portraitReturn || undefined} data-ai-open={aiOpen || undefined} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
       {(!compactLayout || productDemo) && <header className="df-header" data-navo-region="toolbar" data-toolbar-editing={toolbarEditing ? "true" : undefined}>
@@ -11190,6 +11194,9 @@ if (cached?.data && cached?.settings) {
             accountScope={layoutAccountScope}
             settings={settings}
             onSaveSettings={saveSettings}
+            taskEditor={toolbarEditing === "tasks"}
+            readingEnabled={readingEnabled}
+            habitsEnabled={habitsEnabled}
             editing={toolbarEditing && !compactLayout}
             brandControl={brandControl}
             workspaceSwitcher={<Suspense fallback={null}><AccountWorkspaceSwitcher {...workspaceSwitcherProps} /></Suspense>}
@@ -11445,37 +11452,12 @@ if (cached?.data && cached?.settings) {
                   <span ref={setProjectFilterAnchor} className="df-project-filter-anchor" />
                   {!productDemo && <IconButton icon={<UiPlusIcon size={17} />} label={lang === "zh" ? "新建项目" : "New project"} onClick={() => openAdd("project")} />}
                 </> : <>
-                {!compactLayout && !shelfView && <IconButton className={`df-icon-action df-candidate-header-icon${groupByProject ? " active" : ""}`} icon={<UiFolderInputIcon size={17} />} label={lang === "zh" ? "按项目分类" : "Group by project"} aria-pressed={groupByProject} onClick={() => setGroupByProject((value) => !value)} />}
-                {!compactLayout && shelfView?.owner !== "official:reading" && (!shelfView || Boolean(shelfView.nativeMode)) && <Button variant="ghost" className={`df-candidate-header-icon df-completed-toggle${showCompletedCandidates ? " active" : ""}`} title={lang === "zh" ? "在任务与看板视图中共用：显示/隐藏已完成项" : "Shared across Tasks & Kanban: show/hide completed items"} aria-pressed={showCompletedCandidates} onClick={() => setShowCompletedCandidates((value) => !value)}>
-                  <UiListChecksIcon size={16} />
-                  {showCompletedCandidates && <span style={{ fontSize: 11, marginInlineStart: 4 }}>{lang === "zh" ? "已完成" : "Done"}</span>}
-                </Button>}
-                {((compactLayout && !productDemo) || aiEnabled) && (
-                  <span className="df-ai-plan-title-tools">
-                    <IconButton
-                      className={`df-ai-plan-title-icon${productAiPresentation && !demoHasSchedule && !demoPresetBusy ? " needs-demo-plan" : ""} ${autoScheduleState === "generating" || autoScheduleState === "committing" || (productAiPresentation && demoPresetBusy) ? "thinking" : ""}`}
-                      icon={<UiSparklesIcon />}
-                      label={t(lang, "timeline.aiPlanToday")}
-                      aria-describedby={productAiPresentation && !demoHasSchedule && !demoPresetBusy ? "product-ai-start-guide" : undefined}
-                      disabled={autoScheduleState === "generating" || autoScheduleState === "committing" || drawerOpen || (productAiPresentation && (demoPresetBusy || !demoTodayTasks.some(task => !task.scheduledStart && !task.timelineRecords?.some(record => record.executionStatus === "scheduled"))))}
-                      onClick={() => { setAiPlanMenuOpen(false); if (productAiPresentation) void runProductDemoPreset(); else void planMyDay(); }}
-                    />
-                    {!compactLayout && schedulePreviews.length > 0 && autoScheduleState === "preview" && <>
-                      <IconButton className="df-icon-action df-ai-plan-confirm ui-icon-button--borderless" icon={<UiCheckIcon />} label={t(lang, "timeline.adoptAll")} onClick={acceptAllPreviews} />
-                      <CloseButton className="df-ai-plan-cancel" onClick={() => cancelAutoSchedule()} label={t(lang, "timeline.cancelPreview")} />
-                    </>}
-                    {aiPlanMenuOpen && <span className="df-ai-plan-menu df-ai-plan-menu-visible open" onClick={(event) => event.stopPropagation()}>
-                      <CloseButton label={t(lang, "form.close")} onClick={() => setAiPlanMenuOpen(false)} />
-                      <span className={`df-ai-capacity-risk ${dailyCapacityRisk.level}`}>
-                        <strong>{lang === "zh" ? "今日容量" : "Today's capacity"}</strong>
-                        <small>{lang === "zh" ? `待安排 ${formatMinutes(dailyCapacityRisk.demandMinutes)} / 可用 ${formatMinutes(dailyCapacityRisk.availableMinutes)}` : `${formatMinutes(dailyCapacityRisk.demandMinutes)} to place / ${formatMinutes(dailyCapacityRisk.availableMinutes)} free`}</small>
-                      </span>
-                      <label>{t(lang, "timeline.scope")}<select value={aiPlanPrefs.scope} onChange={(event) => setAiPlanPrefs((current) => ({ ...current, scope: event.target.value as AiPlanPrefs["scope"] }))}><option value="day">{viewLabel(lang, "daily")}</option><option value="3day">{viewLabel(lang, "3day")}</option><option value="week">{lang === "zh" ? "本周" : "This week"}</option></select></label>
-                      <label>{t(lang, "timeline.strategy")}<select value={aiPlanPrefs.strategy} onChange={(event) => setAiPlanPrefs((current) => ({ ...current, strategy: event.target.value as AiPlanPrefs["strategy"] }))}><option value="alternativeProject">{t(lang, "timeline.alternateByProject")}</option><option value="byProject">{t(lang, "timeline.scheduleByProject")}</option><option value="longShort">{t(lang, "timeline.alternateLongShort")}</option><option value="random">{t(lang, "timeline.random")}</option></select></label>
-                      <span className="df-ai-daily-tools"><button type="button" onClick={() => { setAiPlanMenuOpen(false); openDailyAiPrompt("start"); }}>{lang === "zh" ? "开工简报" : "Start brief"}</button><button type="button" onClick={() => { setAiPlanMenuOpen(false); openDailyAiPrompt("review"); }}>{lang === "zh" ? "收工复盘" : "Day review"}</button></span>
-                    </span>}
-                  </span>
-                )}
+                <Suspense fallback={null}><TaskPaneActions
+                  layout={layout?.taskPaneLayout} shelfView={shelfView} productDemo={!!productDemo}
+                  preview={schedulePreviews.length > 0} right={isRightTaskPane}
+                  collapse={canCollapseCandidatePanel ? () => { setCandidatePanelCollapsed(true); setFullscreen(false); } : undefined}
+                  {...{ lang, compactLayout, groupByProject, setGroupByProject, showCompletedCandidates, setShowCompletedCandidates, aiEnabled, productAiPresentation, demoHasSchedule, demoPresetBusy, autoScheduleState, drawerOpen, demoTodayTasks, setAiPlanMenuOpen, runProductDemoPreset, planMyDay, acceptAllPreviews, cancelAutoSchedule, aiPlanMenuOpen, dailyCapacityRisk, aiPlanPrefs, setAiPlanPrefs, openDailyAiPrompt }}
+                /></Suspense>
                 {compactLayout && !productDemo && <IconButton className="df-candidate-header-icon" icon={<UiSearchIcon size={17} />} label={lang === "zh" ? "搜索任务" : "Search tasks"} onClick={() => { setCommandQuery(""); setCommandOpen(true); }} />}
                 {(!productDemo || canCollapseCandidatePanel) && <IconButton ref={shelfMoreRef} className="df-candidate-header-icon" icon={<UiMoreIcon size={17} />} label={lang === "zh" ? "更多候选操作" : "More task options"} aria-expanded={shelfMoreOpen} onClick={() => setShelfMoreOpen((open) => !open)} />}
                 </>}
@@ -11483,6 +11465,7 @@ if (cached?.data && cached?.settings) {
             }
             />
             <AnchoredNarrowMenu open={shelfMoreOpen} anchorRef={shelfMoreRef} placement="below" focusOnOpen label={lang === "zh" ? "更多候选操作" : "More task options"} onClose={() => setShelfMoreOpen(false)} className="df-shelf-more-menu">
+              {!compactLayout && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); setToolbarEditing("tasks"); }}><UiListChecksIcon size={15} />{lang === "zh" ? "自定义任务区" : "Customize task pane"}</Button>}
               {compactLayout && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openQuickTaskAdd(); }}><UiPlusIcon size={15} /><span>{t(lang, "fab.add")}</span></Button>}
               {compactLayout && shelfTreeOpen && <span ref={setProjectFilterAnchor} className="df-project-filter-anchor" />}
               {compactLayout && shelfTreeOpen && !productDemo && <Button variant="ghost" onClick={() => { setShelfMoreOpen(false); openAdd("project"); }}><UiFolderPlusIcon size={15} /><span>{lang === "zh" ? "新建项目" : "New project"}</span></Button>}
@@ -11525,13 +11508,16 @@ if (cached?.data && cached?.settings) {
               onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
                 candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
               } : undefined}>
-              {extensionSnapshot.taskGroups?.length && !productDemo ? <Suspense fallback={renderOrdinaryCandidates(ordinaryCandidates)}><PluginTaskGroupsLazy groups={extensionSnapshot.taskGroups} candidates={ordinaryCandidates} revision={tasks} lang={lang} dragging={!!drag} renderOrdinary={renderOrdinaryCandidates} renderTask={renderCandidateTask} /></Suspense> : renderOrdinaryCandidates(ordinaryCandidates)}
-              {readingEnabled && (showDailyGroups || readingCandidates.length > 0) && (
+              <Suspense fallback={renderOrdinaryCandidates(ordinaryCandidates)}>
+                <PluginTaskGroupsLazy groups={productDemo ? undefined : extensionSnapshot.taskGroups}
+                  layout={layout?.taskPaneLayout} candidates={ordinaryCandidates} revision={tasks} lang={lang}
+                  dragging={!!drag} renderOrdinary={renderOrdinaryCandidates} renderTask={renderCandidateTask}
+                  reading={readingEnabled && (showDailyGroups || readingCandidates.length > 0) && (
                 <Suspense fallback={null}><ReadingTaskGroupLazy library={reading.library} busy={reading.busy} error={reading.error} lang={lang} count={readingCandidates.length} onOpenLibrary={readingView ? openReading : undefined} onCreateTask={createReadingTask}>
                   {readingCandidates.map(renderCandidateTask)}
                 </ReadingTaskGroupLazy></Suspense>
               )}
-              {showDailyGroups && habitsEnabled && shouldShowHabitCandidates({ ...settings, featureHabitsEnabled: true }) && (
+                  habits={showDailyGroups && habitsEnabled && shouldShowHabitCandidates({ ...settings, featureHabitsEnabled: true }) && (
                 <Suspense fallback={null}><HabitCandidateCard onArchive={id=>toggleHabitArchive(id,true)} onConvert={openHabitConvert}
                   recurrence={recurrence}
                   habits={habits}
@@ -11550,6 +11536,8 @@ if (cached?.data && cached?.settings) {
                   draggedHabitId={drag?.source === "candidate" ? drag.taskId : null}
                 /></Suspense>
               )}
+                />
+              </Suspense>
               {productDemo && !productDemo.story && !productAiPresentation && <aside className="df-product-notes"><p>{lang === "zh" ? "从任务中挑选，再放进时间轴。" : "Pick a candidate and give it time on the timeline."}</p><p>{lang === "zh" ? "一天有变化，安排也可以调整。" : "Adjust the plan as your day changes."}</p></aside>}
             </div>
             {productAiPresentation ? demoAiControls : <form ref={quickComposerRef} className="df-quick-add" onSubmit={(event) => {
@@ -12350,7 +12338,7 @@ if (cached?.data && cached?.settings) {
                   </div>
                 )}
               </div>
-              {!productPresentation && !compactLayout && <SegmentedControl<TimelineView> className="df-view-switch-vertical"
+              {!productPresentation && !compactLayout && !hiddenControls?.includes("view-switch") && <SegmentedControl<TimelineView> className="df-view-switch-vertical"
                 vertical inert={isOverlayPanelOpen} label={t(lang, "timeline.switchView")} value={timelineView}
                 items={(["daily", "3day", "weekly", "month"] as const).map(value => ({
                   value, label: viewLabel(lang, value),
@@ -12383,8 +12371,8 @@ if (cached?.data && cached?.settings) {
       )}
 
       {!productPresentation && !compactLayout && !aiOpen && !aiPresence.present && (!workspacePanel || isOverlayPanelOpen) && <>
-        <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-ai-hidden={settings.hideAi || undefined} data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />
-        {showAiLauncher && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} />}
+        {!hiddenControls?.includes("add-fab") && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-ai-hidden={settings.hideAi || hiddenControls?.includes("ai-fab") || undefined} data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} />}
+        {showAiLauncher && !hiddenControls?.includes("ai-fab") && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} />}
       </>}
       {createPortal(<div className={`df-mobile-floating-actions theme-${effectiveTheme}`} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} style={workspaceVars}>
         {(mobileExecution || mobilePlacement?.guided) && <Suspense fallback={null}><MobileExecutionControls
