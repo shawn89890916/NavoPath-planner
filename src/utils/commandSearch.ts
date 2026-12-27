@@ -58,13 +58,6 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings, r
       subtitle: zh ? "外观与布局" : "Appearance & layout",
       text: "workspace toolbar customize layout buttons header task pane timeline 工具栏 自定义 布局 顶栏 按钮 任务区 时间轴",
     },
-    {
-      id: "action:toggle-task-pane-side",
-      kind: "action",
-      title: zh ? "切换任务区位置（左/右）" : "Toggle task pane side (left/right)",
-      subtitle: zh ? "外观与布局" : "Appearance & layout",
-      text: "task pane side left right swap layout 任务区 左侧 右侧 切换 布局",
-    },
   ];
   const archivedIds = archivedProjectIds(data.projects || []);
   const projectMap = new Map((data.projects || []).map((project) => [project.id, project.title]));

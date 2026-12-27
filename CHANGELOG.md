@@ -6,7 +6,7 @@
 
 #### 改进
 
-- 顶栏可隐藏 Dock，任务区可重排「更多」「显示已安排」和快捷计划日期条，也可隐藏常规任务或底部快速添加栏。各区域可单独恢复默认，隐藏入口后可右键或通过命令面板找回。
+- 编辑时仅标出当前区域的可拖动控件。顶栏可隐藏 Dock，任务区可重排「更多」「显示已安排」和快捷计划日期条，也可隐藏常规任务或底部快速添加栏。各区域可单独恢复默认，隐藏入口后可右键或通过命令面板找回。
 - 时间轴可分别隐藏翻页箭头和全天任务栏，给日程留出更多空间。
 
 #### 修复
@@ -4535,7 +4535,7 @@
 
 #### Improved
 
-- Hide Dock, rearrange More, Show scheduled and the planned date bar, or hide regular tasks and the quick add bar. Reset each area independently and restore hidden controls by right-clicking or using the command palette.
+- Editing highlights draggable controls in the selected area only. Hide Dock, rearrange More, Show scheduled and the planned date bar, or hide regular tasks and the quick add bar. Reset each area independently and restore hidden controls by right-clicking or using the command palette.
 - Hide the date arrows and all-day bar independently to make more room for the timeline.
 
 #### Fixed

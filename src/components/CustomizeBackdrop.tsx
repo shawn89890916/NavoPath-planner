@@ -13,8 +13,15 @@ const highlights = [
 
 // The pane, timeline and fixed controls live in independent stacking contexts.
 // Cut the scrim around their actual bounds so it never intercepts their drags.
-export function CustomizeBackdrop() {
+export function CustomizeBackdrop({ area, dragging }: { area: "toolbar" | "tasks" | "timeline"; dragging: boolean }) {
   const layer = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!layer.current) return;
+    const app = document.querySelector<HTMLElement>(".df-app[data-workspace-customizing]");
+    if (!app) return;
+    app.dataset.editArea = area;
+    return () => { delete app.dataset.editArea; };
+  }, [area]);
   useLayoutEffect(() => {
     if (!layer.current) return;
     const app = document.querySelector(".df-app[data-workspace-customizing]");
@@ -64,7 +71,7 @@ export function CustomizeBackdrop() {
       app.removeEventListener("transitionend", schedule);
     };
   }, []);
-  return <div className="df-customize-backdrop" ref={layer} aria-hidden="true" />;
+  return <div className="df-customize-backdrop" data-dragging={dragging || undefined} ref={layer} aria-hidden="true" />;
 }
 
 export function useFloatingPanel(right: boolean) {

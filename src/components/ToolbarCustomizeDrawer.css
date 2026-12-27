@@ -2,8 +2,12 @@
   position: fixed;
   inset: 0;
   z-index: 9000;
-  background: rgb(18 16 13 / 28%);
   touch-action: none;
+}
+
+/* Keep the paper at its natural brightness until a drop target is needed. */
+.df-customize-backdrop[data-dragging] {
+  background: rgb(18 16 13 / 5%);
 }
 
 .df-toolbar-drawer, .df-custom-ghost {
@@ -137,12 +141,16 @@
   border-radius: var(--radius-control);
 }
 
-/* Static paper-editorial edit slots (no wiggle/rotation). */
+[data-edit-area="toolbar"] .df-toolbar-item,
+[data-edit-area="tasks"] :is([data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add),
+[data-edit-area="timeline"] :is(.df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
+  --edit-rule: color-mix(in srgb, var(--text-muted) 36%, transparent);
+}
 [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab) {
   touch-action: none;
   cursor: grab;
   user-select: none;
-  outline: 1px dashed color-mix(in srgb, var(--text-muted) 42%, transparent);
+  outline: 1px dashed var(--edit-rule, transparent);
   outline-offset: 2px;
   border-radius: var(--radius-control, 8px);
   transition: translate 140ms var(--paper-ease, ease), outline-color 140ms var(--paper-ease, ease), background-color 140ms var(--paper-ease, ease);
@@ -152,13 +160,12 @@
 }
 [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab):is(:hover, .is-dragging-source) {
   outline: 1px solid var(--accent-active);
-  translate: 0 -1px;
 }
 [data-workspace-customizing] :is(.df-toolbar-item, [data-custom-action] > *, .df-task-group-header, .df-intent-tabs, .df-quick-add, .df-date-arrow, .df-timeline-allday, .df-timeline-3day-allday, .df-view-switch-vertical, .df-add-fab, .df-ai-fab).is-dragging-source {
   opacity: 0.38;
   outline-style: dashed;
 }
-[data-workspace-customizing] .df-toolbar-item:is([data-toolbar-kind$="spacer"], [data-toolbar-kind="divider"]) {
+[data-edit-area="toolbar"] .df-toolbar-item:is([data-toolbar-kind$="spacer"], [data-toolbar-kind="divider"]) {
   min-width: 18px;
   justify-content: center;
   background: color-mix(in srgb, var(--surface-tint) 70%, transparent);

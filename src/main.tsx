@@ -9818,7 +9818,6 @@ if (cached?.data && cached?.settings) {
       else if (result.id === "action:new-task") openAdd("task");
       else if (result.id === "action:today") goToNow();
       else if (result.id === "action:customize-toolbar" && !compactLayout) setToolbarEditing("toolbar");
-      else if (result.id === "action:toggle-task-pane-side") updateWorkspaceLayoutLazy({ taskPaneSide: isRightTaskPane ? "left" : "right" });
       return;
     }
     if (result.kind === "setting") {

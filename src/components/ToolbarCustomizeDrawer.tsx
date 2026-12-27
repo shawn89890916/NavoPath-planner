@@ -397,7 +397,7 @@ export function ToolbarCustomizeDrawer({
   const name = zh ? "自定义图标" : "Customize icons";
   const content = (
     <>
-      <CustomizeBackdrop />
+      <CustomizeBackdrop area={area} dragging={!!drag} />
       <div className="df-toolbar-drawer" role="dialog" tabIndex={-1} aria-label={name} ref={panel}>
         <header {...title}>
           <UiGripVerticalIcon size={16} />
