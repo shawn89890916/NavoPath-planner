@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 49
+
+#### 新增
+
+- 任务详情、新建与项目详情抽屉现已全面支持键盘操作：`Ctrl/Cmd+Enter` 保存并关闭（输入框内同样可用），`Esc` 逐层关闭弹层或抽屉；任务详情内可按 `X` 完成、`1`/`2`/`3`/`0` 直接设优先级（或 `P` 循环）、`#`/`L` 选项目、`D` 设截止日期、`[`/`]` 调整时长 ±15 分钟、`S` 打开安排/改期、`U` 取消安排、`F` 专注计时、`A` 添加子任务、`Shift+A` AI 拆解、`R` 设置重复、`E` 编辑备注、`Shift+D` 复制、`Delete` 删除，按住 `Alt` 可用 `Alt+1–9` 速选子任务。
+- Navo AI 面板、设置页与通知中心补齐完整键盘操作：AI 面板内可按 `N`（或 `Ctrl/Cmd+Shift+O`）新对话、`H` 切换历史、`D` 切换停靠/浮动、`/` 聚焦输入框、`I` 或 `Esc` 关闭；设置页按 `/` 聚焦搜索、`↑`/`↓` 切换分区；通知中心支持 `↑`/`↓` 浏览、`Alt+1–9` 选中与 `Shift+C` 一键清除。
+- 快捷键速查弹窗（`?`）与设置页新增「详情与面板」分类，完整收录抽屉、AI 与设置快捷键。
+
+#### 修复
+
+- 修复折叠/展开任务区按钮的快捷键角标误显示为双反斜杠 `\\` 的问题，现统一显示为单个 `\`。
+- 修复打开任务详情抽屉或弹窗后按住 `Alt` 时，底层视图切换（`D`/`2`/`W`/`M`）、日期翻页箭头及候选任务角标透出遮挡抽屉的问题；按住 `Alt` 现仅显示当前最顶层界面内的可见快捷键，并在底部显示对应场景的提示栏。
+- 修复右侧悬浮「新建（`N`）」与「AI（`I`）」按钮角标相互遮挡及贴底裁切、日期翻页箭头角标沉在底部而非垂直居中的问题，并加入角标碰撞避让与视口防裁切。
+
 ### Desktop · 2.2.3 Beta 48
 
 #### 新增
@@ -4681,6 +4695,20 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 49
+
+#### Added
+
+- Task detail, create, and project detail drawers now support full keyboard shortcuts: `Ctrl/Cmd+Enter` saves and closes (including from text fields), `Esc` closes popovers or the drawer step by step; inside task details, press `X` Complete, `1`/`2`/`3`/`0` Set priority directly (or `P` to cycle), `#`/`L` Assign project, `D` Due date, `[`/`]` Duration ±15m, `S` Schedule/reschedule menu, `U` Unschedule, `F` Focus timer, `A` Add subtask, `Shift+A` AI breakdown, `R` Repeat rule, `E` Edit notes, `Shift+D` Duplicate, `Delete` Remove, and hold `Alt` for `Alt+1–9` subtask selection.
+- Added keyboard shortcuts to Navo AI, Settings, and Notifications: in Navo AI press `N` (or `Ctrl/Cmd+Shift+O`) New chat, `H` Toggle history, `D` Toggle dock mode, `/` Focus input, `I` or `Esc` Close; in Settings press `/` Focus search and `↑`/`↓` Navigate sections; in Notifications use `↑`/`↓` Browse, `Alt+1–9` Select, and `Shift+C` Clear all.
+- Added a “Details & panels” category in the `?` keyboard shortcuts modal and Settings documenting all drawer, AI, and panel shortcuts.
+
+#### Fixed
+
+- Fixed the sidebar collapse/expand shortcut badge displaying a double backslash `\\` instead of a single `\`.
+- Fixed background view switches (`D`/`2`/`W`/`M`), date arrow badges, and candidate task badges bleeding over an open task detail drawer or dialog when holding `Alt`; Hold-`Alt` now scopes strictly to the topmost active surface with a context-aware bottom hint bar.
+- Fixed overlapping and clipped badges on the right-edge floating Add (`N`) and AI (`I`) buttons, vertically centered date-arrow badges, and added collision avoidance with viewport clamping.
 
 ### Desktop · 2.2.3 Beta 48
 
