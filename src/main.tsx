@@ -15,10 +15,10 @@ import { blockingCalendarEvents, computeCourseConflictLayout, computeCourseOverl
 import { installWorkspaceWheelRouting } from "./utils/workspaceWheel";
 import { uid } from "./utils/ids";
 import { toggleTaskCompletion, setTaskCompletion, habitScheduleForTask } from "./utils/taskCompletion";
+import { createRetryableLoader } from "./utils/retryableImport";
 type TaskUndoModule = typeof import("./utils/taskUndo");
-let taskUndoMod: TaskUndoModule | null = null;
-let taskUndoPromise: Promise<TaskUndoModule> | null = null;
-const loadTaskUndo = () => taskUndoMod ? Promise.resolve(taskUndoMod) : (taskUndoPromise ??= import("./utils/taskUndo").then((mod) => (taskUndoMod = mod)));
+const taskUndoLoader = createRetryableLoader(() => import("./utils/taskUndo"));
+const loadTaskUndo = taskUndoLoader.load;
 import { taskFormChanges } from "./utils/taskFormChanges";
 import { latestUndoableTaskOperation, recentTaskOperations, TASK_OPERATION_RETENTION_MS, updateSavedTaskOperations } from "./utils/taskOperationHistory";
 import type { TaskOperation, TaskOperationKind } from "./components/TaskOperationHistory";
@@ -57,10 +57,8 @@ import type { PlanningViewSession } from "./PlanningView";
 import { AI_PROVIDER_MODELS, selectAiAccount, writeLocalAiProviderConfig, readLocalAiProviderConfig } from "./aiProviderConfig";
 import { removeEmptyAiConversations } from "./aiConversationHistory";
 import type { UnscheduledTask } from "./autoSchedule";
-type AutoScheduleModule = typeof import("./autoSchedule");
-let autoScheduleMod: AutoScheduleModule | null = null;
-let autoSchedulePromise: Promise<AutoScheduleModule> | null = null;
-const loadAutoSchedule = () => autoScheduleMod ? Promise.resolve(autoScheduleMod) : (autoSchedulePromise ??= import("./autoSchedule").then((mod) => (autoScheduleMod = mod)));
+const autoScheduleLoader = createRetryableLoader(() => import("./autoSchedule"));
+const loadAutoSchedule = autoScheduleLoader.load;
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
@@ -122,9 +120,8 @@ import { normalizeSettings } from "./defaultSettings";
 import { themeCorners } from "./themeCorners";
 import { DAILY_REVIEW_CONVERSATION_ID } from "./proactiveAssistantClient";
 import type { ProactiveNotification } from "./proactiveAssistant";
-type ProactiveAssistantModule = typeof import("./proactiveAssistant");
-let proactiveAssistantPromise: Promise<ProactiveAssistantModule> | null = null;
-const loadProactiveAssistant = () => (proactiveAssistantPromise ??= import("./proactiveAssistant"));
+const proactiveAssistantLoader = createRetryableLoader(() => import("./proactiveAssistant"));
+const loadProactiveAssistant = proactiveAssistantLoader.load;
 import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
 import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSettings, resolveBootstrap, type BootstrapCache } from "./syncBootstrap";
@@ -886,7 +883,7 @@ function App() {
   const shortcutUndoLockRef = useRef(false);
   const pausedSyncPairsRef = useRef(new Set<string>());
   taskOperationsRef.current = taskOperations;
-  useEffect(() => { if (workspaceLoaded) void loadTaskUndo(); }, [workspaceLoaded]);
+  useEffect(() => { if (workspaceLoaded) void loadTaskUndo().catch(() => undefined); }, [workspaceLoaded]);
   const [shelfMenuOpen, setShelfMenuOpen] = useState(false);
   const [shelfMoreOpen, setShelfMoreOpen] = useState(false);
   const shelfMoreRef = useRef<HTMLButtonElement>(null);
@@ -1591,7 +1588,7 @@ function App() {
     for (const transition of tick.transitions) {
       const descriptor = getWidgetTimerNotificationDescriptor(transition, lang);
       if (!descriptor) continue;
-      void loadProactiveAssistant().then((pa) => pa.showWorkspaceSystemNotification(descriptor));
+      void loadProactiveAssistant().then((pa) => pa.showWorkspaceSystemNotification(descriptor)).catch(() => undefined);
     }
   }, [lang, widgetTimerPreferences]);
 
@@ -3510,8 +3507,9 @@ if (cached?.data && cached?.settings) {
       }
       return operation;
     };
-    if (taskUndoMod) {
-      const mod = taskUndoMod;
+    const loadedUndoMod = taskUndoLoader.current();
+    if (loadedUndoMod) {
+      const mod = loadedUndoMod;
       const undo = previous && mod.captureTaskUndo(previous, next);
       if (!undo || !mod.hasTaskUndo(undo)) return saveData(next, options?.source);
       const saving = saveData(next, options?.source, operationId);
@@ -3789,12 +3787,16 @@ if (cached?.data && cached?.settings) {
       };
       const workspaceKey = loadedWorkspaceKeyRef.current;
       await saveData(next);
-      const { refreshTaskCreationUndo } = await loadTaskUndo();
-      changeTaskOperations(workspaceKey, (entries) => entries.map((entry) => {
-        if (entry.undone) return entry;
-        const undo = refreshTaskCreationUndo(entry.undo, currentTask, updatedTask, next);
-        return undo === entry.undo ? entry : { ...entry, undo };
-      }));
+      try {
+        const { refreshTaskCreationUndo } = await loadTaskUndo();
+        changeTaskOperations(workspaceKey, (entries) => entries.map((entry) => {
+          if (entry.undone) return entry;
+          const undo = refreshTaskCreationUndo(entry.undo, currentTask, updatedTask, next);
+          return undo === entry.undo ? entry : { ...entry, undo };
+        }));
+      } catch {
+        // Undo refresh is optional when the dynamic chunk cannot be loaded.
+      }
       return updatedTask;
     })();
 
@@ -6307,7 +6309,7 @@ if (cached?.data && cached?.settings) {
     };
   }
 
-  function findCandidatePlacement(task: Task, date: string, scheduledEvents?: ReturnType<typeof getScheduledEventsForRange>, scheduler = autoScheduleMod) {
+  function findCandidatePlacement(task: Task, date: string, scheduledEvents?: ReturnType<typeof getScheduledEventsForRange>, scheduler = autoScheduleLoader.current()) {
     if (!scheduler) {
       void loadAutoSchedule().catch(() => undefined);
       return;
@@ -6356,7 +6358,7 @@ if (cached?.data && cached?.settings) {
     return proposed ? makePlacementChoice(proposed.taskId, proposed.scheduledDate, proposed.scheduledStart, proposed.durationMinutes, proposed.scheduledEnd) : null;
   }
 
-  function findCandidatePlacementChoices(task: Task, { visibleRange, visibleEvents }: CandidatePlacementSnapshot, scheduler = autoScheduleMod) {
+  function findCandidatePlacementChoices(task: Task, { visibleRange, visibleEvents }: CandidatePlacementSnapshot, scheduler = autoScheduleLoader.current()) {
     return visibleRange.slice(0, 7).flatMap(date => {
       const choice = placementChoiceFromProposal(findCandidatePlacement(task, date,
         visibleEvents.filter(event => event.scheduledDate === date), scheduler));
@@ -6379,10 +6381,12 @@ if (cached?.data && cached?.settings) {
 
   function startMobilePlacement(taskId: string, subtask?: ShelfSubtask, guided = false, recordId?: string) {
     if ((!mobileExecutionRef.current && !guided) || !dataRef.current || mobilePlacementRef.current) return;
-    if (!autoScheduleMod) {
+    if (!autoScheduleLoader.current()) {
       void loadAutoSchedule().then(() => {
         if (!mobilePlacementRef.current) startMobilePlacement(taskId, subtask, guided, recordId);
-      }).catch(() => undefined);
+      }).catch(() => {
+        showToast(lang === "zh" ? "自动排程模块暂未就绪，请检查网络后重试" : "Auto-scheduler could not be loaded. Check your connection and retry.");
+      });
       return;
     }
     const task = shelfTask(dataRef.current, taskId, subtask);
@@ -6483,7 +6487,13 @@ if (cached?.data && cached?.settings) {
       cancelPlacementPreview();
       return;
     }
-    const scheduler = await loadAutoSchedule();
+    let scheduler;
+    try {
+      scheduler = await loadAutoSchedule();
+    } catch {
+      showToast(lang === "zh" ? "自动排程模块暂未就绪，请检查网络后重试" : "Auto-scheduler could not be loaded. Check your connection and retry.");
+      return;
+    }
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
     const visibleRange = getTimelineRangeFor(timelineView, timelineWindowAnchorDate);
@@ -6546,7 +6556,13 @@ if (cached?.data && cached?.settings) {
   async function scheduleCandidateOnDate(taskId: string, date: string) {
     const task = tasks.find((item) => item.id === taskId);
     if (!task) return;
-    const scheduler = await loadAutoSchedule();
+    let scheduler;
+    try {
+      scheduler = await loadAutoSchedule();
+    } catch {
+      showToast(lang === "zh" ? "自动排程模块暂未就绪，请检查网络后重试" : "Auto-scheduler could not be loaded. Check your connection and retry.");
+      return;
+    }
     const proposed = findCandidatePlacement(task, date, undefined, scheduler);
     const choice = placementChoiceFromProposal(proposed);
     if (!choice) {
@@ -8503,15 +8519,19 @@ if (cached?.data && cached?.settings) {
     if (notification?.kind === "daily_review") {
       const current = dataRef.current || data;
       if (!current) return;
-      const { ensureDailyReviewConversation } = await loadProactiveAssistant();
-      const result = ensureDailyReviewConversation(current, notification, lang === "zh" ? "zh" : "en");
-      if (result.added) {
-        dataRef.current = result.data;
-        await saveData(result.data);
+      try {
+        const { ensureDailyReviewConversation } = await loadProactiveAssistant();
+        const result = ensureDailyReviewConversation(current, notification, lang === "zh" ? "zh" : "en");
+        if (result.added) {
+          dataRef.current = result.data;
+          await saveData(result.data);
+        }
+        setActiveAiConversationId(result.conversationId);
+        setAiMessages(chatToSessionMessages(result.data.aiConversations?.find((conversation) => conversation.id === result.conversationId)?.messages || []));
+        dismissProactiveNotifications([notification]);
+      } catch {
+        selectDailyReviewConversation();
       }
-      setActiveAiConversationId(result.conversationId);
-      setAiMessages(chatToSessionMessages(result.data.aiConversations?.find((conversation) => conversation.id === result.conversationId)?.messages || []));
-      dismissProactiveNotifications([notification]);
     } else {
       selectDailyReviewConversation();
     }
@@ -9387,7 +9407,14 @@ if (cached?.data && cached?.settings) {
       scheduledDate: t.scheduledDate, scheduledStart: t.scheduledStart, scheduledEnd: t.scheduledEnd,
     }));
 
-    const { autoScheduleTasks } = await loadAutoSchedule();
+    let autoScheduleTasks;
+    try {
+      ({ autoScheduleTasks } = await loadAutoSchedule());
+    } catch {
+      setAutoScheduleState("idle");
+      showToast(lang === "zh" ? "自动排程模块暂未就绪，请检查网络后重试" : "Auto-scheduler could not be loaded. Check your connection and retry.");
+      return;
+    }
     const result = autoScheduleTasks({
       tasks: tasksForSchedule,
       scheduledEvents: existingEvents,
@@ -9928,12 +9955,12 @@ if (cached?.data && cached?.settings) {
           }
           return;
         }
-        if (taskUndoMod && !latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime())) return;
+        if (taskUndoLoader.current() && !latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime())) return;
         event.preventDefault();
         if (shortcutUndoLockRef.current) return;
         shortcutUndoLockRef.current = true;
         const run = async () => {
-          if (!taskUndoMod) await pendingUndoRecordRef.current;
+          if (!taskUndoLoader.current()) await pendingUndoRecordRef.current;
           const operation = latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime());
           if (operation && dataRef.current) await undoTaskOperation(operation, true);
         };
@@ -10722,7 +10749,7 @@ if (cached?.data && cached?.settings) {
           if (!batch && (command === "complete" || command === "reopen")) return toggleTaskDone(task.id);
           if (recordId && command === "unschedule") return returnTimelineTaskToCandidates(task.id);
           if (command === "toggleDay" && !task.scheduledStart) {
-            const scheduler = await loadAutoSchedule();
+            const scheduler = await loadAutoSchedule().catch(() => null);
             value = findCandidatePlacement(owner, task.scheduledDate || today, undefined, scheduler)?.scheduledStart || "09:00";
           }
           // A generated occurrence or a stored repeat record represents one instance, not the series.
