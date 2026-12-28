@@ -2,6 +2,25 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 43
+
+#### 改进
+
+- 工作区启动时改为按需加载插件运行器、本地预览示例数据、主动通知同步及自动排程模块，显著降低首屏脚本体积并加快打开速度。
+
+### Desktop · 2.2.3 Beta 42
+
+#### 改进
+
+- 桌面端插件停止、重启或启动失败后自动清理临时运行目录，并在启动新插件时顺手回收历史遗留目录，避免长期占用磁盘空间。
+- 同步删除记录现在会在保留 180 天后自动过期清理，减小长期同步和备份的体积。
+- 更新日志改为按需加载紧凑二进制资源，显著减小页面脚本体积。
+
+#### 修复
+
+- 修复后台定时同步进行中或暂停时手动点击同步可能复用该次结果、导致未实际执行或未提示错误的问题。
+- 修复自定义工作区时鼠标划过非当前区域控件仍显示抓手光标与高亮描边的问题。
+
 ### Desktop · 2.2.3 Beta 41
 
 #### 改进
@@ -4618,6 +4637,25 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 43
+
+#### Improved
+
+- Deferred loading of the plugin loader, local preview seed data, proactive notification sync, and auto-scheduler during workspace startup, significantly trimming initial script size and speeding up launch.
+
+### Desktop · 2.2.3 Beta 42
+
+#### Improved
+
+- Desktop extensions now automatically remove temporary runtime directories when stopped, restarted, or failing to start, and sweep leftover directories on startup to prevent unbounded disk growth.
+- Sync deletion records older than 180 days are now automatically pruned to keep ongoing sync snapshots and backups compact.
+- Release notes now load from a compact binary asset on demand, substantially reducing page script size.
+
+#### Fixed
+
+- Fixed manual sync potentially reusing an in-flight or paused background sync tick instead of running its own sync and surfacing errors.
+- Fixed workspace customization showing a grab cursor and hover outline on controls outside the currently active editing area.
 
 ### Desktop · 2.2.3 Beta 41
 
