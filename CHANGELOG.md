@@ -2,6 +2,17 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 47
+
+#### 改进
+
+- 将桌面端窗口控制按钮（最小化、最大化、关闭）融合进单一顶栏，取消独立菜单栏并略微收窄顶栏高度与图标尺寸，拖动顶栏空白区域即可移动窗口，同时在贴边 Dock、独立小窗、引导页与登录页保持顶部避让。
+- 按住 `Alt`（macOS 为 `Option`）时的速选角标改为显示 `Alt+1`、`Alt+2`、`Alt+3`（macOS 为 `⌥+1`、`⌥+2`、`⌥+3`）等完整组合键标识。
+
+#### 修复
+
+- 修复在 Windows 上点按或长按 `Alt` 时意外弹出顶部系统菜单栏（`File Edit View Window`）以及持续按住 `Alt` 一会儿后速选角标自动消失的问题。
+
 ### Desktop · 2.2.3 Beta 46
 
 #### 新增
@@ -4655,6 +4666,17 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 47
+
+#### Improved
+
+- Merged native desktop window controls (minimize, maximize, close) into a single slimmer top bar with proportional icon sizing, removing the separate menu bar; empty top bar space drags the window, with safe clearance across docked, compact, setup, and sign-in screens.
+- Hold-`Alt` (`Option` on macOS) quick-select badges now display full combo labels (`Alt+1`, `Alt+2`, `Alt+3` on Windows/Linux; `⌥+1`, `⌥+2`, `⌥+3` on macOS).
+
+#### Fixed
+
+- Fixed pressing or holding `Alt` on Windows popping up the native `File Edit View Window` menu bar and fixed quick-select badges disappearing shortly after holding `Alt` down.
 
 ### Desktop · 2.2.3 Beta 46
 
