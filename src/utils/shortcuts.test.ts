@@ -161,4 +161,14 @@ describe("shortcuts", () => {
     }
     expect(matchShortcut({ key: " ", target: null } as KeyboardEvent)?.id).toBe("timer-toggle");
   });
+
+  it("normalizes Chinese IME punctuation and Process keys via physical code outside text inputs", () => {
+    expect(matchShortcut({ key: "、", code: "Backslash", target: null } as KeyboardEvent)?.id).toBe("toggle-sidebar");
+    expect(matchShortcut({ key: "【", code: "BracketLeft", target: null } as KeyboardEvent)?.id).toBe("task-duration-dec");
+    expect(matchShortcut({ key: "】", code: "BracketRight", target: null } as KeyboardEvent)?.id).toBe("task-duration-inc");
+    expect(matchShortcut({ key: "？", code: "Slash", shiftKey: true, target: null } as KeyboardEvent)?.id).toBe("help");
+    expect(matchShortcut({ key: "Process", code: "KeyN", keyCode: 229, target: null } as KeyboardEvent)?.id).toBe("new-task");
+    expect(matchChordShortcut("G", { key: "Process", code: "KeyS", keyCode: 229 } as KeyboardEvent)?.id).toBe("chord-settings");
+    expect(matchShortcut({ key: "Process", code: "KeyN", keyCode: 229, target: { tagName: "input" } as unknown as EventTarget } as KeyboardEvent)).toBeNull();
+  });
 });

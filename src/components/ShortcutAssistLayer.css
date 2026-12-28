@@ -1,6 +1,6 @@
 .ui-shortcut-tooltip {
   position: fixed;
-  z-index: 100060;
+  z-index: 1000060;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -19,7 +19,7 @@
 .ui-alt-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100055;
+  z-index: 1000055;
   pointer-events: none;
 }
 
@@ -28,26 +28,28 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  height: 20px;
-  padding: 0 5px;
+  min-width: 32px;
+  height: 16px;
+  padding: 0 4px;
   box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--accent-active) 72%, var(--border-soft));
   border-radius: var(--radius-detail, 4px);
   background: var(--accent-active);
   color: var(--accent-on);
-  font: 700 10.5px/1 var(--paper-mono, monospace);
+  font: 700 9.5px/1 var(--paper-mono, monospace);
   letter-spacing: -0.01em;
   white-space: nowrap;
   box-shadow: var(--shadow-soft);
-  transform: translate(-4px, -50%);
+  transform: translate(0, -50%);
 }
 
 .ui-alt-key-badge {
   position: fixed;
   display: inline-flex;
   align-items: center;
-  padding: 1px 2px;
+  height: 16px;
+  padding: 0 2px;
+  box-sizing: border-box;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-detail, 4px);
   background: var(--surface-raised);
@@ -63,14 +65,17 @@
 .ui-alt-key-badge[data-side="top"] {
   transform: translate(-50%, calc(-100% - 2px));
 }
+.ui-alt-key-badge[data-side="corner-tr"] {
+  transform: translate(-100%, -50%);
+}
 .ui-alt-key-badge .ui-kbd {
   border-color: transparent;
   background: transparent;
   color: var(--text-main);
-  height: 16px;
-  min-width: 16px;
-  font-size: 10px;
-  padding: 0 4px;
+  height: 14px;
+  min-width: 14px;
+  font-size: 9.5px;
+  padding: 0 3px;
 }
 
 .ui-alt-hint-bar,
@@ -92,7 +97,7 @@
   box-shadow: var(--paper-float-shadow);
   font: 500 12px/1.3 var(--paper-sans, sans-serif);
   white-space: nowrap;
-  z-index: 100048;
+  z-index: 1000056;
   pointer-events: none;
 }
 .ui-chord-bar {
@@ -165,7 +170,7 @@ body:has(.df-command-palette, [aria-modal="true"]) .ui-chord-bar {
   left: 50%;
   bottom: 20px;
   transform: translateX(-50%);
-  z-index: 100045;
+  z-index: 1000050;
   display: inline-flex;
   align-items: center;
   gap: 10px;

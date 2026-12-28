@@ -39,6 +39,7 @@ export function EditorRemove({ children, confirmLabel, shortcutKey, onClick, ...
   return <Button {...props} variant="danger" className="df-detail-remove" data-confirming={armed || undefined}
     data-shortcut-tip={shortcutKey ? String(armed ? confirmLabel : children) : undefined}
     data-shortcut-keys={shortcutKey || undefined}
+    data-shortcut-badge-side={shortcutKey ? "corner-tr" : undefined}
     onClick={(event) => {
       if (confirmLabel && !armed) { setConfirming(true); return; }
       onClick?.(event);
@@ -107,6 +108,7 @@ export function EditorNotes({ lang, value, shortcutKey, onChange, onCommit }: {
           data-editor-notes-trigger="true"
           data-shortcut-tip={editing ? t(lang, "form.close") : t(lang, "taskCard.editNotes")}
           data-shortcut-keys={shortcutKey}
+          data-shortcut-badge-side={shortcutKey ? "top" : undefined}
           className="ui-icon-button--borderless" aria-expanded={editing} onClick={() => setDraft(editing ? null : value)} />}
         <IconButton icon={<UiExpandIcon size={15} />} label={expandLabel} className="ui-icon-button--borderless" aria-haspopup="dialog"
           onClick={() => { setExpandedDraft(draft ?? value); setExpanded(true); }} />
@@ -196,6 +198,7 @@ export function EditorDate({ label, value, emptyLabel, today, weekStartsOn, minD
       data-editor-date-trigger="true"
       data-shortcut-tip={shortcutKey ? label : undefined}
       data-shortcut-keys={shortcutKey}
+      data-shortcut-badge-side={shortcutKey ? "corner-tr" : undefined}
       onClick={() => {
       const selected = localizedDate ? value : "";
       setDraft(selected);

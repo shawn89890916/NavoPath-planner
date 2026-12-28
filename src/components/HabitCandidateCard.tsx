@@ -99,6 +99,13 @@ export default function HabitCandidateCard(props: {
               className={`df-task-card df-habit-candidate-row${isDone ? " completed" : ""}${state?.timelineRecordId ? " scheduled" : ""}${inDateRange ? "" : " is-out-of-range"}`}
               dragState={props.draggedHabitId === habitDragTaskId(habit.id) ? "source-placeholder" : undefined}
               onPointerDown={inDateRange ? (event) => props.onPointerDragStart(event, habit) : undefined}
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && event.target === event.currentTarget) {
+                  event.preventDefault();
+                  props.onEditHabit(habit.id);
+                }
+              }}
               onClick={(event) => { event.stopPropagation(); if (!props.isClickSuppressed?.()) props.onEditHabit(habit.id); }}
               title={props.lang === "zh" ? "点击编辑，拖动安排到时间轴" : "Click to edit, drag to schedule"}
             >

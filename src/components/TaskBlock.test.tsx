@@ -459,7 +459,7 @@ describe("TaskBlock shared component contract", () => {
     expect(css).toMatch(/\.df-now-line\[data-day-column\] time/);
   });
 
-  it("keeps narrow habit checkbox buttons square for mouse and touch input", () => {
+  it("keeps narrow habit checkbox faces aligned with landscape while preserving 44px touch targets", () => {
     const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
     const narrowRules = css.slice(
       css.indexOf("@media (max-width: 980px) {", css.indexOf("/* Browser zoom can cross")),
@@ -467,8 +467,10 @@ describe("TaskBlock shared component contract", () => {
     );
     const sharedCheck = narrowRules.match(/\.df-task-card \.df-block-check \{[^}]+\}/)?.[0] || "";
     const touchTarget = narrowRules.match(/\.df-task-card \.df-block-check::before \{[^}]+\}/)?.[0] || "";
-    expect(sharedCheck).toContain("width: 24px;");
-    expect(sharedCheck).toContain("height: 24px;");
+    expect(sharedCheck).not.toContain("width: 24px;");
+    expect(sharedCheck).not.toContain("height: 24px;");
+    expect(narrowRules).not.toContain("width: 20px;");
+    expect(css).toContain(".df-app .df-task-block[data-task-appearance] .df-block-check {\n  box-sizing: border-box;\n  aspect-ratio: 1;\n  flex: 0 0 18px;\n  grid-column: 1 / 2;\n  align-self: center;\n  width: 18px;");
     expect(touchTarget).toContain("width: 44px;");
     expect(touchTarget).toContain("height: 44px;");
   });

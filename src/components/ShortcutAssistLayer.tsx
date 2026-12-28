@@ -8,6 +8,7 @@ import {
   groupShortcutsByScope,
   isApplePlatform,
   isTypingContext,
+  normalizeShortcutKey,
   shortcutScopeLabel,
   type ShortcutDefinition,
 } from "../utils/shortcuts";
@@ -36,7 +37,7 @@ type AltBadgeItem = {
   text: string;
 };
 
-type AltBadgeSide = "left" | "right" | "top" | "bottom";
+type AltBadgeSide = "left" | "right" | "top" | "bottom" | "corner-tr";
 type SurfaceKind = "workspace" | "drawer" | "panel";
 
 type ActiveSurface = {
@@ -196,15 +197,25 @@ function resolveAltTargets(surface: HTMLElement | null): HTMLElement[] {
   return [];
 }
 
+function isAltKeyEvent(e: KeyboardEvent): boolean {
+  return e.key === "Alt" || e.key === "AltGraph" || e.code === "AltLeft" || e.code === "AltRight";
+}
+
 function estimateKeyBadgeSize(keys: string): { w: number; h: number } {
-  const display = keys.replace(/Ctrl\/Cmd/g, "Ctrl");
-  return { w: Math.max(22, display.length * 7 + 14), h: 20 };
+  const normalized = keys.trim();
+  if (/\s+then\s+/i.test(normalized)) {
+    const parts = normalized.split(/\s+then\s+/i);
+    return { w: parts.reduce((sum, p) => sum + Math.max(16, p.length * 7 + 8), 0) + (parts.length - 1) * 14 + 6, h: 16 };
+  }
+  const display = normalized.replace(/Ctrl\/Cmd/g, "Ctrl").replace(/\s+\/\s+/g, "/");
+  return { w: Math.max(18, display.length * 7 + 12), h: 16 };
 }
 
 function computeBadgeBox(left: number, top: number, side: AltBadgeSide, w: number, h: number): BadgeBox {
   if (side === "left") return { left: left - w, top: top - h / 2, right: left, bottom: top + h / 2 };
   if (side === "right") return { left, top: top - h / 2, right: left + w, bottom: top + h / 2 };
   if (side === "top") return { left: left - w / 2, top: top - h - 2, right: left + w / 2, bottom: top - 2 };
+  if (side === "corner-tr") return { left: left - w, top: top - h / 2, right: left, bottom: top + h / 2 };
   return { left: left - w / 2, top: top + 2, right: left + w / 2, bottom: top + h + 2 };
 }
 
@@ -220,12 +231,13 @@ function anchorForSide(rect: DOMRect, side: AltBadgeSide): { left: number; top: 
   if (side === "left") return { left: rect.left - 6, top: rect.top + rect.height / 2, side };
   if (side === "right") return { left: rect.right + 4, top: rect.top + rect.height / 2, side };
   if (side === "top") return { left: rect.left + rect.width / 2, top: rect.top - 2, side };
+  if (side === "corner-tr") return { left: rect.right - 2, top: rect.top, side };
   return { left: rect.left + rect.width / 2, top: rect.bottom, side };
 }
 
 function preferredSideForControl(el: HTMLElement, rect: DOMRect, vh: number): AltBadgeSide {
   const explicit = el.dataset.shortcutBadgeSide;
-  if (explicit === "left" || explicit === "right" || explicit === "top" || explicit === "bottom") return explicit;
+  if (explicit === "left" || explicit === "right" || explicit === "top" || explicit === "bottom" || explicit === "corner-tr") return explicit;
   if (elMatches(el, ".df-date-arrow.left")) return "right";
   if (elMatches(el, ".df-date-arrow.right")) return "left";
   if (elClosest(el, ".df-view-switch-vertical") || elMatches(el, ".df-add-fab, .df-ai-fab, .df-detail-close")) return "left";
@@ -245,6 +257,19 @@ function collectAltControlBadges(surface: HTMLElement | null, reserved: BadgeBox
     { left: Math.max(0, vw / 2 - 280), top: vh - 52, right: Math.min(vw, vw / 2 + 280), bottom: vh },
   ];
   const root: Document | HTMLElement = surface ?? document;
+  // Collect interactive button rects (shrunk by 2px inset) so badges avoid covering sibling buttons.
+  const controlObstacles: Array<{ el: HTMLElement; box: BadgeBox }> = [];
+  const interactive = Array.from(root.querySelectorAll<HTMLElement>('button, [role="button"], [role="radio"], [role="tab"], [data-shortcut-keys], a[href]'));
+  for (const node of interactive) {
+    if (!isElementVisibleInBounds(node, vp)) continue;
+    const r = node.getBoundingClientRect();
+    if (r.width <= 4 || r.height <= 4) continue;
+    if (r.width > vw * 0.5 && r.height > 120) continue;
+    controlObstacles.push({
+      el: node,
+      box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+    });
+  }
   const controls = Array.from(root.querySelectorAll<HTMLElement>("[data-shortcut-keys]"));
   for (const el of controls) {
     if (!isElementVisibleInBounds(el, vp) || !isElementUnoccluded(el)) continue;
@@ -254,20 +279,36 @@ function collectAltControlBadges(surface: HTMLElement | null, reserved: BadgeBox
     const rect = el.getBoundingClientRect();
     const { w, h } = estimateKeyBadgeSize(keys);
     const preferred = preferredSideForControl(el, rect, vh);
-    const sideOrder: AltBadgeSide[] = ([preferred, "top", "bottom", "left", "right"] as AltBadgeSide[])
-      .filter((s, i, arr) => arr.indexOf(s) === i);
+    const inTopbar = Boolean(elClosest(el, ".df-toolbar-flow")) || (rect.top < 48 && rect.height <= 52 && !elMatches(el, ".df-detail-close"));
+    const sideOrder: AltBadgeSide[] = inTopbar
+      ? ["bottom"]
+      : preferred === "corner-tr"
+        ? (["corner-tr", "top", "left", "right"] as AltBadgeSide[])
+        : ([preferred, "top", "bottom", "left", "right"] as AltBadgeSide[]).filter((s, i, arr) => arr.indexOf(s) === i);
+    const collidesControl = (box: BadgeBox, side: AltBadgeSide) => controlObstacles.some((obs) => {
+      if (side === "corner-tr" && (obs.el === el || (typeof el.contains === "function" && el.contains(obs.el)) || (typeof obs.el.contains === "function" && obs.el.contains(el)))) {
+        return false;
+      }
+      if (obs.el === el && side === "corner-tr") return false;
+      return boxesOverlap(box, obs.box, 2);
+    });
     let chosen: { left: number; top: number; side: AltBadgeSide; box: BadgeBox } | null = null;
     for (const side of sideOrder) {
       const base = anchorForSide(rect, side);
-      const offsets = side === "left" || side === "right"
-        ? [{ dx: 0, dy: 0 }, { dx: 0, dy: -24 }, { dx: 0, dy: 24 }]
-        : [{ dx: 0, dy: 0 }, { dx: -26, dy: 0 }, { dx: 26, dy: 0 }, { dx: 0, dy: side === "top" ? -22 : 22 }];
+      const offsets = inTopbar
+        ? [{ dx: 0, dy: 0 }, { dx: -16, dy: 0 }, { dx: -28, dy: 0 }, { dx: -40, dy: 0 }, { dx: 0, dy: 19 }, { dx: 16, dy: 0 }, { dx: 0, dy: 38 }]
+        : side === "corner-tr"
+          ? [{ dx: 0, dy: 0 }, { dx: -18, dy: 0 }, { dx: 0, dy: -6 }]
+          : side === "left" || side === "right"
+            ? [{ dx: 0, dy: 0 }, { dx: 0, dy: -20 }, { dx: 0, dy: 20 }]
+            : [{ dx: 0, dy: 0 }, { dx: -22, dy: 0 }, { dx: 22, dy: 0 }, { dx: 0, dy: side === "top" ? -18 : 18 }];
       for (const { dx, dy } of offsets) {
         const left = base.left + dx;
         const top = base.top + dy;
         const box = computeBadgeBox(left, top, side, w, h);
         if (!insideViewport(box, vw, vh)) continue;
-        if (placed.some((other) => boxesOverlap(box, other))) continue;
+        if (placed.some((other) => boxesOverlap(box, other, 3))) continue;
+        if (collidesControl(box, side)) continue;
         chosen = { left, top, side, box };
         break;
       }
@@ -286,12 +327,76 @@ function collectAltControlBadges(surface: HTMLElement | null, reserved: BadgeBox
   return result;
 }
 
+function controlMatchesAltKey(keys: string, rawKey: string, shiftKey: boolean): boolean {
+  const upper = rawKey.length === 1 ? rawKey.toUpperCase() : rawKey;
+  const parts = keys.split(/\s+\/\s+/);
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (/^Ctrl\/Cmd/i.test(trimmed) || /then/i.test(trimmed) || trimmed === "Esc" || trimmed === "Delete" || trimmed === "Space") continue;
+    if (/^Shift\+/i.test(trimmed)) {
+      if (shiftKey && trimmed.slice(6).toUpperCase() === upper) return true;
+      continue;
+    }
+    if (trimmed === "#" && rawKey === "#") return true;
+    if (trimmed === "?" && rawKey === "?") return true;
+    if (!shiftKey && trimmed.length === 1 && trimmed.toUpperCase() === upper) return true;
+  }
+  return false;
+}
+
+function triggerMatchingAltControl(e: KeyboardEvent, surface: HTMLElement | null, onOpenCheatsheet: () => void): boolean {
+  const rawKey = normalizeShortcutKey(e);
+  if (rawKey === "?") {
+    e.preventDefault();
+    e.stopPropagation();
+    onOpenCheatsheet();
+    return true;
+  }
+  if (!surface && !e.shiftKey && rawKey.toLowerCase() === "g") {
+    e.preventDefault();
+    e.stopPropagation();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "g", code: "KeyG", bubbles: true, cancelable: true }));
+    return true;
+  }
+  const vp: BadgeBox = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const root: Document | HTMLElement = surface ?? document;
+  const controls = Array.from(root.querySelectorAll<HTMLElement>("[data-shortcut-keys]"));
+  for (const el of controls) {
+    if (!isElementVisibleInBounds(el, vp) || !isElementUnoccluded(el)) continue;
+    const keys = el.dataset.shortcutKeys;
+    if (!keys || !controlMatchesAltKey(keys, rawKey, e.shiftKey)) continue;
+    e.preventDefault();
+    e.stopPropagation();
+    if (el.dataset.shortcutId) recordShortcutKeyUsed(el.dataset.shortcutId);
+    if (keys === "[ / ]" && (rawKey === "[" || rawKey === "]")) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: rawKey, code: e.code, bubbles: true, cancelable: true }));
+      return true;
+    }
+    const inputInside = el.querySelector<HTMLInputElement>("input");
+    if (inputInside && !elMatches(el, "button")) {
+      inputInside.focus?.();
+      return true;
+    }
+    el.focus?.({ preventScroll: true });
+    el.click?.();
+    return true;
+  }
+  return false;
+}
+
 function activateAltTarget(el: HTMLElement): void {
   el.scrollIntoView?.({ block: "nearest" });
+  const scope = el.dataset?.altSelect;
+  if (scope === "drawer-item") {
+    const input = el.querySelector<HTMLInputElement>(".df-subtask-title-input");
+    if (input) {
+      input.focus?.({ preventScroll: true });
+      return;
+    }
+  }
   const focusTarget = el.matches("button, a, [tabindex]")
     ? el
     : el.querySelector<HTMLElement>("article[tabindex], button:not(.df-block-check):not(.df-duration-pill)") || el;
-  const scope = el.dataset?.altSelect;
   if ((scope === "candidate" || scope === "timeline") && focusTarget.matches?.("article[tabindex], .df-time-block[data-task-id]")) {
     const alreadyFocused = typeof document !== "undefined" && document.activeElement === focusTarget;
     focusTarget.focus?.({ preventScroll: true });
@@ -458,16 +563,16 @@ export default function ShortcutAssistLayer({
         const rect = el.getBoundingClientRect();
         return {
           id: `${index}-${Math.round(rect.left)}-${Math.round(rect.top)}`,
-          left: Math.max(8, Math.min(window.innerWidth - 52, rect.left)),
-          top: Math.max(14, Math.min(window.innerHeight - 14, rect.top + Math.min(rect.height / 2, 22))),
+          left: Math.max(8, Math.min(window.innerWidth - 52, rect.left + 8)),
+          top: Math.max(10, Math.min(window.innerHeight - 10, rect.top)),
           text: `${prefix}${index + 1}`,
         };
       });
       const reservedItems: BadgeBox[] = items.map((item) => ({
-        left: item.left - 4,
-        top: item.top - 10,
-        right: item.left + Math.max(36, item.text.length * 7 + 10),
-        bottom: item.top + 10,
+        left: item.left,
+        top: item.top - 8,
+        right: item.left + Math.max(32, item.text.length * 6 + 8),
+        bottom: item.top + 8,
       }));
       const controls = collectAltControlBadges(active.element, reservedItems);
       if (items.length || controls.length || active.kind !== "workspace") {
@@ -478,15 +583,11 @@ export default function ShortcutAssistLayer({
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || isTypingContext(e.target)) {
+      if (e.isComposing || e.ctrlKey || e.metaKey) {
         hideAlt();
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.shiftKey) {
-        hideAlt();
-        return;
-      }
-      if (e.key === "Alt") {
+      if (isAltKeyEvent(e)) {
         e.preventDefault();
         if (!e.repeat && !altOverlayRef.current && altTimerRef.current === null) {
           altConsumedRef.current = false;
@@ -498,10 +599,16 @@ export default function ShortcutAssistLayer({
         return;
       }
       if (e.altKey) {
-        const digitMatch = /^Digit([1-9])$/.exec(e.code);
-        if (digitMatch) {
+        // Keep the overlay alive when the user presses Shift while holding Alt (for Shift+A, #, ?).
+        if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") return;
+        if (isTypingContext(e.target) && (apple || !altOverlayRef.current)) {
+          hideAlt();
+          return;
+        }
+        const active = resolveActiveSurface();
+        const digitMatch = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || "");
+        if (digitMatch && !e.shiftKey) {
           const index = Number(digitMatch[1]) - 1;
-          const active = resolveActiveSurface();
           const targets = resolveAltTargets(active.element);
           const chosen = targets[index];
           if (chosen) {
@@ -511,15 +618,28 @@ export default function ShortcutAssistLayer({
             hideAlt();
             activateAltTarget(chosen);
             recordShortcutKeyUsed("alt-select");
+            return;
           }
+        }
+        if (triggerMatchingAltControl(e, active.element, onOpenCheatsheet)) {
+          altConsumedRef.current = true;
+          hideAlt();
           return;
         }
+        hideAlt();
+        return;
+      }
+      if (isTypingContext(e.target)) {
+        hideAlt();
+        return;
+      }
+      if (e.shiftKey) {
         hideAlt();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === "Alt") {
-        if (!isTypingContext(e.target)) e.preventDefault();
+      if (isAltKeyEvent(e)) {
+        e.preventDefault();
         altConsumedRef.current = false;
         hideAlt();
       }
@@ -545,7 +665,7 @@ export default function ShortcutAssistLayer({
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [apple, cheatsheetOpen]);
+  }, [apple, cheatsheetOpen, onOpenCheatsheet]);
 
   // 3. Gentle habit-builder nudge on repeated mouse clicks of shortcut-enabled controls
   useEffect(() => {

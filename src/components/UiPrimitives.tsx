@@ -17,7 +17,9 @@ export function UndoButton({ children, ...props }: ButtonHTMLAttributes<HTMLButt
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { icon: ReactNode; label: string }>(function IconButton({ icon, label, className, title = label, type = "button", ...props }, ref) {
-  return <button ref={ref} type={type} className={["ui-icon-button", className || ""].filter(Boolean).join(" ")} aria-label={label} title={title} {...props}>{icon}</button>;
+  const hasShortcutTip = Boolean((props as Record<string, unknown>)["data-shortcut-tip"]);
+  const resolvedTitle = hasShortcutTip && title === label ? undefined : title;
+  return <button ref={ref} type={type} className={["ui-icon-button", className || ""].filter(Boolean).join(" ")} aria-label={label} title={resolvedTitle} {...props}>{icon}</button>;
 });
 
 export const CloseButton = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { label: string }>(function CloseButton({ label, className, ...props }, ref) {

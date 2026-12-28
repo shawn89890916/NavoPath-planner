@@ -307,8 +307,9 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     setShowScrollBottom(false);
     body.scrollTo({ top: body.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
-  const handlePanelKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.defaultPrevented || e.nativeEvent?.isComposing || globalThis.document?.querySelector?.(".ui-shortcut-modal,.df-command-palette")) return;
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  const runPanelShortcut = (e: KeyboardEvent | React.KeyboardEvent<HTMLElement>) => {
+    if (e.defaultPrevented || ("nativeEvent" in e ? e.nativeEvent?.isComposing : e.isComposing) || globalThis.document?.querySelector?.(".ui-shortcut-modal,.df-command-palette")) return;
     if (e.key === "Escape") {
       if (composerMenu) setComposerMenu(null);
       else if (composerPopover) { setComposerPopover(null); composerTextareaRef.current?.focus(); }
@@ -335,6 +336,17 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
       : null;
     if (act) { e.preventDefault(); act(); }
   };
+  keyHandlerRef.current = runPanelShortcut;
+  useEffect(() => {
+    if (closing || isDemo || typeof document === "undefined") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (panelRef.current?.contains(e.target as Node | null)) return;
+      keyHandlerRef.current(e);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closing, isDemo]);
+  const handlePanelKeyDown = (e: React.KeyboardEvent<HTMLElement>) => runPanelShortcut(e);
   const closeLabel = t(lang, "aiPanel.close");
   const msgActions = (m: AiSessionMessage) => !demoControls && m.content ? <div className="df-ai-message-actions" aria-label={zh ? "消息操作" : "Message actions"}>
     <button type="button" onClick={() => { setInput(m.content); composerTextareaRef.current?.focus(); }}><UiPencilIcon size={12} /><span>{zh ? "修改" : "Edit"}</span></button>

@@ -2333,12 +2333,12 @@ body:has(:active)::-webkit-scrollbar-thumb {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: all .15s ease;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
   border-color: color-mix(in srgb, var(--mode-primary) 16%, #E5E7EB);
   corner-shape: var(--corner-shape, squircle);
 }
 .df-task-card {
-  transition: all .15s ease;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
   position: relative;
   display: grid;
   gap: 12px;
@@ -2826,11 +2826,13 @@ body:has(:active)::-webkit-scrollbar-thumb {
   word-break: break-word;
 }
 #root .df-app .df-time-block .df-resize-dot {
-  --resize-outset: 8px;
+  --resize-outset: 0px;
   position: absolute;
   left: 50%;
-  width: min(44px, 100%);
-  height: calc(var(--resize-outset) + min(12px, 50%));
+  right: auto;
+  width: min(56px, 90%);
+  min-width: 0;
+  height: min(12px, 45%);
   min-height: 0;
   padding: 0;
   border: 0;
@@ -2847,8 +2849,8 @@ body:has(:active)::-webkit-scrollbar-thumb {
 }
 .df-resize-dot:focus-visible::after { background: var(--text-main); }
 .df-resize-dot { pointer-events: none; opacity: 0; }
-.df-resize-dot.top { top: calc(-1 * var(--resize-outset)); }
-.df-resize-dot.bottom { bottom: calc(-1 * var(--resize-outset)); }
+.df-resize-dot.top { top: 0; bottom: auto; }
+.df-resize-dot.bottom { top: auto; bottom: 0; }
 .df-resize-dot::after {
   content: "";
   position: absolute;
@@ -2860,8 +2862,8 @@ body:has(:active)::-webkit-scrollbar-thumb {
   background: var(--accent-active);
   pointer-events: none;
 }
-.df-resize-dot.top::after { top: calc(var(--resize-outset) - 2px); }
-.df-resize-dot.bottom::after { bottom: calc(var(--resize-outset) - 2px); }
+.df-resize-dot.top::after { top: 3px; }
+.df-resize-dot.bottom::after { bottom: 3px; }
 .df-time-block:is(:hover, :focus-within, .show-resize-hint, .resizing) .df-resize-dot {
   pointer-events: auto;
   opacity: 1;
@@ -6077,8 +6079,37 @@ body:has(:active)::-webkit-scrollbar-thumb {
   box-shadow: none;
   background: transparent;
 }
-.df-detail-duration-options button:hover {
+.df-popover-keycap {
+  margin-inline-start: auto;
+  padding: 0 4px;
+  min-width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--paper-rule-strong, var(--border-soft));
+  border-radius: var(--radius-detail, 4px);
+  color: var(--text-muted);
+  font: 600 10px/1 var(--paper-mono, monospace);
+  flex: none;
+}
+.df-project-choice > button,
+.df-project-option-unassigned {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.df-project-choice-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.df-detail-duration-options button:hover,
+.df-detail-duration-options button:focus-visible {
   background: color-mix(in srgb, var(--accent-active) 12%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent-active) 48%, transparent);
 }
 .df-detail-duration-options {
   display: grid;
@@ -6086,8 +6117,12 @@ body:has(:active)::-webkit-scrollbar-thumb {
   gap: 6px;
 }
 .df-detail-duration-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   min-height: 40px;
-  padding: 9px 11px;
+  padding: 9px 10px;
   border: 0;
   border-radius: var(--radius-card);
   background: transparent;
@@ -9104,8 +9139,11 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   text-align: start;
 }
 #root .df-app :is(.df-project-popover, .df-project-popover-portal, .df-drawer-project-list) > button:hover:not(:disabled),
-.df-app .df-project-choice:hover {
+#root .df-app :is(.df-project-popover, .df-project-popover-portal, .df-drawer-project-list) > button:focus-visible,
+.df-app .df-project-choice:hover,
+.df-app .df-project-choice:has(> button:first-child:focus-visible) {
   background: var(--paper-note);
+  outline: 0;
 }
 /* Project colors are rough paper swatches, not glossy circles. */
 .df-app .df-project-color-picker {
@@ -13571,7 +13609,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
  * Scheduled block extras — project chip and preview.
  * Kept here so the scheduled variant shares the same tokens.
  * ============================================================ */
-/* Give the visible mouse grabber a comfortable margin so edge hits reliably resize. */
+/* Keep the hovered mouse grabber geometry identical to the base rule so it never jumps. */
 #root .df-app .df-time-block[data-mouse-hovered="true"] .df-resize-dot {
   --resize-outset: 0px;
   left: 50%;
@@ -15434,10 +15472,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   #root .df-app .df-task-card .df-block-check {
     position: relative;
     inset: auto;
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    min-height: 24px;
     transform: none;
   }
   /* Extend the hit region within the existing 44px cell without enlarging the check mark. */
@@ -16035,13 +16069,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     color: var(--text-main);
     caret-color: var(--accent-active);
   }
-  #root .df-app .df-time-block .df-block-check {
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    min-height: 24px;
-    border-width: 1.5px;
-  }
   #root .df-app .df-quick-add-project-menu {
     max-height: min(220px, 34dvh);
     overflow-x: hidden;
@@ -16074,12 +16101,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
       opacity: 1;
     }
   }
-  #root .df-app .df-time-block .df-task-block-check{
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    min-height: 24px;
-    border-width: 1.5px;position:relative;z-index:8}
+  #root .df-app .df-time-block .df-task-block-check { position: relative; z-index: 8; }
   #root .df-app .df-task-detail.df-drawer {
     animation: navo-sheet-in var(--motion-layout) var(--motion-ease-settle) backwards;
     position: fixed;
@@ -16996,10 +17018,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     position: relative;
     inset: auto;
     align-self: center;
-    width: 24px;
-    min-width: 24px;
-    height: 24px;
-    min-height: 24px;
     transform: none;
   }
   #root .df-app.mode-execute .df-task-card .df-block-check::before {
@@ -17047,14 +17065,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
     white-space: normal;
     overflow-wrap: break-word;
     word-break: normal;
-  }
-  #root .df-app.mode-execute .df-time-block .df-block-check {
-    width: 20px;
-    min-width: 20px;
-    height: 20px;
-    min-height: 20px;
-    flex: 0 0 20px;
-    aspect-ratio: 1;
   }
 }
 @media (max-width: 980px) and (hover: none) and (pointer: coarse) {
@@ -19015,6 +19025,15 @@ body[data-navopath-base-theme="light"],
 }
 
 /* The candidate track changes width. Daily content slides at a stable width. */
+#root .df-app:not([data-layout-ready]) > .df-execute,
+#root .df-app:not([data-layout-ready]) > .df-execute > .df-timeline-panel .df-timeline-daily > *,
+#root .df-app:not([data-layout-ready]) .df-compact-date-position .df-compact-date-display,
+#root .df-app:not([data-layout-ready]) .df-compact-execute-controls,
+#root .df-app:not([data-layout-ready]) .df-candidate-panel,
+#root .df-app:not([data-layout-ready]) .df-task-block {
+  transition: none;
+  animation: none;
+}
 #root .df-app.mode-execute > .df-execute {
   --panel-motion: var(--motion-panel-close);
 }
@@ -19107,8 +19126,7 @@ body[data-navopath-base-theme="light"],
   inset-inline: 0;
   width: 100%;
 }
-#root .df-app[data-overlay-panel-open] #df-execute-timeline[data-overlay-exposed] .df-time-block .df-resize-dot,
-#root .df-app[data-overlay-panel-open] #df-execute-timeline[data-overlay-exposed] .df-time-block[data-mouse-hovered="true"] .df-resize-dot {
+#root .df-app[data-overlay-panel-open] #df-execute-timeline[data-overlay-exposed] .df-time-block .df-resize-dot {
   left: min(50%, max(22px, calc((var(--overlay-exposed-grid-width, 100%) - var(--block-left, 0px)) / 2)));
 }
 #root .df-app[data-overlay-panel-open][data-inline-timeline-draft] #df-execute-timeline[data-overlay-exposed] .df-timeline-draft-handle {

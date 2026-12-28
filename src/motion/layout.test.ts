@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { collectTaskMotion, planTaskMotion, rectChanged, TaskMotionCoordinator } from "./layout";
+import { rootRectShifted } from "./useTaskLayoutMotion";
 import { normalizeMotionPreference } from "../motion";
 
 const p = (key: string, entity: string, top: number) => ({ key, entity, rect: { left: 0, top, width: 100, height: 30 } });
@@ -116,4 +117,12 @@ it("blocks layout FLIP during completion collapse and uses real completion check
   expect(main).toContain("completing={isCompleting}");
   expect(css).toContain("--complete-collapse-gap: -4px;");
   expect(css).not.toContain(".df-candidate-task-row.is-completing .df-block-check::after");
+});
+
+it("detects horizontal container shifts so reload/resize cannot replay FLIP animations", () => {
+  expect(rootRectShifted({ left: 0, width: 1280 }, { left: 0, width: 1280 })).toBe(false);
+  expect(rootRectShifted({ left: 0, width: 1280 }, { left: 1, width: 1281 })).toBe(false);
+  expect(rootRectShifted({ left: 0, width: 1280 }, { left: 24, width: 1280 })).toBe(true);
+  expect(rootRectShifted({ left: 0, width: 1280 }, { left: 0, width: 1024 })).toBe(true);
+  expect(rootRectShifted(undefined, { left: 0, width: 1280 })).toBe(false);
 });

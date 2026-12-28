@@ -51,7 +51,7 @@ import {
 import { SegmentedControl } from "./components/SegmentedControl";
 import { calculateTimelineRecordEnd, clockTimeSpanMinutes, normalizeTimelineRecord, rescheduleTimelineRecord } from "./utils/timelineRecords";
 import { getExecutionLane,validIsoDate } from "./utils/taskEditorFields";
-import { isTypingContext } from "./utils/shortcuts";
+import { isTypingContext, normalizeShortcutKey } from "./utils/shortcuts";
 import { recordShortcutKeyUsed } from "./utils/shortcutHabits";
 import type {FormState,AddType,EditingOccurrence} from "./main";
 
@@ -125,11 +125,31 @@ export default function EditDrawer(props: {
   const f = props.form;
   const set = (key: keyof FormState, value: FormState[keyof FormState]) => props.setForm((current) => ({ ...current, [key]: value }));
   const zh = props.lang === "zh";
+  const visibleProjects = props.projects.filter((project) => !project.archivedAt && !(props.editing && props.project && props.type !== "project" && project.id === props.project.id));
   const selectedProject = props.projects.find((project) => String(project.id) === String(f.projectId));
   const selectedProjectTitle = selectedProject?.title || (zh ? "未归属" : "Unassigned");
   const isCompactSummaryActive = Boolean(props.compactSummary && props.editing && props.type === "task" && props.task);
-  useModalFocus(!isCompactSummaryActive, drawerRef);
+  useModalFocus(!isCompactSummaryActive, drawerRef, false);
   useModalFocus(projectPickerOpen || durationPickerOpen, detailPopoverRef);
+  useEffect(() => {
+    if (!projectPickerOpen && !durationPickerOpen && quickActionMenu !== "reschedule" && !incompleteMenuOpen) return;
+    const raf = window.requestAnimationFrame?.(() => {
+      const container = (projectPickerOpen || durationPickerOpen)
+        ? detailPopoverRef.current
+        : drawerRef.current?.querySelector<HTMLElement>(".df-detail-incomplete-options");
+      if (!container) return;
+      const selector = projectPickerOpen
+        ? ".df-drawer-project-list > button, .df-project-choice > button:first-child"
+        : durationPickerOpen
+          ? ".df-detail-duration-options > button"
+          : 'button[role="menuitem"]';
+      const items = Array.from(container.querySelectorAll<HTMLButtonElement>(selector)).filter((btn) => !btn.disabled);
+      const preferred = items.find((btn) => btn.getAttribute("aria-pressed") === "true" || btn.classList.contains("active")) || items[0];
+      preferred?.focus({ preventScroll: true });
+      preferred?.scrollIntoView?.({ block: "nearest" });
+    });
+    return () => { if (raf !== undefined) window.cancelAnimationFrame?.(raf); };
+  }, [projectPickerOpen, durationPickerOpen, quickActionMenu, incompleteMenuOpen]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => shortcutHandlerRef.current(event);
     document.addEventListener("keydown", onKeyDown);
@@ -328,9 +348,18 @@ export default function EditDrawer(props: {
   }
   function taskLevelSelector(kind: "priority" | "importance" | "urgency", options: Array<{ value: TaskLevel; zh: string; en: string }>) {
     const selectedValue = (f[kind] ?? "unset") as TaskLevel;
-    return <div className={`df-level-selector df-level-${kind === "priority" ? "importance" : kind}`} role="group" aria-label={kind === "priority" ? (props.lang === "zh" ? "优先级" : "Priority") : kind === "importance" ? (props.lang === "zh" ? "重要程度" : "Importance") : (props.lang === "zh" ? "紧急程度" : "Urgency")}>
+    const isCreate = !props.editing || props.type === "habit" || (props.type === "task" && !props.task);
+    const showGroupCycleHint = isCreate && kind === "priority";
+    return <div
+      className={`df-level-selector df-level-${kind === "priority" ? "importance" : kind}`}
+      role="group"
+      aria-label={kind === "priority" ? (props.lang === "zh" ? "优先级" : "Priority") : kind === "importance" ? (props.lang === "zh" ? "重要程度" : "Importance") : (props.lang === "zh" ? "紧急程度" : "Urgency")}
+      data-shortcut-tip={showGroupCycleHint ? (props.lang === "zh" ? "循环切换优先级" : "Cycle priority") : undefined}
+      data-shortcut-keys={showGroupCycleHint ? "P" : undefined}
+      data-shortcut-badge-side={showGroupCycleHint ? "corner-tr" : undefined}
+    >
       {options.map((option) => {
-        const keyHint = kind === "priority" || (kind === "importance" && props.type === "project")
+        const keyHint = !isCreate && (kind === "priority" || (kind === "importance" && props.type === "project"))
           ? (option.value === "high" ? "1" : option.value === "medium" ? "2" : option.value === "low" ? "3" : "0")
           : undefined;
         return <button
@@ -340,10 +369,10 @@ export default function EditDrawer(props: {
           data-selected={selectedValue === option.value ? "true" : "false"}
           data-shortcut-tip={keyHint ? `${props.lang === "zh" ? "优先级" : "Priority"} · ${props.lang === "zh" ? option.zh : option.en}` : undefined}
           data-shortcut-keys={keyHint}
-          data-shortcut-badge-side={keyHint ? "bottom" : undefined}
+          data-shortcut-badge-side={keyHint ? "top" : undefined}
           aria-pressed={selectedValue === option.value}
           onClick={() => commitTaskMeta(kind, option.value)}
-          title={props.lang === "zh" ? option.zh : option.en}
+          title={keyHint ? undefined : (props.lang === "zh" ? option.zh : option.en)}
           style={{ "--option-color": levelColors[option.value] } as React.CSSProperties}
         >
           {kind !== "urgency"
@@ -357,12 +386,12 @@ export default function EditDrawer(props: {
   }
   const dueLabel = props.lang === "zh" ? "截止日期" : "Due date";
   const editDueDate = (onChange: (date: string) => void) => <EditorDate outlined clearable shortcutKey="D" label={dueLabel} value={f.dueDate} today={props.today} weekStartsOn={props.weekStartsOn} lang={props.lang} emptyLabel={props.lang === "zh" ? "未设置" : "Not set"} onChange={onChange} />;
-  const selectProject = <button ref={projectTriggerRef} type="button" className={`df-detail-pill-trevor ${projectPickerOpen ? "active" : ""}`} data-shortcut-tip={t(props.lang, "drawer.assignProject")} data-shortcut-keys="#" onClick={toggleProjectPicker} title={selectedProjectTitle} aria-expanded={projectPickerOpen}>
+  const selectProject = <button ref={projectTriggerRef} type="button" className={`df-detail-pill-trevor ${projectPickerOpen ? "active" : ""}`} data-shortcut-tip={t(props.lang, "drawer.assignProject")} data-shortcut-keys="#" data-shortcut-badge-side="corner-tr" onClick={toggleProjectPicker} aria-expanded={projectPickerOpen}>
     <span className="df-detail-project-dot" style={{ background: projectColorInk(selectedProject?.color || "#888") }} />
     <span className="df-detail-project-name"># {selectedProjectTitle}</span>
     <UiChevronDownIcon size={12} />
   </button>;
-  const selectDuration = (minutes: number, label: string) => <button ref={durationTriggerRef} type="button" className={`df-detail-pill-trevor ${durationPickerOpen ? "active" : ""}`} data-shortcut-tip={`${label} ( [ / ] )`} data-shortcut-keys="]" onClick={toggleDurationPicker} aria-label={`${label} · ${formatMinutes(minutes)}`} aria-expanded={durationPickerOpen}>
+  const selectDuration = (minutes: number, label: string) => <button ref={durationTriggerRef} type="button" className={`df-detail-pill-trevor ${durationPickerOpen ? "active" : ""}`} data-shortcut-tip={label} data-shortcut-keys="[ / ]" data-shortcut-badge-side="corner-tr" onClick={toggleDurationPicker} aria-label={`${label} · ${formatMinutes(minutes)}`} aria-expanded={durationPickerOpen}>
     <UiTimerIcon size={14} /><span>{formatMinutes(minutes)}</span><UiChevronDownIcon size={12} />
   </button>;
   function chooseProject(projectId: string) {
@@ -375,8 +404,11 @@ export default function EditDrawer(props: {
             <section ref={detailPopoverRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={t(props.lang, "drawer.assignProject")} className="df-detail-floating-popover project" style={detailPopoverPosition} onMouseDown={(event) => event.stopPropagation()}>
               <header><strong>{t(props.lang, "drawer.assignProject")}</strong><span>{selectedProjectTitle}</span></header>
               <div className="df-drawer-project-list ui-divided-list">
-                <button onClick={() => chooseProject("")}>{t(props.lang, "drawer.unassigned")}</button>
-                {props.projects.filter((project) => !(props.editing && props.project && props.type !== "project" && project.id === props.project.id)).map((project) => <ProjectChoice key={project.id} project={project} selected={selectedProject === project} onChoose={() => chooseProject(project.id)} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
+                <button type="button" className="df-project-option-unassigned" aria-pressed={!selectedProject} onClick={() => chooseProject("")}>
+                  <span className="df-project-choice-label">{t(props.lang, "drawer.unassigned")}</span>
+                  <kbd className="df-popover-keycap" aria-hidden="true">0</kbd>
+                </button>
+                {visibleProjects.map((project, index) => <ProjectChoice key={project.id} project={project} selected={selectedProject === project} shortcutKey={index < 9 ? String(index + 1) : undefined} onChoose={() => chooseProject(project.id)} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
                 {allowCreate && <ProjectCreateRow lang={props.lang} value={newProjectTitle} onValueChange={setNewProjectTitle} onCreate={createAndSelectProject} />}
               </div>
             </section>
@@ -387,16 +419,18 @@ export default function EditDrawer(props: {
             <section ref={detailPopoverRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label={t(props.lang, "drawer.duration")} className="df-detail-floating-popover duration" style={detailPopoverPosition} onMouseDown={(event) => event.stopPropagation()}>
               <header><strong>{t(props.lang, "drawer.duration")}</strong><span>{formatMinutes(value)}</span></header>
               <div className="df-detail-duration-options">
-                {DURATION_OPTIONS.map((minutes) => (
+                {DURATION_OPTIONS.map((minutes, index) => (
                   <button
                     key={minutes}
+                    type="button"
                     className={value === minutes ? "active" : ""}
                     onClick={() => {
                       setDurationMinutes(minutes);
                       setDurationPickerOpen(false);
                     }}
                   >
-                    {formatMinutes(minutes)}
+                    <span>{formatMinutes(minutes)}</span>
+                    {index < 9 && <kbd className="df-popover-keycap" aria-hidden="true">{index + 1}</kbd>}
                   </button>
                 ))}
               </div>
@@ -477,22 +511,73 @@ export default function EditDrawer(props: {
       : (quickActionMenu === "reschedule" || incompleteMenuOpen)
         ? drawerRef.current?.querySelector<HTMLElement>(".df-detail-incomplete-options")
         : null;
-    if (activePopover && (event.key === "ArrowDown" || event.key === "ArrowUp") && !hasPrimary && !event.altKey) {
+    if (activePopover && !hasPrimary && !event.altKey) {
       const targetEl = event.target instanceof HTMLElement ? event.target : null;
-      if (targetEl && (targetEl.tagName === "INPUT" || targetEl.tagName === "SELECT")) return;
-      const items = Array.from(activePopover.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
-      if (items.length) {
-        event.preventDefault();
-        const cur = items.indexOf(document.activeElement as HTMLButtonElement);
-        const dir = event.key === "ArrowDown" ? 1 : -1;
-        const next = cur === -1 ? (dir > 0 ? 0 : items.length - 1) : (cur + dir + items.length) % items.length;
-        items[next]?.focus();
+      const inField = Boolean(targetEl && (targetEl.tagName === "INPUT" || targetEl.tagName === "TEXTAREA" || targetEl.tagName === "SELECT"));
+      if (!inField) {
+        const selector = projectPickerOpen
+          ? ".df-drawer-project-list > button, .df-project-choice > button:first-child"
+          : durationPickerOpen
+            ? ".df-detail-duration-options > button"
+            : 'button[role="menuitem"]';
+        const items = Array.from(activePopover.querySelectorAll<HTMLButtonElement>(selector)).filter((btn) => !btn.disabled);
+        const navKey = normalizeShortcutKey(event);
+        const lowerNav = navKey.length === 1 ? navKey.toLowerCase() : navKey;
+        const digitMatch = /^(?:Digit|Numpad)([0-9])$/.exec(event.code || "");
+        const digit = !event.shiftKey ? (digitMatch ? digitMatch[1] : (/^[0-9]$/.test(navKey) ? navKey : null)) : null;
+        if (digit !== null) {
+          const n = Number(digit);
+          if (projectPickerOpen) {
+            if (n === 0) {
+              event.preventDefault();
+              chooseProject("");
+              return;
+            }
+            const picked = visibleProjects[n - 1];
+            if (picked) {
+              event.preventDefault();
+              chooseProject(picked.id);
+              return;
+            }
+          } else if (durationPickerOpen && n >= 1) {
+            const minutes = DURATION_OPTIONS[n - 1];
+            if (minutes !== undefined) {
+              event.preventDefault();
+              setDurationMinutes(minutes);
+              setDurationPickerOpen(false);
+              return;
+            }
+          } else if ((quickActionMenu === "reschedule" || incompleteMenuOpen) && n >= 1) {
+            const pickedBtn = items[n - 1];
+            if (pickedBtn) {
+              event.preventDefault();
+              pickedBtn.click();
+              return;
+            }
+          }
+        }
+        const isNext = event.key === "ArrowDown" || lowerNav === "j" || (durationPickerOpen && event.key === "ArrowRight");
+        const isPrev = event.key === "ArrowUp" || lowerNav === "k" || (durationPickerOpen && event.key === "ArrowLeft");
+        if (items.length && (isNext || isPrev || event.key === "Home" || event.key === "End")) {
+          event.preventDefault();
+          const cur = items.indexOf(document.activeElement as HTMLButtonElement);
+          const next = event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? items.length - 1
+              : cur === -1
+                ? (isNext ? 0 : items.length - 1)
+                : (cur + (isNext ? 1 : -1) + items.length) % items.length;
+          items[next]?.focus({ preventScroll: true });
+          items[next]?.scrollIntoView?.({ block: "nearest" });
+          return;
+        }
       }
       return;
     }
     if (hasPrimary || event.altKey || isTypingContext(event.target)) return;
     if (projectPickerOpen || durationPickerOpen || quickActionMenu || incompleteMenuOpen || rescheduleOpen || recurrenceOpen) return;
-    const key = event.key;
+    const key = normalizeShortcutKey(event);
     const lower = key.length === 1 ? key.toLowerCase() : key;
     if (isTaskDetailView && props.task) {
       const task = props.task;
@@ -660,9 +745,9 @@ export default function EditDrawer(props: {
         <CloseButton className="df-detail-close" label={t(props.lang, "form.close")} data-shortcut-tip={t(props.lang, "form.close")} data-shortcut-keys="Esc" data-shortcut-badge-side="left" onClick={props.onClose} />
         <SegmentedControl className="df-segment df-detail-type-segment"
           label={zh ? "选择添加类型" : "Choose what to add"} value={type}
-          items={(["task", "project", "habit"] as const).map(value => {
+          items={(["task", "project", "habit"] as const).map((value, idx) => {
             const Icon = CREATE_TYPE_ICONS[value];
-            return { value, label: typeName(value), icon: <Icon size={14} />, disabled: value === "habit" && !props.habitsEnabled };
+            return { value, label: typeName(value), tooltip: typeName(value), shortcut: String(idx + 1), icon: <Icon size={14} />, disabled: value === "habit" && !props.habitsEnabled };
           })}
           onChange={option => {
             keepCreateChooserFocus.current = true;
@@ -697,7 +782,7 @@ export default function EditDrawer(props: {
         {!isProject && durationPopover(duration)}
         <EditorNotes key={type} lang={props.lang} shortcutKey="E" value={f.details} onChange={(notes) => set("details", notes)} />
         <EditorActionRow className="df-create-editor-actions">
-          <Button className="df-editor-action" variant="primary" disabled={!f.title.trim()} data-shortcut-tip={createLabel(type)} data-shortcut-keys="Ctrl/Cmd+Enter" onClick={() => props.onSave(convertEditingEntity)}><UiPlusIcon size={14} />{createLabel(type)}</Button>
+          <Button className="df-editor-action" variant="primary" disabled={!f.title.trim()} data-shortcut-tip={createLabel(type)} data-shortcut-keys="Ctrl/Cmd+Enter" data-shortcut-badge-side="corner-tr" onClick={() => props.onSave(convertEditingEntity)}><UiPlusIcon size={14} />{createLabel(type)}</Button>
         </EditorActionRow>
       </aside>
     );
@@ -870,7 +955,7 @@ export default function EditDrawer(props: {
         </section>
 
         <EditorActionRow className="df-editor-action-row--equal">
-          <button className={`df-detail-pill-trevor action ${props.task.completed || recordStatus === "completed" ? "green" : ""}`} data-shortcut-tip={t(props.lang, "drawer.complete")} data-shortcut-keys="X" onClick={props.onToggleDone}>
+          <button className={`df-detail-pill-trevor action ${props.task.completed || recordStatus === "completed" ? "green" : ""}`} data-shortcut-tip={t(props.lang, "drawer.complete")} data-shortcut-keys="X" data-shortcut-badge-side="corner-tr" onClick={props.onToggleDone}>
             <UiCheckIcon size={13} />
             <span>{t(props.lang, "drawer.complete")}</span>
           </button>
@@ -884,7 +969,7 @@ export default function EditDrawer(props: {
             {incompleteMenuOpen && <div className="df-detail-incomplete-options" role="menu" aria-label={props.lang === "zh" ? "未完成处理方式" : "Incomplete options"}>
               {INCOMPLETE_OUTCOMES.map((outcome, index) => {
                 const OutcomeIcon = INCOMPLETE_OUTCOME_ICONS[index];
-                return <button key={outcome} type="button" role="menuitem" onClick={() => chooseIncompleteOutcome(outcome)}><OutcomeIcon size={15} /><span>{INCOMPLETE_LABELS[props.lang === "zh" ? "zh" : "en"][index]}</span></button>;
+                return <button key={outcome} type="button" role="menuitem" onClick={() => chooseIncompleteOutcome(outcome)}><OutcomeIcon size={15} /><span>{INCOMPLETE_LABELS[props.lang === "zh" ? "zh" : "en"][index]}</span>{index < 9 && <kbd className="df-popover-keycap" aria-hidden="true">{index + 1}</kbd>}</button>;
               })}
             </div>}
           </div>}
@@ -903,17 +988,17 @@ export default function EditDrawer(props: {
 
         <section className={isScheduled ? "df-detail-schedule-row df-detail-schedule-actions df-editor-action-row--equal" : "df-detail-schedule-row df-detail-schedule-actions df-editor-action-row--equal df-detail-schedule-actions--unscheduled"}>
           <div className={`df-detail-incomplete-menu${quickActionMenu === "reschedule" ? " open" : ""}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setQuickActionMenu(null); }}>
-            <button ref={rescheduleTriggerRef} type="button" className="df-detail-pill-trevor action df-detail-incomplete-trigger" aria-haspopup="menu" aria-expanded={quickActionMenu === "reschedule"} data-shortcut-tip={isScheduled ? t(props.lang, "drawer.quickReschedule") : zh ? "安排至" : "Schedule to"} data-shortcut-keys="S" onClick={() => setQuickActionMenu((open) => open === "reschedule" ? null : "reschedule")}>
+            <button ref={rescheduleTriggerRef} type="button" className="df-detail-pill-trevor action df-detail-incomplete-trigger" aria-haspopup="menu" aria-expanded={quickActionMenu === "reschedule"} data-shortcut-tip={isScheduled ? t(props.lang, "drawer.quickReschedule") : zh ? "安排至" : "Schedule to"} data-shortcut-keys="S" data-shortcut-badge-side="corner-tr" onClick={() => setQuickActionMenu((open) => open === "reschedule" ? null : "reschedule")}>
               <UiClockIcon size={13} />
               <span>{isScheduled ? t(props.lang, "drawer.quickReschedule") : zh ? "安排至" : "Schedule to"}</span>
               <UiChevronRightIcon className="df-detail-incomplete-chevron" size={12} />
             </button>
             {quickActionMenu === "reschedule" && <div className="df-detail-incomplete-options" role="menu" aria-label={isScheduled ? (props.lang === "zh" ? "快速改期选项" : "Quick reschedule options") : (props.lang === "zh" ? "快速安排选项" : "Quick schedule options")}>
-              {quickRescheduleOptions.map((option) => <button key={option.date} type="button" role="menuitem" onClick={() => setCandidateReschedule(option.date)}><UiCalendarClockIcon size={15} /><span>{props.lang === "zh" ? option.zh : option.en}</span></button>)}
-              <button type="button" role="menuitem" onClick={() => { setQuickActionMenu(null); setRescheduleDate(scheduleDate || props.task!.plannedForDate || props.today); setRescheduleTime(scheduleStart || "09:00"); setRescheduleError(""); setRescheduleOpen(true); }}><UiCalendarDaysIcon size={15} /><span>{props.lang === "zh" ? "选择日期与时间…" : "Choose date & time…"}</span></button>
+              {quickRescheduleOptions.map((option, index) => <button key={option.date} type="button" role="menuitem" onClick={() => setCandidateReschedule(option.date)}><UiCalendarClockIcon size={15} /><span>{props.lang === "zh" ? option.zh : option.en}</span>{index < 9 && <kbd className="df-popover-keycap" aria-hidden="true">{index + 1}</kbd>}</button>)}
+              <button type="button" role="menuitem" onClick={() => { setQuickActionMenu(null); setRescheduleDate(scheduleDate || props.task!.plannedForDate || props.today); setRescheduleTime(scheduleStart || "09:00"); setRescheduleError(""); setRescheduleOpen(true); }}><UiCalendarDaysIcon size={15} /><span>{props.lang === "zh" ? "选择日期与时间…" : "Choose date & time…"}</span>{quickRescheduleOptions.length < 9 && <kbd className="df-popover-keycap" aria-hidden="true">{quickRescheduleOptions.length + 1}</kbd>}</button>
             </div>}
           </div>
-          {isScheduled && <button className="df-detail-pill-trevor action" data-shortcut-tip={t(props.lang, "drawer.cancelSchedule")} data-shortcut-keys="U" onClick={() => {
+          {isScheduled && <button className="df-detail-pill-trevor action" data-shortcut-tip={t(props.lang, "drawer.cancelSchedule")} data-shortcut-keys="U" data-shortcut-badge-side="corner-tr" onClick={() => {
               if (isRecurringScheduledTask(props.task!) && activeOccurrence) {
                 const id = props.task!.id;
                 props.onOccurrenceOutcome(current => cancelOccurrence(current, id, activeOccurrence, workspaceNow().toISOString()), true);
@@ -980,11 +1065,11 @@ export default function EditDrawer(props: {
               {props.aiEnabled && <IconButton
                 className={`ui-icon-button--borderless df-detail-ai-subtasks${props.subtaskAiLoading ? " loading" : ""}`}
                 icon={<UiSparklesIcon size={15} />}
-                title={props.lang === "zh" ? "AI 自动拆解" : "Break down with AI"}
+                title={undefined}
                 label={props.lang === "zh" ? `使用 AI 拆解“${props.task.title}”` : `Break down “${props.task.title}” with AI`}
                 data-shortcut-tip={props.lang === "zh" ? "AI 自动拆解" : "Break down with AI"}
                 data-shortcut-keys="Shift+A"
-                data-shortcut-badge-side="top"
+                data-shortcut-badge-side="left"
                 aria-busy={props.subtaskAiLoading}
                 disabled={props.subtaskAiLoading}
                 onClick={() => props.onGenerateSubtasks(props.task!.id)}
@@ -1022,7 +1107,7 @@ export default function EditDrawer(props: {
         </section>
         {(props.project || !props.projectProgress) && projectMetadata()}
         {(props.project || !props.projectProgress) && <EditorActionRow className="df-editor-action-row--equal">
-          <Button className="df-editor-action" variant="primary" data-shortcut-tip={props.project ? t(props.lang, "drawer.save") : createLabel("project")} data-shortcut-keys="Ctrl/Cmd+Enter" onClick={() => props.onSave(convertEditingEntity)}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
+          <Button className="df-editor-action" variant="primary" data-shortcut-tip={props.project ? t(props.lang, "drawer.save") : createLabel("project")} data-shortcut-keys="Ctrl/Cmd+Enter" data-shortcut-badge-side="corner-tr" onClick={() => props.onSave(convertEditingEntity)}><UiCheckIcon size={14} />{props.project ? t(props.lang, "drawer.save") : createLabel("project")}</Button>
           {props.project && <EditorRemove key={props.project.id} shortcutKey="Delete" confirmLabel={zh ? "确认删除" : "Confirm"} onClick={props.onDelete}>{props.projectProgress ? (zh ? "移除项目" : "Remove project") : t(props.lang, "drawer.remove")}</EditorRemove>}
           <ActionDisclosure label={props.lang === "zh" ? "更多" : "More"}>
             {props.project && !props.project.completed && <Button variant="ghost" onClick={() => props.onCompleteProject(props.project!.id)}><UiCheckIcon size={15} /><span>{zh ? "完成项目" : "Complete project"}</span></Button>}

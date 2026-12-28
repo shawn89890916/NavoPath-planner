@@ -206,7 +206,7 @@ it("assigns icons to primary items across all context menu builders", async () =
   expect(slotMenu.find((i) => i.label === "Go to now")?.shortcut).toBe("T");
   expect(slotMenu.find((i) => i.label === "Switch view")?.submenu?.map((i) => i.shortcut)).toEqual(["D", "2", "W", "M"]);
   expect(slotMenu.find((i) => i.label === "Schedule a candidate here")?.submenu?.[0]).toMatchObject({ meta: "30m" });
-  expect(b.buildTaskContextMenu({ ...ctx, kind: "candidate" }).find((i) => i.label === "Start focus timer")?.shortcut).toBe("Space");
+  expect(b.buildTaskContextMenu({ ...ctx, kind: "candidate" }).find((i) => i.label === "Start focus timer")?.shortcut).toBe("F");
   expect(b.buildMonthDayContextMenu({ ...ctx, date: ctx.today, past: false }).find((i) => i.label === "Open day view")?.shortcut).toBe("D");
   expect(hasIcons(b.buildTimelineSlotContextMenu({ ...ctx, date: ctx.today, startTime: "09:00", view: "daily", candidates: [], templates: [] }))).toBe(true);
   expect(hasIcons(b.buildProjectContextMenu({ ...ctx, project: data.projects[0], colors: ["#584D3D"] }))).toBe(true);
@@ -280,4 +280,17 @@ it("builds project progress timeline context menu in zh and en with open and rem
 
   const zh = builders.buildProjectProgressContextMenu({ lang: "zh", onOpen, onDelete });
   expect(zh.filter(item => item.type === "action").map(item => item.label)).toEqual(["项目详情", "从时间轴移除"]);
+});
+
+it("excludes archived projects from task project submenu", () => {
+  const archived = { ...data.projects[0], id: "proj-archived", title: "Archived Project", archivedAt: "2026-12-01T00:00:00.000Z" };
+  const active = { ...data.projects[0], id: "proj-active", title: "Active Project", archivedAt: undefined };
+  const items = buildTaskContextMenu({
+    ...ctx,
+    kind: "candidate",
+    projects: [active, archived],
+  });
+  const projectMenu = items.find((item) => item.label === "Project")?.submenu || [];
+  expect(projectMenu.map((item) => item.label)).toContain("Active Project");
+  expect(projectMenu.map((item) => item.label)).not.toContain("Archived Project");
 });

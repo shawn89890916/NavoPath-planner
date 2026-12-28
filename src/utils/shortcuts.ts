@@ -176,14 +176,32 @@ export function getChordShortcuts(leader: string, shortcuts: ShortcutDefinition[
   );
 }
 
+export function normalizeShortcutKey(event: Pick<KeyboardEvent, "key" | "code" | "shiftKey">): string {
+  const code = event.code || "";
+  if (code === "Backslash") return "\\";
+  if (code === "BracketLeft") return "[";
+  if (code === "BracketRight") return "]";
+  if (code === "Slash") return event.shiftKey ? "?" : "/";
+  if (code === "Period") return ".";
+  if (code === "Comma") return ",";
+  if (code === "Digit3" && event.shiftKey) return "#";
+  const key = event.key || "";
+  if ((key === "Process" || key.length !== 1 || key.charCodeAt(0) > 127) && code) {
+    if (/^Key([A-Z])$/.test(code)) return event.shiftKey ? code[3] : code[3].toLowerCase();
+    if (/^(?:Digit|Numpad)([0-9])$/.test(code)) return code.slice(-1);
+  }
+  return key;
+}
+
 export function matchChordShortcut(
   leader: string,
   event: KeyboardEvent,
   shortcuts: ShortcutDefinition[] = SHORTCUTS,
 ): ShortcutDefinition | null {
-  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return null;
+  if (event.defaultPrevented || event.isComposing || (event.keyCode === 229 && !event.code)) return null;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key.toUpperCase();
+  const rawKey = normalizeShortcutKey(event);
+  const key = rawKey.length === 1 ? rawKey.toUpperCase() : rawKey.toUpperCase();
   const prefix = `${leader.toUpperCase()} THEN `;
   return shortcuts.find((shortcut) =>
     shortcut.scope === "chord" && shortcut.keys.some((combo) => {
@@ -194,10 +212,13 @@ export function matchChordShortcut(
 }
 
 export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinition[] = SHORTCUTS): ShortcutDefinition | null {
-  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return null;
-  const searchInText = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toUpperCase() === "K";
-  if (isTypingContext(event.target) && !searchInText) return null;
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  if (event.defaultPrevented || event.isComposing) return null;
+  const typing = isTypingContext(event.target);
+  if (event.keyCode === 229 && (typing || !event.code)) return null;
+  const rawKey = normalizeShortcutKey(event);
+  const searchInText = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && rawKey.toUpperCase() === "K";
+  if (typing && !searchInText) return null;
+  const key = rawKey.length === 1 ? rawKey.toUpperCase() : rawKey;
   const hasPrimary = event.ctrlKey || event.metaKey;
   return shortcuts.find((shortcut) => {
     if (shortcut.scope === "chord" || shortcut.scope === "placement" || shortcut.scope === "drawer") return false;
@@ -205,15 +226,15 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
       if (CONTEXTUAL_KEYS.has(combo)) return false;
       if (combo === "Ctrl/Cmd+Shift+Z") return hasPrimary && event.shiftKey && !event.altKey && !event.repeat && key === "Z";
       if (combo === "Ctrl/Cmd+Z") return hasPrimary && !event.shiftKey && !event.altKey && !event.repeat && key === "Z";
-      if (combo === "Ctrl/Cmd+K") return hasPrimary && !event.altKey && !event.shiftKey && !event.repeat && key === "K";
-      if (combo === "Ctrl/Cmd+,") return hasPrimary && !event.altKey && !event.shiftKey && !event.repeat && event.key === ",";
+      if (combo === "Ctrl/Cmd+K") return hasPrimary && !event.shiftKey && !event.altKey && !event.repeat && key === "K";
+      if (combo === "Ctrl/Cmd+,") return hasPrimary && !event.altKey && !event.shiftKey && !event.repeat && rawKey === ",";
       if (combo === "Shift+S") return !hasPrimary && !event.altKey && event.shiftKey && key === "S";
       if (combo === "Shift+D") return !hasPrimary && !event.altKey && event.shiftKey && key === "D";
       if (combo.toUpperCase() === "SPACE") {
-        return !hasPrimary && !event.altKey && !event.shiftKey && !isInteractiveControl(event.target) && (event.key === " " || key.toUpperCase() === "SPACE");
+        return !hasPrimary && !event.altKey && !event.shiftKey && !isInteractiveControl(event.target) && (rawKey === " " || key.toUpperCase() === "SPACE");
       }
       if (combo === "?") {
-        return !hasPrimary && !event.altKey && event.key === "?";
+        return !hasPrimary && !event.altKey && rawKey === "?";
       }
       return !hasPrimary && !event.altKey && !event.shiftKey && combo.toUpperCase() === key.toUpperCase();
     });

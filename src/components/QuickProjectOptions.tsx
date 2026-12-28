@@ -24,7 +24,7 @@ function QuickProjectOptions(props: QuickProjectProps) {
   const [newColorOpen, setNewColorOpen] = useState(false);
   return <div className="df-project-popover df-quick-project-popover up ui-divided-list">
         <button type="button" onClick={() => { props.onChange(""); props.onOpenChange(false); }}>{t(props.lang, "timeBlock.unassigned")}</button>
-        {props.projects.map((project) => <ProjectChoice key={project.id} project={project} selected={props.value === project.id} onChoose={() => { props.onChange(project.id); props.onOpenChange(false); }} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
+        {props.projects.filter((project) => !project.archivedAt).map((project) => <ProjectChoice key={project.id} project={project} selected={props.value === project.id} onChoose={() => { props.onChange(project.id); props.onOpenChange(false); }} onColorChange={(color) => props.onProjectColorChange(project.id, color)} />)}
         <ProjectCreateRow lang={props.lang} value={props.newTitle} onValueChange={props.onTitleChange} onCreate={props.onCreate}>
           <span className="df-create-color-wrap" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="df-project-color-dot-button" aria-label="新项目颜色" onClick={() => setNewColorOpen((v) => !v)}>

@@ -12,7 +12,8 @@ export function ShortcutKeys({
   variant?: "default" | "inline";
   className?: string;
 }) {
-  const combos = keys?.length ? keys : combo ? [combo] : [];
+  const rawCombos = keys?.length ? keys : combo ? [combo] : [];
+  const combos = rawCombos.flatMap((entry) => entry.includes(" / ") ? entry.split(/\s+\/\s+/) : [entry]);
   if (!combos.length) return null;
   const cls = ["ui-kbd-group", variant === "inline" ? "ui-kbd-group--inline" : "", className || ""]
     .filter(Boolean)

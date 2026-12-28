@@ -382,4 +382,189 @@ describe("ShortcutAssistLayer hold-Alt badges", () => {
     const sameSpot = a.props.style.left === b.props.style.left && a.props.style.top === b.props.style.top && a.props["data-side"] === b.props["data-side"];
     expect(sameSpot).toBe(false);
   });
+
+  it("triggers matching control shortcuts while holding Alt (Alt+N, Alt+Shift+A, Alt+?)", () => {
+    let addClicks = 0;
+    let splitClicks = 0;
+    const addFab = {
+      ...makeTarget(650),
+      dataset: { shortcutKeys: "N", shortcutId: "new-task" },
+      matches: (selector: string) => selector.includes(".df-add-fab") || selector.includes("button"),
+      getBoundingClientRect: () => makeRect(1210, 650, 48, 48),
+      click: () => { addClicks += 1; },
+    };
+    const aiSplitBtn = {
+      ...makeTarget(200),
+      dataset: { shortcutKeys: "Shift+A" },
+      matches: (selector: string) => selector.includes("button"),
+      getBoundingClientRect: () => makeRect(1100, 200, 28, 28),
+      click: () => { splitClicks += 1; },
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = () => null;
+    doc.querySelectorAll = (selector: string) => {
+      if (selector.includes("[data-shortcut-keys]")) return [addFab, aiSplitBtn];
+      return [];
+    };
+    let cheatsheetOpened = 0;
+    act(() => {
+      renderer = create(
+        <ShortcutAssistLayer
+          lang="zh"
+          cheatsheetOpen={false}
+          onCloseCheatsheet={() => {}}
+          onOpenCheatsheet={() => { cheatsheetOpened += 1; }}
+          onOpenSettingsShortcuts={() => {}}
+        />,
+      );
+    });
+
+    dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+    const altN = dispatch("keydown", { key: "n", code: "KeyN", altKey: true });
+    expect(altN.prevented).toBe(true);
+    expect(addClicks).toBe(1);
+
+    dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+    // Bare Shift while holding Alt must keep the overlay visible
+    dispatch("keydown", { key: "Shift", code: "ShiftLeft", altKey: true, shiftKey: true });
+    const altShiftA = dispatch("keydown", { key: "A", code: "KeyA", altKey: true, shiftKey: true });
+    expect(altShiftA.prevented).toBe(true);
+    expect(splitClicks).toBe(1);
+
+    dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+    const altQ = dispatch("keydown", { key: "?", code: "Slash", altKey: true, shiftKey: true });
+    expect(altQ.prevented).toBe(true);
+    expect(cheatsheetOpened).toBe(1);
+  });
+
+  it("supports Numpad1 and focuses drawer subtask input instead of clicking checkboxes", () => {
+    let rowClicks = 0;
+    const subtaskInput = { focused: 0, focus: () => { subtaskInput.focused += 1; } };
+    const subtaskRow = {
+      ...makeTarget(320),
+      dataset: { altSelect: "drawer-item" },
+      querySelector: (selector: string) => selector.includes(".df-subtask-title-input") ? subtaskInput : null,
+      getBoundingClientRect: () => makeRect(860, 320, 340, 40),
+      click: () => { rowClicks += 1; },
+    };
+    const drawer = {
+      dataset: {},
+      closest: () => null,
+      matches: (selector: string) => selector.includes(".df-drawer") || selector.includes('[aria-modal="true"]'),
+      getBoundingClientRect: () => makeRect(820, 0, 460, 800),
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => selector.includes("drawer-item") ? [subtaskRow] : [],
+      contains: (node: unknown) => node === subtaskRow,
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = (selector: string) => selector === ".df-drawer" ? drawer : null;
+    doc.querySelectorAll = (selector: string) => selector.includes('[aria-modal="true"]') ? [drawer] : [];
+
+    renderLayer();
+    dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+    const hit = dispatch("keydown", { key: "1", code: "Numpad1", altKey: true });
+    expect(hit.prevented).toBe(true);
+    expect(subtaskInput.focused).toBe(1);
+    expect(rowClicks).toBe(0);
+  });
+
+  it("avoids covering a sibling button placed directly beneath a control badge", () => {
+    const upper = {
+      ...makeTarget(100),
+      dataset: { shortcutKeys: "P" },
+      matches: () => false,
+      getBoundingClientRect: () => makeRect(400, 100, 36, 36),
+    };
+    const below = {
+      ...makeTarget(138),
+      dataset: {},
+      matches: () => true,
+      getBoundingClientRect: () => makeRect(396, 138, 44, 36),
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = () => null;
+    doc.querySelectorAll = (selector: string) => {
+      if (selector.includes("[data-shortcut-keys]") && selector.includes("button")) return [upper, below];
+      if (selector.includes("[data-shortcut-keys]")) return [upper];
+      return [];
+    };
+
+    const tree = renderLayer();
+    dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+
+    const keyBadges = tree.root.findAll((node) => node.type === "span" && node.props.className === "ui-alt-key-badge");
+    expect(keyBadges.length).toBe(1);
+    // Must not sit on "bottom" right over `below` button.
+    expect(keyBadges[0].props["data-side"]).not.toBe("bottom");
+  });
+
+  it("avoids covering [role=radio] segmented options when placing control badges", () => {
+    const viewSwitch = {
+      ...makeTarget(68),
+      dataset: { shortcutKeys: "G then N" },
+      matches: () => false,
+      getBoundingClientRect: () => makeRect(1180, 68, 48, 22),
+    };
+    const dayRadio = {
+      ...makeTarget(92),
+      dataset: {},
+      matches: (selector: string) => selector.includes('[role="radio"]'),
+      getBoundingClientRect: () => makeRect(1180, 92, 48, 28),
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = () => null;
+    doc.querySelectorAll = (selector: string) => {
+      if (selector.includes('[role="radio"]')) return [viewSwitch, dayRadio];
+      if (selector.includes("[data-shortcut-keys]")) return [viewSwitch];
+      return [];
+    };
+
+    const tree = renderLayer();
+    dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+
+    const keyBadges = tree.root.findAll((node) => node.type === "span" && node.props.className === "ui-alt-key-badge");
+    expect(keyBadges.length).toBe(1);
+    expect(keyBadges[0].props["data-side"]).not.toBe("bottom");
+  });
+
+  it("allows bare Alt peek and Alt+<key> triggering while a drawer input is focused on non-Apple platforms", () => {
+    let tabClicks = 0;
+    const projectTab = {
+      ...makeTarget(20),
+      dataset: { shortcutKeys: "2" },
+      matches: (selector: string) => selector.includes("button"),
+      getBoundingClientRect: () => makeRect(900, 20, 80, 32),
+      click: () => { tabClicks += 1; },
+    };
+    const drawer = {
+      dataset: {},
+      closest: () => null,
+      matches: (selector: string) => selector.includes(".df-drawer") || selector.includes('[aria-modal="true"]'),
+      getBoundingClientRect: () => makeRect(820, 0, 460, 800),
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => selector.includes("[data-shortcut-keys]") ? [projectTab] : [],
+      contains: (node: unknown) => node === projectTab,
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = (selector: string) => selector === ".df-drawer" ? drawer : null;
+    doc.querySelectorAll = (selector: string) => selector.includes('[aria-modal="true"]') ? [drawer] : [];
+    const inputTarget = { tagName: "INPUT", isContentEditable: false, getAttribute: () => null };
+
+    const tree = renderLayer();
+    dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true, target: inputTarget });
+    act(() => { vi.advanceTimersByTime(150); });
+
+    const keyBadges = tree.root.findAll((node) => node.type === "span" && node.props.className === "ui-alt-key-badge");
+    expect(keyBadges.length).toBe(1);
+
+    const hit = dispatch("keydown", { key: "2", code: "Digit2", altKey: true, target: inputTarget });
+    expect(hit.prevented).toBe(true);
+    expect(tabClicks).toBe(1);
+  });
 });

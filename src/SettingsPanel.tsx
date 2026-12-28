@@ -569,6 +569,36 @@ function SettingsShell({
       </div>
     </section>
   );
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (panelRef.current?.contains(event.target as Node | null)) return;
+      if (document.querySelector(".ui-modal-overlay, .ui-shortcut-modal, .df-command-palette")) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const typing = Boolean(target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || target.getAttribute("role") === "slider"));
+      if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "/" || event.code === "Slash") {
+        const searchInput = panelRef.current?.querySelector<HTMLInputElement>(".df-settings-search-bar input");
+        if (searchInput) {
+          event.preventDefault();
+          searchInput.focus();
+        }
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const railButtons = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>('.df-settings-rail [data-alt-select="settings-nav"]') || []);
+        if (railButtons.length > 0) {
+          event.preventDefault();
+          const activeIndex = railButtons.findIndex((btn) => btn.getAttribute("aria-current") === "page" || btn === document.activeElement);
+          const dir = event.key === "ArrowDown" ? 1 : -1;
+          const next = activeIndex === -1 ? (dir > 0 ? 0 : railButtons.length - 1) : (activeIndex + dir + railButtons.length) % railButtons.length;
+          railButtons[next]?.focus();
+          railButtons[next]?.click();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <>
       <aside

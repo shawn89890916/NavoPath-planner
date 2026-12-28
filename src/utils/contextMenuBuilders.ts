@@ -159,7 +159,7 @@ function options(ctx: Common, task?: Task) {
     task ? t("项目", "Project") : t("批量移动至项目", "Move to project"),
     [
       { id: "", title: t("未归类", "Unassigned"), color: undefined },
-      ...ctx.projects.filter((p) => !p.completed),
+      ...ctx.projects.filter((p) => !p.completed && !p.archivedAt),
     ].map((p) =>
       action(p.title, "project", p.id, {
         colorDot: p.color,
@@ -212,7 +212,7 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
     ),
     action(ctx.running ? t("暂停计时", "Pause timer") : t("开始专注计时", "Start focus timer"), "timer", undefined, {
       icon: ctx.running ? UiPauseIcon : UiPlayIcon,
-      shortcut: "Space",
+      shortcut: "F",
     }),
     details,
     separator,

@@ -2,8 +2,8 @@ import { useLayoutEffect, type RefObject } from "react";
 
 const activeModals: HTMLElement[] = [];
 
-/** Keep keyboard focus in the top modal and return it when that modal closes. */
-export function useModalFocus(open: boolean, ref: RefObject<HTMLElement | null>) {
+/** Keep keyboard focus in the top modal and optionally return it when that modal closes. */
+export function useModalFocus(open: boolean, ref: RefObject<HTMLElement | null>, restoreFocus = true) {
   useLayoutEffect(() => {
     const modal = ref.current;
     if (!open || !modal) return;
@@ -33,7 +33,7 @@ export function useModalFocus(open: boolean, ref: RefObject<HTMLElement | null>)
       activeModals.splice(activeModals.indexOf(modal), 1);
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("keydown", onKey, true);
-      if (wasTop && previous?.isConnected && !previous.closest("[inert]")) previous.focus({ preventScroll: true });
+      if (restoreFocus && wasTop && previous?.isConnected && !previous.closest("[inert]")) previous.focus({ preventScroll: true });
     };
-  }, [open, ref]);
+  }, [open, ref, restoreFocus]);
 }
