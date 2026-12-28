@@ -66,6 +66,8 @@ export function useSettingsSearch({
   const searchBar = (
     <div
       className="df-settings-search-bar"
+      data-shortcut-tip={lang === "zh" ? "搜索设置" : "Search settings"}
+      data-shortcut-keys="/"
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || !resultTargets.length) return;
         if (event.key === "Enter") {

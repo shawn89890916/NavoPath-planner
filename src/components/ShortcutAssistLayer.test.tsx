@@ -248,4 +248,138 @@ describe("ShortcutAssistLayer hold-Alt badges", () => {
     expect(rowsAfter.length).toBeGreaterThan(0);
     expect(rowsAfter.length).toBeLessThan(rowsBefore.length);
   });
+
+  it("scopes Hold-Alt strictly to an open drawer and hides background candidates and controls", () => {
+    const drawerSubtask = {
+      ...makeTarget(320),
+      dataset: { altSelect: "drawer-item" },
+      getBoundingClientRect: () => makeRect(860, 320, 340, 40),
+    };
+    const drawerClose = {
+      ...makeTarget(20),
+      dataset: { shortcutKeys: "Esc" },
+      matches: (selector: string) => selector.includes(".df-detail-close") || selector.includes("button"),
+      getBoundingClientRect: () => makeRect(1220, 18, 32, 32),
+    };
+    const bgFab = {
+      ...makeTarget(660),
+      dataset: { shortcutKeys: "N" },
+      matches: (selector: string) => selector.includes(".df-add-fab") || selector.includes("button"),
+      getBoundingClientRect: () => makeRect(1210, 660, 48, 48),
+    };
+    const drawer = {
+      dataset: {},
+      closest: () => null,
+      matches: (selector: string) => selector.includes(".df-drawer") || selector.includes('[aria-modal="true"]'),
+      getBoundingClientRect: () => makeRect(820, 0, 460, 800),
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => {
+        if (selector.includes("drawer-item")) return [drawerSubtask];
+        if (selector.includes("[data-shortcut-keys]")) return [drawerClose];
+        return [];
+      },
+      contains: (node: unknown) => node === drawerSubtask || node === drawerClose,
+    };
+    const candidateList = {
+      closest: () => null,
+      getBoundingClientRect: () => makeRect(0, 44, 360, 700),
+      querySelectorAll: () => targets,
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = (selector: string) => {
+      if (selector === ".df-drawer") return drawer;
+      if (selector === ".df-candidate-list") return candidateList;
+      return null;
+    };
+    doc.querySelectorAll = (selector: string) => {
+      if (selector.includes('[aria-modal="true"]')) return [drawer];
+      if (selector.includes("[data-shortcut-keys]")) return [bgFab, drawerClose];
+      return [];
+    };
+
+    const tree = renderLayer();
+    dispatch("keydown", { key: "Alt", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+
+    // Only the drawer subtask receives Alt+1, never the 3 background candidates.
+    expect(badgeTexts(tree)).toEqual(["Alt+1"]);
+    const keyBadges = tree.root.findAll((node) => node.type === "span" && node.props.className === "ui-alt-key-badge");
+    expect(keyBadges.length).toBe(1);
+    expect(keyBadges[0].props["data-side"]).toBe("left");
+    const hintBar = tree.root.find((node) => node.type === "div" && node.props.className === "ui-alt-hint-bar");
+    const hintText = hintBar.findAll((node) => node.type === "span").map((node) => node.children.join("")).join(" ");
+    expect(hintText).toContain("关闭");
+  });
+
+  it("places right-edge FABs on the left and vertically centers date-arrow badges", () => {
+    const addFab = {
+      ...makeTarget(650),
+      dataset: { shortcutKeys: "N" },
+      matches: (selector: string) => selector.includes(".df-add-fab"),
+      getBoundingClientRect: () => makeRect(1210, 650, 48, 48),
+    };
+    const aiFab = {
+      ...makeTarget(710),
+      dataset: { shortcutKeys: "I" },
+      matches: (selector: string) => selector.includes(".df-ai-fab"),
+      getBoundingClientRect: () => makeRect(1210, 710, 48, 48),
+    };
+    const leftArrow = {
+      ...makeTarget(44),
+      dataset: { shortcutKeys: "J" },
+      matches: (selector: string) => selector.includes(".df-date-arrow.left"),
+      getBoundingClientRect: () => makeRect(380, 44, 24, 700),
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = () => null;
+    doc.querySelectorAll = (selector: string) => {
+      if (selector.includes("[data-shortcut-keys]")) return [addFab, aiFab, leftArrow];
+      return [];
+    };
+
+    const tree = renderLayer();
+    dispatch("keydown", { key: "Alt", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+
+    const keyBadges = tree.root.findAll((node) => node.type === "span" && node.props.className === "ui-alt-key-badge");
+    expect(keyBadges.length).toBe(3);
+    const byKey = new Map(keyBadges.map((node) => [String(node.props.children.props.combo), node.props]));
+    expect(byKey.get("N")?.["data-side"]).toBe("left");
+    expect(byKey.get("I")?.["data-side"]).toBe("left");
+    expect(byKey.get("N")?.style.top).toBe(674);
+    expect(byKey.get("I")?.style.top).toBe(734);
+    expect(byKey.get("J")?.["data-side"]).toBe("right");
+    expect(byKey.get("J")?.style.top).toBe(394);
+  });
+
+  it("avoids overlapping control badges by adjusting placement", () => {
+    const first = {
+      ...makeTarget(100),
+      dataset: { shortcutKeys: "A" },
+      matches: () => false,
+      getBoundingClientRect: () => makeRect(500, 100, 28, 28),
+    };
+    const second = {
+      ...makeTarget(100),
+      dataset: { shortcutKeys: "\\" },
+      matches: () => false,
+      getBoundingClientRect: () => makeRect(508, 100, 28, 28),
+    };
+    const doc = (globalThis as unknown as { document: Record<string, unknown> }).document;
+    doc.querySelector = () => null;
+    doc.querySelectorAll = (selector: string) => {
+      if (selector.includes("[data-shortcut-keys]")) return [first, second];
+      return [];
+    };
+
+    const tree = renderLayer();
+    dispatch("keydown", { key: "Alt", altKey: true });
+    act(() => { vi.advanceTimersByTime(150); });
+
+    const keyBadges = tree.root.findAll((node) => node.type === "span" && node.props.className === "ui-alt-key-badge");
+    expect(keyBadges.length).toBe(2);
+    const [a, b] = keyBadges;
+    const sameSpot = a.props.style.left === b.props.style.left && a.props.style.top === b.props.style.top && a.props["data-side"] === b.props["data-side"];
+    expect(sameSpot).toBe(false);
+  });
 });

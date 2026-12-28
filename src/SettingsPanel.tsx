@@ -575,23 +575,49 @@ function SettingsShell({
         ref={panelRef}
         tabIndex={-1}
         onKeyDown={(event) => {
-          if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
-          if (event.target instanceof Element && event.target.closest(".ui-modal-overlay, [role=menu], [aria-expanded=true][aria-haspopup]")) {
-            event.stopPropagation();
+          if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") {
+            if (event.target instanceof Element && event.target.closest(".ui-modal-overlay, [role=menu], [aria-expanded=true][aria-haspopup]")) {
+              event.stopPropagation();
+              return;
+            }
+            if (!searchActive && parent) {
+              event.preventDefault();
+              event.stopPropagation();
+              parent.go();
+              return;
+            }
+            if (searchActive) {
+              event.preventDefault();
+              event.stopPropagation();
+              setNavigationQuery("");
+              setModifiedOnly(false);
+              setHighlight(-1);
+            }
             return;
           }
-          if (!searchActive && parent) {
-            event.preventDefault();
-            event.stopPropagation();
-            parent.go();
+          if (event.target instanceof Element && event.target.closest(".ui-modal-overlay, .ui-shortcut-modal, .df-command-palette")) return;
+          const target = event.target instanceof HTMLElement ? event.target : null;
+          const typing = Boolean(target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || target.getAttribute("role") === "slider"));
+          if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+          if (event.key === "/") {
+            const searchInput = panelRef.current?.querySelector<HTMLInputElement>(".df-settings-search-bar input");
+            if (searchInput) {
+              event.preventDefault();
+              searchInput.focus();
+            }
             return;
           }
-          if (searchActive) {
-            event.preventDefault();
-            event.stopPropagation();
-            setNavigationQuery("");
-            setModifiedOnly(false);
-            setHighlight(-1);
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            const railButtons = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>('.df-settings-rail [data-alt-select="settings-nav"]') || []);
+            if (railButtons.length > 0) {
+              event.preventDefault();
+              const activeIndex = railButtons.findIndex((btn) => btn.getAttribute("aria-current") === "page" || btn === document.activeElement);
+              const dir = event.key === "ArrowDown" ? 1 : -1;
+              const next = activeIndex === -1 ? (dir > 0 ? 0 : railButtons.length - 1) : (activeIndex + dir + railButtons.length) % railButtons.length;
+              railButtons[next]?.focus();
+              railButtons[next]?.click();
+            }
           }
         }}
         className="df-utility-panel df-settings-surface"
@@ -627,7 +653,7 @@ function SettingsShell({
                 onClick={undoPreference}
               />
             </span>
-            <CloseButton ref={closeButtonRef} label={t(lang, "settings.close")} onClick={onClose} />
+            <CloseButton ref={closeButtonRef} label={t(lang, "settings.close")} data-shortcut-tip={t(lang, "settings.close")} data-shortcut-keys="Esc" onClick={onClose} />
           </div>
         </div>
 

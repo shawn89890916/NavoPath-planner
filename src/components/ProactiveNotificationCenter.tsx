@@ -55,14 +55,34 @@ export function ProactiveNotificationCenter({
   useEffect(() => {
     if (!open || presence.closing || typeof window === "undefined") return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+        return;
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const typing = Boolean(target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable));
+      if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(".df-proactive-center-item, .df-notice-history summary") || []);
+        if (items.length > 0) {
+          event.preventDefault();
+          const cur = items.findIndex((el) => el === document.activeElement || el.contains(document.activeElement));
+          const dir = event.key === "ArrowDown" ? 1 : -1;
+          const next = cur === -1 ? (dir > 0 ? 0 : items.length - 1) : (cur + dir + items.length) % items.length;
+          items[next]?.focus();
+        }
+      } else if (event.shiftKey && event.key.toUpperCase() === "C" && notifications.length > 0) {
+        event.preventDefault();
+        if (onDismissAll) onDismissAll(notifications);
+        else notifications.forEach(onDismiss);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, presence.closing, onClose]);
+  }, [open, presence.closing, onClose, notifications, onDismiss, onDismissAll]);
 
   if (!presence.present) return null;
   const logGap = (item: ProactiveNotification) => {
@@ -90,8 +110,8 @@ export function ProactiveNotificationCenter({
       <header className="df-proactive-center-head">
         <div><strong id="df-proactive-center-title">{lang === "zh" ? "通知中心" : "Notification center"}</strong>{(!gentle || notifications.length > 0) && <small>{lang === "zh" ? `${notifications.length} 条助理消息` : `${notifications.length} assistant message${notifications.length === 1 ? "" : "s"}`}</small>}</div>
         <span className="df-proactive-center-head-actions">
-          {(!gentle || notifications.length > 0) && <Button variant="ghost" disabled={notifications.length === 0} onClick={() => (onDismissAll ? onDismissAll(notifications) : notifications.forEach(onDismiss))}>{gentle ? (lang === "zh" ? "清除助理消息" : "Clear messages") : (lang === "zh" ? "一键清除" : "Clear all")}</Button>}
-          <CloseButton className="df-proactive-center-close" onClick={onClose} label={lang === "zh" ? "关闭通知中心" : "Close notifications"} />
+          {(!gentle || notifications.length > 0) && <Button variant="ghost" disabled={notifications.length === 0} data-shortcut-tip={gentle ? (lang === "zh" ? "清除助理消息" : "Clear messages") : (lang === "zh" ? "一键清除" : "Clear all")} data-shortcut-keys="Shift+C" onClick={() => (onDismissAll ? onDismissAll(notifications) : notifications.forEach(onDismiss))}>{gentle ? (lang === "zh" ? "清除助理消息" : "Clear messages") : (lang === "zh" ? "一键清除" : "Clear all")}</Button>}
+          <CloseButton className="df-proactive-center-close" data-shortcut-tip={lang === "zh" ? "关闭通知中心" : "Close notifications"} data-shortcut-keys="Esc" onClick={onClose} label={lang === "zh" ? "关闭通知中心" : "Close notifications"} />
         </span>
       </header>
       <div className="df-proactive-center-list">
@@ -100,7 +120,7 @@ export function ProactiveNotificationCenter({
           <p>{lang === "zh" ? item.zh || item.en : item.en || item.zh}</p>
         </details>)}
         {gentle?.scope ? <GentleReminderList key={gentle.scope} context={gentle} lang={lang} data={data} empty={empty} /> : empty}
-        {notifications.map((item) => <article key={item.id} className="df-proactive-center-item">
+        {notifications.map((item) => <article key={item.id} tabIndex={-1} data-alt-select="notification" className="df-proactive-center-item">
           <CloseButton className="df-proactive-center-item-dismiss" onClick={() => onDismiss(item)} label={lang === "zh" ? `关闭${item.title}` : `Dismiss ${item.title}`} />
           <div className="df-proactive-center-item-copy"><strong>{item.title}</strong><p>{item.body}</p></div>
           {item.kind === "daily_review" && <button type="button" className="df-proactive-center-action" onClick={() => onOpenReview(item)}>{lang === "zh" ? "打开每日复盘" : "Open daily review"}</button>}

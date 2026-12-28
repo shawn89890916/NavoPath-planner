@@ -11988,7 +11988,7 @@ if (cached?.data && cached?.settings) {
           }}>
             {!mobileExecution && candidatePanelCollapsed ? (
               <div className="df-candidate-collapsed-strip">
-                <button ref={candidateExpandRef} className="df-candidate-expand-btn" data-shortcut-tip={t(lang, "candidate.expand")} data-shortcut-keys="\\" data-shortcut-id="toggle-sidebar" aria-label={t(lang, "candidate.expand")} onClick={() => {
+                <button ref={candidateExpandRef} className="df-candidate-expand-btn" data-shortcut-tip={t(lang, "candidate.expand")} data-shortcut-keys={"\\"} data-shortcut-id="toggle-sidebar" aria-label={t(lang, "candidate.expand")} onClick={() => {
                   setCandidatePanelCollapsed(false);
                 }}>{isRightTaskPane ? "\u25C0" : "\u25B6"}</button>
                 <span className="df-candidate-collapsed-label">{term(lang, "todayCandidates")}</span>
@@ -12974,7 +12974,7 @@ if (cached?.data && cached?.settings) {
       /></div>, document.body)}
 
       {drawerOpen && (!(compactLayout && mobileTaskSummary) || candidateDrawerOpen) && <div className="df-drawer-backdrop" onMouseDown={() => editingId && addType === "task" ? closeTaskDrawer({ autoSave: true }) : closeTaskDrawer()} />}
-      {drawerOpen && <Suspense fallback={null}><EditDrawer splitReview={activeCloudUserId && window.plannerApi.reviewTaskSplit ? {
+      {drawerOpen && <Suspense fallback={null}><EditDrawer onToggleTimer={(taskId) => { if (timerTaskId === taskId && timerRunning) pauseTimer(); else startTimer(taskId, editingRecordId); }} splitReview={activeCloudUserId && window.plannerApi.reviewTaskSplit ? {
         owner: activeCloudUserId, workspaceId: activeWorkspaceId || "default",
         submit: async request => {
           if (pendingDataSaveRef.current || pendingSettingsSaveRef.current || dataSaveInFlightRef.current || settingsSaveInFlightRef.current) throw new Error("SAVE_PENDING");

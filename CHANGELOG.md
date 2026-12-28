@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 49
+
+#### 新增
+
+- 任务详情、新建与项目详情抽屉现已全面支持键盘操作：`Ctrl/Cmd+Enter` 保存并关闭（输入框内同样可用），`Esc` 逐层关闭弹层或抽屉；任务详情内可按 `X` 完成、`1`/`2`/`3`/`0` 直接设优先级（或 `P` 循环）、`#`/`L` 选项目、`D` 设截止日期、`[`/`]` 调整时长 ±15 分钟、`S` 打开安排/改期、`U` 取消安排、`F` 专注计时、`A` 添加子任务、`Shift+A` AI 拆解、`R` 设置重复、`E` 编辑备注、`Shift+D` 复制、`Delete` 删除，按住 `Alt` 可用 `Alt+1–9` 速选子任务。
+- Navo AI 面板、设置页与通知中心补齐完整键盘操作：AI 面板内可按 `N`（或 `Ctrl/Cmd+Shift+O`）新对话、`H` 切换历史、`D` 切换停靠/浮动、`/` 聚焦输入框、`I` 或 `Esc` 关闭；设置页按 `/` 聚焦搜索、`↑`/`↓` 切换分区；通知中心支持 `↑`/`↓` 浏览、`Alt+1–9` 选中与 `Shift+C` 一键清除。
+- 快捷键速查弹窗（`?`）与设置页新增「详情与面板」分类，完整收录抽屉、AI 与设置快捷键。
+
+#### 修复
+
+- 修复折叠/展开任务区按钮的快捷键角标误显示为双反斜杠 `\\` 的问题，现统一显示为单个 `\`。
+- 修复打开任务详情抽屉或弹窗后按住 `Alt` 时，底层视图切换（`D`/`2`/`W`/`M`）、日期翻页箭头及候选任务角标透出遮挡抽屉的问题；按住 `Alt` 现仅显示当前最顶层界面内的可见快捷键，并在底部显示对应场景的提示栏。
+- 修复右侧悬浮「新建（`N`）」与「AI（`I`）」按钮角标相互遮挡及贴底裁切、日期翻页箭头角标沉在底部而非垂直居中的问题，并加入角标碰撞避让与视口防裁切。
+
 ### Desktop · 2.2.3 Beta 48
 
 #### 新增
@@ -57,6 +71,7 @@
 
 - 网页端同步支持按键徽标提示、按住 `Alt`（macOS 为 `Option`）显示 1–9 编号与快捷键快速选中、`?` 快捷键速查弹窗及可静音的快捷键习惯引导。
 - 网页端同步扩展为完整的键盘操作体系（50 余项无冲突快捷键），新增 Linear 风格 `G →` 双键跳转栏、方向键导航与底部任务快捷栏、直接任务操作（`X`/`P`/`[`/`]`/`L`/`F`/`U`/`Shift+D`/`.`）、键盘排程时间轴模式（按 `S` 后用方向键、`[`/`]`、`Enter`/`Esc` 放置），以及可搜索的 `?` 速查弹窗。
+- 网页端同步补齐任务详情、新建与项目抽屉，以及 Navo AI、设置与通知中心的完整键盘快捷键，并在 `?` 速查弹窗新增「详情与面板」分类。
 
 #### 改进
 
@@ -68,6 +83,7 @@
 
 - 修复竖屏网页时间轴拖建底部面板被底部导航栏遮挡的问题。
 - 修复长按 `Alt` 时速选角标在持续按住后自动消失，以及点按 `Alt` 抢占浏览器菜单焦点的问题。
+- 修复双反斜杠 `\\` 快捷键角标显示错误、抽屉打开时底层角标透出遮挡，以及悬浮按钮与日期箭头角标重叠或错位的问题。
 
 ### Desktop · 2.2.3 Beta 44
 
@@ -4643,6 +4659,20 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 49
+
+#### Added
+
+- Task detail, create, and project detail drawers now support full keyboard shortcuts: `Ctrl/Cmd+Enter` saves and closes (including from text fields), `Esc` closes popovers or the drawer step by step; inside task details, press `X` Complete, `1`/`2`/`3`/`0` Set priority directly (or `P` to cycle), `#`/`L` Assign project, `D` Due date, `[`/`]` Duration ±15m, `S` Schedule/reschedule menu, `U` Unschedule, `F` Focus timer, `A` Add subtask, `Shift+A` AI breakdown, `R` Repeat rule, `E` Edit notes, `Shift+D` Duplicate, `Delete` Remove, and hold `Alt` for `Alt+1–9` subtask selection.
+- Added keyboard shortcuts to Navo AI, Settings, and Notifications: in Navo AI press `N` (or `Ctrl/Cmd+Shift+O`) New chat, `H` Toggle history, `D` Toggle dock mode, `/` Focus input, `I` or `Esc` Close; in Settings press `/` Focus search and `↑`/`↓` Navigate sections; in Notifications use `↑`/`↓` Browse, `Alt+1–9` Select, and `Shift+C` Clear all.
+- Added a “Details & panels” category in the `?` keyboard shortcuts modal and Settings documenting all drawer, AI, and panel shortcuts.
+
+#### Fixed
+
+- Fixed the sidebar collapse/expand shortcut badge displaying a double backslash `\\` instead of a single `\`.
+- Fixed background view switches (`D`/`2`/`W`/`M`), date arrow badges, and candidate task badges bleeding over an open task detail drawer or dialog when holding `Alt`; Hold-`Alt` now scopes strictly to the topmost active surface with a context-aware bottom hint bar.
+- Fixed overlapping and clipped badges on the right-edge floating Add (`N`) and AI (`I`) buttons, vertically centered date-arrow badges, and added collision avoidance with viewport clamping.
+
 ### Desktop · 2.2.3 Beta 48
 
 #### Added
@@ -4698,6 +4728,7 @@
 
 - Web now also includes keycap hover/focus tooltips, Hold-`Alt` (`Option` on macOS) 1–9 numbered quick-select and shortcut badges, the `?` shortcut cheatsheet dialog, and muteable shortcut learning nudges.
 - Web now shares the full 50+ shortcut keyboard system, including the live `G →` two-key chord bar, arrow navigation and contextual task action bar, direct task actions (`X`/`P`/`[`/`]`/`L`/`F`/`U`/`Shift+D`/`.`), keyboard timeline placement mode (`S` then arrows, `[`/`]`, `Enter`/`Esc`), and searchable `?` cheatsheet modal.
+- Web now also supports full keyboard shortcuts inside task detail, create, and project drawers as well as Navo AI, Settings, and Notifications, listed under the new “Details & panels” category in the `?` cheatsheet.
 
 #### Improved
 
@@ -4709,6 +4740,7 @@
 
 - Fixed the timeline drag-create bottom sheet being covered by the bottom dock on portrait web.
 - Fixed Hold-`Alt` quick-select badges disappearing while `Alt` remained held and prevented bare `Alt` presses from shifting focus to browser menus.
+- Fixed the double-backslash `\\` shortcut badge typo, background badges bleeding over open drawers, and overlapping or misplaced floating button and date-arrow badges.
 
 ### Desktop · 2.2.3 Beta 44
 

@@ -32,11 +32,13 @@ export function EditorActionRow({ children, className = "" }: { children: ReactN
   return <section className={`df-detail-status-row ${className}`.trim()}>{children}</section>;
 }
 
-export function EditorRemove({ children, confirmLabel, onClick, ...props }: ComponentProps<typeof Button> & { confirmLabel?: string }) {
+export function EditorRemove({ children, confirmLabel, shortcutKey, onClick, ...props }: ComponentProps<typeof Button> & { confirmLabel?: string; shortcutKey?: string }) {
   const [confirming, setConfirming] = useState(false);
   useEffect(() => { setConfirming(false); }, [confirmLabel, children]);
   const armed = confirming && Boolean(confirmLabel);
   return <Button {...props} variant="danger" className="df-detail-remove" data-confirming={armed || undefined}
+    data-shortcut-tip={shortcutKey ? String(armed ? confirmLabel : children) : undefined}
+    data-shortcut-keys={shortcutKey || undefined}
     onClick={(event) => {
       if (confirmLabel && !armed) { setConfirming(true); return; }
       onClick?.(event);
@@ -67,8 +69,8 @@ export function EditorConversion<T extends EntityType>({ targets, lang, onConver
   })}</>;
 }
 
-export function EditorNotes({ lang, value, onChange, onCommit }: {
-  lang: Language; value: string; onChange: (value: string) => void; onCommit?: (value: string) => void;
+export function EditorNotes({ lang, value, shortcutKey, onChange, onCommit }: {
+  lang: Language; value: string; shortcutKey?: string; onChange: (value: string) => void; onCommit?: (value: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [expandedDraft, setExpandedDraft] = useState("");
@@ -102,6 +104,9 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
           <Button variant="text" onClick={() => saveNote(draft)}>{t(lang, "drawer.save")}</Button>
           <Button variant="text" onClick={() => { onChange(value); setDraft(null); }}>{t(lang, "drawer.cancel")}</Button>
         </> : <IconButton icon={<UiPencilIcon size={14} />} label={editing ? t(lang, "form.close") : t(lang, "taskCard.editNotes")}
+          data-editor-notes-trigger="true"
+          data-shortcut-tip={editing ? t(lang, "form.close") : t(lang, "taskCard.editNotes")}
+          data-shortcut-keys={shortcutKey}
           className="ui-icon-button--borderless" aria-expanded={editing} onClick={() => setDraft(editing ? null : value)} />}
         <IconButton icon={<UiExpandIcon size={15} />} label={expandLabel} className="ui-icon-button--borderless" aria-haspopup="dialog"
           onClick={() => { setExpandedDraft(draft ?? value); setExpanded(true); }} />
@@ -111,6 +116,16 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
       <textarea autoFocus rows={4} aria-label={notes} placeholder={t(lang, "drawer.addNotePlaceholder")} value={draft} onChange={(event) => {
         setDraft(event.target.value);
         onChange(event.target.value);
+      }} onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          saveNote(draft);
+        } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          saveNote(draft);
+        }
       }} />
     </div> : value && <div className="df-notes-preview df-notes-preview--readonly"><p>{value}</p></div>}
     <Modal open={expanded} overlayRef={overlayRef} label={notes} portalContainer={typeof document === "undefined" ? undefined : document.querySelector?.(".df-app")}
@@ -124,7 +139,15 @@ export function EditorNotes({ lang, value, onChange, onCommit }: {
       }}>
         <h2>{notes}</h2>
         <textarea aria-label={notes} placeholder={t(lang, "drawer.addNotePlaceholder")} value={expandedDraft}
-          onChange={(event) => setExpandedDraft(event.target.value)} />
+          onChange={(event) => setExpandedDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.stopPropagation();
+              saveNote(expandedDraft);
+              setExpanded(false);
+            }
+          }} />
         <div className="df-notes-editor-actions">
           <Button variant="text" onClick={() => setExpanded(false)}>{t(lang, "drawer.cancel")}</Button>
           <Button variant="primary" type="submit">{t(lang, "drawer.save")}</Button>
@@ -156,9 +179,9 @@ export function EditorDateDialog({ open, label, lang, onClose, onSave, children 
   </Modal>;
 }
 
-export function EditorDate({ label, value, emptyLabel, today, weekStartsOn, minDate, lang, onChange, clearable, outlined }: {
+export function EditorDate({ label, value, emptyLabel, today, weekStartsOn, minDate, lang, onChange, clearable, outlined, shortcutKey }: {
   label: string; value: string; today: string; weekStartsOn: 0 | 1; minDate?: string;
-  lang: Language; onChange: (value: string) => void; clearable?: boolean; outlined?: boolean; emptyLabel?: string;
+  lang: Language; onChange: (value: string) => void; clearable?: boolean; outlined?: boolean; emptyLabel?: string; shortcutKey?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -169,7 +192,11 @@ export function EditorDate({ label, value, emptyLabel, today, weekStartsOn, minD
   const dateLabel = localizedDate || emptyLabel;
   const Trigger = outlined ? Button : EditorInlineButton;
   return <>
-    <Trigger className={outlined ? "df-editor-date" : undefined} aria-haspopup="dialog" onClick={() => {
+    <Trigger className={outlined ? "df-editor-date" : undefined} aria-haspopup="dialog"
+      data-editor-date-trigger="true"
+      data-shortcut-tip={shortcutKey ? label : undefined}
+      data-shortcut-keys={shortcutKey}
+      onClick={() => {
       const selected = localizedDate ? value : "";
       setDraft(selected);
       setMonth((selected || (minDate && minDate > today ? minDate : today)).slice(0, 7));

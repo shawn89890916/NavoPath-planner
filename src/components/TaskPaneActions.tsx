@@ -235,7 +235,7 @@ export default function TaskPaneActions({
         className="df-candidate-header-icon"
         label={t(lang, "candidate.collapse")}
         data-shortcut-tip={t(lang, "candidate.collapse")}
-        data-shortcut-keys="\\"
+        data-shortcut-keys={"\\"}
         data-shortcut-id="toggle-sidebar"
         onClick={collapse}
         icon={right ? <UiPanelRightCloseIcon size={17} /> : <UiPanelLeftCloseIcon size={17} />}

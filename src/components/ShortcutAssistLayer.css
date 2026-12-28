@@ -57,6 +57,12 @@
 .ui-alt-key-badge[data-side="left"] {
   transform: translate(-100%, -50%);
 }
+.ui-alt-key-badge[data-side="right"] {
+  transform: translate(0, -50%);
+}
+.ui-alt-key-badge[data-side="top"] {
+  transform: translate(-50%, calc(-100% - 2px));
+}
 .ui-alt-key-badge .ui-kbd {
   border-color: transparent;
   background: transparent;

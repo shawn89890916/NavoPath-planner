@@ -36,20 +36,44 @@ type AltBadgeItem = {
   text: string;
 };
 
+type AltBadgeSide = "left" | "right" | "top" | "bottom";
+type SurfaceKind = "workspace" | "drawer" | "panel";
+
+type ActiveSurface = {
+  element: HTMLElement | null;
+  kind: SurfaceKind;
+};
+
+type BadgeBox = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
 type AltKeyBadgeItem = {
   id: string;
   left: number;
   top: number;
   keys: string;
-  side?: "left" | "bottom";
+  side: AltBadgeSide;
 };
 
 function isFinePointer(): boolean {
   return typeof window !== "undefined" && Boolean(window.matchMedia?.("(hover: hover) and (pointer: fine)").matches);
 }
 
-function isElementVisibleInBounds(el: HTMLElement, bounds: DOMRect | { left: number; top: number; right: number; bottom: number }): boolean {
-  if (el.closest('[aria-hidden="true"], [inert], [hidden]')) return false;
+function elMatches(el: Element | null | undefined, selector: string): boolean {
+  return Boolean(el && typeof el.matches === "function" && el.matches(selector));
+}
+
+function elClosest(el: Element | null | undefined, selector: string): Element | null {
+  if (!el || typeof el.closest !== "function") return null;
+  return el.closest(selector);
+}
+
+function isElementVisibleInBounds(el: HTMLElement, bounds: DOMRect | BadgeBox): boolean {
+  if (elClosest(el, '[aria-hidden="true"], [inert], [hidden]')) return false;
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return false;
   const cx = rect.left + rect.width / 2;
@@ -57,38 +81,110 @@ function isElementVisibleInBounds(el: HTMLElement, bounds: DOMRect | { left: num
   return cx >= bounds.left && cx <= bounds.right && cy >= bounds.top && cy <= bounds.bottom;
 }
 
-function resolveAltTargets(): HTMLElement[] {
+function isElementUnoccluded(el: HTMLElement): boolean {
+  if (typeof document.elementFromPoint !== "function") return true;
+  const rect = el.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const vp = { left: 0, top: 0, right: vw, bottom: vh };
+  const cx = Math.max(0, Math.min(vw - 1, rect.left + rect.width / 2));
+  const cy = Math.max(0, Math.min(vh - 1, rect.top + rect.height / 2));
+  const hit = document.elementFromPoint(cx, cy);
+  if (!hit) return true;
+  if (hit === el) return true;
+  if (typeof el.contains === "function" && el.contains(hit)) return true;
+  if (typeof hit.contains === "function" && hit.contains(el)) return true;
+  if (elClosest(hit, ".ui-alt-overlay, .ui-shortcut-tooltip")) return true;
+  return false;
+}
+
+function classifySurface(el: HTMLElement): SurfaceKind {
+  if (elMatches(el, ".df-drawer") || elClosest(el, ".df-drawer")) return "drawer";
+  if (elMatches(el, ".df-utility-panel, .df-proactive-center, .df-command-palette, .df-ai-panel-reference")) return "panel";
+  return "drawer";
+}
+
+function resolveActiveSurface(): ActiveSurface {
+  const vp: BadgeBox = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const modals = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]'))
+    .filter((el) => !elMatches(el, ".ui-shortcut-modal") && isElementVisibleInBounds(el, vp));
+  if (modals.length > 0) {
+    const top = modals[modals.length - 1];
+    return { element: top, kind: classifySurface(top) };
+  }
+  const orderedSelectors: Array<[string, SurfaceKind]> = [
+    [".df-drawer", "drawer"],
+    [".df-command-palette", "panel"],
+    [".df-proactive-center", "panel"],
+    [".df-utility-panel", "panel"],
+  ];
+  for (const [selector, kind] of orderedSelectors) {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el && isElementVisibleInBounds(el, vp)) return { element: el, kind };
+  }
+  const aiPanel = document.querySelector<HTMLElement>(".df-ai-panel-reference");
+  if (aiPanel && isElementVisibleInBounds(aiPanel, vp)) {
+    const docked = elMatches(aiPanel, ".is-docked");
+    const activeEl = typeof document.activeElement !== "undefined" ? document.activeElement : null;
+    const focusedInside = Boolean(activeEl && typeof aiPanel.contains === "function" && aiPanel.contains(activeEl));
+    if (!docked || focusedInside) return { element: aiPanel, kind: "panel" };
+  }
+  return { element: null, kind: "workspace" };
+}
+
+function resolveAltTargets(surface: HTMLElement | null): HTMLElement[] {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const vp: BadgeBox = { left: 0, top: 0, right: vw, bottom: vh };
+
+  if (surface) {
+    const settingsRail = elMatches(surface, ".df-settings-rail")
+      ? surface
+      : surface.querySelector<HTMLElement>(".df-settings-rail");
+    if (settingsRail && isElementVisibleInBounds(settingsRail, vp)) {
+      const railRect = settingsRail.getBoundingClientRect();
+      const items = Array.from(settingsRail.querySelectorAll<HTMLElement>('[data-alt-select="settings-nav"]'))
+        .filter((el) => isElementVisibleInBounds(el, railRect) && isElementUnoccluded(el));
+      if (items.length) return items.slice(0, 9);
+    }
+
+    const notifications = Array.from(surface.querySelectorAll<HTMLElement>('[data-alt-select="notification"]'))
+      .filter((el) => isElementVisibleInBounds(el, vp) && isElementUnoccluded(el));
+    if (notifications.length) return notifications.slice(0, 9);
+
+    const drawerItems = Array.from(surface.querySelectorAll<HTMLElement>('[data-alt-select="drawer-item"]'))
+      .filter((el) => isElementVisibleInBounds(el, vp) && isElementUnoccluded(el));
+    if (drawerItems.length) return drawerItems.slice(0, 9);
+
+    return [];
+  }
 
   const settingsRail = document.querySelector<HTMLElement>(".df-settings-rail");
   if (settingsRail && isElementVisibleInBounds(settingsRail, vp)) {
     const railRect = settingsRail.getBoundingClientRect();
     const items = Array.from(settingsRail.querySelectorAll<HTMLElement>('[data-alt-select="settings-nav"]'))
-      .filter((el) => isElementVisibleInBounds(el, railRect));
+      .filter((el) => isElementVisibleInBounds(el, railRect) && isElementUnoccluded(el));
     if (items.length) return items.slice(0, 9);
   }
 
   const candidateList = document.querySelector<HTMLElement>(".df-candidate-list");
   if (candidateList && isElementVisibleInBounds(candidateList, vp)) {
     const listRect = candidateList.getBoundingClientRect();
-    const clipped = {
+    const clipped: BadgeBox = {
       left: Math.max(0, listRect.left),
       top: Math.max(0, listRect.top),
       right: Math.min(vw, listRect.right),
       bottom: Math.min(vh, listRect.bottom),
     };
     const items = Array.from(candidateList.querySelectorAll<HTMLElement>('[data-alt-select="candidate"]'))
-      .filter((el) => isElementVisibleInBounds(el, clipped));
+      .filter((el) => isElementVisibleInBounds(el, clipped) && isElementUnoccluded(el));
     if (items.length) return items.slice(0, 9);
   }
 
-  const timeline = document.getElementById("df-execute-timeline");
+  const timeline = typeof document.getElementById === "function" ? document.getElementById("df-execute-timeline") : null;
   if (timeline && isElementVisibleInBounds(timeline, vp)) {
     const timelineRect = timeline.getBoundingClientRect();
     const items = Array.from(timeline.querySelectorAll<HTMLElement>('[data-alt-select="timeline"]'))
-      .filter((el) => isElementVisibleInBounds(el, timelineRect))
+      .filter((el) => isElementVisibleInBounds(el, timelineRect) && isElementUnoccluded(el))
       .sort((a, b) => {
         const ra = a.getBoundingClientRect();
         const rb = b.getBoundingClientRect();
@@ -100,30 +196,91 @@ function resolveAltTargets(): HTMLElement[] {
   return [];
 }
 
-function collectAltControlBadges(): AltKeyBadgeItem[] {
-  const vp = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+function estimateKeyBadgeSize(keys: string): { w: number; h: number } {
+  const display = keys.replace(/Ctrl\/Cmd/g, "Ctrl");
+  return { w: Math.max(22, display.length * 7 + 14), h: 20 };
+}
+
+function computeBadgeBox(left: number, top: number, side: AltBadgeSide, w: number, h: number): BadgeBox {
+  if (side === "left") return { left: left - w, top: top - h / 2, right: left, bottom: top + h / 2 };
+  if (side === "right") return { left, top: top - h / 2, right: left + w, bottom: top + h / 2 };
+  if (side === "top") return { left: left - w / 2, top: top - h - 2, right: left + w / 2, bottom: top - 2 };
+  return { left: left - w / 2, top: top + 2, right: left + w / 2, bottom: top + h + 2 };
+}
+
+function boxesOverlap(a: BadgeBox, b: BadgeBox, margin = 3): boolean {
+  return a.left < b.right + margin && a.right + margin > b.left && a.top < b.bottom + margin && a.bottom + margin > b.top;
+}
+
+function insideViewport(box: BadgeBox, vw: number, vh: number): boolean {
+  return box.left >= 6 && box.right <= vw - 6 && box.top >= 6 && box.bottom <= vh - 6;
+}
+
+function anchorForSide(rect: DOMRect, side: AltBadgeSide): { left: number; top: number; side: AltBadgeSide } {
+  if (side === "left") return { left: rect.left - 6, top: rect.top + rect.height / 2, side };
+  if (side === "right") return { left: rect.right + 4, top: rect.top + rect.height / 2, side };
+  if (side === "top") return { left: rect.left + rect.width / 2, top: rect.top - 2, side };
+  return { left: rect.left + rect.width / 2, top: rect.bottom, side };
+}
+
+function preferredSideForControl(el: HTMLElement, rect: DOMRect, vh: number): AltBadgeSide {
+  const explicit = el.dataset.shortcutBadgeSide;
+  if (explicit === "left" || explicit === "right" || explicit === "top" || explicit === "bottom") return explicit;
+  if (elMatches(el, ".df-date-arrow.left")) return "right";
+  if (elMatches(el, ".df-date-arrow.right")) return "left";
+  if (elClosest(el, ".df-view-switch-vertical") || elMatches(el, ".df-add-fab, .df-ai-fab, .df-detail-close")) return "left";
+  if (rect.bottom > vh - 46) return "top";
+  return "bottom";
+}
+
+function collectAltControlBadges(surface: HTMLElement | null, reserved: BadgeBox[]): AltKeyBadgeItem[] {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const vp: BadgeBox = { left: 0, top: 0, right: vw, bottom: vh };
   const result: AltKeyBadgeItem[] = [];
   const seenKeys = new Set<string>();
-  const controls = Array.from(document.querySelectorAll<HTMLElement>("[data-shortcut-keys]"));
+  const placed: BadgeBox[] = [
+    ...reserved,
+    // Keep clear of the bottom hint bar
+    { left: Math.max(0, vw / 2 - 280), top: vh - 52, right: Math.min(vw, vw / 2 + 280), bottom: vh },
+  ];
+  const root: Document | HTMLElement = surface ?? document;
+  const controls = Array.from(root.querySelectorAll<HTMLElement>("[data-shortcut-keys]"));
   for (const el of controls) {
-    if (!isElementVisibleInBounds(el, vp)) continue;
+    if (!isElementVisibleInBounds(el, vp) || !isElementUnoccluded(el)) continue;
     const keys = el.dataset.shortcutKeys;
     if (!keys || seenKeys.has(keys)) continue;
     seenKeys.add(keys);
     const rect = el.getBoundingClientRect();
-    const inVerticalRail = Boolean(el.closest(".df-view-switch-vertical"));
-    result.push(inVerticalRail ? {
+    const { w, h } = estimateKeyBadgeSize(keys);
+    const preferred = preferredSideForControl(el, rect, vh);
+    const sideOrder: AltBadgeSide[] = ([preferred, "top", "bottom", "left", "right"] as AltBadgeSide[])
+      .filter((s, i, arr) => arr.indexOf(s) === i);
+    let chosen: { left: number; top: number; side: AltBadgeSide; box: BadgeBox } | null = null;
+    for (const side of sideOrder) {
+      const base = anchorForSide(rect, side);
+      const offsets = side === "left" || side === "right"
+        ? [{ dx: 0, dy: 0 }, { dx: 0, dy: -24 }, { dx: 0, dy: 24 }]
+        : [{ dx: 0, dy: 0 }, { dx: -26, dy: 0 }, { dx: 26, dy: 0 }, { dx: 0, dy: side === "top" ? -22 : 22 }];
+      for (const { dx, dy } of offsets) {
+        const left = base.left + dx;
+        const top = base.top + dy;
+        const box = computeBadgeBox(left, top, side, w, h);
+        if (!insideViewport(box, vw, vh)) continue;
+        if (placed.some((other) => boxesOverlap(box, other))) continue;
+        chosen = { left, top, side, box };
+        break;
+      }
+      if (chosen) break;
+    }
+    if (!chosen) continue;
+    placed.push(chosen.box);
+    result.push({
       id: `${keys}-${Math.round(rect.left)}-${Math.round(rect.top)}`,
-      left: Math.max(24, rect.left - 6),
-      top: Math.max(12, Math.min(window.innerHeight - 12, rect.top + rect.height / 2)),
+      left: chosen.left,
+      top: chosen.top,
       keys,
-      side: "left",
-    } : {
-      id: `${keys}-${Math.round(rect.left)}-${Math.round(rect.top)}`,
-      left: Math.max(18, Math.min(window.innerWidth - 18, rect.left + rect.width / 2)),
-      top: Math.max(2, Math.min(window.innerHeight - 24, rect.bottom)),
-      keys,
-      side: "bottom",
+      side: chosen.side,
     });
   }
   return result;
@@ -175,8 +332,8 @@ export default function ShortcutAssistLayer({
   const showTimerRef = useRef<number | null>(null);
   const warmUntilRef = useRef(0);
 
-  const [altOverlay, setAltOverlay] = useState<{ items: AltBadgeItem[]; controls: AltKeyBadgeItem[] } | null>(null);
-  const altOverlayRef = useRef<{ items: AltBadgeItem[]; controls: AltKeyBadgeItem[] } | null>(null);
+  const [altOverlay, setAltOverlay] = useState<{ items: AltBadgeItem[]; controls: AltKeyBadgeItem[]; surfaceKind: SurfaceKind } | null>(null);
+  const altOverlayRef = useRef<{ items: AltBadgeItem[]; controls: AltKeyBadgeItem[]; surfaceKind: SurfaceKind } | null>(null);
   const altTimerRef = useRef<number | null>(null);
   const altConsumedRef = useRef(false);
   altOverlayRef.current = altOverlay;
@@ -295,7 +452,8 @@ export default function ShortcutAssistLayer({
     const showAltNow = () => {
       if (cheatsheetOpen) return;
       const prefix = apple ? "⌥+" : "Alt+";
-      const targets = resolveAltTargets();
+      const active = resolveActiveSurface();
+      const targets = resolveAltTargets(active.element);
       const items: AltBadgeItem[] = targets.map((el, index) => {
         const rect = el.getBoundingClientRect();
         return {
@@ -305,10 +463,16 @@ export default function ShortcutAssistLayer({
           text: `${prefix}${index + 1}`,
         };
       });
-      const controls = collectAltControlBadges();
-      if (items.length || controls.length) {
+      const reservedItems: BadgeBox[] = items.map((item) => ({
+        left: item.left - 4,
+        top: item.top - 10,
+        right: item.left + Math.max(36, item.text.length * 7 + 10),
+        bottom: item.top + 10,
+      }));
+      const controls = collectAltControlBadges(active.element, reservedItems);
+      if (items.length || controls.length || active.kind !== "workspace") {
         setTooltip(null);
-        const nextOverlay = { items, controls };
+        const nextOverlay = { items, controls, surfaceKind: active.kind };
         altOverlayRef.current = nextOverlay;
         setAltOverlay(nextOverlay);
       }
@@ -337,7 +501,8 @@ export default function ShortcutAssistLayer({
         const digitMatch = /^Digit([1-9])$/.exec(e.code);
         if (digitMatch) {
           const index = Number(digitMatch[1]) - 1;
-          const targets = resolveAltTargets();
+          const active = resolveActiveSurface();
+          const targets = resolveAltTargets(active.element);
           const chosen = targets[index];
           if (chosen) {
             e.preventDefault();
@@ -458,12 +623,42 @@ export default function ShortcutAssistLayer({
             </span>
           ))}
           <div className="ui-alt-hint-bar">
-            <ShortcutKeys combo={`${altLabel}+1–9`} />
-            <span>{zh ? "选中（再按打开）·" : "Select (twice to open) ·"}</span>
-            <ShortcutKeys combo="G" />
-            <span>{zh ? "跳转 ·" : "Go to ·"}</span>
-            <ShortcutKeys combo="?" />
-            <span>{zh ? "全部快捷键" : "All shortcuts"}</span>
+            {altOverlay.surfaceKind === "drawer" ? (
+              <>
+                <ShortcutKeys combo="Esc" />
+                <span>{zh ? "关闭 ·" : "Close ·"}</span>
+                <ShortcutKeys combo="X" />
+                <span>{zh ? "完成 ·" : "Done ·"}</span>
+                <ShortcutKeys combo="1–3" />
+                <span>{zh ? "优先级 ·" : "Priority ·"}</span>
+                <ShortcutKeys combo="S" />
+                <span>{zh ? "安排 ·" : "Schedule ·"}</span>
+                <ShortcutKeys combo="A" />
+                <span>{zh ? "子任务 ·" : "Subtask ·"}</span>
+                <ShortcutKeys combo="?" />
+                <span>{zh ? "全部快捷键" : "All"}</span>
+              </>
+            ) : altOverlay.surfaceKind === "panel" ? (
+              <>
+                <ShortcutKeys combo="Esc" />
+                <span>{zh ? "关闭 ·" : "Close ·"}</span>
+                <ShortcutKeys combo="/" />
+                <span>{zh ? "聚焦输入/搜索 ·" : "Focus input/search ·"}</span>
+                <ShortcutKeys combo="↑↓" />
+                <span>{zh ? "浏览 ·" : "Navigate ·"}</span>
+                <ShortcutKeys combo="?" />
+                <span>{zh ? "全部快捷键" : "All shortcuts"}</span>
+              </>
+            ) : (
+              <>
+                <ShortcutKeys combo={`${altLabel}+1–9`} />
+                <span>{zh ? "选中（再按打开）·" : "Select (twice to open) ·"}</span>
+                <ShortcutKeys combo="G" />
+                <span>{zh ? "跳转 ·" : "Go to ·"}</span>
+                <ShortcutKeys combo="?" />
+                <span>{zh ? "全部快捷键" : "All shortcuts"}</span>
+              </>
+            )}
           </div>
         </div>,
         document.body,

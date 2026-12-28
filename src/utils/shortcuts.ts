@@ -3,7 +3,7 @@ import { formatShortcutKeys, formatShortcutSteps, isApplePlatform } from "./shor
 
 export { formatShortcutKeys, formatShortcutSteps, isApplePlatform };
 
-export type ShortcutScope = "global" | "chord" | "navigation" | "task" | "placement" | "timeline" | "timer";
+export type ShortcutScope = "global" | "chord" | "navigation" | "task" | "placement" | "drawer" | "timeline" | "timer";
 
 export type ShortcutDefinition = {
   id: string;
@@ -78,6 +78,21 @@ export const SHORTCUTS: ShortcutDefinition[] = [
   { id: "placement-confirm", labelZh: "确认放置到时间轴", labelEn: "Confirm placement on timeline", keys: ["Enter"], scope: "placement" },
   { id: "placement-cancel", labelZh: "取消排程并返回", labelEn: "Cancel placement", keys: ["Esc"], scope: "placement" },
 
+  // Details & Panels (13)
+  { id: "drawer-save", labelZh: "保存并关闭详情/弹窗", labelEn: "Save & close detail/dialog", keys: ["Ctrl/Cmd+Enter"], scope: "drawer" },
+  { id: "drawer-close", labelZh: "关闭当前弹层或面板", labelEn: "Close active popover or panel", keys: ["Esc"], scope: "drawer" },
+  { id: "drawer-priority-direct", labelZh: "直接设置优先级（高/中/低/无）", labelEn: "Set priority directly (High/Med/Low/None)", keys: ["1", "2", "3", "0"], scope: "drawer" },
+  { id: "drawer-project", labelZh: "选择所属项目", labelEn: "Assign project", keys: ["#", "L"], scope: "drawer" },
+  { id: "drawer-due", labelZh: "设置截止日期", labelEn: "Set due date", keys: ["D"], scope: "drawer" },
+  { id: "drawer-repeat", labelZh: "设置重复规则", labelEn: "Edit repeat rule", keys: ["R"], scope: "drawer" },
+  { id: "drawer-subtask", labelZh: "添加子任务", labelEn: "Add subtask", keys: ["A"], scope: "drawer" },
+  { id: "drawer-ai-subtask", labelZh: "AI 自动拆解子任务", labelEn: "Break down with AI", keys: ["Shift+A"], scope: "drawer" },
+  { id: "drawer-notes", labelZh: "编辑备注", labelEn: "Edit notes", keys: ["E"], scope: "drawer" },
+  { id: "ai-new-chat", labelZh: "AI 新建对话", labelEn: "AI: New chat", keys: ["N", "Ctrl/Cmd+Shift+O"], scope: "drawer" },
+  { id: "ai-history", labelZh: "AI 切换历史对话", labelEn: "AI: Toggle history", keys: ["H"], scope: "drawer" },
+  { id: "ai-dock", labelZh: "AI 切换停靠/浮动", labelEn: "AI: Toggle dock mode", keys: ["D"], scope: "drawer" },
+  { id: "settings-search", labelZh: "设置搜索 / AI 聚焦输入框", labelEn: "Settings search / AI focus input", keys: ["/"], scope: "drawer" },
+
   // Timeline (8)
   { id: "previous-date", labelZh: "上一时间范围（按当前视图步长）", labelEn: "Previous range (by view)", keys: ["J"], scope: "timeline" },
   { id: "next-date", labelZh: "下一时间范围（按当前视图步长）", labelEn: "Next range (by view)", keys: ["K"], scope: "timeline" },
@@ -102,6 +117,7 @@ export function shortcutScopeLabel(scope: ShortcutScope, lang: Language): string
       case "navigation": return "键盘导航";
       case "task": return "任务操作";
       case "placement": return "键盘排程（按 S 进入）";
+      case "drawer": return "详情与面板";
       case "timeline": return "时间轴与视图";
       case "timer": return "计时";
     }
@@ -112,6 +128,7 @@ export function shortcutScopeLabel(scope: ShortcutScope, lang: Language): string
     case "navigation": return "Navigation";
     case "task": return "Task actions";
     case "placement": return "Placement mode (S)";
+    case "drawer": return "Details & panels";
     case "timeline": return "Timeline & views";
     case "timer": return "Timer";
   }
@@ -183,7 +200,7 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const hasPrimary = event.ctrlKey || event.metaKey;
   return shortcuts.find((shortcut) => {
-    if (shortcut.scope === "chord" || shortcut.scope === "placement") return false;
+    if (shortcut.scope === "chord" || shortcut.scope === "placement" || shortcut.scope === "drawer") return false;
     return shortcut.keys.some((combo) => {
       if (CONTEXTUAL_KEYS.has(combo)) return false;
       if (combo === "Ctrl/Cmd+Shift+Z") return hasPrimary && event.shiftKey && !event.altKey && !event.repeat && key === "Z";

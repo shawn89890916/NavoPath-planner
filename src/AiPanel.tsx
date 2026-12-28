@@ -5,7 +5,6 @@ import type { AgentAuditEntry, AiConversation, Language, PlannerData, Settings }
 import { fetchAiQuota, watchAiQuota, type AiQuota, type AiAction } from "./aiAssistantApi";
 import type { ParsedAttachment } from "./fileParser";
 import { buildAdaptiveAiWelcome, buildAiMentions, filterAiMentions, type AiMention } from "./aiAdaptiveSuggestions";
-import { clockTimeSpanMinutes } from "./utils/timelineRecords";
 import { t } from "./i18n";
 import { Button, CloseButton, IconButton, UndoButton } from "./components/UiPrimitives";
 import {
@@ -28,11 +27,12 @@ import {
   UiPlusIcon,
   UiSquarePenIcon,
 } from "./components/UiIcons";
-import { SLOT_MINUTES, ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuestionsLazy, AiMarkdownLazy, addMinutes, formatMinutes, MobileSheetDismissHandle, aiStepLabel, AttachmentCard } from "./WorkspacePresentation";
+import { ATTACHMENT_ACCEPT, AiSessionMessage, AiClarificationQuestionsLazy, AiMarkdownLazy, MobileSheetDismissHandle, aiStepLabel, AttachmentCard } from "./WorkspacePresentation";
 
 const AiComposerPopoverLazy = lazy(() => import("./components/AiComposerPopover"));
 const AiHistoryDrawerLazy = lazy(() => import("./components/AiHistoryDrawer"));
 const AiAgentCardLazy = lazy(() => import("./components/AiAgentCard"));
+const AiActionListLazy = lazy(() => import("./components/AiActionList"));
 const ComposerMenu = lazy(() => import("./components/AiComposerMenu"));
 
 export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, habitList, noteList, pluginList, adaptivePersonalizationEnabled = true, workspaceData, onEnablePlugin, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, modelLabels, reasoningMode = "instant", onEffort, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string, mentions?: AiMention[]) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; habitList?: { id: string; title: string }[]; noteList?: { id: string; content: string }[]; pluginList?: { id: string; title: string; enabled: boolean }[]; adaptivePersonalizationEnabled?: boolean; workspaceData?: PlannerData | null; onEnablePlugin?: (pluginId: string) => void | Promise<unknown>; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; modelLabels?: Record<string, string>; reasoningMode?: Settings["reasoningMode"]; onEffort?: (mode: Settings["reasoningMode"]) => void; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
@@ -56,6 +56,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   const exhausted = !byok && quota?.remaining === 0;
   const canChat = (globalAgentAvailable || byok) && !exhausted;
   const zh = lang === "zh";
+  const isDemo = Boolean(embedded && demoControls);
 
   const projects = projectList || [];
   const tasks = taskList || [];
@@ -130,40 +131,20 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     panelRef.current?.style.setProperty("cursor", cursor);
     panelRef.current?.querySelector<HTMLElement>(".df-ai-panel-head")?.style.setProperty("cursor", cursor);
   };
+  const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
   const updateDesktopPanelInteraction = (event: React.PointerEvent<HTMLElement>) => {
-    const interaction = desktopInteractionRef.current;
-    if (!interaction || interaction.pointerId !== event.pointerId) return;
-    const deltaX = event.clientX - interaction.startX;
-    const deltaY = event.clientY - interaction.startY;
-    const maxWidth = Math.max(420, window.innerWidth - 16);
-    const maxHeight = Math.max(360, window.innerHeight - 16);
-    const isMove = interaction.kind === "move";
-    const resizeWest = !isMove && interaction.kind.includes("w");
-    const resizeEast = !isMove && interaction.kind.includes("e");
-    const resizeNorth = !isMove && interaction.kind.includes("n");
-    const resizeSouth = !isMove && interaction.kind.includes("s");
-    const right = interaction.bounds.left + interaction.bounds.width;
-    const bottom = interaction.bounds.top + interaction.bounds.height;
-    const left = isMove
-      ? Math.min(Math.max(interaction.bounds.left + deltaX, 8), window.innerWidth - interaction.bounds.width - 8)
-      : resizeWest
-        ? Math.min(Math.max(interaction.bounds.left + deltaX, 8), right - 420)
-        : interaction.bounds.left;
-    const top = isMove
-      ? Math.min(Math.max(interaction.bounds.top + deltaY, 8), window.innerHeight - interaction.bounds.height - 8)
-      : resizeNorth
-        ? Math.min(Math.max(interaction.bounds.top + deltaY, 8), bottom - 360)
-        : interaction.bounds.top;
-    const width = resizeWest
-      ? right - left
-      : resizeEast
-        ? Math.min(Math.max(interaction.bounds.width + deltaX, 420), maxWidth - interaction.bounds.left)
-        : interaction.bounds.width;
-    const height = resizeNorth
-      ? bottom - top
-      : resizeSouth
-        ? Math.min(Math.max(interaction.bounds.height + deltaY, 360), maxHeight - interaction.bounds.top)
-        : interaction.bounds.height;
+    const it = desktopInteractionRef.current;
+    if (!it || it.pointerId !== event.pointerId) return;
+    const dx = event.clientX - it.startX;
+    const dy = event.clientY - it.startY;
+    const b = it.bounds;
+    const move = it.kind === "move";
+    const right = b.left + b.width;
+    const bottom = b.top + b.height;
+    const left = move ? clamp(b.left + dx, 8, window.innerWidth - b.width - 8) : it.kind.includes("w") ? clamp(b.left + dx, 8, right - 420) : b.left;
+    const top = move ? clamp(b.top + dy, 8, window.innerHeight - b.height - 8) : it.kind.includes("n") ? clamp(b.top + dy, 8, bottom - 360) : b.top;
+    const width = !move && it.kind.includes("w") ? right - left : !move && it.kind.includes("e") ? clamp(b.width + dx, 420, Math.max(420, window.innerWidth - 16) - b.left) : b.width;
+    const height = !move && it.kind.includes("n") ? bottom - top : !move && it.kind.includes("s") ? clamp(b.height + dy, 360, Math.max(360, window.innerHeight - 16) - b.top) : b.height;
     setDesktopBounds({ left, top, width, height });
   };
   const endDesktopPanelInteraction = (event: React.PointerEvent<HTMLElement>) => {
@@ -250,43 +231,19 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     [allMentions, composerPopover],
   );
   const text = {
-    thinking: lang === "zh" ? "正在思考" : "Thinking",
-    chats: lang === "zh" ? "对话" : "Chats",
-    newChat: lang === "zh" ? "新对话" : "New",
-    historyTitle: lang === "zh" ? "历史对话" : "Conversation history",
-    parsed: lang === "zh" ? "建议操作" : "Suggested actions",
-    selectAll: lang === "zh" ? "全选" : "All",
-    selectNone: lang === "zh" ? "全不选" : "None",
-    itemUnit: lang === "zh" ? "项" : "items",
-    task: lang === "zh" ? "任务" : "Task",
-    unassigned: lang === "zh" ? "未归属" : "Unassigned",
-    cancelRound: lang === "zh" ? "取消本轮" : "Reject round",
-    addSelected: lang === "zh" ? "一键添加选中项" : "Add selected",
-    viewMemory: lang === "zh" ? "查看记忆" : "View memory",
+    thinking: zh ? "正在思考" : "Thinking",
+    chats: zh ? "对话" : "Chats",
+    newChat: zh ? "新对话" : "New",
+    historyTitle: zh ? "历史对话" : "Conversation history",
+    itemUnit: zh ? "项" : "items",
+    viewMemory: zh ? "查看记忆" : "View memory",
   };
-  const timeOptions = ["08:00", "09:00", "10:00", "14:00", "16:00", "18:00", "20:00", "21:00"];
-  const durationOptions = [15, 30, 45, 60, 90, 120, 150, 180];
+  const tip = (label: string, keys: string) => ({ "data-shortcut-tip": label, "data-shortcut-keys": keys });
   const latestAssistantIndex = messages.reduce((latest, message, index) => message.role === "assistant" ? index : latest, -1);
   const clarificationDisabled = (message: AiSessionMessage, index: number) => index !== latestAssistantIndex
     || messages.slice(index + 1).some((next) => next.role === "user")
     || busy
     || Boolean(message.agent?.decisionState === "pending" && message.agent.pending.length > 0);
-  const menuIs = (messageId: string, index: number, kind: "time" | "duration" | "project") => editMenu?.messageId === messageId && editMenu.index === index && editMenu.kind === kind;
-  const toggleMenu = (messageId: string, index: number, kind: "time" | "duration" | "project") => {
-    setEditMenu((current) => current?.messageId === messageId && current.index === index && current.kind === kind ? null : { messageId, index, kind });
-  };
-  const patchTime = (messageId: string, index: number, action: Record<string, unknown>, startTime: string) => {
-    const minutes = Number(action.durationMinutes) || (typeof action.end === "string" || typeof action.endTime === "string"
-      ? Math.max(clockTimeSpanMinutes(startTime, (action.end || action.endTime) as string), SLOT_MINUTES)
-      : 60);
-    onPatchAction(messageId, index, { start: startTime, startTime, end: addMinutes(startTime, minutes), endTime: addMinutes(startTime, minutes), durationMinutes: minutes });
-    setEditMenu(null);
-  };
-  const patchDuration = (messageId: string, index: number, action: Record<string, unknown>, minutes: number) => {
-    const startTime = (action.start || action.startTime) as string | undefined;
-    onPatchAction(messageId, index, { durationMinutes: minutes, ...(startTime ? { end: addMinutes(startTime, minutes), endTime: addMinutes(startTime, minutes) } : {}) });
-    setEditMenu(null);
-  };
   const acceptAttachment = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) onAttachment(file);
@@ -350,30 +307,42 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     setShowScrollBottom(false);
     body.scrollTo({ top: body.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
-  const handlePanelKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Escape") return;
-    if (composerMenu) {
-      setComposerMenu(null);
-      event.preventDefault();
-      event.stopPropagation();
-    } else if (composerPopover) {
-      setComposerPopover(null);
-      composerTextareaRef.current?.focus();
-      event.preventDefault?.();
-      event.stopPropagation?.();
-    } else if (editMenu) {
-      setEditMenu(null);
-      event.preventDefault();
-      event.stopPropagation();
-    } else if (headMoreRef.current?.open) {
-      headMoreRef.current.open = false;
-      event.preventDefault();
-      event.stopPropagation();
+  const handlePanelKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.defaultPrevented || e.nativeEvent?.isComposing || globalThis.document?.querySelector?.(".ui-shortcut-modal,.df-command-palette")) return;
+    if (e.key === "Escape") {
+      if (composerMenu) setComposerMenu(null);
+      else if (composerPopover) { setComposerPopover(null); composerTextareaRef.current?.focus(); }
+      else if (editMenu) setEditMenu(null);
+      else if (headMoreRef.current?.open) headMoreRef.current.open = false;
+      else return;
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      return;
     }
+    const mod = e.ctrlKey || e.metaKey;
+    const tEl = e.target as HTMLElement | null;
+    if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "o") {
+      if (showHistoryControls) { e.preventDefault(); onNewConversation(); }
+      return;
+    }
+    if (mod || e.altKey || e.shiftKey || /^(INPUT|TEXTAREA|SELECT)$/.test(tEl?.tagName || "") || tEl?.isContentEditable) return;
+    const k = e.key.toLowerCase();
+    const act = k === "n" && showHistoryControls ? onNewConversation
+      : k === "h" && showHistoryControls ? onToggleConversationList
+      : k === "d" && !workspace && !isDemo ? () => { desktopInteractionRef.current = null; onDock(!docked); }
+      : e.key === "/" ? () => composerTextareaRef.current?.focus()
+      : k === "i" && !isDemo ? onClose
+      : null;
+    if (act) { e.preventDefault(); act(); }
   };
+  const closeLabel = t(lang, "aiPanel.close");
+  const msgActions = (m: AiSessionMessage) => !demoControls && m.content ? <div className="df-ai-message-actions" aria-label={zh ? "消息操作" : "Message actions"}>
+    <button type="button" onClick={() => { setInput(m.content); composerTextareaRef.current?.focus(); }}><UiPencilIcon size={12} /><span>{zh ? "修改" : "Edit"}</span></button>
+    <button type="button" onClick={() => copyMessage(m.id, m.content)}>{copiedMessageId === m.id ? <UiCheckIcon size={12} /> : <UiCopyIcon size={12} />}<span>{copiedMessageId === m.id ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}</span></button>
+  </div> : null;
   const dockLabel = docked
-    ? (lang === "zh" ? "恢复浮动窗口" : "Undock to floating window")
-    : (lang === "zh" ? "停靠到侧栏" : "Dock to sidebar");
+    ? (zh ? "恢复浮动窗口" : "Undock to floating window")
+    : (zh ? "停靠到侧栏" : "Dock to sidebar");
   const showQuotaInFooter = !demoControls && exhausted && messages.length > 0;
   const showHistoryControls = !demoControls && !loginForm && (canChat || messages.length > 0);
   const accessNotice = !demoControls && !canChat && (showQuotaInFooter ? (
@@ -439,21 +408,21 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
       </div>
       <div className="df-ai-head-actions">
         {showHistoryControls && <>
-        <button className="df-ai-reference-tool new-chat" onClick={onNewConversation} aria-label={text.newChat} title={text.newChat}><UiSquarePenIcon size={17} /></button>
-        <button className={`df-ai-reference-tool history ${conversationListOpen ? "active" : ""}`} onClick={onToggleConversationList} aria-label={text.chats} title={text.chats}><UiHistoryIcon size={17} /></button>
+        <button className="df-ai-reference-tool new-chat" onClick={onNewConversation} aria-label={text.newChat} {...tip(text.newChat, "N")}><UiSquarePenIcon size={17} /></button>
+        <button className={`df-ai-reference-tool history ${conversationListOpen ? "active" : ""}`} onClick={onToggleConversationList} aria-label={text.chats} {...tip(text.chats, "H")}><UiHistoryIcon size={17} /></button>
         </>}
-        {!workspace && !(embedded && demoControls) && <IconButton className={`df-ai-reference-tool dock${docked ? " active" : ""}`} icon={<UiDockSidebarIcon size={18} />} label={dockLabel} aria-pressed={docked} onClick={() => {
+        {!workspace && !isDemo && <IconButton className={`df-ai-reference-tool dock${docked ? " active" : ""}`} icon={<UiDockSidebarIcon size={18} />} label={dockLabel} aria-pressed={docked} {...tip(dockLabel, "D")} onClick={() => {
           desktopInteractionRef.current = null;
           onDock(!docked);
         }} />}
         {!demoControls && !loginForm && <details ref={headMoreRef} className="df-ai-head-more">
-          <summary className="df-ai-reference-tool" aria-label={lang === "zh" ? "更多选项" : "More options"} title={lang === "zh" ? "更多选项" : "More options"}><UiMoreIcon size={18} /></summary>
+          <summary className="df-ai-reference-tool" aria-label={zh ? "更多选项" : "More options"} title={zh ? "更多选项" : "More options"}><UiMoreIcon size={18} /></summary>
           <div className="df-ai-head-menu">
-            <button className={auditOpen ? "active" : ""} onClick={() => { if (headMoreRef.current) headMoreRef.current.open = false; onToggleAudit(); }}>{lang === "zh" ? "Agent 审计" : "Agent audit"}</button>
-            <button onClick={() => { if (headMoreRef.current) headMoreRef.current.open = false; onOpenMemorySettings(); }}>{lang === "zh" ? "AI 设置" : "AI settings"}</button>
+            <button className={auditOpen ? "active" : ""} onClick={() => { if (headMoreRef.current) headMoreRef.current.open = false; onToggleAudit(); }}>{zh ? "Agent 审计" : "Agent audit"}</button>
+            <button onClick={() => { if (headMoreRef.current) headMoreRef.current.open = false; onOpenMemorySettings(); }}>{zh ? "AI 设置" : "AI settings"}</button>
           </div>
         </details>}
-        {!(embedded && demoControls) && <CloseButton className="df-ai-reference-tool close" onClick={onClose} label={t(lang, "aiPanel.close")} />}
+        {!isDemo && <CloseButton className="df-ai-reference-tool close" onClick={onClose} label={closeLabel} {...tip(closeLabel, "Esc")} />}
       </div>
     </div>
     {loginForm ? <div className="df-ai-panel-body df-ai-signin-body">
@@ -495,7 +464,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
     }}>
       {!showQuotaInFooter && accessNotice && <div className="df-ai-reference-empty">{accessNotice}</div>}
       {messages.length === 0 && (canChat || demoControls) && <div className="df-ai-reference-empty">
-        {demoControls && <div className="df-ai-reference-prompt">{lang === "zh" ? "今天想推进的几件事" : "A few things for today"}</div>}
+        {demoControls && <div className="df-ai-reference-prompt">{zh ? "今天想推进的几件事" : "A few things for today"}</div>}
         {demoControls}
         {!demoControls && canChat && <div className="df-ai-welcome df-ai-codex-empty">
           <span className="df-ai-codex-mark" aria-hidden="true"><UiChatIcon size={24} strokeWidth={1.7} /></span>
@@ -517,7 +486,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           </div>
           {globalAgentAvailable && <div className="df-ai-capability-state ready">
             <span aria-hidden="true">●</span>
-            <small>{lang === "zh" ? "已连接完整工作区 · 支持 @任务/项目/习惯 与插件引导" : "Full workspace connected · @mention tasks, projects, habits & plugins"}</small>
+            <small>{zh ? "已连接完整工作区 · 支持 @任务/项目/习惯 与插件引导" : "Full workspace connected · @mention tasks, projects, habits & plugins"}</small>
           </div>}
         </div>}
       </div>}
@@ -526,12 +495,9 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
         {message.role === "user" ? <>
           <div className="df-ai-msg-bubble user"><span>{message.content}</span></div>
           {message.attachment && <AttachmentCard attachment={message.attachment} referenced />}
-          {!demoControls && message.content && <div className="df-ai-message-actions" aria-label={lang === "zh" ? "消息操作" : "Message actions"}>
-            <button type="button" onClick={() => { setInput(message.content); composerTextareaRef.current?.focus(); }}><UiPencilIcon size={12} /><span>{lang === "zh" ? "修改" : "Edit"}</span></button>
-            <button type="button" onClick={() => copyMessage(message.id, message.content)}>{copiedMessageId === message.id ? <UiCheckIcon size={12} /> : <UiCopyIcon size={12} />}<span>{copiedMessageId === message.id ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}</span></button>
-          </div>}
+          {msgActions(message)}
         </> : <>
-          {!(embedded && demoControls) && <div className={`df-ai-assistant-label ${message.status === "thinking" ? "active" : ""}`}><span aria-hidden="true"><UiChatIcon size={14} strokeWidth={1.8} /></span><small>NavoPath AI</small></div>}
+          {!isDemo && <div className={`df-ai-assistant-label ${message.status === "thinking" ? "active" : ""}`}><span aria-hidden="true"><UiChatIcon size={14} strokeWidth={1.8} /></span><small>NavoPath AI</small></div>}
           {message.status === "thinking" && !message.content && (!message.steps || message.steps.length === 0) && (
             <div className="df-ai-thinking-indicator" role="status">
               <span className="df-ai-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -541,7 +507,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           {message.steps && message.steps.length > 0 && <details className={`df-ai-progress ${message.status === "thinking" ? "thinking" : ""}`} open={message.status === "thinking"}>
             <summary>
               <span className="df-ai-progress-icon" aria-hidden="true">{message.status === "error" ? "!" : message.status === "thinking" ? "●" : "✓"}</span>
-              <span>{message.status === "thinking" ? aiStepLabel(message.steps.find((step) => step.status === "running") || message.steps[message.steps.length - 1]!, lang) : message.status === "error" ? (lang === "zh" ? "处理失败" : "Processing failed") : (lang === "zh" ? "处理完成" : "Completed")}</span>
+              <span>{message.status === "thinking" ? aiStepLabel(message.steps.find((step) => step.status === "running") || message.steps[message.steps.length - 1]!, lang) : message.status === "error" ? (zh ? "处理失败" : "Processing failed") : (zh ? "处理完成" : "Completed")}</span>
               <small>{message.steps.filter((step) => step.status === "done").length}/{message.steps.length}</small>
               <UiChevronDownIcon size={14} className="df-ai-progress-chevron" />
             </summary>
@@ -549,8 +515,8 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
               {message.steps.map((step, index) => <div className={`df-ai-step ${step.status}`} key={`${step.label}-${index}`}><span className="df-ai-step-status" aria-hidden="true">{step.status === "done" ? "✓" : step.status === "error" ? "!" : step.status === "running" ? "●" : "·"}</span><span>{aiStepLabel(step, lang)}</span></div>)}
             </div>
           </details>}
-          {message.content && <div className={`df-ai-reply ${message.status === "error" ? "error" : ""}`}>{message.streaming || (embedded && demoControls && message.status === "thinking") ? <p className="df-ai-streaming-text" data-streaming={message.streaming || undefined}>{message.content}</p> : <Suspense fallback={<p>{lang === "zh" ? "正在排版答案…" : "Formatting answer…"}</p>}><AiMarkdownLazy>{message.content}</AiMarkdownLazy></Suspense>}</div>}
-          {message.clarifications && message.clarifications.length > 0 && <Suspense fallback={<p role="status">{lang === "zh" ? "加载中…" : "Loading…"}</p>}><AiClarificationQuestionsLazy clarifications={message.clarifications} lang={lang} disabled={clarificationDisabled(message, messageIndex)} onSubmit={onSend} /></Suspense>}
+          {message.content && <div className={`df-ai-reply ${message.status === "error" ? "error" : ""}`}>{message.streaming || (isDemo && message.status === "thinking") ? <p className="df-ai-streaming-text" data-streaming={message.streaming || undefined}>{message.content}</p> : <Suspense fallback={<p>{zh ? "正在排版答案…" : "Formatting answer…"}</p>}><AiMarkdownLazy>{message.content}</AiMarkdownLazy></Suspense>}</div>}
+          {message.clarifications && message.clarifications.length > 0 && <Suspense fallback={<p role="status">{zh ? "加载中…" : "Loading…"}</p>}><AiClarificationQuestionsLazy clarifications={message.clarifications} lang={lang} disabled={clarificationDisabled(message, messageIndex)} onSubmit={onSend} /></Suspense>}
           {message.agent && (
             <Suspense fallback={null}>
               <AiAgentCardLazy
@@ -566,92 +532,37 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             </Suspense>
           )}
           {message.plan && message.plan.length > 0 && <div className="df-ai-plan">
-            <div className="df-ai-plan-header"><span>{lang === "zh" ? "今日时间块" : "Today's time blocks"}</span><small>{message.plan.length} {text.itemUnit}</small></div>
+            <div className="df-ai-plan-header"><span>{zh ? "今日时间块" : "Today's time blocks"}</span><small>{message.plan.length} {text.itemUnit}</small></div>
             {message.plan.map((block, pi) => <div key={pi} className="df-ai-plan-row">
               <span className="df-ai-plan-time mono">{block.start} - {block.end}</span>
               <span className="df-ai-plan-title">{block.title}</span>
               {block.durationMinutes ? <span className="df-ai-plan-dur">{block.durationMinutes}m</span> : null}
             </div>)}
           </div>}
-          {message.actions && message.actions.length > 0 && <div className="df-ai-actions">
-            <div className="df-ai-action-header"><span>{text.parsed}</span><div><button onClick={() => onSetAllActions(message.id, true)}>{text.selectAll}</button><button onClick={() => onSetAllActions(message.id, false)}>{text.selectNone}</button><small>{message.actions.length} {text.itemUnit}</small></div></div>
-            {message.actions.map((action, i) => {
-            const patchedAction = { ...action, ...(actionPatches[message.id]?.[i] || {}) } as AiAction;
-            const a = patchedAction as Record<string, unknown>;
-            const title = a.title as string || a.type as string;
-            const date = a.date as string | undefined;
-            const start = (a.start || a.startTime) as string | undefined;
-            const end = (a.end || a.endTime) as string | undefined;
-            const dur = a.durationMinutes as number | undefined;
-            const projectName = (a.projectName as string) || undefined;
-            const projectId = (a.projectId as string) || undefined;
-            const reason = typeof a.reason === 'string' ? a.reason : undefined;
-            const isSubtaskAction = patchedAction.type === "create_subtasks";
-            const subtaskSuggestions = isSubtaskAction ? (patchedAction.subtasks || []) : [];
-            const targetTaskTitle = isSubtaskAction
-              ? tasks.find((task) => task.id === patchedAction.taskId)?.title || (lang === "zh" ? "所选任务" : "Selected task")
-              : "";
-            const isAccepted = patchedAction.type === "none";
-            const proj = projectId ? projects.find((p: any) => String(p.id) === String(projectId)) : null;
-            const finalProjectName = projectName || proj?.title || text.unassigned;
-            const projColor = proj?.color;
-            return (
-            <div key={i} className={`df-ai-task-card ${isAccepted ? "accepted" : ""}`}>
-              {(patchedAction.type === "import_schedule_item" || patchedAction.type === "schedule_task") && <input className="df-ai-import-check" aria-label={lang === "zh" ? `选择 ${title}` : `Select ${title}`} type="checkbox" checked={message.selectedActions?.[i] !== false} onChange={() => onToggleAction(message.id, i)} />}
-              {projColor && <span className="df-ai-task-strip" style={{ background: projColor }} />}
-              <div className="df-ai-task-body">
-                {isSubtaskAction ? <>
-                  <div className="df-ai-task-row-top"><strong>{lang === "zh" ? `拆解「${targetTaskTitle}」` : `Break down “${targetTaskTitle}”`}</strong></div>
-                  <ul className="df-ai-subtask-preview">
-                    {subtaskSuggestions.map((subtask, subtaskIndex) => <li key={`${subtask.title}-${subtaskIndex}`}><span>{subtaskIndex + 1}</span><strong>{subtask.title}</strong>{subtask.estimateMinutes ? <small>{formatMinutes(subtask.estimateMinutes)}</small> : null}</li>)}
-                  </ul>
-                  {reason && <div className="df-ai-task-row-bot"><small>{reason}</small></div>}
-                </> : <>
-                  <div className="df-ai-task-row-top">
-                    <strong>{title}</strong>
-                    {start && end && <button className="df-ai-chip-button mono" onClick={() => toggleMenu(message.id, i, "time")}>{start} - {end}</button>}
-                  </div>
-                  <div className="df-ai-task-row-mid">
-                    <span className="df-ai-task-project">{text.task}</span>
-                    <button className="df-ai-chip-button" onClick={() => toggleMenu(message.id, i, "project")}># {finalProjectName}</button>
-                    {a.recurrence ? <span className="df-ai-task-project">↻ {(a.recurrence as any).frequency}</span> : null}
-                  </div>
-                  <div className="df-ai-task-row-bot">
-                    {dur && <button className="df-ai-chip-button" onClick={() => toggleMenu(message.id, i, "duration")}>{formatMinutes(dur)}</button>}
-                    {date && <span className="df-ai-task-dur">{date}</span>}
-                    {reason && <small>{reason}</small>}
-                    {typeof a.warning === "string" && <small>{a.warning}</small>}
-                  </div>
-                  {menuIs(message.id, i, "time") && <div className="df-ai-action-menu">{timeOptions.map((option) => <button key={option} onClick={() => patchTime(message.id, i, a, option)}>{option}</button>)}</div>}
-                  {menuIs(message.id, i, "duration") && <div className="df-ai-action-menu">{durationOptions.map((option) => <button key={option} onClick={() => patchDuration(message.id, i, a, option)}>{formatMinutes(option)}</button>)}</div>}
-                  {menuIs(message.id, i, "project") && <div className="df-ai-action-menu"><button onClick={() => { onPatchAction(message.id, i, { projectId: "", projectName: "" }); setEditMenu(null); }}>{text.unassigned}</button>{projects.map((project) => <button key={project.id} onClick={() => { onPatchAction(message.id, i, { projectId: project.id, projectName: project.title }); setEditMenu(null); }}><span className="df-ai-project-dot" style={{ background: project.color || "var(--accent-active)" }} />{project.title}</button>)}</div>}
-                </>}
-              </div>
-              {!isAccepted && (
-                <div className="df-ai-task-actions">
-                  <button className="df-ai-task-accept" aria-label={`${t(lang, "aiPanel.adopt")}: ${title}`} onClick={() => onConfirmAction(message.id, patchedAction, i)} title={t(lang, "aiPanel.adopt")}>✓</button>
-                  <CloseButton className="df-ai-task-cancel" onClick={() => onDismissAction(message.id, patchedAction, i)} label={t(lang, "aiPanel.cancel")} />
-                </div>
-              )}
-              {isAccepted && <span className="df-ai-task-done">{t(lang, "aiPanel.adopted")}</span>}
-            </div>
-          );})}
-          {message.actions.length > 0 && <div className="df-ai-import-bulk">
-            <button onClick={() => onRejectSelected(message.id)}>{text.cancelRound}</button>
-            <button className="primary" disabled={!message.actions.some((_, index) => message.selectedActions?.[index] !== false)} onClick={() => onAdoptSelected(message.id)}>{text.addSelected}</button>
-          </div>}
-        </div>}
-          {message.actionState && message.actionState !== "pending" && !(embedded && demoControls && message.actionState === "adopted") && <div className={`df-ai-action-outcome ${message.actionState}`}>
-          <span>{message.actionState === "adopted" ? (lang === "zh" ? `已添加 ${message.importCommit?.addedCount || 0} 项` : `Added ${message.importCommit?.addedCount || 0} items`) : message.actionState === "undone" ? (lang === "zh" ? "已撤回本次添加" : "Changes undone") : (lang === "zh" ? "已否决本轮建议" : "Suggestions dismissed")}</span>
-          {message.actionState === "adopted" && !(embedded && demoControls) && <div>
-            {message.importCommit?.focus && !(embedded && demoControls) && <Button variant="text" onClick={() => onViewImport(message.id)}>{lang === "zh" ? "查看时间轴" : "View timeline"}</Button>}
-            <UndoButton onClick={() => onUndoImport(message.id)} aria-label={lang === "zh" ? "撤销本次导入" : "Undo imported changes"}>{t(lang, "toast.undo")}</UndoButton>
+          {message.actions && message.actions.length > 0 && <Suspense fallback={null}><AiActionListLazy
+            message={message}
+            lang={lang}
+            tasks={tasks}
+            projects={projects}
+            actionPatches={actionPatches}
+            editMenu={editMenu}
+            setEditMenu={setEditMenu}
+            onPatchAction={onPatchAction}
+            onConfirmAction={onConfirmAction}
+            onDismissAction={onDismissAction}
+            onToggleAction={onToggleAction}
+            onSetAllActions={onSetAllActions}
+            onAdoptSelected={onAdoptSelected}
+            onRejectSelected={onRejectSelected}
+          /></Suspense>}
+          {message.actionState && message.actionState !== "pending" && !(isDemo && message.actionState === "adopted") && <div className={`df-ai-action-outcome ${message.actionState}`}>
+          <span>{message.actionState === "adopted" ? (zh ? `已添加 ${message.importCommit?.addedCount || 0} 项` : `Added ${message.importCommit?.addedCount || 0} items`) : message.actionState === "undone" ? (zh ? "已撤回本次添加" : "Changes undone") : (zh ? "已否决本轮建议" : "Suggestions dismissed")}</span>
+          {message.actionState === "adopted" && !isDemo && <div>
+            {message.importCommit?.focus && !isDemo && <Button variant="text" onClick={() => onViewImport(message.id)}>{zh ? "查看时间轴" : "View timeline"}</Button>}
+            <UndoButton onClick={() => onUndoImport(message.id)} aria-label={zh ? "撤销本次导入" : "Undo imported changes"}>{t(lang, "toast.undo")}</UndoButton>
           </div>}
           </div>}
-          {!demoControls && message.content && <div className="df-ai-message-actions" aria-label={lang === "zh" ? "消息操作" : "Message actions"}>
-            <button type="button" onClick={() => { setInput(message.content); composerTextareaRef.current?.focus(); }}><UiPencilIcon size={12} /><span>{lang === "zh" ? "修改" : "Edit"}</span></button>
-            <button type="button" onClick={() => copyMessage(message.id, message.content)}>{copiedMessageId === message.id ? <UiCheckIcon size={12} /> : <UiCopyIcon size={12} />}<span>{copiedMessageId === message.id ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}</span></button>
-          </div>}
+          {msgActions(message)}
         </>}
       </section>)}
       </div>}

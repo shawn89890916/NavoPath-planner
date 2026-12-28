@@ -128,7 +128,7 @@ describe("shortcuts", () => {
     }
   });
 
-  it("groups shortcut references by all 7 scopes in registry order", () => {
+  it("groups shortcut references by all 8 scopes in registry order", () => {
     const groups = groupShortcutsByScope(SHORTCUTS);
     expect(groups.map((group) => group.scope)).toEqual([
       "global",
@@ -136,11 +136,18 @@ describe("shortcuts", () => {
       "navigation",
       "task",
       "placement",
+      "drawer",
       "timeline",
       "timer",
     ]);
     expect(shortcutScopeLabel("chord", "zh")).toContain("G");
     expect(shortcutScopeLabel("placement", "en")).toContain("Placement");
+    expect(shortcutScopeLabel("drawer", "zh")).toContain("详情");
+    expect(shortcutScopeLabel("drawer", "en")).toContain("Details");
+    // Drawer-scoped shortcuts must not hijack workspace matchShortcut.
+    expect(matchShortcut({ key: "r" } as KeyboardEvent)).toBeNull();
+    expect(matchShortcut({ key: "#" } as KeyboardEvent)).toBeNull();
+    expect(matchShortcut({ key: "Enter", ctrlKey: true } as KeyboardEvent)).toBeNull();
   });
 
   it("does not hijack Space on buttons, checkboxes, or summaries", () => {
