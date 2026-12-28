@@ -34,7 +34,7 @@ describe("Desktop Dock workspace alignment", () => {
     expect(menuRule?.[1]).toContain("border-radius: var(--radius-card);");
     expect(menuRule?.[1]).toContain("corner-shape: var(--corner-shape, squircle);");
     expect(menuRule?.[1]).toContain("position: fixed;");
-    expect(menuRule?.[1]).toContain("top: calc(var(--workspace-header-height, 58px) + 4px);");
+    expect(menuRule?.[1]).toContain("top: calc(var(--workspace-header-height, 44px) + 4px);");
   });
 });
 

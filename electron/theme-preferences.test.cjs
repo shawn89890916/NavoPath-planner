@@ -3,7 +3,15 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { normalizeThemeSource, readThemeSource, writeThemeSource, resolveWindowBackgroundColor } = require("./theme-preferences.cjs");
+const {
+  normalizeThemeSource,
+  readThemeSource,
+  writeThemeSource,
+  resolveWindowBackgroundColor,
+  resolveTitleBarOverlayOptions,
+  DESKTOP_TITLEBAR_OVERLAY_HEIGHT,
+  DESKTOP_COMPACT_TITLEBAR_OVERLAY_HEIGHT,
+} = require("./theme-preferences.cjs");
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "navopath-theme-"));
@@ -44,4 +52,22 @@ test("missing or corrupt preferences fall back to light", (t) => {
 test("window backgrounds match boot colors", () => {
   assert.equal(resolveWindowBackgroundColor(true), "#171717");
   assert.equal(resolveWindowBackgroundColor(false), "#F5F1E8");
+});
+
+test("title bar overlay options adapt to theme and custom height", () => {
+  assert.deepEqual(resolveTitleBarOverlayOptions(false), {
+    color: "#00000000",
+    symbolColor: "#27231E",
+    height: DESKTOP_TITLEBAR_OVERLAY_HEIGHT,
+  });
+  assert.deepEqual(resolveTitleBarOverlayOptions(true), {
+    color: "#00000000",
+    symbolColor: "#ECECEC",
+    height: DESKTOP_TITLEBAR_OVERLAY_HEIGHT,
+  });
+  assert.deepEqual(resolveTitleBarOverlayOptions(false, DESKTOP_COMPACT_TITLEBAR_OVERLAY_HEIGHT), {
+    color: "#00000000",
+    symbolColor: "#27231E",
+    height: DESKTOP_COMPACT_TITLEBAR_OVERLAY_HEIGHT,
+  });
 });

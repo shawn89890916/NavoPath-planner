@@ -82,7 +82,15 @@ const trayCloseHintPath = path.join(app.getPath("userData"), "tray-close-hint.js
 if (process.platform === "win32" && readLowMemoryMode(renderingPreferencesPath)) {
   app.disableHardwareAcceleration();
 }
-const { normalizeThemeSource, readThemeSource, writeThemeSource, resolveWindowBackgroundColor } = require("./theme-preferences.cjs");
+const {
+  normalizeThemeSource,
+  readThemeSource,
+  writeThemeSource,
+  resolveWindowBackgroundColor,
+  resolveTitleBarOverlayOptions,
+  DESKTOP_TITLEBAR_OVERLAY_HEIGHT,
+  DESKTOP_COMPACT_TITLEBAR_OVERLAY_HEIGHT,
+} = require("./theme-preferences.cjs");
 const themePreferencesPath = path.join(app.getPath("userData"), "theme-preferences.json");
 nativeTheme.themeSource = readThemeSource(themePreferencesPath);
 
@@ -302,7 +310,18 @@ function createWindow({ showWhenReady = true } = {}) {
     minHeight: 720,
     title: DESKTOP_PRODUCT_NAME,
     icon: iconPath,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
+    ...(process.platform === "win32"
+      ? {
+          titleBarStyle: "hidden",
+          titleBarOverlay: resolveTitleBarOverlayOptions(nativeTheme.shouldUseDarkColors),
+        }
+      : isMac
+        ? {
+            titleBarStyle: "hiddenInset",
+            trafficLightPosition: { x: 12, y: 15 },
+          }
+        : {}),
     backgroundColor: getBackgroundColor(),
     show: false, // Don't show until ready-to-show
     webPreferences: {
@@ -313,6 +332,10 @@ function createWindow({ showWhenReady = true } = {}) {
       backgroundThrottling: false
     }
   });
+  if (!isMac) {
+    win.setMenuBarVisibility?.(false);
+    win.removeMenu?.();
+  }
   if (process.platform === "win32") {
     if (iconPath && fs.existsSync(iconPath)) {
       const winIcon = nativeImage.createFromPath(iconPath);
@@ -430,6 +453,8 @@ app.whenReady().then(() => {
       productName: DESKTOP_PRODUCT_NAME,
       onShowMainWindow: () => showMainWindow(),
     })));
+  } else {
+    Menu.setApplicationMenu(null);
   }
   const brandIcon = path.join(process.resourcesPath || "", WINDOWS_BRAND_ICON_NAME);
   const shortcutOptions = { app, shell, iconPath: fs.existsSync(brandIcon) ? brandIcon : undefined };
@@ -679,8 +704,19 @@ widgetWindowService.registerIpc();
 
 function refreshWindowBackgrounds() {
   const color = getBackgroundColor();
+  const dark = nativeTheme.shouldUseDarkColors;
   for (const win of [primaryWindowRegistry.get(), compactWindowService?.getWindow()]) {
-    if (win && !win.isDestroyed()) win.setBackgroundColor(color);
+    if (win && !win.isDestroyed()) {
+      win.setBackgroundColor(color);
+      if (process.platform === "win32") {
+        win.setTitleBarOverlay?.(resolveTitleBarOverlayOptions(
+          dark,
+          dockWindowService.isDocked(win)
+            ? DESKTOP_COMPACT_TITLEBAR_OVERLAY_HEIGHT
+            : DESKTOP_TITLEBAR_OVERLAY_HEIGHT,
+        ));
+      }
+    }
   }
 }
 
@@ -700,6 +736,10 @@ handleTrusted("theme:set-source", (_event, source) => {
 
 compactWindowService = createCompactWindowService({
   getBackgroundColor,
+  getTitleBarOverlay: (docked) => resolveTitleBarOverlayOptions(
+    nativeTheme.shouldUseDarkColors,
+    docked ? DESKTOP_COMPACT_TITLEBAR_OVERLAY_HEIGHT : DESKTOP_TITLEBAR_OVERLAY_HEIGHT,
+  ),
   BrowserWindow,
   app,
   ipcMain: trustedIpcMain,
@@ -723,6 +763,10 @@ const dockWindowService = createDockWindowService({
   ipcMain: trustedIpcMain,
   handleIpcMain: ipcMain,
   platform: process.platform,
+  getTitleBarOverlay: (docked) => resolveTitleBarOverlayOptions(
+    nativeTheme.shouldUseDarkColors,
+    docked ? DESKTOP_COMPACT_TITLEBAR_OVERLAY_HEIGHT : DESKTOP_TITLEBAR_OVERLAY_HEIGHT,
+  ),
   createHandle: (side) => {
     const handle = new BrowserWindow({
       width: 24, height: 64, show: false, frame: false, transparent: true,

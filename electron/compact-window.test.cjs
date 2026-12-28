@@ -119,4 +119,17 @@ test("uses macOS floating always-on-top level for compact windows on darwin", ()
   const win = service.open({ alwaysOnTop: true });
   assert.equal(win.alwaysOnTop, true);
   assert.equal(win.alwaysOnTopLevel, "floating");
+  assert.equal(win.options.titleBarStyle, "hiddenInset");
+  assert.equal(win.options.autoHideMenuBar, false);
+});
+
+test("uses hidden title bar overlay and disables auto-hidden menu bar on win32", () => {
+  const { deps } = makeDeps({ platform: "win32" });
+  const overlay = { color: "#00000000", symbolColor: "#27231E", height: 38 };
+  deps.getTitleBarOverlay = () => overlay;
+  const service = createCompactWindowService(deps);
+  const win = service.open({ alwaysOnTop: true });
+  assert.equal(win.options.autoHideMenuBar, false);
+  assert.equal(win.options.titleBarStyle, "hidden");
+  assert.deepEqual(win.options.titleBarOverlay, overlay);
 });

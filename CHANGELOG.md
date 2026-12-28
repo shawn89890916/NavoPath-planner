@@ -2,6 +2,17 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 47
+
+#### 改进
+
+- 将桌面端窗口控制按钮（最小化、最大化、关闭）融合进单一顶栏，取消独立菜单栏并略微收窄顶栏高度与图标尺寸，拖动顶栏空白区域即可移动窗口，同时在贴边 Dock、独立小窗、引导页与登录页保持顶部避让。
+- 按住 `Alt`（macOS 为 `Option`）时的速选角标改为显示 `Alt+1`、`Alt+2`、`Alt+3`（macOS 为 `⌥+1`、`⌥+2`、`⌥+3`）等完整组合键标识。
+
+#### 修复
+
+- 修复在 Windows 上点按或长按 `Alt` 时意外弹出顶部系统菜单栏（`File Edit View Window`）以及持续按住 `Alt` 一会儿后速选角标自动消失的问题。
+
 ### Desktop · 2.2.3 Beta 46
 
 #### 新增
@@ -35,10 +46,12 @@
 
 - 竖屏网页在鼠标等精细指针设备上与桌面端贴边 Dock 保持一致：时间轴悬停时显示调整时长手柄、单击日程可直接打开详情、候选任务行使用紧凑布局，且出现反馈横幅时保持任务列表底部可见。
 - 网页端同步将任务区任务时长移至最右侧对齐，逾期日期与快捷操作位于其左侧，并在命令面板与右键菜单中补齐按键徽标。
+- 网页端同步收窄工作区顶栏高度并优化图标比例；按住 `Alt`（macOS 为 `Option`）时的速选角标改为显示 `Alt+1`、`Alt+2`、`Alt+3` 等完整组合键标识。
 
 #### 修复
 
 - 修复竖屏网页时间轴拖建底部面板被底部导航栏遮挡的问题。
+- 修复长按 `Alt` 时速选角标在持续按住后自动消失，以及点按 `Alt` 抢占浏览器菜单焦点的问题。
 
 ### Desktop · 2.2.3 Beta 44
 
@@ -4614,6 +4627,17 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 47
+
+#### Improved
+
+- Merged native desktop window controls (minimize, maximize, close) into a single slimmer top bar with proportional icon sizing, removing the separate menu bar; empty top bar space drags the window, with safe clearance across docked, compact, setup, and sign-in screens.
+- Hold-`Alt` (`Option` on macOS) quick-select badges now display full combo labels (`Alt+1`, `Alt+2`, `Alt+3` on Windows/Linux; `⌥+1`, `⌥+2`, `⌥+3` on macOS).
+
+#### Fixed
+
+- Fixed pressing or holding `Alt` on Windows popping up the native `File Edit View Window` menu bar and fixed quick-select badges disappearing shortly after holding `Alt` down.
+
 ### Desktop · 2.2.3 Beta 46
 
 #### Added
@@ -4647,10 +4671,12 @@
 
 - Portrait web on fine-pointer devices (such as a mouse) now matches Desktop Dock: hovering a scheduled block reveals resize handles, clicking opens details immediately, candidate rows use compact density, and feedback banners keep the bottom of the candidate list visible.
 - Web also moves candidate task durations to the far right edge with overdue dates and quick actions to their left, and adds unified keycaps to the command palette and context menus.
+- Web also uses the slimmer workspace top bar with refined icon sizing, and displays full combo labels (`Alt+1`, `Alt+2`, `Alt+3`) on Hold-`Alt` (`Option` on macOS) quick-select badges.
 
 #### Fixed
 
 - Fixed the timeline drag-create bottom sheet being covered by the bottom dock on portrait web.
+- Fixed Hold-`Alt` quick-select badges disappearing while `Alt` remained held and prevented bare `Alt` presses from shifting focus to browser menus.
 
 ### Desktop · 2.2.3 Beta 44
 

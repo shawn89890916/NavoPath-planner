@@ -171,8 +171,10 @@ export default function ShortcutAssistLayer({
   const warmUntilRef = useRef(0);
 
   const [altOverlay, setAltOverlay] = useState<{ items: AltBadgeItem[]; controls: AltKeyBadgeItem[] } | null>(null);
+  const altOverlayRef = useRef<{ items: AltBadgeItem[]; controls: AltKeyBadgeItem[] } | null>(null);
   const altTimerRef = useRef<number | null>(null);
   const altConsumedRef = useRef(false);
+  altOverlayRef.current = altOverlay;
 
   const [nudge, setNudge] = useState<ShortcutDefinition | null>(null);
   const nudgeTimerRef = useRef<number | null>(null);
@@ -271,24 +273,28 @@ export default function ShortcutAssistLayer({
     };
     const hideAlt = () => {
       clearAltTimer();
+      altOverlayRef.current = null;
       setAltOverlay(null);
     };
     const showAltNow = () => {
       if (cheatsheetOpen) return;
+      const prefix = apple ? "⌥+" : "Alt+";
       const targets = resolveAltTargets();
       const items: AltBadgeItem[] = targets.map((el, index) => {
         const rect = el.getBoundingClientRect();
         return {
           id: `${index}-${Math.round(rect.left)}-${Math.round(rect.top)}`,
-          left: Math.max(12, Math.min(window.innerWidth - 20, rect.left)),
+          left: Math.max(8, Math.min(window.innerWidth - 52, rect.left)),
           top: Math.max(14, Math.min(window.innerHeight - 14, rect.top + Math.min(rect.height / 2, 22))),
-          text: String(index + 1),
+          text: `${prefix}${index + 1}`,
         };
       });
       const controls = collectAltControlBadges();
       if (items.length || controls.length) {
         setTooltip(null);
-        setAltOverlay({ items, controls });
+        const nextOverlay = { items, controls };
+        altOverlayRef.current = nextOverlay;
+        setAltOverlay(nextOverlay);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -300,13 +306,15 @@ export default function ShortcutAssistLayer({
         hideAlt();
         return;
       }
-      if (e.key === "Alt" && !e.repeat) {
-        altConsumedRef.current = false;
-        clearAltTimer();
-        altTimerRef.current = window.setTimeout(() => {
-          altTimerRef.current = null;
-          showAltNow();
-        }, 130);
+      if (e.key === "Alt") {
+        e.preventDefault();
+        if (!e.repeat && !altOverlayRef.current && altTimerRef.current === null) {
+          altConsumedRef.current = false;
+          altTimerRef.current = window.setTimeout(() => {
+            altTimerRef.current = null;
+            showAltNow();
+          }, 130);
+        }
         return;
       }
       if (e.altKey) {
@@ -330,8 +338,7 @@ export default function ShortcutAssistLayer({
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "Alt") {
-        const wasActive = Boolean(altOverlay) || altConsumedRef.current;
-        if (wasActive) e.preventDefault();
+        if (!isTypingContext(e.target)) e.preventDefault();
         altConsumedRef.current = false;
         hideAlt();
       }
@@ -357,7 +364,7 @@ export default function ShortcutAssistLayer({
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [cheatsheetOpen, altOverlay]);
+  }, [apple, cheatsheetOpen]);
 
   // 3. Gentle habit-builder nudge on repeated mouse clicks of shortcut-enabled controls
   useEffect(() => {

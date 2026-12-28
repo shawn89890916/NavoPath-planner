@@ -28,7 +28,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
+  min-width: 36px;
   height: 20px;
   padding: 0 5px;
   box-sizing: border-box;
@@ -36,7 +36,9 @@
   border-radius: var(--radius-detail, 4px);
   background: var(--accent-active);
   color: var(--accent-on);
-  font: 700 11px/1 var(--paper-mono, monospace);
+  font: 700 10.5px/1 var(--paper-mono, monospace);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   box-shadow: var(--shadow-soft);
   transform: translate(-4px, -50%);
 }

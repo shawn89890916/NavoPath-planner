@@ -583,3 +583,47 @@ test("showing or collapsing a Dock survives a destroyed handle and recreates the
   win.destroy();
   assert.equal(show(), false);
 });
+
+test("updates titleBarOverlay height when docking and undocking on win32", () => {
+  const win = new FakeWindow();
+  const overlays = [];
+  win.setTitleBarOverlay = (options) => overlays.push(options);
+  const handlers = new Map();
+  const screen = new EventEmitter();
+  screen.displays = [{ id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }];
+  screen.getAllDisplays = () => screen.displays;
+  screen.getCursorScreenPoint = () => ({ x: 800, y: 400 });
+  screen.getDisplayMatching = () => screen.displays[0];
+  const service = createDockWindowService({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    screen,
+    platform: "win32",
+    canControl: () => true,
+    getWindow: () => win,
+    getTitleBarOverlay: (docked) => ({ color: "#00000000", symbolColor: "#27231E", height: docked ? 38 : 43 }),
+    timers: { setInterval: () => ({ unref() {} }), clearInterval: () => {} },
+  });
+  service.registerIpc();
+  handlers.get("dock-window:set-side")({}, "right");
+  handlers.get("dock-window:set-side")({}, null);
+  assert.deepEqual(overlays, [
+    { color: "#00000000", symbolColor: "#27231E", height: 38 },
+    { color: "#00000000", symbolColor: "#27231E", height: 43 },
+  ]);
+
+  // Safely no-ops when setTitleBarOverlay is absent.
+  const winNoOverlay = new FakeWindow();
+  const handlers2 = new Map();
+  const service2 = createDockWindowService({
+    ipcMain: { handle: (channel, handler) => handlers2.set(channel, handler) },
+    screen,
+    platform: "win32",
+    canControl: () => true,
+    getWindow: () => winNoOverlay,
+    getTitleBarOverlay: (docked) => ({ color: "#00000000", symbolColor: "#27231E", height: docked ? 38 : 43 }),
+    timers: { setInterval: () => ({ unref() {} }), clearInterval: () => {} },
+  });
+  service2.registerIpc();
+  assert.doesNotThrow(() => handlers2.get("dock-window:set-side")({}, "left"));
+  assert.doesNotThrow(() => handlers2.get("dock-window:set-side")({}, null));
+});

@@ -47,7 +47,18 @@ function createCompactWindowService(deps) {
       icon: deps.iconPath,
       alwaysOnTop,
       resizable: true,
-      autoHideMenuBar: true,
+      autoHideMenuBar: false,
+      ...(platform === "win32"
+        ? {
+            titleBarStyle: "hidden",
+            titleBarOverlay: deps.getTitleBarOverlay?.(true) || { color: "#00000000", symbolColor: "#27231E", height: 38 },
+          }
+        : platform === "darwin"
+          ? {
+              titleBarStyle: "hiddenInset",
+              trafficLightPosition: { x: 12, y: 13 },
+            }
+          : {}),
       backgroundColor: deps.getBackgroundColor?.() || "#F5F1E8",
       show: false,
       webPreferences: {
@@ -57,6 +68,10 @@ function createCompactWindowService(deps) {
         sandbox: true,
       },
     });
+    if (platform !== "darwin") {
+      compactWindow.setMenuBarVisibility?.(false);
+      compactWindow.removeMenu?.();
+    }
     deps.setTaskbarBrand?.(compactWindow, deps.iconPath);
     if (platform === "darwin" && alwaysOnTop) applyAlwaysOnTop(compactWindow, true);
     deps.rendererPolicy?.secureWindowNavigation(compactWindow, deps.openExternal);

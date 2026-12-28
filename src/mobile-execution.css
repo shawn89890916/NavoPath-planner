@@ -485,6 +485,49 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
   margin-top: 0;
   border-top-left-radius: 0;
 }
+/* Integrated native caption buttons in docked/compact Electron windows on Windows. */
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-execute > .df-compact-execute-controls {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 38px 40px;
+  height: 78px;
+  padding-inline: 8px;
+  align-items: center;
+  -webkit-app-region: drag;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-execute > .df-compact-execute-controls > .df-compact-brand {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding-inline-end: 138px;
+  -webkit-app-region: no-drag;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-execute > .df-compact-execute-controls > .df-compact-date-display {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: start;
+  -webkit-app-region: no-drag;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-execute > .df-compact-execute-controls > .df-compact-calendar-tabs {
+  grid-row: 2;
+  grid-column: 2;
+  justify-self: end;
+  -webkit-app-region: no-drag;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-execute > .df-timeline-panel.compact-active {
+  padding-top: 78px;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-execute:has(> .df-compact-execute-controls > .df-platform-announcement) > .df-timeline-panel.compact-active {
+  padding-top: 122px;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-portrait-return-rail {
+  top: 78px;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-execute > .df-candidate-panel.is-mobile-candidates {
+  padding-top: 38px;
+}
+#root .df-app[data-desktop-titlebar="win"][data-phone-execution] .df-workspace-overlay {
+  top: 38px;
+}
 
 /* The action row is anchored to the same bottom inset as the two floating buttons. */
 @media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {

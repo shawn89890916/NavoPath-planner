@@ -99,5 +99,6 @@ contextBridge.exposeInMainWorld("desktopApi", {
     ipcRenderer.on("workspace:idle", handler);
     return () => ipcRenderer.removeListener("workspace:idle", handler);
   },
+  desktopChrome: process.platform === "win32" ? "win" : process.platform === "darwin" ? "mac" : "none",
   isDesktop: () => true
 });

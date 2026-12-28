@@ -1113,6 +1113,7 @@ declare global {
         pushSnapshot: (snapshot: WidgetSnapshot) => void;
       };
       onWorkspaceIdle?: (listener: (idle: boolean) => void) => () => void;
+      desktopChrome?: "win" | "mac" | "none";
       isDesktop: () => boolean;
     };
   }

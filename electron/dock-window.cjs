@@ -60,6 +60,7 @@ function readWindowMode(value) {
 
 function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen, getWindow, canControl,
   platform = process.platform,
+  getTitleBarOverlay = null,
   readPreferences = () => ({}), writePreferences = () => {}, isQuitting = () => false, now = Date.now, timers = { setInterval, clearInterval } }) {
   const docked = new Map();
   const windowRoles = new WeakMap();
@@ -257,6 +258,9 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
         y: Math.max(area.y, Math.min(state.bounds.y, area.y + area.height - state.bounds.height)),
       });
       win.setMinimumSize(...state.minimumSize);
+      if (platform === "win32" && typeof win.setTitleBarOverlay === "function" && typeof getTitleBarOverlay === "function") {
+        win.setTitleBarOverlay(getTitleBarOverlay(false));
+      }
       if (state.maximized) win.maximize();
       if (state.fullScreen) win.setFullScreen(true);
       win.show();
@@ -301,6 +305,9 @@ function createDockWindowService({ ipcMain, handleIpcMain, createHandle, screen,
       win.setMovable(false);
       win.setMaximizable(false);
       win.setFullScreenable(false);
+      if (platform === "win32" && typeof win.setTitleBarOverlay === "function" && typeof getTitleBarOverlay === "function") {
+        win.setTitleBarOverlay(getTitleBarOverlay(true));
+      }
     } else {
       if (state.side !== side) saveMode(win, { ...state, side });
       if (!isLiveWindow(state.handle)) attachHandle(state, side);

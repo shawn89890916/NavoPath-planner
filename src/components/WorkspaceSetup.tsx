@@ -138,7 +138,11 @@ export function WorkspaceSetup(props: WorkspaceSetupProps) {
     })}</div>;
   }
   const canLogin = !cloudSignedIn && cloudConfigured;
+  const desktopTitlebar = typeof window !== "undefined" && (window.desktopApi?.desktopChrome === "win" || window.desktopApi?.desktopChrome === "mac")
+    ? window.desktopApi.desktopChrome
+    : undefined;
   return <main className={`df-app mode-execute df-workspace-setup theme-${theme} type-${settings.typographyStyle}`}
+    data-desktop-titlebar={desktopTitlebar}
     data-theme={theme} lang={language} style={themeVars({ ...settings, theme }, "execute", theme)}>
     <header className="df-workspace-setup-header">
       <div className="df-workspace-setup-brand"><ProductIcon compact />NavoPath</div>

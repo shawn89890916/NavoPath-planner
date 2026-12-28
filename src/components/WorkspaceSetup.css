@@ -43,6 +43,12 @@
 .df-workspace-setup-header nav span + span::before { content: "·"; margin-right: 10px; }
 .df-workspace-setup-header [aria-current] { color: var(--text-main); font-weight: 650; }
 .df-workspace-setup-header > button { justify-self: end; -webkit-app-region: no-drag; }
+.df-app[data-desktop-titlebar="win"] .df-workspace-setup-header {
+  padding-inline-end: max(clamp(16px, 4vw, 36px), calc(max(138px, 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) + 12px));
+}
+.df-app[data-desktop-titlebar="mac"] .df-workspace-setup-header {
+  padding-inline-start: max(clamp(16px, 4vw, 36px), calc(max(78px, env(titlebar-area-x, 0px)) + 8px));
+}
 
 .df-setup-body {
   flex: 1;
