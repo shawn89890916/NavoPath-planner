@@ -11101,6 +11101,7 @@ if (cached?.data && cached?.settings) {
   const inlineRange = timelineView === "daily" && dailyCanvasWidth >= 350 && !slotPreview?.overlap;
   const timelineDraft = dragCreate && (() => {
     const draftStyle = draftConflictStyle(dragCreate, timelineView);
+    const draftState = { ...dragCreate, left: draftStyle.left, width: draftStyle.width };
     return (
       <div className="drag-create-preview" onClick={(event) => event.stopPropagation()} style={{
         top: dragCreate.top,
@@ -11109,7 +11110,7 @@ if (cached?.data && cached?.settings) {
         "--block-left": typeof draftStyle.left === "number" ? `${draftStyle.left}px` : "0px",
       } as CSSProperties}>
         {dragCreate.committed && inlineTimelineDraft ? (
-          <DragCreateQuickAdd state={dragCreate} projects={projects} lang={lang}
+          <DragCreateQuickAdd state={draftState} projects={projects} lang={lang}
             onSave={(title, projectId, subtasks, completed) => commitDragCreatedTask(dragCreate, title, projectId, subtasks, false, completed)}
             onCancel={() => setDragCreate(null)} />
         ) : (
@@ -11359,33 +11360,40 @@ if (cached?.data && cached?.settings) {
       }),
     );
   }
+  function createCourseSlotDraft(background: TimelineBackgroundSlice) {
+    const start = background.scheduledStart || "09:00";
+    const end = background.scheduledEnd || addMinutes(start, 60);
+    const startMinutes = timeToMinutes(start);
+    const rawEnd = end === "00:00" ? TIMELINE_END * 60 : timeToMinutes(end);
+    const endMinutes = Math.min(Math.max(rawEnd, startMinutes + SLOT_MINUTES), TIMELINE_END * 60);
+    const width = timelineView === "daily" ? (timelineCanvasRef.current?.clientWidth || 300) : ((timeGridRef.current?.getBoundingClientRect().width || 300) / timelineColumnCount);
+    const dayIndex = timelineView === "daily"
+      ? 0
+      : continuousTimelineEnabled
+        ? ((continuousDateOffset(background.scheduledDate) % timelineColumnCount) + timelineColumnCount) % timelineColumnCount
+        : Math.max(0, getVisibleDays(timelineView === "weekly" ? "weekly" : "3day", timelineDate).indexOf(background.scheduledDate));
+    const top = continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, start) : timeBlockTop(start, dayStartHour, timelineHourHeight);
+    setDragCreate({
+      date: background.scheduledDate,
+      dayIndex,
+      startMinutes,
+      endMinutes,
+      top,
+      height: Math.max(((endMinutes - startMinutes) / SLOT_MINUTES) * timelineSlotHeight, timelineSlotHeight),
+      ...timelineColumnBounds(width, dayIndex, timelineView === "daily" ? dailyTimedEndGap : multiTimedEndGap),
+      committed: true,
+    });
+  }
   function openCourseMenu(event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>, background: TimelineBackgroundSlice) {
     const start = background.scheduledStart || "09:00";
     const end = background.scheduledEnd || addMinutes(start, 60);
     const summary = `${background.title}\n${background.scheduledDate} ${start}–${end}`;
-    const startMinutes = timeToMinutes(start);
-    const rawEnd = end === "00:00" ? TIMELINE_END * 60 : timeToMinutes(end);
-    const endMinutes = Math.min(Math.max(rawEnd, startMinutes + SLOT_MINUTES), TIMELINE_END * 60);
     menus.open(event, (b) => [
       ...b.readOnlyText(lang, summary, copyText),
       {
         type: "action",
         label: lang === "zh" ? "在此时间新建任务" : "New task in this slot",
-        action: () => {
-          const width = timelineView === "daily" ? (timelineCanvasRef.current?.clientWidth || 300) : ((timeGridRef.current?.getBoundingClientRect().width || 300) / timelineColumnCount);
-          const dayIndex = timelineView === "daily" ? 0 : Math.max(0, getVisibleDays(timelineView === "weekly" ? "weekly" : "3day", timelineDate).indexOf(background.scheduledDate));
-          const top = continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, start) : timeBlockTop(start, dayStartHour, timelineHourHeight);
-          setDragCreate({
-            date: background.scheduledDate,
-            dayIndex,
-            startMinutes,
-            endMinutes,
-            top,
-            height: Math.max(((endMinutes - startMinutes) / SLOT_MINUTES) * timelineSlotHeight, timelineSlotHeight),
-            ...timelineColumnBounds(width, dayIndex, timelineView === "daily" ? dailyTimedEndGap : multiTimedEndGap),
-            committed: true,
-          });
-        },
+        action: () => createCourseSlotDraft(background),
       },
     ]);
   }
@@ -12439,7 +12447,7 @@ if (cached?.data && cached?.settings) {
                               onMouseDown={(event) => {
                                 if (event.button !== 0) return;
                                 if (mobilePlacementRef.current || drag || resizePreview || autoScheduleState === "generating") return;
-                                if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task")) return;
+                                if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task")) return;
                                 if ((event.target as HTMLElement).closest(".drag-create-preview,.drag-create-quick-add")) return;
                                 const gridEl = timeGridRef.current;
                                 const scrollEl = timelineRef.current;
@@ -12508,7 +12516,7 @@ if (cached?.data && cached?.settings) {
                                 if (event.detail === 0) return;
                                 if (mobilePlacementRef.current || drag || resizePreview || autoScheduleState === "generating") return;
                                 if (suppressBlockClickRef.current) return;
-                                if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task,.drag-create-preview,.df-timeline-draft-handle")) return;
+                                if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule,.df-all-day-block,.df-month-task,.drag-create-preview,.df-timeline-draft-handle")) return;
                                 if (clearTimelineSelection()) return;
                                 const draft = multiDraft(event,threeDates); if(draft)setDragCreate(draft);
                               }}
@@ -12555,6 +12563,7 @@ if (cached?.data && cached?.settings) {
                                       dayStartHour={dayStartHour}
                                       hourHeight={timelineHourHeight}
                                       dragging={Boolean(drag)}
+                                      onCreateTask={createCourseSlotDraft}
                                       onOpenMenu={openCourseMenu}
                                       extraStyle={{ position: "absolute", ...bounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
                                     />
@@ -12810,7 +12819,7 @@ if (cached?.data && cached?.settings) {
                       onCanvasMouseDown={(event) => {
                           if (event.button !== 0) return;
                           if (drag || resizePreview || autoScheduleState === "generating") return;
-                          if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule")) return;
+                          if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule")) return;
                           if ((event.target as HTMLElement).closest(".df-all-day-block,.df-all-day-quick")) return;
                           const gridEl = timelineCanvasRef.current;
                           const scrollEl = timelineRef.current;
@@ -12881,7 +12890,7 @@ if (cached?.data && cached?.settings) {
                           if (event.detail === 0) return;
                           if (suppressBlockClickRef.current) return;
                           if (drag || resizePreview) return;
-                          if ((event.target as HTMLElement).closest(".df-time-block,.df-course-background,.df-suggestion,.df-drop-preview,.df-quick-schedule,.drag-create-preview,.df-timeline-draft-handle")) return;
+                          if ((event.target as HTMLElement).closest(".df-time-block,.df-suggestion,.df-drop-preview,.df-quick-schedule,.drag-create-preview,.df-timeline-draft-handle")) return;
                           if (selectMobilePlacement(event)) return;
                           if (clearTimelineSelection()) return;
                           const draft = dayDraft(event); if(draft)setDragCreate(draft);
@@ -12911,6 +12920,7 @@ if (cached?.data && cached?.settings) {
                             dayStartHour={dayStartHour}
                             hourHeight={timelineHourHeight}
                             dragging={Boolean(drag)}
+                            onCreateTask={createCourseSlotDraft}
                             onOpenMenu={openCourseMenu}
                             extraStyle={{ ...dailyTimedBounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
                           />

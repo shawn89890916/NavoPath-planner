@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import React from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import TestRenderer, { act } from "react-test-renderer";
 import { CourseBackgroundBlock, TimeBlock, themeVars } from "../WorkspacePresentation";
 import { blockingCalendarEvents, computeCourseConflictLayout, expandCourseBackgrounds, hasCourseOverlap, isUneditedMigratedCourse, normalizeCourseOverlapOpacity } from "./courseBackground";
 import { computeConflictLayout, computeConflictStyle, scheduledTaskIntervalsOnDate } from "./conflictLayout";
@@ -141,6 +142,71 @@ describe("course backgrounds", () => {
 
   it("preserves the actual height of a fifteen-minute course", () => {
     expect(courseMarkup("weekly", "09:15")).toContain("height:15px");
+  });
+
+  it("lets left-clicks bubble to the timeline while keeping context menu and keyboard shortcuts", () => {
+    const onCreateTask = vi.fn();
+    const onOpenMenu = vi.fn();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(
+        <CourseBackgroundBlock
+          background={background}
+          viewMode="daily"
+          lang="zh"
+          hourHeight={60}
+          onCreateTask={onCreateTask}
+          onOpenMenu={onOpenMenu}
+        />,
+      );
+    });
+    const root = renderer.root.find((node) => node.type === "div" && String(node.props.className || "").includes("df-course-background"));
+    expect(root.props.onClick).toBeUndefined();
+
+    const makeEvent = (overrides: Record<string, unknown> = {}) => ({
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      ...overrides,
+    });
+
+    const contextEvent = makeEvent();
+    root.props.onContextMenu(contextEvent);
+    expect(contextEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(contextEvent.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onOpenMenu).toHaveBeenCalledTimes(1);
+    expect(onOpenMenu).toHaveBeenCalledWith(contextEvent, background);
+    expect(onCreateTask).not.toHaveBeenCalled();
+
+    const enterEvent = makeEvent({ key: "Enter", shiftKey: false });
+    root.props.onKeyDown(enterEvent);
+    expect(enterEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(enterEvent.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onCreateTask).toHaveBeenCalledTimes(1);
+    expect(onCreateTask).toHaveBeenCalledWith(background);
+
+    const spaceEvent = makeEvent({ key: " ", shiftKey: false });
+    root.props.onKeyDown(spaceEvent);
+    expect(onCreateTask).toHaveBeenCalledTimes(2);
+
+    const menuKeyEvent = makeEvent({ key: "ContextMenu", shiftKey: false });
+    root.props.onKeyDown(menuKeyEvent);
+    expect(onOpenMenu).toHaveBeenCalledTimes(2);
+
+    const shiftF10Event = makeEvent({ key: "F10", shiftKey: true });
+    root.props.onKeyDown(shiftF10Event);
+    expect(onOpenMenu).toHaveBeenCalledTimes(3);
+
+    act(() => renderer.unmount());
+  });
+
+  it("does not exclude course backgrounds from timeline click and drag-create guards", () => {
+    const main = readFileSync(new URL("../main.tsx", import.meta.url), "utf8");
+    const guardMatches = [...main.matchAll(/\.closest\("([^"]*df-time-block[^"]*)"\)/g)];
+    expect(guardMatches.length).toBeGreaterThanOrEqual(4);
+    for (const match of guardMatches) {
+      expect(match[1]).not.toContain(".df-course-background");
+    }
+    expect(main).toContain("onCreateTask={createCourseSlotDraft}");
   });
 });
 

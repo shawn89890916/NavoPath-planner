@@ -2,6 +2,13 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 51
+
+#### 修复
+
+- 修复在时间轴上直接左键点击或拖动课表课程时误触发右键菜单的问题；现直接左键点击或拖动课程时段即可新建任务，右键仍可打开课程菜单。
+- 修复在时间轴短时段内行内新建任务（尤其是与已有任务并排重叠显示时）右侧留白过多并截断文字与占位提示的问题，现根据可用宽度自适应显示占位提示并完整呈现输入内容。
+
 ### Desktop · 2.2.3 Beta 50
 
 #### 改进
@@ -107,6 +114,7 @@
 - 修复双反斜杠 `\\` 快捷键角标显示错误、抽屉打开时底层角标透出遮挡，以及悬浮按钮与日期箭头角标重叠或错位的问题。
 - 网页端同步修正右键计时标识（`F`）、抽屉时长 `[ / ]` 与新建标签页 `1`/`2`/`3` 标识、中文输入法物理键位快捷键、按住 `Alt` 触发可见快捷键与小键盘支持、抽屉顶层显示与分段按钮避让，以及更紧凑不遮挡按钮的边缘角标布局。
 - 网页端同步隐藏各项目选择列表中的已归档项目、关闭任务详情后清除任务选中高亮、固定悬停时调整手柄位置、让位给课程的任务块保持不透明，并消除重新加载时的任务块右向左重放动画。
+- 网页端同步修复左键点击或拖动课表课程误触发右键菜单的问题（左键直接新建任务，右键打开课程菜单），以及时间轴短时段行内新建任务右侧留白过多并截断文字与占位提示的问题。
 
 ### Desktop · 2.2.3 Beta 44
 
@@ -4682,6 +4690,13 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 51
+
+#### Fixed
+
+- Fixed left-clicking or dragging directly on class timetable blocks on the timeline opening the context menu instead of creating a task; left-clicking or dragging now creates a new task at the chosen time, while right-clicking still opens the course menu.
+- Fixed inline timeline task creation inputs reserving excess trailing space and clipping text or placeholders in short slots (especially side-by-side with overlapping tasks); placeholders now adapt to the available block width and input text displays cleanly.
+
 ### Desktop · 2.2.3 Beta 50
 
 #### Improved
@@ -4787,6 +4802,7 @@
 - Fixed the double-backslash `\\` shortcut badge typo, background badges bleeding over open drawers, and overlapping or misplaced floating button and date-arrow badges.
 - Web also includes aligned shortcut labels (`F` for task timer, `[ / ]` for duration, `1`/`2`/`3` on create tabs), Chinese IME physical-key shortcuts, direct Hold-`Alt` shortcut triggering with numpad support, Hold-`Alt` layering above drawers with view-switch obstacle avoidance, and compact corner badges that avoid covering buttons.
 - Web also hides archived projects from pickers, clears task selection after closing task details, keeps hovered resize handles stationary, keeps course-squeezed tasks fully opaque, and stops right-to-left task slide replay on reload.
+- Web also fixes left-clicking or dragging class timetable blocks opening the context menu (left-click/drag now creates a task while right-click opens the course menu) and prevents inline timeline task creation inputs from clipping text or placeholders in narrow short slots.
 
 ### Desktop · 2.2.3 Beta 44
 

@@ -4017,7 +4017,9 @@ body:has(:active)::-webkit-scrollbar-thumb {
 #root .df-app[data-inline-timeline-draft] .drag-create-quick-add input {
   width: 100%;
   min-width: 0;
-  height: 18px;
+  height: auto;
+  min-height: 18px;
+  max-height: 100%;
   align-self: inherit;
   margin: 0;
   padding: 0;
@@ -4028,6 +4030,7 @@ body:has(:active)::-webkit-scrollbar-thumb {
   font: 650 calc(13px * var(--timeline-font-scale, 1))/1.25 var(--paper-sans);
   border-radius: 0;
   box-shadow: none;
+  text-overflow: ellipsis;
 }
 .df-tabs button.active {
   background: var(--mode-primary-strong);
@@ -13832,7 +13835,7 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   flex: none;
   padding: 0;
 }
-.df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"]:not(.is-event):not(.df-time-block-week) .df-time-card-row {
+.df-app .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-schedule-size="short"]:not(.is-event):not(.df-time-block-week):not(.df-time-block-draft) .df-time-card-row {
   box-sizing: border-box;
   padding-inline-end: min(25%, 120px);
 }

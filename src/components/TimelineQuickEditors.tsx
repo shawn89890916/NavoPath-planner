@@ -127,6 +127,17 @@ export function AllDayQuickAddPopover({ add, projects, onSave, onCancel, absolut
 }
 
 
+export function dragCreatePlaceholder(width: number, lang: Language): string {
+  if (lang === "zh") {
+    if (width < 120) return "任务";
+    if (width < 300) return "任务名称";
+    return "任务名称（Enter 保存 · Esc 取消）";
+  }
+  if (width < 130) return "Task";
+  if (width < 330) return "Task title";
+  return "Task title (Enter save · Esc cancel)";
+}
+
 /** Quick‑add input shown on top of a drag‑created preview block. */
 export function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, onRangeChange, sheet = false, lang = "zh" }: {
   state: NonNullable<DragCreateState>;
@@ -221,7 +232,7 @@ export function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, 
       onSubmit={(event) => { event.preventDefault(); handleSave(); }}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}>
-      <TaskBlock as="div" variant="scheduled" appearance="calm" className="df-time-block" lang={lang}
+      <TaskBlock as="div" variant="scheduled" appearance="calm" className="df-time-block df-time-block-draft" lang={lang}
         checked={completed} projectColor={selectedProject?.color || "var(--accent-active)"}
         density={state.height < 56 ? "compact" : "normal"}
         dataAttrs={{ kind: "task", "schedule-size": state.height < 56 ? "short" : state.height >= 120 ? "tall" : "normal" }}>
@@ -243,7 +254,7 @@ export function DragCreateQuickAdd({ state, projects, onSave, onMore, onCancel, 
             }, 0);
           }}
           aria-label={lang === "zh" ? "任务名称" : "Task title"}
-          placeholder={state.width < 140 ? (lang === "zh" ? "任务" : "Task") : (lang === "zh" ? "任务名称（Enter 保存 · Esc 取消）" : "Task title (Enter save · Esc cancel)")}
+          placeholder={dragCreatePlaceholder(state.width, lang)}
         />
           </TaskBlockRow>
         </div>

@@ -792,7 +792,7 @@ export function ReturnedToPlanIcon({ color }: { color?: string }) {
   );
 }
 
-export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, extraStyle, dragging = false, onOpenMenu }: {
+export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, extraStyle, dragging = false, onCreateTask, onOpenMenu }: {
   background: TimelineBackgroundSlice;
   viewMode: "daily" | "3day" | "weekly";
   lang: Language;
@@ -800,6 +800,7 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
   hourHeight?: number;
   extraStyle?: CSSProperties;
   dragging?: boolean;
+  onCreateTask?: (background: TimelineBackgroundSlice) => void;
   onOpenMenu?: (event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>, background: TimelineBackgroundSlice) => void;
 }) {
   if (!background.scheduledStart || !background.scheduledEnd) return null;
@@ -815,13 +816,18 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
       role="button" tabIndex={0} ariaLabel={label} title={label}
       dataAttrs={{ kind: "course", "course-id": background.sourceEventId, "view-mode": viewMode }}
       style={{ position: "absolute", ...extraStyle, "--df-course-color": background.timetableColor, top: suppliedTop ?? top, height, bottom: "auto", pointerEvents: dragging ? "none" : "auto", zIndex: 0 } as CSSProperties}
-      onClick={onOpenMenu ? (event) => { event.stopPropagation(); onOpenMenu(event, background); } : undefined}
       onContextMenu={onOpenMenu ? (event) => { event.preventDefault(); event.stopPropagation(); onOpenMenu(event, background); } : undefined}
-      onKeyDown={onOpenMenu ? (event) => {
-        if (event.key === "Enter" || event.key === " " || event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      onKeyDown={(onCreateTask || onOpenMenu) ? (event) => {
+        if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+          if (!onOpenMenu) return;
           event.preventDefault();
           event.stopPropagation();
           onOpenMenu(event, background);
+        } else if (event.key === "Enter" || event.key === " ") {
+          if (!onCreateTask) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onCreateTask(background);
         }
       } : undefined}>
       <span className="df-course-background-title">{background.title}</span>
