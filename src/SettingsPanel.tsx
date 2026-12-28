@@ -676,6 +676,7 @@ function SettingsShell({
                     const active = !searchActive && !activePluginOwner && !marketOpen && settingsTarget.category === category.id;
                     const entry = <button type="button" key={category.id}
                       className={`ui-choice-item${active ? " active" : ""}`}
+                      data-alt-select="settings-nav"
                       aria-current={active ? "page" : undefined}
                       onClick={() => navigateSettings({ category: category.id })}>
                       <SettingsCategoryIcon category={category.id} />
@@ -685,6 +686,7 @@ function SettingsShell({
                     const ai = !searchActive && activePluginOwner === "official:navo-ai";
                     return [entry, <button key="navo-ai" type="button"
                       className={`ui-choice-item${ai ? " active" : ""}`}
+                      data-alt-select="settings-nav"
                       aria-current={ai ? "page" : undefined}
                       onClick={() => navigateSettings({ category: "plugins", pluginOwner: "official:navo-ai" })}>
                       <UiSparklesIcon />NavoAI

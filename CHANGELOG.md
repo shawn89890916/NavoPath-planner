@@ -2,6 +2,18 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 46
+
+#### 新增
+
+- 新增全局键盘提示与快捷操作：悬停或键盘聚焦搜索、新建、翻页、回到现在、视图切换、专注计时和撤销操作时显示带按键徽标的提示；按住 `Alt`（macOS 为 `Option`）可显示当前区域 1–9 编号与控件快捷键，直接按 `Alt+1–9` 即可快速选中任务、日程或设置分区。
+- 新增按 `?` 打开的快捷键速查弹窗，按平台展示键帽并记录快捷键掌握进度；重复用鼠标点击支持快捷键的操作时，会以不打扰的底部轻量提示引导尝试键盘操作，支持随时开启或静音。
+
+#### 改进
+
+- 调整任务区任务块布局：将时长统一移至最右侧并对齐，逾期日期与快捷操作位于时长左侧，避免不同长度的逾期日期打乱对齐。
+- 搜索命令面板、右键菜单、专注计时器与设置快捷键参考均补齐统一按键徽标，并新增命令面板底部键盘操作栏；右键候选任务菜单中的时长不再显示为快捷键样式。
+
 ### Desktop · 2.2.3 Beta 45
 
 #### 改进
@@ -15,9 +27,14 @@
 
 ### Web
 
+#### 新增
+
+- 网页端同步支持按键徽标提示、按住 `Alt`（macOS 为 `Option`）显示 1–9 编号与快捷键快速选中、`?` 快捷键速查弹窗及可静音的快捷键习惯引导。
+
 #### 改进
 
 - 竖屏网页在鼠标等精细指针设备上与桌面端贴边 Dock 保持一致：时间轴悬停时显示调整时长手柄、单击日程可直接打开详情、候选任务行使用紧凑布局，且出现反馈横幅时保持任务列表底部可见。
+- 网页端同步将任务区任务时长移至最右侧对齐，逾期日期与快捷操作位于其左侧，并在命令面板与右键菜单中补齐按键徽标。
 
 #### 修复
 
@@ -4597,6 +4614,18 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 46
+
+#### Added
+
+- Added workspace-wide shortcut hints and quick selection: hovering or focusing Search, New task, navigation arrows, Back to now, view switches, focus timer, and Undo displays crisp keycap tooltips; holding `Alt` (`Option` on macOS) reveals 1–9 badges on visible tasks, timeline blocks, or settings sections alongside control shortcuts so `Alt+1–9` selects items directly.
+- Added a `?` keyboard shortcut cheatsheet dialog with platform-formatted keycaps and mastery progress, plus quiet, dismissible learning nudges after repeated pointer clicks on shortcut-enabled controls (with a toggle to mute tips).
+
+#### Improved
+
+- Moved candidate task durations to the far right edge so overdue dates of varying lengths sit to their left and durations stay right-aligned across rows.
+- Added unified keycaps across the command palette (with a keyboard navigation footer), context menus, focus timer controls, and Settings shortcut reference; candidate durations in the timeline slot menu now render as quiet metadata instead of shortcut keys.
+
 ### Desktop · 2.2.3 Beta 45
 
 #### Improved
@@ -4610,9 +4639,14 @@
 
 ### Web
 
+#### Added
+
+- Web now also includes keycap hover/focus tooltips, Hold-`Alt` (`Option` on macOS) 1–9 numbered quick-select and shortcut badges, the `?` shortcut cheatsheet dialog, and muteable shortcut learning nudges.
+
 #### Improved
 
 - Portrait web on fine-pointer devices (such as a mouse) now matches Desktop Dock: hovering a scheduled block reveals resize handles, clicking opens details immediately, candidate rows use compact density, and feedback banners keep the bottom of the candidate list visible.
+- Web also moves candidate task durations to the far right edge with overdue dates and quick actions to their left, and adds unified keycaps to the command palette and context menus.
 
 #### Fixed
 

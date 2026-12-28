@@ -2,7 +2,7 @@ import { useRef, type ReactNode, type ButtonHTMLAttributes } from "react";
 import "../controlRadii.css";
 import "./SegmentedControl.css";
 
-type Segment<T extends string> = { value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean; pointer?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onFocus" | "onPointerEnter" | "onPointerMove" | "onPointerLeave"> };
+type Segment<T extends string> = { value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean; tooltip?: string; shortcut?: string; shortcutId?: string; pointer?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onFocus" | "onPointerEnter" | "onPointerMove" | "onPointerLeave"> };
 type Props<T extends string> = {
   label: string;
   value: T;
@@ -86,7 +86,7 @@ export function SegmentedControl<T extends string>({ label, value, items, onRese
         id={tabs && `${tabs.idPrefix}-${item.value}`} aria-controls={tabs?.panelId}
         aria-selected={tabs ? active : undefined} aria-checked={tabs ? undefined : active}
         tabIndex={active ? 0 : -1} className={active ? "np-segmented-option active" : "np-segmented-option"}
-        {...item.pointer} data-mode={item.value} disabled={item.disabled} onClick={() => { if (active) onReselect?.(); else onChange(item.value); }}>
+        {...item.pointer} data-mode={item.value} data-shortcut-tip={item.tooltip} data-shortcut-keys={item.shortcut} data-shortcut-id={item.shortcutId} disabled={item.disabled} onClick={() => { if (active) onReselect?.(); else onChange(item.value); }}>
         {item.icon && <span className="np-segmented-icon" aria-hidden="true">{item.icon}</span>}
         {item.label}
       </button>;

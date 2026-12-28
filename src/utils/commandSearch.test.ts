@@ -66,5 +66,8 @@ describe("command search", () => {
     expect(emptyResults.slice(0, 4).map((item) => item.kind)).toEqual(["action", "action", "action", "action"]);
     expect(searchCommands(index, "backup").some((item) => item.id === "action:backup")).toBe(true);
     expect(searchCommands(index, "新建").some((item) => item.id === "action:new-task")).toBe(true);
+    expect(searchCommands(index, "新建").find((item) => item.id === "action:new-task")?.shortcut).toBe("N");
+    expect(searchCommands(index, "回到现在").find((item) => item.id === "action:today")?.shortcut).toBe("T");
+    expect(searchCommands(index, "shortcuts").find((item) => item.id === "setting:shortcuts")?.shortcut).toBe("?");
   });
 });

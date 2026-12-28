@@ -136,6 +136,7 @@ const WorkspaceToolbar = lazy(() => import("./components/WorkspaceToolbar").then
 const CompactPluginDock = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.CompactPluginDock })));
 import { emitPluginEvent, subscribePluginEvent } from "./extensions/pluginEvents";
 import { SegmentedControl } from "./components/SegmentedControl";
+import { ShortcutKeys } from "./components/ShortcutKeys";
 import type { ExtensionHost } from "./extensions/types";
 import { normalizeWidgetAppearance } from "./widget/widgetPreferences";
 import { DEFAULT_WIDGET_RUNTIME, DEFAULT_WIDGET_TIMER_PREFERENCES, accumulateWidgetWorkTime, advanceTaskElapsedSeconds, advanceWidgetTimer, createWidgetTimerModeTransition, createDeadlineAlignedTimerRuntime, createWidgetTimerRuntime, getWidgetTimerNotificationDescriptor, getStopwatchTaskTimerAction, getWidgetTimerModeChangeTaskAction, getWidgetTimerSnapshotDisplaySeconds, normalizeStoredTaskTimer, normalizeWidgetTimerPreferences, normalizeWidgetTimerRuntime, preparePomodoroRuntime, resolvePomodoroSessionTaskId, resolveCountdownOverrun, resolveWidgetCountdownTarget, scheduleWidgetCountdown } from "./widget/widgetTimer";
@@ -185,6 +186,7 @@ const loadSettingsPanel = () => import("./SettingsPanel");
 const UtilityPanel = lazy(() => loadSettingsPanel().then((module) => ({ default: module.UtilityPanel })));
 const FocusTimerPanel = lazy(() => import("./components/FocusTimerPanel").then(({ FocusTimerPanel }) => ({ default: FocusTimerPanel })));
 const CommandPalette = lazy(() => import("./components/CommandPalette"));
+const ShortcutAssistLayer = lazy(() => import("./components/ShortcutAssistLayer"));
 const TaskOperationHistory = lazy(() => import("./components/TaskOperationHistory"));
 const MobileExecutionControls = lazy(() => import("./components/MobileExecutionControls"));
 const WorkspaceSetup = lazy(() => import("./components/WorkspaceSetup").then((module) => ({ default: module.WorkspaceSetup })));
@@ -9928,18 +9930,27 @@ if (cached?.data && cached?.settings) {
     }
   }
 
-  // Load the keyboard registry once alongside workspace initialization.
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  // Load the keyboard registry and habit recorder once alongside workspace initialization.
   const shortcutMatcher = useRef<typeof import("./utils/shortcuts").matchShortcut | null>(null);
+  const shortcutUsedRecorder = useRef<((id: string) => void) | null>(null);
   useEffect(() => {
     void import("./utils/shortcuts").then(module => { shortcutMatcher.current = module.matchShortcut; }).catch(console.error);
+    void import("./utils/shortcutHabits").then(module => { shortcutUsedRecorder.current = module.recordShortcutKeyUsed; }).catch(console.error);
   }, []);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (event.isComposing || (event.target as Element)?.closest?.(".ui-context-root")) return;
       const shortcut = shortcutMatcher.current?.(event);
       if (!shortcut) return;
+      if (shortcutsModalOpen && shortcut.id === "help") {
+        event.preventDefault();
+        setShortcutsModalOpen(false);
+        return;
+      }
       if (commandOpen && shortcut.id === "command-search") {
         event.preventDefault();
+        shortcutUsedRecorder.current?.(shortcut.id);
         document.querySelector<HTMLInputElement>(".df-command-palette input")?.focus();
         return;
       }
@@ -9951,12 +9962,14 @@ if (cached?.data && cached?.settings) {
         if (shortcut.id === "redo-intent") {
           if (!shortcutUndoLockRef.current && intentRedo.current.length) {
             event.preventDefault();
+            shortcutUsedRecorder.current?.(shortcut.id);
             redoIntent();
           }
           return;
         }
         if (taskUndoLoader.current() && !latestUndoableTaskOperation(taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime())) return;
         event.preventDefault();
+        shortcutUsedRecorder.current?.(shortcut.id);
         if (shortcutUndoLockRef.current) return;
         shortcutUndoLockRef.current = true;
         const run = async () => {
@@ -9970,13 +9983,14 @@ if (cached?.data && cached?.settings) {
       if (dialog.host || unfinishedNotification || notificationCenterOpen || commandOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || scheduleTemplateOpen || document.querySelector('[aria-modal="true"]')) return;
       if ((drawerOpen || aiOpen || utilityPanel || habitPanel) && shortcut.id !== "command-search" && shortcut.id !== "help") return;
       event.preventDefault();
+      shortcutUsedRecorder.current?.(shortcut.id);
       switch (shortcut.id) {
         case "command-search":
           setCommandOpen(true);
           setCommandQuery("");
           break;
         case "help":
-          openSettingsSection("shortcuts");
+          setShortcutsModalOpen((open) => !open);
           break;
         case "new-task":
           openAdd("task");
@@ -10012,7 +10026,7 @@ if (cached?.data && cached?.settings) {
     };
     document.addEventListener("keydown", handleShortcut);
     return () => document.removeEventListener("keydown", handleShortcut);
-  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, selectedDate, timerTaskId, timerRunning, headerTask, lang, today]);
+  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, shortcutsModalOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, selectedDate, timerTaskId, timerRunning, headerTask, lang, today]);
 
   const hasOpenEditor = Boolean(drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || workspacePanel
     || habitPanel || dialog.host || drag || dragCreate || dragOverlay || mobilePlacement || scheduleTemplateOpen);
@@ -10360,6 +10374,7 @@ if (cached?.data && cached?.settings) {
   };
   const renderCandidateTask = (task: Task) => { const isCompleting = completingTaskIds.has(task.id); return <div key={task.id}
                   className={`df-candidate-task-row${isCompleting ? " is-completing" : ""}`}
+                  data-alt-select="candidate"
                   ref={onboardingTask?.id === task.id ? onboardingTaskRowRef : undefined}
                   data-candidate-task-id={isEventDisplayTask(task) ? undefined : task.id}
                   onAnimationEnd={(event) => {
@@ -11038,7 +11053,7 @@ if (cached?.data && cached?.settings) {
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
       {toast.shift && <Button variant="text" onClick={() => { dismissToast(); toast.shift?.onClick(); }}>{toast.shift.label}</Button>}
       {toastAction && (toastAction.undo
-        ? <UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton>
+        ? <span data-shortcut-tip={lang === "zh" ? "撤回上一步" : "Undo last action"} data-shortcut-keys="Ctrl/Cmd+Z" data-shortcut-id="undo-task-operation"><UndoButton onClick={() => { dismissToast(); toastAction.onClick(); }}>{toastAction.label}</UndoButton></span>
         : <Button variant="text" onClick={() => { toastAction.onClick(); dismissToast(); }}>{toastAction.label}</Button>)}
     </div>
   );
@@ -11742,8 +11757,8 @@ if (cached?.data && cached?.settings) {
                 })()}
               </div>}
               {!productPresentation && !compactLayout && !hiddenControls?.includes("date-arrows") && <>
-                <button disabled={isOverlayPanelOpen && overlayFillsWorkspace} className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} onClick={() => shiftTimeline(-1)}>‹</button>
-                <button disabled={isOverlayPanelOpen} className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} onClick={() => shiftTimeline(1)}>›</button>
+                <button disabled={isOverlayPanelOpen && overlayFillsWorkspace} className="df-date-arrow left" aria-label={t(lang, "timeline.prevSegment")} data-shortcut-tip={t(lang, "timeline.prevSegment")} data-shortcut-keys="J" data-shortcut-id="previous-date" onClick={() => shiftTimeline(-1)}>‹</button>
+                <button disabled={isOverlayPanelOpen} className="df-date-arrow right" aria-label={t(lang, "timeline.nextSegment")} data-shortcut-tip={t(lang, "timeline.nextSegment")} data-shortcut-keys="K" data-shortcut-id="next-date" onClick={() => shiftTimeline(1)}>›</button>
               </>}
               <div className="df-timeline-content">
                 {coursePending && !courseBackgroundsInView && !drag && !dragCreate && <p className="df-timeline-empty-note" role="status">
@@ -12234,9 +12249,10 @@ if (cached?.data && cached?.settings) {
                       }}
                     >
                       <span className="df-timeline-allday-label">{t(lang, "timeline.allDay")}</span>
-                      {showBackToNow && <button className="df-back-to-now" type="button" onClick={goToNow} title={lang === "zh" ? "回到现在" : "Back to now"} aria-label={lang === "zh" ? "回到现在" : "Back to now"}>
+                      {showBackToNow && <button className="df-back-to-now" type="button" onClick={goToNow} aria-label={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-tip={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-keys="T" data-shortcut-id="today">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>
                         <span>{lang === "zh" ? "回到现在" : "Back to now"}</span>
+                        <ShortcutKeys combo="T" variant="inline" />
                       </button>}
                       <div className="df-timeline-allday-content"
                         onClick={(event) => {
@@ -12456,8 +12472,11 @@ if (cached?.data && cached?.settings) {
               {!productPresentation && !compactLayout && !hiddenControls?.includes("view-switch") && <SegmentedControl<TimelineView> className="df-view-switch-vertical"
                 vertical inert={isOverlayPanelOpen} label={t(lang, "timeline.switchView")} value={timelineView}
                 onContextMenu={openTimelineCustomizeMenu}
-                items={(["daily", "3day", "weekly", "month"] as const).map(value => ({
+                items={(["daily", "3day", "weekly", "month"] as const).map((value, idx) => ({
                   value, label: viewLabel(lang, value),
+                  tooltip: viewLabel(lang, value),
+                  shortcut: (["D", "2", "W", "M"] as const)[idx],
+                  shortcutId: (["day-view", "three-day-view", "week-view", "month-view"] as const)[idx],
                   pointer: value === "month" ? { onPointerEnter: preloadMonthView, onFocus: preloadMonthView } : undefined,
                 }))}
                 onReselect={() => void changeTimelineView(timelineView)} onChange={changeTimelineView} />}
@@ -12487,7 +12506,7 @@ if (cached?.data && cached?.settings) {
       )}
 
       {!productPresentation && !compactLayout && !aiOpen && !aiPresence.present && (!workspacePanel || isOverlayPanelOpen) && <>
-        {!hiddenControls?.includes("add-fab") && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-ai-hidden={settings.hideAi || hiddenControls?.includes("ai-fab") || undefined} data-tip={t(lang, "fab.add")} aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} onContextMenu={openTimelineCustomizeMenu} />}
+        {!hiddenControls?.includes("add-fab") && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-ai-hidden={settings.hideAi || hiddenControls?.includes("ai-fab") || undefined} data-shortcut-tip={t(lang, "fab.add")} data-shortcut-keys="N" data-shortcut-id="new-task" aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} onContextMenu={openTimelineCustomizeMenu} />}
         {showAiLauncher && !hiddenControls?.includes("ai-fab") && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} onContextMenu={openTimelineCustomizeMenu} />}
       </>}
       {createPortal(<div className={`df-mobile-floating-actions theme-${effectiveTheme}`} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} style={workspaceVars}>
@@ -12523,6 +12542,7 @@ if (cached?.data && cached?.settings) {
       } : undefined} onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId && findProgressBlock(editingProjectProgressId)?.projectId === editingId ? findProgressBlock(editingProjectProgressId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} onOpenProjectTask={openTaskEdit} onOccurrenceOutcome={setRecurringOccurrenceOutcome} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => toggleTaskDone(editingOccurrence ? buildRecurrenceOccurrenceId(editingOccurrence.taskId, editingOccurrence.scheduledDate, editingOccurrence.scheduledStart) : editingRecordId || editingId)} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
+      {!productDemo && <Suspense fallback={null}><ShortcutAssistLayer lang={lang} cheatsheetOpen={shortcutsModalOpen} onOpenCheatsheet={() => setShortcutsModalOpen(true)} onCloseCheatsheet={() => setShortcutsModalOpen(false)} onOpenSettingsShortcuts={() => { setShortcutsModalOpen(false); openSettingsSection("shortcuts"); }} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer

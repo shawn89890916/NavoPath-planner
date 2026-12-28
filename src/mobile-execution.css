@@ -314,11 +314,11 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-candidate-main {
     grid-column: 2 / -1; grid-row: 1; min-width: 0; padding-top: 2px;
   }
-  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-task-block-duration {
-    grid-column: 2; grid-row: 2; justify-self: start; min-height: 20px; font-size: 11px;
-  }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-task-actions {
-    grid-column: 3; grid-row: 2; justify-self: end;
+    grid-column: 2; grid-row: 2; justify-self: start;
+  }
+  #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card.overdue .df-task-block-duration {
+    grid-column: 3; grid-row: 2; justify-self: end; min-height: 20px; font-size: 11px;
   }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-task-actions { flex-wrap: nowrap; min-width: 24px; }
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-task-card .df-tree-icon-button { width: var(--shelf-control-size); min-width: var(--shelf-control-size); height: 36px; min-height: 36px; }
@@ -384,14 +384,14 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
     #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-candidate-main {
       grid-column: 2 / -1; grid-row: 1; min-width: 0; padding-top: 2px;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-task-block-duration {
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-task-actions {
       grid-column: 2; grid-row: 2; justify-self: start; align-self: center;
     }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card.overdue .df-task-block-duration {
-      grid-column: 1 / -1; justify-self: start; max-width: 100%;
-    }
-    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-task-actions {
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-task-block-duration {
       grid-column: 3; grid-row: 2; justify-self: end; align-self: center;
+    }
+    #root .df-app.mode-execute .df-candidate-panel .df-task-card.overdue .df-task-block-duration {
+      grid-column: 3; grid-row: 2; justify-self: end; max-width: 100%;
     }
     #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-duration-pill,
     #root .df-app.mode-execute .df-candidate-panel .df-task-card:where(.overdue, :not(.df-candidate-task-row > *)) .df-candidate-mobile-schedule {

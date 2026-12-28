@@ -1077,7 +1077,49 @@
 :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button[data-danger="true"] { color: var(--danger-ink, #a3302a); }
 :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--paper-note); }
 :is(#root .df-app, body) .ui-context-panel.ui-popover button.ui-button:focus-visible { outline: 2px solid var(--accent-active); outline-offset: -2px; }
-.ui-context-panel kbd { font: 12px monospace; color: var(--text-muted); }
+.ui-context-panel kbd { font: 12px var(--paper-mono, monospace); color: var(--text-muted); }
+.ui-context-meta { flex: none; font: 500 11px/1.2 var(--paper-mono, monospace); color: var(--text-muted); margin-inline-start: auto; }
+.ui-kbd-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  vertical-align: middle;
+}
+.ui-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-detail, 4px);
+  background: color-mix(in srgb, var(--surface-raised) 88%, var(--text-main) 6%);
+  color: var(--text-muted);
+  font: 600 10.5px/1 var(--paper-mono, monospace);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.ui-kbd-sep {
+  color: var(--text-faint, var(--text-muted));
+  font: 500 10px/1 var(--paper-mono, monospace);
+  padding-inline: 1px;
+}
+.ui-kbd-group--inline {
+  margin-inline-start: 6px;
+}
+.ui-kbd-group--inline .ui-kbd {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  opacity: 0.78;
+}
+@media (pointer: coarse) {
+  .ui-kbd-group--inline { display: none; }
+}
 .ui-context-panel button.ui-button svg { flex: none; }
 .ui-context-panel i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .ui-context-root[data-motion-closing] .ui-context-panel { pointer-events: none; animation: ui-fade-out var(--motion-fade-ms, 140ms) forwards; }

@@ -1,10 +1,12 @@
 import { gentleLabels, useGentlePreferences } from "../useGentlePreferences";
 import { reminderKinds } from "../utils/localGentleReminders";
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingToggle } from "../components/SettingsControls";
+import { ShortcutKeys } from "../components/ShortcutKeys";
 import { type SettingsTarget } from "../settingsNavigation";
 import type { Language, Settings } from "../types";
 import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "../utils/shortcuts";
+import { getShortcutHabitProgress, setShortcutNudgesMuted, subscribeShortcutHabits } from "../utils/shortcutHabits";
 const AutoLaunchToggle = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.AutoLaunchToggle })));
 const DesktopUpdateControl = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.DesktopUpdateControl })));
 const AutomaticUpdatePreference = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.AutomaticUpdatePreference })));
@@ -55,6 +57,8 @@ export function GeneralSettings({
   setShortcutsOpen: (value: boolean) => void;
 }) {
   const shortcutGroups = groupShortcutsByScope(SHORTCUTS);
+  const [habitProgress, setHabitProgress] = useState(() => getShortcutHabitProgress());
+  useEffect(() => subscribeShortcutHabits(() => setHabitProgress(getShortcutHabitProgress())), []);
   const shortcutScopeLabel = (scope: ShortcutScope) => {
     if (lang === "zh") {
       if (scope === "global") return "全局";
@@ -210,7 +214,22 @@ export function GeneralSettings({
             open={shortcutsOpen}
             onToggle={setShortcutsOpen}
           >
-            <p className="df-settings-desc">{lang === "zh" ? "本版本暂不支持自定义快捷键。" : "Custom shortcuts are not enabled in this version."}</p>
+            <p className="df-settings-desc">
+              {lang === "zh"
+                ? `本版本暂不支持自定义快捷键。已掌握 ${habitProgress.masteredIds.length} / ${habitProgress.total} 个快捷键。`
+                : `Custom shortcuts are not enabled in this version. ${habitProgress.masteredIds.length} / ${habitProgress.total} mastered.`}
+            </p>
+            <SettingRow
+              controlLayout="inline"
+              title={lang === "zh" ? "快捷键习惯提示" : "Shortcut learning tips"}
+              control={
+                <SettingToggle
+                  checked={!habitProgress.muted}
+                  ariaLabel={lang === "zh" ? "快捷键习惯提示" : "Shortcut learning tips"}
+                  onChange={(next) => setShortcutNudgesMuted(!next)}
+                />
+              }
+            />
             <div className="df-shortcut-reference">
               {shortcutGroups.map((group) => (
                 <section key={group.scope} className="df-shortcut-group">
@@ -218,8 +237,11 @@ export function GeneralSettings({
                   <div className="df-shortcut-list">
                     {group.shortcuts.map((shortcut) => (
                       <div key={shortcut.id} className="df-shortcut-row">
-                        <span>{lang === "zh" ? shortcut.labelZh : shortcut.labelEn}</span>
-                        <kbd>{shortcut.keys.join(" / ")}</kbd>
+                        <span>
+                          {habitProgress.usedIds.includes(shortcut.id) ? "✓ " : ""}
+                          {lang === "zh" ? shortcut.labelZh : shortcut.labelEn}
+                        </span>
+                        <ShortcutKeys keys={shortcut.keys} />
                       </div>
                     ))}
                   </div>

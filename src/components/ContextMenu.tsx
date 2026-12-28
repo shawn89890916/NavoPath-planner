@@ -6,6 +6,7 @@ import { isPointInTriangle } from "../utils/triangle";
 import { projectColorInk } from "../utils/presentationColor";
 import { Button } from "./UiPrimitives";
 import { UiCheckIcon, UiChevronRightIcon } from "./UiIcons";
+import { ShortcutKeys } from "./ShortcutKeys";
 
 export type ContextMenuItem = {
   type: "header" | "separator" | "action" | "submenu";
@@ -15,6 +16,7 @@ export type ContextMenuItem = {
   checked?: boolean;
   keepOpen?: boolean;
   shortcut?: string;
+  meta?: string;
   danger?: boolean;
   disabled?: boolean;
   colorDot?: string;
@@ -186,7 +188,8 @@ function Panel({
                         </span>
                       )}
                       <span>{item.label}</span>
-                      {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                      {item.meta && <span className="ui-context-meta">{item.meta}</span>}
+                      {item.shortcut && <ShortcutKeys combo={item.shortcut} />}
                       {checked && <UiCheckIcon size={15} />}
                       {item.submenu && <UiChevronRightIcon size={15} />}
                     </Button>

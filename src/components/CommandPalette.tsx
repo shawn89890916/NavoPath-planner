@@ -4,6 +4,7 @@ import { buildCommandSearchIndex, searchCommands, type CommandSearchBook, type C
 import { EmptyState } from "./EmptyState";
 import { Button, CloseButton } from "./UiPrimitives";
 import { UiCommandKindIcon, UiSearchIcon } from "./UiIcons";
+import { ShortcutKeys } from "./ShortcutKeys";
 
 function renderHighlightedTitle(title: string, query: string) {
   const trimmed = query.trim();
@@ -98,6 +99,7 @@ export default function CommandPalette({
             }}
             placeholder={searchLabel}
           />
+          <ShortcutKeys combo="Esc" variant="inline" />
           <CloseButton label={closeLabel} onClick={onClose} />
         </div>
         <div className="df-command-results" role="listbox">
@@ -117,6 +119,7 @@ export default function CommandPalette({
                 <strong>{renderHighlightedTitle(result.title, query)}</strong>
                 {result.subtitle && <small>{result.subtitle}</small>}
               </span>
+              {result.shortcut && <ShortcutKeys combo={result.shortcut} />}
             </button>
           ))}
           {results.length === 0 && <EmptyState compact announce={!!query.trim()}
@@ -124,6 +127,14 @@ export default function CommandPalette({
             description={query.trim() ? (zh ? "范围涵盖任务、项目、习惯（含已停用）、课表课程、书架与设置" : "Searches tasks, projects, habits (including disabled), classes, books, and settings") : undefined}>
             {query.trim() && <Button onClick={() => { onQuery(""); inputRef.current?.focus(); }}>{zh ? "清除搜索" : "Clear search"}</Button>}
           </EmptyState>}
+        </div>
+        <div className="df-command-footer" aria-hidden="true">
+          <div className="df-command-footer-group">
+            <span className="df-command-footer-item"><kbd className="ui-kbd">↑↓</kbd>{zh ? "移动" : "Navigate"}</span>
+            <span className="df-command-footer-item"><kbd className="ui-kbd">↵</kbd>{zh ? "打开" : "Open"}</span>
+            <span className="df-command-footer-item"><kbd className="ui-kbd">Esc</kbd>{zh ? "关闭" : "Close"}</span>
+          </div>
+          <span className="df-command-footer-item"><kbd className="ui-kbd">?</kbd>{zh ? "全部快捷键" : "Shortcuts"}</span>
         </div>
       </section>
     </>

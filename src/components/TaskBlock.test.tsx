@@ -552,3 +552,16 @@ it("keeps subtask disclosure accessible without redundant visible label", () => 
   expect(html).toContain(">1/3<");
   expect(html).not.toContain(">子任务<");
 });
+
+it("aligns candidate duration on the far right with overdue/actions to its left", () => {
+  const workspace = readFileSync(resolve(__dirname, "../WorkspacePresentation.tsx"), "utf8");
+  const habit = readFileSync(resolve(__dirname, "./HabitCandidateCard.tsx"), "utf8");
+  const css = readFileSync(resolve(__dirname, "../app.css"), "utf8");
+
+  const taskCardBlock = workspace.slice(workspace.indexOf("{portraitMenu ? <TaskActions>"), workspace.indexOf("{suggestedProject &&"));
+  expect(taskCardBlock.indexOf("{!isProjectPreview && <TaskActions>")).toBeLessThan(taskCardBlock.indexOf("<TaskBlockDuration>"));
+  expect(habit.indexOf("<TaskActions>")).toBeLessThan(habit.indexOf("<TaskBlockDuration>"));
+  expect(css).toContain('.df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] .df-candidate-row > .df-task-actions');
+  expect(css).toContain('.df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] .df-candidate-row > .df-task-block-duration');
+  expect(css).toContain('.df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] .df-candidate-row:not(:has(> .df-task-block-duration)) > .df-task-actions');
+});

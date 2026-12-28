@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { SHORTCUTS, groupShortcutsByScope, isTypingContext, matchShortcut } from "./shortcuts";
+import { SHORTCUTS, formatShortcutKeys, groupShortcutsByScope, isTypingContext, matchShortcut } from "./shortcuts";
 
 describe("shortcuts", () => {
   it("lists the supported shortcuts without the retired Planning shortcut", () => {
     const ids = SHORTCUTS.map((shortcut) => shortcut.id);
-    expect(ids).toEqual(expect.arrayContaining(["command-search", "help", "new-task", "today", "execute", "timer-toggle"]));
+    expect(ids).toEqual(expect.arrayContaining(["command-search", "help", "alt-select", "new-task", "today", "execute", "timer-toggle"]));
     expect(ids).not.toContain("planning");
+  });
+
+  it("formats shortcut combos cleanly per platform and excludes range hints from matchShortcut", () => {
+    expect(formatShortcutKeys("Ctrl/Cmd+K", true)).toEqual(["⌘", "K"]);
+    expect(formatShortcutKeys("Ctrl/Cmd+K", false)).toEqual(["Ctrl", "K"]);
+    expect(formatShortcutKeys("Ctrl/Cmd+Shift+Z", true)).toEqual(["⌘", "⇧", "Z"]);
+    expect(formatShortcutKeys("Ctrl/Cmd+Shift+Z", false)).toEqual(["Ctrl", "Shift", "Z"]);
+    expect(formatShortcutKeys("Alt+1–9", true)).toEqual(["⌥", "1–9"]);
+    expect(formatShortcutKeys("Alt+1–9", false)).toEqual(["Alt", "1–9"]);
+    expect(matchShortcut({ key: "1", altKey: true } as KeyboardEvent)).toBeNull();
   });
 
   it("maps ascending numeric shortcuts to progressively wider views", () => {

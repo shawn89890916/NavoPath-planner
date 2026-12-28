@@ -6,6 +6,7 @@ import type { PomodoroClockFont } from "../widget/pomodoroAppearance";
 import { Button, Input } from "./UiPrimitives";
 import { EmptyState } from "./EmptyState";
 import { SegmentedControl } from "./SegmentedControl";
+import { ShortcutKeys } from "./ShortcutKeys";
 import { UiChevronDownIcon, UiClockIcon, UiHourglassIcon, UiPlusIcon, UiSparklesIcon, UiTimerIcon, UiZapIcon } from "./UiIcons";
 
 function timerModeIcon(mode: string) {
@@ -158,7 +159,10 @@ export function FocusTimerPanel({
       {status && <div className="df-focus-mode-note" role="status">{status}</div>}
     </div>
     <div className="df-focus-controls">
-      <Button variant="primary" onClick={onToggle} disabled={!canStart}>{toggleLabel}</Button>
+      <Button variant="primary" onClick={onToggle} disabled={!canStart}
+        data-shortcut-tip={toggleLabel} data-shortcut-keys="Space" data-shortcut-id="timer-toggle">
+        {toggleLabel}<ShortcutKeys combo="Space" variant="inline" />
+      </Button>
       {canSave && <Button onClick={onSave}>{pomodoro ? (zh ? "结束并记录" : "End and log") : (zh ? "保存" : "Save")}</Button>}
       {canEndUnlinked && <Button onClick={pomodoro.onEnd}>{zh ? "结束计时" : "End timer"}</Button>}
       {canReset && !canEndUnlinked && <Button variant="ghost" onClick={onReset}>{zh ? "重置" : "Reset"}</Button>}

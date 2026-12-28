@@ -212,6 +212,7 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
     ),
     action(ctx.running ? t("暂停计时", "Pause timer") : t("开始专注计时", "Start focus timer"), "timer", undefined, {
       icon: ctx.running ? UiPauseIcon : UiPlayIcon,
+      shortcut: "Space",
     }),
     details,
     separator,
@@ -352,7 +353,7 @@ export function buildTimelineSlotContextMenu(
       t("把候选任务放到这里", "Schedule a candidate here"),
       ctx.candidates
         .slice(0, 8)
-        .map((c) => action(c.title, "place", c.id, { colorDot: c.color, shortcut: c.minutes + "m" })),
+        .map((c) => action(c.title, "place", c.id, { colorDot: c.color, meta: c.minutes + "m" })),
       false,
       UiListChecksIcon,
     ),
@@ -363,12 +364,13 @@ export function buildTimelineSlotContextMenu(
       UiLayoutTemplateIcon,
     ),
     separator,
-    action(t("回到现在", "Go to now"), "now", undefined, { icon: UiLocateIcon }),
+    action(t("回到现在", "Go to now"), "now", undefined, { icon: UiLocateIcon, shortcut: "T" }),
     sub(
       t("切换视图", "Switch view"),
       ["daily", "3day", "weekly", "month"].map((v, i) =>
         action(t(["日", "三日", "周", "月"][i], ["Day", "Three days", "Week", "Month"][i]), "view", v, {
           checked: v === ctx.view,
+          shortcut: ["D", "2", "W", "M"][i],
         }),
       ),
       false,
@@ -450,7 +452,7 @@ export function buildMonthDayContextMenu(ctx: Base & { date: string; past: boole
   return [
     header(ctx.date),
     action(t("在此日新建任务", "New task on this day"), "new", undefined, { icon: UiPlusIcon }),
-    action(t("打开日视图", "Open day view"), "view", undefined, { icon: UiCalendarDaysIcon }),
+    action(t("打开日视图", "Open day view"), "view", undefined, { icon: UiCalendarDaysIcon, shortcut: "D" }),
     action(t("智能安排该日", "Auto-schedule this day"), "plan", undefined, { disabled: ctx.past, icon: UiSparklesIcon }),
   ];
 }

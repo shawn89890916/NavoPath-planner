@@ -16,6 +16,7 @@ export type ShortcutGroup = {
 export const SHORTCUTS: ShortcutDefinition[] = [
   { id: "command-search", labelZh: "搜索", labelEn: "Search", keys: ["Ctrl/Cmd+K"], scope: "global" },
   { id: "help", labelZh: "快捷键帮助", labelEn: "Shortcut help", keys: ["?"], scope: "global" },
+  { id: "alt-select", labelZh: "按住 Alt 快速选择项", labelEn: "Hold Alt to quick-select", keys: ["Alt+1–9"], scope: "global" },
   { id: "undo-task-operation", labelZh: "撤回上一步任务操作", labelEn: "Undo last task action", keys: ["Ctrl/Cmd+Z"], scope: "global" },
   { id: "redo-intent", labelZh: "重做计划日期修改", labelEn: "Redo planned date change", keys: ["Ctrl/Cmd+Shift+Z"], scope: "global" },
   { id: "new-task", labelZh: "新任务", labelEn: "New task", keys: ["N"], scope: "global" },
@@ -72,6 +73,7 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const hasPrimary = event.ctrlKey || event.metaKey;
   return shortcuts.find((shortcut) => shortcut.keys.some((combo) => {
+    if (combo === "Alt+1–9") return false;
     if (combo === "Ctrl/Cmd+Shift+Z") return hasPrimary && event.shiftKey && !event.altKey && !event.repeat && key === "Z";
     if (combo === "Ctrl/Cmd+Z") return hasPrimary && !event.shiftKey && !event.altKey && !event.repeat && key === "Z";
     if (combo === "Ctrl/Cmd+K") return hasPrimary && !event.altKey && !event.shiftKey && !event.repeat && key === "K";
@@ -80,4 +82,36 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
     }
     return !event.ctrlKey && !event.metaKey && !event.altKey && combo.toUpperCase() === key.toUpperCase();
   })) || null;
+}
+
+export function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform || nav.platform || nav.userAgent || "";
+  return /mac|iphone|ipad|ipod/i.test(platform);
+}
+
+export function formatShortcutKeys(combo: string, apple = isApplePlatform()): string[] {
+  if (!combo) return [];
+  const normalized = combo.replace(/^Ctrl\/Cmd\+/i, apple ? "⌘+" : "Ctrl+");
+  return normalized.split("+").map((part) => {
+    const trimmed = part.trim();
+    if (/^shift$/i.test(trimmed)) return apple ? "⇧" : "Shift";
+    if (/^alt$/i.test(trimmed)) return apple ? "⌥" : "Alt";
+    if (/^(cmd|meta)$/i.test(trimmed)) return apple ? "⌘" : "Ctrl";
+    if (/^space$/i.test(trimmed)) return "Space";
+    return trimmed;
+  }).filter(Boolean);
+}
+
+export function getShortcutById(id: string, shortcuts: ShortcutDefinition[] = SHORTCUTS): ShortcutDefinition | undefined {
+  return shortcuts.find((shortcut) => shortcut.id === id);
+}
+
+export function shortcutTooltipAttrs(label: string, combo?: string, shortcutId?: string) {
+  return {
+    "data-shortcut-tip": label,
+    "data-shortcut-keys": combo || undefined,
+    "data-shortcut-id": shortcutId || undefined,
+  };
 }

@@ -198,6 +198,16 @@ it("assigns icons to primary items across all context menu builders", async () =
   expect(hasIcons(b.buildTaskContextMenu({ ...ctx, kind: "candidate", aiEnabled: true, engagementEnabled: true, habitsEnabled: true, tree: true }))).toBe(true);
   expect(hasIcons(b.buildTaskContextMenu({ ...ctx, kind: "scheduled", scheduled: true }))).toBe(true);
   expect(hasIcons(b.buildBatchTaskContextMenu({ ...ctx, count: 2 }))).toBe(true);
+  const slotMenu = b.buildTimelineSlotContextMenu({
+    ...ctx, date: ctx.today, startTime: "09:00", view: "daily",
+    candidates: [{ id: "c1", title: "Draft", minutes: 30 }],
+    templates: [],
+  });
+  expect(slotMenu.find((i) => i.label === "Go to now")?.shortcut).toBe("T");
+  expect(slotMenu.find((i) => i.label === "Switch view")?.submenu?.map((i) => i.shortcut)).toEqual(["D", "2", "W", "M"]);
+  expect(slotMenu.find((i) => i.label === "Schedule a candidate here")?.submenu?.[0]).toMatchObject({ meta: "30m" });
+  expect(b.buildTaskContextMenu({ ...ctx, kind: "candidate" }).find((i) => i.label === "Start focus timer")?.shortcut).toBe("Space");
+  expect(b.buildMonthDayContextMenu({ ...ctx, date: ctx.today, past: false }).find((i) => i.label === "Open day view")?.shortcut).toBe("D");
   expect(hasIcons(b.buildTimelineSlotContextMenu({ ...ctx, date: ctx.today, startTime: "09:00", view: "daily", candidates: [], templates: [] }))).toBe(true);
   expect(hasIcons(b.buildProjectContextMenu({ ...ctx, project: data.projects[0], colors: ["#584D3D"] }))).toBe(true);
   expect(hasIcons(b.buildSubtaskContextMenu({ ...ctx, count: 1, done: false, canSchedule: true }))).toBe(true);

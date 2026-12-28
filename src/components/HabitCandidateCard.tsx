@@ -80,7 +80,7 @@ export default function HabitCandidateCard(props: {
         const inDateRange = props.recurrence.includesDate(habit, props.today);
         const isDone = inDateRange && Boolean(state?.completed);
         return (
-          <div className="df-candidate-task-row" key={habit.id}>
+          <div className="df-candidate-task-row" key={habit.id} data-alt-select="candidate">
             <TaskBlock
               {...menus?.bind(b=>b.buildHabitContextMenu({lang:props.lang,done:isDone,available:inDateRange,run:cmd=>{
                 if(cmd==="complete"||cmd==="reopen")props.onToggle(habit.id,!isDone);
@@ -114,7 +114,6 @@ export default function HabitCandidateCard(props: {
                   {isDone ? <UiCheckIcon size={12} strokeWidth={4.5} /> : null}
                 </TaskCheckbox>
                 <TaskBlockContent className="df-candidate-main" title={habit.title} />
-                <TaskBlockDuration>{habit.defaultDurationMinutes || 15}m</TaskBlockDuration>
                 <TaskActions>
                   <div className="df-candidate-schedule-actions">
                     <IconButton className="df-icon-button icon-schedule" disabled={!inDateRange}
@@ -132,6 +131,7 @@ export default function HabitCandidateCard(props: {
                       }} />
                   </div>
                 </TaskActions>
+                <TaskBlockDuration>{habit.defaultDurationMinutes || 15}m</TaskBlockDuration>
               </TaskBlockRow>
             </TaskBlock>
           </div>

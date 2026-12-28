@@ -2533,7 +2533,7 @@ body:has(:active)::-webkit-scrollbar-thumb {
   font-weight: 600;
   color: var(--text-main);
 }
-.df-app .df-habit-candidate-row .df-task-block-duration { padding-inline: 12px; }
+.df-app .df-habit-candidate-row .df-task-block-duration { padding-inline: 8px; }
 .df-app .df-time-block[data-task-appearance] .df-time-card-row .df-drag-range {
   font: 500 12px/1.5 var(--df-font-ui);
   font-variant-numeric: tabular-nums;
@@ -10339,7 +10339,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 }
 .df-command-input-row {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   min-height: 58px;
@@ -10401,7 +10401,7 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-command-results button {
   min-height: 52px;
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 9px 10px;
@@ -10412,6 +10412,30 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   color: var(--text-main);
   text-align: left;
   cursor: pointer;
+}
+.df-command-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font: 500 11px/1.3 var(--paper-sans);
+}
+.df-command-footer-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.df-command-footer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .df-command-footer { display: none; }
 }
 .df-command-results button:hover,
 .df-command-results button[aria-selected="true"] {
@@ -12617,6 +12641,21 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   justify-self: end;
   color: var(--task-action-color);
 }
+/* Candidate rows keep duration flush right so variable-length overdue dates align to its left. */
+.df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] .df-candidate-row > .df-task-actions {
+  grid-column: 3 / 4;
+  justify-self: end;
+}
+.df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] .df-candidate-row > .df-task-block-duration {
+  grid-column: 4 / 5;
+  justify-self: end;
+  min-width: 44px;
+  text-align: right;
+}
+.df-app .df-task-block[data-task-appearance][data-task-variant="candidate"] .df-candidate-row:not(:has(> .df-task-block-duration)) > .df-task-actions {
+  grid-column: 4 / 5;
+  justify-self: end;
+}
 .df-app .df-task-block[data-task-appearance] .df-task-block-actions {
   grid-column: 4 / 5;
   display: inline-flex;
@@ -13471,9 +13510,6 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 }
 /* Duration pill — quiet, monospace-ish, right aligned. */
 .df-app .df-task-block[data-task-appearance] .df-duration-pill {
-  grid-column: 3 / 4;
-  justify-self: end;
-  align-self: center;
   flex: 0 0 auto;
   white-space: nowrap;
   color: var(--task-duration-color);
@@ -13511,9 +13547,6 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 }
 #root .df-app .df-task-block[data-task-appearance] .df-candidate-schedule-link,
 .navo-demo-app .df-task-block[data-task-appearance] .df-candidate-schedule-link {
-  grid-column: 3 / 4;
-  justify-self: end;
-  align-self: center;
   flex: 0 0 auto;
   white-space: nowrap;
   min-height: 24px;
@@ -15429,10 +15462,14 @@ body.df-unified-dragging .df-unified-drag-overlay {
     word-break: normal;
   }
   #root .df-app .df-task-card .df-task-actions {
-    grid-column: 4; grid-row: 1;
-    min-width: 44px;
+    grid-column: 3; grid-row: 1;
+    justify-self: end;
+    min-width: 0;
     justify-content: flex-end;
     gap: 0;
+  }
+  #root .df-app .df-task-card .df-candidate-row:not(:has(> .df-task-block-duration)) > .df-task-actions {
+    grid-column: 4;
   }
   #root .df-app.mode-execute > .df-execute {
     border-radius: 0;
@@ -16973,23 +17010,27 @@ body.df-unified-dragging .df-unified-drag-overlay {
     transform: translate(-50%, -50%);
   }
   #root .df-app.mode-execute .df-task-card .df-task-block-duration {
-    grid-column: 3;
+    grid-column: 4;
     grid-row: 1;
     justify-self: end;
-    min-width: 0;
+    min-width: 44px;
+    text-align: right;
   }
   .df-ai-project-suggestion {
     grid-column: 3 / 5;
     grid-row: 1;
   }
   #root .df-app.mode-execute .df-task-card .df-task-actions {
-    grid-column: 4;
+    grid-column: 3;
     grid-row: 1;
     justify-self: end;
-    min-width: 44px;
+    min-width: 0;
     justify-content: flex-end;
     flex-wrap: nowrap;
     gap: 0;
+  }
+  #root .df-app.mode-execute .df-task-card .df-candidate-row:not(:has(> .df-task-block-duration)) > .df-task-actions {
+    grid-column: 4;
   }
   #root .df-app.mode-execute .df-task-card .df-task-actions .df-icon-button {
     width: 44px;

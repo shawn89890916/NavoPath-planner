@@ -242,6 +242,8 @@ export function WorkspaceToolbar({
           <IconButton
             className="df-extension-header-launcher"
             label={zh ? "活动历史" : "Activity history"}
+            title={undefined}
+            data-shortcut-tip={zh ? "活动历史" : "Activity history"}
             aria-pressed={Boolean(historyActive)}
             icon={<UiHistoryIcon size={20} />}
             onClick={() => { if (!editing) onHistory(); }}
@@ -275,6 +277,9 @@ export function WorkspaceToolbar({
             type="button"
             onClick={() => { if (!editing) onOpenSearch(); }}
             aria-label={zh ? "搜索" : "Search"}
+            data-shortcut-tip={zh ? "搜索" : "Search"}
+            data-shortcut-keys="Ctrl/Cmd+K"
+            data-shortcut-id="command-search"
           >
             <UiSearchIcon size={20} />
           </button>
@@ -327,6 +332,7 @@ export function WorkspaceToolbar({
             type="button"
             onClick={() => { if (!editing) onOpenSettings(); }}
             aria-label={zh ? "设置" : "Settings"}
+            data-shortcut-tip={zh ? "设置" : "Settings"}
           >
             <UiSettingsIcon size={20} />
           </button>

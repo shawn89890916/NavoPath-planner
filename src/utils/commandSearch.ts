@@ -13,6 +13,7 @@ export type CommandSearchResult = {
   title: string;
   subtitle: string;
   text: string;
+  shortcut?: string;
   focusTarget?: TimelineFocusTarget;
   settingsTarget?: SettingsTarget;
 };
@@ -26,6 +27,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings, r
       kind: "action",
       title: zh ? "新建任务" : "New task",
       subtitle: zh ? "快捷操作" : "Quick action",
+      shortcut: "N",
       text: "add create new task 新建 添加 任务",
     },
     {
@@ -33,6 +35,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings, r
       kind: "action",
       title: zh ? "回到现在" : "Back to now",
       subtitle: zh ? "快捷操作" : "Quick action",
+      shortcut: "T",
       text: "today now jump 今天 回到现在",
     },
     {
@@ -130,6 +133,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings, r
     kind: "setting",
     title: zh ? item.labelZh : item.labelEn,
     subtitle: settingsSearchPath(item, language),
+    shortcut: item.id === "shortcuts" ? "?" : undefined,
     settingsTarget: item.target,
     text: [item.labelZh, item.labelEn, item.descriptionZh, item.descriptionEn, item.keywords].filter(Boolean).join(" ").toLowerCase(),
   }));
