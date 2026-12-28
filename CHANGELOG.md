@@ -2,6 +2,13 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 51
+
+#### 修复
+
+- 修复在时间轴上直接左键点击或拖动课表课程时误触发右键菜单的问题；现直接左键点击或拖动课程时段即可新建任务，右键仍可打开课程菜单。
+- 修复在时间轴短时段内行内新建任务（尤其是与已有任务并排重叠显示时）右侧留白过多并截断文字与占位提示的问题，现根据可用宽度自适应显示占位提示并完整呈现输入内容。
+
 ### Desktop · 2.2.3 Beta 50
 
 #### 改进
@@ -4715,6 +4722,13 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 51
+
+#### Fixed
+
+- Fixed left-clicking or dragging directly on class timetable blocks on the timeline opening the context menu instead of creating a task; left-clicking or dragging now creates a new task at the chosen time, while right-clicking still opens the course menu.
+- Fixed inline timeline task creation inputs reserving excess trailing space and clipping text or placeholders in short slots (especially side-by-side with overlapping tasks); placeholders now adapt to the available block width and input text displays cleanly.
 
 ### Desktop · 2.2.3 Beta 50
 
