@@ -3,6 +3,9 @@ import type { Dispose, ExtensionContribution, ExtensionHost, ExtensionPackage, E
 import { registerFocusTimerPreset, registerTimerMode } from "./timers";
 import type { CalendarEvent, PlannerData, Project, Task } from "../types";
 
+import { emitPluginEvent, subscribePluginEvent } from "./pluginEvents";
+export { emitPluginEvent, subscribePluginEvent };
+
 export interface RuntimeBridge {
   host: ExtensionHost; platform: ExtensionPlatform; key: string;
   config(): Record<string, unknown>; saveConfig(patch: Record<string, unknown>): Promise<void>;
@@ -15,7 +18,6 @@ export interface RuntimeBridge {
   executeCommand(id: string): Promise<void>; addCommand(id: string, name: string, run: () => void | Promise<void>, shortcut?: string, options?: { launcherMenu?: boolean }): Dispose;
 }
 export type LoadedPlugin = { iconUrl?: string; module: PluginModule; context: PluginContext; dispose: Dispose; configChanged(config: Record<string, unknown>): Promise<void> };
-const eventBus = new EventTarget();
 // A patch stack can safely remove an older plugin while a later wrapper is active.
 const patches = new WeakMap<object, Map<string, { original: any; entries: Array<{ token: symbol; wrapper: (original: any) => any }> }>>();
 export function patchMethod(target: Record<string, any>, key: string, wrapper: (original: any) => any): Dispose {
@@ -39,18 +41,6 @@ export function createResourceUrls(pkg: ExtensionPackage): { get(path: string): 
       : file.data;
     const url = URL.createObjectURL(new Blob([content], { type: mime(path) })); urls.set(path, url); return url;
   }, dispose() { for (const url of urls.values()) URL.revokeObjectURL(url); urls.clear(); } };
-}
-export function emitPluginEvent(event: string, payload?: unknown, owner?: string): void {
-  eventBus.dispatchEvent(Object.assign(new CustomEvent(event, { detail: payload }), { owner }));
-}
-export function subscribePluginEvent(event: string, listener: (payload: unknown, owner?: string) => void): Dispose {
-  const handler = (value: Event) => {
-    const event = value as CustomEvent & { owner?: string };
-    if (event.owner) listener(event.detail, event.owner);
-    else listener(event.detail);
-  };
-  eventBus.addEventListener(event, handler);
-  return () => eventBus.removeEventListener(event, handler);
 }
 export async function loadPlugin(pkg: ExtensionPackage, bridge: RuntimeBridge, importer: (url: string) => Promise<{ default?: PluginModule }> = url => import(/* @vite-ignore */ url)): Promise<LoadedPlugin> {
   const cleanups: Dispose[] = [];

@@ -56,7 +56,11 @@ import type { PlanningViewSession } from "./PlanningView";
 
 import { AI_PROVIDER_MODELS, selectAiAccount, writeLocalAiProviderConfig, readLocalAiProviderConfig } from "./aiProviderConfig";
 import { removeEmptyAiConversations } from "./aiConversationHistory";
-import { autoScheduleTasks, type UnscheduledTask } from "./autoSchedule";
+import type { UnscheduledTask } from "./autoSchedule";
+type AutoScheduleModule = typeof import("./autoSchedule");
+let autoScheduleMod: AutoScheduleModule | null = null;
+let autoSchedulePromise: Promise<AutoScheduleModule> | null = null;
+const loadAutoSchedule = () => autoScheduleMod ? Promise.resolve(autoScheduleMod) : (autoSchedulePromise ??= import("./autoSchedule").then((mod) => (autoScheduleMod = mod)));
 import { AI_INFERENCE_MODEL_VERSION, buildAiProfile, learnedTaskDurationMinutes, predictTaskIntelligence } from "./aiPersonalization";
 import { TaskDragLayer, UnifiedDragOverlay, type UnifiedDragSnapshot } from "./unifiedDrag";
 import { createDragProjection } from "./motion/dragProjection";
@@ -116,7 +120,11 @@ import { UiCheckIcon, UiChatIcon, UiChevronDownIcon, UiCloseIcon, UiCalendarChec
 import { normalizeSettingsTarget, type SettingsTargetInput } from "./settingsNavigationCore";
 import { normalizeSettings } from "./defaultSettings";
 import { themeCorners } from "./themeCorners";
-import { clearPendingReadNotificationIds, ensureDailyReviewConversation, DAILY_REVIEW_CONVERSATION_ID, listDailyReviewNotifications, listProactiveNotifications, markProactiveNotificationsRead, readPendingReadNotificationIds, recordPendingReadNotificationIds, showWorkspaceSystemNotification, subscribeToProactiveNotifications, type ProactiveNotification } from "./proactiveAssistant";
+import { DAILY_REVIEW_CONVERSATION_ID } from "./proactiveAssistantClient";
+import type { ProactiveNotification } from "./proactiveAssistant";
+type ProactiveAssistantModule = typeof import("./proactiveAssistant");
+let proactiveAssistantPromise: Promise<ProactiveAssistantModule> | null = null;
+const loadProactiveAssistant = () => (proactiveAssistantPromise ??= import("./proactiveAssistant"));
 import type { TemplatePeriod } from "./utils/scheduleTemplates";
 
 import { canAcknowledgeBootstrapSave, parseBootstrapCache, recoverAccountSettings, resolveBootstrap, type BootstrapCache } from "./syncBootstrap";
@@ -129,7 +137,7 @@ import { SyncScheduler, isCurrentWorkspaceLoad, readSyncInterval, shouldApplyWor
 import { extensionService } from "./extensions/service";
 const WorkspaceToolbar = lazy(() => import("./components/WorkspaceToolbar").then(module => ({ default: module.WorkspaceToolbar })));
 const CompactPluginDock = lazy(() => import("./extensions/ExtensionSurfaces").then(module => ({ default: module.CompactPluginDock })));
-import { emitPluginEvent, subscribePluginEvent } from "./extensions/runtime";
+import { emitPluginEvent, subscribePluginEvent } from "./extensions/pluginEvents";
 import { SegmentedControl } from "./components/SegmentedControl";
 import type { ExtensionHost } from "./extensions/types";
 import { normalizeWidgetAppearance } from "./widget/widgetPreferences";
@@ -1583,7 +1591,7 @@ function App() {
     for (const transition of tick.transitions) {
       const descriptor = getWidgetTimerNotificationDescriptor(transition, lang);
       if (!descriptor) continue;
-      showWorkspaceSystemNotification(descriptor);
+      void loadProactiveAssistant().then((pa) => pa.showWorkspaceSystemNotification(descriptor));
     }
   }, [lang, widgetTimerPreferences]);
 
@@ -6299,7 +6307,11 @@ if (cached?.data && cached?.settings) {
     };
   }
 
-  function findCandidatePlacement(task: Task, date: string, scheduledEvents?: ReturnType<typeof getScheduledEventsForRange>) {
+  function findCandidatePlacement(task: Task, date: string, scheduledEvents?: ReturnType<typeof getScheduledEventsForRange>, scheduler = autoScheduleMod) {
+    if (!scheduler) {
+      void loadAutoSchedule().catch(() => undefined);
+      return;
+    }
     const now = workspaceNow();
     if (date < localIsoDate(now)) return;
     const baseEvents = scheduledEvents ?? getScheduledEventsForRange([date]);
@@ -6314,10 +6326,10 @@ if (cached?.data && cached?.settings) {
       completed: task.completed,
     }];
     const courseAware = courses.length > 0
-      ? autoScheduleTasks({ now, tasks: taskInput, scheduledEvents: [...baseEvents, ...courses], dateRange: [date], settings: schedulePreferences(false) }).proposedEvents[0]
+      ? scheduler.autoScheduleTasks({ now, tasks: taskInput, scheduledEvents: [...baseEvents, ...courses], dateRange: [date], settings: schedulePreferences(false) }).proposedEvents[0]
       : undefined;
     if (courseAware) return courseAware;
-    return autoScheduleTasks({
+    return scheduler.autoScheduleTasks({
       now,
       tasks: taskInput,
       scheduledEvents: baseEvents,
@@ -6344,10 +6356,10 @@ if (cached?.data && cached?.settings) {
     return proposed ? makePlacementChoice(proposed.taskId, proposed.scheduledDate, proposed.scheduledStart, proposed.durationMinutes, proposed.scheduledEnd) : null;
   }
 
-  function findCandidatePlacementChoices(task: Task, { visibleRange, visibleEvents }: CandidatePlacementSnapshot) {
+  function findCandidatePlacementChoices(task: Task, { visibleRange, visibleEvents }: CandidatePlacementSnapshot, scheduler = autoScheduleMod) {
     return visibleRange.slice(0, 7).flatMap(date => {
       const choice = placementChoiceFromProposal(findCandidatePlacement(task, date,
-        visibleEvents.filter(event => event.scheduledDate === date)));
+        visibleEvents.filter(event => event.scheduledDate === date), scheduler));
       return choice ? [choice] : [];
     });
   }
@@ -6367,6 +6379,12 @@ if (cached?.data && cached?.settings) {
 
   function startMobilePlacement(taskId: string, subtask?: ShelfSubtask, guided = false, recordId?: string) {
     if ((!mobileExecutionRef.current && !guided) || !dataRef.current || mobilePlacementRef.current) return;
+    if (!autoScheduleMod) {
+      void loadAutoSchedule().then(() => {
+        if (!mobilePlacementRef.current) startMobilePlacement(taskId, subtask, guided, recordId);
+      }).catch(() => undefined);
+      return;
+    }
     const task = shelfTask(dataRef.current, taskId, subtask);
     if (!task || task.completed) return;
     const savedBlock = recordId ? onboardingBlock(task, false) : undefined;
@@ -6457,7 +6475,7 @@ if (cached?.data && cached?.settings) {
     return true;
   }
 
-  function startPlacementPreview(taskId: string) {
+  async function startPlacementPreview(taskId: string) {
     if (mobileExecution) { startMobilePlacement(taskId); return; }
     const task = tasks.find((item) => item.id === taskId);
     if (!task) return;
@@ -6465,6 +6483,7 @@ if (cached?.data && cached?.settings) {
       cancelPlacementPreview();
       return;
     }
+    const scheduler = await loadAutoSchedule();
     placementReturnScrollTopRef.current = null;
     setLocatedPlacementTaskId(null);
     const visibleRange = getTimelineRangeFor(timelineView, timelineWindowAnchorDate);
@@ -6472,7 +6491,7 @@ if (cached?.data && cached?.settings) {
       visibleRange,
       visibleEvents: getScheduledEventsForRange(visibleRange),
     };
-    const choices = findCandidatePlacementChoices(task, placementSnapshot);
+    const choices = findCandidatePlacementChoices(task, placementSnapshot, scheduler);
     const preview = choices[0];
     if (!preview) {
       const noSlotMessage = visibleRange.length === 1
@@ -6484,7 +6503,7 @@ if (cached?.data && cached?.settings) {
     writePlacementChoices(choices);
     void enrichTaskInBackground(task).then((updatedTask) => {
       if (!updatedTask || taskDuration(updatedTask) === taskDuration(task) || placementPreviewRef.current?.taskId !== taskId) return;
-      const calibratedChoices = findCandidatePlacementChoices(updatedTask, placementSnapshot);
+      const calibratedChoices = findCandidatePlacementChoices(updatedTask, placementSnapshot, scheduler);
       const calibratedPreview = calibratedChoices[0];
       if (!calibratedPreview || placementPreviewRef.current?.taskId !== taskId) return;
       writePlacementChoices(calibratedChoices);
@@ -6524,10 +6543,11 @@ if (cached?.data && cached?.settings) {
     setLocatedPlacementTaskId(null);
   }
 
-  function scheduleCandidateOnDate(taskId: string, date: string) {
+  async function scheduleCandidateOnDate(taskId: string, date: string) {
     const task = tasks.find((item) => item.id === taskId);
     if (!task) return;
-    const proposed = findCandidatePlacement(task, date);
+    const scheduler = await loadAutoSchedule();
+    const proposed = findCandidatePlacement(task, date, undefined, scheduler);
     const choice = placementChoiceFromProposal(proposed);
     if (!choice) {
       showToast(t(lang, date === today ? "toast.noSlotToday" : "toast.noSlotOnDate"));
@@ -8324,6 +8344,11 @@ if (cached?.data && cached?.settings) {
   }, [authState?.mode, authState?.user?.id, authState?.user?.email]);
 
   useEffect(() => {
+    const id = window.setTimeout(() => { void loadAutoSchedule().catch(() => undefined); }, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  useEffect(() => {
     if (!data || !settings || !(settings.taskStartRemindersEnabled ?? (settings.proactiveAssistantEnabled !== false))) return;
     let active = true;
     let stop = () => {};
@@ -8332,7 +8357,9 @@ if (cached?.data && cached?.settings) {
       stop = watchTaskStarts(data.tasks, (task, time) => {
         const title = lang === "zh" ? "任务开始" : "Task starting";
         const body = time + " · " + task;
-        if (!showWorkspaceSystemNotification({ title, body })) showToast(body);
+        void loadProactiveAssistant().then((pa) => {
+          if (!pa.showWorkspaceSystemNotification({ title, body })) showToast(body);
+        }).catch(() => showToast(body));
       });
     });
     return () => { active = false; stop(); };
@@ -8346,86 +8373,94 @@ if (cached?.data && cached?.settings) {
       dismissedProactiveNotificationIdsRef.current.clear();
       return;
     }
-    dismissedProactiveNotificationIdsRef.current = new Set(readPendingReadNotificationIds(cloudUserId));
     let active = true;
-    const flushPendingReads = async () => {
-      const pending = readPendingReadNotificationIds(cloudUserId);
-      if (!pending.length) return;
-      try {
-        await markProactiveNotificationsRead(pending);
-        if (!active) return;
-        clearPendingReadNotificationIds(cloudUserId, pending);
-        pending.forEach((id) => dismissedProactiveNotificationIdsRef.current.delete(id));
-      } catch {
-        // Keep pending IDs locally suppressed until the server update succeeds.
-      }
-    };
-    const hydrateReview = async (notification: ProactiveNotification, autoOpen: boolean) => {
-      const current = dataRef.current;
-      if (!active || !isAiActive() || !current || notification.kind !== "daily_review") return;
-      const shouldOpen = autoOpen && document.visibilityState !== "hidden" && !aiBusyRef.current && !aiInputRef.current.trim();
-      const result = ensureDailyReviewConversation(current, notification, lang === "zh" ? "zh" : "en");
-      if (result.added) {
-        dataRef.current = result.data;
-        if (shouldOpen) {
-          setAiMessages(chatToSessionMessages(result.data.chat || []));
-          setActiveAiConversationId(result.conversationId);
+    let unsubscribe = () => {};
+    let removeListeners = () => {};
+    void loadProactiveAssistant().then((pa) => {
+      if (!active) return;
+      dismissedProactiveNotificationIdsRef.current = new Set(pa.readPendingReadNotificationIds(cloudUserId));
+      const flushPendingReads = async () => {
+        const pending = pa.readPendingReadNotificationIds(cloudUserId);
+        if (!pending.length) return;
+        try {
+          await pa.markProactiveNotificationsRead(pending);
+          if (!active) return;
+          pa.clearPendingReadNotificationIds(cloudUserId, pending);
+          pending.forEach((id) => dismissedProactiveNotificationIdsRef.current.delete(id));
+        } catch {
+          // Keep pending IDs locally suppressed until the server update succeeds.
         }
-        await saveData(result.data);
-      }
-      if (shouldOpen) {
-        setAiOpen(true);
-        dismissProactiveNotifications([notification]);
-      }
-    };
-    let lastRefreshAt = 0;
-    const refresh = async (includeReviews = false) => {
-      lastRefreshAt = Date.now();
-      await flushPendingReads();
-      const [items, reviews] = await Promise.all([
-        listProactiveNotifications().catch(() => [] as ProactiveNotification[]),
-        includeReviews ? listDailyReviewNotifications().catch(() => [] as ProactiveNotification[]) : Promise.resolve([] as ProactiveNotification[]),
-      ]);
-      if (!active || !isAiActive()) return;
-      const suppressed = new Set([
-        ...dismissedProactiveNotificationIdsRef.current,
-        ...readPendingReadNotificationIds(cloudUserId),
-      ]);
-      const visibleItems = items.filter((item) => !suppressed.has(item.id));
-      visibleItems.forEach((item) => seenProactiveNotificationIdsRef.current.add(item.id));
-      setProactiveNotifications(visibleItems);
-      for (const review of reviews) await hydrateReview(review, false);
-      for (const item of visibleItems) if (item.kind === "daily_review") await hydrateReview(item, false);
-    };
-    const receive = (notification: ProactiveNotification) => {
-      if (!active || !isAiActive() || seenProactiveNotificationIdsRef.current.has(notification.id)) return;
-      if (dismissedProactiveNotificationIdsRef.current.has(notification.id)) return;
-      seenProactiveNotificationIdsRef.current.add(notification.id);
-      setProactiveNotifications((items) => [notification, ...items.filter((item) => item.id !== notification.id)].slice(0, 50));
-      showToast(lang === "zh" ? `Navo AI：${notification.title}` : `Navo AI: ${notification.title}`);
-      showWorkspaceSystemNotification(notification);
-      if (notification.kind === "daily_review") void hydrateReview(notification, false);
-      if (notification.kind === "unfinished_tasks" && !aiBusyRef.current && !aiInputRef.current.trim()) setUnfinishedNotification(notification);
-    };
-    void refresh(true);
-    const unsubscribe = subscribeToProactiveNotifications(receive);
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && Date.now() - lastRefreshAt >= 60_000) void refresh(false);
-    };
-    const onOnline = () => {
-      void flushPendingReads();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("online", onOnline);
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh(false);
-    }, 10 * 60_000);
+      };
+      const hydrateReview = async (notification: ProactiveNotification, autoOpen: boolean) => {
+        const current = dataRef.current;
+        if (!active || !isAiActive() || !current || notification.kind !== "daily_review") return;
+        const shouldOpen = autoOpen && document.visibilityState !== "hidden" && !aiBusyRef.current && !aiInputRef.current.trim();
+        const result = pa.ensureDailyReviewConversation(current, notification, lang === "zh" ? "zh" : "en");
+        if (result.added) {
+          dataRef.current = result.data;
+          if (shouldOpen) {
+            setAiMessages(chatToSessionMessages(result.data.chat || []));
+            setActiveAiConversationId(result.conversationId);
+          }
+          await saveData(result.data);
+        }
+        if (shouldOpen) {
+          setAiOpen(true);
+          dismissProactiveNotifications([notification]);
+        }
+      };
+      let lastRefreshAt = 0;
+      const refresh = async (includeReviews = false) => {
+        lastRefreshAt = Date.now();
+        await flushPendingReads();
+        const [items, reviews] = await Promise.all([
+          pa.listProactiveNotifications().catch(() => [] as ProactiveNotification[]),
+          includeReviews ? pa.listDailyReviewNotifications().catch(() => [] as ProactiveNotification[]) : Promise.resolve([] as ProactiveNotification[]),
+        ]);
+        if (!active || !isAiActive()) return;
+        const suppressed = new Set([
+          ...dismissedProactiveNotificationIdsRef.current,
+          ...pa.readPendingReadNotificationIds(cloudUserId),
+        ]);
+        const visibleItems = items.filter((item) => !suppressed.has(item.id));
+        visibleItems.forEach((item) => seenProactiveNotificationIdsRef.current.add(item.id));
+        setProactiveNotifications(visibleItems);
+        for (const review of reviews) await hydrateReview(review, false);
+        for (const item of visibleItems) if (item.kind === "daily_review") await hydrateReview(item, false);
+      };
+      const receive = (notification: ProactiveNotification) => {
+        if (!active || !isAiActive() || seenProactiveNotificationIdsRef.current.has(notification.id)) return;
+        if (dismissedProactiveNotificationIdsRef.current.has(notification.id)) return;
+        seenProactiveNotificationIdsRef.current.add(notification.id);
+        setProactiveNotifications((items) => [notification, ...items.filter((item) => item.id !== notification.id)].slice(0, 50));
+        showToast(lang === "zh" ? `Navo AI：${notification.title}` : `Navo AI: ${notification.title}`);
+        pa.showWorkspaceSystemNotification(notification);
+        if (notification.kind === "daily_review") void hydrateReview(notification, false);
+        if (notification.kind === "unfinished_tasks" && !aiBusyRef.current && !aiInputRef.current.trim()) setUnfinishedNotification(notification);
+      };
+      void refresh(true);
+      unsubscribe = pa.subscribeToProactiveNotifications(receive);
+      const onVisible = () => {
+        if (document.visibilityState === "visible" && Date.now() - lastRefreshAt >= 60_000) void refresh(false);
+      };
+      const onOnline = () => {
+        void flushPendingReads();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      window.addEventListener("online", onOnline);
+      const interval = window.setInterval(() => {
+        if (document.visibilityState === "visible") void refresh(false);
+      }, 10 * 60_000);
+      removeListeners = () => {
+        document.removeEventListener("visibilitychange", onVisible);
+        window.removeEventListener("online", onOnline);
+        window.clearInterval(interval);
+      };
+    }).catch(() => undefined);
     return () => {
       active = false;
       unsubscribe();
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("online", onOnline);
-      window.clearInterval(interval);
+      removeListeners();
     };
   }, [authState?.mode, authState?.user?.id, lang, aiEnabled]);
 
@@ -8468,6 +8503,7 @@ if (cached?.data && cached?.settings) {
     if (notification?.kind === "daily_review") {
       const current = dataRef.current || data;
       if (!current) return;
+      const { ensureDailyReviewConversation } = await loadProactiveAssistant();
       const result = ensureDailyReviewConversation(current, notification, lang === "zh" ? "zh" : "en");
       if (result.added) {
         dataRef.current = result.data;
@@ -8501,16 +8537,16 @@ if (cached?.data && cached?.settings) {
     const idSet = new Set(ids);
     const cloudUserId = authStateRef.current?.mode === "cloud" ? authStateRef.current.user?.id : undefined;
     ids.forEach((id) => dismissedProactiveNotificationIdsRef.current.add(id));
-    recordPendingReadNotificationIds(cloudUserId, ids);
     setProactiveNotifications((items) => items.filter((item) => !idSet.has(item.id)));
-    void markProactiveNotificationsRead(ids)
-      .then(() => {
-        clearPendingReadNotificationIds(cloudUserId, ids);
+    void loadProactiveAssistant().then((pa) => {
+      pa.recordPendingReadNotificationIds(cloudUserId, ids);
+      return pa.markProactiveNotificationsRead(ids).then(() => {
+        pa.clearPendingReadNotificationIds(cloudUserId, ids);
         ids.forEach((id) => dismissedProactiveNotificationIdsRef.current.delete(id));
-      })
-      .catch(() => {
-        // Keep IDs in pending storage so refresh/reload never resurrects cleared notices.
       });
+    }).catch(() => {
+      // Keep IDs in pending storage so refresh/reload never resurrects cleared notices.
+    });
   }
 
   function dismissProactiveNotification(notification: ProactiveNotification) {
@@ -9351,6 +9387,7 @@ if (cached?.data && cached?.settings) {
       scheduledDate: t.scheduledDate, scheduledStart: t.scheduledStart, scheduledEnd: t.scheduledEnd,
     }));
 
+    const { autoScheduleTasks } = await loadAutoSchedule();
     const result = autoScheduleTasks({
       tasks: tasksForSchedule,
       scheduledEvents: existingEvents,
@@ -10684,8 +10721,10 @@ if (cached?.data && cached?.settings) {
           if (command === "move" && !batch && !scheduled) return scheduleCandidateOnDate(id, value);
           if (!batch && (command === "complete" || command === "reopen")) return toggleTaskDone(task.id);
           if (recordId && command === "unschedule") return returnTimelineTaskToCandidates(task.id);
-          if (command === "toggleDay" && !task.scheduledStart)
-            value = findCandidatePlacement(owner, task.scheduledDate || today)?.scheduledStart || "09:00";
+          if (command === "toggleDay" && !task.scheduledStart) {
+            const scheduler = await loadAutoSchedule();
+            value = findCandidatePlacement(owner, task.scheduledDate || today, undefined, scheduler)?.scheduledStart || "09:00";
+          }
           // A generated occurrence or a stored repeat record represents one instance, not the series.
           if (!batch && command === "delete" &&
               (parseRecurrenceOccurrenceId(task.id) || (record && hasRecurringRule(owner)))) {

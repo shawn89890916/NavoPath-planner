@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { engagementFor, engagementMinutes, engagementPatch, normalizeEngagement } from "./engagement";
-import { fallbackData, normalizeData } from "../browserFallback";
+import { fallbackData } from "../localPreviewSeed";
+import { normalizeData } from "../browserFallback";
 import { getDefaultSettings, normalizeSettings } from "../defaultSettings";
 import { expandTaskTimelineSlices } from "./taskTimelineSlices";
 import { taskBlockStyle } from "../components/TaskBlock";

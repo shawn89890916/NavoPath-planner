@@ -155,3 +155,35 @@ test("connectAndRequestPinned fails over before writing but never retries after 
   );
   assert.deepEqual(attemptedAfterWrite, ["1.1.1.1"]);
 });
+
+test("pinned-http handles empty compressed bodies, duplicate Content-Encoding, and unframed overflow", async () => {
+  const empty = await decodePinnedBody(new Uint8Array(0), "gzip", 1024);
+  assert.equal(empty.byteLength, 0);
+
+  const dup = fixture("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Encoding: deflate\r\nContent-Length: 0\r\n\r\n", 16384);
+  await assert.rejects(
+    pinnedHttpRequest(new URL("https://example.com/x"), "8.8.8.8", new AbortController().signal, dup.network, {
+      request: new TextEncoder().encode("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+      maxBodyBytes: 1024,
+      statusOnly: false,
+      allowCompressed: true,
+    }),
+    /Ambiguous extension HTTP headers/,
+  );
+
+  const exact = fixture(`HTTP/1.1 200 OK\r\n\r\n${"a".repeat(16)}`, 16384);
+  const exactRes = await pinnedHttpRequest(new URL("https://example.com/x"), "8.8.8.8", new AbortController().signal, exact.network, {
+    request: new TextEncoder().encode("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+    maxBodyBytes: 16,
+    statusOnly: false,
+  });
+  assert.equal(await body(exactRes), "a".repeat(16));
+
+  const overflow = fixture(`HTTP/1.1 200 OK\r\n\r\n${"a".repeat(17)}`, 16384);
+  const overflowRes = await pinnedHttpRequest(new URL("https://example.com/x"), "8.8.8.8", new AbortController().signal, overflow.network, {
+    request: new TextEncoder().encode("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+    maxBodyBytes: 16,
+    statusOnly: false,
+  });
+  await assert.rejects(() => body(overflowRes), /Response too large/);
+});

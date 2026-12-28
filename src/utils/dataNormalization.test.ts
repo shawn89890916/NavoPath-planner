@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { PlannerData } from "../types";
 import { normalizePlannerDataForClient } from "./dataNormalization";
 import { normalizeHabits, scheduleHabitRecord } from "./habits";
-import { fallbackData, normalizeData } from "../browserFallback";
+import { fallbackData } from "../localPreviewSeed";
+import { normalizeData } from "../browserFallback";
 
 describe("data normalization", () => {
   it("repairs old habit titles on reload and retains saved project assignments", () => {

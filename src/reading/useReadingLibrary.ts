@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { extensionService } from "../extensions/service";
-import { subscribePluginEvent } from "../extensions/runtime";
+import { subscribePluginEvent } from "../extensions/pluginEvents";
 import type { ReadingLibrary } from "./model";
 
 /** Only activate storage and load the reading model when the plugin is active. */

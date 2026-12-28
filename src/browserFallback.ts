@@ -21,7 +21,7 @@ import { calculateTimelineRecordEnd, calendarDateTimeSpanMinutes, minutesOfDay, 
 const PREVIEW_STORAGE_KEY = "planner-preview-data";
 const PREVIEW_SETTINGS_KEY = "planner-preview-settings";
 const PREVIEW_MODE_KEY = "navopath-force-local-preview";
-const PREVIEW_SEED_VERSION = "browser-preview-v3";
+export const PREVIEW_SEED_VERSION = "browser-preview-v3";
 const MAX_PERSISTED_SUBTASK_DEPTH = 64;
 const MAX_PERSISTED_ID_LENGTH = 200;
 const MAX_PERSISTED_TITLE_LENGTH = 10_000;
@@ -1063,255 +1063,6 @@ export function normalizeData(data: PlannerData): PlannerData {
   })));
 }
 
-export function fallbackData(): PlannerData {
-  const today = localIso(new Date());
-  const tomorrow = addDays(today, 1);
-  const nextWeek = addDays(today, 7);
-
-  const reviewProjectId = uid("project");
-  const launchProjectId = uid("project");
-  const recurringTaskId = uid("task");
-  const normalTaskId = uid("task");
-  const returnedTaskId = uid("task");
-
-  return normalizeData({
-    version: 1,
-    importedSeedVersion: PREVIEW_SEED_VERSION,
-    generatedAt: now(),
-    goals: [
-      {
-        id: "goal_admission",
-        title: "2027 Entry Admissions",
-        description: "Local preview seed for execute-page interaction validation.",
-        targetDate: "2027-05-01",
-        status: "active",
-      },
-    ],
-    projects: [
-      {
-        id: reviewProjectId,
-        title: "申请材料冲刺",
-        category: "materials",
-        notes: "本地预览项目，用于验证 recurring block 和候选卡配色。",
-        completed: false,
-        color: "#4F8EF7",
-        importance: "high",
-        urgency: "medium",
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: launchProjectId,
-        title: "网站上线推进",
-        category: "project",
-        notes: "本地预览项目，用于验证普通 scheduled task。",
-        completed: false,
-        color: "#50C3B4",
-        importance: "medium",
-        urgency: "medium",
-        createdAt: now(),
-        updatedAt: now(),
-      },
-    ],
-    tasks: [
-      {
-        id: uid("task"),
-        title: "整理 ESAT 题型错因",
-        dueDate: tomorrow,
-        category: "exam",
-        priority: "high",
-        notes: "候选任务示例。点击安排只应展开时间面板，不应自动创建时间轴记录。",
-        goalId: "goal_admission",
-        completed: false,
-        projectId: reviewProjectId,
-        plannedForDate: today,
-        executionLane: "candidate",
-        estimatedHours: 1,
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: uid("task"),
-        title: "更新作品集首页文案",
-        dueDate: nextWeek,
-        category: "essay",
-        priority: "medium",
-        notes: "",
-        goalId: "goal_admission",
-        completed: false,
-        projectId: launchProjectId,
-        plannedForDate: today,
-        executionLane: "candidate",
-        estimatedHours: 0.5,
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: uid("task"),
-        title: "给导师确认推荐信节奏",
-        dueDate: today,
-        category: "materials",
-        priority: "medium",
-        notes: "候选卡 more-open 应只保留备注输出区，不直接铺开表单。",
-        goalId: "goal_admission",
-        completed: false,
-        plannedForDate: today,
-        executionLane: "candidate",
-        estimatedHours: 0.5,
-        recurrence: makeRecurrence({
-          mode: "flexible",
-          frequency: "daily",
-          startDate: today,
-          startTime: "10:00",
-          durationMinutes: 30,
-        }),
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: recurringTaskId,
-        title: "每周申请复盘",
-        dueDate: today,
-        category: "project",
-        priority: "medium",
-        notes: "这是 recurring timed block，用来验证日 / 3天 / 周视图的整块填充样式。",
-        goalId: "goal_admission",
-        completed: false,
-        projectId: reviewProjectId,
-        plannedForDate: today,
-        estimatedHours: 1,
-        recurrence: makeRecurrence({
-          mode: "scheduled",
-          frequency: "daily",
-          startDate: today,
-          startTime: "11:30",
-          durationMinutes: 60,
-        }),
-        timelineRecords: [
-          {
-            id: `${recurringTaskId}_rec_1`,
-            taskId: recurringTaskId,
-            scheduledDate: today,
-            scheduledStart: "11:30",
-            scheduledEnd: "12:30",
-            executionStatus: "scheduled",
-            createdAt: now(),
-          },
-        ],
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: normalTaskId,
-        title: "产品演示彩排",
-        dueDate: today,
-        category: "project",
-        priority: "high",
-        notes: "普通 scheduled task，应保持现有非 recurring 样式。",
-        goalId: "goal_admission",
-        completed: false,
-        projectId: launchProjectId,
-        plannedForDate: today,
-        estimatedHours: 1.5,
-        timelineRecords: [
-          {
-            id: `${normalTaskId}_rec_1`,
-            taskId: normalTaskId,
-            scheduledDate: today,
-            scheduledStart: "14:00",
-            scheduledEnd: "15:30",
-            executionStatus: "scheduled",
-            createdAt: now(),
-          },
-        ],
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: returnedTaskId,
-        title: "昨晚未完成的阅读任务",
-        dueDate: today,
-        category: "personal",
-        priority: "low",
-        notes: "returned_unfinished 不应命中 recurring block 视觉。",
-        goalId: "goal_admission",
-        completed: false,
-        plannedForDate: today,
-        executionLane: "candidate",
-        estimatedHours: 0.75,
-        executionStatus: "returned_unfinished",
-        timelineRecords: [
-          {
-            id: `${returnedTaskId}_rec_1`,
-            taskId: returnedTaskId,
-            scheduledDate: today,
-            scheduledStart: "18:00",
-            scheduledEnd: "18:45",
-            executionStatus: "returned_unfinished",
-            createdAt: now(),
-          },
-        ],
-        createdAt: now(),
-        updatedAt: now(),
-      },
-    ],
-    habits: [
-      {
-        id: "habit-morning-reading",
-        title: "晨读",
-        defaultDurationMinutes: 20,
-        archived: false,
-        order: 0,
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: "habit-exercise",
-        title: "运动",
-        defaultDurationMinutes: 30,
-        archived: false,
-        order: 1,
-        createdAt: now(),
-        updatedAt: now(),
-      },
-      {
-        id: "habit-review",
-        title: "复盘",
-        defaultDurationMinutes: 15,
-        archived: false,
-        order: 2,
-        createdAt: now(),
-        updatedAt: now(),
-      },
-    ],
-    habitDailyStates: [],
-    longTasks: [],
-    events: [
-      {
-        id: uid("event"),
-        title: "Mock Interview",
-        date: addDays(today, 2),
-        category: "project",
-        details: "Local preview calendar event.",
-        imported: true,
-        createdAt: now(),
-      },
-    ],
-    notes: [
-      {
-        id: uid("note"),
-        content: "预览模式已启用。用 ?preview=local 强制走本地 seed 数据。",
-        createdAt: now(),
-        tags: ["preview"],
-      },
-    ],
-    drafts: [],
-    chat: [],
-    aiMemories: [],
-    taskLayouts: {},
-  });
-}
-
 export function parseLocalPreviewData(raw: string | null): PlannerData | null {
   if (!raw) return null;
   try {
@@ -1356,10 +1107,12 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
   const dataKey = preview ? PREVIEW_STORAGE_KEY : offline ? `${LOCAL_DATA_KEY}:offline:${offline.accountId}` : LOCAL_DATA_KEY;
   const settingsKey = preview ? PREVIEW_SETTINGS_KEY : offline ? `${LOCAL_SETTINGS_KEY}:offline:${offline.accountId}` : LOCAL_SETTINGS_KEY;
   const auth = { mode: "local" as const, user: null, configured };
-  const blank = preview ? fallbackData : emptyLocalWorkspace;
-  const read = () => {
+  const blank = async () => preview ? (await import("./localPreviewSeed")).fallbackData() : emptyLocalWorkspace();
+  const read = async () => {
     const parsed = parseLocalPreviewData(store.getItem(dataKey));
-    return !parsed || (preview && parsed.importedSeedVersion !== PREVIEW_SEED_VERSION) ? offline?.copy.data ?? blank() : parsed;
+    return !parsed || (preview && parsed.importedSeedVersion !== PREVIEW_SEED_VERSION)
+      ? offline?.copy.data ?? (await blank())
+      : parsed;
   };
   const write = (data: PlannerData) => {
     const saved = { ...data, savedAt: now() };
@@ -1396,13 +1149,13 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
     getAuthState: async () => auth,
     getBootstrap: async () => ({
       auth,
-      data: read(),
+      data: await read(),
       settings: readSettings(),
     }),
     getData: async () => read(),
     saveData: async (data) => write(data),
     applyActions: async (actions: AiAction[]) => {
-      const data = read();
+      const data = await read();
       const applied: Array<{ type: string; id: string; title: string }> = [];
       for (const action of actions) {
         if (action.type === "add_task" && action.title && action.dueDate) {
@@ -1447,8 +1200,8 @@ export function createLocalWorkspaceApi(configured: boolean, preview = false, st
       return { data: write(data), applied };
     },
     resetSeed: async () => {
-      store.setItem(`${dataKey}-backup-${new Date().toISOString()}`, JSON.stringify(read()));
-      return write(blank());
+      store.setItem(`${dataKey}-backup-${new Date().toISOString()}`, JSON.stringify(await read()));
+      return write(await blank());
     },
     getSettings: async () => readSettings(),
     saveSettings: async (settings) => writeSettings(settings),

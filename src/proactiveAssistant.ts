@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AiConversation, ChatMessage, PlannerData, Task, TimeEntry, TimelineRecord } from "./types";
 import { DEFAULT_TASK_PRIORITY } from "./utils/taskDefaults";
+import { DAILY_REVIEW_CONVERSATION_ID, configureProactiveAssistantClient, getSharedProactiveAssistantClient } from "./proactiveAssistantClient";
 
-export const DAILY_REVIEW_CONVERSATION_ID = "navopath-daily-review";
+export { DAILY_REVIEW_CONVERSATION_ID, configureProactiveAssistantClient };
 
 export type ProactiveNotificationItem = {
   taskId: string;
@@ -24,14 +25,9 @@ export type ProactiveNotification = {
 };
 
 let client: SupabaseClient | null | undefined;
-let sharedClient: SupabaseClient | null = null;
-
-/** Share the planner's authenticated Supabase client (including desktop session storage and proxy). */
-export function configureProactiveAssistantClient(value: SupabaseClient | null) {
-  sharedClient = value;
-}
 
 function cloudClient() {
+  const sharedClient = getSharedProactiveAssistantClient();
   if (sharedClient) return sharedClient;
   if (client !== undefined) return client;
   const url = (import.meta as any).env?.VITE_SUPABASE_URL;

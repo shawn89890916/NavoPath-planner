@@ -2,6 +2,12 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 43
+
+#### 改进
+
+- 工作区启动时改为按需加载插件运行器、本地预览示例数据、主动通知同步及自动排程模块，显著降低首屏脚本体积并加快打开速度。
+
 ### Desktop · 2.2.3 Beta 42
 
 #### 改进
@@ -25,6 +31,7 @@
 #### 安全与兼容性
 
 - 自定义 AI 服务地址与外部日历订阅现均实施严格的公网 HTTPS 与解析地址校验，阻止内网、本地、保留及非规范 IPv6 地址访问，并在请求连接阶段固定已校验地址，同时支持受限大小的 gzip/deflate 响应解压与多节点连接顺延重试。
+- 严格拒绝重复的压缩响应头，空压缩响应体不再触发解压错误，无长度声明且超出上限的响应会明确报错而非静默截断。
 - ChatGPT 登录授权对话继续使用原生流式传输通道以保持最佳兼容性。
 - 服务间密钥校验改用恒定时间比较，不再回显上游非结构化错误正文。
 
@@ -4563,6 +4570,12 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 43
+
+#### Improved
+
+- Deferred loading of the plugin loader, local preview seed data, proactive notification sync, and auto-scheduler during workspace startup, significantly trimming initial script size and speeding up launch.
+
 ### Desktop · 2.2.3 Beta 42
 
 #### Improved
@@ -4586,6 +4599,7 @@
 #### Security & Compatibility
 
 - Custom AI provider URLs and external calendar feeds now enforce strict public HTTPS and DNS-pinned validation, blocking private, local, reserved, and non-canonical IPv6 destinations at connection time, with bounded gzip/deflate response decoding and pre-write multi-address connect failover.
+- Duplicate compression headers are now rejected, empty compressed responses no longer trigger decompression errors, and unframed responses exceeding the size cap fail explicitly instead of silently truncating.
 - ChatGPT sign-in conversations retain native streaming transport for best compatibility.
 - Service-to-service key checks now use constant-time comparison, and unstructured upstream error bodies are no longer echoed to callers.
 

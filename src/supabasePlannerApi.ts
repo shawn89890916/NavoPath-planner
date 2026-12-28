@@ -8,9 +8,9 @@ import { isWorkspaceOutage, storedWorkspaceAccount } from "./legacyWorkspace";
 import { createAuthSessionStorage } from "./authSessionStorage";
 import { isPasswordRecoveryCallback } from "./passwordRecovery";
 import { configureExtensionTransport, purgePrivatePackages } from "./extensions/transport";
-import { configureProactiveAssistantClient } from "./proactiveAssistant";
+import { configureProactiveAssistantClient } from "./proactiveAssistantClient";
 import type { ExternalCalendarOccurrence, ExternalCalendarSource, PlannerApi, PlannerData, Settings } from "./types";
-import { fallbackData, normalizeData, type CloudAuthenticationApi } from "./browserFallback";
+import { normalizeData, type CloudAuthenticationApi } from "./browserFallback";
 import { detectSystemLanguage } from "./i18n";
 import { getDefaultSettings, normalizeSettings } from "./defaultSettings";
 import { ONBOARDING_START } from "./onboarding";
@@ -819,7 +819,7 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
 
     applyActions: async actions => (await import("./cloudAiActions")).applyCloudActions(api, actions),
     resetSeed: async () => {
-      const reset = fallbackData();
+      const reset = (await import("./localPreviewSeed")).fallbackData();
       return (await updateProfile({ data: reset })).data;
     },
 

@@ -1,4 +1,4 @@
-import { subscribePluginEvent } from "./runtime";
+import { subscribePluginEvent } from "./pluginEvents";
 import { V2ContractError } from "./runtimeV2";
 import { registerTimerMode, type TimerModeProvider } from "./timers";
 import type { V2TimerMode, V2TimerDisplay, V2TimerPreferences } from "./sdkV2";

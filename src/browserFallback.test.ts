@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { fallbackData } from "./localPreviewSeed";
 import {
   createLocalWorkspaceApi,
   createResilientStorage,
   emptyLocalWorkspace,
-  fallbackData,
   normalizeData,
   parseLocalPreviewData,
   parseLocalPreviewSettings,

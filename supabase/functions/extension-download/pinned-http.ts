@@ -97,7 +97,7 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
         const field = /^([!#$%&'*+.^_`|~0-9a-z-]+):[\t ]*(.*)$/i.exec(line);
         if (!field) throw new Error("Invalid extension HTTP header");
         const key = field[1].toLowerCase();
-        if (key in headers && ["content-length", "transfer-encoding", "location"].includes(key)) throw new Error("Ambiguous extension HTTP headers");
+        if (key in headers && ["content-length", "transfer-encoding", "location", "content-encoding"].includes(key)) throw new Error("Ambiguous extension HTTP headers");
         headers[key] = field[2].trim();
       }
       if (statusCode >= 200) break;
@@ -132,13 +132,17 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
           }
         }
         if (length !== undefined && Number(length) > cap && options) throw new Error("Response too large");
-        let remaining = length === undefined ? (options ? cap : Infinity) : Number(length);
+        const detectUnframedOverflow = Boolean(options && length === undefined);
+        let remaining = length === undefined ? (options ? cap + 1 : Infinity) : Number(length);
+        let readTotal = 0;
         while (remaining > 0) {
           const chunk = await reader.take(remaining);
           if (!chunk) {
             if (length !== undefined) throw new Error("Truncated extension response");
             return;
           }
+          readTotal += chunk.length;
+          if (detectUnframedOverflow && readTotal > cap) throw new Error("Response too large");
           remaining -= chunk.length;
           yield chunk;
         }
@@ -150,7 +154,7 @@ export async function pinnedHttpRequest(url: URL, address: string, signal: Abort
 
 export async function decodePinnedBody(raw: Uint8Array, encoding: string | undefined, maxBytes: number): Promise<Uint8Array> {
   const normalized = encoding?.trim().toLowerCase();
-  if (!normalized || normalized === "identity") return raw;
+  if (!normalized || normalized === "identity" || raw.byteLength === 0) return raw;
   const format: CompressionFormat = normalized === "gzip" || normalized === "x-gzip"
     ? "gzip"
     : normalized === "deflate"
