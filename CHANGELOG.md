@@ -2,6 +2,27 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 45
+
+#### 改进
+
+- 统一桌面端贴边 Dock 与竖屏网页的任务和时间轴交互逻辑：候选任务、时间轴日程与全天任务均使用统一的「更多」操作菜单；时间轴拖建任务改为与竖屏一致的底部快捷输入面板；收起任务区时向左拖动日程可展开「移回任务区」侧边栏；项目分组标题支持完整换行显示。
+
+#### 修复
+
+- 修复桌面端贴边 Dock 下右键及任务菜单被底部导航栏或悬浮按钮遮挡的问题，并修复时间轴拖建底部面板的添加与子任务按钮被底部导航栏遮挡的问题。
+- 统一贴边 Dock 与竖屏网页在任务反馈横幅和顶部品牌入口上的显示条件，并让时间轴点击与悬停调整句柄按输入设备（鼠标/触摸）一致响应。
+
+### Web
+
+#### 改进
+
+- 竖屏网页在鼠标等精细指针设备上与桌面端贴边 Dock 保持一致：时间轴悬停时显示调整时长手柄、单击日程可直接打开详情、候选任务行使用紧凑布局，且出现反馈横幅时保持任务列表底部可见。
+
+#### 修复
+
+- 修复竖屏网页时间轴拖建底部面板被底部导航栏遮挡的问题。
+
 ### Desktop · 2.2.3 Beta 44
 
 #### 修复
@@ -4575,6 +4596,27 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 45
+
+#### Improved
+
+- Unified Desktop Dock task and timeline interactions with portrait web: candidate, scheduled, and all-day tasks now share the same “More” action menu; drag-creating on the timeline uses the bottom quick-add sheet; dragging a scheduled task left while Tasks is closed reveals the “Back to tasks” return rail; and project group headers wrap cleanly without truncation.
+
+#### Fixed
+
+- Fixed task and context menus being covered by the bottom dock or floating controls when using Desktop Dock, and kept the timeline drag-create bottom sheet above the bottom dock so its Add and subtask buttons stay unobstructed.
+- Aligned task feedback banners and compact brand button visibility between Desktop Dock and portrait web, and made timeline click-to-open and hover resize handles follow input modality (mouse vs. touch) consistently.
+
+### Web
+
+#### Improved
+
+- Portrait web on fine-pointer devices (such as a mouse) now matches Desktop Dock: hovering a scheduled block reveals resize handles, clicking opens details immediately, candidate rows use compact density, and feedback banners keep the bottom of the candidate list visible.
+
+#### Fixed
+
+- Fixed the timeline drag-create bottom sheet being covered by the bottom dock on portrait web.
 
 ### Desktop · 2.2.3 Beta 44
 

@@ -227,29 +227,30 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
   #root .df-app[data-phone-execution] .is-mobile-candidates .df-project-group-header {
     min-height: 36px; padding: 0 22px 0 2px; gap: 4px; border-bottom: 0;
   }
-  /* The fixed workspace contains the menu portal. Keep its menu above the
-     body-level dock and drawer toggle (1001) on short portrait screens. */
-  #root .df-app[data-workspace-layout="portrait"]:has(.ui-context-root:not([data-motion-closing])) {
+  /* The fixed workspace contains the menu portal and timeline draft sheet. Keep them
+     above the body-level dock and drawer toggle (1001) on portrait and Dock screens. */
+  #root .df-app[data-phone-execution]:has(.ui-context-root:not([data-motion-closing])),
+  #root .df-app[data-phone-execution]:has(.df-timeline-draft-sheet) {
     z-index: 1002;
   }
-  #root .df-app[data-workspace-layout="portrait"] .df-project-group-header .df-shelf-project-title {
+  #root .df-app[data-phone-execution] .df-project-group-header .df-shelf-project-title {
     white-space: normal;
     overflow-wrap: anywhere;
     overflow: visible;
     text-overflow: clip;
   }
-  #root .df-app[data-workspace-layout="portrait"] .df-time-card-row:has(> .df-task-more) {
+  #root .df-app[data-phone-execution] .df-time-card-row:has(> .df-task-more) {
     grid-template-columns: auto minmax(0, 1fr) auto;
     padding-inline-end: 0;
     column-gap: 4px;
   }
-  #root .df-app.mode-execute[data-workspace-layout="portrait"] .df-task-block .df-task-block-row > button.df-task-more.ui-icon-button {
+  #root .df-app.mode-execute[data-phone-execution] .df-task-block .df-task-block-row > button.df-task-more.ui-icon-button {
     min-height: 0;
     height: 32px;
     max-height: 100%;
     align-self: center;
   }
-  #root .df-app[data-workspace-layout="portrait"] .df-task-more.ui-icon-button {
+  #root .df-app[data-phone-execution] .df-task-more.ui-icon-button {
     width: 32px;
     min-width: 32px;
     padding: 0;
@@ -398,22 +399,22 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
     }
   }
 }
-/* Native mouse Dock shares landscape's compact candidate density.
-   Let a second title line grow the row; keep phone and touch Dock hit areas. */
+/* Fine-pointer Dock and portrait web share landscape's compact candidate density.
+   Let a second title line grow the row; keep touch hit areas on coarse pointers. */
 @media (hover: hover) and (pointer: fine) {
-  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) {
+  #root .df-app.mode-execute[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) {
     --dock-candidate-control-height: 34px;
     --task-padding-y: 3.5px;
     padding-block: var(--task-padding-y);
   }
-  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) .df-candidate-row {
+  #root .df-app.mode-execute[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) .df-candidate-row {
     grid-template-rows: minmax(var(--dock-candidate-control-height), auto);
   }
-  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) :is(.df-task-checkbox-wrap, .df-candidate-mobile-schedule, .df-duration-pill, .df-tree-icon-button, .df-icon-button) {
+  #root .df-app.mode-execute[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) :is(.df-task-checkbox-wrap, .df-candidate-mobile-schedule, .df-duration-pill, .df-tree-icon-button, .df-icon-button) {
     height: var(--dock-candidate-control-height);
     min-height: var(--dock-candidate-control-height);
   }
-  #root .df-app.mode-execute.is-desktop-docked[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) .df-block-check::before {
+  #root .df-app.mode-execute[data-phone-execution] .is-mobile-candidates .df-candidate-task-row > .df-task-card:is([data-kind="task"], [data-kind="habit"]):not(.overdue) .df-block-check::before {
     height: var(--dock-candidate-control-height);
   }
 }
@@ -486,7 +487,7 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
 }
 
 /* The action row is anchored to the same bottom inset as the two floating buttons. */
-@media (orientation: portrait) {
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
   #root .df-app .df-toast[data-portrait-task-feedback] {
     inset-inline: calc(var(--mobile-fab-size) + 2 * var(--mobile-fab-edge));
     bottom: var(--mobile-fab-bottom);
@@ -553,8 +554,8 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
   }
 }
 /* Mirror the candidate drawer's narrow peek, without opening its interactive contents. */
-@media (orientation: portrait) {
-  #root .df-app[data-workspace-layout="portrait"][data-return-peek] > .df-execute {
+@media (orientation: portrait), (max-width: 980px) and (orientation: landscape) {
+  #root .df-app[data-phone-execution][data-return-peek] > .df-execute {
     --side-workspace-offset: clamp(44px, 14vw, 52px);
   }
   .df-portrait-return-rail {
@@ -567,7 +568,7 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
   .df-portrait-return-rail span:last-child { writing-mode: vertical-rl; font-size: 12px; }
   .df-portrait-return-rail[data-hovered] { background: var(--surface-main); color: var(--text-main); }
 }
-@media (orientation: landscape) { .df-portrait-return-rail { display: none; } }
+@media (min-width: 981px) and (orientation: landscape) { .df-portrait-return-rail { display: none; } }
 @media (max-width: 380px) {
   .df-mobile-dock--viewport[data-side-workspace][data-side-workspace-open] {
     translate: 0 0;

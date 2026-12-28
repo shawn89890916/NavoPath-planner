@@ -342,4 +342,24 @@ describe("compact side workspace", () => {
     expect(styles).toContain('translate: var(--side-workspace-offset) 0;');
     expect(styles).not.toContain('transform: translateY(100%)');
   });
+
+  it("shares unified mobileExecution interaction contracts between Desktop Dock and portrait web", () => {
+    const styles = readFileSync(resolve(__dirname, "mobile-execution.css"), "utf8");
+    expect(main).toContain("const inlineTimelineDraft = !mobileExecution;");
+    expect(main).toContain("const portraitReturn = mobileExecution && !candidateDrawerOpen");
+    expect(main).toContain("portrait: mobileExecution,");
+    expect(main).toContain("mouseOptimized={mobileExecution}");
+    expect(main).not.toContain('workspaceLayout === "portrait"');
+    expect(main).toContain("const finePointerClick = event.detail === 0 || (\"pointerType\" in event.nativeEvent && event.nativeEvent.pointerType === \"mouse\");");
+    expect(main).toContain("if (!compactLayout || finePointerClick) { open(); return; }");
+    expect(main).toContain("data-portrait-task-feedback={mobileExecution && !dockFeedback && (candidateFeedback || toastAction?.undo) || undefined}");
+    expect(main).toContain("{mobileExecution && brandControl}");
+    expect(main).toContain("onScroll={mobileExecution ? ({ currentTarget: list }) => {");
+    expect(styles).not.toContain('[data-workspace-layout="portrait"]');
+    expect(styles).toContain("#root .df-app[data-phone-execution]:has(.ui-context-root:not([data-motion-closing]))");
+    expect(styles).toContain("#root .df-app[data-phone-execution]:has(.df-timeline-draft-sheet)");
+    expect(styles).toContain("#root .df-app[data-phone-execution] .df-task-more.ui-icon-button");
+    expect(styles).toContain("#root .df-app[data-phone-execution][data-return-peek] > .df-execute");
+    expect(styles).not.toMatch(/\.is-desktop-docked\[data-phone-execution\] \.is-mobile-candidates/);
+  });
 });

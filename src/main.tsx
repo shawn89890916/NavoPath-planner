@@ -901,7 +901,6 @@ function App() {
   const [overlayFillsWorkspace, setOverlayFillsWorkspace] = useState(() => !!window.matchMedia?.(OVERLAY_FILLS_WORKSPACE).matches);
   const [overlayFoldsCandidates, setOverlayFoldsCandidates] = useState(() => !!window.matchMedia?.(OVERLAY_FOLDS_CANDIDATES).matches);
   const [portraitLayout, setPortraitLayout] = useState(() => !!window.matchMedia?.("(orientation: portrait)").matches);
-  const inlineTimelineDraft = Boolean(window.desktopApi) || !portraitLayout;
   const [desktopDockSide, setDesktopDockSide] = useState<"left" | "right" | null>(null);
   const dockMouseLayout = Boolean(desktopDockSide) && compactLayout;
   useEffect(() => {
@@ -916,6 +915,7 @@ function App() {
   const [compactExecuteView, setCompactExecuteView] = useState<CompactExecuteView>("schedule");
   const workspaceLayout = productPresentation ? "wide" : desktopDockSide ? "dock-" + desktopDockSide : portraitLayout ? "portrait" : compactLayout ? "split" : "wide";
   const mobileExecution = (portraitLayout || dockMouseLayout) && !productPresentation;
+  const inlineTimelineDraft = !mobileExecution;
   const narrowSplitLayout = compactLayout && !portraitLayout && !productPresentation;
   const compactTasksActive = !mobileExecution && compactExecuteView === "tasks";
   const compactTimelineActive = productAiPresentation || narrowSplitLayout || !compactTasksActive;
@@ -7274,7 +7274,7 @@ if (cached?.data && cached?.settings) {
     const startX = event.clientX;
     const startY = event.clientY;
     const pointerId = event.pointerId;
-    const portraitReturn = workspaceLayout === "portrait" && !candidateDrawerOpen
+    const portraitReturn = mobileExecution && !candidateDrawerOpen
       && !isEventDisplayTask(task) && !task.completed
       && (!task.executionStatus || task.executionStatus === "scheduled");
     const overReturn = (x: number, y: number) => portraitReturn && Boolean(
@@ -7792,12 +7792,12 @@ if (cached?.data && cached?.settings) {
 
   function selectTimelineTask(task: Task, event: React.MouseEvent) {
     if (suppressBlockClickRef.current) return;
-    const dockMouseClick = dockMouseLayout && (event.detail === 0 || ("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "mouse"));
+    const finePointerClick = event.detail === 0 || ("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "mouse");
     const open = () => {
       if (task.projectProgressBlockId) { revealResizeHandles(task.id); openProjectProgress(task); }
       else openTaskEdit(task);
     };
-    if (!compactLayout || dockMouseClick) { open(); return; }
+    if (!compactLayout || finePointerClick) { open(); return; }
     const taskId = resolveTimelineRecordId(task.id);
     if (resizeHintTaskId === taskId) { open(); return; }
     revealResizeHandles(taskId);
@@ -10635,7 +10635,7 @@ if (cached?.data && cached?.settings) {
   const copyText = (text: string) => copyMenuText(text, lang, showToast);
   const menuBindings = {
     compact: compactMenu,
-    portrait: workspaceLayout === "portrait",
+    portrait: mobileExecution,
     copyText,
     editSubtasks: (prepare: (data: PlannerData) => ReturnType<typeof import("./utils/menuOperations").prepareSubtasks>) => {
       const current = dataRef.current;
@@ -11014,7 +11014,7 @@ if (cached?.data && cached?.settings) {
     const progressBlock = findProgressBlock(task.projectProgressBlockId);
     const progressResizeEdges = progressBlock ? { start: task.scheduledDate === progressBlock.scheduledDate, end: task.scheduledDate === (progressBlock.scheduledEndDate || progressBlock.scheduledDate) } : undefined;
     return (
-    <TimeBlock showRange={inlineRange && resizePreview?.taskId === task.id} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={compactMenu} onHover={setHoveredBlock} mouseOptimized={dockMouseLayout} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
+    <TimeBlock showRange={inlineRange && resizePreview?.taskId === task.id} resolvedUnfinished={isResolvedUnfinished(task)} engagementEnabled={engagementEnabled} key={task.id} task={task} courseOverlap={!isEventDisplayTask(task) && hasCourseOverlap(task, courseBackgrounds)} preview={resizePreview?.taskId === task.id ? resizePreview : null} projectName={projectName(task)} projects={projects} hovered={hoveredBlock === task.id || resizePreview?.taskId === task.id} showResizeHint={resizeHintTaskId === resolveTimelineRecordId(task.id)} projectInteractive={compactMenu} onHover={setHoveredBlock} mouseOptimized={mobileExecution} onSelect={(event) => selectTimelineTask(task, event)} onEdit={() => {
     if (!suppressBlockClickRef.current) openTaskEdit(task);
     }} onDeleteProjectProgress={task.projectProgressBlockId ? () => runProjectProgressMutation({ kind: "delete", id: task.projectProgressBlockId! }) : undefined} onToggleDone={() => toggleTaskDone(task.id)} onTaskUpdate={(patch) => updateTask(resolveOwningTask(task.id)?.id || task.id, patch)} onProjectChange={(projectId) => updateTask(resolveOwningTask(task.id)?.id || task.id, { projectId: projectId || undefined })} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCreateProject={(title) => {
     createProjectForTask(task.id, title);
@@ -11034,7 +11034,7 @@ if (cached?.data && cached?.settings) {
   const toastAction = toast?.action;
   const toastNotice = toast && !slotPreview && (
     <div key={toast.id} inert={toastClosing} data-motion-closing={toastClosing || undefined}
-      className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={mobileExecution && portraitLayout && !dockFeedback && (candidateFeedback || toastAction?.undo) || undefined}>
+      className={toastAction ? "df-toast df-toast-undo" : "df-toast"} data-dock-task-feedback={dockFeedback || undefined} data-portrait-task-feedback={mobileExecution && !dockFeedback && (candidateFeedback || toastAction?.undo) || undefined}>
       <span className="df-toast-message" role="status">{toast.deletionId && <UiTrashIcon className="df-toast-delete-icon" size={15} />}{toast.message}</span>
       {toast.shift && <Button variant="text" onClick={() => { dismissToast(); toast.shift?.onClick(); }}>{toast.shift.label}</Button>}
       {toastAction && (toastAction.undo
@@ -11421,7 +11421,7 @@ if (cached?.data && cached?.settings) {
         } as CSSProperties : undefined}>
           {!productAiPresentation && <div className="df-compact-execute-controls">
             {compactLayout && !productPresentation && <div className="df-compact-brand" inert={compactLayout && compactOverlayOpen}>
-              {portraitLayout && brandControl}
+              {mobileExecution && brandControl}
               {!productDemo && (
                 <Suspense fallback={null}>
                   <AccountWorkspaceSwitcher compact {...workspaceSwitcherProps} />
@@ -11616,7 +11616,7 @@ if (cached?.data && cached?.settings) {
               }} /></Suspense>}
             <Activity mode={shelfView ? "hidden" : "visible"}>
             <div className="df-candidate-list" data-shelf-scroll="candidates" inert={productAiPresentation && demoPresetBusy ? true : undefined}
-              onScroll={dockMouseLayout ? ({ currentTarget: list }) => {
+              onScroll={mobileExecution ? ({ currentTarget: list }) => {
                 candidateListAtEnd.current = list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
               } : undefined}>
               <Suspense fallback={layout?.taskPaneLayout?.hiddenSections?.includes("ordinary") ? null : renderOrdinaryCandidates(ordinaryCandidates)}>

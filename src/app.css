@@ -16025,9 +16025,15 @@ body.df-unified-dragging .df-unified-drag-overlay {
     pointer-events: none;
     opacity: 0;
   }
-  #root .df-app .df-time-block:is(.show-resize-hint, .resizing, [data-mouse-optimized="true"]:hover) .df-resize-dot {
+  #root .df-app .df-time-block:is(.show-resize-hint, .resizing) .df-resize-dot {
     pointer-events: auto;
     opacity: 1;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    #root .df-app .df-time-block[data-mouse-optimized="true"]:hover .df-resize-dot {
+      pointer-events: auto;
+      opacity: 1;
+    }
   }
   #root .df-app .df-time-block .df-task-block-check{
     width: 24px;
