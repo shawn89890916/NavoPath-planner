@@ -21,47 +21,28 @@ export type CommandSearchResult = {
 export function buildCommandSearchIndex(data: PlannerData, settings: Settings, readingBooks: readonly CommandSearchBook[] = []): CommandSearchResult[] {
   const language = settings.language || "en";
   const zh = language === "zh";
-  const quickActionResults: CommandSearchResult[] = [
-    {
-      id: "action:new-task",
+  const subs = zh ? ["快捷操作", "视图", "设置"] : ["Quick action", "View", "Settings"];
+  const quickActionResults: CommandSearchResult[] = ([
+    ["new-task", "新建任务", "New task", 0, "N", "create 添加"],
+    ["today", "回到现在", "Back to now", 0, "T", "today 今天"],
+    ["quick-add", "快速添加", "Quick add", 0, "Q", ""],
+    ["auto-plan", "智能排程今天", "Auto-plan today", 0, "A", "ai schedule 安排"],
+    ["toggle-ai", "Navo AI", "Navo AI", 0, "I", "助手"],
+    ["history", "活动历史", "Activity history", 1, "G then H", ""],
+    ["plugins", "打开插件市场", "Browse plugins", 2, "G then P", "extension 扩展", { category: "plugins", anchor: "plugin-market" }],
+    ["backup", "备份与恢复数据", "Back up or restore data", 2, undefined, "backup json 导出", { category: "account-data", anchor: "data-backup" }],
+    ["customize-toolbar", "自定义界面", "Customize workspace", 2, undefined, "toolbar layout 工具栏 布局",],
+  ] as Array<[string, string, string, number, string | undefined, string, SettingsTarget?]>).map(
+    ([id, zhTitle, enTitle, subIdx, shortcut, extra, settingsTarget]) => ({
+      id: `action:${id}`,
       kind: "action",
-      title: zh ? "新建任务" : "New task",
-      subtitle: zh ? "快捷操作" : "Quick action",
-      shortcut: "N",
-      text: "add create new task 新建 添加 任务",
-    },
-    {
-      id: "action:today",
-      kind: "action",
-      title: zh ? "回到现在" : "Back to now",
-      subtitle: zh ? "快捷操作" : "Quick action",
-      shortcut: "T",
-      text: "today now jump 今天 回到现在",
-    },
-    {
-      id: "action:plugins",
-      kind: "action",
-      title: zh ? "打开插件市场" : "Browse plugins",
-      subtitle: zh ? "设置 → 插件" : "Settings → Plugins",
-      settingsTarget: { category: "plugins", anchor: "plugin-market" },
-      text: "plugin market extension 插件 市场 扩展",
-    },
-    {
-      id: "action:backup",
-      kind: "action",
-      title: zh ? "备份与恢复数据" : "Back up or restore data",
-      subtitle: zh ? "设置 → 数据与备份" : "Settings → Data & Backup",
-      settingsTarget: { category: "account-data", anchor: "data-backup" },
-      text: "backup restore export json 备份 恢复 导出",
-    },
-    {
-      id: "action:customize-toolbar",
-      kind: "action",
-      title: zh ? "自定义界面" : "Customize workspace",
-      subtitle: zh ? "外观与布局" : "Appearance & layout",
-      text: "workspace toolbar customize layout buttons header task pane timeline 工具栏 自定义 布局 顶栏 按钮 任务区 时间轴",
-    },
-  ];
+      title: zh ? zhTitle : enTitle,
+      subtitle: subs[subIdx],
+      shortcut,
+      settingsTarget,
+      text: `${zhTitle} ${enTitle} ${extra}`.toLowerCase(),
+    }),
+  );
   const archivedIds = archivedProjectIds(data.projects || []);
   const projectMap = new Map((data.projects || []).map((project) => [project.id, project.title]));
   const archivedLabel = zh ? "已归档项目" : "Archived project";
@@ -133,7 +114,7 @@ export function buildCommandSearchIndex(data: PlannerData, settings: Settings, r
     kind: "setting",
     title: zh ? item.labelZh : item.labelEn,
     subtitle: settingsSearchPath(item, language),
-    shortcut: item.id === "shortcuts" ? "?" : undefined,
+    shortcut: item.id === "shortcuts" ? "?" : item.id === "notifications" ? "G then N" : undefined,
     settingsTarget: item.target,
     text: [item.labelZh, item.labelEn, item.descriptionZh, item.descriptionEn, item.keywords].filter(Boolean).join(" ").toLowerCase(),
   }));

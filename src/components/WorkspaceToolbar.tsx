@@ -244,6 +244,8 @@ export function WorkspaceToolbar({
             label={zh ? "活动历史" : "Activity history"}
             title={undefined}
             data-shortcut-tip={zh ? "活动历史" : "Activity history"}
+            data-shortcut-keys="G then H"
+            data-shortcut-id="chord-history"
             aria-pressed={Boolean(historyActive)}
             icon={<UiHistoryIcon size={20} />}
             onClick={() => { if (!editing) onHistory(); }}
@@ -291,7 +293,9 @@ export function WorkspaceToolbar({
             type="button"
             onClick={() => { if (!editing) onOpenNotifications(); }}
             aria-label={zh ? `通知中心${notificationCount ? `，${notificationCount} 条未读` : ""}` : `Notification center${notificationCount ? `, ${notificationCount} unread` : ""}`}
-            title={zh ? "通知中心" : "Notification center"}
+            data-shortcut-tip={zh ? "通知中心" : "Notification center"}
+            data-shortcut-keys="G then N"
+            data-shortcut-id="chord-notifications"
           >
             <UiBellIcon size={20} />
             <NotificationBadge count={notificationCount} enabled={showNotificationBadge} />
@@ -321,6 +325,9 @@ export function WorkspaceToolbar({
           <IconButton
             className="df-extension-header-launcher"
             label={zh ? "添加插件" : "Add plugins"}
+            data-shortcut-tip={zh ? "添加插件" : "Add plugins"}
+            data-shortcut-keys="G then P"
+            data-shortcut-id="chord-plugins"
             icon={<UiPlusIcon size={20} />}
             onClick={() => { if (!editing) onAddPlugins(); }}
           />
@@ -333,6 +340,8 @@ export function WorkspaceToolbar({
             onClick={() => { if (!editing) onOpenSettings(); }}
             aria-label={zh ? "设置" : "Settings"}
             data-shortcut-tip={zh ? "设置" : "Settings"}
+            data-shortcut-keys="Ctrl/Cmd+,"
+            data-shortcut-id="open-settings"
           >
             <UiSettingsIcon size={20} />
           </button>

@@ -132,7 +132,7 @@ function kit({ lang, run }: Base) {
       ...(habitsEnabled ? [action(t("习惯", "Habit"), "toHabit", undefined, { icon: UiCalendarCheckIcon })] : []),
     ], false, UiRepeatIcon);
   const remove = (label = t("删除", "Delete")) =>
-    action(label, "delete", undefined, { danger: true, icon: UiTrashIcon });
+    action(label, "delete", undefined, { danger: true, icon: UiTrashIcon, shortcut: "Delete" });
   const header = (label: string): Item => ({ type: "header", label });
   return { t, action, sub, remove, header, convert };
 }
@@ -194,7 +194,7 @@ function options(ctx: Common, task?: Task) {
 export function buildTaskContextMenu(ctx: TaskContext): Item[] {
   const { t, action, sub, remove, header, convert } = kit(ctx);
   const { task, kind, minutes, fixed } = ctx;
-  const details = action(t("打开详情", "Open details"), "details", undefined, { icon: UiPencilIcon });
+  const details = action(t("打开详情", "Open details"), "details", undefined, { icon: UiPencilIcon, shortcut: "Enter" });
   if (kind === "readonly")
     return [
       header(task.title),
@@ -208,7 +208,7 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
       task.completed ? t("取消完成", "Mark incomplete") : t("标记完成", "Mark complete"),
       task.completed ? "reopen" : "complete",
       undefined,
-      { icon: task.completed ? UiRotateCcwIcon : UiCheckIcon },
+      { icon: task.completed ? UiRotateCcwIcon : UiCheckIcon, shortcut: "X" },
     ),
     action(ctx.running ? t("暂停计时", "Pause timer") : t("开始专注计时", "Start focus timer"), "timer", undefined, {
       icon: ctx.running ? UiPauseIcon : UiPlayIcon,
@@ -273,14 +273,14 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
         ),
       );
   } else {
-    if (ctx.candidate) items.push(action(ctx.candidate.label, "candidateSchedule", undefined, { icon: UiCalendarClockIcon }));
+    if (ctx.candidate) items.push(action(ctx.candidate.label, "candidateSchedule", undefined, { icon: UiCalendarClockIcon, shortcut: "S" }));
     if (!ctx.scheduled && !ctx.candidate)
       items.push(
         action(
           ctx.recommendation ? t("安排到 ", "Schedule at ") + ctx.recommendation : t("快速安排", "Quick schedule"),
           "schedule",
           undefined,
-          { icon: UiCalendarCheckIcon },
+          { icon: UiCalendarCheckIcon, shortcut: "Shift+S" },
         ),
         sub(t("安排到", "Schedule on"), o.moves([1, 2, 3, 4, 5]), false, UiCalendarClockIcon),
       );
@@ -289,7 +289,7 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
     if (kind === "planning" || ctx.candidate) estimates.push(action(t("自定义时长…", "Custom duration…"), "customDuration", undefined, { icon: UiClockIcon }));
     items.push(sub(t("预估时长", "Estimate"), estimates, false, UiClockIcon), o.due);
   }
-  if (ctx.scheduled) items.push(action(t("取消安排", "Unschedule"), "unschedule", undefined, { icon: UiCalendarXIcon }));
+  if (ctx.scheduled) items.push(action(t("取消安排", "Unschedule"), "unschedule", undefined, { icon: UiCalendarXIcon, shortcut: "U" }));
   items.push(separator, o.project, o.priority);
   if (ctx.engagementEnabled)
     items.push(
@@ -307,7 +307,7 @@ export function buildTaskContextMenu(ctx: TaskContext): Item[] {
       action(t("编辑名称", "Rename"), "rename", undefined, { icon: UiPencilIcon }),
       action(t("添加子任务", "Add subtask"), "addChild", undefined, { icon: UiPlusIcon }),
     );
-  const more = [action(t("复制任务", "Duplicate task"), "copy", undefined, { icon: UiCopyIcon })];
+  const more = [action(t("复制任务", "Duplicate task"), "copy", undefined, { icon: UiCopyIcon, shortcut: "Shift+D" })];
   if (ctx.aiEnabled)
     more.push(action(t("AI 拆解子任务", "Generate subtasks with AI"), "ai", undefined, { icon: UiSparklesIcon }));
   if (ctx.tree) more.push(action(t("在项目树中定位", "Show in project tree"), "tree", undefined, { icon: UiListTreeIcon }));

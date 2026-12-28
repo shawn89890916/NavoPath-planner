@@ -130,6 +130,9 @@ export default function TaskPaneActions({
           className={`df-ai-plan-title-icon${productAiPresentation && !demoHasSchedule && !demoPresetBusy ? " needs-demo-plan" : ""} ${autoScheduleState === "generating" || autoScheduleState === "committing" || (productAiPresentation && demoPresetBusy) ? "thinking" : ""}`}
           icon={<UiSparklesIcon />}
           label={t(lang, "timeline.aiPlanToday")}
+          data-shortcut-tip={t(lang, "timeline.aiPlanToday")}
+          data-shortcut-keys="A"
+          data-shortcut-id="auto-plan"
           aria-describedby={
             productAiPresentation && !demoHasSchedule && !demoPresetBusy ? "product-ai-start-guide" : undefined
           }
@@ -231,6 +234,9 @@ export default function TaskPaneActions({
       <IconButton
         className="df-candidate-header-icon"
         label={t(lang, "candidate.collapse")}
+        data-shortcut-tip={t(lang, "candidate.collapse")}
+        data-shortcut-keys="\\"
+        data-shortcut-id="toggle-sidebar"
         onClick={collapse}
         icon={right ? <UiPanelRightCloseIcon size={17} /> : <UiPanelLeftCloseIcon size={17} />}
       />

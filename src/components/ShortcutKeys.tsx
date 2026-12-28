@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { formatShortcutKeys } from "../utils/shortcuts";
+import { formatShortcutSteps } from "../utils/shortcutFormat";
 
 export function ShortcutKeys({
   combo,
@@ -22,8 +22,13 @@ export function ShortcutKeys({
       {combos.map((entry, idx) => (
         <Fragment key={entry}>
           {idx > 0 && <span className="ui-kbd-sep">/</span>}
-          {formatShortcutKeys(entry).map((part, partIdx) => (
-            <kbd key={`${entry}-${partIdx}`} className="ui-kbd">{part}</kbd>
+          {formatShortcutSteps(entry).map((parts, stepIdx) => (
+            <Fragment key={`${entry}-step-${stepIdx}`}>
+              {stepIdx > 0 && <span className="ui-kbd-then">→</span>}
+              {parts.map((part, partIdx) => (
+                <kbd key={`${entry}-${stepIdx}-${partIdx}`} className="ui-kbd">{part}</kbd>
+              ))}
+            </Fragment>
           ))}
         </Fragment>
       ))}

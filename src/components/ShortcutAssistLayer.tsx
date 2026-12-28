@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Language } from "../types";
 import { anchorPlacement, viewportBounds } from "../motion/anchor";
 import {
   SHORTCUTS,
+  getChordShortcuts,
   groupShortcutsByScope,
   isApplePlatform,
   isTypingContext,
+  shortcutScopeLabel,
   type ShortcutDefinition,
-  type ShortcutScope,
 } from "../utils/shortcuts";
 import {
   getShortcutHabitProgress,
@@ -133,32 +134,36 @@ function activateAltTarget(el: HTMLElement): void {
   const focusTarget = el.matches("button, a, [tabindex]")
     ? el
     : el.querySelector<HTMLElement>("article[tabindex], button:not(.df-block-check):not(.df-duration-pill)") || el;
+  const scope = el.dataset?.altSelect;
+  if ((scope === "candidate" || scope === "timeline") && focusTarget.matches?.("article[tabindex], .df-time-block[data-task-id]")) {
+    const alreadyFocused = typeof document !== "undefined" && document.activeElement === focusTarget;
+    focusTarget.focus?.({ preventScroll: true });
+    if (alreadyFocused) {
+      focusTarget.click?.();
+    } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent !== "undefined") {
+      window.dispatchEvent(new CustomEvent("navopath:kbd-select", { detail: { scope, element: focusTarget } }));
+    }
+    return;
+  }
   focusTarget.focus?.({ preventScroll: true });
   focusTarget.click?.();
-}
-
-function scopeTitle(scope: ShortcutScope, lang: Language): string {
-  if (lang === "zh") {
-    if (scope === "global") return "全局";
-    if (scope === "timeline") return "时间轴";
-    if (scope === "mode") return "模式";
-    return "计时";
-  }
-  if (scope === "global") return "Global";
-  if (scope === "timeline") return "Timeline";
-  if (scope === "mode") return "Mode";
-  return "Timer";
 }
 
 export default function ShortcutAssistLayer({
   lang,
   cheatsheetOpen,
+  activeChord,
+  kbdSelection,
+  placing,
   onCloseCheatsheet,
   onOpenCheatsheet,
   onOpenSettingsShortcuts,
 }: {
   lang: Language;
   cheatsheetOpen: boolean;
+  activeChord?: "G" | null;
+  kbdSelection?: { scope: "candidate" | "timeline"; title: string; scheduled: boolean } | null;
+  placing?: boolean;
   onCloseCheatsheet: () => void;
   onOpenCheatsheet: () => void;
   onOpenSettingsShortcuts: () => void;
@@ -180,8 +185,19 @@ export default function ShortcutAssistLayer({
   const nudgeTimerRef = useRef<number | null>(null);
   const nudgeHoverRef = useRef(false);
 
+  const [cheatsheetQuery, setCheatsheetQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   const [progress, setProgress] = useState(() => getShortcutHabitProgress());
   useEffect(() => subscribeShortcutHabits(() => setProgress(getShortcutHabitProgress())), []);
+
+  useEffect(() => {
+    if (cheatsheetOpen) {
+      window.requestAnimationFrame?.(() => searchInputRef.current?.focus());
+    } else {
+      setCheatsheetQuery("");
+    }
+  }, [cheatsheetOpen]);
 
   // 1. Linear-style hover/focus shortcut tooltip (fine pointers only)
   useEffect(() => {
@@ -400,14 +416,30 @@ export default function ShortcutAssistLayer({
     };
   }, []);
 
+  const filteredGroups = useMemo(() => {
+    const q = cheatsheetQuery.trim().toLowerCase();
+    const list = q
+      ? SHORTCUTS.filter((s) => {
+          const scopeText = `${shortcutScopeLabel(s.scope, "zh")} ${shortcutScopeLabel(s.scope, "en")}`.toLowerCase();
+          return (
+            s.labelZh.toLowerCase().includes(q)
+            || s.labelEn.toLowerCase().includes(q)
+            || s.keys.join(" ").toLowerCase().includes(q)
+            || scopeText.includes(q)
+          );
+        })
+      : SHORTCUTS;
+    return groupShortcutsByScope(list);
+  }, [cheatsheetQuery]);
+
   if (typeof document === "undefined") return null;
 
   const altLabel = apple ? "Option" : "Alt";
-  const groups = groupShortcutsByScope(SHORTCUTS);
+  const chordItems = activeChord === "G" ? getChordShortcuts("G") : [];
 
   return (
     <>
-      {tooltip && !altOverlay && createPortal(
+      {tooltip && !altOverlay && !activeChord && createPortal(
         <div ref={tooltipRef} role="tooltip" className="ui-shortcut-tooltip">
           <span>{tooltip.label}</span>
           {tooltip.keys && <ShortcutKeys combo={tooltip.keys} />}
@@ -427,15 +459,54 @@ export default function ShortcutAssistLayer({
           ))}
           <div className="ui-alt-hint-bar">
             <ShortcutKeys combo={`${altLabel}+1–9`} />
-            <span>{zh ? "快速选中 · 松开隐藏 · 按" : "Quick-select · Release to hide ·"}</span>
+            <span>{zh ? "选中（再按打开）·" : "Select (twice to open) ·"}</span>
+            <ShortcutKeys combo="G" />
+            <span>{zh ? "跳转 ·" : "Go to ·"}</span>
             <ShortcutKeys combo="?" />
-            <span>{zh ? "查看全部快捷键" : "All shortcuts"}</span>
+            <span>{zh ? "全部快捷键" : "All shortcuts"}</span>
           </div>
         </div>,
         document.body,
       )}
 
-      {nudge && !altOverlay && !cheatsheetOpen && createPortal(
+      {activeChord && !altOverlay && !cheatsheetOpen && createPortal(
+        <div className="ui-chord-bar" role="status" aria-live="polite">
+          <span className="ui-chord-lead">
+            <ShortcutKeys combo={activeChord} />
+            <span className="ui-kbd-then">→</span>
+          </span>
+          <span className="ui-chord-items">
+            {chordItems.map((item) => {
+              const second = item.keys[0]?.split(/\s+then\s+/i)[1] || "";
+              const shortZh = item.labelZh.replace(/^(回到|聚焦|切换|打开)/, "");
+              const shortEn = item.labelEn.replace(/^Go to\s+/i, "");
+              return (
+                <span key={item.id} className="ui-chord-chip">
+                  <kbd className="ui-kbd">{second}</kbd>
+                  <span>{zh ? shortZh : shortEn}</span>
+                </span>
+              );
+            })}
+          </span>
+        </div>,
+        document.body,
+      )}
+
+      {kbdSelection && !altOverlay && !activeChord && !placing && !nudge && !cheatsheetOpen && createPortal(
+        <div className="ui-kbd-action-bar" role="status" aria-live="polite">
+          <span className="ui-kbd-action-chip"><kbd className="ui-kbd">S</kbd><span>{kbdSelection.scheduled ? (zh ? "移动" : "Move") : (zh ? "排程" : "Schedule")}</span></span>
+          <span className="ui-kbd-action-chip"><kbd className="ui-kbd">X</kbd><span>{zh ? "完成" : "Done"}</span></span>
+          <span className="ui-kbd-action-chip"><kbd className="ui-kbd">P</kbd><span>{zh ? "优先级" : "Priority"}</span></span>
+          <span className="ui-kbd-action-chip"><kbd className="ui-kbd">[</kbd><kbd className="ui-kbd">]</kbd><span>{zh ? "时长" : "Dur"}</span></span>
+          {kbdSelection.scheduled && <span className="ui-kbd-action-chip"><kbd className="ui-kbd">U</kbd><span>{zh ? "取消安排" : "Unsched"}</span></span>}
+          <span className="ui-kbd-action-chip"><kbd className="ui-kbd">F</kbd><span>{zh ? "计时" : "Timer"}</span></span>
+          <span className="ui-kbd-action-chip"><kbd className="ui-kbd">Enter</kbd><span>{zh ? "详情" : "Open"}</span></span>
+          <span className="ui-kbd-action-chip"><kbd className="ui-kbd">.</kbd><span>{zh ? "菜单" : "Menu"}</span></span>
+        </div>,
+        document.body,
+      )}
+
+      {nudge && !altOverlay && !activeChord && !cheatsheetOpen && createPortal(
         <div
           className="ui-shortcut-nudge"
           role="status"
@@ -473,7 +544,8 @@ export default function ShortcutAssistLayer({
           if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
-            onCloseCheatsheet();
+            if (cheatsheetQuery) setCheatsheetQuery("");
+            else onCloseCheatsheet();
           }
         }}
       >
@@ -486,10 +558,22 @@ export default function ShortcutAssistLayer({
           </div>
           <CloseButton label={zh ? "关闭" : "Close"} onClick={onCloseCheatsheet} />
         </div>
+        <div className="ui-shortcut-modal-search">
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={cheatsheetQuery}
+            onChange={(e) => setCheatsheetQuery(e.target.value)}
+            placeholder={zh ? "搜索快捷键或操作…" : "Filter shortcuts…"}
+            aria-label={zh ? "搜索快捷键" : "Filter shortcuts"}
+          />
+        </div>
         <div className="ui-shortcut-modal-body">
-          {groups.map((group) => (
+          {filteredGroups.length === 0 ? (
+            <p className="ui-shortcut-modal-empty">{zh ? "没有匹配的快捷键" : "No matching shortcuts"}</p>
+          ) : filteredGroups.map((group) => (
             <section key={group.scope} className="ui-shortcut-modal-group">
-              <h3>{scopeTitle(group.scope, lang)}</h3>
+              <h3>{shortcutScopeLabel(group.scope, lang)}</h3>
               <div className="ui-shortcut-modal-list">
                 {group.shortcuts.map((shortcut) => {
                   const used = progress.usedIds.includes(shortcut.id);

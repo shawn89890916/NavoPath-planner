@@ -4787,16 +4787,17 @@ if (cached?.data && cached?.settings) {
       && (replaceLegacyAllDay || !hasActiveTaskSchedule(task)) && !hasRecurrenceOccurrenceOnDate(task, date);
   }
 
-  function commitShelfSchedule(taskId: string, date: string, startTime: string, options: { subtask?: ShelfSubtask; moveLegacyAllDay?: boolean } = {}): TimelineRecord | undefined {
+  function commitShelfSchedule(taskId: string, date: string, startTime: string, options: { subtask?: ShelfSubtask; moveLegacyAllDay?: boolean; durationMinutes?: number } = {}): TimelineRecord | undefined {
     const current = dataRef.current;
     if (!current) return;
-    const { subtask, moveLegacyAllDay } = options;
+    const { subtask, moveLegacyAllDay, durationMinutes: explicitDuration } = options;
     const task = shelfTask(current, taskId, subtask);
     if (!task || task.completed) return;
     const replaceLegacyAllDay = moveLegacyAllDay && isAllDayTask(task)
       && (!task.executionStatus || task.executionStatus === "scheduled");
     if (!canScheduleShelfTask(task, date, replaceLegacyAllDay)) return;
-    const record = startTime ? createScheduledRecord(task, date, startTime, taskDuration(task)) : {
+    const durationMinutes = explicitDuration ? Math.max(SLOT_MINUTES, Math.min(1440, explicitDuration)) : taskDuration(task);
+    const record = startTime ? createScheduledRecord(task, date, startTime, durationMinutes) : {
       id: uid("record"), taskId: task.id, scheduledDate: date, scheduledStart: "", scheduledEnd: "",
       executionStatus: "scheduled" as const, createdAt: workspaceNow().toISOString(),
     };
@@ -4816,7 +4817,7 @@ if (cached?.data && cached?.settings) {
     if (subtask && task.id === subtask.draftTaskId) nextTasks.push(nextTask);
     const next = { ...current, tasks: nextTasks };
     preserveTimelineViewportOnNextDataChange();
-    void saveTaskOperation(next, "schedule", { title: task.title, slot: startTime ? { id: record.id, date, start: startTime, minutes: taskDuration(task) } : undefined, toast: lang === "zh" ? "已安排" : "Scheduled" });
+    void saveTaskOperation(next, "schedule", { title: task.title, slot: startTime ? { id: record.id, date, start: startTime, minutes: durationMinutes } : undefined, toast: lang === "zh" ? "已安排" : "Scheduled" });
     return record;
   }
 
@@ -6456,17 +6457,65 @@ if (cached?.data && cached?.settings) {
     if (recordId) {
       const block = onboardingBlock(task, false);
       if (block?.id !== recordId) { cancelMobilePlacement(true); return; }
-      if (block.scheduledDate !== choice.date || block.scheduledStart !== choice.startTime) {
-        moveTimelineRecord(recordId, choice.startTime, choice.date);
+      const existingRecord = task.timelineRecords?.find((item) => item.id === recordId);
+      const originalDuration = existingRecord ? timelineRecordDurationMinutes(existingRecord)
+        : clockTimeSpanMinutes(block.scheduledStart, task.scheduledEnd || addMinutes(block.scheduledStart, taskDuration(task)));
+      if (block.scheduledDate !== choice.date || block.scheduledStart !== choice.startTime || originalDuration !== choice.durationMinutes) {
+        moveTimelineRecord(recordId, choice.startTime, choice.date, choice.durationMinutes);
       }
     } else {
-      recordId = commitShelfSchedule(session.taskId, choice.date, choice.startTime, { subtask: session.subtask })?.id;
+      recordId = commitShelfSchedule(session.taskId, choice.date, choice.startTime, { subtask: session.subtask, durationMinutes: choice.durationMinutes })?.id;
       if (!recordId) { cancelMobilePlacement(true); return; }
     }
     mobilePlacementRef.current = null;
     setMobilePlacement(null);
     cancelPlacementPreview();
     requestTimelineFocus({ date: choice.date, startTime: choice.startTime, taskId: recordId, source: "schedule" });
+  }
+
+  function nudgeMobilePlacement(patch: { deltaMinutes?: number; deltaDays?: number; deltaDuration?: number; jumpToday?: boolean }) {
+    const session = mobilePlacementRef.current;
+    const current = dataRef.current;
+    if (!session || !current) return;
+    const task = shelfTask(current, session.taskId, session.subtask);
+    if (!task) return;
+    const existing = placementPreviewRef.current;
+    const baseDate = existing?.date || session.noSuggestedSlotDate || timelineWindowAnchorDate || today;
+    const baseStart = existing?.startTime || "09:00";
+    let nextDate = baseDate;
+    let nextStart = baseStart;
+    let nextDuration = existing?.durationMinutes || session.durationMinutes;
+    if (patch.jumpToday) {
+      const proposal = placementChoiceFromProposal(findCandidatePlacement(task, today));
+      if (proposal) {
+        nextDate = proposal.date;
+        nextStart = proposal.startTime;
+      } else {
+        nextDate = today;
+        nextStart = "09:00";
+      }
+    } else {
+      if (patch.deltaDays) {
+        nextDate = addDays(baseDate, patch.deltaDays);
+      }
+      if (patch.deltaMinutes) {
+        const clamped = Math.max(0, Math.min(23 * 60 + 45, timeToMinutes(baseStart) + patch.deltaMinutes));
+        nextStart = minutesToTime(clamped);
+      }
+      if (patch.deltaDuration) {
+        nextDuration = Math.max(SLOT_MINUTES, Math.min(1440, nextDuration + patch.deltaDuration));
+      }
+    }
+    const nextSession = { ...session, durationMinutes: nextDuration, noSuggestedSlotDate: undefined };
+    mobilePlacementRef.current = nextSession;
+    setMobilePlacement(nextSession);
+    if (nextDate !== selectedDate || nextDate !== visibleTimelineDate) {
+      setSelectedDate(nextDate);
+      setVisibleTimelineDate(nextDate);
+    }
+    const nextChoice = makePlacementChoice(task.id, nextDate, nextStart, nextDuration);
+    writePlacementChoices([nextChoice]);
+    requestTimelineFocus({ date: nextChoice.date, startTime: nextChoice.startTime, source: "placement" });
   }
 
   function selectMobilePlacement(event: React.MouseEvent) {
@@ -7237,7 +7286,7 @@ if (cached?.data && cached?.settings) {
         if ((!records || records.length === 0) && task.id === sourceRecordId && task.scheduledStart) {
           // Cross-midnight spans (e.g. 23:30→00:30) must keep their 60m duration
           // instead of collapsing to a negative / wrap-broken value.
-          const duration = clockTimeSpanMinutes(task.scheduledStart, task.scheduledEnd || addMinutes(task.scheduledStart, taskDuration(task)));
+          const duration = durationMinutes ?? clockTimeSpanMinutes(task.scheduledStart, task.scheduledEnd || addMinutes(task.scheduledStart, taskDuration(task)));
           return {
             ...task,
             scheduledDate: newDate || task.scheduledDate,
@@ -9882,6 +9931,15 @@ if (cached?.data && cached?.settings) {
     if (result.kind === "action") {
       if (result.settingsTarget) openSettingsSection(result.settingsTarget);
       else if (result.id === "action:new-task") openAdd("task");
+      else if (result.id === "action:quick-add") {
+        setCandidatePanelCollapsed(false);
+        setFullscreen(false);
+        if (compactLayout) openAdd("task");
+        else window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".df-quick-add input")?.focus());
+      }
+      else if (result.id === "action:auto-plan") { if (aiEnabled) void planMyDay(); }
+      else if (result.id === "action:toggle-ai") { if (aiEnabled) setAiOpen((open) => !open); }
+      else if (result.id === "action:history") openTaskHistory();
       else if (result.id === "action:today") goToNow();
       else if (result.id === "action:customize-toolbar" && !compactLayout) setToolbarEditing("toolbar");
       return;
@@ -9931,17 +9989,264 @@ if (cached?.data && cached?.settings) {
   }
 
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
-  // Load the keyboard registry and habit recorder once alongside workspace initialization.
-  const shortcutMatcher = useRef<typeof import("./utils/shortcuts").matchShortcut | null>(null);
+  const [activeChord, setActiveChord] = useState<"G" | null>(null);
+  const activeChordRef = useRef<"G" | null>(null);
+  const chordTimerRef = useRef<number | null>(null);
+  const [kbdSelection, setKbdSelection] = useState<import("./utils/keyboardWorkspace").KbdSelectionInfo | null>(null);
+  const kbdSelectionRef = useRef<import("./utils/keyboardWorkspace").KbdSelectionInfo | null>(null);
+  activeChordRef.current = activeChord;
+  kbdSelectionRef.current = kbdSelection;
+  const clearChord = () => {
+    if (chordTimerRef.current !== null) {
+      window.clearTimeout(chordTimerRef.current);
+      chordTimerRef.current = null;
+    }
+    activeChordRef.current = null;
+    setActiveChord(null);
+  };
+  const syncKbdSelection = (target: import("./utils/keyboardWorkspace").KbdTaskTarget | null) => {
+    if (!target || !dataRef.current) {
+      kbdSelectionRef.current = null;
+      setKbdSelection(null);
+      return;
+    }
+    const resolved = target.scope === "timeline"
+      ? resolveOwningTask(tasks.find((item) => item.id === target.taskId) || { id: resolveTimelineRecordId(target.taskId) } as Task) || tasks.find((item) => item.timelineRecords?.some((r) => r.id === resolveTimelineRecordId(target.taskId)))
+      : tasks.find((item) => item.id === target.taskId);
+    if (!resolved) {
+      kbdSelectionRef.current = null;
+      setKbdSelection(null);
+      return;
+    }
+    const next = {
+      scope: target.scope,
+      taskId: target.taskId,
+      title: resolved.title,
+      scheduled: target.scope === "timeline" || hasActiveTaskSchedule(resolved),
+    };
+    kbdSelectionRef.current = next;
+    setKbdSelection(next);
+  };
+  // Load the keyboard registry, workspace helpers, and habit recorder once alongside workspace initialization.
+  const shortcutsModRef = useRef<typeof import("./utils/shortcuts") | null>(null);
+  const kbdNavModRef = useRef<typeof import("./utils/keyboardWorkspace") | null>(null);
   const shortcutUsedRecorder = useRef<((id: string) => void) | null>(null);
   useEffect(() => {
-    void import("./utils/shortcuts").then(module => { shortcutMatcher.current = module.matchShortcut; }).catch(console.error);
-    void import("./utils/shortcutHabits").then(module => { shortcutUsedRecorder.current = module.recordShortcutKeyUsed; }).catch(console.error);
+    void import("./utils/shortcuts").then((module) => { shortcutsModRef.current = module; }).catch(console.error);
+    void import("./utils/keyboardWorkspace").then((module) => { kbdNavModRef.current = module; }).catch(console.error);
+    void import("./utils/shortcutHabits").then((module) => { shortcutUsedRecorder.current = module.recordShortcutKeyUsed; }).catch(console.error);
   }, []);
   useEffect(() => {
+    const onAltSelect = (event: Event) => {
+      const detail = (event as CustomEvent<{ scope: "candidate" | "timeline"; element: HTMLElement }>).detail;
+      const target = kbdNavModRef.current?.resolveFocusedTaskTarget(detail?.element ?? null);
+      if (target) syncKbdSelection(target);
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      const target = kbdNavModRef.current?.resolveFocusedTaskTarget(event.target as Element | null);
+      if (target) syncKbdSelection(target);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-candidate-task-id], .df-time-block[data-task-id], .ui-kbd-action-bar, .ui-context-root")) return;
+      if (kbdSelectionRef.current) syncKbdSelection(null);
+    };
+    window.addEventListener("navopath:kbd-select", onAltSelect);
+    document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      window.removeEventListener("navopath:kbd-select", onAltSelect);
+      document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      if (chordTimerRef.current !== null) window.clearTimeout(chordTimerRef.current);
+    };
+  }, [tasks]);
+  useEffect(() => {
+    const resolveTaskActionTarget = () => {
+      const nav = kbdNavModRef.current;
+      const fromFocus = nav?.resolveFocusedTaskTarget(document.activeElement);
+      if (fromFocus) return fromFocus;
+      const sel = kbdSelectionRef.current;
+      if (sel && nav) {
+        const items = nav.listVisiblePaneItems(sel.scope);
+        const match = items.find((item) => item.taskId === sel.taskId);
+        if (match) return match;
+      }
+      return null;
+    };
+    const resolveOwnerForTarget = (target: import("./utils/keyboardWorkspace").KbdTaskTarget | null) => {
+      if (!target || !dataRef.current) return null;
+      if (target.scope === "timeline") {
+        const recordId = resolveTimelineRecordId(target.taskId);
+        const byRecord = dataRef.current.tasks.find((item) => item.timelineRecords?.some((r) => r.id === recordId));
+        if (byRecord) return { owner: byRecord, recordId, taskId: target.taskId };
+        const direct = dataRef.current.tasks.find((item) => item.id === target.taskId || item.id === recordId);
+        if (direct) return { owner: direct, recordId: direct.timelineRecords?.find((r) => r.executionStatus === "scheduled")?.id, taskId: target.taskId };
+        return null;
+      }
+      const owner = dataRef.current.tasks.find((item) => item.id === target.taskId);
+      return owner ? { owner, recordId: owner.timelineRecords?.find((r) => r.executionStatus === "scheduled")?.id, taskId: owner.id } : null;
+    };
+    const deleteFocusedTask = async (info: NonNullable<ReturnType<typeof resolveOwnerForTarget>>) => {
+      const { owner, recordId, taskId } = info;
+      if (parseRecurrenceOccurrenceId(taskId) || (recordId && hasRecurringRule(owner))) {
+        deleteTaskById(taskId);
+        syncKbdSelection(null);
+        return;
+      }
+      const scheduled = hasActiveTaskSchedule(owner) || Boolean(recordId);
+      if (scheduled && !(await dialog.confirm(
+        lang === "zh" ? "删除此任务及其全部排程？可一步撤销。" : "Delete this task and all its schedules? You can undo this in one step.",
+      ))) return;
+      deleteTaskById(owner.id);
+      syncKbdSelection(null);
+    };
     const handleShortcut = (event: KeyboardEvent) => {
       if (event.isComposing || (event.target as Element)?.closest?.(".ui-context-root")) return;
-      const shortcut = shortcutMatcher.current?.(event);
+      const mod = shortcutsModRef.current;
+      const nav = kbdNavModRef.current;
+      if (!mod) return;
+
+      // 1. Keyboard Timeline Placement Mode ("键盘拖到时间轴") takes highest priority when active.
+      if (mobilePlacementRef.current && !mod.isTypingContext(event.target)) {
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const step = (event.shiftKey ? 60 : SLOT_MINUTES) * (event.key === "ArrowUp" ? -1 : 1);
+          nudgeMobilePlacement({ deltaMinutes: step });
+          shortcutUsedRecorder.current?.(event.shiftKey ? "placement-hour" : "placement-time");
+          return;
+        }
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          nudgeMobilePlacement({ deltaDays: event.key === "ArrowLeft" ? -1 : 1 });
+          shortcutUsedRecorder.current?.("placement-day");
+          return;
+        }
+        if (event.key === "[" || event.key === "]") {
+          event.preventDefault();
+          nudgeMobilePlacement({ deltaDuration: event.key === "[" ? -SLOT_MINUTES : SLOT_MINUTES });
+          shortcutUsedRecorder.current?.("placement-duration");
+          return;
+        }
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "t") {
+          event.preventDefault();
+          nudgeMobilePlacement({ jumpToday: true });
+          shortcutUsedRecorder.current?.("placement-today");
+          return;
+        }
+        if (event.key === "Enter") {
+          event.preventDefault();
+          confirmMobilePlacement();
+          shortcutUsedRecorder.current?.("placement-confirm");
+          return;
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelMobilePlacement(true);
+          shortcutUsedRecorder.current?.("placement-cancel");
+          return;
+        }
+        return;
+      }
+
+      const modalOpen = Boolean(dialog.host || unfinishedNotification || notificationCenterOpen || commandOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || scheduleTemplateOpen || document.querySelector('[aria-modal="true"]'));
+
+      // 2. Linear-style G then <key> two-key chord handling.
+      if (activeChordRef.current === "G") {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          clearChord();
+          return;
+        }
+        if (event.key === "Shift" || event.key === "Control" || event.key === "Meta" || event.key === "Alt") return;
+        const chord = mod.matchChordShortcut("G", event);
+        clearChord();
+        if (chord) {
+          event.preventDefault();
+          shortcutUsedRecorder.current?.(chord.id);
+          switch (chord.id) {
+            case "chord-today": goToNow(); break;
+            case "chord-tasks":
+              setCandidatePanelCollapsed(false);
+              setFullscreen(false);
+              if (mobileExecution) setCandidateDrawerOpen(true);
+              else setCompactExecuteView("tasks");
+              window.requestAnimationFrame(() => syncKbdSelection(nav?.switchPaneFocus(null, "candidate") ?? null));
+              break;
+            case "chord-timeline":
+              showTimelineWorkspace();
+              window.requestAnimationFrame(() => syncKbdSelection(nav?.switchPaneFocus(null, "timeline") ?? null));
+              break;
+            case "chord-day": changeTimelineView("daily"); break;
+            case "chord-three-day": changeTimelineView("3day"); break;
+            case "chord-week": changeTimelineView("weekly"); break;
+            case "chord-month": changeTimelineView("month"); break;
+            case "chord-ai": if (aiEnabled) setAiOpen(true); break;
+            case "chord-history": openTaskHistory(); break;
+            case "chord-notifications": setWorkspacePanelOpen("notifications", true); break;
+            case "chord-settings": openSettingsHome(false); break;
+            case "chord-plugins": openSettingsSection({ category: "plugins", anchor: "plugin-market" }); break;
+          }
+          return;
+        }
+      }
+
+      // 3. Contextual non-typing navigation & Delete/Escape keys.
+      if (!mod.isTypingContext(event.target) && !modalOpen && !drawerOpen && !aiOpen && !utilityPanel && !habitPanel) {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "g" && !event.repeat) {
+          event.preventDefault();
+          clearChord();
+          activeChordRef.current = "G";
+          setActiveChord("G");
+          chordTimerRef.current = window.setTimeout(clearChord, 1200);
+          return;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const current = resolveTaskActionTarget();
+          const next = nav?.stepPaneFocus(current, event.key === "ArrowDown" ? 1 : -1) ?? null;
+          if (next) {
+            syncKbdSelection(next);
+            shortcutUsedRecorder.current?.(event.key === "ArrowDown" ? "nav-next" : "nav-prev");
+          }
+          return;
+        }
+        if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          const goRight = event.key === "ArrowRight";
+          const targetScope: "candidate" | "timeline" = isRightTaskPane ? (goRight ? "candidate" : "timeline") : (goRight ? "timeline" : "candidate");
+          const current = resolveTaskActionTarget();
+          const next = nav?.switchPaneFocus(current, targetScope) ?? null;
+          if (next) {
+            event.preventDefault();
+            syncKbdSelection(next);
+            shortcutUsedRecorder.current?.("nav-switch-pane");
+            return;
+          }
+        }
+        if (event.key === "Escape") {
+          if (kbdSelectionRef.current) {
+            event.preventDefault();
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            syncKbdSelection(null);
+            return;
+          }
+          if (fullscreen) {
+            event.preventDefault();
+            setFullscreen(false);
+            return;
+          }
+        }
+        if ((event.key === "Delete" || event.key === "Backspace") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          const focused = resolveOwnerForTarget(resolveTaskActionTarget());
+          if (focused) {
+            event.preventDefault();
+            shortcutUsedRecorder.current?.("task-delete");
+            void deleteFocusedTask(focused);
+            return;
+          }
+        }
+      }
+
+      const shortcut = mod.matchShortcut(event);
       if (!shortcut) return;
       if (shortcutsModalOpen && shortcut.id === "help") {
         event.preventDefault();
@@ -9980,8 +10285,124 @@ if (cached?.data && cached?.settings) {
         void run().finally(() => { shortcutUndoLockRef.current = false; });
         return;
       }
-      if (dialog.host || unfinishedNotification || notificationCenterOpen || commandOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || scheduleTemplateOpen || document.querySelector('[aria-modal="true"]')) return;
+      if (shortcut.id === "open-settings" && !dialog.host && !document.querySelector('[aria-modal="true"]')) {
+        event.preventDefault();
+        shortcutUsedRecorder.current?.(shortcut.id);
+        openSettingsHome(true);
+        return;
+      }
+      if (shortcut.id === "toggle-ai" && aiEnabled && !modalOpen && !drawerOpen && !utilityPanel && !habitPanel) {
+        event.preventDefault();
+        shortcutUsedRecorder.current?.(shortcut.id);
+        setAiOpen((open) => !open);
+        return;
+      }
+      if (modalOpen) return;
       if ((drawerOpen || aiOpen || utilityPanel || habitPanel) && shortcut.id !== "command-search" && shortcut.id !== "help") return;
+
+      // Direct task shortcuts (require a focused/selected task, except S / Shift+S which can pick first unscheduled candidate).
+      if (shortcut.scope === "task") {
+        let target = resolveTaskActionTarget();
+        if (!target && (shortcut.id === "task-schedule" || shortcut.id === "task-quick-schedule") && nav) {
+          const candidates = nav.listVisiblePaneItems("candidate");
+          target = candidates.find((item) => {
+            const t = dataRef.current?.tasks.find((row) => row.id === item.taskId);
+            return t && !t.completed && !hasActiveTaskSchedule(t);
+          }) || candidates[0] || null;
+        }
+        const info = resolveOwnerForTarget(target);
+        if (!info) return;
+        const { owner, recordId, taskId } = info;
+        event.preventDefault();
+        shortcutUsedRecorder.current?.(shortcut.id);
+        switch (shortcut.id) {
+          case "task-complete":
+            toggleTaskDone(taskId);
+            break;
+          case "task-schedule": {
+            const activeRecord = recordId || owner.timelineRecords?.find((r) => r.executionStatus === "scheduled")?.id;
+            startMobilePlacement(owner.id, undefined, true, activeRecord);
+            break;
+          }
+          case "task-quick-schedule": {
+            if (hasActiveTaskSchedule(owner)) {
+              startMobilePlacement(owner.id, undefined, true, recordId);
+            } else {
+              void loadAutoSchedule().then((scheduler) => {
+                const proposal = placementChoiceFromProposal(findCandidatePlacement(owner, today, undefined, scheduler));
+                if (proposal) confirmPlacementChoice(proposal);
+                else startMobilePlacement(owner.id, undefined, true);
+              }).catch(() => startMobilePlacement(owner.id, undefined, true));
+            }
+            break;
+          }
+          case "task-unschedule":
+            if (target?.scope === "timeline") returnTimelineTaskToCandidates(taskId);
+            else if (hasActiveTaskSchedule(owner)) unscheduleTask(owner.id);
+            syncKbdSelection(null);
+            break;
+          case "task-priority": {
+            if (!nav) break;
+            const next = nav.cyclePriority(owner.priority);
+            updateTask(owner.id, { priority: next });
+            const label = next === "high" ? (lang === "zh" ? "高" : "High") : next === "medium" ? (lang === "zh" ? "中" : "Medium") : next === "low" ? (lang === "zh" ? "低" : "Low") : (lang === "zh" ? "无" : "None");
+            showToast(lang === "zh" ? `优先级：${label}` : `Priority: ${label}`);
+            break;
+          }
+          case "task-duration-dec":
+          case "task-duration-inc": {
+            const delta = shortcut.id === "task-duration-inc" ? SLOT_MINUTES : -SLOT_MINUTES;
+            const record = owner.timelineRecords?.find((r) => r.id === recordId);
+            if (record?.scheduledStart) {
+              const nextMinutes = Math.max(SLOT_MINUTES, Math.min(1440, timelineRecordDurationMinutes(record) + delta));
+              moveTimelineRecord(record.id, record.scheduledStart, record.scheduledDate, nextMinutes);
+            } else {
+              const nextMinutes = Math.max(SLOT_MINUTES, Math.min(1440, Math.round((owner.estimatedHours || 0.5) * 60) + delta));
+              updateTask(owner.id, { estimatedHours: nextMinutes / 60 });
+              showToast(lang === "zh" ? `时长：${formatMinutes(nextMinutes)}` : `Duration: ${formatMinutes(nextMinutes)}`);
+            }
+            break;
+          }
+          case "task-intent-cycle": {
+            if (!nav) break;
+            const next = nav.cyclePlannedIntent(taskIntent(owner, today));
+            moveIntent(owner.id, next);
+            showToast(lang === "zh" ? `计划日期：${intentLabel(next, lang)}` : `Planned: ${intentLabel(next, lang)}`);
+            break;
+          }
+          case "task-focus-timer":
+            if (timerTaskId === owner.id && timerRunning) pauseTimer();
+            else startTimer(owner.id, recordId);
+            break;
+          case "task-duplicate": {
+            const snapshot = dataRef.current;
+            if (!snapshot) break;
+            void import("./utils/contextMenuBuilders").then((b) => {
+              if (snapshot !== dataRef.current) return;
+              const { next, titles } = b.prepareTaskChange(snapshot, new Set([owner.id]), {
+                command: "copy",
+                value: "",
+                recordId,
+                today,
+                now: workspaceNow().toISOString(),
+              });
+              if (titles.length) void saveTaskOperation(next, b.operationKind("copy"), { titles, toast: lang === "zh" ? "已复制任务" : "Task duplicated" });
+            });
+            break;
+          }
+        }
+        return;
+      }
+
+      if (shortcut.id === "open-context-menu") {
+        const target = resolveTaskActionTarget();
+        if (!target) return;
+        event.preventDefault();
+        shortcutUsedRecorder.current?.(shortcut.id);
+        target.element.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }));
+        return;
+      }
+
       event.preventDefault();
       shortcutUsedRecorder.current?.(shortcut.id);
       switch (shortcut.id) {
@@ -9994,6 +10415,24 @@ if (cached?.data && cached?.settings) {
           break;
         case "new-task":
           openAdd("task");
+          break;
+        case "quick-add":
+          setCandidatePanelCollapsed(false);
+          setFullscreen(false);
+          if (compactLayout) openAdd("task");
+          else window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".df-quick-add input")?.focus());
+          break;
+        case "toggle-sidebar":
+          if (!compactLayout) {
+            setCandidatePanelCollapsed((value) => !value);
+            setFullscreen(false);
+          }
+          break;
+        case "toggle-fullscreen":
+          if (!compactLayout) setFullscreen((value) => !value);
+          break;
+        case "auto-plan":
+          if (aiEnabled && autoScheduleState !== "generating" && autoScheduleState !== "committing") void planMyDay();
           break;
         case "today":
           goToNow();
@@ -10026,7 +10465,7 @@ if (cached?.data && cached?.settings) {
     };
     document.addEventListener("keydown", handleShortcut);
     return () => document.removeEventListener("keydown", handleShortcut);
-  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, shortcutsModalOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, selectedDate, timerTaskId, timerRunning, headerTask, lang, today]);
+  }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, shortcutsModalOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, selectedDate, timerTaskId, timerRunning, headerTask, lang, today, fullscreen, isRightTaskPane, aiEnabled, compactLayout, autoScheduleState, mobileExecution]);
 
   const hasOpenEditor = Boolean(drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || workspacePanel
     || habitPanel || dialog.host || drag || dragCreate || dragOverlay || mobilePlacement || scheduleTemplateOpen);
@@ -11549,12 +11988,12 @@ if (cached?.data && cached?.settings) {
           }}>
             {!mobileExecution && candidatePanelCollapsed ? (
               <div className="df-candidate-collapsed-strip">
-                <button ref={candidateExpandRef} className="df-candidate-expand-btn" title={t(lang, "candidate.expand")} aria-label={t(lang, "candidate.expand")} onClick={() => {
+                <button ref={candidateExpandRef} className="df-candidate-expand-btn" data-shortcut-tip={t(lang, "candidate.expand")} data-shortcut-keys="\\" data-shortcut-id="toggle-sidebar" aria-label={t(lang, "candidate.expand")} onClick={() => {
                   setCandidatePanelCollapsed(false);
                 }}>{isRightTaskPane ? "\u25C0" : "\u25B6"}</button>
                 <span className="df-candidate-collapsed-label">{term(lang, "todayCandidates")}</span>
                 <div className="df-candidate-collapsed-actions">
-                  <button className={`df-candidate-strip-btn${fullscreen ? " active" : ""}`} title={t(lang, "candidate.fullscreen")} aria-label={t(lang, "candidate.fullscreen")} onClick={() => setFullscreen((value) => !value)}>⛶</button>
+                  <button className={`df-candidate-strip-btn${fullscreen ? " active" : ""}`} data-shortcut-tip={t(lang, "candidate.fullscreen")} data-shortcut-keys="Z" data-shortcut-id="toggle-fullscreen" aria-label={t(lang, "candidate.fullscreen")} onClick={() => setFullscreen((value) => !value)}>⛶</button>
                 </div>
               </div>
             ) : (
@@ -11779,7 +12218,9 @@ if (cached?.data && cached?.settings) {
                     className="df-exit-fullscreen-btn"
                     type="button"
                     aria-label={lang === "zh" ? "退出全屏" : "Exit Fullscreen"}
-                    title={lang === "zh" ? "退出全屏" : "Exit Fullscreen"}
+                    data-shortcut-tip={lang === "zh" ? "退出全屏" : "Exit Fullscreen"}
+                    data-shortcut-keys="Z"
+                    data-shortcut-id="toggle-fullscreen"
                     onClick={() => setFullscreen(false)}
                   >
                     <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -12510,7 +12951,7 @@ if (cached?.data && cached?.settings) {
 
       {!productPresentation && !compactLayout && !aiOpen && !aiPresence.present && (!workspacePanel || isOverlayPanelOpen) && <>
         {!hiddenControls?.includes("add-fab") && <button disabled={isOverlayPanelOpen} ref={quickAddButtonRef} className="df-add-fab df-icon-action i-plus" data-ai-hidden={settings.hideAi || hiddenControls?.includes("ai-fab") || undefined} data-shortcut-tip={t(lang, "fab.add")} data-shortcut-keys="N" data-shortcut-id="new-task" aria-label={t(lang, "fab.add")} onClick={showGuide && onboardingStep === "add" ? openTaskDraft : () => openAdd("task")} onContextMenu={openTimelineCustomizeMenu} />}
-        {showAiLauncher && !hiddenControls?.includes("ai-fab") && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-tip={t(lang, "fab.askNavo")} aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} onContextMenu={openTimelineCustomizeMenu} />}
+        {showAiLauncher && !hiddenControls?.includes("ai-fab") && <button disabled={!aiEnabled || isOverlayPanelOpen} aria-busy={!aiEnabled || undefined} className="df-ai-fab df-icon-action i-ai" data-shortcut-tip={t(lang, "fab.askNavo")} data-shortcut-keys="I" data-shortcut-id="toggle-ai" aria-label={t(lang, "fab.askNavo")} onClick={() => setAiOpen(true)} onContextMenu={openTimelineCustomizeMenu} />}
       </>}
       {createPortal(<div className={`df-mobile-floating-actions theme-${effectiveTheme}`} data-side-workspace={mobileExecution || undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} style={workspaceVars}>
         {(mobileExecution || mobilePlacement?.guided) && <Suspense fallback={null}><MobileExecutionControls
@@ -12545,7 +12986,7 @@ if (cached?.data && cached?.settings) {
       } : undefined} onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId && findProgressBlock(editingProjectProgressId)?.projectId === editingId ? findProgressBlock(editingProjectProgressId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} onOpenProjectTask={openTaskEdit} onOccurrenceOutcome={setRecurringOccurrenceOutcome} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => toggleTaskDone(editingOccurrence ? buildRecurrenceOccurrenceId(editingOccurrence.taskId, editingOccurrence.scheduledDate, editingOccurrence.scheduledStart) : editingRecordId || editingId)} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
-      {!productDemo && <Suspense fallback={null}><ShortcutAssistLayer lang={lang} cheatsheetOpen={shortcutsModalOpen} onOpenCheatsheet={() => setShortcutsModalOpen(true)} onCloseCheatsheet={() => setShortcutsModalOpen(false)} onOpenSettingsShortcuts={() => { setShortcutsModalOpen(false); openSettingsSection("shortcuts"); }} /></Suspense>}
+      {!productDemo && <Suspense fallback={null}><ShortcutAssistLayer lang={lang} cheatsheetOpen={shortcutsModalOpen} activeChord={activeChord} kbdSelection={kbdSelection} placing={Boolean(mobilePlacement)} onOpenCheatsheet={() => setShortcutsModalOpen(true)} onCloseCheatsheet={() => setShortcutsModalOpen(false)} onOpenSettingsShortcuts={() => { setShortcutsModalOpen(false); openSettingsSection("shortcuts"); }} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer

@@ -652,7 +652,7 @@ export function TaskCard({
         onClick={onClick}
         tabIndex={isEvent ? undefined : 0}
         onKeyDown={(event) => {
-          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+          if (event.target === event.currentTarget && event.key === "Enter") {
             event.preventDefault();
             onClick();
           }

@@ -5,7 +5,7 @@ import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, Set
 import { ShortcutKeys } from "../components/ShortcutKeys";
 import { type SettingsTarget } from "../settingsNavigation";
 import type { Language, Settings } from "../types";
-import { SHORTCUTS, groupShortcutsByScope, type ShortcutScope } from "../utils/shortcuts";
+import { SHORTCUTS, groupShortcutsByScope, shortcutScopeLabel } from "../utils/shortcuts";
 import { getShortcutHabitProgress, setShortcutNudgesMuted, subscribeShortcutHabits } from "../utils/shortcutHabits";
 const AutoLaunchToggle = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.AutoLaunchToggle })));
 const DesktopUpdateControl = lazy(() => import("../components/DesktopUpdateSettings").then((module) => ({ default: module.DesktopUpdateControl })));
@@ -59,18 +59,7 @@ export function GeneralSettings({
   const shortcutGroups = groupShortcutsByScope(SHORTCUTS);
   const [habitProgress, setHabitProgress] = useState(() => getShortcutHabitProgress());
   useEffect(() => subscribeShortcutHabits(() => setHabitProgress(getShortcutHabitProgress())), []);
-  const shortcutScopeLabel = (scope: ShortcutScope) => {
-    if (lang === "zh") {
-      if (scope === "global") return "全局";
-      if (scope === "timeline") return "时间轴";
-      if (scope === "mode") return "模式";
-      return "计时";
-    }
-    if (scope === "global") return "Global";
-    if (scope === "timeline") return "Timeline";
-    if (scope === "mode") return "Mode";
-    return "Timer";
-  };
+  const scopeLabel = (scope: Parameters<typeof shortcutScopeLabel>[0]) => shortcutScopeLabel(scope, lang);
   return (
     <>
       <SettingSection variant="grouped" anchor="general-basics">
@@ -233,7 +222,7 @@ export function GeneralSettings({
             <div className="df-shortcut-reference">
               {shortcutGroups.map((group) => (
                 <section key={group.scope} className="df-shortcut-group">
-                  <h4>{shortcutScopeLabel(group.scope)}</h4>
+                  <h4>{scopeLabel(group.scope)}</h4>
                   <div className="df-shortcut-list">
                     {group.shortcuts.map((shortcut) => (
                       <div key={shortcut.id} className="df-shortcut-row">

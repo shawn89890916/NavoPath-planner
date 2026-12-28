@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 48
+
+#### 新增
+
+- 扩展为完整的键盘操作体系（覆盖全局面板、Linear 风格 `G →` 双键跳转、方向键导航、任务直操作、键盘排程时间轴、视图与计时，共 50 余项无冲突快捷键）：`Ctrl/Cmd+K` 或 `/` 搜索、`N` / `C` 新建任务、`Q` 聚焦快速添加、`I` 开关 Navo AI、`\` 折叠任务区、`Z` 时间轴全屏、`A` 智能排程、`Ctrl/Cmd+,` 打开设置。
+- 新增 Linear 风格双键跳转（`G →`）：按下 `G` 后底部显示实时跳转栏，再按 `T` 今天、`I` 任务区、`L` 时间轴、`D`/`2`/`W`/`M` 视图、`A` AI、`H` 活动历史、`N` 通知、`S` 设置、`P` 插件市场。
+- 新增方向键导航与任务直操作：`↑`/`↓` 切换任务或日程、`←`/`→` 在任务区与时间轴间切换焦点、`Alt+1–9` 选中条目（连按两次打开详情），底部显示当前选中项的快捷操作栏；直接按 `X` 完成、`P` 循环优先级、`[`/`]` 调整时长 ±15 分钟、`L` 循环计划日期、`F` 专注计时、`U` 取消安排、`Shift+D` 复制、`Delete` 删除、`Enter` 详情、`.` 操作菜单。
+- 新增键盘排程时间轴（类似拖放到时间轴）：选中任务后按 `S` 进入键盘排程模式（或 `Shift+S` 一键安排到下一空档），用 `↑`/`↓` 移动 ±15 分钟、`Shift+↑`/`↓` 移动 ±1 小时、`←`/`→` 换日期、`[`/`]` 调整时长、`T` 跳至今天空档、`Enter` 确认放置、`Esc` 取消。
+- 快捷键速查弹窗（`?`）新增实时搜索框，支持按中文、英文、键位或分类筛选，并统一同步至设置页。
+
+#### 改进
+
+- 顶栏活动历史、通知、插件市场、设置、任务区折叠/展开、AI 排程、全屏、命令面板与右键菜单均补齐统一键帽与双键顺序显示（如 `G → H`）。
+- 聚焦任务卡时按 `Enter` 打开详情，不再劫持 `Space` 切换专注计时。
+
 ### Desktop · 2.2.3 Beta 47
 
 #### 改进
@@ -41,6 +56,7 @@
 #### 新增
 
 - 网页端同步支持按键徽标提示、按住 `Alt`（macOS 为 `Option`）显示 1–9 编号与快捷键快速选中、`?` 快捷键速查弹窗及可静音的快捷键习惯引导。
+- 网页端同步扩展为完整的键盘操作体系（50 余项无冲突快捷键），新增 Linear 风格 `G →` 双键跳转栏、方向键导航与底部任务快捷栏、直接任务操作（`X`/`P`/`[`/`]`/`L`/`F`/`U`/`Shift+D`/`.`）、键盘排程时间轴模式（按 `S` 后用方向键、`[`/`]`、`Enter`/`Esc` 放置），以及可搜索的 `?` 速查弹窗。
 
 #### 改进
 
@@ -4627,6 +4643,21 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 48
+
+#### Added
+
+- Expanded NavoPath into a full keyboard-first operating system (50+ conflict-free shortcuts across global panels, Linear-style `G →` two-key chords, arrow navigation, direct task actions, keyboard timeline placement, views, and timer): `Ctrl/Cmd+K` or `/` Search, `N`/`C` New task, `Q` Focus quick-add, `I` Toggle Navo AI, `\` Toggle task sidebar, `Z` Toggle fullscreen, `A` Auto-plan today, `Ctrl/Cmd+,` Open Settings.
+- Added Linear-style two-key navigation (`G →`): press `G` to reveal a live chord bar, then `T` Today, `I` Tasks, `L` Timeline, `D`/`2`/`W`/`M` views, `A` AI, `H` Activity history, `N` Notifications, `S` Settings, or `P` Plugins.
+- Added arrow navigation and direct task actions: `↑`/`↓` moves across tasks or blocks, `←`/`→` switches focus between Tasks and Timeline, `Alt+1–9` selects an item (press twice to open), with a contextual action bar at the bottom; press `X` Complete, `P` Cycle priority, `[`/`]` Adjust duration ±15m, `L` Cycle planned date, `F` Focus timer, `U` Unschedule, `Shift+D` Duplicate, `Delete` Delete, `Enter` Details, or `.` Actions menu.
+- Added keyboard timeline placement (keyboard drag-and-drop): press `S` on any task (or `Shift+S` to auto-place in the next free slot) to enter placement mode, then use `↑`/`↓` (±15m), `Shift+↑`/`↓` (±1h), `←`/`→` (±1 day), `[`/`]` (±15m duration), `T` (today's free slot), `Enter` (confirm), and `Esc` (cancel).
+- Added a live search filter inside the `?` keyboard shortcuts modal (filtering by label, key, or category) and synced all categories to Settings.
+
+#### Improved
+
+- Added unified keycaps and sequential chord notation (e.g. `G → H`) across header controls, sidebar actions, AI scheduling, fullscreen toggle, command palette quick actions, and context menus.
+- Focused task cards now open details on `Enter` without capturing `Space` from the focus timer shortcut.
+
 ### Desktop · 2.2.3 Beta 47
 
 #### Improved
@@ -4666,6 +4697,7 @@
 #### Added
 
 - Web now also includes keycap hover/focus tooltips, Hold-`Alt` (`Option` on macOS) 1–9 numbered quick-select and shortcut badges, the `?` shortcut cheatsheet dialog, and muteable shortcut learning nudges.
+- Web now shares the full 50+ shortcut keyboard system, including the live `G →` two-key chord bar, arrow navigation and contextual task action bar, direct task actions (`X`/`P`/`[`/`]`/`L`/`F`/`U`/`Shift+D`/`.`), keyboard timeline placement mode (`S` then arrows, `[`/`]`, `Enter`/`Esc`), and searchable `?` cheatsheet modal.
 
 #### Improved
 

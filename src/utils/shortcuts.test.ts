@@ -1,26 +1,96 @@
 import { describe, expect, it } from "vitest";
-import { SHORTCUTS, formatShortcutKeys, groupShortcutsByScope, isTypingContext, matchShortcut } from "./shortcuts";
+import {
+  SHORTCUTS,
+  formatShortcutKeys,
+  formatShortcutSteps,
+  getChordShortcuts,
+  groupShortcutsByScope,
+  isTypingContext,
+  matchChordShortcut,
+  matchShortcut,
+  shortcutScopeLabel,
+} from "./shortcuts";
 
 describe("shortcuts", () => {
-  it("lists the supported shortcuts without the retired Planning shortcut", () => {
+  it("lists the expanded conflict-free shortcuts without the retired Planning shortcut", () => {
     const ids = SHORTCUTS.map((shortcut) => shortcut.id);
-    expect(ids).toEqual(expect.arrayContaining(["command-search", "help", "alt-select", "new-task", "today", "execute", "timer-toggle"]));
+    expect(ids.length).toBeGreaterThanOrEqual(48);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(expect.arrayContaining([
+      "command-search",
+      "help",
+      "alt-select",
+      "new-task",
+      "quick-add",
+      "toggle-ai",
+      "toggle-sidebar",
+      "toggle-fullscreen",
+      "auto-plan",
+      "open-settings",
+      "chord-settings",
+      "chord-today",
+      "task-schedule",
+      "task-quick-schedule",
+      "task-complete",
+      "task-priority",
+      "placement-confirm",
+      "today",
+      "timer-toggle",
+    ]));
     expect(ids).not.toContain("planning");
   });
 
-  it("formats shortcut combos cleanly per platform and excludes range hints from matchShortcut", () => {
+  it("formats shortcut combos and two-key chord steps cleanly per platform", () => {
     expect(formatShortcutKeys("Ctrl/Cmd+K", true)).toEqual(["⌘", "K"]);
     expect(formatShortcutKeys("Ctrl/Cmd+K", false)).toEqual(["Ctrl", "K"]);
     expect(formatShortcutKeys("Ctrl/Cmd+Shift+Z", true)).toEqual(["⌘", "⇧", "Z"]);
     expect(formatShortcutKeys("Ctrl/Cmd+Shift+Z", false)).toEqual(["Ctrl", "Shift", "Z"]);
     expect(formatShortcutKeys("Alt+1–9", true)).toEqual(["⌥", "1–9"]);
     expect(formatShortcutKeys("Alt+1–9", false)).toEqual(["Alt", "1–9"]);
+    expect(formatShortcutSteps("G then S", false)).toEqual([["G"], ["S"]]);
+    expect(formatShortcutSteps("Ctrl/Cmd+K", true)).toEqual([["⌘", "K"]]);
     expect(matchShortcut({ key: "1", altKey: true } as KeyboardEvent)).toBeNull();
   });
 
   it("maps ascending numeric shortcuts to progressively wider views", () => {
-    expect(["1", "2", "3", "4"].map(key => matchShortcut({ key } as KeyboardEvent)?.id))
+    expect(["1", "2", "3", "4"].map((key) => matchShortcut({ key } as KeyboardEvent)?.id))
       .toEqual(["day-view", "three-day-view", "week-view", "month-view"]);
+  });
+
+  it("supports Linear-style G chords without colliding with single keys", () => {
+    expect(getChordShortcuts("G").length).toBe(12);
+    expect(matchChordShortcut("G", { key: "s" } as KeyboardEvent)?.id).toBe("chord-settings");
+    expect(matchChordShortcut("G", { key: "t" } as KeyboardEvent)?.id).toBe("chord-today");
+    expect(matchChordShortcut("G", { key: "i" } as KeyboardEvent)?.id).toBe("chord-tasks");
+    expect(matchChordShortcut("G", { key: "l" } as KeyboardEvent)?.id).toBe("chord-timeline");
+    expect(matchChordShortcut("G", { key: "2" } as KeyboardEvent)?.id).toBe("chord-three-day");
+    expect(matchChordShortcut("G", { key: "p" } as KeyboardEvent)?.id).toBe("chord-plugins");
+    expect(matchChordShortcut("G", { key: "s", ctrlKey: true } as KeyboardEvent)).toBeNull();
+    expect(matchShortcut({ key: "G" } as KeyboardEvent)).toBeNull();
+  });
+
+  it("matches new global and direct task shortcuts without Shift collisions", () => {
+    expect(matchShortcut({ key: "/" } as KeyboardEvent)?.id).toBe("command-search");
+    expect(matchShortcut({ key: "c" } as KeyboardEvent)?.id).toBe("new-task");
+    expect(matchShortcut({ key: "q" } as KeyboardEvent)?.id).toBe("quick-add");
+    expect(matchShortcut({ key: "i" } as KeyboardEvent)?.id).toBe("toggle-ai");
+    expect(matchShortcut({ key: "\\" } as KeyboardEvent)?.id).toBe("toggle-sidebar");
+    expect(matchShortcut({ key: "z" } as KeyboardEvent)?.id).toBe("toggle-fullscreen");
+    expect(matchShortcut({ key: "a" } as KeyboardEvent)?.id).toBe("auto-plan");
+    expect(matchShortcut({ key: ",", ctrlKey: true } as KeyboardEvent)?.id).toBe("open-settings");
+    expect(matchShortcut({ key: "s" } as KeyboardEvent)?.id).toBe("task-schedule");
+    expect(matchShortcut({ key: "S", shiftKey: true } as KeyboardEvent)?.id).toBe("task-quick-schedule");
+    expect(matchShortcut({ key: "d" } as KeyboardEvent)?.id).toBe("day-view");
+    expect(matchShortcut({ key: "D", shiftKey: true } as KeyboardEvent)?.id).toBe("task-duplicate");
+    expect(matchShortcut({ key: "x" } as KeyboardEvent)?.id).toBe("task-complete");
+    expect(matchShortcut({ key: "u" } as KeyboardEvent)?.id).toBe("task-unschedule");
+    expect(matchShortcut({ key: "p" } as KeyboardEvent)?.id).toBe("task-priority");
+    expect(matchShortcut({ key: "[" } as KeyboardEvent)?.id).toBe("task-duration-dec");
+    expect(matchShortcut({ key: "]" } as KeyboardEvent)?.id).toBe("task-duration-inc");
+    expect(matchShortcut({ key: "l" } as KeyboardEvent)?.id).toBe("task-intent-cycle");
+    expect(matchShortcut({ key: "f" } as KeyboardEvent)?.id).toBe("task-focus-timer");
+    expect(matchShortcut({ key: "." } as KeyboardEvent)?.id).toBe("open-context-menu");
+    expect(matchShortcut({ key: "?", shiftKey: true } as KeyboardEvent)?.id).toBe("help");
   });
 
   it("does not fire while typing", () => {
@@ -51,17 +121,26 @@ describe("shortcuts", () => {
     expect(matchShortcut(event({ ctrlKey: false, metaKey: true, key: "Z" }))?.id).toBe("undo-task-operation");
     expect(matchShortcut(event({ shiftKey: true }))?.id).toBe("redo-intent");
     expect(matchShortcut(event({ shiftKey: true, target: input }))).toBeNull();
-    for (const patch of [{ ctrlKey: false }, { altKey: true }, { repeat: true },
+    expect(matchShortcut(event({ ctrlKey: false }))?.id).toBe("toggle-fullscreen");
+    for (const patch of [{ altKey: true }, { repeat: true },
       { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }, { target: input }, { target: editor }]) {
       expect(matchShortcut(event(patch))).toBeNull();
     }
   });
 
-  it("groups shortcut references by scope in registry order", () => {
+  it("groups shortcut references by all 7 scopes in registry order", () => {
     const groups = groupShortcutsByScope(SHORTCUTS);
-    expect(groups.map((group) => group.scope)).toEqual(["global", "timeline", "mode", "timer"]);
-    expect(groups[0].shortcuts.map((shortcut) => shortcut.id)).toContain("command-search");
-    expect(groups[1].shortcuts.map((shortcut) => shortcut.id)).toContain("today");
+    expect(groups.map((group) => group.scope)).toEqual([
+      "global",
+      "chord",
+      "navigation",
+      "task",
+      "placement",
+      "timeline",
+      "timer",
+    ]);
+    expect(shortcutScopeLabel("chord", "zh")).toContain("G");
+    expect(shortcutScopeLabel("placement", "en")).toContain("Placement");
   });
 
   it("does not hijack Space on buttons, checkboxes, or summaries", () => {

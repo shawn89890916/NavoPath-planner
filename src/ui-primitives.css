@@ -1107,6 +1107,11 @@
   font: 500 10px/1 var(--paper-mono, monospace);
   padding-inline: 1px;
 }
+.ui-kbd-then {
+  color: var(--text-faint, var(--text-muted));
+  font: 500 10px/1 var(--paper-mono, monospace);
+  padding-inline: 1px;
+}
 .ui-kbd-group--inline {
   margin-inline-start: 6px;
 }

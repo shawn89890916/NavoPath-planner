@@ -184,7 +184,14 @@ describe("ShortcutAssistLayer hold-Alt badges", () => {
     expect(badgeTexts(tree)).toEqual([]);
   });
 
-  it("activates the first visible target and hides overlay on Alt+Digit1", () => {
+  it("focuses the first visible candidate target on Alt+Digit1 and hides overlay", () => {
+    const dispatched: string[] = [];
+    const origDispatch = (globalThis as { window?: { dispatchEvent?: (e: Event) => boolean } }).window?.dispatchEvent;
+    const win = (globalThis as unknown as { window: Record<string, unknown> }).window;
+    win.dispatchEvent = (e: Event) => {
+      dispatched.push(e.type);
+      return true;
+    };
     const tree = renderLayer();
 
     dispatch("keydown", { key: "Alt", altKey: true });
@@ -194,8 +201,51 @@ describe("ShortcutAssistLayer hold-Alt badges", () => {
     const digit = dispatch("keydown", { key: "1", code: "Digit1", altKey: true });
     expect(digit.prevented).toBe(true);
     expect(digit.stopped).toBe(true);
-    expect(targets[0].clicked).toBe(1);
     expect(targets[0].focused).toBe(1);
+    expect(targets[0].clicked).toBe(1);
     expect(badgeTexts(tree)).toEqual([]);
+    if (origDispatch) win.dispatchEvent = origDispatch;
+  });
+
+  it("renders the live G chord bar when activeChord is G", () => {
+    act(() => {
+      renderer = create(
+        <ShortcutAssistLayer
+          lang="zh"
+          cheatsheetOpen={false}
+          activeChord="G"
+          onCloseCheatsheet={() => {}}
+          onOpenCheatsheet={() => {}}
+          onOpenSettingsShortcuts={() => {}}
+        />,
+      );
+    });
+    const chordBars = renderer!.root.findAll((node) => node.type === "div" && node.props.className === "ui-chord-bar");
+    expect(chordBars.length).toBe(1);
+    const chips = renderer!.root.findAll((node) => node.type === "span" && node.props.className === "ui-chord-chip");
+    expect(chips.length).toBe(12);
+  });
+
+  it("filters shortcuts in the cheatsheet modal", () => {
+    act(() => {
+      renderer = create(
+        <ShortcutAssistLayer
+          lang="zh"
+          cheatsheetOpen={true}
+          onCloseCheatsheet={() => {}}
+          onOpenCheatsheet={() => {}}
+          onOpenSettingsShortcuts={() => {}}
+        />,
+      );
+    });
+    const rowsBefore = renderer!.root.findAll((node) => node.type === "div" && node.props.className === "ui-shortcut-modal-row");
+    expect(rowsBefore.length).toBeGreaterThanOrEqual(48);
+    const input = renderer!.root.find((node) => node.type === "input" && node.props.type === "search");
+    act(() => {
+      input.props.onChange({ target: { value: "键盘排程" } });
+    });
+    const rowsAfter = renderer!.root.findAll((node) => node.type === "div" && node.props.className === "ui-shortcut-modal-row");
+    expect(rowsAfter.length).toBeGreaterThan(0);
+    expect(rowsAfter.length).toBeLessThan(rowsBefore.length);
   });
 });

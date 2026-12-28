@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Button } from "./UiPrimitives";
 import { UiChevronLeftIcon, UiChevronRightIcon } from "./UiIcons";
+import { ShortcutKeys } from "./ShortcutKeys";
 import type { Language } from "../types";
 import { t } from "../i18n";
 import { useSideWorkspaceGesture } from "../useSideWorkspaceGesture";
@@ -50,6 +51,13 @@ export default function MobileExecutionControls({ lang, count, title, time, noSl
   return <div className="df-mobile-execution-controls" data-placing={placing || undefined} data-desktop={desktop || undefined}>
     {placing ? <section ref={placementRef} tabIndex={-1} className="df-mobile-placement" aria-label={zh ? "安排任务" : "Schedule task"}>
       <div aria-live="polite"><strong>{title}</strong><span>{time || placementHint}</span>
+        {desktop && <div className="df-mobile-placement-keys" aria-hidden="true">
+          <span className="df-placement-hint-pair"><ShortcutKeys combo="↑" variant="inline" /><ShortcutKeys combo="↓" variant="inline" />{zh ? "调时间" : "time"}</span>
+          <span className="df-placement-hint-pair"><ShortcutKeys combo="←" variant="inline" /><ShortcutKeys combo="→" variant="inline" />{zh ? "换日" : "day"}</span>
+          <span className="df-placement-hint-pair"><ShortcutKeys combo="[" variant="inline" /><ShortcutKeys combo="]" variant="inline" />{zh ? "时长" : "dur"}</span>
+          <span className="df-placement-hint-pair"><ShortcutKeys combo="Enter" variant="inline" />{zh ? "确认" : "confirm"}</span>
+          <span className="df-placement-hint-pair"><ShortcutKeys combo="Esc" variant="inline" />{zh ? "取消" : "cancel"}</span>
+        </div>}
         {conflict && <span role="status">{zh ? "与已有日程重叠，仍可确认" : "Overlaps an existing event; you can still confirm"}</span>}</div>
       <div className="df-mobile-placement-actions"><Button onClick={onCancel}>{zh ? "取消" : "Cancel"}</Button>
         <Button variant="primary" disabled={!time} onClick={onConfirm}>{zh ? "确认安排" : "Confirm schedule"}</Button></div>
