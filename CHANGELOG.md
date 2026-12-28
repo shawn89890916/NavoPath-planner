@@ -2,6 +2,12 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 44
+
+#### 修复
+
+- 修复断网或网络波动导致自动排程、撤销或通知模块首次按需加载失败后无法自动恢复重试的问题，并在加载失败时提供温和提示与状态回退，避免界面卡在排程中。
+
 ### Desktop · 2.2.3 Beta 43
 
 #### 改进
@@ -4637,6 +4643,12 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 44
+
+#### Fixed
+
+- Fixed on-demand modules (auto-scheduler, task undo, and proactive notifications) staying stuck after a transient offline or chunk-load failure; loading now retries automatically once connectivity returns, with graceful status recovery and user notices on failure.
 
 ### Desktop · 2.2.3 Beta 43
 
