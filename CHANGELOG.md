@@ -2,6 +2,26 @@
 
 ## 2026-12-28
 
+### Desktop · 2.2.3 Beta 50
+
+#### 改进
+
+- 优化任务详情与新建抽屉的项目、时长、改期和未完成菜单键盘操作：打开后自动聚焦当前或首项，`↑`/`↓`（或 `J`/`K`）仅在选项间移动而跳过项目颜色点，并显示与支持 `0` / `1–9` 数字键直选（项目菜单中 `0` 为未归属，`1–9` 为前九个项目）。
+- 统一贴边 Dock、竖屏与横屏的任务块勾选框视觉样式，复用同一套 `18px` 圆形 `2px` 描边设计，同时保留触摸设备上的 `44px` 点击热区。
+
+#### 修复
+
+- 统一修正多处快捷键与标识不一致：任务右键菜单中「开始专注计时」标识由 `Space` 改为实际按键 `F`；任务详情时长按钮改为显示 `[ / ]`；新建抽屉中 `1`/`2`/`3` 改为标注在「任务 / 项目 / 习惯」标签页上，优先级改为显示循环快捷键 `P`；打开任务详情或通知中心时现也可直接按 `?` 打开快捷键速查或按 `Ctrl/Cmd+K` 搜索。
+- 支持中文输入法下通过物理键位触发 `\`、`[`、`]`、`?`、`#`、`G` 等快捷键，并确保 AI 面板与设置页在焦点位于面板外时快捷键依然响应。
+- 按住 `Alt` 时现可直接组合触发界面上的可见快捷键（如 `Alt+N`、`Alt+X`、`Alt+Shift+A`、`Alt+?` 与小键盘 `Alt+1–9`），且按住 `Alt` 再按 `Shift` 不会再导致提示提前消失；速选 `Alt+1–9` 对习惯项改为选中而非误触安排按钮，对抽屉子任务改为聚焦标题输入框。
+- 修复打开任务详情或新建抽屉时按住 `Alt` 提示层被抽屉遮挡的问题，在 Windows/Linux 上即使新建抽屉标题输入框自动聚焦也可直接按住 `Alt` 查看并触发可见快捷键；同时将 `G → N` 等提示避开「天/3天/周/月」分段按钮。
+- 缩小 `Alt` 提示与角标尺寸，将任务列表 `Alt+1–9` 移至左上角边缘避免遮挡勾选框，将抽屉与搜索框角标移至右上角边缘，并加入按钮遮挡避让，同时去除重复的原生悬停提示。
+- 修复已归档项目仍出现在任务详情、快速添加、时间轴、全天任务、AI 建议和右键移动等项目选择列表中的问题。
+- 修复关闭任务详情抽屉后原任务块仍保持选中或聚焦高亮状态的问题。
+- 修复悬停时间轴任务块时顶部和底部调整时长手柄发生位移跳动的问题，现悬停前后位置与尺寸保持一致。
+- 修复日视图和 3 天视图中与课程重叠并已通过横向挤压让位的任务块仍降低透明度的问题，让位后的任务块现保持清晰不透明。
+- 修复每次重新加载或刷新数据时任务块从右向左重放平移动画的问题。
+
 ### Desktop · 2.2.3 Beta 49
 
 #### 新增
@@ -4695,6 +4715,26 @@
 # NavoPath Changelog
 
 ## 2026-12-28
+
+### Desktop · 2.2.3 Beta 50
+
+#### Improved
+
+- Improved keyboard navigation in drawer Project, Duration, Reschedule, and Incomplete menus: opening a menu focuses the current or first option automatically, `↑`/`↓` (or `J`/`K`) steps across option rows while skipping project color dots, and keycaps plus direct `0`/`1–9` keys select options immediately (`0` chooses Unassigned and `1–9` picks the first nine projects).
+- Unified task checkbox styling across Desktop Dock, portrait, and landscape views around the same `18px` circular `2px`-border design while preserving `44px` touch targets on touch screens.
+
+#### Fixed
+
+- Aligned mismatched shortcut labels with actual bindings: task context menu “Start focus timer” now displays `F` instead of `Space`, the detail drawer duration pill shows `[ / ]`, the create drawer displays `1`/`2`/`3` on the Task/Project/Habit tabs with `P` for cycling priority, and `?` plus `Ctrl/Cmd+K` now open Shortcuts and Search even while a detail drawer or Notifications panel is open.
+- Added physical-key fallback for Chinese IME punctuation and composition keys (`\`, `[`, `]`, `?`, `#`, `G`), and made Navo AI and Settings shortcuts respond even when focus is outside the panel container.
+- Holding `Alt` now triggers visible control shortcuts directly (such as `Alt+N`, `Alt+X`, `Alt+Shift+A`, `Alt+?`, and numpad `Alt+1–9`) without dismissing when pressing `Shift`; `Alt+1–9` now selects habit cards cleanly instead of triggering Schedule, and focuses subtask title inputs inside drawers.
+- Fixed Hold-`Alt` badges and tooltips rendering behind open detail and create drawers, allowed peeking and triggering visible shortcuts with `Alt` on Windows/Linux even while the create drawer title input is auto-focused, and kept badges like `G → N` clear of view-switch radio buttons.
+- Made Hold-`Alt` badges more compact, anchored list `Alt+1–9` badges at the top-left border so checkboxes stay clear, moved drawer pill and search badges to the top-right corner with sibling-button obstacle avoidance, and suppressed duplicate native hover tooltips on shortcut-enabled icon buttons.
+- Excluded archived projects from project pickers across drawers, quick add, timeline and all-day popovers, AI action cards, and context menu move actions.
+- Cleared task selection and focus highlight when closing the task detail drawer.
+- Stopped timeline resize handles from shifting position or width when hovering a task block.
+- Kept daily and 3-day tasks squeezed aside for overlapping courses at full opacity instead of dimming them.
+- Fixed task blocks replaying a right-to-left slide animation when reloading or refreshing data.
 
 ### Desktop · 2.2.3 Beta 49
 
