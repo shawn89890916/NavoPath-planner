@@ -41,6 +41,7 @@ import {
   getChangesSince,
   getWorkspaceEvents,
   ingestWorkspaceEvent,
+  isNonRetryableAssistantError,
   processAssistantMessage,
   processNotificationTicks,
   isQuarterHourTime,
@@ -964,7 +965,12 @@ export default {
         message.ack();
       } catch (error) {
         console.error("Cloud assistant job failed", { trigger: message.body.trigger, error: error instanceof Error ? error.message : "unknown" });
-        message.retry({ delaySeconds: 60 });
+        if (isNonRetryableAssistantError(error)) {
+          // Auth failures repeat identically; drop instead of dead-lettering.
+          message.ack();
+        } else {
+          message.retry({ delaySeconds: 60 });
+        }
       }
     }
   },

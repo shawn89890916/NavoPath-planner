@@ -1,5 +1,13 @@
 # NavoPath 更新日志
 
+## 2026-12-30
+
+### Cloud
+
+#### 修复
+
+- 修复云端助手晨间与晚间简报因服务鉴权头格式不匹配而无法生成的问题；鉴权失败的任务不再反复重试。
+
 ## 2026-12-28
 
 ### Desktop · 2.2.3 Beta 51
@@ -4687,6 +4695,14 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-30
+
+### Cloud
+
+#### Fixed
+
+- Fixed cloud assistant morning and evening briefings failing to generate because of a service authentication header mismatch; authentication failures no longer retry repeatedly.
 
 ## 2026-12-28
 

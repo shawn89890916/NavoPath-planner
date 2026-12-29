@@ -1,7 +1,7 @@
 // @ts-nocheck
 import assert from "node:assert/strict";
 import test from "node:test";
-import { navoAiPluginEnabled, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, hasReusableAssistantSnapshots, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
+import { edgeFunctionAuthHeaders, isNonRetryableAssistantError, navoAiPluginEnabled, buildBehaviorProfile, buildAssistantSnapshots, findUnrecordedGap, findUpcomingTaskStarts, findUnfinishedTasks, getWorkspaceEvents, hasReusableAssistantSnapshots, ingestWorkspaceEvent, isQuarterHourTime, normalizeTaskOperations, previewTaskOperations, processAssistantMessage, processNotificationTicks, verifyWebhookSignature, type CloudAssistantEnv } from "./cloudAssistant.ts";
 
 test("workspace reads start from recent account-owned events, including processed changes", async (t) => {
   const originalFetch = globalThis.fetch;
@@ -616,3 +616,22 @@ for (const write of [false, true]) {
     } else assert.equal(commit, undefined);
   });
 }
+
+test("edge function auth headers always carry Bearer plus apikey, even for sb_secret_ keys", () => {
+  assert.deepEqual(edgeFunctionAuthHeaders("sb_secret_example"), {
+    apikey: "sb_secret_example",
+    authorization: "Bearer sb_secret_example",
+  });
+  assert.deepEqual(edgeFunctionAuthHeaders("jwt-example"), {
+    apikey: "jwt-example",
+    authorization: "Bearer jwt-example",
+  });
+});
+
+test("decision model auth failures are non-retryable, other failures retry", () => {
+  assert.equal(isNonRetryableAssistantError(new Error("Decision model failed (401)")), true);
+  assert.equal(isNonRetryableAssistantError(new Error("Decision model failed (403)")), true);
+  assert.equal(isNonRetryableAssistantError(new Error("Decision model failed (503)")), false);
+  assert.equal(isNonRetryableAssistantError(new Error("network down")), false);
+  assert.equal(isNonRetryableAssistantError("Decision model failed (401)"), false);
+});

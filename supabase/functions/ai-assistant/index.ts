@@ -772,7 +772,9 @@ serve(async (req: Request) => {
     if (mode === "cloud_decision") {
       const keys = supabaseKeys();
       const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
-      if (!keys.serviceKey || !constantTimeEqual(bearer, keys.serviceKey)) return new Response(JSON.stringify({ error: "AI_AUTH" }), { status: 401, headers: corsHeaders });
+      const apikey = req.headers.get("apikey") || "";
+      const serviceAuthed = Boolean(keys.serviceKey) && (constantTimeEqual(bearer, keys.serviceKey) || constantTimeEqual(apikey, keys.serviceKey));
+      if (!serviceAuthed) return new Response(JSON.stringify({ error: "AI_AUTH" }), { status: 401, headers: corsHeaders });
       if (!apiKey) return new Response(JSON.stringify({ error: "AI_NOT_CONFIGURED" }), { status: 503, headers: corsHeaders });
       try {
         const decision = await runCloudDecision(apiKey, Deno.env.get("DEEPSEEK_BASE_URL") || "https://api.deepseek.com", STABLE_MODEL, { context: body.cloudContext, tool: body.cloudTool });

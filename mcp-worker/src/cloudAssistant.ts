@@ -65,6 +65,23 @@ function serviceAuthHeaders(serviceRoleKey: string): Record<string, string> {
   };
 }
 
+// Edge Functions authenticate cloud_decision by comparing the Bearer token
+// (or apikey) with the service key, so always send both headers there even
+// for sb_secret_ keys. REST keeps the apikey-only form above, which
+// PostgREST accepts and which must not carry a non-JWT Bearer token.
+export function edgeFunctionAuthHeaders(serviceRoleKey: string): Record<string, string> {
+  return {
+    apikey: serviceRoleKey,
+    authorization: `Bearer ${serviceRoleKey}`,
+  };
+}
+
+// Auth failures will fail identically on every retry; acking them keeps the
+// dead-letter queue for genuinely transient failures.
+export function isNonRetryableAssistantError(error: unknown): boolean {
+  return error instanceof Error && /Decision model failed \((401|403)\)/.test(error.message);
+}
+
 export async function serviceDb(env: CloudAssistantEnv, path: string, init?: RequestInit) {
   return fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
@@ -884,7 +901,7 @@ const resultTool = {
 };
 
 async function callDecisionModel(env: CloudAssistantEnv, context: Json) {
-  const response = await fetch(`${env.SUPABASE_URL}/functions/v1/ai-assistant`, { method: "POST", headers: { ...serviceAuthHeaders(env.SUPABASE_SERVICE_ROLE_KEY), "content-type": "application/json" }, body: JSON.stringify({ mode: "cloud_decision", cloudContext: context, cloudTool: resultTool }), signal: AbortSignal.timeout(55_000) });
+  const response = await fetch(`${env.SUPABASE_URL}/functions/v1/ai-assistant`, { method: "POST", headers: { ...edgeFunctionAuthHeaders(env.SUPABASE_SERVICE_ROLE_KEY), "content-type": "application/json" }, body: JSON.stringify({ mode: "cloud_decision", cloudContext: context, cloudTool: resultTool }), signal: AbortSignal.timeout(55_000) });
   if (!response.ok) throw new Error(`Decision model failed (${response.status})`);
   const payload = await response.json() as Json;
   const call = payload?.toolCall;
