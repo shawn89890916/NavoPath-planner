@@ -115,7 +115,7 @@ test("long press (>=260ms) stops and submits on release", async () => {
   assert.equal(h.registered.size, 0);
 });
 
-test("short tap (<260ms) locks hands-free mode and second tap submits", async () => {
+test("short tap (<260ms) enters keyboard input mode without starting mic", async () => {
   const h = createFakeHarness({ nowSeq: [1000, 1120] });
   h.service.registerIpc();
   h.service.initShortcut();
@@ -125,16 +125,15 @@ test("short tap (<260ms) locks hands-free mode and second tap submits", async ()
   assert.equal(h.service.getPhase(), "holding");
 
   h.getWatcher().emitRelease();
-  assert.equal(h.service.getPhase(), "locked");
-  assert.equal(h.sent.some((item) => item.channel === "voice-hud:mode" && item.payload.mode === "locked"), true);
+  assert.equal(h.service.getPhase(), "typing");
+  assert.equal(h.sent.some((item) => item.channel === "voice-hud:mode" && item.payload.mode === "fallback-text"), true);
 
   h.service.triggerShortcutForTest();
-  assert.equal(h.service.getPhase(), "processing");
-  assert.equal(h.sent.some((item) => item.channel === "voice-hud:stop-and-submit"), true);
+  assert.equal(h.service.getPhase(), "holding");
   h.service.dispose();
 });
 
-test("release before did-finish-load cancels pending long-press and locks short-tap", async () => {
+test("release before did-finish-load cancels pending long-press and switches short-tap to typing", async () => {
   const longHarness = createFakeHarness({ nowSeq: [1000, 1450], deferLoad: true });
   longHarness.service.registerIpc();
   longHarness.service.initShortcut();
@@ -153,9 +152,9 @@ test("release before did-finish-load cancels pending long-press and locks short-
   shortHarness.service.initShortcut();
   shortHarness.service.triggerShortcutForTest();
   shortHarness.getWatcher().emitRelease();
-  assert.equal(shortHarness.service.getPhase(), "locked");
+  assert.equal(shortHarness.service.getPhase(), "typing");
   shortHarness.getWindow().triggerLoad();
-  assert.equal(shortHarness.sent.some((item) => item.channel === "voice-hud:start" && item.payload.mode === "locked"), true);
+  assert.equal(shortHarness.sent.some((item) => item.channel === "voice-hud:start" && item.payload.mode === "fallback-text"), true);
   shortHarness.service.dispose();
 });
 
@@ -188,7 +187,7 @@ test("hold watcher crash/exit triggers onUnavailable and recovers holding phase"
   await new Promise((r) => setImmediate(r));
   assert.equal(h.service.getPhase(), "holding");
   h.getWatcher().emitUnavailable();
-  assert.equal(h.service.getPhase(), "locked");
+  assert.equal(h.service.getPhase(), "typing");
   h.service.dispose();
 });
 

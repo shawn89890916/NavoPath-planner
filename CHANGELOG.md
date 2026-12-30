@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 57
+
+#### 新增
+
+- AI 对话框新增语音输入，说完自动转成文字
+- 单击 Alt+N 快捷输入，长按说话松开执行
+
+#### 改进
+
+- 浮窗完整展示 AI 回复，存入对话历史可直达
+
 ### Desktop · 2.2.3 Beta 56
 
 #### 修复
@@ -63,6 +74,7 @@
 
 #### 改进
 
+- 网页端同步上线 AI 对话框语音输入、单击 Alt+N 快捷输入与长按语音，浮窗完整展示回复并存入对话历史。
 - 网页端同步上线新版课表月历、放假与调休规则、时间轴课程快捷操作弹窗及一键撤销。
 - 网页端同步升级 Navo AI 对话面板的无描边视觉与卡片排版样式，优化消息气泡、代码块与表格、日程/动作/澄清卡片以及深色模式下的按钮对比度。
 - 网页端同步精简 Navo AI 对话框布局与文案，采用单一画布与单一浮起输入舱，去除嵌套卡片、装饰性小字与冗余额度提示，并将 `@` 引用收进输入底栏。
@@ -4772,6 +4784,17 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 57
+
+#### Added
+
+- Added voice input to AI chat with automatic transcription
+- Tap Alt+N to type, hold Alt+N to speak
+
+#### Improved
+
+- Voice HUD shows full AI replies and saves them to chat history
+
 ### Desktop · 2.2.3 Beta 56
 
 #### Fixed
@@ -4833,6 +4856,7 @@
 
 #### Improved
 
+- Web also adds AI chat voice input, tap-to-type and hold-to-speak Alt+N, and full voice HUD replies saved to chat history.
 - Synced the redesigned class timetable calendar, holiday and swap rules, timeline course quick popover, and one-click undo on the web app.
 - Web also updates the Navo AI chat panel with the borderless visual redesign, refined message bubbles, Markdown blocks and tables, schedule/action/clarification cards, and improved dark-mode primary button contrast.
 - Web also adopts the single-canvas, single-floating-composer Navo AI redesign with tightened copy, flat structured blocks, on-demand mention chips, and inline `@` trigger.

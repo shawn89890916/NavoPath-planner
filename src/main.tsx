@@ -10033,7 +10033,13 @@ if (cached?.data && cached?.settings) {
     getSettings: () => settingsRef.current,
     refreshRemote: async () => { queuedRemoteRefreshRef.current = true; await refreshQueuedRemote(); },
     applyClientActions: (agent) => applyAgentClientActions(agent),
-    openAiPanel: () => { setAiOpen(true); },
+    openAiPanel: (conversationId) => { setAiOpen(true); if (conversationId) selectAiConversation(conversationId); },
+    saveData: (next) => saveData(next),
+    syncConversationIfActive: (conversationId, messages) => {
+      if ((activeAiConversationId || dataRef.current?.activeAiConversationId) === conversationId) {
+        setAiMessages(chatToSessionMessages(messages));
+      }
+    },
     sendFallbackText: async (text) => { await sendAi(text, "manual"); },
   };
   useEffect(() => {
@@ -10049,7 +10055,9 @@ if (cached?.data && cached?.settings) {
         getSettings: () => voiceHostRef.current?.getSettings() || null,
         refreshRemote: () => voiceHostRef.current?.refreshRemote() || Promise.resolve(),
         applyClientActions: (agent) => voiceHostRef.current?.applyClientActions(agent),
-        openAiPanel: () => voiceHostRef.current?.openAiPanel(),
+        openAiPanel: (conversationId) => voiceHostRef.current?.openAiPanel(conversationId),
+        saveData: (next) => voiceHostRef.current?.saveData?.(next),
+        syncConversationIfActive: (conversationId, messages) => voiceHostRef.current?.syncConversationIfActive?.(conversationId, messages),
         sendFallbackText: (text) => voiceHostRef.current?.sendFallbackText(text) || Promise.resolve(),
       });
     });

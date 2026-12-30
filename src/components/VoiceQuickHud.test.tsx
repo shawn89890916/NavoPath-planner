@@ -10,11 +10,14 @@ vi.mock("react-dom", () => ({
   createPortal: (node: ReactNode) => node,
 }));
 
+const LONG_REPLY = "第一行总结内容。\n第二行详细安排：下午 3 点完成设计评审，晚上 8 点整理复盘笔记。";
+
 vi.mock("../voiceHudBridge", () => ({
   recordBlobToWavBase64: vi.fn(async () => "ZmFrZS13YXY="),
   runVoiceAudioToCommand: vi.fn(async (_p, _h, emit) => {
-    emit({ phase: "done", summary: "Added task" });
-    return { phase: "done", summary: "Added task" };
+    const payload = { phase: "done", summary: "已安排下午计划", reply: LONG_REPLY, conversationId: "conversation_abc123" };
+    emit(payload);
+    return payload;
   }),
   runVoiceHudAction: vi.fn(async () => ({ phase: "undone" })),
   runVoiceTextCommand: vi.fn(async () => ({ phase: "done" })),
@@ -127,8 +130,10 @@ describe("VoiceQuickHud stop-on-release", () => {
     vi.unstubAllGlobals();
   });
 
-  it("stops and submits on keyup after hold threshold and toggles data-has-elapsed", async () => {
+  it("stops and submits on keyup after hold threshold, expands full reply, and opens exact conversation", async () => {
     const onClose = vi.fn();
+    const openAiPanel = vi.fn();
+    const host = { ...makeHost(), openAiPanel };
     let tree!: ReactTestRenderer;
     await act(async () => {
       tree = create(createElement(VoiceQuickHud, {
@@ -137,7 +142,7 @@ describe("VoiceQuickHud stop-on-release", () => {
         dark: false,
         shortcut: "Alt+N",
         pressedAt: Date.now(),
-        host: makeHost(),
+        host,
         onClose,
       }));
       await Promise.resolve();
@@ -147,7 +152,12 @@ describe("VoiceQuickHud stop-on-release", () => {
     expect(hud().props["data-has-elapsed"]).toBeUndefined();
 
     await act(async () => {
+      vi.advanceTimersByTime(200);
+      await Promise.resolve();
+    });
+    await act(async () => {
       vi.advanceTimersByTime(2000);
+      await Promise.resolve();
     });
     expect(hud().props["data-has-elapsed"]).toBe("true");
     expect(tree.root.findByProps({ className: "df-vhud-elapsed" }).children.join("")).toBe("2s");
@@ -160,6 +170,40 @@ describe("VoiceQuickHud stop-on-release", () => {
     expect(recorderStop).toHaveBeenCalledTimes(1);
     expect(trackStop).toHaveBeenCalled();
     expect(hud().props["data-state"]).toBe("done");
+    expect(hud().props["data-expanded"]).toBe("true");
+    expect(tree.root.findByProps({ className: "df-vhud-reply" }).children.join("")).toBe(LONG_REPLY);
+
+    const openBtn = tree.root.findAllByType("button").find((btn) => btn.children.join("") === "打开");
+    expect(openBtn).toBeTruthy();
+    act(() => { openBtn!.props.onClick(); });
+    expect(openAiPanel).toHaveBeenCalledWith("conversation_abc123");
+    expect(onClose).toHaveBeenCalled();
+    act(() => { tree.unmount(); });
+  });
+
+  it("single tap (<260ms) enters keyboard input mode without calling getUserMedia", async () => {
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop: trackStop }] }));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    const onClose = vi.fn();
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt: Date.now(),
+        host: makeHost(),
+        onClose,
+      }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(90);
+      fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
+      await Promise.resolve();
+    });
+    expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("fallback-text");
+    expect(getUserMedia).not.toHaveBeenCalled();
     act(() => { tree.unmount(); });
   });
 
@@ -185,6 +229,10 @@ describe("VoiceQuickHud stop-on-release", () => {
         host: makeHost(),
         onClose,
       }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      await Promise.resolve();
     });
 
     await act(async () => {
@@ -225,7 +273,11 @@ describe("VoiceQuickHud stop-on-release", () => {
       }));
       await Promise.resolve();
     });
-    await act(async () => { vi.advanceTimersByTime(500); });
+    await act(async () => {
+      vi.advanceTimersByTime(250);
+      await Promise.resolve();
+    });
+    await act(async () => { vi.advanceTimersByTime(250); });
     await act(async () => {
       fakeWindow.dispatch("blur", {});
       await Promise.resolve();

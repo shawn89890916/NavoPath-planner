@@ -61,6 +61,10 @@ export const UiPanelRightOpenIcon = createPathIcon("M5 3h14a2 2 0 0 1 2 2v14a2 2
 export const UiGripVerticalIcon = createPathIcon("M9 4a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM9 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM9 18a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM15 4a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM15 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM15 18a1 1 0 1 0 0 2 1 1 0 1 0 0-2Z", "ui.grip-vertical");
 export const UiCodeIcon = createPathIcon("m16 18 6-6-6-6M8 6l-6 6 6 6", "ui.code");
 export const UiSlidersIcon = createPathIcon("M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4", "ui.sliders");
+export const UiMicIcon = createPrimitiveIcon([
+  { tag: "rect", attrs: { x: "9", y: "2", width: "6", height: "12", rx: "3" } },
+  { tag: "path", attrs: { d: "M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" } },
+], "ui.mic");
 
 // Keep the stroke's bounds centered at (12, 12) in the 24-unit viewBox.
 export const UiCheckIcon = createPathIcon("M4 12.4 9.6 18 20 6", "ui.check");

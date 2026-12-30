@@ -44,7 +44,7 @@ export const NAVO_CONNECTION_ICON_IDS = [
 export type NavoConnectionIconId = (typeof NAVO_CONNECTION_ICON_IDS)[number];
 
 const UI_ICON_SUFFIXES =
-  "bell close copy pencil expand plus chevron-up chevron-down chevron-left chevron-right search settings trash more sparkles metrics kanban matrix list list-checks history panel-left-close panel-left-open panel-right-close panel-right-open refresh zap calendar-days cloud-sun layout-template list-tree puzzle home briefcase leaf laptop log-out user-plus check chat info eye calendar-check calendar-clock timer filter flag folder-input return arrow-right arrow-up square-pen key cursor download pointing-hand dock-sidebar dock-left dock-right palette workflow circle-user-round cable app-window languages sun-moon swatch-book sun moon monitor play pause clock hourglass calendar-x calendar-plus repeat skip-forward rotate-ccw archive folder folder-plus arrow-right-left locate chevrons-up-down chevrons-down-up circle-x square-check pin pin-off file-text book-open camera image paperclip link trending-up table layout-grid target cherry reset sprout grip-vertical code sliders";
+  "bell close copy pencil expand plus chevron-up chevron-down chevron-left chevron-right search settings trash more sparkles metrics kanban matrix list list-checks history panel-left-close panel-left-open panel-right-close panel-right-open refresh zap calendar-days cloud-sun layout-template list-tree puzzle home briefcase leaf laptop log-out user-plus check chat info eye calendar-check calendar-clock timer filter flag folder-input return arrow-right arrow-up square-pen key cursor download pointing-hand dock-sidebar dock-left dock-right palette workflow circle-user-round cable app-window languages sun-moon swatch-book sun moon monitor play pause clock hourglass calendar-x calendar-plus repeat skip-forward rotate-ccw archive folder folder-plus arrow-right-left locate chevrons-up-down chevrons-down-up circle-x square-check pin pin-off file-text book-open camera image paperclip link trending-up table layout-grid target cherry reset sprout grip-vertical code sliders mic";
 
 export type NavoUiIconId =
   | "ui.bell" | "ui.close" | "ui.copy" | "ui.pencil" | "ui.expand" | "ui.plus"
@@ -66,7 +66,7 @@ export type NavoUiIconId =
   | "ui.locate" | "ui.chevrons-up-down" | "ui.chevrons-down-up" | "ui.circle-x" | "ui.square-check"
   | "ui.pin" | "ui.pin-off" | "ui.file-text" | "ui.book-open" | "ui.camera" | "ui.image"
   | "ui.paperclip" | "ui.link" | "ui.trending-up" | "ui.table" | "ui.layout-grid" | "ui.target"
-  | "ui.cherry" | "ui.reset" | "ui.sprout" | "ui.grip-vertical" | "ui.code" | "ui.sliders";
+  | "ui.cherry" | "ui.reset" | "ui.sprout" | "ui.grip-vertical" | "ui.code" | "ui.sliders" | "ui.mic";
 
 export const NAVO_UI_ICON_IDS = UI_ICON_SUFFIXES.split(" ").map((name) => `ui.${name}`) as unknown as readonly NavoUiIconId[];
 

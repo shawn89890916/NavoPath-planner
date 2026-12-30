@@ -222,7 +222,7 @@ export function GeneralSettings({
             <SettingRow
               controlLayout="inline"
               title={lang === "zh" ? "语音指令浮窗" : "Voice command HUD"}
-              description={lang === "zh" ? "长按说话，松开即执行（免跳转）" : "Hold to talk, release to run"}
+              description={lang === "zh" ? "单击键盘输入，长按说话松开执行" : "Tap to type, hold to talk"}
               control={
                 <SettingToggle
                   checked={settings.voiceHudEnabled !== false}

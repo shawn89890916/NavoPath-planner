@@ -131,6 +131,7 @@ const ui = {
   "ui.grip-vertical": ["拖动手柄", "UiGripVerticalIcon"],
   "ui.code": ["代码", "UiCodeIcon"],
   "ui.sliders": ["调节", "UiSlidersIcon"],
+  "ui.mic": ["麦克风", "UiMicIcon"],
 } as const satisfies Record<
   NavoUiIconId,
   readonly [string, keyof typeof UI | "UiIcon"]

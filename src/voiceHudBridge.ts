@@ -1,11 +1,15 @@
 import { callAiAssistant, decideAgentRun, type AiClarification } from "./aiAssistantApi";
-import type { AgentCommand, AgentRunState, Language, PlannerData, Settings } from "./types";
+import { completeAiConversationTurn, completeAiMemoryUpdate, toAiHistory } from "./aiContext";
+import type { AgentCommand, AgentRunState, AiConversation, Language, PlannerData, Settings } from "./types";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
+import { normalizeAiReply } from "./utils/aiReply";
 
 export type VoiceHudStatusPayload = {
   phase: "transcribing" | "thinking" | "done" | "confirm" | "clarify" | "undone" | "fallback-text" | "error";
   transcript?: string;
   summary?: string;
+  reply?: string;
+  conversationId?: string;
   runId?: string;
   undoable?: boolean;
   clarifications?: AiClarification[];
@@ -21,9 +25,39 @@ export type VoiceHudHost = {
   getSettings: () => Settings | null;
   refreshRemote: () => Promise<void>;
   applyClientActions: (agent?: AgentRunState) => void;
-  openAiPanel: () => void;
+  openAiPanel: (conversationId?: string) => void;
+  saveData?: (next: PlannerData) => Promise<void> | void;
+  syncConversationIfActive?: (conversationId: string, messages: PlannerData["chat"]) => void;
   sendFallbackText: (text: string) => Promise<void>;
 };
+
+function makeVoiceUid(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 8)}`;
+}
+
+function makeVoiceConversation(title: string): AiConversation {
+  const now = new Date().toISOString();
+  return {
+    id: makeVoiceUid("conversation"),
+    title,
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+  };
+}
+
+export function cleanVoiceReply(reply: string): string {
+  const normalized = normalizeAiReply(reply || "");
+  if (!normalized) return "";
+  return normalized
+    .replace(/\r\n/g, "\n")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 export function summarizeVoiceResult(lang: Language, reply: string, applied?: Array<{ title: string; operation: string }>): string {
   const zh = lang === "zh";
@@ -45,16 +79,14 @@ export function summarizeVoiceResult(lang: Language, reply: string, applied?: Ar
     }
     return zh ? `已执行 ${applied.length} 项操作` : `Applied ${applied.length} actions`;
   }
-  const clean = reply
-    .replace(/[#>*_`~]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const clean = cleanVoiceReply(reply);
   if (!clean) return zh ? "已完成" : "Done";
-  return clean.length > 52 ? `${clean.slice(0, 52)}…` : clean;
+  const firstLine = clean.split("\n").map((line) => line.trim()).find(Boolean) || clean;
+  return firstLine.length > 36 ? `${firstLine.slice(0, 36)}…` : firstLine;
 }
 
 export async function runVoiceAudioToCommand(
-  params: { audioBase64: string; mimeType: string; durationMs?: number },
+  params: { audioBase64: string; mimeType: string; durationMs?: number; conversationId?: string },
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<VoiceHudStatusPayload> {
@@ -82,13 +114,14 @@ export async function runVoiceAudioToCommand(
     return fallback;
   }
   const transcript = trans.transcript.trim();
-  return runVoiceTextCommand(transcript, host, emit);
+  return runVoiceTextCommand(transcript, host, emit, { conversationId: params.conversationId });
 }
 
 export async function runVoiceTextCommand(
   text: string,
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
+  options?: { conversationId?: string },
 ): Promise<VoiceHudStatusPayload> {
   const zh = host.lang === "zh";
   const clean = text.trim();
@@ -97,19 +130,27 @@ export async function runVoiceTextCommand(
     emit(empty);
     return empty;
   }
-  emit({ phase: "thinking", transcript: clean });
+  const conversationId = options?.conversationId || makeVoiceUid("conversation");
+  emit({ phase: "thinking", transcript: clean, conversationId });
 
   const cloud = host.isCloud();
   const data = host.getData();
   const settings = host.getSettings();
   const localCfg = readLocalAiProviderConfig();
+  const existingConv = (data?.aiConversations || []).find((item) => item.id === conversationId);
+  const history = existingConv?.messages?.length ? toAiHistory([], [], existingConv.messages) : undefined;
+  const userCreatedAt = new Date().toISOString();
+  const userId = makeVoiceUid("chat");
+  const assistantId = makeVoiceUid("chat");
+
   const result = await callAiAssistant({
     mode: cloud ? "agent" : "chat",
     model: localCfg.model,
     reasoningMode: settings?.reasoningMode || "instant",
     message: clean,
+    history,
     lang: host.lang,
-    conversationId: data?.activeAiConversationId,
+    conversationId,
     context: { language: host.lang },
     timeoutMs: 60_000,
   });
@@ -118,6 +159,7 @@ export async function runVoiceTextCommand(
     const failed: VoiceHudStatusPayload = {
       phase: "error",
       transcript: clean,
+      conversationId,
       error: result.error.message || (zh ? "执行失败" : "Request failed"),
     };
     emit(failed);
@@ -129,11 +171,51 @@ export async function runVoiceTextCommand(
     host.applyClientActions(result.agent);
   }
 
+  const currentData = host.getData();
+  if (currentData && host.saveData) {
+    const createdAt = new Date().toISOString();
+    const nextConversations = completeAiConversationTurn({
+      conversations: currentData.aiConversations,
+      conversationId,
+      assistantId,
+      userId,
+      message: clean,
+      userCreatedAt,
+      createdAt,
+      result,
+      actions: result.actions || [],
+      agent: result.agent,
+      lang: host.lang,
+      createConversation: (title) => ({ ...makeVoiceConversation(title), id: conversationId }),
+    });
+    const { memories: nextMemories } = completeAiMemoryUpdate(
+      currentData,
+      clean,
+      result,
+      settings?.aiMemoryEnabled !== false,
+      host.lang,
+    );
+    const savedConv = nextConversations.find((item) => item.id === conversationId);
+    const nextData: PlannerData = {
+      ...currentData,
+      aiConversations: nextConversations,
+      aiMemories: nextMemories,
+    };
+    await Promise.resolve(host.saveData(nextData)).catch(() => undefined);
+    if (savedConv?.messages) {
+      host.syncConversationIfActive?.(conversationId, savedConv.messages);
+    }
+  }
+
+  const fullReply = cleanVoiceReply(result.reply);
+
   if (result.clarifications && result.clarifications.length > 0) {
     const clarify: VoiceHudStatusPayload = {
       phase: "clarify",
       transcript: clean,
+      conversationId,
       summary: result.clarifications[0].question,
+      reply: fullReply,
       clarifications: result.clarifications,
     };
     emit(clarify);
@@ -144,18 +226,23 @@ export async function runVoiceTextCommand(
     const confirm: VoiceHudStatusPayload = {
       phase: "confirm",
       transcript: clean,
+      conversationId,
       runId: result.agent.runId,
       pending: result.agent.pending,
       summary: zh ? `待确认 ${result.agent.pending.length} 项操作` : `Confirm ${result.agent.pending.length} action(s)`,
+      reply: fullReply,
     };
     emit(confirm);
     return confirm;
   }
 
+  const summary = summarizeVoiceResult(host.lang, result.reply, result.agent?.applied);
   const done: VoiceHudStatusPayload = {
     phase: "done",
     transcript: clean,
-    summary: summarizeVoiceResult(host.lang, result.reply, result.agent?.applied),
+    conversationId,
+    summary,
+    reply: fullReply,
     runId: result.agent?.runId,
     undoable: Boolean(result.agent?.runId && result.agent.applied?.length),
   };
@@ -164,17 +251,17 @@ export async function runVoiceTextCommand(
 }
 
 export async function runVoiceHudAction(
-  payload: { type: string; runId?: string; text?: string },
+  payload: { type: string; runId?: string; text?: string; conversationId?: string },
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<void> {
   const zh = host.lang === "zh";
   if (payload.type === "open-app") {
-    host.openAiPanel();
+    host.openAiPanel(payload.conversationId);
     return;
   }
   if (payload.type === "clarify" && payload.text) {
-    await runVoiceTextCommand(payload.text, host, emit);
+    await runVoiceTextCommand(payload.text, host, emit, { conversationId: payload.conversationId });
     return;
   }
   if (!payload.runId) return;
@@ -182,9 +269,9 @@ export async function runVoiceHudAction(
     const res = await decideAgentRun("agent_undo", payload.runId);
     if (res.ok) {
       await host.refreshRemote().catch(() => undefined);
-      emit({ phase: "undone", summary: zh ? "已撤回" : "Undone" });
+      emit({ phase: "undone", conversationId: payload.conversationId, summary: zh ? "已撤回" : "Undone" });
     } else {
-      emit({ phase: "error", error: res.error.message });
+      emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }
     return;
   }
@@ -195,12 +282,14 @@ export async function runVoiceHudAction(
       host.applyClientActions(res.agent);
       emit({
         phase: "done",
+        conversationId: payload.conversationId,
         runId: payload.runId,
         undoable: true,
         summary: summarizeVoiceResult(host.lang, res.reply, res.agent?.applied),
+        reply: cleanVoiceReply(res.reply),
       });
     } else {
-      emit({ phase: "error", error: res.error.message });
+      emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }
     return;
   }

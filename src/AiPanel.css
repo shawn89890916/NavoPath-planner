@@ -1587,7 +1587,7 @@
 
 /* Input & quiet bottom toolbar */
 #root .df-app .df-ai-panel-reference .df-ai-composer-row {
-  grid-template-columns: 30px 30px auto minmax(0, 1fr) 32px;
+  grid-template-columns: 30px 30px auto minmax(0, 1fr) 30px 32px;
   grid-template-rows: auto 32px;
   align-items: center;
   gap: 6px 4px;
@@ -1625,7 +1625,8 @@
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-attach-btn,
-#root .df-app .df-ai-panel-reference .df-ai-mention-btn {
+#root .df-app .df-ai-panel-reference .df-ai-mention-btn,
+#root .df-app .df-ai-panel-reference .df-ai-mic-btn {
   width: 30px;
   min-width: 30px;
   height: 30px;
@@ -1654,13 +1655,23 @@
   grid-row: 2;
 }
 
-#root .df-app .df-ai-panel-reference :is(.df-ai-attach-btn, .df-ai-mention-btn):hover,
+#root .df-app .df-ai-panel-reference .df-ai-mic-btn {
+  grid-column: 5;
+  grid-row: 2;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-mic-btn:disabled {
+  opacity: .38;
+  cursor: default;
+}
+
+#root .df-app .df-ai-panel-reference :is(.df-ai-attach-btn, .df-ai-mention-btn, .df-ai-mic-btn):hover:not(:disabled),
 #root .df-app .df-ai-panel-reference :is(.df-ai-attach-btn, .df-ai-mention-btn).active {
   color: var(--text-main);
   background: var(--ai-wash-strong);
 }
 
-#root .df-app .df-ai-panel-reference :is(.df-ai-attach-btn, .df-ai-mention-btn):active {
+#root .df-app .df-ai-panel-reference :is(.df-ai-attach-btn, .df-ai-mention-btn, .df-ai-mic-btn):active:not(:disabled) {
   transform: scale(.93);
 }
 
@@ -1755,7 +1766,7 @@
 
 /* True Circular Send / Stop Button (corner-shape: round prevents squircle distortion) */
 #root .df-app .df-ai-panel-reference .df-ai-send-btn {
-  grid-column: 5;
+  grid-column: 6;
   grid-row: 2;
   align-self: center;
   width: 32px;
@@ -1983,12 +1994,123 @@
   }
 }
 
+/* Inline Voice Input Bar inside Composer Dock */
+.df-ai-voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 14px 12px 14px 16px;
+  border-radius: 20px;
+}
+
+.df-ai-voice-dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--navo-coral);
+  flex-shrink: 0;
+  animation: dfAiVoicePulse 1.4s ease-in-out infinite;
+}
+
+.df-ai-voice-dot.is-working {
+  animation: dfAiVoiceWork 1.2s ease-in-out infinite;
+}
+
+@keyframes dfAiVoicePulse {
+  0%, 100% { transform: scale(0.9); box-shadow: 0 0 0 4px color-mix(in srgb, var(--navo-coral) 20%, transparent); }
+  50% { transform: scale(1.1); box-shadow: 0 0 0 8px color-mix(in srgb, var(--navo-coral) 8%, transparent); }
+}
+
+@keyframes dfAiVoiceWork {
+  0%, 100% { transform: scale(0.86); background: var(--navo-coral); }
+  50% { transform: scale(1.16); background: var(--navo-sage, #7EA172); }
+}
+
+.df-ai-voice-wave {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.df-ai-voice-wave i {
+  display: block;
+  width: 3px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--navo-coral);
+  transition: height 75ms ease-out;
+}
+
+.df-ai-voice-elapsed {
+  font: 600 12px/1 var(--paper-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.df-ai-voice-label {
+  flex: 1;
+  min-width: 0;
+  font: 520 13px/1.4 var(--paper-sans);
+  color: var(--text-muted);
+}
+
+.df-ai-voice-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-voice-btn {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ai-wash-strong);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms var(--ai-ease);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-voice-btn:hover {
+  color: var(--text-main);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-voice-btn.is-confirm {
+  background: var(--navo-coral);
+  color: #FFFFFF;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-voice-btn:active {
+  transform: scale(.94);
+}
+
+.df-ai-voice-notice {
+  padding: 0 14px 10px;
+  color: color-mix(in srgb, var(--navo-coral) 85%, var(--text-muted));
+  font: 500 12px/1.35 var(--paper-sans);
+}
+
 @media (max-width: 700px) {
   #root .df-app .df-ai-panel-reference .df-ai-panel-foot {
     padding: 8px 12px max(12px, env(safe-area-inset-bottom));
   }
   #root .df-app .df-ai-panel-reference .df-ai-composer-row {
-    grid-template-columns: 38px 38px minmax(0, 1fr) 38px;
+    grid-template-columns: 38px 38px minmax(0, 1fr) 38px 38px;
     grid-template-rows: auto 40px;
     padding: 8px 10px 8px 12px;
   }
@@ -1999,8 +2121,15 @@
   #root .df-app .df-ai-panel-reference .df-ai-inline-model {
     display: none;
   }
-  #root .df-app .df-ai-panel-reference .df-ai-send-btn {
+  #root .df-app .df-ai-panel-reference .df-ai-mic-btn {
     grid-column: 4;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+  #root .df-app .df-ai-panel-reference .df-ai-send-btn {
+    grid-column: 5;
     width: 36px;
     min-width: 36px;
     height: 36px;

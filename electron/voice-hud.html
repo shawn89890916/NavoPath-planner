@@ -78,8 +78,8 @@
         width 340ms var(--hud-ease),
         border-radius 300ms var(--hud-ease),
         padding 280ms var(--hud-ease);
-      min-width: 152px;
-      max-width: 428px;
+      min-width: 138px;
+      max-width: 452px;
     }
 
     .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
@@ -94,8 +94,9 @@
     .hud[data-state="undone"],
     .hud[data-state="error"] { width: 416px; padding: 12px 14px; border-radius: 22px; }
     .hud[data-state="confirm"],
-    .hud[data-state="clarify"] { width: 404px; padding: 14px; border-radius: 22px; }
-    .hud[data-state="fallback-text"] { width: 404px; padding: 8px; border-radius: 999px; }
+    .hud[data-state="clarify"] { width: 420px; padding: 14px 16px; border-radius: 22px; }
+    .hud[data-state="fallback-text"] { width: 416px; padding: 8px; border-radius: 999px; }
+    .hud[data-expanded="true"] { width: 444px; padding: 14px 16px; border-radius: 22px; }
 
     .row {
       display: flex;
@@ -226,6 +227,26 @@
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
     }
+    .status-prompt {
+      font: 460 12px/1.4 var(--hud-font);
+      color: var(--hud-faint);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding-left: 38px;
+    }
+    .status-reply {
+      font: 450 13px/1.55 var(--hud-font);
+      color: var(--hud-ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 290px;
+      overflow-y: auto;
+      padding: 2px 4px 2px 38px;
+      user-select: text;
+    }
+    .status-reply::-webkit-scrollbar { width: 5px; }
+    .status-reply::-webkit-scrollbar-thumb { background: var(--hud-wash-strong); border-radius: 999px; }
 
     .badge {
       width: 28px;
@@ -332,8 +353,11 @@
     let startedAt = 0;
     let bars = [];
     let smoothed = new Array(10).fill(0.18);
+    const MIC_START_DELAY_MS = 180;
     let currentRunId = "";
+    let currentConversationId = "";
     let currentClarifications = [];
+    let micDelayId = 0;
     let cancelPending = false;
     let stopInFlight = false;
     let stopRequested = false;
@@ -366,10 +390,18 @@
     const CLOSE_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
     const ALERT_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>`;
 
+    function autoHideMsFor(replyText, fallbackMs = 4500) {
+      const len = String(replyText || "").trim().length;
+      if (len > 40) return Math.min(18000, Math.max(7000, len * 65));
+      return fallbackMs;
+    }
+
     function render(nextState, payload = {}) {
       state = nextState;
       hud.dataset.state = nextState;
       delete hud.dataset.hasElapsed;
+      delete hud.dataset.expanded;
+      if (payload.conversationId) currentConversationId = payload.conversationId;
       hud.classList.remove("is-closing");
       hud.classList.add("is-open");
       clearAutoHide();
@@ -385,7 +417,7 @@
       if (nextState === "locked") {
         hud.innerHTML = `<div class="row"><span class="mic-core">${MIC_SVG}</span>${waveHtml()}<div class="actions"><button class="icon-btn" id="btn-type" title="${zh() ? "改用文字" : "Type"}">${KEY_SVG}</button><button class="icon-btn" id="btn-cancel" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button class="icon-btn primary" id="btn-send" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
-        hud.querySelector("#btn-type").onclick = () => { cancelRecording(); render("fallback-text", { placeholder: zh() ? "输入指令或刚刚做了什么…" : "Say what to add or log…" }); };
+        hud.querySelector("#btn-type").onclick = () => { cancelRecording(); render("fallback-text", { placeholder: zh() ? "输入指令，Enter 直接执行…" : "Type a command, Enter to run…" }); };
         hud.querySelector("#btn-cancel").onclick = () => { cancelRecording(); dismiss(); };
         hud.querySelector("#btn-send").onclick = () => stopAndSubmit();
         api?.setInteractive(false);
@@ -401,61 +433,81 @@
       }
 
       if (nextState === "done" || nextState === "undone") {
+        const fullReply = String(payload.reply || "").trim();
         const title = nextState === "undone" ? (zh() ? "已撤回" : "Undone") : (payload.summary || (zh() ? "已完成" : "Done"));
-        const sub = nextState === "done" && payload.transcript ? `<div class="status-sub">${escapeHtml(payload.transcript)}</div>` : "";
+        const showExpandedReply = nextState === "done" && fullReply.length > 0 && fullReply !== title;
         const undoBtn = nextState === "done" && payload.undoable && payload.runId
           ? `<button class="pill-btn" id="btn-undo">${zh() ? "撤回" : "Undo"}</button>` : "";
         const openBtn = `<button class="pill-btn ghost" id="btn-open">${zh() ? "打开" : "Open"}</button>`;
-        hud.innerHTML = `<div class="row"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div><div class="actions">${undoBtn}${openBtn}</div></div>`;
+        const closeBtn = showExpandedReply ? `<button class="icon-btn" id="btn-close-done" title="${zh() ? "关闭" : "Close"}" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button>` : "";
         currentRunId = payload.runId || "";
-        hud.querySelector("#btn-undo")?.addEventListener("click", () => api?.sendAction({ type: "undo", runId: currentRunId }));
-        hud.querySelector("#btn-open")?.addEventListener("click", () => { api?.sendAction({ type: "open-app", runId: currentRunId }); dismiss(); });
-        api?.setInteractive(hovered);
-        scheduleAutoHide(nextState === "undone" ? 2200 : 4500);
+        if (showExpandedReply) {
+          hud.dataset.expanded = "true";
+          const promptHtml = payload.transcript ? `<div class="status-prompt">${escapeHtml(payload.transcript)}</div>` : "";
+          hud.innerHTML = `<div class="stack"><div class="row"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div><div class="actions">${undoBtn}${openBtn}${closeBtn}</div></div>${promptHtml}<div class="status-reply">${escapeHtml(fullReply)}</div></div>`;
+        } else {
+          const sub = nextState === "done" && payload.transcript ? `<div class="status-sub">${escapeHtml(payload.transcript)}</div>` : "";
+          hud.innerHTML = `<div class="row"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div><div class="actions">${undoBtn}${openBtn}</div></div>`;
+        }
+        hud.querySelector("#btn-undo")?.addEventListener("click", () => api?.sendAction({ type: "undo", runId: currentRunId, conversationId: currentConversationId }));
+        hud.querySelector("#btn-open")?.addEventListener("click", () => { api?.sendAction({ type: "open-app", runId: currentRunId, conversationId: currentConversationId }); dismiss(); });
+        hud.querySelector("#btn-close-done")?.addEventListener("click", () => dismiss());
+        api?.setInteractive(hovered || showExpandedReply);
+        scheduleAutoHide(autoHideMsFor(showExpandedReply ? fullReply : "", nextState === "undone" ? 2200 : 4500));
         return;
       }
 
       if (nextState === "confirm") {
         currentRunId = payload.runId || "";
         const title = payload.summary || (zh() ? "需要确认执行" : "Confirm action");
-        hud.innerHTML = `<div class="stack"><div class="row"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div></div><div class="actions" style="justify-content:flex-end"><button class="pill-btn ghost" id="btn-reject">${zh() ? "取消" : "Cancel"}</button><button class="pill-btn primary" id="btn-confirm">${zh() ? "确认执行" : "Apply"}</button></div></div>`;
-        hud.querySelector("#btn-reject").onclick = () => { api?.sendAction({ type: "reject", runId: currentRunId }); dismiss(); };
-        hud.querySelector("#btn-confirm").onclick = () => { render("thinking", { transcript: title }); api?.sendAction({ type: "confirm", runId: currentRunId }); };
-        api?.setInteractive(hovered);
+        const fullReply = String(payload.reply || "").trim();
+        if (fullReply) hud.dataset.expanded = "true";
+        const replyHtml = fullReply ? `<div class="status-reply">${escapeHtml(fullReply)}</div>` : "";
+        hud.innerHTML = `<div class="stack"><div class="row"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div></div>${replyHtml}<div class="actions" style="justify-content:flex-end"><button class="pill-btn ghost" id="btn-reject">${zh() ? "取消" : "Cancel"}</button><button class="pill-btn primary" id="btn-confirm">${zh() ? "确认执行" : "Apply"}</button></div></div>`;
+        hud.querySelector("#btn-reject").onclick = () => { api?.sendAction({ type: "reject", runId: currentRunId, conversationId: currentConversationId }); dismiss(); };
+        hud.querySelector("#btn-confirm").onclick = () => { render("thinking", { transcript: title, conversationId: currentConversationId }); api?.sendAction({ type: "confirm", runId: currentRunId, conversationId: currentConversationId }); };
+        api?.setInteractive(hovered || Boolean(fullReply));
         return;
       }
 
       if (nextState === "clarify") {
         currentClarifications = Array.isArray(payload.clarifications) ? payload.clarifications : [];
         const q = currentClarifications[0] || { question: payload.summary || (zh() ? "请补充一下" : "Quick check"), options: [] };
+        const fullReply = String(payload.reply || "").trim();
+        if (fullReply && fullReply !== q.question) hud.dataset.expanded = "true";
+        const replyHtml = fullReply && fullReply !== q.question ? `<div class="status-reply">${escapeHtml(fullReply)}</div>` : "";
         const chips = (q.options || []).slice(0, 3).map((opt) => `<button class="chip" data-opt="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`).join("");
-        hud.innerHTML = `<div class="stack"><div class="row"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(q.question)}</div></div><button class="icon-btn" id="btn-close">${CLOSE_SVG}</button></div><div class="chips">${chips}<button class="chip" id="btn-open-clarify">${zh() ? "打开 AI" : "Open AI"}</button></div></div>`;
+        hud.innerHTML = `<div class="stack"><div class="row"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(q.question)}</div></div><button class="icon-btn" id="btn-close">${CLOSE_SVG}</button></div>${replyHtml}<div class="chips">${chips}<button class="chip" id="btn-open-clarify">${zh() ? "打开 AI" : "Open AI"}</button></div></div>`;
         hud.querySelector("#btn-close").onclick = () => dismiss();
-        hud.querySelector("#btn-open-clarify").onclick = () => { api?.sendAction({ type: "open-app" }); dismiss(); };
+        hud.querySelector("#btn-open-clarify").onclick = () => { api?.sendAction({ type: "open-app", conversationId: currentConversationId }); dismiss(); };
         hud.querySelectorAll("[data-opt]").forEach((btn) => {
           btn.onclick = () => {
             const answer = btn.getAttribute("data-opt") || "";
-            render("thinking", { transcript: answer });
-            api?.sendAction({ type: "clarify", text: `${q.question}\n${answer}` });
+            render("thinking", { transcript: answer, conversationId: currentConversationId });
+            api?.sendAction({ type: "clarify", text: `${q.question}\n${answer}`, conversationId: currentConversationId });
           };
         });
-        api?.setInteractive(hovered);
+        api?.setInteractive(hovered || Boolean(replyHtml));
         return;
       }
 
       if (nextState === "fallback-text") {
         const placeholder = payload.placeholder || (zh() ? "输入指令，Enter 直接执行…" : "Type a command, Enter to run…");
-        hud.innerHTML = `<form class="text-form" id="text-form"><span class="mic-core">${KEY_SVG}</span><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
+        hud.innerHTML = `<form class="text-form" id="text-form"><button type="button" class="icon-btn" id="btn-switch-voice" title="${zh() ? "改用语音" : "Switch to voice"}" aria-label="${zh() ? "改用语音" : "Switch to voice"}">${MIC_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
         api?.setInteractive(true);
         api?.setFocusable(true);
         const input = hud.querySelector("#quick-input");
         setTimeout(() => input?.focus(), 20);
+        hud.querySelector("#btn-switch-voice").onclick = () => {
+          api?.setFocusable(false);
+          void startRecording("locked");
+        };
         hud.querySelector("#text-form").onsubmit = (e) => {
           e.preventDefault();
           const text = input.value.trim();
           if (!text) return;
           api?.setFocusable(false);
-          render("thinking", { transcript: text });
+          render("thinking", { transcript: text, conversationId: currentConversationId });
           api?.submitText({ text });
         };
         return;
@@ -481,6 +533,7 @@
       cancelPending = true;
       stopRequested = false;
       stopInFlight = false;
+      if (micDelayId) { clearTimeout(micDelayId); micDelayId = 0; }
       if (recorder && recorder.state !== "inactive") {
         try { recorder.stop(); } catch {}
       }
@@ -568,6 +621,14 @@
       chunks = [];
       startedAt = Date.now();
       render(mode);
+
+      if (mode === "holding") {
+        await new Promise((resolve) => {
+          micDelayId = setTimeout(() => { micDelayId = 0; resolve(); }, MIC_START_DELAY_MS);
+        });
+        if (cancelPending || seq !== startSeq) return;
+        if (stopRequested) { dismiss(); return; }
+      }
 
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -661,8 +722,24 @@
     window.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); dismiss(); } });
 
     api?.onTheme(setTheme);
-    api?.onStart((payload) => { setTheme(payload); void startRecording(payload?.mode === "holding" ? "holding" : "locked"); });
-    api?.onMode((payload) => { if (payload?.mode === "locked" && state === "holding") render("locked"); });
+    api?.onStart((payload) => {
+      setTheme(payload);
+      currentConversationId = "";
+      if (payload?.mode === "fallback-text") {
+        cancelRecording();
+        render("fallback-text", {});
+        return;
+      }
+      void startRecording(payload?.mode === "holding" ? "holding" : "locked");
+    });
+    api?.onMode((payload) => {
+      if (payload?.mode === "fallback-text") {
+        cancelRecording();
+        render("fallback-text", {});
+      } else if (payload?.mode === "locked" && state === "holding") {
+        render("locked");
+      }
+    });
     api?.onStopAndSubmit(() => { void stopAndSubmit(); });
     api?.onStatus((payload) => {
       if (!payload || typeof payload !== "object") return;

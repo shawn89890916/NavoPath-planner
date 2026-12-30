@@ -4,8 +4,8 @@ const { pathToFileURL } = require("node:url");
 
 const DEFAULT_VOICE_SHORTCUT = "Alt+N";
 const HOLD_THRESHOLD_MS = 260;
-const HUD_WIDTH = 468;
-const HUD_HEIGHT = 240;
+const HUD_WIDTH = 484;
+const HUD_HEIGHT = 440;
 const HUD_BOTTOM_MARGIN = 26;
 
 const VK_MAP = {
@@ -228,12 +228,12 @@ function createVoiceHudService(deps) {
     if (phase !== "holding") return;
     const elapsed = nowFn() - pressedAt;
     if (elapsed < holdThresholdMs) {
-      phase = "locked";
+      phase = "typing";
       if (!ready && pendingShow?.payload) {
-        pendingShow.payload.mode = "locked";
+        pendingShow.payload.mode = "fallback-text";
         return;
       }
-      sendToHud("voice-hud:mode", { mode: "locked" });
+      sendToHud("voice-hud:mode", { mode: "fallback-text" });
       return;
     }
     if (!ready) {
@@ -256,12 +256,12 @@ function createVoiceHudService(deps) {
       handleRelease();
       return;
     }
-    phase = "locked";
+    phase = "typing";
     if (!ready && pendingShow?.payload) {
-      pendingShow.payload.mode = "locked";
+      pendingShow.payload.mode = "fallback-text";
       return;
     }
-    sendToHud("voice-hud:mode", { mode: "locked" });
+    sendToHud("voice-hud:mode", { mode: "fallback-text" });
   };
 
   const holdWatcher = deps.createHoldWatcher
@@ -334,10 +334,10 @@ function createVoiceHudService(deps) {
     target.setIgnoreMouseEvents?.(true, { forward: true });
     if (typeof target.showInactive === "function") target.showInactive();
     else target.show();
-    phase = platform === "win32" && source === "shortcut" ? "holding" : "locked";
+    phase = platform === "win32" && source === "shortcut" ? "holding" : "typing";
     pressedAt = nowFn();
     const payload = {
-      mode: phase === "holding" ? "holding" : "locked",
+      mode: phase === "holding" ? "holding" : "fallback-text",
       shortcut: prefs.shortcut,
       dark: theme.dark,
       lang: theme.lang,

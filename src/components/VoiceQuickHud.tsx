@@ -12,6 +12,7 @@ import {
 import "./VoiceQuickHud.css";
 
 const HOLD_THRESHOLD_MS = 260;
+const MIC_START_DELAY_MS = 180;
 
 type HudVisualState = "holding" | "locked" | "transcribing" | "thinking" | "done" | "confirm" | "clarify" | "undone" | "fallback-text" | "error";
 
@@ -92,6 +93,7 @@ export default function VoiceQuickHud({
   const smoothedRef = useRef<number[]>(new Array(10).fill(0.18));
   const rafRef = useRef(0);
   const timerRef = useRef(0);
+  const micDelayRef = useRef(0);
   const autoHideRef = useRef(0);
   const cancelledRef = useRef(false);
   const stopRequestedRef = useRef(false);
@@ -115,6 +117,7 @@ export default function VoiceQuickHud({
   const cancelAll = () => {
     cancelledRef.current = true;
     stopRequestedRef.current = false;
+    if (micDelayRef.current) { window.clearTimeout(micDelayRef.current); micDelayRef.current = 0; }
     clearAutoHide();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       try { recorderRef.current.stop(); } catch { /* noop */ }
@@ -148,18 +151,26 @@ export default function VoiceQuickHud({
     rafRef.current = requestAnimationFrame(animateWave);
   };
 
-  const startRecording = async () => {
+  const startRecording = async (mode: "holding" | "locked" = "holding") => {
     const seq = ++startSeqRef.current;
     cancelAll();
     cancelledRef.current = false;
     stopRequestedRef.current = false;
     releaseHandledRef.current = false;
     chunksRef.current = [];
-    pressedAtRef.current = pressedAt || Date.now();
+    pressedAtRef.current = mode === "holding" ? (pressedAt || Date.now()) : Date.now();
     setElapsedSec(0);
     setDraft("");
     setStatus(null);
-    setState("holding");
+    setState(mode);
+
+    if (mode === "holding") {
+      await new Promise<void>((resolve) => {
+        micDelayRef.current = window.setTimeout(() => { micDelayRef.current = 0; resolve(); }, MIC_START_DELAY_MS);
+      });
+      if (cancelledRef.current || seq !== startSeqRef.current) return;
+      if (stopRequestedRef.current) { onClose(); return; }
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -241,13 +252,17 @@ export default function VoiceQuickHud({
     if (stateRef.current !== "holding" || releaseHandledRef.current) return;
     releaseHandledRef.current = true;
     const heldMs = Date.now() - pressedAtRef.current;
-    if (heldMs < HOLD_THRESHOLD_MS) setState("locked");
-    else void stopAndSubmit();
+    if (heldMs < HOLD_THRESHOLD_MS) {
+      cancelAll();
+      emitStatus({ phase: "fallback-text", placeholder: zh ? "输入指令，Enter 直接执行…" : "Type a command, Enter to run…" });
+      return;
+    }
+    void stopAndSubmit();
   };
 
   useEffect(() => {
     if (!open) { cancelAll(); return; }
-    void startRecording();
+    void startRecording("holding");
     return () => cancelAll();
   }, [open]);
 
@@ -260,10 +275,14 @@ export default function VoiceQuickHud({
     if (!open) return;
     if (!hovered && (state === "done" || state === "undone" || state === "error")) {
       clearAutoHide();
-      autoHideRef.current = window.setTimeout(onClose, state === "undone" ? 2200 : 4500);
+      const replyLen = state === "done" ? (status?.reply || "").trim().length : 0;
+      const delay = replyLen > 40
+        ? Math.min(18000, Math.max(7000, replyLen * 65))
+        : (state === "undone" ? 2200 : 4500);
+      autoHideRef.current = window.setTimeout(onClose, delay);
     }
     return clearAutoHide;
-  }, [open, state, hovered, onClose]);
+  }, [open, state, hovered, onClose, status?.reply]);
 
   useEffect(() => {
     if (!open) return;
@@ -308,6 +327,13 @@ export default function VoiceQuickHud({
   const alertIcon = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 8v5" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></svg>;
 
   const showElapsed = state === "holding" && elapsedSec >= 1.5;
+  const fullReply = (status?.reply || "").trim();
+  const titleText = state === "undone" ? (zh ? "已撤回" : "Undone") : (status?.summary || (zh ? "已完成" : "Done"));
+  const showExpandedDone = state === "done" && fullReply.length > 0 && fullReply !== titleText;
+  const showExpandedConfirm = state === "confirm" && fullReply.length > 0;
+  const clarifyQuestion = status?.clarifications?.[0]?.question || "";
+  const showExpandedClarify = state === "clarify" && fullReply.length > 0 && fullReply !== clarifyQuestion;
+  const isExpanded = showExpandedDone || showExpandedConfirm || showExpandedClarify;
 
   return createPortal(
     <div className={`df-vhud-stage${dark ? " is-dark" : ""}`}>
@@ -315,6 +341,7 @@ export default function VoiceQuickHud({
         className="df-vhud"
         data-state={state}
         data-has-elapsed={showElapsed ? "true" : undefined}
+        data-expanded={isExpanded ? "true" : undefined}
         role="status"
         aria-live="polite"
         onMouseEnter={() => { setHovered(true); clearAutoHide(); }}
@@ -342,7 +369,7 @@ export default function VoiceQuickHud({
             {showElapsed && <span className="df-vhud-elapsed">{Math.floor(elapsedSec)}s</span>}
             {state === "locked" && (
               <div className="df-vhud-actions">
-                <button type="button" className="df-vhud-icon" aria-label={zh ? "改用文字" : "Type"} onClick={() => { cancelAll(); emitStatus({ phase: "fallback-text", placeholder: zh ? "输入指令或刚刚做了什么…" : "Type what to add or log…" }); }}>{keyIcon}</button>
+                <button type="button" className="df-vhud-icon" aria-label={zh ? "改用文字" : "Type"} onClick={() => { cancelAll(); emitStatus({ phase: "fallback-text", placeholder: zh ? "输入指令，Enter 直接执行…" : "Type a command, Enter to run…" }); }}>{keyIcon}</button>
                 <button type="button" className="df-vhud-icon" aria-label={zh ? "取消" : "Cancel"} onClick={() => { cancelAll(); onClose(); }}>{closeIcon}</button>
                 <button type="button" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"} onClick={() => void stopAndSubmit()}>{sendIcon}</button>
               </div>
@@ -361,19 +388,39 @@ export default function VoiceQuickHud({
         )}
 
         {(state === "done" || state === "undone") && (
-          <div className="df-vhud-row">
-            <span className="df-vhud-badge is-sage">{checkIcon}</span>
-            <div className="df-vhud-text">
-              <div className="df-vhud-title">{state === "undone" ? (zh ? "已撤回" : "Undone") : (status?.summary || (zh ? "已完成" : "Done"))}</div>
-              {state === "done" && status?.transcript && <div className="df-vhud-sub">{status.transcript}</div>}
+          showExpandedDone ? (
+            <div className="df-vhud-stack">
+              <div className="df-vhud-row">
+                <span className="df-vhud-badge is-sage">{checkIcon}</span>
+                <div className="df-vhud-text">
+                  <div className="df-vhud-title">{titleText}</div>
+                </div>
+                <div className="df-vhud-actions">
+                  {status?.undoable && status.runId && (
+                    <button type="button" className="df-vhud-pill" onClick={() => void runVoiceHudAction({ type: "undo", runId: status.runId, conversationId: status.conversationId }, host, emitStatus)}>{zh ? "撤回" : "Undo"}</button>
+                  )}
+                  <button type="button" className="df-vhud-pill is-ghost" onClick={() => { host.openAiPanel(status?.conversationId); onClose(); }}>{zh ? "打开" : "Open"}</button>
+                  <button type="button" className="df-vhud-icon" aria-label={zh ? "关闭" : "Close"} onClick={onClose}>{closeIcon}</button>
+                </div>
+              </div>
+              {status?.transcript && <div className="df-vhud-prompt">{status.transcript}</div>}
+              <div className="df-vhud-reply">{fullReply}</div>
             </div>
-            <div className="df-vhud-actions">
-              {state === "done" && status?.undoable && status.runId && (
-                <button type="button" className="df-vhud-pill" onClick={() => void runVoiceHudAction({ type: "undo", runId: status.runId }, host, emitStatus)}>{zh ? "撤回" : "Undo"}</button>
-              )}
-              <button type="button" className="df-vhud-pill is-ghost" onClick={() => { host.openAiPanel(); onClose(); }}>{zh ? "打开" : "Open"}</button>
+          ) : (
+            <div className="df-vhud-row">
+              <span className="df-vhud-badge is-sage">{checkIcon}</span>
+              <div className="df-vhud-text">
+                <div className="df-vhud-title">{titleText}</div>
+                {state === "done" && status?.transcript && <div className="df-vhud-sub">{status.transcript}</div>}
+              </div>
+              <div className="df-vhud-actions">
+                {state === "done" && status?.undoable && status.runId && (
+                  <button type="button" className="df-vhud-pill" onClick={() => void runVoiceHudAction({ type: "undo", runId: status.runId, conversationId: status.conversationId }, host, emitStatus)}>{zh ? "撤回" : "Undo"}</button>
+                )}
+                <button type="button" className="df-vhud-pill is-ghost" onClick={() => { host.openAiPanel(status?.conversationId); onClose(); }}>{zh ? "打开" : "Open"}</button>
+              </div>
             </div>
-          </div>
+          )
         )}
 
         {state === "confirm" && (
@@ -382,9 +429,10 @@ export default function VoiceQuickHud({
               <span className="df-vhud-badge is-coral">{alertIcon}</span>
               <div className="df-vhud-text"><div className="df-vhud-title">{status?.summary || (zh ? "需要确认" : "Confirm")}</div></div>
             </div>
+            {showExpandedConfirm && <div className="df-vhud-reply">{fullReply}</div>}
             <div className="df-vhud-actions is-end">
-              <button type="button" className="df-vhud-pill is-ghost" onClick={() => { void runVoiceHudAction({ type: "reject", runId: status?.runId }, host, emitStatus); onClose(); }}>{zh ? "取消" : "Cancel"}</button>
-              <button type="button" className="df-vhud-pill is-primary" onClick={() => { emitStatus({ phase: "thinking", transcript: status?.summary }); void runVoiceHudAction({ type: "confirm", runId: status?.runId }, host, emitStatus); }}>{zh ? "确认执行" : "Apply"}</button>
+              <button type="button" className="df-vhud-pill is-ghost" onClick={() => { void runVoiceHudAction({ type: "reject", runId: status?.runId, conversationId: status?.conversationId }, host, emitStatus); onClose(); }}>{zh ? "取消" : "Cancel"}</button>
+              <button type="button" className="df-vhud-pill is-primary" onClick={() => { emitStatus({ phase: "thinking", transcript: status?.summary, conversationId: status?.conversationId }); void runVoiceHudAction({ type: "confirm", runId: status?.runId, conversationId: status?.conversationId }, host, emitStatus); }}>{zh ? "确认执行" : "Apply"}</button>
             </div>
           </div>
         )}
@@ -396,11 +444,12 @@ export default function VoiceQuickHud({
               <div className="df-vhud-text"><div className="df-vhud-title">{status.clarifications[0].question}</div></div>
               <button type="button" className="df-vhud-icon" aria-label={zh ? "关闭" : "Close"} onClick={onClose}>{closeIcon}</button>
             </div>
+            {showExpandedClarify && <div className="df-vhud-reply">{fullReply}</div>}
             <div className="df-vhud-chips">
               {status.clarifications[0].options.slice(0, 3).map((opt) => (
-                <button key={opt} type="button" className="df-vhud-chip" onClick={() => void runVoiceHudAction({ type: "clarify", text: `${status.clarifications![0].question}\n${opt}` }, host, emitStatus)}>{opt}</button>
+                <button key={opt} type="button" className="df-vhud-chip" onClick={() => void runVoiceHudAction({ type: "clarify", text: `${status.clarifications![0].question}\n${opt}`, conversationId: status?.conversationId }, host, emitStatus)}>{opt}</button>
               ))}
-              <button type="button" className="df-vhud-chip" onClick={() => { host.openAiPanel(); onClose(); }}>{zh ? "打开 AI" : "Open AI"}</button>
+              <button type="button" className="df-vhud-chip" onClick={() => { host.openAiPanel(status?.conversationId); onClose(); }}>{zh ? "打开 AI" : "Open AI"}</button>
             </div>
           </div>
         )}
@@ -410,9 +459,17 @@ export default function VoiceQuickHud({
             e.preventDefault();
             const text = draft.trim();
             if (!text) return;
-            void runVoiceTextCommand(text, host, emitStatus);
+            void runVoiceTextCommand(text, host, emitStatus, { conversationId: status?.conversationId });
           }}>
-            <span className="df-vhud-mic">{keyIcon}</span>
+            <button
+              type="button"
+              className="df-vhud-icon"
+              aria-label={zh ? "改用语音" : "Switch to voice"}
+              title={zh ? "改用语音" : "Switch to voice"}
+              onClick={() => void startRecording("locked")}
+            >
+              {micIcon}
+            </button>
             <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={status?.placeholder || (zh ? "输入指令，Enter 直接执行…" : "Type command, Enter to run…")} />
             <button type="submit" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"}>{sendIcon}</button>
           </form>

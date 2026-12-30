@@ -20,6 +20,7 @@ import {
   UiDockSidebarIcon,
   UiHistoryIcon,
   UiKeyIcon,
+  UiMicIcon,
   UiMoreIcon,
   UiPencilIcon,
   UiPlusIcon,
@@ -31,6 +32,7 @@ const AiComposerPopoverLazy = lazy(() => import("./components/AiComposerPopover"
 const AiHistoryDrawerLazy = lazy(() => import("./components/AiHistoryDrawer"));
 const AiAgentCardLazy = lazy(() => import("./components/AiAgentCard"));
 const AiActionListLazy = lazy(() => import("./components/AiActionList"));
+const AiVoiceInputBarLazy = lazy(() => import("./components/AiVoiceInputBar"));
 const ComposerMenu = lazy(() => import("./components/AiComposerMenu"));
 
 export default function AiPanel({ byok, openSettings, embedded = false, workspace = false, closing = false, demoControls, docked, onDock, input, setInput, busy, onSend, onCancel, onClose, messages, conversations, activeConversationId, conversationListOpen, onToggleConversationList, auditOpen, auditRuns, auditLoading, auditError, onToggleAudit, onNewConversation, onSelectConversation, onRenameConversation, onToggleConversationPinned, onDeleteConversation, memoryNotice, onOpenMemorySettings, actionPatches, onPatchAction, onConfirmAction, onDismissAction, onToggleAction, onSetAllActions, onAdoptSelected, onRejectSelected, onViewImport, onUndoImport, projectList, taskList, habitList, noteList, pluginList, adaptivePersonalizationEnabled = true, workspaceData, onEnablePlugin, lang, attachment, attachmentStatus, onAttachment, onClearAttachment, model, models, onModelChange, modelLabels, reasoningMode = "instant", onEffort, safetyLevel, onSafetyLevelChange, onApproveAgent, onRejectAgent, onUndoAgent, globalAgentAvailable, onOpenSignIn, onHideAi, loginForm, onCloseSignIn }: { closing?: boolean; embedded?: boolean; workspace?: boolean; demoControls?: React.ReactNode; docked: boolean; onDock: (docked: boolean) => void; input: string; setInput: (v: string) => void; busy: boolean; onSend: (messageOverride?: string, mentions?: AiMention[]) => void | Promise<unknown>; onCancel: () => void; onClose: () => void; messages: AiSessionMessage[]; conversations: AiConversation[]; activeConversationId: string; conversationListOpen: boolean; onToggleConversationList: () => void; auditOpen: boolean; auditRuns: AgentAuditEntry[]; auditLoading: boolean; auditError: string; onToggleAudit: () => void; onNewConversation: () => void; onSelectConversation: (conversationId: string) => void; onRenameConversation: (conversationId: string, title: string) => void; onToggleConversationPinned: (conversationId: string) => void; onDeleteConversation: (conversationId: string) => void; memoryNotice: string; onOpenMemorySettings: () => void; actionPatches: Record<string, Record<number, Record<string, unknown>>>; onPatchAction: (messageId: string, index: number, patch: Record<string, unknown>) => void; onConfirmAction: (messageId: string, action: AiAction, index: number) => void; onDismissAction: (messageId: string, action: AiAction, index: number) => void; onToggleAction: (messageId: string, index: number) => void; onSetAllActions: (messageId: string, checked: boolean) => void; onAdoptSelected: (messageId: string) => void; onRejectSelected: (messageId: string) => void; onViewImport: (messageId: string) => void; onUndoImport: (messageId: string) => void; projectList?: { id: string; title: string; color?: string }[]; taskList?: { id: string; title: string }[]; habitList?: { id: string; title: string }[]; noteList?: { id: string; content: string }[]; pluginList?: { id: string; title: string; enabled: boolean }[]; adaptivePersonalizationEnabled?: boolean; workspaceData?: PlannerData | null; onEnablePlugin?: (pluginId: string) => void | Promise<unknown>; lang: Language; attachment?: ParsedAttachment | null; attachmentStatus?: string; onAttachment: (file: File) => void; onClearAttachment: () => void; model: string; models: readonly string[]; modelLabels?: Record<string, string>; reasoningMode?: Settings["reasoningMode"]; onEffort?: (mode: Settings["reasoningMode"]) => void; onModelChange: (model: string) => void; safetyLevel: Settings["aiSafetyLevel"]; onSafetyLevelChange: (level: Settings["aiSafetyLevel"]) => void; onApproveAgent: (messageId: string) => void; onRejectAgent: (messageId: string) => void; onUndoAgent: (messageId: string) => void; byok?: boolean; openSettings?: (target: import("./settingsNavigation").SettingsTarget) => void; globalAgentAvailable: boolean; onOpenSignIn?: () => void; onHideAi?: () => void; loginForm?: React.ReactNode; onCloseSignIn?: () => void }) {
@@ -83,6 +85,15 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [dismissedClarificationId, setDismissedClarificationId] = useState<string | null>(null);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const voiceNoticeTimerRef = useRef<number | null>(null);
+  const showVoiceNotice = (msg: string) => {
+    setVoiceNotice(msg);
+    if (voiceNoticeTimerRef.current !== null) window.clearTimeout(voiceNoticeTimerRef.current);
+    voiceNoticeTimerRef.current = window.setTimeout(() => { setVoiceNotice(""); voiceNoticeTimerRef.current = null; }, 4200);
+  };
+  useEffect(() => () => { if (voiceNoticeTimerRef.current !== null) window.clearTimeout(voiceNoticeTimerRef.current); }, []);
   const [desktopBounds, setDesktopBounds] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const resizeCursors = { n: "n-resize", ne: "ne-resize", e: "e-resize", se: "se-resize", s: "s-resize", sw: "sw-resize", w: "w-resize", nw: "nw-resize" } as const;
   const desktopInteractionRef = useRef<{
@@ -632,6 +643,28 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             </span>
           ))}
         </div>}
+        {voiceActive ? (
+          <Suspense fallback={null}>
+            <AiVoiceInputBarLazy
+              lang={lang}
+              onTranscript={(transcript) => {
+                setVoiceActive(false);
+                setVoiceNotice("");
+                setInput(input.trim() ? `${input.trim()} ${transcript}` : transcript);
+                window.setTimeout(() => composerTextareaRef.current?.focus(), 20);
+              }}
+              onCancel={() => {
+                setVoiceActive(false);
+                window.setTimeout(() => composerTextareaRef.current?.focus(), 20);
+              }}
+              onError={(message) => {
+                setVoiceActive(false);
+                showVoiceNotice(message);
+                window.setTimeout(() => composerTextareaRef.current?.focus(), 20);
+              }}
+            />
+          </Suspense>
+        ) : (
         <div className={`df-ai-composer-row${dragOver ? " is-drag-over" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragOver(true); } }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false); }} onDrop={(event) => { setDragOver(false); const file = event.dataTransfer.files?.[0]; if (file) { event.preventDefault(); onAttachment(file); } }}>
           <input ref={fileInputRef} type="file" accept={ATTACHMENT_ACCEPT} className="df-visually-hidden" onChange={acceptAttachment} />
           <input ref={imageInputRef} type="file" accept="image/*" className="df-visually-hidden" onChange={acceptAttachment} />
@@ -641,6 +674,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             onChange={(event) => {
               const nextValue = event.target.value;
               setInput(nextValue);
+              if (voiceNotice) setVoiceNotice("");
               const caret = event.target.selectionStart ?? nextValue.length;
               const match = /(?:^|\s)@([^\s@]{0,24})$/.exec(nextValue.slice(0, caret));
               if (match) {
@@ -682,8 +716,11 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             <span>{modelName}{onEffort && modes.length > 1 && <small>{effortText}</small>}</span>
             <UiChevronDownIcon size={12} className="df-ai-model-chevron" aria-hidden="true" />
           </button>}
+          <button type="button" className="df-ai-mic-btn" disabled={busy} title={zh ? "语音输入" : "Voice input"} aria-label={zh ? "语音输入" : "Voice input"} onClick={() => { setComposerMenu(null); setComposerPopover(null); setVoiceNotice(""); setVoiceActive(true); }}><UiMicIcon size={15} /></button>
           <button className="df-ai-send-btn" data-ready={Boolean(!busy && (input.trim() || attachment || activeMentions.length > 0)) || undefined} data-busy={busy || undefined} onClick={submitComposer} disabled={!busy && !input.trim() && !attachment && activeMentions.length === 0} title={busy ? (zh ? "取消请求" : "Cancel request") : t(lang, "aiPanel.send")} aria-label={busy ? (zh ? "停止生成" : "Stop generating") : t(lang, "aiPanel.send")}>{busy ? <span className="df-ai-stop-icon" aria-hidden="true" /> : <UiArrowUpIcon size={16} />}</button>
         </div>
+        )}
+        {voiceNotice && !voiceActive && <div className="df-ai-voice-notice" role="status">{voiceNotice}</div>}
       </div>}
       {((!byok && quota?.source === "managed" && typeof quota.remaining === "number" && quota.remaining <= 10) || memoryNotice) && (
         <div className="df-ai-foot-meta">
