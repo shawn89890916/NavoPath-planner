@@ -22,10 +22,10 @@
   right: 0;
   width: 170px;
   padding: 5px;
-  border: 1px solid var(--paper-rule-strong);
-  border-radius: var(--paper-radius-soft);
+  border: 0;
+  border-radius: 14px;
   background: var(--surface-raised);
-  box-shadow: var(--paper-float-shadow);
+  box-shadow: 0 16px 42px -12px rgba(39, 35, 30, .2);
   corner-shape: var(--corner-shape, squircle);
 }
 .df-ai-conversation-actions.opens-up .df-ai-conversation-menu { top: auto; bottom: calc(50% + 19px); }
@@ -64,13 +64,13 @@
 #root .df-app .df-ai-conversation-rename input {
   min-width: 0;
   height: 38px;
-  padding: 0 2px;
+  padding: 0 10px;
   border: 0;
-  border-bottom: 1px solid var(--accent-active);
-  border-radius: 0;
+  border-radius: 10px;
   color: var(--text-main);
-  background: transparent;
+  background: color-mix(in srgb, var(--surface-tint) 75%, var(--surface-main));
   box-shadow: none;
+  outline: none;
   font: 600 14px/1.2 var(--paper-sans);
 }
 #root .df-app .df-ai-conversation-rename button {

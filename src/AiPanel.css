@@ -70,14 +70,19 @@
 .df-ai-access-mark {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   margin-bottom: 4px;
   border: 0;
-  border-radius: var(--radius-detail);
-  color: var(--text-main);
-  background: var(--surface-tint);
+  border-radius: 14px;
+  color: var(--accent-active);
+  background: color-mix(in srgb, var(--accent-active) 11%, var(--surface-tint));
   corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app.theme-dark .df-ai-access-mark {
+  color: var(--navo-coral);
+  background: color-mix(in srgb, var(--navo-coral) 16%, var(--surface-tint));
 }
 
 .df-ai-access-hero h2 {
@@ -115,39 +120,39 @@
   flex: 1;
   height: 1px;
   background: var(--border-subtle);
+  opacity: .45;
 }
 
 .df-ai-access-list {
   display: grid;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 8px;
+  border: 0;
 }
 
 #root .df-app .df-ai-access-row {
   width: 100%;
-  min-height: 54px;
+  min-height: 58px;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 16px;
   align-items: center;
   gap: 12px;
-  padding: 10px 6px;
+  padding: 12px 14px;
   border: 0;
-  border-radius: 0;
+  border-radius: 14px;
   color: var(--text-main);
-  background: transparent;
+  background: color-mix(in srgb, var(--surface-tint) 56%, transparent);
   box-shadow: none;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--motion-fast, 140ms) ease, color var(--motion-fast, 140ms) ease;
-}
-
-#root .df-app .df-ai-access-row + .df-ai-access-row {
-  border-top: 1px solid var(--border-subtle);
+  transition: background-color var(--motion-fast, 140ms) ease, color var(--motion-fast, 140ms) ease, transform var(--motion-fast, 140ms) ease;
+  corner-shape: var(--corner-shape, squircle);
 }
 
 #root .df-app .df-ai-access-row:hover,
 #root .df-app .df-ai-access-row:focus-visible {
-  background: color-mix(in srgb, var(--surface-tint) 65%, transparent);
+  background: var(--surface-tint);
+  transform: translateY(-1px);
+  outline: none;
 }
 
 .df-ai-access-row > svg:first-child {
@@ -221,11 +226,11 @@
 /* --- Compact Quota Footer Banner (exhausted with active thread) --- */
 .df-ai-quota-banner {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
+  gap: 10px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-tint) 66%, var(--surface-main));
   corner-shape: var(--corner-shape, squircle);
 }
 
@@ -318,13 +323,20 @@
 }
 
 #root .df-app .df-ai-panel-reference .df-auth-card--embedded input {
-  background: var(--input-bg);
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-tint) 72%, var(--surface-main));
   color: var(--text-main);
-  border-color: var(--input-border);
+  box-shadow: none;
+  outline: none;
+  transition: background-color var(--motion-fast, 140ms) ease;
 }
 
 #root .df-app .df-ai-panel-reference .df-auth-card--embedded input:focus {
-  border-color: var(--accent-active);
+  border: 0;
+  background: color-mix(in srgb, var(--surface-tint) 94%, var(--surface-main));
+  outline: none;
+  box-shadow: none;
 }
 
 #root .df-app .df-ai-panel-reference .df-auth-compact .df-auth-reveal {
@@ -374,19 +386,36 @@
 .df-ai-codex-mark {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: var(--text-main);
-  background: color-mix(in srgb, var(--surface-tint) 78%, transparent);
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--accent-active);
+  background: color-mix(in srgb, var(--accent-active) 11%, var(--surface-tint));
+  corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app.theme-dark .df-ai-codex-mark {
+  color: var(--navo-coral);
+  background: color-mix(in srgb, var(--navo-coral) 16%, var(--surface-tint));
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-assistant-label {
+  margin: 0 0 6px;
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-assistant-label > span {
   width: 24px;
   height: 24px;
   border: 0;
-  background: var(--surface-tint);
-  color: var(--text-main);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent-active) 12%, var(--surface-tint));
+  color: var(--accent-active);
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-assistant-label > span {
+  background: color-mix(in srgb, var(--navo-coral) 16%, var(--surface-tint));
+  color: var(--navo-coral);
 }
 
 .df-ai-codex-empty .df-ai-reference-prompt {
@@ -399,27 +428,28 @@
   width: 100%;
   max-width: 420px;
   display: grid;
-  border-top: 1px solid var(--border-subtle);
+  gap: 8px;
+  border: 0;
 }
 
 #root .df-app .df-ai-suggestion-btn {
   width: 100%;
-  min-height: 44px;
+  min-height: 46px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 8px;
+  padding: 12px 14px;
   border: 0;
-  border-bottom: 1px solid var(--border-subtle);
-  border-radius: 0;
+  border-radius: 14px;
   color: var(--text-main);
-  background: transparent;
+  background: color-mix(in srgb, var(--surface-tint) 56%, transparent);
   box-shadow: none;
   text-align: left;
   font: 480 13px/1.45 var(--paper-sans);
   cursor: pointer;
-  transition: background-color var(--motion-fast, 140ms) ease;
+  transition: background-color var(--motion-fast, 140ms) ease, transform var(--motion-fast, 140ms) ease;
+  corner-shape: var(--corner-shape, squircle);
 }
 
 .df-ai-suggestion-label {
@@ -445,7 +475,9 @@
 
 #root .df-app .df-ai-suggestion-btn:hover,
 #root .df-app .df-ai-suggestion-btn:focus-visible {
-  background: color-mix(in srgb, var(--surface-tint) 60%, transparent);
+  background: var(--surface-tint);
+  transform: translateY(-1px);
+  outline: none;
 }
 
 .df-ai-suggestion-btn svg {
@@ -595,15 +627,20 @@
   background: var(--surface-tint);
 }
 
-#root .df-app .df-ai-panel-reference .ui-button--primary,
-#root .df-app .df-ai-panel-reference .df-ai-task-accept,
-#root .df-app .df-ai-panel-reference .df-ai-import-bulk .primary,
-#root .df-app .df-ai-panel-reference .df-agent-confirm-card .primary {
+#root .df-app .df-ai-panel-reference .ui-button[class~="ui-button--primary"]:not(:disabled),
+#root .df-app .df-ai-panel-reference .df-ai-task-accept:not(:disabled),
+#root .df-app .df-ai-panel-reference .df-ai-import-bulk .primary:not(:disabled),
+#root .df-app .df-ai-panel-reference .df-agent-confirm-card .primary:not(:disabled) {
+  border: 0;
   color: var(--accent-on);
   background: var(--accent-active);
 }
 
-#root .df-app .df-ai-panel-reference :is(.ui-button--primary, .df-ai-task-accept, .df-ai-import-bulk .primary, .df-agent-confirm-card .primary):hover:not(:disabled) {
+#root .df-app .df-ai-panel-reference .ui-button[class~="ui-button--primary"]:hover:not(:disabled),
+#root .df-app .df-ai-panel-reference :is(.df-ai-task-accept, .df-ai-import-bulk .primary, .df-agent-confirm-card .primary):hover:not(:disabled) {
+  border: 0;
+  color: var(--accent-on);
+  background: var(--accent-active);
   opacity: .9;
 }
 
@@ -653,19 +690,361 @@
   background: var(--surface-tint);
 }
 
+/* --- Borderless AI Dialog Outer Surface, Header & History --- */
+#root .df-app .df-workspace-overlay-card:has(.df-ai-panel-reference) {
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface-raised);
+  box-shadow: -14px 0 42px -12px rgba(39, 35, 30, .13), 0 8px 24px -10px rgba(39, 35, 30, .06);
+  corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app.theme-dark .df-workspace-overlay-card:has(.df-ai-panel-reference) {
+  background: var(--surface-main);
+  box-shadow: -16px 0 48px -10px rgba(0, 0, 0, .48), 0 8px 24px -8px rgba(0, 0, 0, .28);
+}
+
+#root .df-app .df-ai-panel-reference {
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface-raised);
+  box-shadow: 0 22px 58px -16px rgba(39, 35, 30, .16);
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference {
+  background: var(--surface-main);
+  box-shadow: 0 24px 62px -14px rgba(0, 0, 0, .52);
+}
+
+@media (min-width: 981px) and (orientation: landscape) {
+  #root .df-app .df-ai-panel-reference.is-docked {
+    border: 0;
+    border-radius: 20px 0 0 0;
+    box-shadow: -14px 0 38px -12px rgba(39, 35, 30, .12);
+  }
+  #root .df-app.theme-dark .df-ai-panel-reference.is-docked {
+    box-shadow: -16px 0 44px -10px rgba(0, 0, 0, .44);
+  }
+}
+
 #root .df-app .df-ai-panel-reference .df-ai-panel-head {
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 0;
+  min-height: 56px;
+  padding: 12px 14px 8px 22px;
+  background: transparent;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-reference-tool {
+  border: 0;
+  border-radius: 10px;
+  transition: background-color var(--motion-fast, 140ms) ease, color var(--motion-fast, 140ms) ease;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-reference-tool:hover {
+  background: color-mix(in srgb, var(--surface-tint) 75%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-reference-tool.active,
+#root .df-app .df-ai-panel-reference .df-ai-head-more[open] > .df-ai-reference-tool {
+  color: var(--accent-active);
+  background: color-mix(in srgb, var(--accent-active) 12%, var(--surface-tint));
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-head-menu {
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow: 0 18px 46px -14px rgba(39, 35, 30, .18);
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-head-menu {
+  background: var(--surface-raised);
+  box-shadow: 0 20px 50px -12px rgba(0, 0, 0, .54);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-history-head {
+  border-bottom: 0;
+  min-height: 60px;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-conversation-row {
+  border: 0;
+  border-radius: 14px;
+  min-height: 76px;
+  margin-bottom: 4px;
+  padding-inline: 4px;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-conversation-row.active {
+  background: color-mix(in srgb, var(--accent-active) 10%, var(--surface-tint));
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-conversation-row.active::before {
+  display: none;
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-msg-bubble.user {
   border: 0;
-  background: var(--surface-tint);
+  padding: 10px 15px;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--accent-active);
+  color: var(--accent-on);
+  font: 460 14.5px/1.55 var(--paper-sans);
 }
 
-#root .df-app.theme-dark .df-ai-panel-reference .df-agent-confirm-card,
-#root .df-app.theme-dark .df-ai-panel-reference .df-agent-applied {
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-msg-bubble.user {
+  background: var(--surface-tint);
+  color: var(--text-main);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-progress {
+  margin: 0 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-tint) 54%, transparent);
+  overflow: hidden;
+  corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-progress-detail {
+  border-top: 0;
+  padding: 2px 14px 12px 26px;
+}
+
+/* Borderless Markdown elements */
+#root .df-app .df-ai-panel-reference .df-ai-markdown h2 {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-markdown blockquote {
+  border-left: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-tint) 56%, transparent);
+  color: var(--text-muted);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-code-block {
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-tint) 68%, var(--surface-main));
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-code-block {
+  background: color-mix(in srgb, var(--bg-app) 62%, var(--surface-card));
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-code-head {
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--surface-tint) 46%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-markdown table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface-tint) 42%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-markdown :is(th, td) {
+  border: 0;
+  padding: 8px 11px;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-markdown tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--surface-tint) 42%, transparent);
+}
+
+/* Rich borderless visual cards: Time Blocks, Actions, Agent, Clarifications, Attachments */
+#root .df-app .df-ai-panel-reference .df-ai-plan {
+  border: 0;
+  border-radius: 16px;
+  padding: 6px;
+  background: color-mix(in srgb, var(--surface-tint) 56%, var(--surface-main));
+  display: grid;
+  gap: 4px;
+  corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-plan-header {
+  border-bottom: 0;
+  border-radius: 11px;
+  padding: 7px 10px;
+  background: transparent;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-plan-row {
+  border-bottom: 0;
+  border-radius: 11px;
+  padding: 9px 11px;
+  background: color-mix(in srgb, var(--surface-card) 84%, transparent);
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-plan-row {
+  background: var(--surface-card);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-plan-time {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent-active) 11%, var(--surface-tint));
+  color: var(--text-main);
+  font-size: 11.5px;
+  width: fit-content;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-plan-dur {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-tint) 70%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-actions {
+  margin-left: 0;
+  border: 0;
+  border-radius: 16px;
+  padding: 6px;
+  gap: 4px;
+  background: color-mix(in srgb, var(--surface-tint) 54%, var(--surface-main));
+  corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-action-header {
+  border-bottom: 0;
+  padding: 7px 10px 5px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-task-card {
+  border: 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--surface-card) 86%, transparent);
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-task-card {
+  background: var(--surface-card);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-task-strip {
+  width: 3.5px;
+  align-self: stretch;
+  border-radius: 999px;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-subtask-preview {
+  border-top: 0;
+  gap: 4px;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-subtask-preview li {
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--surface-tint) 48%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-import-bulk {
+  border-top: 0;
+  padding: 8px 4px 4px;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-action-menu {
+  border-top: 0;
+  padding-top: 8px;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-action-outcome {
+  margin-left: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--surface-tint) 58%, transparent);
+}
+
+#root .df-app .df-ai-panel-reference .df-agent-confirm-card {
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--surface-tint) 56%, var(--surface-main));
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-agent-confirm-card {
+  border: 0;
+  background: var(--surface-card);
+}
+
+#root .df-app .df-ai-panel-reference .df-agent-confirm-card article {
+  border-top: 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--surface-card) 86%, transparent);
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-agent-confirm-card article {
   background: var(--surface-raised);
-  border-color: var(--border-soft);
+}
+
+#root .df-app .df-ai-panel-reference .df-agent-applied {
+  border: 0;
+  border-radius: 14px;
+  padding: 11px 14px;
+  background: color-mix(in srgb, var(--accent-active) 10%, var(--surface-tint));
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-agent-applied {
+  border: 0;
+  background: var(--surface-card);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-clarifications {
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--surface-tint) 56%, var(--surface-main));
+  display: grid;
+  gap: 12px;
+  corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-clarification input {
+  border: 0;
+  border-radius: 10px;
+  padding: 7px 11px;
+  background: color-mix(in srgb, var(--surface-card) 86%, transparent);
+  color: var(--text-main);
+  outline: none;
+  box-shadow: none;
+  transition: background-color var(--motion-fast, 140ms) ease;
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-clarification input {
+  background: var(--surface-card);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-clarification input:focus {
+  border: 0;
+  background: var(--surface-card);
+  outline: none;
+  box-shadow: none;
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-attachment-card {
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-tint) 66%, var(--surface-main));
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-file-icon {
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-active) 13%, var(--surface-tint));
 }
 
 .df-agent-applied-copy {
@@ -703,8 +1082,8 @@
 }
 
 #root .df-app .df-ai-panel-reference :is(button, a, summary):focus-visible {
-  outline: 2px solid var(--accent-active);
-  outline-offset: 2px;
+  outline: none;
+  background: color-mix(in srgb, var(--accent-active) 14%, var(--surface-tint));
 }
 
 /* --- Smart Scroll-to-Bottom Pill --- */
@@ -749,20 +1128,20 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  width: calc(100% - 24px);
+  width: calc(100% - 20px);
   margin-inline: auto;
   padding: 6px 12px;
   box-sizing: border-box;
   border: 0;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: color-mix(in srgb, var(--surface-tint) 72%, var(--surface-main));
+  border-radius: 14px 14px 0 0;
+  background: color-mix(in srgb, var(--surface-tint) 48%, transparent);
   color: var(--text-muted);
   font: 500 11.5px/1.2 var(--paper-sans);
   corner-shape: var(--corner-shape, squircle);
 }
 
 #root .df-app.theme-dark .df-ai-panel-reference .df-ai-composer-shelf {
-  background: var(--surface-card);
+  background: color-mix(in srgb, var(--surface-card) 72%, transparent);
 }
 
 .df-ai-shelf-scope {
@@ -836,15 +1215,31 @@
   grid-template-rows: auto 34px;
   align-items: center;
   gap: 6px 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-soft);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-soft);
+  padding: 10px 10px 9px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-tint) 76%, var(--surface-main));
+  box-shadow: none;
+  transition: background-color var(--motion-fast, 140ms) ease;
+  corner-shape: var(--corner-shape, squircle);
+}
+
+#root .df-app .df-ai-panel-reference .df-ai-composer-row:focus-within {
+  border: 0;
+  background: color-mix(in srgb, var(--surface-tint) 92%, var(--surface-main));
+  box-shadow: none;
 }
 
 #root .df-app.theme-dark .df-ai-panel-reference .df-ai-composer-row {
-  background: var(--surface-raised);
-  border-color: var(--border-soft);
+  border: 0;
+  background: color-mix(in srgb, var(--bg-app) 42%, var(--surface-card));
+  box-shadow: none;
+}
+
+#root .df-app.theme-dark .df-ai-panel-reference .df-ai-composer-row:focus-within {
+  border: 0;
+  background: color-mix(in srgb, var(--bg-app) 24%, var(--surface-tint));
+  box-shadow: none;
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-attach-btn {
@@ -942,7 +1337,7 @@
   height: 34px;
   min-height: 34px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 12px;
   color: color-mix(in srgb, var(--text-main) 46%, transparent);
   background: color-mix(in srgb, var(--text-main) 10%, transparent);
 }
@@ -956,31 +1351,31 @@
 
 #root .df-app .df-ai-panel-reference .df-ai-send-btn[data-ready] {
   border: 0;
-  color: var(--surface-card);
-  background: var(--text-main);
+  color: var(--accent-on);
+  background: var(--accent-active);
 }
 
 #root .df-app.theme-dark .df-ai-panel-reference .df-ai-send-btn[data-ready],
 #root .df-app.theme-dark .df-ai-panel-reference .df-ai-send-btn[data-busy] {
-  color: var(--bg-app);
-  background: var(--text-main);
+  color: var(--accent-on);
+  background: var(--accent-active);
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-send-btn[data-ready]:hover:not(:disabled) {
   border: 0;
-  background: var(--text-main);
+  background: var(--accent-active);
   opacity: .88;
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-send-btn[data-busy] {
   border: 0;
-  color: var(--surface-card);
-  background: var(--text-main);
+  color: var(--accent-on);
+  background: var(--accent-active);
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-send-btn[data-busy]:hover:not(:disabled) {
   border: 0;
-  background: var(--text-main);
+  background: var(--accent-active);
   opacity: .88;
 }
 
@@ -999,16 +1394,17 @@
   max-height: min(360px, 48vh);
   overflow-y: auto;
   padding: 8px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  background: var(--surface-card);
-  box-shadow: var(--paper-float-shadow);
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-raised);
+  box-shadow: 0 20px 52px -14px rgba(39, 35, 30, .2);
   corner-shape: var(--corner-shape, squircle);
   animation: navo-ai-menu-in var(--motion-fast, 140ms) var(--motion-spring-smooth, cubic-bezier(.2, .75, .25, 1)) both;
 }
 
 #root .df-app.theme-dark .df-ai-panel-reference .df-ai-codex-popover {
   background: var(--surface-raised);
+  box-shadow: 0 22px 54px -12px rgba(0, 0, 0, .56);
 }
 
 .df-ai-codex-popover-section {
@@ -1097,9 +1493,9 @@
 }
 
 .df-ai-codex-popover-rule {
-  height: 1px;
-  margin: 6px 6px;
-  background: var(--border-subtle);
+  height: 4px;
+  margin: 4px 6px;
+  background: transparent;
 }
 
 .df-ai-codex-popover-empty {
@@ -1129,9 +1525,8 @@
 }
 
 #root .df-app .df-ai-panel-reference .df-ai-composer-row.is-drag-over {
-  border-style: dashed;
-  border-color: var(--accent-active);
-  background: color-mix(in srgb, var(--surface-tint) 45%, var(--surface-main));
+  border: 0;
+  background: color-mix(in srgb, var(--accent-active) 14%, var(--surface-tint));
 }
 
 .df-ai-attach-btn svg {
