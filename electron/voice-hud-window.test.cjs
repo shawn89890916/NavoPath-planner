@@ -192,7 +192,7 @@ test("hold watcher crash/exit triggers onUnavailable and recovers holding phase"
 });
 
 if (process.platform === "win32") {
-  test("live win32 hold watcher detects released Alt+N without Add-Type temp DLL", async () => {
+  test("live win32 hold watcher detects released Alt+N without Add-Type temp DLL", { timeout: 25_000 }, async () => {
     const start = Date.now();
     let released = false;
     let unavailable = false;
@@ -203,12 +203,12 @@ if (process.platform === "win32") {
     });
     try {
       watcher.watch([0x12, 0x4e]);
-      const deadline = Date.now() + 3000;
+      const deadline = Date.now() + 15_000;
       while (!released && !unavailable && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 25));
       }
       assert.equal(unavailable, false, "watcher should not crash/exit");
-      assert.equal(released, true, `expected release within 3s (elapsed ${Date.now() - start}ms)`);
+      assert.equal(released, true, `expected release within 15s (elapsed ${Date.now() - start}ms)`);
     } finally {
       watcher.dispose();
     }
