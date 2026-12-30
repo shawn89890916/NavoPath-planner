@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 54
+
+#### 新增
+
+- 默认 Alt+N 长按语音浮窗，免跳转执行 AI 指令
+
+#### 改进
+
+- 澄清卡移至输入栏上方，支持快捷键直选
+- AI 读取课表与当前时刻，完全访问直接执行
+
+#### 修复
+
+- 修复投入记录与排程批次失败，支持一键撤回
+
 ### Desktop · 2.2.3 Beta 53
 
 #### 改进
@@ -4743,6 +4758,21 @@
 # NavoPath Changelog
 
 ## 2026-12-30
+
+### Desktop · 2.2.3 Beta 54
+
+#### Added
+
+- Hold Alt+N voice HUD to run AI commands anywhere
+
+#### Improved
+
+- Docked clarification sheet above composer with keyboard selection
+- AI reads timetables and current time, acting directly in full access
+
+#### Fixed
+
+- Fixed engagement logging and batch retries with one-click undo
 
 ### Desktop · 2.2.3 Beta 53
 
