@@ -23,7 +23,7 @@ describe("AiClarificationQuestions", () => {
     act(() => { buttons.find((button) => button.children.includes("Study"))?.props.onClick(); });
     const inputs = tree.root.findAllByType("input");
     act(() => { inputs[1].props.onChange({ target: { value: "45 minutes" } }); });
-    act(() => { tree.root.findAllByType("button").find((button) => button.children.includes("Send answers"))?.props.onClick(); });
+    act(() => { tree.root.findAllByType("button").find((button) => button.children.includes("Send"))?.props.onClick(); });
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit.mock.calls[0][0]).toContain("What should be planned?\nStudy");
     expect(onSubmit.mock.calls[0][0]).toContain("How long?\n45 minutes");
@@ -36,7 +36,7 @@ describe("AiClarificationQuestions", () => {
     const buttons = tree.root.findAllByType("button");
     act(() => { buttons.find((button) => button.children.includes("Study"))?.props.onClick(); });
     act(() => { buttons.find((button) => button.children.includes("30 minutes"))?.props.onClick(); });
-    act(() => { tree.root.findAllByType("button").find((button) => button.children.includes("Send answers"))?.props.onClick(); });
+    act(() => { tree.root.findAllByType("button").find((button) => button.children.includes("Send"))?.props.onClick(); });
     act(() => { tree.root.findAllByType("button").find((button) => button.children.includes("Sending…"))?.props.onClick(); });
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(tree.root.findAllByType("button").some((button) => button.children.includes("Sending…") && button.props.disabled)).toBe(true);
@@ -53,6 +53,6 @@ describe("AiClarificationQuestions", () => {
     act(() => { tree.root.findAllByType("button").find((button) => button.children.includes("30 minutes"))?.props.onClick(); });
     expect(onSubmit).not.toHaveBeenCalled();
     expect(tree.root.findAllByType("fieldset").every((fieldset) => fieldset.props.disabled)).toBe(true);
-    expect(tree.root.findAllByType("button").find((button) => button.children.includes("Send answers"))?.props.disabled).toBe(true);
+    expect(tree.root.findAllByType("button").find((button) => button.children.includes("Send"))?.props.disabled).toBe(true);
   });
 });

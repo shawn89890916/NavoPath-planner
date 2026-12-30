@@ -11914,18 +11914,9 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
   }
 }
 /* Global Agent — evidence, deterministic approvals, and reversible results. */
-.df-ai-capability-state {
-  display: grid;
-  gap: 8px;
-  border: 1px solid var(--paper-rule);
-  background: color-mix(in srgb, var(--surface-raised) 92%, var(--accent-active) 8%);
-  padding: 11px 12px;
-}
-.df-ai-capability-state span { color: var(--text-muted); }
 .df-agent-run-card small { color: var(--text-muted); }
 .df-agent-run-card p { margin: 0; color: var(--text-muted); font: 450 13px/1.5 var(--paper-sans); }
 .df-agent-run-card dd { color: var(--text-main); }
-.df-ai-capability-state.locked { border-style: solid; }
 .df-agent-applied > span { font-size: 12px; }
 .df-agent-confirm-card button { border: 0; border-radius: var(--radius-detail); background: color-mix(in srgb, var(--surface-tint) 68%, transparent); color: var(--text-main); padding: 7px 14px; font: 560 12.5px/1.2 var(--paper-sans); cursor: pointer; }
 .df-external-calendar-settings button { border: 1px solid var(--paper-rule-strong); background: var(--surface-raised); color: var(--text-primary); padding: 7px 10px; }
@@ -16515,19 +16506,6 @@ body.df-unified-dragging .df-unified-drag-overlay {
   font: 650 clamp(24px, 2.2vw, 31px)/1.28 var(--paper-serif);
   letter-spacing: -.02em;
 }
-#root .df-app .df-ai-capability-state {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 18px;
-  padding: 0;
-  border: 0;
-  color: var(--text-muted);
-  background: transparent;
-  font: 500 11px/1.4 var(--paper-sans);
-}
-.df-ai-capability-state > span { color: var(--accent-active); font-size: 8px; }
-.df-ai-capability-state.locked > span { color: var(--text-muted); }
 .df-ai-turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; width: 100%; margin: 0 0 32px; }
 .df-ai-turn.user { justify-items: end; display: grid; }
 .df-ai-message-actions {

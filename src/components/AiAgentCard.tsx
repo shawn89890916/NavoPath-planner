@@ -175,8 +175,8 @@ export default function AiAgentCard({
       {agent.pending.length > 0 && agent.decisionState === "pending" && (
         <div className="df-agent-confirm-card">
           <header>
-            <strong>{zh ? "需要确认" : "Confirmation required"}</strong>
-            <small>{zh ? `共 ${agent.pending.length} 项变更` : `${agent.pending.length} change(s)`}</small>
+            <strong>{zh ? "确认更改" : "Confirm changes"}</strong>
+            {agent.pending.length > 1 && <small>{zh ? `${agent.pending.length} 项` : `${agent.pending.length} items`}</small>}
           </header>
           {agent.pending.map((command) => {
             const rows = formatCommandRows(command.values, projects, zh);
@@ -204,7 +204,7 @@ export default function AiAgentCard({
               {zh ? "取消" : "Cancel"}
             </button>
             <button type="button" className="primary" disabled={busy} onClick={() => onApprove(messageId)}>
-              {zh ? "确认并执行" : "Confirm and apply"}
+              {zh ? "确认" : "Confirm"}
             </button>
           </footer>
         </div>

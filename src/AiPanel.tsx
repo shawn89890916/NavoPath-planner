@@ -18,10 +18,8 @@ import {
   UiCloseIcon,
   UiCopyIcon,
   UiDockSidebarIcon,
-  UiFolderIcon,
   UiHistoryIcon,
   UiKeyIcon,
-  UiMonitorIcon,
   UiMoreIcon,
   UiPencilIcon,
   UiPlusIcon,
@@ -374,11 +372,11 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           ? zh ? "本周免费对话已用完" : "Weekly free chats used"
           : zh ? "开始使用 Navo AI" : "Start with Navo AI"}</h2>
         <p>{exhausted
-          ? zh ? "下周一 00:00（北京时间）自动重置，也可改用自己的接口继续。" : "Resets Monday at 00:00 (UTC+8), or continue with your own setup."
-          : zh ? "登录账号即可免费使用，每周 35 次对话，其他辅助功能不限次。" : "Sign in for 35 free weekly chats and unlimited workspace assistance."}</p>
+          ? zh ? "下周一 00:00 重置，也可使用自己的接口继续。" : "Resets Monday 00:00, or use your own API."
+          : zh ? "登录后每周可免费对话 35 次。" : "Sign in for 35 free weekly chats."}</p>
       </div>
       {!globalAgentAvailable && <Button variant="primary" className="df-ai-access-primary" onClick={onOpenSignIn}>{zh ? "登录／注册" : "Sign in / Register"}</Button>}
-      <div className="df-ai-access-divider"><span>{zh ? (exhausted ? "继续使用" : "或使用其他方式") : (exhausted ? "Continue with" : "Or connect your own")}</span></div>
+      <div className="df-ai-access-divider"><span>{zh ? "其他方式" : "More options"}</span></div>
       <div className="df-ai-access-list">
         <button type="button" className="df-ai-access-row" onClick={() => openSettings?.({ category: "plugins", pluginOwner: "official:navo-ai", anchor: "ai-provider" })}>
           <UiKeyIcon size={16} />
@@ -444,7 +442,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
       <div className="df-ai-signin-stage">
         <div className="df-ai-signin-intro">
           <h2>{zh ? "登录或注册账号" : "Sign in or register"}</h2>
-          <p>{zh ? "登录云端账号即可开启同步与每周 35 次免费对话。" : "Use one account for cloud sync and 35 free weekly chats."}</p>
+          <p>{zh ? "登录后即可同步数据并使用免费对话。" : "Sync your workspace and start chatting."}</p>
         </div>
         {loginForm}
       </div>
@@ -496,10 +494,6 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
               </button>
             ))}
           </div>
-          {globalAgentAvailable && <div className="df-ai-capability-state ready">
-            <span aria-hidden="true">●</span>
-            <small>{zh ? "已连接完整工作区 · 支持 @任务/项目/习惯 与插件引导" : "Full workspace connected · @mention tasks, projects, habits & plugins"}</small>
-          </div>}
         </div>}
       </div>}
       {messages.length > 0 && <div className="df-ai-feed-inner">
@@ -519,7 +513,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           {message.steps && message.steps.length > 0 && <details className={`df-ai-progress ${message.status === "thinking" ? "thinking" : ""}`} open={message.status === "thinking"}>
             <summary>
               <span className="df-ai-progress-icon" aria-hidden="true">{message.status === "error" ? "!" : message.status === "thinking" ? "●" : "✓"}</span>
-              <span>{message.status === "thinking" ? aiStepLabel(message.steps.find((step) => step.status === "running") || message.steps[message.steps.length - 1]!, lang) : message.status === "error" ? (zh ? "处理失败" : "Processing failed") : (zh ? "处理完成" : "Completed")}</span>
+              <span>{message.status === "thinking" ? aiStepLabel(message.steps.find((step) => step.status === "running") || message.steps[message.steps.length - 1]!, lang) : message.status === "error" ? (zh ? "出错了" : "Failed") : (zh ? "已完成" : "Done")}</span>
               <small>{message.steps.filter((step) => step.status === "done").length}/{message.steps.length}</small>
               <UiChevronDownIcon size={14} className="df-ai-progress-chevron" />
             </summary>
@@ -586,12 +580,6 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           <UiChevronDownIcon size={16} />
         </button>
       )}
-      {((!byok && quota?.source === "managed") || memoryNotice) && (
-        <div className="df-ai-foot-meta">
-          {!byok && quota?.source === "managed" && <small>{zh ? "本周剩余" : "Chats left this week"} {quota.remaining}/{quota.limit}</small>}
-          {memoryNotice && <button className="df-ai-memory-notice" onClick={onOpenMemorySettings}>{memoryNotice} · {text.viewMemory}</button>}
-        </div>
-      )}
       {(attachment || attachmentStatus) && <AttachmentCard attachment={attachment ? { name: attachment.name, size: attachment.size, pageCount: attachment.pageCount, truncated: attachment.truncated, status: "ready", statusText: attachmentStatus || "文本已提取", summary: attachment.text.slice(0, 120).replace(/\s+/g, " ") } : { name: "正在解析附件", size: 0, status: "error", statusText: attachmentStatus || "正在解析", summary: "" }} onRemove={onClearAttachment} />}
       {demoControls || <div className="df-ai-composer-dock">
         {composerPopover && (
@@ -619,15 +607,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             </Suspense>
           </div>
         )}
-        <div className="df-ai-composer-shelf">
-          <span className="df-ai-shelf-scope"><UiMonitorIcon size={13} /><span>{zh ? "此工作区" : "Workspace"}</span></span>
-          <button type="button" className={`df-ai-shelf-trigger${composerPopover?.mode === "mention" ? " active" : ""}`} onClick={() => {
-            setComposerPopover((current) => current?.mode === "mention" ? null : { mode: "mention", query: "" });
-            setPopoverIndex(0);
-          }}>
-            <UiFolderIcon size={13} />
-            <span>{zh ? "引用任务/项目/习惯" : "Select context"}</span>
-          </button>
+        {activeMentions.length > 0 && <div className="df-ai-composer-shelf">
           {activeMentions.map((mention) => (
             <span key={`${mention.kind}-${mention.id}`} className="df-ai-mention-chip">
               <span>@{mention.title}</span>
@@ -636,7 +616,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
               </button>
             </span>
           ))}
-        </div>
+        </div>}
         <div className={`df-ai-composer-row${dragOver ? " is-drag-over" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragOver(true); } }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false); }} onDrop={(event) => { setDragOver(false); const file = event.dataTransfer.files?.[0]; if (file) { event.preventDefault(); onAttachment(file); } }}>
           <input ref={fileInputRef} type="file" accept={ATTACHMENT_ACCEPT} className="df-visually-hidden" onChange={acceptAttachment} />
           <input ref={imageInputRef} type="file" accept="image/*" className="df-visually-hidden" onChange={acceptAttachment} />
@@ -657,7 +637,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
               }
             }}
             aria-label={t(lang, "aiPanel.message")}
-            placeholder={zh ? "随心输入，或输入 @ 引用…" : "Ask anything, or @mention…"}
+            placeholder={zh ? "问点什么，或 @ 引用…" : "Ask anything, or @mention…"}
             onPaste={(event) => { const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith("image/")); if (file) onAttachment(file); }}
             onKeyDown={(event) => {
               if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "u") {
@@ -681,6 +661,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             }}
           />
           <button ref={composerMenuButtonRef} type="button" className={`df-ai-attach-btn${composerPopover?.mode === "add" ? " active" : ""}`} title={zh ? "添加文件、权限与插件" : "Add files, access, and plugins"} aria-label={zh ? "打开更多选项" : "Open more options"} aria-expanded={composerPopover?.mode === "add"} onClick={() => { setComposerMenu(null); setComposerPopover((current) => current?.mode === "add" ? null : { mode: "add", query: "" }); setPopoverIndex(0); }}><UiPlusIcon size={16} /></button>
+          <button type="button" className={`df-ai-mention-btn${composerPopover?.mode === "mention" ? " active" : ""}`} title={zh ? "引用任务、项目或习惯" : "Mention context"} aria-label={zh ? "引用任务、项目或习惯" : "Mention context"} aria-expanded={composerPopover?.mode === "mention"} onClick={() => { setComposerMenu(null); setComposerPopover((current) => current?.mode === "mention" ? null : { mode: "mention", query: "" }); setPopoverIndex(0); }}>@</button>
           <button type="button" className="df-ai-safety-pill" data-level={safetyLevel || "approve"} aria-haspopup="menu" aria-expanded={composerMenu?.kind === "safety"} onClick={(event) => openComposerMenu("safety", event.currentTarget)} title={zh ? "选择 AI 权限级别" : "Choose AI permission level"}><span>{safetyLabel}</span><UiChevronDownIcon size={12} aria-hidden="true" /></button>
           {byok && <button type="button" className="df-ai-inline-model" aria-label={zh ? "选择模型" : "Choose model"} aria-haspopup="menu" aria-expanded={composerMenu?.kind === "model"} onClick={(event) => openComposerMenu("model", event.currentTarget)}>
             <span>{modelName}{onEffort && modes.length > 1 && <small>{effortText}</small>}</span>
@@ -689,6 +670,12 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
           <button className="df-ai-send-btn" data-ready={Boolean(!busy && (input.trim() || attachment || activeMentions.length > 0)) || undefined} data-busy={busy || undefined} onClick={submitComposer} disabled={!busy && !input.trim() && !attachment && activeMentions.length === 0} title={busy ? (zh ? "取消请求" : "Cancel request") : t(lang, "aiPanel.send")} aria-label={busy ? (zh ? "停止生成" : "Stop generating") : t(lang, "aiPanel.send")}>{busy ? <span className="df-ai-stop-icon" aria-hidden="true" /> : <UiArrowUpIcon size={16} />}</button>
         </div>
       </div>}
+      {((!byok && quota?.source === "managed" && typeof quota.remaining === "number" && quota.remaining <= 10) || memoryNotice) && (
+        <div className="df-ai-foot-meta">
+          {!byok && quota?.source === "managed" && typeof quota.remaining === "number" && quota.remaining <= 10 && <small>{zh ? "本周剩余" : "Chats left this week"} {quota.remaining}/{quota.limit}</small>}
+          {memoryNotice && <button className="df-ai-memory-notice" onClick={onOpenMemorySettings}>{memoryNotice} · {text.viewMemory}</button>}
+        </div>
+      )}
       {composerMenu && <Suspense fallback={null}><ComposerMenu {...{ composerMenu, safetyLevel, lang, onSafetyLevelChange, safeModels, effectiveModel, onModelChange, modelLabels, onEffort, effort }} onClose={() => setComposerMenu(null)} /></Suspense>}
     </div>}
     </>}

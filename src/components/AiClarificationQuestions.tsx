@@ -36,8 +36,7 @@ export default function AiClarificationQuestions({ clarifications, lang, disable
   if (questions.length === 0) return null;
   return <div className={`df-ai-clarifications${disabled ? " is-disabled" : ""}`} aria-label={lang === "zh" ? "需要补充的信息" : "Clarification questions"}>
     <div className="df-ai-clarifications-head">
-      <strong>{lang === "zh" ? "补充几项信息" : "A few details"}</strong>
-      <small>{lang === "zh" ? "可直接选择，也可以填写自己的答案" : "Choose an option or write your own answer"}</small>
+      <strong>{lang === "zh" ? "先确认一下" : "Quick check"}</strong>
     </div>
     {questions.map((question, index) => {
       const answer = answers[question.id] || "";
@@ -46,11 +45,11 @@ export default function AiClarificationQuestions({ clarifications, lang, disable
         <div className="df-ai-clarification-options">
           {question.options.slice(0, 3).map((option) => <button className={answer === option ? "selected" : ""} key={option} type="button" aria-pressed={answer === option} onClick={() => setAnswer(question.id, option)}>{option}</button>)}
         </div>
-        <input type="text" value={answer} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={lang === "zh" ? "或输入你的答案" : "Or write your answer"} aria-label={question.question} />
+        <input type="text" value={answer} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={lang === "zh" ? "或输入你的回答" : "Or type your answer"} aria-label={question.question} />
       </fieldset>;
     })}
     <button className="df-ai-clarification-submit" type="button" disabled={locked || !complete} onClick={() => void submit()}>
-      {submitting ? (lang === "zh" ? "正在发送…" : "Sending…") : (lang === "zh" ? "提交回答" : "Send answers")}
+      {submitting ? (lang === "zh" ? "正在发送…" : "Sending…") : (lang === "zh" ? "提交" : "Send")}
     </button>
   </div>;
 }

@@ -45,14 +45,13 @@ export default function AiActionList({
   const actions = message.actions || [];
   if (!actions.length) return null;
   const text = {
-    parsed: zh ? "建议操作" : "Suggested actions",
+    parsed: zh ? "待添加" : "To add",
     selectAll: zh ? "全选" : "All",
     selectNone: zh ? "全不选" : "None",
     itemUnit: zh ? "项" : "items",
-    task: zh ? "任务" : "Task",
     unassigned: zh ? "未归属" : "Unassigned",
-    cancelRound: zh ? "取消本轮" : "Reject round",
-    addSelected: zh ? "一键添加选中项" : "Add selected",
+    cancelRound: zh ? "忽略" : "Dismiss",
+    addSelected: actions.length > 1 ? (zh ? "添加所选" : "Add selected") : (zh ? "添加" : "Add"),
   };
   const menuIs = (index: number, kind: "time" | "duration" | "project") =>
     editMenu?.messageId === message.id && editMenu.index === index && editMenu.kind === kind;
@@ -75,11 +74,11 @@ export default function AiActionList({
     <div className="df-ai-actions">
       <div className="df-ai-action-header">
         <span>{text.parsed}</span>
-        <div>
+        {actions.length > 1 && <div>
           <button onClick={() => onSetAllActions(message.id, true)}>{text.selectAll}</button>
           <button onClick={() => onSetAllActions(message.id, false)}>{text.selectNone}</button>
           <small>{actions.length} {text.itemUnit}</small>
-        </div>
+        </div>}
       </div>
       {actions.map((action, i) => {
         const patchedAction = { ...action, ...(actionPatches[message.id]?.[i] || {}) } as AiAction;
@@ -120,7 +119,6 @@ export default function AiActionList({
                   {start && end && <button className="df-ai-chip-button mono" onClick={() => toggleMenu(i, "time")}>{start} - {end}</button>}
                 </div>
                 <div className="df-ai-task-row-mid">
-                  <span className="df-ai-task-project">{text.task}</span>
                   <button className="df-ai-chip-button" onClick={() => toggleMenu(i, "project")}># {finalProjectName}</button>
                   {a.recurrence ? <span className="df-ai-task-project">↻ {(a.recurrence as { frequency?: string }).frequency}</span> : null}
                 </div>
