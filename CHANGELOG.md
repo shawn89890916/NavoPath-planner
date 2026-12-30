@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 57
+
+#### 新增
+
+- AI 对话框新增语音输入，说完自动转成文字
+- 单击 Alt+N 快捷输入，长按说话松开执行
+
+#### 改进
+
+- 浮窗完整展示 AI 回复，存入对话历史可直达
+
 ### Desktop · 2.2.3 Beta 56
 
 #### 修复
@@ -4765,6 +4776,17 @@
 # NavoPath Changelog
 
 ## 2026-12-30
+
+### Desktop · 2.2.3 Beta 57
+
+#### Added
+
+- Added voice input to AI chat with automatic transcription
+- Tap Alt+N to type, hold Alt+N to speak
+
+#### Improved
+
+- Voice HUD shows full AI replies and saves them to chat history
 
 ### Desktop · 2.2.3 Beta 56
 
