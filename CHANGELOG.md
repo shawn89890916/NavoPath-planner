@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 53
+
+#### 改进
+
+- 重构 Navo AI 对话框为单一无描边画布与单一浮起输入舱：去除顶栏/底栏色带断层、嵌套子卡片与装饰性小字，精简欢迎页、进度折叠行、待添加、确认更改与澄清问答的文案与视觉层级，全界面统一现代无衬线排版。
+- 将 `@` 引用收进输入框底栏并仅在选中引用时展开徽章行，仅在免费额度剩余 10 次及以内时显示剩余提示，单条建议项隐藏多余全选按钮。
+
+#### 修复
+
+- 修复 AI 回复中「今日时间块」卡片因样式名冲突被压扁裁切的问题，现完整对齐展示各时段与时长。
+- 修复待添加卡片内标签与操作按钮比例过大、行内 `✓`/`×` 按钮垂直错位，以及圆形发送键在部分环境下显示为方圆的问题。
+
 ### Desktop · 2.2.3 Beta 52
 
 #### 改进
@@ -4731,6 +4743,18 @@
 # NavoPath Changelog
 
 ## 2026-12-30
+
+### Desktop · 2.2.3 Beta 53
+
+#### Improved
+
+- Refined the Navo AI dialog into a single borderless canvas with one floating composer, removing header/footer tonal seams, nested sub-cards, and decorative clutter while tightening copy and switching headings to clean modern sans-serif typography.
+- Moved the `@` mention trigger into the composer toolbar so the mention strip only expands when context items are attached, hid abundant quota telemetry until 10 or fewer chats remain, and hid bulk select controls on single-item suggestions.
+
+#### Fixed
+
+- Fixed the AI reply "Today's time blocks" block collapsing to a clipped 30px strip due to a stylesheet class collision so all scheduled rows render cleanly.
+- Fixed oversized metadata chips and footer buttons inside suggested-action blocks, aligned inline `✓`/`×` row buttons horizontally, and restored true circular geometry on the Send button and round controls.
 
 ### Desktop · 2.2.3 Beta 52
 
