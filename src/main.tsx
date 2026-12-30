@@ -10021,7 +10021,9 @@ if (cached?.data && cached?.settings) {
   }
 
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
-  const [voiceHudOpen, setVoiceHudOpen] = useState(false);
+  const [voiceHudSession, setVoiceHudSession] = useState<{ id: number; pressedAt: number; released: boolean } | null>(null);
+  const voiceHudSessionRef = useRef<{ id: number; pressedAt: number; released: boolean } | null>(null);
+  voiceHudSessionRef.current = voiceHudSession;
   const [coursePopover, setCoursePopover] = useState<{ background: TimelineBackgroundSlice; anchor: { x: number; y: number }; mode: "actions" | "reschedule" } | null>(null);
   const voiceHostRef = useRef<import("./voiceHudBridge").VoiceHudHost | null>(null);
   voiceHostRef.current = {
@@ -10055,17 +10057,46 @@ if (cached?.data && cached?.settings) {
   }, [productDemo]);
   useEffect(() => {
     if (productDemo || window.desktopApi?.voiceHud || settings?.voiceHudEnabled === false) return;
-    const parts = (settings?.voiceHudShortcut || "Alt+N").split("+").map((p) => p.trim().toLowerCase());
-    const key = parts.find((p) => !["alt", "option", "ctrl", "control", "shift", "meta"].includes(p)) || "n";
+    const parts = (settings?.voiceHudShortcut || "Alt+N").split("+").map((p) => p.trim().toLowerCase()).filter(Boolean);
+    const needAlt = parts.includes("alt") || parts.includes("option");
+    const needCtrl = parts.includes("ctrl") || parts.includes("control");
+    const needShift = parts.includes("shift");
+    const needMeta = parts.includes("meta") || parts.includes("cmd") || parts.includes("command") || parts.includes("super");
+    const key = parts.find((p) => !["alt", "option", "ctrl", "control", "shift", "meta", "cmd", "command", "super"].includes(p)) || "n";
+    const expectedCode = key === "space" ? "Space" : key.length === 1 ? `Key${key.toUpperCase()}` : "";
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.isComposing || e.altKey !== parts.includes("alt") || e.ctrlKey !== parts.includes("ctrl") || e.shiftKey !== parts.includes("shift") || e.metaKey !== parts.includes("meta")) return;
-      if (e.key.toLowerCase() !== key && e.code !== (key === "space" ? "Space" : `Key${key.toUpperCase()}`)) return;
+      if (e.repeat || e.isComposing || e.altKey !== needAlt || e.ctrlKey !== needCtrl || e.shiftKey !== needShift || e.metaKey !== needMeta) return;
+      if (e.key.toLowerCase() !== key && (!expectedCode || e.code !== expectedCode)) return;
       e.preventDefault();
       e.stopPropagation();
-      setVoiceHudOpen(true);
+      if (!voiceHudSessionRef.current) {
+        const now = Date.now();
+        setVoiceHudSession({ id: now, pressedAt: now, released: false });
+      }
+    };
+    const markReleased = () => {
+      if (!voiceHudSessionRef.current || voiceHudSessionRef.current.released) return;
+      setVoiceHudSession((prev) => (prev && !prev.released ? { ...prev, released: true } : prev));
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!voiceHudSessionRef.current || voiceHudSessionRef.current.released) return;
+      const k = e.key.toLowerCase();
+      const c = e.code;
+      const modifierMatch = (needAlt && (k === "alt" || k === "altgraph" || c === "AltLeft" || c === "AltRight"))
+        || (needCtrl && (k === "control" || c === "ControlLeft" || c === "ControlRight"))
+        || (needShift && (k === "shift" || c === "ShiftLeft" || c === "ShiftRight"))
+        || (needMeta && (k === "meta" || c === "MetaLeft" || c === "MetaRight"));
+      const keyMatch = k === key || (Boolean(expectedCode) && c === expectedCode);
+      if (modifierMatch || keyMatch) markReleased();
     };
     window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", markReleased);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", markReleased);
+    };
   }, [productDemo, settings?.voiceHudEnabled, settings?.voiceHudShortcut]);
   const [activeChord, setActiveChord] = useState<"G" | null>(null);
   const activeChordRef = useRef<"G" | null>(null);
@@ -13145,7 +13176,7 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && <Suspense fallback={null}><ShortcutAssistLayer lang={lang} cheatsheetOpen={shortcutsModalOpen} activeChord={activeChord} kbdSelection={kbdSelection} placing={Boolean(mobilePlacement)} onOpenCheatsheet={() => setShortcutsModalOpen(true)} onCloseCheatsheet={() => setShortcutsModalOpen(false)} onOpenSettingsShortcuts={() => { setShortcutsModalOpen(false); openSettingsSection("shortcuts"); }} /></Suspense>}
-      {!productDemo && voiceHudOpen && voiceHostRef.current && <Suspense fallback={null}><VoiceQuickHud open={voiceHudOpen} lang={lang} dark={effectiveTheme === "dark"} shortcut={settings?.voiceHudShortcut || "Alt+N"} host={voiceHostRef.current} onClose={() => setVoiceHudOpen(false)} /></Suspense>}
+      {!productDemo && voiceHudSession && voiceHostRef.current && <Suspense fallback={null}><VoiceQuickHud key={voiceHudSession.id} open pressedAt={voiceHudSession.pressedAt} shortcutReleased={voiceHudSession.released} lang={lang} dark={effectiveTheme === "dark"} shortcut={settings?.voiceHudShortcut || "Alt+N"} host={voiceHostRef.current} onClose={() => setVoiceHudSession(null)} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer

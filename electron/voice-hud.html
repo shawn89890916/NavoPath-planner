@@ -85,8 +85,9 @@
     .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
     .hud.is-closing { opacity: 0; transform: translateY(12px) scale(0.92); pointer-events: none; }
 
-    .hud[data-state="holding"] { width: 162px; padding: 8px 16px; border-radius: 999px; }
-    .hud[data-state="locked"] { width: 256px; padding: 8px 10px 8px 14px; border-radius: 999px; }
+    .hud[data-state="holding"] { width: 138px; padding: 8px 16px 8px 8px; border-radius: 999px; }
+    .hud[data-state="holding"][data-has-elapsed="true"] { width: 184px; }
+    .hud[data-state="locked"] { width: 264px; padding: 8px; border-radius: 999px; }
     .hud[data-state="transcribing"],
     .hud[data-state="thinking"] { width: 336px; padding: 10px 16px; border-radius: 24px; }
     .hud[data-state="done"],
@@ -94,7 +95,7 @@
     .hud[data-state="error"] { width: 416px; padding: 12px 14px; border-radius: 22px; }
     .hud[data-state="confirm"],
     .hud[data-state="clarify"] { width: 404px; padding: 14px; border-radius: 22px; }
-    .hud[data-state="fallback-text"] { width: 404px; padding: 8px 8px 8px 14px; border-radius: 999px; }
+    .hud[data-state="fallback-text"] { width: 404px; padding: 8px; border-radius: 999px; }
 
     .row {
       display: flex;
@@ -105,8 +106,12 @@
 
     .mic-core {
       position: relative;
+      isolation: isolate;
+      z-index: 0;
       width: 28px;
       height: 28px;
+      border: 0;
+      padding: 0;
       border-radius: 999px;
       background: var(--hud-coral);
       color: var(--hud-on-coral);
@@ -115,11 +120,12 @@
       justify-content: center;
       flex-shrink: 0;
     }
+    button.mic-core { cursor: pointer; }
 
     .mic-core::after {
       content: "";
       position: absolute;
-      inset: -4px;
+      inset: -3px;
       border-radius: 999px;
       background: var(--hud-coral-soft);
       animation: micPulse 1.5s var(--hud-ease) infinite;
@@ -127,18 +133,18 @@
     }
 
     @keyframes micPulse {
-      0%, 100% { transform: scale(0.92); opacity: 0.7; }
-      50% { transform: scale(1.18); opacity: 0.25; }
+      0%, 100% { transform: scale(0.94); opacity: 0.7; }
+      50% { transform: scale(1.14); opacity: 0.25; }
     }
 
     .wave {
       flex: 1;
-      height: 24px;
+      height: 28px;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 3px;
-      min-width: 72px;
+      min-width: 64px;
     }
 
     .wave i {
@@ -152,12 +158,18 @@
     }
 
     .elapsed {
-      font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: var(--hud-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      height: 28px;
+      min-width: 34px;
       flex-shrink: 0;
-      min-width: 28px;
-      text-align: right;
+      font: 600 12px/1 var(--hud-font);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      color: var(--hud-muted);
     }
+    .elapsed:empty { display: none; }
 
     .icon-btn {
       width: 28px;
@@ -239,6 +251,7 @@
       gap: 4px;
       flex-shrink: 0;
     }
+    .hud[data-state="locked"] .actions { gap: 6px; }
 
     .pill-btn {
       height: 28px;
@@ -323,6 +336,8 @@
     let currentClarifications = [];
     let cancelPending = false;
     let stopInFlight = false;
+    let stopRequested = false;
+    let startSeq = 0;
 
     const zh = () => lang !== "en";
     const clearAutoHide = () => { if (autoHideId) { clearTimeout(autoHideId); autoHideId = 0; } };
@@ -354,19 +369,21 @@
     function render(nextState, payload = {}) {
       state = nextState;
       hud.dataset.state = nextState;
+      delete hud.dataset.hasElapsed;
       hud.classList.remove("is-closing");
       hud.classList.add("is-open");
       clearAutoHide();
 
       if (nextState === "holding") {
-        hud.innerHTML = `<div class="row"><span class="mic-core">${MIC_SVG}</span>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
+        hud.innerHTML = `<div class="row"><button type="button" class="mic-core" id="btn-stop-holding" title="${zh() ? "停止并发送" : "Stop and send"}" aria-label="${zh() ? "停止并发送" : "Stop and send"}">${MIC_SVG}</button>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
+        hud.querySelector("#btn-stop-holding").onclick = () => stopAndSubmit();
         api?.setInteractive(false);
         return;
       }
 
       if (nextState === "locked") {
-        hud.innerHTML = `<div class="row"><span class="mic-core">${MIC_SVG}</span>${waveHtml()}<button class="icon-btn" id="btn-type" title="${zh() ? "改用文字" : "Type"}">${KEY_SVG}</button><button class="icon-btn" id="btn-cancel" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button class="icon-btn primary" id="btn-send" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div>`;
+        hud.innerHTML = `<div class="row"><span class="mic-core">${MIC_SVG}</span>${waveHtml()}<div class="actions"><button class="icon-btn" id="btn-type" title="${zh() ? "改用文字" : "Type"}">${KEY_SVG}</button><button class="icon-btn" id="btn-cancel" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button class="icon-btn primary" id="btn-send" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
         hud.querySelector("#btn-type").onclick = () => { cancelRecording(); render("fallback-text", { placeholder: zh() ? "输入指令或刚刚做了什么…" : "Say what to add or log…" }); };
         hud.querySelector("#btn-cancel").onclick = () => { cancelRecording(); dismiss(); };
@@ -428,7 +445,7 @@
 
       if (nextState === "fallback-text") {
         const placeholder = payload.placeholder || (zh() ? "输入指令，Enter 直接执行…" : "Type a command, Enter to run…");
-        hud.innerHTML = `<form class="text-form" id="text-form"><span class="mic-core" style="width:26px;height:26px">${KEY_SVG}</span><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
+        hud.innerHTML = `<form class="text-form" id="text-form"><span class="mic-core">${KEY_SVG}</span><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
         api?.setInteractive(true);
         api?.setFocusable(true);
         const input = hud.querySelector("#quick-input");
@@ -462,6 +479,7 @@
 
     function cancelRecording() {
       cancelPending = true;
+      stopRequested = false;
       stopInFlight = false;
       if (recorder && recorder.state !== "inactive") {
         try { recorder.stop(); } catch {}
@@ -474,6 +492,7 @@
     function dismiss() {
       clearAutoHide();
       cancelRecording();
+      delete hud.dataset.hasElapsed;
       api?.setFocusable(false);
       api?.setInteractive(false);
       hud.classList.add("is-closing");
@@ -541,8 +560,10 @@
     }
 
     async function startRecording(mode) {
+      const seq = ++startSeq;
       cancelRecording();
       cancelPending = false;
+      stopRequested = false;
       stopInFlight = false;
       chunks = [];
       startedAt = Date.now();
@@ -553,11 +574,13 @@
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
       } catch {
+        if (cancelPending || stopRequested || seq !== startSeq) return;
         render("fallback-text", { placeholder: zh() ? "未开启麦克风，可直接输入指令…" : "Mic unavailable — type command…" });
         return;
       }
 
-      if (cancelPending) { stopAudioGraph(); return; }
+      if (cancelPending || seq !== startSeq) { stopAudioGraph(); return; }
+      if (stopRequested) { stopAudioGraph(); dismiss(); return; }
 
       try {
         audioCtx = new AudioContext();
@@ -569,10 +592,17 @@
       } catch {}
 
       timerId = setInterval(() => {
+        const sec = (Date.now() - startedAt) / 1000;
+        if (sec >= 90) {
+          void stopAndSubmit();
+          return;
+        }
         const el = hud.querySelector("#elapsed");
         if (!el) return;
-        const sec = (Date.now() - startedAt) / 1000;
-        if (sec >= 1.5) el.textContent = `${sec.toFixed(0)}s`;
+        if (sec >= 1.5) {
+          el.textContent = `${Math.floor(sec)}s`;
+          if (state === "holding") hud.dataset.hasElapsed = "true";
+        }
       }, 250);
 
       try {
@@ -586,8 +616,10 @@
     }
 
     async function stopAndSubmit() {
-      if (stopInFlight || !recorder) {
-        if (state === "holding" || state === "locked") render("fallback-text", {});
+      if (stopInFlight) return;
+      if (!recorder) {
+        stopRequested = true;
+        if (state === "holding" || state === "locked") dismiss();
         return;
       }
       stopInFlight = true;

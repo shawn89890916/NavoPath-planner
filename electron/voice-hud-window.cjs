@@ -56,27 +56,45 @@ function acceleratorToVirtualKeys(accelerator) {
   return Array.from(new Set(vks));
 }
 
-function createHoldWatcher({ platform, spawnImpl = spawn, onRelease }) {
+function createHoldWatcher({ platform, spawnImpl = spawn, onRelease, onUnavailable }) {
   if (platform !== "win32") {
-    return { watch: () => {}, cancel: () => {}, dispose: () => {} };
+    return { watch: () => {}, cancel: () => {}, warmup: () => {}, dispose: () => {} };
   }
   let child = null;
   let watching = false;
+  let activeWatchId = 0;
+  let nextWatchId = 1;
   let buffer = "";
+
+  const notifyUnavailable = () => {
+    if (!watching) return;
+    watching = false;
+    activeWatchId = 0;
+    if (typeof onUnavailable === "function") onUnavailable();
+    else onRelease?.();
+  };
 
   const ensureProcess = () => {
     if (child && !child.killed) return child;
     const script = [
-      "Add-Type -Namespace Navo -Name Keys -MemberDefinition '[DllImport(\"user32.dll\")] public static extern short GetAsyncKeyState(int vKey);'",
+      "$ErrorActionPreference = 'Stop'",
+      "$ab = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName('NavoKeys')), [Reflection.Emit.AssemblyBuilderAccess]::Run)",
+      "$mb = $ab.DefineDynamicModule('NavoKeys')",
+      "$tb = $mb.DefineType('Keys', [Reflection.TypeAttributes]'Public, Abstract, Sealed, BeforeFieldInit')",
+      "$mi = $tb.DefinePInvokeMethod('GetAsyncKeyState', 'user32.dll', [Reflection.MethodAttributes]'Public, Static, PinvokeImpl', [Reflection.CallingConventions]::Standard, [Int16], [Type[]]@([Int32]), [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Auto)",
+      "$mi.SetImplementationFlags($mi.GetMethodImplementationFlags() -bor [Reflection.MethodImplAttributes]::PreserveSig)",
+      "$keysType = $tb.CreateType()",
       "while ($null -ne ($line = [Console]::ReadLine())) {",
       "  if ($line -eq 'quit') { break }",
       "  if ($line.StartsWith('watch ')) {",
-      "    $vks = $line.Substring(6).Trim().Split(',') | ForEach-Object { [int]$_ }",
-      "    $started = [Environment]::TickCount",
-      "    while (([Environment]::TickCount - $started) -lt 120000) {",
+      "    $parts = $line.Substring(6).Trim().Split(' ', 2)",
+      "    $id = $parts[0]",
+      "    $vks = $parts[1].Trim().Split(',') | ForEach-Object { [int]$_ }",
+      "    $sw = [Diagnostics.Stopwatch]::StartNew()",
+      "    while ($sw.ElapsedMilliseconds -lt 120000) {",
       "      $allDown = $true",
-      "      foreach ($vk in $vks) { if (([Navo.Keys]::GetAsyncKeyState($vk) -band 0x8000) -eq 0) { $allDown = $false; break } }",
-      "      if (-not $allDown) { [Console]::WriteLine('up'); [Console]::Out.Flush(); break }",
+      "      foreach ($vk in $vks) { if (($keysType::GetAsyncKeyState($vk) -band 0x8000) -eq 0) { $allDown = $false; break } }",
+      "      if (-not $allDown) { [Console]::WriteLine(\"up $id\"); [Console]::Out.Flush(); break }",
       "      Start-Sleep -Milliseconds 16",
       "    }",
       "  }",
@@ -92,19 +110,29 @@ function createHoldWatcher({ platform, spawnImpl = spawn, onRelease }) {
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() || "";
         for (const line of lines) {
-          if (line.trim() === "up" && watching) {
+          const trimmed = line.trim();
+          if (!watching || !trimmed) continue;
+          if (trimmed === "up") {
             watching = false;
-            onRelease();
+            activeWatchId = 0;
+            onRelease?.();
+            continue;
+          }
+          const match = /^up\s+(\d+)$/.exec(trimmed);
+          if (match && Number(match[1]) === activeWatchId) {
+            watching = false;
+            activeWatchId = 0;
+            onRelease?.();
           }
         }
       });
       child.on("exit", () => {
         child = null;
-        watching = false;
+        notifyUnavailable();
       });
       child.on("error", () => {
         child = null;
-        watching = false;
+        notifyUnavailable();
       });
     } catch {
       child = null;
@@ -116,15 +144,30 @@ function createHoldWatcher({ platform, spawnImpl = spawn, onRelease }) {
     watch: (vks) => {
       if (!vks.length) return;
       const proc = ensureProcess();
-      if (!proc?.stdin?.writable) return;
+      if (!proc?.stdin?.writable) {
+        watching = true;
+        notifyUnavailable();
+        return;
+      }
+      const id = nextWatchId++;
+      activeWatchId = id;
       watching = true;
-      try { proc.stdin.write(`watch ${vks.join(",")}\n`); } catch { watching = false; }
+      try {
+        proc.stdin.write(`watch ${id} ${vks.join(",")}\n`);
+      } catch {
+        notifyUnavailable();
+      }
     },
     cancel: () => {
       watching = false;
+      activeWatchId = 0;
+    },
+    warmup: () => {
+      ensureProcess();
     },
     dispose: () => {
       watching = false;
+      activeWatchId = 0;
       if (!child) return;
       try { child.stdin?.write("quit\n"); } catch {}
       try { child.kill(); } catch {}
@@ -186,16 +229,44 @@ function createVoiceHudService(deps) {
     const elapsed = nowFn() - pressedAt;
     if (elapsed < holdThresholdMs) {
       phase = "locked";
+      if (!ready && pendingShow?.payload) {
+        pendingShow.payload.mode = "locked";
+        return;
+      }
       sendToHud("voice-hud:mode", { mode: "locked" });
+      return;
+    }
+    if (!ready) {
+      pendingShow = null;
+      phase = "idle";
+      if (win && !win.isDestroyed()) {
+        win.setFocusable?.(false);
+        win.setIgnoreMouseEvents?.(true, { forward: true });
+        win.hide();
+      }
       return;
     }
     phase = "processing";
     sendToHud("voice-hud:stop-and-submit", {});
   };
 
+  const handleWatcherUnavailable = () => {
+    if (phase !== "holding") return;
+    if (nowFn() - pressedAt >= holdThresholdMs) {
+      handleRelease();
+      return;
+    }
+    phase = "locked";
+    if (!ready && pendingShow?.payload) {
+      pendingShow.payload.mode = "locked";
+      return;
+    }
+    sendToHud("voice-hud:mode", { mode: "locked" });
+  };
+
   const holdWatcher = deps.createHoldWatcher
-    ? deps.createHoldWatcher({ onRelease: handleRelease })
-    : createHoldWatcher({ platform, onRelease: handleRelease });
+    ? deps.createHoldWatcher({ onRelease: handleRelease, onUnavailable: handleWatcherUnavailable })
+    : createHoldWatcher({ platform, onRelease: handleRelease, onUnavailable: handleWatcherUnavailable });
 
   function positionOnActiveDisplay(target) {
     const point = deps.screen.getCursorScreenPoint?.() || { x: 0, y: 0 };
@@ -275,6 +346,7 @@ function createVoiceHudService(deps) {
     else pendingShow = { channel: "voice-hud:start", payload };
 
     if (phase === "holding") {
+      holdWatcher.cancel();
       const vks = acceleratorToVirtualKeys(prefs.shortcut);
       holdWatcher.watch(vks);
     }
@@ -298,7 +370,10 @@ function createVoiceHudService(deps) {
     if (!prefs.enabled) return { ok: true, registered: false, shortcut: prefs.shortcut };
     try {
       const ok = Boolean(deps.globalShortcut.register(prefs.shortcut, handleShortcutPress));
-      if (ok) registeredShortcut = prefs.shortcut;
+      if (ok) {
+        registeredShortcut = prefs.shortcut;
+        if (platform === "win32") holdWatcher.warmup?.();
+      }
       return { ok, registered: ok, shortcut: prefs.shortcut, error: ok ? undefined : "SHORTCUT_IN_USE" };
     } catch {
       return { ok: false, registered: false, shortcut: prefs.shortcut, error: "INVALID_SHORTCUT" };
@@ -423,6 +498,7 @@ module.exports = {
   DEFAULT_VOICE_SHORTCUT,
   HOLD_THRESHOLD_MS,
   acceleratorToVirtualKeys,
+  createHoldWatcher,
   createVoiceHudService,
   normalizeShortcut,
 };

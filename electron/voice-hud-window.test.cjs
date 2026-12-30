@@ -1,27 +1,36 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { acceleratorToVirtualKeys, createVoiceHudService, normalizeShortcut } = require("./voice-hud-window.cjs");
+const { acceleratorToVirtualKeys, createHoldWatcher, createVoiceHudService, normalizeShortcut } = require("./voice-hud-window.cjs");
+const { EventEmitter } = require("node:events");
+const { PassThrough } = require("node:stream");
 
-function createFakeHarness({ platform = "win32", nowSeq = [0, 400] } = {}) {
+function createFakeHarness({ platform = "win32", nowSeq = [0, 400], deferLoad = false } = {}) {
   const sent = [];
   const mainSent = [];
   let registered = new Map();
   let ipcHandlers = new Map();
   let ipcListeners = new Map();
   let watcher = null;
+  let lastWindow = null;
   let nowIdx = 0;
 
   class FakeWindow {
     constructor() {
       this.destroyed = false;
       this.shown = false;
+      this._finishLoad = null;
+      lastWindow = this;
       this.webContents = {
         on: (event, fn) => {
-          if (event === "did-finish-load") setImmediate(fn);
+          if (event === "did-finish-load") {
+            this._finishLoad = fn;
+            if (!deferLoad) setImmediate(fn);
+          }
         },
         send: (channel, payload) => sent.push({ channel, payload }),
       };
     }
+    triggerLoad() { this._finishLoad?.(); }
     isDestroyed() { return this.destroyed; }
     on() {}
     setBounds() {}
@@ -65,6 +74,7 @@ function createFakeHarness({ platform = "win32", nowSeq = [0, 400] } = {}) {
         cancel() { this.watching = false; },
         dispose() { this.watching = false; },
         emitRelease() { opts.onRelease(); },
+        emitUnavailable() { opts.onUnavailable?.(); },
       };
       return watcher;
     },
@@ -72,7 +82,7 @@ function createFakeHarness({ platform = "win32", nowSeq = [0, 400] } = {}) {
     writePreferences: () => {},
   });
 
-  return { service, sent, mainSent, registered, ipcHandlers, ipcListeners, getWatcher: () => watcher };
+  return { service, sent, mainSent, registered, ipcHandlers, ipcListeners, getWatcher: () => watcher, getWindow: () => lastWindow };
 }
 
 test("normalizes shortcuts and converts accelerators to virtual keys", () => {
@@ -123,3 +133,85 @@ test("short tap (<260ms) locks hands-free mode and second tap submits", async ()
   assert.equal(h.sent.some((item) => item.channel === "voice-hud:stop-and-submit"), true);
   h.service.dispose();
 });
+
+test("release before did-finish-load cancels pending long-press and locks short-tap", async () => {
+  const longHarness = createFakeHarness({ nowSeq: [1000, 1450], deferLoad: true });
+  longHarness.service.registerIpc();
+  longHarness.service.initShortcut();
+  longHarness.service.triggerShortcutForTest();
+  assert.equal(longHarness.service.getPhase(), "holding");
+
+  longHarness.getWatcher().emitRelease();
+  assert.equal(longHarness.service.getPhase(), "idle");
+  assert.equal(longHarness.getWindow().shown, false);
+  longHarness.getWindow().triggerLoad();
+  assert.equal(longHarness.sent.some((item) => item.channel === "voice-hud:start"), false);
+  longHarness.service.dispose();
+
+  const shortHarness = createFakeHarness({ nowSeq: [1000, 1120], deferLoad: true });
+  shortHarness.service.registerIpc();
+  shortHarness.service.initShortcut();
+  shortHarness.service.triggerShortcutForTest();
+  shortHarness.getWatcher().emitRelease();
+  assert.equal(shortHarness.service.getPhase(), "locked");
+  shortHarness.getWindow().triggerLoad();
+  assert.equal(shortHarness.sent.some((item) => item.channel === "voice-hud:start" && item.payload.mode === "locked"), true);
+  shortHarness.service.dispose();
+});
+
+test("hold watcher crash/exit triggers onUnavailable and recovers holding phase", async () => {
+  let unavailableCalls = 0;
+  let releaseCalls = 0;
+  const fakeChild = new EventEmitter();
+  fakeChild.stdin = new PassThrough();
+  fakeChild.stdout = new PassThrough();
+  fakeChild.killed = false;
+  fakeChild.kill = () => { fakeChild.killed = true; };
+
+  const watcher = createHoldWatcher({
+    platform: "win32",
+    spawnImpl: () => fakeChild,
+    onRelease: () => { releaseCalls += 1; },
+    onUnavailable: () => { unavailableCalls += 1; },
+  });
+
+  watcher.watch([0x12, 0x4e]);
+  fakeChild.stdout.write("up 999\n");
+  assert.equal(releaseCalls, 0);
+  fakeChild.emit("exit", 1);
+  assert.equal(unavailableCalls, 1);
+
+  const h = createFakeHarness({ nowSeq: [1000, 1120] });
+  h.service.registerIpc();
+  h.service.initShortcut();
+  h.service.triggerShortcutForTest();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.service.getPhase(), "holding");
+  h.getWatcher().emitUnavailable();
+  assert.equal(h.service.getPhase(), "locked");
+  h.service.dispose();
+});
+
+if (process.platform === "win32") {
+  test("live win32 hold watcher detects released Alt+N without Add-Type temp DLL", async () => {
+    const start = Date.now();
+    let released = false;
+    let unavailable = false;
+    const watcher = createHoldWatcher({
+      platform: "win32",
+      onRelease: () => { released = true; },
+      onUnavailable: () => { unavailable = true; },
+    });
+    try {
+      watcher.watch([0x12, 0x4e]);
+      const deadline = Date.now() + 3000;
+      while (!released && !unavailable && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.equal(unavailable, false, "watcher should not crash/exit");
+      assert.equal(released, true, `expected release within 3s (elapsed ${Date.now() - start}ms)`);
+    } finally {
+      watcher.dispose();
+    }
+  });
+}

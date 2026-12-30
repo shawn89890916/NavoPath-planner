@@ -15,19 +15,44 @@ const HOLD_THRESHOLD_MS = 260;
 
 type HudVisualState = "holding" | "locked" | "transcribing" | "thinking" | "done" | "confirm" | "clarify" | "undone" | "fallback-text" | "error";
 
-export function matchVoiceShortcut(event: KeyboardEvent, shortcut = "Alt+N"): boolean {
+function parseVoiceShortcut(shortcut = "Alt+N") {
   const parts = shortcut.split("+").map((part) => part.trim().toLowerCase()).filter(Boolean);
-  if (!parts.length) return false;
-  const needAlt = parts.includes("alt") || parts.includes("option");
-  const needCtrl = parts.includes("ctrl") || parts.includes("control");
-  const needShift = parts.includes("shift");
-  const needMeta = parts.includes("meta") || parts.includes("cmd") || parts.includes("command") || parts.includes("super");
-  const keyToken = parts.find((part) => !["alt", "option", "ctrl", "control", "shift", "meta", "cmd", "command", "super"].includes(part));
+  return {
+    needAlt: parts.includes("alt") || parts.includes("option"),
+    needCtrl: parts.includes("ctrl") || parts.includes("control"),
+    needShift: parts.includes("shift"),
+    needMeta: parts.includes("meta") || parts.includes("cmd") || parts.includes("command") || parts.includes("super"),
+    keyToken: parts.find((part) => !["alt", "option", "ctrl", "control", "shift", "meta", "cmd", "command", "super"].includes(part)) || "",
+  };
+}
+
+export function matchVoiceShortcut(event: KeyboardEvent, shortcut = "Alt+N"): boolean {
+  const { needAlt, needCtrl, needShift, needMeta, keyToken } = parseVoiceShortcut(shortcut);
   if (!keyToken) return false;
   if (event.altKey !== needAlt || event.ctrlKey !== needCtrl || event.shiftKey !== needShift || event.metaKey !== needMeta) return false;
-  const codeMatch = keyToken.length === 1 && event.code === `Key${keyToken.toUpperCase()}`;
+  const codeMatch = keyToken === "space"
+    ? event.code === "Space"
+    : keyToken.length === 1 && event.code === `Key${keyToken.toUpperCase()}`;
   const keyMatch = event.key.toLowerCase() === keyToken;
   return codeMatch || keyMatch;
+}
+
+export function matchesVoiceReleaseKey(event: KeyboardEvent, shortcut = "Alt+N"): boolean {
+  const { needAlt, needCtrl, needShift, needMeta, keyToken } = parseVoiceShortcut(shortcut);
+  if (!keyToken) return false;
+  const key = event.key.toLowerCase();
+  const code = event.code;
+  const modifierMatch = (needAlt && (key === "alt" || key === "altgraph" || code === "AltLeft" || code === "AltRight"))
+    || (needCtrl && (key === "control" || code === "ControlLeft" || code === "ControlRight"))
+    || (needShift && (key === "shift" || code === "ShiftLeft" || code === "ShiftRight"))
+    || (needMeta && (key === "meta" || code === "MetaLeft" || code === "MetaRight"));
+  const expectedCode = keyToken === "space"
+    ? "Space"
+    : keyToken.length === 1
+      ? `Key${keyToken.toUpperCase()}`
+      : "";
+  const keyMatch = key === keyToken || (Boolean(expectedCode) && code === expectedCode);
+  return modifierMatch || keyMatch;
 }
 
 export default function VoiceQuickHud({
@@ -35,6 +60,8 @@ export default function VoiceQuickHud({
   lang,
   dark,
   shortcut = "Alt+N",
+  pressedAt,
+  shortcutReleased = false,
   host,
   onClose,
 }: {
@@ -42,6 +69,8 @@ export default function VoiceQuickHud({
   lang: Language;
   dark: boolean;
   shortcut?: string;
+  pressedAt?: number;
+  shortcutReleased?: boolean;
   host: VoiceHudHost;
   onClose: () => void;
 }) {
@@ -65,6 +94,9 @@ export default function VoiceQuickHud({
   const timerRef = useRef(0);
   const autoHideRef = useRef(0);
   const cancelledRef = useRef(false);
+  const stopRequestedRef = useRef(false);
+  const releaseHandledRef = useRef(false);
+  const startSeqRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   stateRef.current = state;
@@ -82,6 +114,7 @@ export default function VoiceQuickHud({
 
   const cancelAll = () => {
     cancelledRef.current = true;
+    stopRequestedRef.current = false;
     clearAutoHide();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       try { recorderRef.current.stop(); } catch { /* noop */ }
@@ -116,10 +149,13 @@ export default function VoiceQuickHud({
   };
 
   const startRecording = async () => {
+    const seq = ++startSeqRef.current;
     cancelAll();
     cancelledRef.current = false;
+    stopRequestedRef.current = false;
+    releaseHandledRef.current = false;
     chunksRef.current = [];
-    pressedAtRef.current = Date.now();
+    pressedAtRef.current = pressedAt || Date.now();
     setElapsedSec(0);
     setDraft("");
     setStatus(null);
@@ -129,7 +165,11 @@ export default function VoiceQuickHud({
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
-      if (cancelledRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+      if (cancelledRef.current || stopRequestedRef.current || seq !== startSeqRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        if (stopRequestedRef.current && !cancelledRef.current && seq === startSeqRef.current) onClose();
+        return;
+      }
       streamRef.current = stream;
       try {
         const ctx = new AudioContext();
@@ -143,7 +183,12 @@ export default function VoiceQuickHud({
       } catch { /* audio visualization optional */ }
 
       timerRef.current = window.setInterval(() => {
-        setElapsedSec((Date.now() - pressedAtRef.current) / 1000);
+        const nextSec = (Date.now() - pressedAtRef.current) / 1000;
+        if (nextSec >= 90) {
+          void stopAndSubmit();
+          return;
+        }
+        setElapsedSec(nextSec);
       }, 250);
 
       const recorder = new MediaRecorder(stream);
@@ -151,6 +196,7 @@ export default function VoiceQuickHud({
       recorder.start(80);
       recorderRef.current = recorder;
     } catch {
+      if (cancelledRef.current || stopRequestedRef.current || seq !== startSeqRef.current) return;
       emitStatus({
         phase: "fallback-text",
         placeholder: zh ? "未开启麦克风，直接输入指令…" : "Mic unavailable — type command…",
@@ -161,8 +207,10 @@ export default function VoiceQuickHud({
   const stopAndSubmit = async () => {
     const recorder = recorderRef.current;
     if (!recorder) {
+      stopRequestedRef.current = true;
       if (stateRef.current === "holding" || stateRef.current === "locked") {
-        emitStatus({ phase: "fallback-text", placeholder: zh ? "输入指令或刚刚做了什么…" : "Type what to add or log…" });
+        cancelAll();
+        onClose();
       }
       return;
     }
@@ -189,11 +237,24 @@ export default function VoiceQuickHud({
     }
   };
 
+  const handleHoldRelease = () => {
+    if (stateRef.current !== "holding" || releaseHandledRef.current) return;
+    releaseHandledRef.current = true;
+    const heldMs = Date.now() - pressedAtRef.current;
+    if (heldMs < HOLD_THRESHOLD_MS) setState("locked");
+    else void stopAndSubmit();
+  };
+
   useEffect(() => {
     if (!open) { cancelAll(); return; }
     void startRecording();
     return () => cancelAll();
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !shortcutReleased) return;
+    handleHoldRelease();
+  }, [open, shortcutReleased]);
 
   useEffect(() => {
     if (!open) return;
@@ -208,25 +269,32 @@ export default function VoiceQuickHud({
     if (!open) return;
     const onKeyUp = (e: KeyboardEvent) => {
       if (stateRef.current !== "holding") return;
-      const key = shortcut.split("+").pop()?.trim().toLowerCase() || "n";
-      if (e.key === "Alt" || e.key.toLowerCase() === key || e.code === `Key${key.toUpperCase()}`) {
-        const heldMs = Date.now() - pressedAtRef.current;
-        if (heldMs < HOLD_THRESHOLD_MS) setState("locked");
-        else void stopAndSubmit();
-      }
+      if (matchesVoiceReleaseKey(e, shortcut)) handleHoldRelease();
+    };
+    const onBlur = () => {
+      if (stateRef.current === "holding") handleHoldRelease();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden" && stateRef.current === "holding") handleHoldRelease();
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); cancelAll(); onClose(); return; }
-      if (stateRef.current === "locked" && matchVoiceShortcut(e, shortcut)) {
-        e.preventDefault();
-        void stopAndSubmit();
+      if (matchVoiceShortcut(e, shortcut)) {
+        if (stateRef.current === "locked" || (stateRef.current === "holding" && Date.now() - pressedAtRef.current >= HOLD_THRESHOLD_MS)) {
+          e.preventDefault();
+          void stopAndSubmit();
+        }
       }
     };
     window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [open, shortcut, onClose]);
 
@@ -239,11 +307,14 @@ export default function VoiceQuickHud({
   const keyIcon = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" /></svg>;
   const alertIcon = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 8v5" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></svg>;
 
+  const showElapsed = state === "holding" && elapsedSec >= 1.5;
+
   return createPortal(
     <div className={`df-vhud-stage${dark ? " is-dark" : ""}`}>
       <div
         className="df-vhud"
         data-state={state}
+        data-has-elapsed={showElapsed ? "true" : undefined}
         role="status"
         aria-live="polite"
         onMouseEnter={() => { setHovered(true); clearAutoHide(); }}
@@ -251,19 +322,30 @@ export default function VoiceQuickHud({
       >
         {(state === "holding" || state === "locked") && (
           <div className="df-vhud-row">
-            <span className="df-vhud-mic">{micIcon}</span>
+            {state === "holding" ? (
+              <button
+                type="button"
+                className="df-vhud-mic"
+                aria-label={zh ? "停止并发送" : "Stop and send"}
+                onClick={() => void stopAndSubmit()}
+              >
+                {micIcon}
+              </button>
+            ) : (
+              <span className="df-vhud-mic">{micIcon}</span>
+            )}
             <div className="df-vhud-wave">
               {Array.from({ length: 10 }, (_, idx) => (
                 <i key={idx} ref={(el) => { barsRef.current[idx] = el; }} />
               ))}
             </div>
-            {state === "holding" && elapsedSec >= 1.5 && <span className="df-vhud-elapsed">{Math.floor(elapsedSec)}s</span>}
+            {showElapsed && <span className="df-vhud-elapsed">{Math.floor(elapsedSec)}s</span>}
             {state === "locked" && (
-              <>
+              <div className="df-vhud-actions">
                 <button type="button" className="df-vhud-icon" aria-label={zh ? "改用文字" : "Type"} onClick={() => { cancelAll(); emitStatus({ phase: "fallback-text", placeholder: zh ? "输入指令或刚刚做了什么…" : "Type what to add or log…" }); }}>{keyIcon}</button>
                 <button type="button" className="df-vhud-icon" aria-label={zh ? "取消" : "Cancel"} onClick={() => { cancelAll(); onClose(); }}>{closeIcon}</button>
                 <button type="button" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"} onClick={() => void stopAndSubmit()}>{sendIcon}</button>
-              </>
+              </div>
             )}
           </div>
         )}
@@ -330,7 +412,7 @@ export default function VoiceQuickHud({
             if (!text) return;
             void runVoiceTextCommand(text, host, emitStatus);
           }}>
-            <span className="df-vhud-mic is-sm">{keyIcon}</span>
+            <span className="df-vhud-mic">{keyIcon}</span>
             <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={status?.placeholder || (zh ? "输入指令，Enter 直接执行…" : "Type command, Enter to run…")} />
             <button type="submit" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"}>{sendIcon}</button>
           </form>

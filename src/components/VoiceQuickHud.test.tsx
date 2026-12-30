@@ -1,0 +1,238 @@
+import { createElement, type ReactNode } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import VoiceQuickHud, { matchesVoiceReleaseKey } from "./VoiceQuickHud";
+import type { VoiceHudHost } from "../voiceHudBridge";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("react-dom", () => ({
+  createPortal: (node: ReactNode) => node,
+}));
+
+vi.mock("../voiceHudBridge", () => ({
+  recordBlobToWavBase64: vi.fn(async () => "ZmFrZS13YXY="),
+  runVoiceAudioToCommand: vi.fn(async (_p, _h, emit) => {
+    emit({ phase: "done", summary: "Added task" });
+    return { phase: "done", summary: "Added task" };
+  }),
+  runVoiceHudAction: vi.fn(async () => ({ phase: "undone" })),
+  runVoiceTextCommand: vi.fn(async () => ({ phase: "done" })),
+}));
+
+function makeHost(): VoiceHudHost {
+  return {
+    lang: "zh",
+    isCloud: () => false,
+    getData: () => null,
+    getSettings: () => null,
+    refreshRemote: async () => {},
+    applyClientActions: () => {},
+    openAiPanel: () => {},
+    sendFallbackText: async () => {},
+  };
+}
+
+class FakeEventTarget {
+  private map = new Map<string, Set<(event: unknown) => void>>();
+  addEventListener(type: string, fn: (event: unknown) => void) {
+    let set = this.map.get(type);
+    if (!set) { set = new Set(); this.map.set(type, set); }
+    set.add(fn);
+  }
+  removeEventListener(type: string, fn: (event: unknown) => void) {
+    this.map.get(type)?.delete(fn);
+  }
+  dispatch(type: string, event: unknown) {
+    for (const fn of Array.from(this.map.get(type) || [])) fn(event);
+  }
+}
+
+describe("matchesVoiceReleaseKey", () => {
+  it("matches Alt variants and trigger key/code", () => {
+    expect(matchesVoiceReleaseKey({ key: "Alt", code: "AltLeft" } as KeyboardEvent, "Alt+N")).toBe(true);
+    expect(matchesVoiceReleaseKey({ key: "AltGraph", code: "AltRight" } as KeyboardEvent, "Alt+N")).toBe(true);
+    expect(matchesVoiceReleaseKey({ key: "Process", code: "AltLeft" } as KeyboardEvent, "Alt+N")).toBe(true);
+    expect(matchesVoiceReleaseKey({ key: "Process", code: "AltRight" } as KeyboardEvent, "Alt+N")).toBe(true);
+    expect(matchesVoiceReleaseKey({ key: "n", code: "KeyN" } as KeyboardEvent, "Alt+N")).toBe(true);
+    expect(matchesVoiceReleaseKey({ key: "x", code: "KeyN" } as KeyboardEvent, "Alt+N")).toBe(true);
+    expect(matchesVoiceReleaseKey({ key: "a", code: "KeyA" } as KeyboardEvent, "Alt+N")).toBe(false);
+    expect(matchesVoiceReleaseKey({ key: "Control", code: "ControlLeft" } as KeyboardEvent, "Alt+N")).toBe(false);
+    expect(matchesVoiceReleaseKey({ key: "Control", code: "ControlLeft" } as KeyboardEvent, "Ctrl+Space")).toBe(true);
+  });
+});
+
+describe("VoiceQuickHud stop-on-release", () => {
+  let trackStop: ReturnType<typeof vi.fn<() => void>>;
+  let recorderStart: ReturnType<typeof vi.fn<() => void>>;
+  let recorderStop: ReturnType<typeof vi.fn<() => void>>;
+  let fakeWindow: FakeEventTarget & {
+    setTimeout: typeof setTimeout;
+    clearTimeout: typeof clearTimeout;
+    setInterval: typeof setInterval;
+    clearInterval: typeof clearInterval;
+  };
+  let fakeDocument: FakeEventTarget & { body: object; visibilityState: string };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    trackStop = vi.fn<() => void>();
+    recorderStart = vi.fn<() => void>();
+    recorderStop = vi.fn<() => void>();
+    const winTarget = new FakeEventTarget();
+    fakeWindow = Object.assign(winTarget, {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+    });
+    fakeDocument = Object.assign(new FakeEventTarget(), { body: {}, visibilityState: "visible" });
+
+    class MockMediaRecorder {
+      state = "inactive";
+      mimeType = "audio/webm";
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      private listeners = new Map<string, Array<() => void>>();
+      addEventListener(type: string, fn: () => void) {
+        const list = this.listeners.get(type) || [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      start() {
+        this.state = "recording";
+        recorderStart();
+        this.ondataavailable?.({ data: new Blob(["abc"], { type: "audio/webm" }) });
+      }
+      stop() {
+        this.state = "inactive";
+        recorderStop();
+        for (const fn of this.listeners.get("stop") || []) fn();
+      }
+    }
+
+    vi.stubGlobal("window", fakeWindow);
+    vi.stubGlobal("document", fakeDocument);
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => ({
+          getTracks: () => [{ stop: trackStop }],
+        })),
+      },
+    });
+    vi.stubGlobal("MediaRecorder", MockMediaRecorder);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("stops and submits on keyup after hold threshold and toggles data-has-elapsed", async () => {
+    const onClose = vi.fn();
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt: Date.now(),
+        host: makeHost(),
+        onClose,
+      }));
+      await Promise.resolve();
+    });
+    const hud = () => tree.root.findByProps({ role: "status" });
+    expect(hud().props["data-state"]).toBe("holding");
+    expect(hud().props["data-has-elapsed"]).toBeUndefined();
+
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(hud().props["data-has-elapsed"]).toBe("true");
+    expect(tree.root.findByProps({ className: "df-vhud-elapsed" }).children.join("")).toBe("2s");
+
+    await act(async () => {
+      fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(recorderStop).toHaveBeenCalledTimes(1);
+    expect(trackStop).toHaveBeenCalled();
+    expect(hud().props["data-state"]).toBe("done");
+    act(() => { tree.unmount(); });
+  });
+
+  it("never starts zombie MediaRecorder when released while getUserMedia is pending", async () => {
+    let resolveStream!: (stream: { getTracks: () => Array<{ stop: () => void }> }) => void;
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: vi.fn(() => new Promise((resolve) => { resolveStream = resolve; })),
+      },
+    });
+
+    const onClose = vi.fn();
+    const pressedAt = Date.now() - 400;
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt,
+        shortcutReleased: false,
+        host: makeHost(),
+        onClose,
+      }));
+    });
+
+    await act(async () => {
+      tree.update(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt,
+        shortcutReleased: true,
+        host: makeHost(),
+        onClose,
+      }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveStream({ getTracks: () => [{ stop: trackStop }] });
+      await Promise.resolve();
+    });
+    expect(recorderStart).not.toHaveBeenCalled();
+    expect(trackStop).toHaveBeenCalledTimes(1);
+    act(() => { tree.unmount(); });
+  });
+
+  it("stops recording on window blur after holding", async () => {
+    const onClose = vi.fn();
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt: Date.now(),
+        host: makeHost(),
+        onClose,
+      }));
+      await Promise.resolve();
+    });
+    await act(async () => { vi.advanceTimersByTime(500); });
+    await act(async () => {
+      fakeWindow.dispatch("blur", {});
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(recorderStop).toHaveBeenCalledTimes(1);
+    expect(trackStop).toHaveBeenCalled();
+    act(() => { tree.unmount(); });
+  });
+});

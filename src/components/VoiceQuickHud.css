@@ -43,6 +43,9 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+.df-vhud,
+.df-vhud * { box-sizing: border-box; }
+
 .df-vhud {
   pointer-events: auto;
   background: var(--vhud-bg);
@@ -59,8 +62,9 @@
   transition: width 320ms var(--vhud-ease), border-radius 280ms var(--vhud-ease), padding 260ms var(--vhud-ease);
 }
 
-.df-vhud[data-state="holding"] { width: 162px; padding: 8px 16px; border-radius: 999px; }
-.df-vhud[data-state="locked"] { width: 256px; padding: 8px 10px 8px 14px; border-radius: 999px; }
+.df-vhud[data-state="holding"] { width: 138px; padding: 8px 16px 8px 8px; border-radius: 999px; }
+.df-vhud[data-state="holding"][data-has-elapsed="true"] { width: 184px; }
+.df-vhud[data-state="locked"] { width: 264px; padding: 8px; border-radius: 999px; }
 .df-vhud[data-state="transcribing"],
 .df-vhud[data-state="thinking"] { width: 336px; padding: 10px 16px; border-radius: 24px; }
 .df-vhud[data-state="done"],
@@ -68,15 +72,19 @@
 .df-vhud[data-state="error"] { width: 416px; padding: 12px 14px; border-radius: 22px; }
 .df-vhud[data-state="confirm"],
 .df-vhud[data-state="clarify"] { width: 404px; padding: 14px; border-radius: 22px; }
-.df-vhud[data-state="fallback-text"] { width: 404px; padding: 8px 8px 8px 14px; border-radius: 999px; }
+.df-vhud[data-state="fallback-text"] { width: 404px; padding: 8px; border-radius: 999px; }
 
 .df-vhud-row { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .df-vhud-stack { display: grid; gap: 10px; }
 
 .df-vhud-mic {
   position: relative;
+  isolation: isolate;
+  z-index: 0;
   width: 28px;
   height: 28px;
+  border: 0;
+  padding: 0;
   border-radius: 999px;
   background: var(--vhud-coral);
   color: var(--vhud-on-coral);
@@ -85,29 +93,29 @@
   justify-content: center;
   flex-shrink: 0;
 }
-.df-vhud-mic.is-sm { width: 26px; height: 26px; }
+button.df-vhud-mic { cursor: pointer; }
 .df-vhud-mic::after {
   content: "";
   position: absolute;
-  inset: -4px;
+  inset: -3px;
   border-radius: 999px;
   background: var(--vhud-coral-soft);
   animation: dfVhudPulse 1.5s var(--vhud-ease) infinite;
   z-index: -1;
 }
 @keyframes dfVhudPulse {
-  0%, 100% { transform: scale(0.92); opacity: 0.7; }
-  50% { transform: scale(1.18); opacity: 0.25; }
+  0%, 100% { transform: scale(0.94); opacity: 0.7; }
+  50% { transform: scale(1.14); opacity: 0.25; }
 }
 
 .df-vhud-wave {
   flex: 1;
-  height: 24px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  min-width: 72px;
+  min-width: 64px;
 }
 .df-vhud-wave i {
   display: block;
@@ -119,10 +127,16 @@
 }
 
 .df-vhud-elapsed {
-  font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 28px;
+  min-width: 34px;
+  flex-shrink: 0;
+  font: 600 12px/1 var(--paper-sans, sans-serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--vhud-muted);
-  min-width: 24px;
-  text-align: right;
 }
 
 .df-vhud-icon {
@@ -181,6 +195,7 @@
 @keyframes dfVhudCheck { to { stroke-dashoffset: 0; } }
 
 .df-vhud-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.df-vhud[data-state="locked"] .df-vhud-actions { gap: 6px; }
 .df-vhud-actions.is-end { justify-content: flex-end; }
 .df-vhud-pill {
   height: 28px;

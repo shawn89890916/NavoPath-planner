@@ -2,6 +2,13 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 56
+
+#### 修复
+
+- 修复长按 Alt+N 松开后无法停止录音的问题
+- 修复语音浮窗计时裁切与元素对齐偏差
+
 ### Desktop · 2.2.3 Beta 55
 
 #### 新增
@@ -62,6 +69,7 @@
 
 #### 修复
 
+- 网页端同步修复长按 Alt+N 松开后无法停止录音以及语音浮窗计时裁切、元素未对齐的问题。
 - 网页端同步修复 AI 回复中「今日时间块」卡片被压扁裁切、待添加卡片标签与按钮比例失衡及圆形发送键畸变的问题。
 
 ### Cloud
@@ -4764,6 +4772,13 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 56
+
+#### Fixed
+
+- Fixed hold Alt+N voice recording not stopping on release
+- Fixed voice HUD timer clipping and element alignment
+
 ### Desktop · 2.2.3 Beta 55
 
 #### Added
@@ -4824,6 +4839,7 @@
 
 #### Fixed
 
+- Web also fixes hold Alt+N voice recording failing to stop on release and voice HUD timer clipping and misalignment.
 - Web also fixes the clipped AI "Today's time blocks" block, oversized suggested-action chips and buttons, and non-circular send button rendering.
 
 ### Cloud
