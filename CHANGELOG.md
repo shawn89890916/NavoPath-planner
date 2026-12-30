@@ -2,6 +2,13 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 56
+
+#### 修复
+
+- 修复长按 Alt+N 松开后无法停止录音的问题
+- 修复语音浮窗计时裁切与元素对齐偏差
+
 ### Desktop · 2.2.3 Beta 54
 
 #### 新增
@@ -4758,6 +4765,13 @@
 # NavoPath Changelog
 
 ## 2026-12-30
+
+### Desktop · 2.2.3 Beta 56
+
+#### Fixed
+
+- Fixed hold Alt+N voice recording not stopping on release
+- Fixed voice HUD timer clipping and element alignment
 
 ### Desktop · 2.2.3 Beta 54
 
