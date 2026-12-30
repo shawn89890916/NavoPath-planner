@@ -1,5 +1,14 @@
 # NavoPath 更新日志
 
+## 2026-12-30
+
+### Desktop · 2.2.3 Beta 52
+
+#### 改进
+
+- 全面优化 Navo AI 对话面板的视觉与排版样式：去除外框、标题栏、按钮、卡片、输入框与历史抽屉的多余描边，改为柔和层次底色与轻阴影分隔。
+- 升级 AI 对话内容与可视化组件呈现：优化消息气泡、Markdown 代码块与表格、时间块卡片、动作卡片、澄清卡片与附件预览样式，并修复深色模式下主操作按钮对比度，使明暗主题均保持清晰一致。
+
 ## 2026-12-28
 
 ### Desktop · 2.2.3 Beta 51
@@ -4720,6 +4729,15 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2026-12-30
+
+### Desktop · 2.2.3 Beta 52
+
+#### Improved
+
+- Redesigned the Navo AI chat panel with a borderless, stroke-free visual style across the outer panel, header controls, menus, input dock, and history drawer, using soft layered surfaces and subtle elevation instead of borders.
+- Upgraded AI conversation visual styling across message bubbles, Markdown code blocks and tables, time-block cards, action cards, clarification prompts, and attachment previews, and fixed primary button contrast in dark mode for consistent legibility across light and dark themes.
 
 ## 2026-12-28
 
