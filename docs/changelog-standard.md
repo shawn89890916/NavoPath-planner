@@ -134,6 +134,21 @@ Never include any of the following in `CHANGELOG.md`:
 
 Purely internal changes (tests-only PRs, CI/tooling scripts, documentation updates, or internal refactors with no observable behavior change) do **not** require a user-facing `CHANGELOG.md` entry. Do not pad `CHANGELOG.md` with internal engineering notes just to satisfy a check.
 
+### In-App Update Highlights (≤ 20 Tokens per Point)
+
+For every new Desktop release after `2.2.3-beta.53`, each highlight point shown in the in-app update notice (the top 3 bullets per language extracted from `### Desktop · <DisplayVersion>`, prioritized by `Security & Compatibility`, `Added`, `Fixed`, then `Improved` round-robin) must stay at **20 tokens or fewer** (`MAX_HIGHLIGHT_TOKENS = 20`).
+
+- **Token counting rule** (deterministic, after stripping Markdown links, images, HTML tags, URLs, emphasis markers, and control characters):
+  - Each CJK character (`Han`, `Hiragana`, `Katakana`, `Hangul`) counts as 1 token.
+  - Each ASCII word or number sequence (`[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)?`) counts as 1 token.
+  - Each remaining non-whitespace punctuation or symbol counts as 1 token.
+- **Enforcement**:
+  - `node scripts/changelog-maintain.mjs --check` rejects any Desktop release `> 2.2.3-beta.53` whose top 3 Chinese or English in-app highlights exceed 20 tokens.
+  - `electron/update-highlights.cjs` enforces the same 20-token hard cap when writing release manifests (`latest.yml` / `beta.yml`) and displaying installed highlights at runtime, truncating on clean token boundaries with `…` if ever given longer input.
+- **Examples**:
+  - ZH (`12` tokens): `优化 AI 对话框布局与对比度。`
+  - EN (`7` tokens): `Simplified AI dialog layout and contrast.`
+
 ---
 
 ## 5. Complete Format Example

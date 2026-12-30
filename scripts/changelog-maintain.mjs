@@ -5,6 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
+const { gt } = require("semver");
+const { MAX_HIGHLIGHTS, MAX_HIGHLIGHT_TOKENS, countHighlightTokens } = require("../electron/update-highlights.cjs");
+const HIGHLIGHT_TOKEN_POLICY_SINCE = "2.2.3-beta.53";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_CHANGELOG_PATH = path.join(REPO_ROOT, "CHANGELOG.md");
 const DEFAULT_AUDIT_PATH = path.join(REPO_ROOT, "docs", "changelog-migration-audit.md");
@@ -48,6 +51,12 @@ export function desktopTagToDisplayVersion(tag) {
   const m = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-beta\.([1-9]\d*))?$/.exec(tag);
   if (!m) return null;
   return m[2] ? `${m[1]} Beta ${m[2]}` : m[1];
+}
+
+export function desktopDisplayVersionToSemver(version) {
+  const m = /^((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?: Beta ([1-9]\d*))?$/.exec(String(version || "").trim());
+  if (!m) return null;
+  return m[2] ? `${m[1]}-beta.${m[2]}` : m[1];
 }
 
 export function parseComponentHeading(heading, lang, date) {
@@ -351,6 +360,34 @@ export function validateChangelog(source, options = {}) {
     throw new Error(`CHANGELOG.md bilingual parity check failed:\n- ${parityErrors.join("\n- ")}`);
   }
 
+  const highlightErrors = [];
+  for (const zDate of zh.dates) {
+    const eDate = enByDate.get(zDate.date);
+    if (!eDate) continue;
+    const eComps = new Map(eDate.components.map((c) => [c.key, c]));
+    for (const zComp of zDate.components) {
+      if (zComp.type !== "Desktop" || zComp.tbd) continue;
+      const semverVer = desktopDisplayVersionToSemver(zComp.version);
+      if (!semverVer || !gt(semverVer, HIGHLIGHT_TOKEN_POLICY_SINCE)) continue;
+      const eComp = eComps.get(zComp.key);
+      if (!eComp) continue;
+      const candidates = selectDesktopHighlightsFromEntry(zComp, eComp, MAX_HIGHLIGHTS);
+      for (const lang of ["zh", "en"]) {
+        for (const bullet of candidates[lang]) {
+          const tokenCount = countHighlightTokens(bullet);
+          if (tokenCount > MAX_HIGHLIGHT_TOKENS) {
+            highlightErrors.push(
+              `In-app update highlight under ${zComp.raw} (${lang.toUpperCase()}) exceeds ${MAX_HIGHLIGHT_TOKENS} tokens (${tokenCount} tokens): "${bullet.slice(0, 60)}".`,
+            );
+          }
+        }
+      }
+    }
+  }
+  if (highlightErrors.length > 0) {
+    throw new Error(`CHANGELOG.md in-app update highlight check failed:\n- ${highlightErrors.join("\n- ")}`);
+  }
+
   if (options.requireDate) {
     const reqDate = options.requireDate === "today" ? getShanghaiDate() : options.requireDate;
     if (!zhByDate.has(reqDate) || !enByDate.has(reqDate)) {
@@ -413,20 +450,26 @@ function findComponentAcrossDates(partition, componentKey) {
 }
 
 // One point per category before taking another from the same category.
-export function extractDesktopHighlightCandidates(source, tag) {
-  const entry = verifyReleaseEntry(validateChangelog(source), { tag });
+function selectDesktopHighlightsFromEntry(zhComponent, enComponent, limit = 12) {
   const result = {};
   const priority = ["Security & Compatibility", "Added", "Fixed", "Improved"];
   const rank = name => { const i = priority.indexOf(name); return i < 0 ? priority.length : i; };
-  for (const lang of ["zh", "en"]) {
-    const groups = [...entry[lang].component.categories].sort((a, b) => rank(a.key) - rank(b.key));
+  for (const [lang, comp] of [["zh", zhComponent], ["en", enComponent]]) {
+    const groups = [...comp.categories].sort((a, b) => rank(a.key) - rank(b.key));
     result[lang] = [];
     const length = Math.max(0, ...groups.map(group => group.bullets.length));
-    for (let i = 0; i < length && result[lang].length < 12; i++) {
-      for (const group of groups) if (group.bullets[i]) result[lang].push(group.bullets[i]);
+    for (let i = 0; i < length && result[lang].length < limit; i++) {
+      for (const group of groups) {
+        if (group.bullets[i] && result[lang].length < limit) result[lang].push(group.bullets[i]);
+      }
     }
   }
   return result;
+}
+
+export function extractDesktopHighlightCandidates(source, tag) {
+  const entry = verifyReleaseEntry(validateChangelog(source), { tag });
+  return selectDesktopHighlightsFromEntry(entry.zh.component, entry.en.component, 12);
 }
 
 export function extractDesktopReleaseNotes(source, tag, options = {}) {

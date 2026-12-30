@@ -1,11 +1,12 @@
 const MAX_HIGHLIGHTS = 3;
-const MAX_CHARS = { zh: 76, en: 126 };
+const MAX_HIGHLIGHT_TOKENS = 20;
+const HIGHLIGHT_TOKEN_RE = /\p{Script=Han}|[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)?|[^\s]/gu;
 
 // Plain text only. Release notes may contain Markdown; never send release markup
 // to a renderer or reuse arbitrary URLs for the update dialog.
-function plainText(value, max) {
+function sanitizePlainText(value) {
   if (typeof value !== "string" || value.length > 4000) return "";
-  const text = value
+  return value
     .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/<[^>]{0,500}>/g, "")
@@ -14,10 +15,22 @@ function plainText(value, max) {
     .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if ([...text].length <= max) return text;
-  let cut = [...text].slice(0, max - 1).join("").trimEnd();
-  if (max === MAX_CHARS.en && cut.lastIndexOf(" ") >= max - 20) cut = cut.slice(0, cut.lastIndexOf(" "));
-  return cut.replace(/[\s,;:，；：。]+$/, "") + "…";
+}
+
+function countHighlightTokens(value) {
+  const text = sanitizePlainText(value);
+  return text ? (text.match(HIGHLIGHT_TOKEN_RE) || []).length : 0;
+}
+
+function plainText(value, maxTokens = MAX_HIGHLIGHT_TOKENS) {
+  const text = sanitizePlainText(value);
+  if (!text) return "";
+  const matches = Array.from(text.matchAll(HIGHLIGHT_TOKEN_RE));
+  if (matches.length <= maxTokens) return text;
+  const keepCount = Math.max(1, maxTokens - 1);
+  const last = matches[keepCount - 1];
+  const cut = text.slice(0, last.index + last[0].length).replace(/[\s,;:，；：。、\-–—/]+$/, "");
+  return cut + "…";
 }
 
 function normalizeUpdateHighlights(value) {
@@ -25,7 +38,7 @@ function normalizeUpdateHighlights(value) {
   const result = {};
   for (const lang of ["zh", "en"]) {
     const entries = Array.isArray(value[lang]) ? value[lang].slice(0, 12) : [];
-    result[lang] = [...new Set(entries.map(line => plainText(line, MAX_CHARS[lang])).filter(Boolean))].slice(0, MAX_HIGHLIGHTS);
+    result[lang] = [...new Set(entries.map(line => plainText(line, MAX_HIGHLIGHT_TOKENS)).filter(Boolean))].slice(0, MAX_HIGHLIGHTS);
   }
   return result.zh.length && result.en.length ? result : null;
 }
@@ -40,4 +53,12 @@ function readInstalledHighlights(raw, version) {
   }
 }
 
-module.exports = { MAX_HIGHLIGHTS, normalizeUpdateHighlights, plainText, readInstalledHighlights };
+module.exports = {
+  MAX_HIGHLIGHTS,
+  MAX_HIGHLIGHT_TOKENS,
+  countHighlightTokens,
+  normalizeUpdateHighlights,
+  plainText,
+  readInstalledHighlights,
+  sanitizePlainText,
+};

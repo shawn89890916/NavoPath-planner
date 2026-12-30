@@ -522,3 +522,83 @@ test("extracts Web and Cloud deployment summary and verifies real stable and bet
     /missing mirrored entry/,
   );
 });
+
+test("enforces 20-token in-app update highlight cap for Desktop releases after 2.2.3 Beta 53", () => {
+  const validNewRelease = `# NavoPath 更新日志
+
+## 2026-12-31
+
+### Desktop · 2.2.3 Beta 54
+
+#### 改进
+
+- 优化 AI 对话框布局与对比度。
+
+### Desktop · 2.2.3 Beta 53
+
+#### 改进
+
+- 这是一条超过二十个词元的历史版本发布记录用于验证兼容性不会被新规则误拦截。
+
+# NavoPath Changelog
+
+## 2026-12-31
+
+### Desktop · 2.2.3 Beta 54
+
+#### Improved
+
+- Simplified AI dialog layout and contrast.
+
+### Desktop · 2.2.3 Beta 53
+
+#### Improved
+
+- This legacy published release note intentionally contains more than twenty individual words to verify historical entries remain accepted without rewriting history.
+`;
+  assert.doesNotThrow(() => validateChangelog(validNewRelease));
+
+  const tooLongZh = `# NavoPath 更新日志
+
+## 2026-12-31
+
+### Desktop · 2.2.3 Beta 54
+
+#### 改进
+
+- 全面重构对话框为单一无描边画布与单一浮起输入舱并优化明暗双色对比度。
+
+# NavoPath Changelog
+
+## 2026-12-31
+
+### Desktop · 2.2.3 Beta 54
+
+#### Improved
+
+- Simplified AI dialog layout and contrast.
+`;
+  assert.throws(() => validateChangelog(tooLongZh), /20 tokens/);
+
+  const tooLongEn = `# NavoPath 更新日志
+
+## 2026-12-31
+
+### Desktop · 2.2.3 Beta 54
+
+#### 改进
+
+- 优化 AI 对话框布局与对比度。
+
+# NavoPath Changelog
+
+## 2026-12-31
+
+### Desktop · 2.2.3 Beta 54
+
+#### Improved
+
+- Simplified the dialog layout across light and dark modes with cleaner spacing, updated button alignment, and removed redundant status captions everywhere.
+`;
+  assert.throws(() => validateChangelog(tooLongEn), /20 tokens/);
+});
