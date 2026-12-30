@@ -648,6 +648,8 @@ export interface Settings {
   model: string;
   reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh";
   aiSafetyLevel: "ask" | "approve" | "full";
+  voiceHudEnabled?: boolean;
+  voiceHudShortcut?: string;
   baseUrl: string;
   hasApiKey: boolean;
   apiKeyPreview: string;
@@ -1111,6 +1113,14 @@ declare global {
         onAction: (listener: (action: WidgetAction) => void) => () => void;
         /** Main side: push a snapshot to the widget window. */
         pushSnapshot: (snapshot: WidgetSnapshot) => void;
+      };
+      voiceHud?: {
+        getConfig: () => Promise<{ enabled: boolean; shortcut: string; registered: boolean }>;
+        setConfig: (patch: { enabled?: boolean; shortcut?: string }) => Promise<{ enabled: boolean; shortcut: string; ok: boolean; registered: boolean; error?: string }>;
+        sendStatus: (payload: unknown) => void;
+        onAudioCommand: (listener: (payload: { audioBase64: string; mimeType: string; durationMs: number }) => void) => () => void;
+        onTextCommand: (listener: (payload: { text: string }) => void) => () => void;
+        onAction: (listener: (payload: { type: string; runId?: string; text?: string }) => void) => () => void;
       };
       onWorkspaceIdle?: (listener: (idle: boolean) => void) => () => void;
       desktopChrome?: "win" | "mac" | "none";

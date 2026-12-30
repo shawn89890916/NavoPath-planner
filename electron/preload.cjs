@@ -94,6 +94,26 @@ contextBridge.exposeInMainWorld("desktopApi", {
     },
     pushSnapshot: (snapshot) => ipcRenderer.send("widget:push-snapshot", snapshot),
   },
+  voiceHud: {
+    getConfig: () => ipcRenderer.invoke("voice-hud:get-config"),
+    setConfig: (patch) => ipcRenderer.invoke("voice-hud:set-config", patch),
+    sendStatus: (payload) => ipcRenderer.send("voice-hud:status", payload),
+    onAudioCommand: (listener) => {
+      const handler = (_event, payload) => listener(payload);
+      ipcRenderer.on("voice-hud:audio-command", handler);
+      return () => ipcRenderer.removeListener("voice-hud:audio-command", handler);
+    },
+    onTextCommand: (listener) => {
+      const handler = (_event, payload) => listener(payload);
+      ipcRenderer.on("voice-hud:text-command", handler);
+      return () => ipcRenderer.removeListener("voice-hud:text-command", handler);
+    },
+    onAction: (listener) => {
+      const handler = (_event, payload) => listener(payload);
+      ipcRenderer.on("voice-hud:action", handler);
+      return () => ipcRenderer.removeListener("voice-hud:action", handler);
+    },
+  },
   onWorkspaceIdle: (listener) => {
     const handler = (_event, idle) => listener(Boolean(idle));
     ipcRenderer.on("workspace:idle", handler);

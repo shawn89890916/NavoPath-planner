@@ -1,0 +1,231 @@
+.df-vhud-stage {
+  --vhud-bg: rgba(250, 248, 244, 0.96);
+  --vhud-ink: #26231F;
+  --vhud-muted: #6E685F;
+  --vhud-faint: #9B9489;
+  --vhud-wash: rgba(38, 35, 31, 0.06);
+  --vhud-wash-strong: rgba(38, 35, 31, 0.11);
+  --vhud-coral: #D7816A;
+  --vhud-on-coral: #FFFFFF;
+  --vhud-coral-soft: rgba(215, 129, 106, 0.16);
+  --vhud-sage: #7EA172;
+  --vhud-sage-soft: rgba(126, 161, 114, 0.16);
+  --vhud-shadow: 0 20px 52px rgba(38, 35, 31, 0.18), 0 4px 14px rgba(38, 35, 31, 0.08);
+  --vhud-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: fixed;
+  inset-inline: 0;
+  bottom: 24px;
+  display: flex;
+  justify-content: center;
+  padding-inline: 16px;
+  pointer-events: none;
+  z-index: 9400;
+}
+
+.df-vhud-stage.is-dark {
+  --vhud-bg: rgba(34, 31, 28, 0.95);
+  --vhud-ink: #F2EDE6;
+  --vhud-muted: #ADA69C;
+  --vhud-faint: #7E776E;
+  --vhud-wash: rgba(255, 255, 255, 0.07);
+  --vhud-wash-strong: rgba(255, 255, 255, 0.13);
+  --vhud-coral: #E08B74;
+  --vhud-on-coral: #1B1917;
+  --vhud-coral-soft: rgba(224, 139, 116, 0.2);
+  --vhud-sage: #8CB37F;
+  --vhud-sage-soft: rgba(140, 179, 127, 0.2);
+  --vhud-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+@keyframes dfVhudEnter {
+  from { opacity: 0; transform: translateY(16px) scale(0.88); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.df-vhud {
+  pointer-events: auto;
+  background: var(--vhud-bg);
+  color: var(--vhud-ink);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--vhud-shadow);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  overflow: hidden;
+  transform-origin: center bottom;
+  max-width: min(428px, calc(100vw - 32px));
+  animation: dfVhudEnter 300ms var(--vhud-ease) both;
+  transition: width 320ms var(--vhud-ease), border-radius 280ms var(--vhud-ease), padding 260ms var(--vhud-ease);
+}
+
+.df-vhud[data-state="holding"] { width: 162px; padding: 8px 16px; border-radius: 999px; }
+.df-vhud[data-state="locked"] { width: 256px; padding: 8px 10px 8px 14px; border-radius: 999px; }
+.df-vhud[data-state="transcribing"],
+.df-vhud[data-state="thinking"] { width: 336px; padding: 10px 16px; border-radius: 24px; }
+.df-vhud[data-state="done"],
+.df-vhud[data-state="undone"],
+.df-vhud[data-state="error"] { width: 416px; padding: 12px 14px; border-radius: 22px; }
+.df-vhud[data-state="confirm"],
+.df-vhud[data-state="clarify"] { width: 404px; padding: 14px; border-radius: 22px; }
+.df-vhud[data-state="fallback-text"] { width: 404px; padding: 8px 8px 8px 14px; border-radius: 999px; }
+
+.df-vhud-row { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.df-vhud-stack { display: grid; gap: 10px; }
+
+.df-vhud-mic {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--vhud-coral);
+  color: var(--vhud-on-coral);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.df-vhud-mic.is-sm { width: 26px; height: 26px; }
+.df-vhud-mic::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  background: var(--vhud-coral-soft);
+  animation: dfVhudPulse 1.5s var(--vhud-ease) infinite;
+  z-index: -1;
+}
+@keyframes dfVhudPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.7; }
+  50% { transform: scale(1.18); opacity: 0.25; }
+}
+
+.df-vhud-wave {
+  flex: 1;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 72px;
+}
+.df-vhud-wave i {
+  display: block;
+  width: 3px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--vhud-coral);
+  transition: height 75ms ease-out;
+}
+
+.df-vhud-elapsed {
+  font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--vhud-muted);
+  min-width: 24px;
+  text-align: right;
+}
+
+.df-vhud-icon {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: var(--vhud-wash);
+  color: var(--vhud-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+.df-vhud-icon:hover { background: var(--vhud-wash-strong); color: var(--vhud-ink); }
+.df-vhud-icon:active { transform: scale(0.94); }
+.df-vhud-icon.is-primary { background: var(--vhud-coral); color: var(--vhud-on-coral); }
+.df-vhud-icon.is-primary:hover { background: var(--vhud-coral); opacity: 0.9; color: var(--vhud-on-coral); }
+
+.df-vhud-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--vhud-coral);
+  flex-shrink: 0;
+  animation: dfVhudHue 1.4s ease-in-out infinite;
+}
+@keyframes dfVhudHue {
+  0%, 100% { transform: scale(0.85); background: var(--vhud-coral); }
+  50% { transform: scale(1.15); background: var(--vhud-sage); }
+}
+
+.df-vhud-text { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.df-vhud-title { font: 560 13px/1.35 var(--paper-sans, sans-serif); color: var(--vhud-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-vhud-sub { font: 450 12px/1.35 var(--paper-sans, sans-serif); color: var(--vhud-muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+.df-vhud-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.df-vhud-badge.is-sage { background: var(--vhud-sage-soft); color: var(--vhud-sage); }
+.df-vhud-badge.is-coral { background: var(--vhud-coral-soft); color: var(--vhud-coral); }
+.df-vhud-check {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  animation: dfVhudCheck 320ms var(--vhud-ease) 60ms forwards;
+}
+@keyframes dfVhudCheck { to { stroke-dashoffset: 0; } }
+
+.df-vhud-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.df-vhud-actions.is-end { justify-content: flex-end; }
+.df-vhud-pill {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--vhud-wash);
+  color: var(--vhud-ink);
+  font: 560 12px/1 var(--paper-sans, sans-serif);
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+.df-vhud-pill:hover { background: var(--vhud-wash-strong); }
+.df-vhud-pill.is-primary { background: var(--vhud-coral); color: var(--vhud-on-coral); }
+.df-vhud-pill.is-ghost { background: transparent; color: var(--vhud-muted); padding: 0 8px; }
+
+.df-vhud-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.df-vhud-chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--vhud-wash);
+  color: var(--vhud-ink);
+  font: 520 12.5px/1 var(--paper-sans, sans-serif);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.df-vhud-chip:hover { background: var(--vhud-coral-soft); color: var(--vhud-coral); }
+
+.df-vhud-form { display: flex; align-items: center; gap: 8px; width: 100%; }
+.df-vhud-form input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--vhud-ink);
+  font: 480 13.5px/1.3 var(--paper-sans, sans-serif);
+}
+.df-vhud-form input::placeholder { color: var(--vhud-faint); }
+
+@media (prefers-reduced-motion: reduce) {
+  .df-vhud, .df-vhud-mic::after, .df-vhud-dot, .df-vhud-check { animation: none; stroke-dashoffset: 0; }
+  .df-vhud, .df-vhud-wave i, .df-vhud-icon, .df-vhud-pill, .df-vhud-chip { transition: none; }
+}

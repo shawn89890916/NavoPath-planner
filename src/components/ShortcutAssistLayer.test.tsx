@@ -383,7 +383,7 @@ describe("ShortcutAssistLayer hold-Alt badges", () => {
     expect(sameSpot).toBe(false);
   });
 
-  it("triggers matching control shortcuts while holding Alt (Alt+N, Alt+Shift+A, Alt+?)", () => {
+  it("reserves Alt+N for Voice HUD and triggers other matching control shortcuts (Alt+Shift+A, Alt+?)", () => {
     let addClicks = 0;
     let splitClicks = 0;
     const addFab = {
@@ -422,8 +422,8 @@ describe("ShortcutAssistLayer hold-Alt badges", () => {
     dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
     act(() => { vi.advanceTimersByTime(150); });
     const altN = dispatch("keydown", { key: "n", code: "KeyN", altKey: true });
-    expect(altN.prevented).toBe(true);
-    expect(addClicks).toBe(1);
+    expect(altN.prevented).toBe(false);
+    expect(addClicks).toBe(0);
 
     dispatch("keydown", { key: "Alt", code: "AltLeft", altKey: true });
     act(() => { vi.advanceTimersByTime(150); });

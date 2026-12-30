@@ -95,6 +95,7 @@ const OverlapMenu = lazy(() => import("./components/OverlapMenu"));
 const FilterChoices = lazy(() => import("./components/FilterChoices"));
 const DailyIntentTabs = lazy(() => import("./components/DailyIntentTabs").then(m => ({ default: m.DailyIntentTabs })));
 const TaskFilterModal = lazy(() => import("./components/TaskFilterModal"));
+const VoiceQuickHud = lazy(() => import("./components/VoiceQuickHud"));
 import { intentDate, intentLabel, intents, intentTarget, setIntentDate, taskIntent, watchLocalClock, type Intent } from "./utils/dailyIntent";
 import { hasPendingReservation } from "./utils/overdueTasks";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
@@ -10019,6 +10020,51 @@ if (cached?.data && cached?.settings) {
   }
 
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [voiceHudOpen, setVoiceHudOpen] = useState(false);
+  const voiceHostRef = useRef<import("./voiceHudBridge").VoiceHudHost | null>(null);
+  voiceHostRef.current = {
+    lang,
+    isCloud: () => authStateRef.current?.mode === "cloud" && Boolean(authStateRef.current?.user),
+    getData: () => dataRef.current,
+    getSettings: () => settingsRef.current,
+    refreshRemote: async () => { queuedRemoteRefreshRef.current = true; await refreshQueuedRemote(); },
+    applyClientActions: (agent) => applyAgentClientActions(agent),
+    openAiPanel: () => { setAiOpen(true); },
+    sendFallbackText: async (text) => { await sendAi(text, "manual"); },
+  };
+  useEffect(() => {
+    if (productDemo || !window.desktopApi?.voiceHud) return;
+    let dispose = () => {};
+    let active = true;
+    void import("./voiceHudBridge").then(({ attachElectronVoiceHud }) => {
+      if (!active) return;
+      dispose = attachElectronVoiceHud({
+        get lang() { return voiceHostRef.current?.lang || "zh"; },
+        isCloud: () => Boolean(voiceHostRef.current?.isCloud()),
+        getData: () => voiceHostRef.current?.getData() || null,
+        getSettings: () => voiceHostRef.current?.getSettings() || null,
+        refreshRemote: () => voiceHostRef.current?.refreshRemote() || Promise.resolve(),
+        applyClientActions: (agent) => voiceHostRef.current?.applyClientActions(agent),
+        openAiPanel: () => voiceHostRef.current?.openAiPanel(),
+        sendFallbackText: (text) => voiceHostRef.current?.sendFallbackText(text) || Promise.resolve(),
+      });
+    });
+    return () => { active = false; dispose(); };
+  }, [productDemo]);
+  useEffect(() => {
+    if (productDemo || window.desktopApi?.voiceHud || settings?.voiceHudEnabled === false) return;
+    const parts = (settings?.voiceHudShortcut || "Alt+N").split("+").map((p) => p.trim().toLowerCase());
+    const key = parts.find((p) => !["alt", "option", "ctrl", "control", "shift", "meta"].includes(p)) || "n";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing || e.altKey !== parts.includes("alt") || e.ctrlKey !== parts.includes("ctrl") || e.shiftKey !== parts.includes("shift") || e.metaKey !== parts.includes("meta")) return;
+      if (e.key.toLowerCase() !== key && e.code !== (key === "space" ? "Space" : `Key${key.toUpperCase()}`)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setVoiceHudOpen(true);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [productDemo, settings?.voiceHudEnabled, settings?.voiceHudShortcut]);
   const [activeChord, setActiveChord] = useState<"G" | null>(null);
   const activeChordRef = useRef<"G" | null>(null);
   const chordTimerRef = useRef<number | null>(null);
@@ -13041,6 +13087,7 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && <Suspense fallback={null}><ShortcutAssistLayer lang={lang} cheatsheetOpen={shortcutsModalOpen} activeChord={activeChord} kbdSelection={kbdSelection} placing={Boolean(mobilePlacement)} onOpenCheatsheet={() => setShortcutsModalOpen(true)} onCloseCheatsheet={() => setShortcutsModalOpen(false)} onOpenSettingsShortcuts={() => { setShortcutsModalOpen(false); openSettingsSection("shortcuts"); }} /></Suspense>}
+      {!productDemo && voiceHudOpen && voiceHostRef.current && <Suspense fallback={null}><VoiceQuickHud open={voiceHudOpen} lang={lang} dark={effectiveTheme === "dark"} shortcut={settings?.voiceHudShortcut || "Alt+N"} host={voiceHostRef.current} onClose={() => setVoiceHudOpen(false)} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer

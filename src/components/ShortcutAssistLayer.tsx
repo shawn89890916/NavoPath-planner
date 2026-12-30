@@ -599,6 +599,11 @@ export default function ShortcutAssistLayer({
         return;
       }
       if (e.altKey) {
+        // Reserve Alt+N (or configured voice HUD hotkey) for the Voice-to-AI HUD.
+        if (!e.shiftKey && normalizeShortcutKey(e).toLowerCase() === "n") {
+          hideAlt();
+          return;
+        }
         // Keep the overlay alive when the user presses Shift while holding Alt (for Shift+A, #, ?).
         if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight") return;
         if (isTypingContext(e.target) && (apple || !altOverlayRef.current)) {

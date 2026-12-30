@@ -7,7 +7,7 @@ import { filterAiModels } from "./utils/aiModels";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
 import type { AgentAuditEntry, AgentRunState, Language } from "./types";
 
-export type AiMode = "quota" | "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory";
+export type AiMode = "quota" | "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory" | "transcribe";
 export type AiStep = { label: string; status: "pending" | "running" | "done" | "error" };
 export type AiChatMessage = { role: "user" | "assistant" | "system"; content: string };
 export type AiMemoryPatch = { content: string; tags?: string[] };
@@ -50,7 +50,7 @@ export type AiPlanBlock = { taskId?: string; title: string; start: string; end: 
 export type AiQuota = { source: "managed" | "byok"; used?: number; limit?: number; remaining?: number; resetAt?: string };
 export type AiServiceError = {
   quota?: AiQuota;
-  code: "AI_QUOTA_EXCEEDED" | "AI_NOT_CONFIGURED" | "AI_AUTH" | "AI_RATE_LIMIT" | "AI_TIMEOUT" | "AI_CANCELLED" | "AI_PROVIDER" | "AI_NETWORK" | "AI_BAD_RESPONSE" | "AI_PLAN_EXPIRED";
+  code: "AI_QUOTA_EXCEEDED" | "AI_NOT_CONFIGURED" | "STT_NOT_CONFIGURED" | "AI_AUTH" | "AI_RATE_LIMIT" | "AI_TIMEOUT" | "AI_CANCELLED" | "AI_PROVIDER" | "AI_NETWORK" | "AI_BAD_RESPONSE" | "AI_PLAN_EXPIRED";
   retryable: boolean;
   requestId?: string;
   message: string;
@@ -79,6 +79,7 @@ type AiAssistantPayload = {
   agent?: AgentRunState;
   audits?: AgentAuditEntry[];
   clarifications?: AiClarification[];
+  transcript?: string;
 };
 
 export type AiAssistantResponse =
@@ -198,6 +199,11 @@ async function readFunctionError(error: unknown, lang: Language): Promise<AiServ
   return { code: "AI_PROVIDER", retryable: true, message: aiMsg(lang, "AI 服务暂时不可用，请稍后重试。", "AI service is temporarily unavailable. Please try again.") };
 }
 
+function localIsoTime() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
 export async function invokeAiAssistant(client: SupabaseClient, params: {
   mode: AiMode;
   message?: string;
@@ -210,6 +216,8 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
   trigger?: "manual" | "start_brief" | "end_review";
   attachmentText?: string;
   attachmentName?: string;
+  audioBase64?: string;
+  mimeType?: string;
   runId?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -227,8 +235,9 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
 
   try {
     const currentDate = localIsoDate();
+    const currentTime = localIsoTime();
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const context = { ...((params.context as Record<string, unknown>) || {}), currentDate, timezone };
+    const context = { ...((params.context as Record<string, unknown>) || {}), currentDate, currentTime, timezone };
     const cfg = params.providerConfig || readLocalAiProviderConfig();
     const invoke = (providerConfig: typeof cfg) => client.functions.invoke("ai-assistant", {
       body: { ...params, model: providerConfig.apiKey ? providerConfig.model : params.model, providerConfig, context, signal: undefined, timeoutMs: undefined },
@@ -267,6 +276,7 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
       enrichment: data.enrichment && typeof data.enrichment === "object" ? data.enrichment : undefined,
       agent: data.agent && typeof data.agent === "object" ? data.agent as AgentRunState : undefined,
       audits: Array.isArray(data.audits) ? data.audits as AgentAuditEntry[] : undefined,
+      transcript: typeof data.transcript === "string" ? data.transcript : undefined,
       clarifications: Array.isArray(data.clarifications) ? data.clarifications.slice(0, 3).flatMap((item: any, index: number) => {
         if (!item || typeof item.question !== "string") return [];
         const options = Array.isArray(item.options) ? item.options.filter((option: unknown): option is string => typeof option === "string").slice(0, 3) : [];

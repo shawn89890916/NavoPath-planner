@@ -219,6 +219,42 @@ export function GeneralSettings({
                 />
               }
             />
+            <SettingRow
+              controlLayout="inline"
+              title={lang === "zh" ? "语音指令浮窗" : "Voice command HUD"}
+              description={lang === "zh" ? "长按说话，松开即执行（免跳转）" : "Hold to talk, release to run"}
+              control={
+                <SettingToggle
+                  checked={settings.voiceHudEnabled !== false}
+                  ariaLabel={lang === "zh" ? "语音指令浮窗" : "Voice command HUD"}
+                  onChange={(next) => {
+                    onSave({ voiceHudEnabled: next });
+                    void window.desktopApi?.voiceHud?.setConfig({ enabled: next, shortcut: settings.voiceHudShortcut || "Alt+N" });
+                  }}
+                />
+              }
+            />
+            {settings.voiceHudEnabled !== false && (
+              <SettingRow
+                controlLayout="inline"
+                title={lang === "zh" ? "语音快捷键" : "Voice shortcut"}
+                control={
+                  <SettingSegments<string>
+                    value={settings.voiceHudShortcut || "Alt+N"}
+                    ariaLabel={lang === "zh" ? "语音快捷键" : "Voice shortcut"}
+                    onChange={(shortcut) => {
+                      onSave({ voiceHudShortcut: shortcut });
+                      void window.desktopApi?.voiceHud?.setConfig({ enabled: true, shortcut });
+                    }}
+                    options={[
+                      { value: "Alt+N", label: "Alt+N" },
+                      { value: "Alt+Space", label: "Alt+Space" },
+                      { value: "Ctrl+Shift+Space", label: "Ctrl+Shift+Space" },
+                    ]}
+                  />
+                }
+              />
+            )}
             <div className="df-shortcut-reference">
               {shortcutGroups.map((group) => (
                 <section key={group.scope} className="df-shortcut-group">

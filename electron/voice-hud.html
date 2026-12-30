@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+  <title>NavoPath Voice</title>
+  <style>
+    :root {
+      --hud-bg: rgba(250, 248, 244, 0.96);
+      --hud-ink: #26231F;
+      --hud-muted: #6E685F;
+      --hud-faint: #9B9489;
+      --hud-wash: rgba(38, 35, 31, 0.06);
+      --hud-wash-strong: rgba(38, 35, 31, 0.11);
+      --hud-coral: #D7816A;
+      --hud-on-coral: #FFFFFF;
+      --hud-coral-soft: rgba(215, 129, 106, 0.16);
+      --hud-sage: #7EA172;
+      --hud-sage-soft: rgba(126, 161, 114, 0.16);
+      --hud-shadow: 0 20px 52px rgba(38, 35, 31, 0.18), 0 4px 14px rgba(38, 35, 31, 0.08);
+      --hud-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --hud-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      --hud-bg: rgba(34, 31, 28, 0.95);
+      --hud-ink: #F2EDE6;
+      --hud-muted: #ADA69C;
+      --hud-faint: #7E776E;
+      --hud-wash: rgba(255, 255, 255, 0.07);
+      --hud-wash-strong: rgba(255, 255, 255, 0.13);
+      --hud-coral: #E08B74;
+      --hud-on-coral: #1B1917;
+      --hud-coral-soft: rgba(224, 139, 116, 0.2);
+      --hud-sage: #8CB37F;
+      --hud-sage-soft: rgba(140, 179, 127, 0.2);
+      --hud-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: var(--hud-font);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0 16px 18px;
+      pointer-events: none;
+    }
+
+    .hud {
+      pointer-events: auto;
+      background: var(--hud-bg);
+      color: var(--hud-ink);
+      border: 0;
+      border-radius: 999px;
+      box-shadow: var(--hud-shadow);
+      backdrop-filter: blur(22px) saturate(1.15);
+      -webkit-backdrop-filter: blur(22px) saturate(1.15);
+      overflow: hidden;
+      transform-origin: center bottom;
+      opacity: 0;
+      transform: translateY(18px) scale(0.88);
+      transition:
+        opacity 220ms var(--hud-ease),
+        transform 320ms var(--hud-ease),
+        width 340ms var(--hud-ease),
+        border-radius 300ms var(--hud-ease),
+        padding 280ms var(--hud-ease);
+      min-width: 152px;
+      max-width: 428px;
+    }
+
+    .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
+    .hud.is-closing { opacity: 0; transform: translateY(12px) scale(0.92); pointer-events: none; }
+
+    .hud[data-state="holding"] { width: 162px; padding: 8px 16px; border-radius: 999px; }
+    .hud[data-state="locked"] { width: 256px; padding: 8px 10px 8px 14px; border-radius: 999px; }
+    .hud[data-state="transcribing"],
+    .hud[data-state="thinking"] { width: 336px; padding: 10px 16px; border-radius: 24px; }
+    .hud[data-state="done"],
+    .hud[data-state="undone"],
+    .hud[data-state="error"] { width: 416px; padding: 12px 14px; border-radius: 22px; }
+    .hud[data-state="confirm"],
+    .hud[data-state="clarify"] { width: 404px; padding: 14px; border-radius: 22px; }
+    .hud[data-state="fallback-text"] { width: 404px; padding: 8px 8px 8px 14px; border-radius: 999px; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 28px;
+    }
+
+    .mic-core {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--hud-coral);
+      color: var(--hud-on-coral);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .mic-core::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 999px;
+      background: var(--hud-coral-soft);
+      animation: micPulse 1.5s var(--hud-ease) infinite;
+      z-index: -1;
+    }
+
+    @keyframes micPulse {
+      0%, 100% { transform: scale(0.92); opacity: 0.7; }
+      50% { transform: scale(1.18); opacity: 0.25; }
+    }
+
+    .wave {
+      flex: 1;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-width: 72px;
+    }
+
+    .wave i {
+      display: block;
+      width: 3px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--hud-coral);
+      transition: height 75ms ease-out;
+      will-change: height;
+    }
+
+    .elapsed {
+      font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--hud-muted);
+      flex-shrink: 0;
+      min-width: 28px;
+      text-align: right;
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 999px;
+      padding: 0;
+      background: var(--hud-wash);
+      color: var(--hud-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+    }
+    .icon-btn:hover { background: var(--hud-wash-strong); color: var(--hud-ink); }
+    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn.primary { background: var(--hud-coral); color: var(--hud-on-coral); }
+    .icon-btn.primary:hover { opacity: 0.9; background: var(--hud-coral); color: var(--hud-on-coral); }
+
+    .think-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--hud-coral);
+      flex-shrink: 0;
+      animation: thinkHue 1.4s ease-in-out infinite;
+    }
+    @keyframes thinkHue {
+      0%, 100% { transform: scale(0.85); background: var(--hud-coral); }
+      50% { transform: scale(1.15); background: var(--hud-sage); }
+    }
+
+    .status-text {
+      min-width: 0;
+      flex: 1;
+      display: grid;
+      gap: 2px;
+    }
+    .status-title {
+      font: 560 13px/1.35 var(--hud-font);
+      color: var(--hud-ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .status-sub {
+      font: 450 12px/1.35 var(--hud-font);
+      color: var(--hud-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .badge.sage { background: var(--hud-sage-soft); color: var(--hud-sage); }
+    .badge.coral { background: var(--hud-coral-soft); color: var(--hud-coral); }
+    .badge svg path.check {
+      stroke-dasharray: 22;
+      stroke-dashoffset: 22;
+      animation: drawCheck 320ms var(--hud-ease) 60ms forwards;
+    }
+    @keyframes drawCheck { to { stroke-dashoffset: 0; } }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .pill-btn {
+      height: 28px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--hud-wash);
+      color: var(--hud-ink);
+      font: 560 12px/1 var(--hud-font);
+      cursor: pointer;
+      transition: background-color 140ms ease, transform 120ms ease;
+    }
+    .pill-btn:hover { background: var(--hud-wash-strong); }
+    .pill-btn:active { transform: scale(0.96); }
+    .pill-btn.primary { background: var(--hud-coral); color: var(--hud-on-coral); }
+    .pill-btn.ghost { background: transparent; color: var(--hud-muted); padding: 0 8px; }
+    .pill-btn.ghost:hover { color: var(--hud-ink); background: var(--hud-wash); }
+
+    .stack { display: grid; gap: 10px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      height: 30px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--hud-wash);
+      color: var(--hud-ink);
+      font: 520 12.5px/1 var(--hud-font);
+      cursor: pointer;
+      transition: background-color 140ms ease, transform 120ms ease;
+    }
+    .chip:hover { background: var(--hud-coral-soft); color: var(--hud-coral); }
+    .chip:active { transform: scale(0.97); }
+
+    .text-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .text-form input {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--hud-ink);
+      font: 480 13.5px/1.3 var(--hud-font);
+      user-select: text;
+    }
+    .text-form input::placeholder { color: var(--hud-faint); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hud, .wave i, .icon-btn, .pill-btn, .chip { transition: none; }
+      .mic-core::after, .think-dot, .badge svg path.check { animation: none; stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div id="hud" class="hud" data-state="holding"></div>
+  </div>
+  <script>
+    const api = window.voiceHudApi;
+    const hud = document.getElementById("hud");
+    let state = "holding";
+    let lang = "zh";
+    let mediaStream = null;
+    let recorder = null;
+    let chunks = [];
+    let audioCtx = null;
+    let analyser = null;
+    let rafId = 0;
+    let timerId = 0;
+    let autoHideId = 0;
+    let hovered = false;
+    let startedAt = 0;
+    let bars = [];
+    let smoothed = new Array(10).fill(0.18);
+    let currentRunId = "";
+    let currentClarifications = [];
+    let cancelPending = false;
+    let stopInFlight = false;
+
+    const zh = () => lang !== "en";
+    const clearAutoHide = () => { if (autoHideId) { clearTimeout(autoHideId); autoHideId = 0; } };
+    const scheduleAutoHide = (ms = 4500) => {
+      clearAutoHide();
+      autoHideId = setTimeout(() => { if (!hovered) dismiss(); }, ms);
+    };
+
+    function setTheme(theme) {
+      if (typeof theme?.dark === "boolean") document.documentElement.dataset.theme = theme.dark ? "dark" : "light";
+      if (theme?.lang === "en" || theme?.lang === "zh") lang = theme.lang;
+    }
+
+    function escapeHtml(value) {
+      return String(value || "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    function waveHtml() {
+      return `<div class="wave">${Array.from({ length: 10 }, () => "<i></i>").join("")}</div>`;
+    }
+
+    const MIC_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2"/><path d="M12 19v3"/></svg>`;
+    const CHECK_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path class="check" d="M5 13l4 4L19 7"/></svg>`;
+    const KEY_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>`;
+    const SEND_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>`;
+    const CLOSE_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+    const ALERT_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>`;
+
+    function render(nextState, payload = {}) {
+      state = nextState;
+      hud.dataset.state = nextState;
+      hud.classList.remove("is-closing");
+      hud.classList.add("is-open");
+      clearAutoHide();
+
+      if (nextState === "holding") {
+        hud.innerHTML = `<div class="row"><span class="mic-core">${MIC_SVG}</span>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
+        bars = Array.from(hud.querySelectorAll(".wave i"));
+        api?.setInteractive(false);
+        return;
+      }
+
+      if (nextState === "locked") {
+        hud.innerHTML = `<div class="row"><span class="mic-core">${MIC_SVG}</span>${waveHtml()}<button class="icon-btn" id="btn-type" title="${zh() ? "改用文字" : "Type"}">${KEY_SVG}</button><button class="icon-btn" id="btn-cancel" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button class="icon-btn primary" id="btn-send" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div>`;
+        bars = Array.from(hud.querySelectorAll(".wave i"));
+        hud.querySelector("#btn-type").onclick = () => { cancelRecording(); render("fallback-text", { placeholder: zh() ? "输入指令或刚刚做了什么…" : "Say what to add or log…" }); };
+        hud.querySelector("#btn-cancel").onclick = () => { cancelRecording(); dismiss(); };
+        hud.querySelector("#btn-send").onclick = () => stopAndSubmit();
+        api?.setInteractive(false);
+        return;
+      }
+
+      if (nextState === "transcribing" || nextState === "thinking") {
+        const title = nextState === "transcribing" ? (zh() ? "正在识别…" : "Transcribing…") : (zh() ? "正在执行…" : "Working…");
+        const sub = payload.transcript ? `<div class="status-sub">${escapeHtml(payload.transcript)}</div>` : "";
+        hud.innerHTML = `<div class="row"><span class="think-dot"></span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div></div>`;
+        api?.setInteractive(hovered);
+        return;
+      }
+
+      if (nextState === "done" || nextState === "undone") {
+        const title = nextState === "undone" ? (zh() ? "已撤回" : "Undone") : (payload.summary || (zh() ? "已完成" : "Done"));
+        const sub = nextState === "done" && payload.transcript ? `<div class="status-sub">${escapeHtml(payload.transcript)}</div>` : "";
+        const undoBtn = nextState === "done" && payload.undoable && payload.runId
+          ? `<button class="pill-btn" id="btn-undo">${zh() ? "撤回" : "Undo"}</button>` : "";
+        const openBtn = `<button class="pill-btn ghost" id="btn-open">${zh() ? "打开" : "Open"}</button>`;
+        hud.innerHTML = `<div class="row"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div><div class="actions">${undoBtn}${openBtn}</div></div>`;
+        currentRunId = payload.runId || "";
+        hud.querySelector("#btn-undo")?.addEventListener("click", () => api?.sendAction({ type: "undo", runId: currentRunId }));
+        hud.querySelector("#btn-open")?.addEventListener("click", () => { api?.sendAction({ type: "open-app", runId: currentRunId }); dismiss(); });
+        api?.setInteractive(hovered);
+        scheduleAutoHide(nextState === "undone" ? 2200 : 4500);
+        return;
+      }
+
+      if (nextState === "confirm") {
+        currentRunId = payload.runId || "";
+        const title = payload.summary || (zh() ? "需要确认执行" : "Confirm action");
+        hud.innerHTML = `<div class="stack"><div class="row"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div></div><div class="actions" style="justify-content:flex-end"><button class="pill-btn ghost" id="btn-reject">${zh() ? "取消" : "Cancel"}</button><button class="pill-btn primary" id="btn-confirm">${zh() ? "确认执行" : "Apply"}</button></div></div>`;
+        hud.querySelector("#btn-reject").onclick = () => { api?.sendAction({ type: "reject", runId: currentRunId }); dismiss(); };
+        hud.querySelector("#btn-confirm").onclick = () => { render("thinking", { transcript: title }); api?.sendAction({ type: "confirm", runId: currentRunId }); };
+        api?.setInteractive(hovered);
+        return;
+      }
+
+      if (nextState === "clarify") {
+        currentClarifications = Array.isArray(payload.clarifications) ? payload.clarifications : [];
+        const q = currentClarifications[0] || { question: payload.summary || (zh() ? "请补充一下" : "Quick check"), options: [] };
+        const chips = (q.options || []).slice(0, 3).map((opt) => `<button class="chip" data-opt="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`).join("");
+        hud.innerHTML = `<div class="stack"><div class="row"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(q.question)}</div></div><button class="icon-btn" id="btn-close">${CLOSE_SVG}</button></div><div class="chips">${chips}<button class="chip" id="btn-open-clarify">${zh() ? "打开 AI" : "Open AI"}</button></div></div>`;
+        hud.querySelector("#btn-close").onclick = () => dismiss();
+        hud.querySelector("#btn-open-clarify").onclick = () => { api?.sendAction({ type: "open-app" }); dismiss(); };
+        hud.querySelectorAll("[data-opt]").forEach((btn) => {
+          btn.onclick = () => {
+            const answer = btn.getAttribute("data-opt") || "";
+            render("thinking", { transcript: answer });
+            api?.sendAction({ type: "clarify", text: `${q.question}\n${answer}` });
+          };
+        });
+        api?.setInteractive(hovered);
+        return;
+      }
+
+      if (nextState === "fallback-text") {
+        const placeholder = payload.placeholder || (zh() ? "输入指令，Enter 直接执行…" : "Type a command, Enter to run…");
+        hud.innerHTML = `<form class="text-form" id="text-form"><span class="mic-core" style="width:26px;height:26px">${KEY_SVG}</span><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
+        api?.setInteractive(true);
+        api?.setFocusable(true);
+        const input = hud.querySelector("#quick-input");
+        setTimeout(() => input?.focus(), 20);
+        hud.querySelector("#text-form").onsubmit = (e) => {
+          e.preventDefault();
+          const text = input.value.trim();
+          if (!text) return;
+          api?.setFocusable(false);
+          render("thinking", { transcript: text });
+          api?.submitText({ text });
+        };
+        return;
+      }
+
+      if (nextState === "error") {
+        const title = payload.error || (zh() ? "执行失败" : "Failed");
+        hud.innerHTML = `<div class="row"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div><button class="pill-btn" id="btn-type-err">${zh() ? "改用文字" : "Type"}</button></div>`;
+        hud.querySelector("#btn-type-err").onclick = () => render("fallback-text", {});
+        api?.setInteractive(hovered);
+        scheduleAutoHide(5200);
+      }
+    }
+
+    function stopAudioGraph() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      if (timerId) { clearInterval(timerId); timerId = 0; }
+      if (mediaStream) { mediaStream.getTracks().forEach((t) => t.stop()); mediaStream = null; }
+      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; analyser = null; }
+    }
+
+    function cancelRecording() {
+      cancelPending = true;
+      stopInFlight = false;
+      if (recorder && recorder.state !== "inactive") {
+        try { recorder.stop(); } catch {}
+      }
+      recorder = null;
+      chunks = [];
+      stopAudioGraph();
+    }
+
+    function dismiss() {
+      clearAutoHide();
+      cancelRecording();
+      api?.setFocusable(false);
+      api?.setInteractive(false);
+      hud.classList.add("is-closing");
+      hud.classList.remove("is-open");
+      setTimeout(() => api?.hide(), 240);
+    }
+
+    function encodeWavBase64(audioBuffer) {
+      const targetRate = 16000;
+      const source = audioBuffer.getChannelData(0);
+      const ratio = audioBuffer.sampleRate / targetRate;
+      const outLength = Math.max(1, Math.floor(source.length / ratio));
+      const wav = new ArrayBuffer(44 + outLength * 2);
+      const view = new DataView(wav);
+      const writeStr = (offset, str) => { for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + outLength * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, outLength * 2, true);
+      for (let i = 0; i < outLength; i++) {
+        const idx = Math.min(source.length - 1, Math.floor(i * ratio));
+        const sample = Math.max(-1, Math.min(1, source[idx]));
+        view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      }
+      const bytes = new Uint8Array(wav);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      }
+      return btoa(binary);
+    }
+
+    async function blobToWavBase64(blob) {
+      const ctx = new AudioContext();
+      try {
+        const arrayBuf = await blob.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+        return encodeWavBase64(decoded);
+      } finally {
+        try { await ctx.close(); } catch {}
+      }
+    }
+
+    function animateWave() {
+      if (!analyser) return;
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(data);
+      const weights = [0.55, 0.72, 0.88, 1, 1.08, 1.08, 1, 0.88, 0.72, 0.55];
+      for (let i = 0; i < 10; i++) {
+        const sample = (data[i * 2 + 1] || 0) / 255;
+        const target = Math.max(0.18, Math.min(1, sample * 1.45 * weights[i]));
+        smoothed[i] += (target - smoothed[i]) * 0.34;
+        if (bars[i]) bars[i].style.height = `${Math.round(5 + smoothed[i] * 17)}px`;
+      }
+      rafId = requestAnimationFrame(animateWave);
+    }
+
+    async function startRecording(mode) {
+      cancelRecording();
+      cancelPending = false;
+      stopInFlight = false;
+      chunks = [];
+      startedAt = Date.now();
+      render(mode);
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+      } catch {
+        render("fallback-text", { placeholder: zh() ? "未开启麦克风，可直接输入指令…" : "Mic unavailable — type command…" });
+        return;
+      }
+
+      if (cancelPending) { stopAudioGraph(); return; }
+
+      try {
+        audioCtx = new AudioContext();
+        const src = audioCtx.createMediaStreamSource(mediaStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        src.connect(analyser);
+        animateWave();
+      } catch {}
+
+      timerId = setInterval(() => {
+        const el = hud.querySelector("#elapsed");
+        if (!el) return;
+        const sec = (Date.now() - startedAt) / 1000;
+        if (sec >= 1.5) el.textContent = `${sec.toFixed(0)}s`;
+      }, 250);
+
+      try {
+        recorder = new MediaRecorder(mediaStream);
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        recorder.start(80);
+      } catch {
+        stopAudioGraph();
+        render("fallback-text", { placeholder: zh() ? "录音不可用，请直接输入…" : "Recording unavailable — type…" });
+      }
+    }
+
+    async function stopAndSubmit() {
+      if (stopInFlight || !recorder) {
+        if (state === "holding" || state === "locked") render("fallback-text", {});
+        return;
+      }
+      stopInFlight = true;
+      const activeRecorder = recorder;
+      recorder = null;
+      const durationMs = Date.now() - startedAt;
+
+      render("transcribing");
+      await new Promise((resolve) => {
+        activeRecorder.addEventListener("stop", resolve, { once: true });
+        try { activeRecorder.stop(); } catch { resolve(); }
+      });
+      stopAudioGraph();
+
+      if (cancelPending || chunks.length === 0 || durationMs < 220) {
+        stopInFlight = false;
+        if (!cancelPending) dismiss();
+        return;
+      }
+
+      try {
+        const blob = new Blob(chunks, { type: activeRecorder.mimeType || "audio/webm" });
+        const wavBase64 = await blobToWavBase64(blob);
+        api?.submitAudio({ audioBase64: wavBase64, mimeType: "audio/wav", durationMs });
+      } catch {
+        render("fallback-text", { placeholder: zh() ? "音频处理失败，请直接输入…" : "Audio failed — type command…" });
+      } finally {
+        chunks = [];
+        stopInFlight = false;
+      }
+    }
+
+    hud.addEventListener("mouseenter", () => { hovered = true; clearAutoHide(); api?.setInteractive(true); });
+    hud.addEventListener("mouseleave", () => {
+      hovered = false;
+      if (state !== "fallback-text") api?.setInteractive(false);
+      if (state === "done" || state === "undone" || state === "error") scheduleAutoHide(2600);
+    });
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); dismiss(); } });
+
+    api?.onTheme(setTheme);
+    api?.onStart((payload) => { setTheme(payload); void startRecording(payload?.mode === "holding" ? "holding" : "locked"); });
+    api?.onMode((payload) => { if (payload?.mode === "locked" && state === "holding") render("locked"); });
+    api?.onStopAndSubmit(() => { void stopAndSubmit(); });
+    api?.onStatus((payload) => {
+      if (!payload || typeof payload !== "object") return;
+      render(payload.phase || "done", payload);
+    });
+  </script>
+</body>
+</html>

@@ -82,6 +82,7 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [dismissedClarificationId, setDismissedClarificationId] = useState<string | null>(null);
   const [desktopBounds, setDesktopBounds] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const resizeCursors = { n: "n-resize", ne: "ne-resize", e: "e-resize", se: "se-resize", s: "s-resize", sw: "sw-resize", w: "w-resize", nw: "nw-resize" } as const;
   const desktopInteractionRef = useRef<{
@@ -238,10 +239,14 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
   };
   const tip = (label: string, keys: string) => ({ "data-shortcut-tip": label, "data-shortcut-keys": keys });
   const latestAssistantIndex = messages.reduce((latest, message, index) => message.role === "assistant" ? index : latest, -1);
-  const clarificationDisabled = (message: AiSessionMessage, index: number) => index !== latestAssistantIndex
-    || messages.slice(index + 1).some((next) => next.role === "user")
-    || busy
-    || Boolean(message.agent?.decisionState === "pending" && message.agent.pending.length > 0);
+  const activeClarificationMessage = latestAssistantIndex >= 0
+    && messages[latestAssistantIndex]?.clarifications?.length
+    && !messages.slice(latestAssistantIndex + 1).some((next) => next.role === "user")
+    && !busy
+    && !(messages[latestAssistantIndex]?.agent?.decisionState === "pending" && messages[latestAssistantIndex]?.agent?.pending.length)
+    && dismissedClarificationId !== messages[latestAssistantIndex]?.id
+    ? messages[latestAssistantIndex]
+    : null;
   const acceptAttachment = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) onAttachment(file);
@@ -522,7 +527,6 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
             </div>
           </details>}
           {message.content && <div className={`df-ai-reply ${message.status === "error" ? "error" : ""}`}>{message.streaming || (isDemo && message.status === "thinking") ? <p className="df-ai-streaming-text" data-streaming={message.streaming || undefined}>{message.content}</p> : <Suspense fallback={<p>{zh ? "正在排版答案…" : "Formatting answer…"}</p>}><AiMarkdownLazy>{message.content}</AiMarkdownLazy></Suspense>}</div>}
-          {message.clarifications && message.clarifications.length > 0 && <Suspense fallback={<p role="status">{zh ? "加载中…" : "Loading…"}</p>}><AiClarificationQuestionsLazy clarifications={message.clarifications} lang={lang} disabled={clarificationDisabled(message, messageIndex)} onSubmit={onSend} /></Suspense>}
           {message.agent && (
             <Suspense fallback={null}>
               <AiAgentCardLazy
@@ -581,6 +585,17 @@ export default function AiPanel({ byok, openSettings, embedded = false, workspac
         </button>
       )}
       {(attachment || attachmentStatus) && <AttachmentCard attachment={attachment ? { name: attachment.name, size: attachment.size, pageCount: attachment.pageCount, truncated: attachment.truncated, status: "ready", statusText: attachmentStatus || "文本已提取", summary: attachment.text.slice(0, 120).replace(/\s+/g, " ") } : { name: "正在解析附件", size: 0, status: "error", statusText: attachmentStatus || "正在解析", summary: "" }} onRemove={onClearAttachment} />}
+      {activeClarificationMessage?.clarifications && (
+        <Suspense fallback={null}>
+          <AiClarificationQuestionsLazy
+            clarifications={activeClarificationMessage.clarifications}
+            lang={lang}
+            disabled={busy}
+            onSubmit={onSend}
+            onDismiss={() => setDismissedClarificationId(activeClarificationMessage.id)}
+          />
+        </Suspense>
+      )}
       {demoControls || <div className="df-ai-composer-dock">
         {composerPopover && (
           <div ref={composerMenuRef} className="df-ai-composer-popover-wrap">

@@ -1,9 +1,10 @@
-const { app, BrowserWindow, ipcMain, net, safeStorage, shell, Tray, Menu, nativeImage, nativeTheme, Notification, screen, dialog, utilityProcess } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, net, safeStorage, session, shell, Tray, Menu, nativeImage, nativeTheme, Notification, screen, dialog, utilityProcess } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createWidgetWindowService } = require("./widget-window.cjs");
 const { createCompactWindowService } = require("./compact-window.cjs");
 const { createDockWindowService } = require("./dock-window.cjs");
+const { createVoiceHudService } = require("./voice-hud-window.cjs");
 const { createRendererPolicy, resolveDevAppUrl } = require("./renderer-security.cjs");
 const {
   isSafeSnapshotFileName,
@@ -468,6 +469,7 @@ app.whenReady().then(() => {
   
   // Defer non-critical initialization to background
   setImmediate(() => {
+    voiceHudService.initShortcut();
     createTray();
     configureAutoUpdater();
   });
@@ -500,6 +502,7 @@ function createTray() {
   const zh = app.getLocale().startsWith("zh");
   const contextMenu = Menu.buildFromTemplate([
     { label: zh ? "显示 NavoPath" : "Show NavoPath", click: () => showMainWindow() },
+    { label: zh ? `语音指令 (${voiceHudService.getConfig().shortcut})` : `Voice command (${voiceHudService.getConfig().shortcut})`, click: () => voiceHudService.openForRecording() },
     {
       id: "low-memory-mode",
       label: zh ? "低内存模式（下次启动生效）" : "Low memory mode (applies on next launch)",
@@ -527,7 +530,7 @@ function createTray() {
   if (!isMac) tray.on("click", () => showMainWindow());
 }
 
-app.on("before-quit", () => { isQuitting = true; extensionHost.dispose(); for (const auth of aiSessions.values()) auth.dispose(); });
+app.on("before-quit", () => { isQuitting = true; voiceHudService.dispose(); extensionHost.dispose(); for (const auth of aiSessions.values()) auth.dispose(); });
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
@@ -705,6 +708,7 @@ widgetWindowService.registerIpc();
 function refreshWindowBackgrounds() {
   const color = getBackgroundColor();
   const dark = nativeTheme.shouldUseDarkColors;
+  voiceHudService?.setTheme({ dark, lang: app.getLocale().startsWith("zh") ? "zh" : "en" });
   for (const win of [primaryWindowRegistry.get(), compactWindowService?.getWindow()]) {
     if (win && !win.isDestroyed()) {
       win.setBackgroundColor(color);
@@ -806,6 +810,46 @@ const dockWindowService = createDockWindowService({
   isQuitting: () => isQuitting,
 });
 dockWindowService.registerIpc();
+
+const voiceHudPreferencesPath = path.join(app.getPath("userData"), "voice-hud-preferences.json");
+const voiceHudService = createVoiceHudService({
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  screen,
+  assertTrustedSender: rendererPolicy.assertTrustedSender,
+  getPrimaryWindow: () => primaryWindowRegistry.get(),
+  showMainWindow: () => showMainWindow(),
+  isDark: () => nativeTheme.shouldUseDarkColors,
+  getLang: () => (app.getLocale().startsWith("zh") ? "zh" : "en"),
+  readPreferences: () => {
+    try { return JSON.parse(fs.readFileSync(voiceHudPreferencesPath, "utf8")); }
+    catch { return {}; }
+  },
+  writePreferences: (preferences) => {
+    fs.mkdirSync(path.dirname(voiceHudPreferencesPath), { recursive: true });
+    fs.writeFileSync(`${voiceHudPreferencesPath}.tmp`, JSON.stringify(preferences), "utf8");
+    fs.renameSync(`${voiceHudPreferencesPath}.tmp`, voiceHudPreferencesPath);
+  },
+});
+voiceHudService.registerIpc();
+
+app.whenReady().then(() => {
+  const defaultSession = session.defaultSession;
+  if (!defaultSession) return;
+  const allowMedia = (url) => rendererPolicy.isTrustedUrl(url) || voiceHudService.isHudUrl(url);
+  defaultSession.setPermissionCheckHandler?.((webContents, permission, requestingOrigin) => {
+    if (permission === "media") return allowMedia(requestingOrigin || webContents?.getURL?.() || "");
+    return true;
+  });
+  defaultSession.setPermissionRequestHandler?.((webContents, permission, callback, details) => {
+    if (permission === "media") {
+      callback(allowMedia(details?.requestingUrl || webContents?.getURL?.() || ""));
+      return;
+    }
+    callback(true);
+  });
+});
 
 const widgetIpcPolicy = createWidgetIpcPolicy({
   BrowserWindow,

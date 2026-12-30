@@ -1,0 +1,428 @@
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+const DEFAULT_VOICE_SHORTCUT = "Alt+N";
+const HOLD_THRESHOLD_MS = 260;
+const HUD_WIDTH = 468;
+const HUD_HEIGHT = 240;
+const HUD_BOTTOM_MARGIN = 26;
+
+const VK_MAP = {
+  alt: 0x12,
+  option: 0x12,
+  ctrl: 0x11,
+  control: 0x11,
+  cmdorctrl: process.platform === "darwin" ? 0x5b : 0x11,
+  shift: 0x10,
+  space: 0x20,
+  meta: 0x5b,
+  super: 0x5b,
+  command: 0x5b,
+};
+
+function normalizeShortcut(value) {
+  if (typeof value !== "string") return DEFAULT_VOICE_SHORTCUT;
+  const cleaned = value
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => (part.length === 1 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1).toLowerCase()))
+    .join("+");
+  if (!cleaned || !/\+/.test(cleaned)) return DEFAULT_VOICE_SHORTCUT;
+  return cleaned;
+}
+
+function acceleratorToVirtualKeys(accelerator) {
+  const parts = normalizeShortcut(accelerator).split("+");
+  const vks = [];
+  for (const part of parts) {
+    const lower = part.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(VK_MAP, lower)) {
+      vks.push(VK_MAP[lower]);
+      continue;
+    }
+    if (/^[A-Z0-9]$/.test(part)) {
+      vks.push(part.charCodeAt(0));
+      continue;
+    }
+    const fMatch = /^F([1-9]|1[0-2])$/i.exec(part);
+    if (fMatch) {
+      vks.push(0x6f + Number(fMatch[1]));
+      continue;
+    }
+    return [];
+  }
+  return Array.from(new Set(vks));
+}
+
+function createHoldWatcher({ platform, spawnImpl = spawn, onRelease }) {
+  if (platform !== "win32") {
+    return { watch: () => {}, cancel: () => {}, dispose: () => {} };
+  }
+  let child = null;
+  let watching = false;
+  let buffer = "";
+
+  const ensureProcess = () => {
+    if (child && !child.killed) return child;
+    const script = [
+      "Add-Type -Namespace Navo -Name Keys -MemberDefinition '[DllImport(\"user32.dll\")] public static extern short GetAsyncKeyState(int vKey);'",
+      "while ($null -ne ($line = [Console]::ReadLine())) {",
+      "  if ($line -eq 'quit') { break }",
+      "  if ($line.StartsWith('watch ')) {",
+      "    $vks = $line.Substring(6).Trim().Split(',') | ForEach-Object { [int]$_ }",
+      "    $started = [Environment]::TickCount",
+      "    while (([Environment]::TickCount - $started) -lt 120000) {",
+      "      $allDown = $true",
+      "      foreach ($vk in $vks) { if (([Navo.Keys]::GetAsyncKeyState($vk) -band 0x8000) -eq 0) { $allDown = $false; break } }",
+      "      if (-not $allDown) { [Console]::WriteLine('up'); [Console]::Out.Flush(); break }",
+      "      Start-Sleep -Milliseconds 16",
+      "    }",
+      "  }",
+      "}",
+    ].join("\n");
+    try {
+      child = spawnImpl("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script], {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"],
+      });
+      child.stdout?.on("data", (chunk) => {
+        buffer += String(chunk);
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (line.trim() === "up" && watching) {
+            watching = false;
+            onRelease();
+          }
+        }
+      });
+      child.on("exit", () => {
+        child = null;
+        watching = false;
+      });
+      child.on("error", () => {
+        child = null;
+        watching = false;
+      });
+    } catch {
+      child = null;
+    }
+    return child;
+  };
+
+  return {
+    watch: (vks) => {
+      if (!vks.length) return;
+      const proc = ensureProcess();
+      if (!proc?.stdin?.writable) return;
+      watching = true;
+      try { proc.stdin.write(`watch ${vks.join(",")}\n`); } catch { watching = false; }
+    },
+    cancel: () => {
+      watching = false;
+    },
+    dispose: () => {
+      watching = false;
+      if (!child) return;
+      try { child.stdin?.write("quit\n"); } catch {}
+      try { child.kill(); } catch {}
+      child = null;
+    },
+  };
+}
+
+function createVoiceHudService(deps) {
+  const platform = deps.platform ?? process.platform;
+  const htmlPath = deps.htmlPath || path.join(__dirname, "voice-hud.html");
+  const preloadPath = deps.preloadPath || path.join(__dirname, "voice-hud-preload.cjs");
+  const hudUrl = pathToFileURL(htmlPath).toString().toLowerCase();
+  const holdThresholdMs = deps.holdThresholdMs ?? HOLD_THRESHOLD_MS;
+  const nowFn = deps.now ?? Date.now;
+
+  let win = null;
+  let ready = false;
+  let pendingShow = null;
+  let ipcRegistered = false;
+  let registeredShortcut = null;
+  let theme = { dark: Boolean(deps.isDark?.()), lang: deps.getLang?.() || "zh" };
+  let phase = "idle"; // idle | holding | locked | processing | result
+  let pressedAt = 0;
+
+  const readPrefs = () => {
+    try {
+      const parsed = deps.readPreferences?.() || {};
+      return {
+        enabled: parsed.enabled !== false,
+        shortcut: normalizeShortcut(parsed.shortcut),
+      };
+    } catch {
+      return { enabled: true, shortcut: DEFAULT_VOICE_SHORTCUT };
+    }
+  };
+  let prefs = readPrefs();
+
+  const sendToHud = (channel, payload) => {
+    if (!win || win.isDestroyed()) return;
+    if (!ready) return;
+    win.webContents.send(channel, payload);
+  };
+
+  const sendToMain = (channel, payload) => {
+    const mainWin = deps.getPrimaryWindow?.();
+    if (mainWin && !mainWin.isDestroyed()) {
+      mainWin.webContents.send(channel, payload);
+    }
+  };
+
+  const isHudSender = (event) => {
+    const senderUrl = (event?.senderFrame?.url || event?.sender?.getURL?.() || "").toLowerCase();
+    return senderUrl === hudUrl || senderUrl.startsWith(`${hudUrl}?`);
+  };
+
+  const handleRelease = () => {
+    if (phase !== "holding") return;
+    const elapsed = nowFn() - pressedAt;
+    if (elapsed < holdThresholdMs) {
+      phase = "locked";
+      sendToHud("voice-hud:mode", { mode: "locked" });
+      return;
+    }
+    phase = "processing";
+    sendToHud("voice-hud:stop-and-submit", {});
+  };
+
+  const holdWatcher = deps.createHoldWatcher
+    ? deps.createHoldWatcher({ onRelease: handleRelease })
+    : createHoldWatcher({ platform, onRelease: handleRelease });
+
+  function positionOnActiveDisplay(target) {
+    const point = deps.screen.getCursorScreenPoint?.() || { x: 0, y: 0 };
+    const display = deps.screen.getDisplayNearestPoint?.(point) || deps.screen.getPrimaryDisplay();
+    const area = display.workArea;
+    const x = Math.round(area.x + (area.width - HUD_WIDTH) / 2);
+    const y = Math.round(area.y + area.height - HUD_HEIGHT - HUD_BOTTOM_MARGIN);
+    target.setBounds({ x, y, width: HUD_WIDTH, height: HUD_HEIGHT });
+  }
+
+  function ensureWindow() {
+    if (win && !win.isDestroyed()) return win;
+    ready = false;
+    win = new deps.BrowserWindow({
+      width: HUD_WIDTH,
+      height: HUD_HEIGHT,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      focusable: false,
+      hasShadow: false,
+      alwaysOnTop: true,
+      backgroundColor: "#00000000",
+      webPreferences: {
+        preload: preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    });
+    if (platform === "darwin") win.setAlwaysOnTop(true, "screen-saver");
+    else win.setAlwaysOnTop(true, "screen-saver");
+    win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+    win.setIgnoreMouseEvents?.(true, { forward: true });
+    win.webContents.on("did-finish-load", () => {
+      ready = true;
+      sendToHud("voice-hud:theme", theme);
+      if (pendingShow) {
+        const queued = pendingShow;
+        pendingShow = null;
+        sendToHud(queued.channel, queued.payload);
+      }
+    });
+    win.on("closed", () => {
+      win = null;
+      ready = false;
+      phase = "idle";
+      pendingShow = null;
+    });
+    void win.loadFile(htmlPath);
+    return win;
+  }
+
+  function startSession(source = "shortcut") {
+    const target = ensureWindow();
+    positionOnActiveDisplay(target);
+    target.setFocusable?.(false);
+    target.setIgnoreMouseEvents?.(true, { forward: true });
+    if (typeof target.showInactive === "function") target.showInactive();
+    else target.show();
+    phase = platform === "win32" && source === "shortcut" ? "holding" : "locked";
+    pressedAt = nowFn();
+    const payload = {
+      mode: phase === "holding" ? "holding" : "locked",
+      shortcut: prefs.shortcut,
+      dark: theme.dark,
+      lang: theme.lang,
+    };
+    if (ready) sendToHud("voice-hud:start", payload);
+    else pendingShow = { channel: "voice-hud:start", payload };
+
+    if (phase === "holding") {
+      const vks = acceleratorToVirtualKeys(prefs.shortcut);
+      holdWatcher.watch(vks);
+    }
+  }
+
+  function handleShortcutPress() {
+    if (phase === "holding") return; // ignore OS key repeat while physically held
+    if (phase === "locked") {
+      phase = "processing";
+      sendToHud("voice-hud:stop-and-submit", {});
+      return;
+    }
+    startSession("shortcut");
+  }
+
+  function applyGlobalShortcut() {
+    if (registeredShortcut) {
+      try { deps.globalShortcut.unregister(registeredShortcut); } catch {}
+      registeredShortcut = null;
+    }
+    if (!prefs.enabled) return { ok: true, registered: false, shortcut: prefs.shortcut };
+    try {
+      const ok = Boolean(deps.globalShortcut.register(prefs.shortcut, handleShortcutPress));
+      if (ok) registeredShortcut = prefs.shortcut;
+      return { ok, registered: ok, shortcut: prefs.shortcut, error: ok ? undefined : "SHORTCUT_IN_USE" };
+    } catch {
+      return { ok: false, registered: false, shortcut: prefs.shortcut, error: "INVALID_SHORTCUT" };
+    }
+  }
+
+  function registerIpc() {
+    if (ipcRegistered) return;
+    ipcRegistered = true;
+
+    deps.ipcMain.handle("voice-hud:get-config", (event) => {
+      deps.assertTrustedSender?.(event);
+      return { ...prefs, registered: Boolean(registeredShortcut) };
+    });
+
+    deps.ipcMain.handle("voice-hud:set-config", (event, next) => {
+      deps.assertTrustedSender?.(event);
+      const patch = next && typeof next === "object" ? next : {};
+      prefs = {
+        enabled: typeof patch.enabled === "boolean" ? patch.enabled : prefs.enabled,
+        shortcut: typeof patch.shortcut === "string" ? normalizeShortcut(patch.shortcut) : prefs.shortcut,
+      };
+      try { deps.writePreferences?.(prefs); } catch {}
+      const status = applyGlobalShortcut();
+      return { ...prefs, ...status };
+    });
+
+    deps.ipcMain.on("voice-hud:status", (event, payload) => {
+      try { deps.assertTrustedSender?.(event); } catch { return; }
+      if (!payload || typeof payload !== "object") return;
+      if (payload.phase === "done" || payload.phase === "undone" || payload.phase === "error" || payload.phase === "confirm" || payload.phase === "clarify" || payload.phase === "fallback-text") {
+        phase = "result";
+      } else if (payload.phase === "transcribing" || payload.phase === "thinking") {
+        phase = "processing";
+      }
+      sendToHud("voice-hud:status", payload);
+    });
+
+    deps.ipcMain.on("voice-hud:submit-audio", (event, payload) => {
+      if (!isHudSender(event) || !payload || typeof payload !== "object") return;
+      phase = "processing";
+      holdWatcher.cancel();
+      sendToMain("voice-hud:audio-command", {
+        audioBase64: typeof payload.audioBase64 === "string" ? payload.audioBase64 : "",
+        mimeType: typeof payload.mimeType === "string" ? payload.mimeType : "audio/wav",
+        durationMs: Number(payload.durationMs) || 0,
+      });
+    });
+
+    deps.ipcMain.on("voice-hud:submit-text", (event, payload) => {
+      if (!isHudSender(event) || !payload || typeof payload !== "object") return;
+      const text = typeof payload.text === "string" ? payload.text.trim().slice(0, 4000) : "";
+      if (!text) return;
+      phase = "processing";
+      sendToMain("voice-hud:text-command", { text });
+    });
+
+    deps.ipcMain.on("voice-hud:action", (event, payload) => {
+      if (!isHudSender(event) || !payload || typeof payload !== "object") return;
+      if (payload.type === "open-app") {
+        deps.showMainWindow?.();
+      }
+      sendToMain("voice-hud:action", payload);
+    });
+
+    deps.ipcMain.on("voice-hud:set-interactive", (event, interactive) => {
+      if (!isHudSender(event) || !win || win.isDestroyed()) return;
+      win.setIgnoreMouseEvents?.(!interactive, { forward: true });
+    });
+
+    deps.ipcMain.on("voice-hud:set-focusable", (event, focusable) => {
+      if (!isHudSender(event) || !win || win.isDestroyed()) return;
+      win.setFocusable?.(Boolean(focusable));
+      if (focusable) win.focus?.();
+    });
+
+    deps.ipcMain.on("voice-hud:hide", (event) => {
+      if (!isHudSender(event)) return;
+      holdWatcher.cancel();
+      phase = "idle";
+      if (win && !win.isDestroyed()) {
+        win.setFocusable?.(false);
+        win.setIgnoreMouseEvents?.(true, { forward: true });
+        win.hide();
+      }
+    });
+  }
+
+  return {
+    registerIpc,
+    initShortcut: () => applyGlobalShortcut(),
+    openForRecording: () => startSession("manual"),
+    getConfig: () => ({ ...prefs, registered: Boolean(registeredShortcut) }),
+    getPhase: () => phase,
+    isHudUrl: (url) => {
+      const lower = String(url || "").toLowerCase();
+      return lower === hudUrl || lower.startsWith(`${hudUrl}?`);
+    },
+    setTheme: (nextTheme) => {
+      theme = {
+        dark: typeof nextTheme?.dark === "boolean" ? nextTheme.dark : theme.dark,
+        lang: nextTheme?.lang === "en" || nextTheme?.lang === "zh" ? nextTheme.lang : theme.lang,
+      };
+      sendToHud("voice-hud:theme", theme);
+    },
+    triggerShortcutForTest: () => handleShortcutPress(),
+    releaseForTest: () => handleRelease(),
+    dispose: () => {
+      holdWatcher.dispose();
+      if (registeredShortcut) {
+        try { deps.globalShortcut.unregister(registeredShortcut); } catch {}
+        registeredShortcut = null;
+      }
+      if (win && !win.isDestroyed()) win.close();
+      win = null;
+      phase = "idle";
+    },
+  };
+}
+
+module.exports = {
+  DEFAULT_VOICE_SHORTCUT,
+  HOLD_THRESHOLD_MS,
+  acceleratorToVirtualKeys,
+  createVoiceHudService,
+  normalizeShortcut,
+};

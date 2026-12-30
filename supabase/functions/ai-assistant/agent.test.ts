@@ -173,3 +173,119 @@ test("external calendar busy time deterministically blocks conflicting schedules
 test("rejects non-quarter-hour agent schedules", () => {
   assert.throws(() => executeAgentCommands(data(), {}, [{ id: "schedule", entity: "task", operation: "schedule", targetId: "t1", values: { date: "2026-08-20", start: "15:07", durationMinutes: 30 } }]), /SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID/);
 });
+
+test("list_calendar and search_workspace include single and recurring fixedCourse timetable events", () => {
+  const workspace = data();
+  workspace.events = [
+    {
+      id: "course-1",
+      title: "西班牙语",
+      date: "2026-08-17",
+      startDate: "2026-08-17",
+      startTime: "12:45",
+      endTime: "14:15",
+      fixedCourse: true,
+      recurrence: { mode: "scheduled", frequency: "weekly", startDate: "2026-08-17", endDate: "2026-09-30", startTime: "12:45", durationMinutes: 90 },
+    },
+    {
+      id: "course-hidden",
+      title: "隐藏课程",
+      date: "2026-08-24",
+      startTime: "08:00",
+      endTime: "09:30",
+      fixedCourse: true,
+      timetableHidden: true,
+    },
+    {
+      id: "event-single",
+      title: "导师沟通",
+      date: "2026-08-24",
+      startTime: "16:00",
+      endTime: "16:30",
+      fixedCourse: false,
+    },
+  ];
+  workspace.projectProgressBlocks = [
+    { id: "pb-1", projectId: "p1", projectTitle: "升学", scheduledDate: "2026-08-24", scheduledStart: "10:00", scheduledEnd: "10:30", notes: "推进文书" },
+  ];
+
+  const overviewCall = normalizeToolCalls([{ id: "ov", name: "workspace_overview", arguments: {} }])[0];
+  const overview = executeReadTool(overviewCall, workspace, {}) as Record<string, number>;
+  assert.equal(overview.events, 2);
+  assert.equal(overview.courses, 1);
+
+  const calCall = normalizeToolCalls([{ id: "cal", name: "list_calendar", arguments: { from: "2026-08-24", to: "2026-08-24" } }])[0];
+  const cal = executeReadTool(calCall, workspace, {}) as Array<Record<string, any>>;
+  assert.equal(cal.some((item) => item.source === "course" && item.title === "西班牙语" && item.date === "2026-08-24" && item.endTime === "14:15"), true);
+  assert.equal(cal.some((item) => item.title === "隐藏课程"), false);
+  assert.equal(cal.some((item) => item.source === "event" && item.title === "导师沟通"), true);
+  assert.equal(cal.some((item) => item.source === "project_progress" && item.title === "升学"), true);
+
+  const searchCall = normalizeToolCalls([{ id: "srch", name: "search_workspace", arguments: { query: "西班牙语" } }])[0];
+  const hits = executeReadTool(searchCall, workspace, {}) as Array<Record<string, any>>;
+  assert.equal(hits.some((item) => item.type === "events" && item.id === "course-1" && item.endTime === "14:15"), true);
+});
+
+test("atomically logs completed engagement record while unscheduling conflicting task and supports undo", () => {
+  const workspace = data();
+  workspace.projects = [{ id: "p-adm", title: "升学", notes: "" }];
+  workspace.tasks[0] = {
+    ...task("mock3", "Mock3分析"),
+    timelineRecords: [{ id: "rec-1", taskId: "mock3", scheduledDate: "2026-08-20", scheduledStart: "14:15", scheduledEnd: "16:30", executionStatus: "scheduled", createdAt: "2026-08-20T00:00:00.000Z" }],
+  };
+  const commands: AgentCommand[] = [
+    { id: "unsched", entity: "task", operation: "unschedule", targetId: "mock3" },
+    {
+      id: "log-eng",
+      entity: "task",
+      operation: "create",
+      values: {
+        title: "升学项目投入",
+        projectId: "p-adm",
+        completed: true,
+        engagement: 50,
+        scheduledDate: "2026-08-20",
+        scheduledStart: "14:15",
+        scheduledEnd: "15:30",
+        executionStatus: "completed",
+      },
+    },
+  ];
+  const result = executeAgentCommands(workspace, {}, commands, { timestamp: "2026-08-20T07:30:00.000Z", timezone: "Asia/Shanghai" });
+  const mock3After = result.data.tasks.find((item: { id: string }) => item.id === "mock3");
+  const logged = result.data.tasks.find((item: { title: string }) => item.title === "升学项目投入");
+  assert.equal(mock3After.timelineRecords.length, 0);
+  assert.ok(logged);
+  assert.equal(logged.completed, true);
+  assert.equal(logged.engagement, 50);
+  assert.equal(logged.projectId, "p-adm");
+  assert.equal(logged.estimatedHours, 1.25);
+  assert.equal(logged.timelineRecords[0].executionStatus, "completed");
+  assert.equal(logged.timelineRecords[0].engagement, 50);
+
+  const undone = executeAgentCommands(result.data, result.settings, result.inverseCommands, { allowInternalRestore: true, timestamp: "2026-08-20T07:31:00.000Z" });
+  assert.equal(undone.data.tasks.find((item: { title: string }) => item.title === "升学项目投入"), undefined);
+  assert.equal(undone.data.tasks.find((item: { id: string }) => item.id === "mock3").timelineRecords.length, 1);
+});
+
+test("completed engagement record via schedule does not conflict with existing slots", () => {
+  const workspace = data();
+  workspace.tasks[0] = {
+    ...task("existing", "Meeting"),
+    timelineRecords: [{ id: "rec-m", taskId: "existing", scheduledDate: "2026-08-20", scheduledStart: "14:00", scheduledEnd: "16:00", executionStatus: "scheduled", createdAt: "2026-08-20T00:00:00.000Z" }],
+  };
+  const result = executeAgentCommands(workspace, {}, [
+    {
+      id: "log-past",
+      entity: "task",
+      operation: "schedule",
+      targetId: "t2",
+      values: { date: "2026-08-20", start: "14:15", end: "15:15", executionStatus: "completed", engagement: 73 },
+    },
+  ]);
+  const target = result.data.tasks.find((item: { id: string }) => item.id === "t2");
+  assert.equal(target.completed, true);
+  assert.equal(target.engagement, 70);
+  assert.equal(target.timelineRecords[0].executionStatus, "completed");
+  assert.equal(target.timelineRecords[0].engagement, 70);
+});

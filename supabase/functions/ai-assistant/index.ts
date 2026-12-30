@@ -10,6 +10,7 @@ import { AiGatewayError, callAiGateway, gatewayErrorMessage, type AiProviderConf
 import { applyAgentSafetyLevel, classifyAgentCommands, executeAgentCommands, executeReadTool, executeReadToolPage, normalizeToolCalls, validateAgentCommandBatch, type AgentCommand, type AgentToolCall } from "./agent.ts";
 import { unwrapReplyLayers } from "./response.ts";
 import { serializeToolResults } from "./toolResults.ts";
+import { transcribeAudio, TranscribeError } from "./transcribe.ts";
 
 function localDateForTimeZone(timeZone: string) {
   try {
@@ -19,6 +20,20 @@ function localDateForTimeZone(timeZone: string) {
   } catch {
     return localDateForTimeZone("Asia/Shanghai");
   }
+}
+
+function localTimeForTimeZone(timeZone: string) {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${value.hour}:${value.minute}`;
+  } catch {
+    return localTimeForTimeZone("Asia/Shanghai");
+  }
+}
+
+function validClockTime(value: unknown): value is string {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
 function validIsoDate(value: unknown): value is string {
@@ -365,6 +380,8 @@ function buildWorkspaceSignalsInfo(bodyContext: Record<string, unknown> | undefi
 function agentPromptContext(profile: { data: Record<string, any>; settings: Record<string, any> }, bodyContext: Record<string, unknown> | undefined, message = ""): PromptContext {
   const timezone = typeof bodyContext?.timezone === "string" ? bodyContext.timezone : "Asia/Shanghai";
   const currentDate = validIsoDate(bodyContext?.currentDate) ? bodyContext.currentDate : localDateForTimeZone(timezone);
+  const currentTime = validClockTime(bodyContext?.currentTime) ? bodyContext.currentTime : localTimeForTimeZone(timezone);
+  const safetyLevel = profile.settings.aiSafetyLevel === "ask" || profile.settings.aiSafetyLevel === "full" ? profile.settings.aiSafetyLevel : "approve";
   const language = detectLanguage(message, profile.settings.language === "zh" ? "zh" : "en");
   const memories = (Array.isArray(profile.data.aiMemories) ? profile.data.aiMemories : [])
     .filter((memory: unknown): memory is Record<string, any> => Boolean(memory && typeof memory === "object" && !(memory as Record<string, unknown>).archived))
@@ -373,6 +390,8 @@ function agentPromptContext(profile: { data: Record<string, any>; settings: Reco
   return {
     language,
     currentDate,
+    currentTime,
+    safetyLevel,
     timezone,
     tomorrow: getTomorrow(currentDate),
     dayAfterTomorrow: getDayAfterTomorrow(currentDate),
@@ -459,6 +478,7 @@ async function runGlobalAgent(req: Request, params: {
   const trace: Array<{ id: string; name: string; status: "done" | "error" }> = [];
   let toolCallCount = 0;
   let toolProtocolRepairs = 0;
+  let commandBatchRepairs = 0;
   const readResultCache = new Map<string, { ok: boolean; data?: unknown; error?: string }>();
   let recordedRunId = "";
   let roundsCompleted = 0;
@@ -573,6 +593,15 @@ async function runGlobalAgent(req: Request, params: {
         ? { commands: [] as AgentCommand[], valid: false, reason: "Commands must be an array" }
       : validateAgentCommandBatch(rawCommands);
     if (!commandBatch.valid) {
+      if (commandBatchRepairs < 1) {
+        commandBatchRepairs += 1;
+        messages.push({ role: "assistant", content });
+        messages.push({
+          role: "user",
+          content: `COMMAND_BATCH_INVALID: ${commandBatch.reason || "Invalid or unsupported command"}. Fix and return one valid kind=final object. Allowed entities: task, project, habit, note, memory, template, settings, integration, app, timer. Allowed ops: create, update, schedule, unschedule, complete, checkin, append_subtasks, archive, delete, update_settings, navigate, start, pause. To log completed engagement work use entity="task", operation="create", values={"title":"...","projectId":"...","completed":true,"engagement":50,"scheduledDate":"YYYY-MM-DD","scheduledStart":"HH:mm","scheduledEnd":"HH:mm","executionStatus":"completed"} on the 15-minute grid.`,
+        });
+        continue;
+      }
       const reply = ctx.language === "zh" ? "生成的操作批次包含无效或过多命令，未执行任何操作。请缩小范围后重试。" : "The proposed action batch was invalid or too large, so nothing was applied. Narrow the request and try again.";
       const runId = await recordReadOnlyFailure(reply);
       return { reply, format: "markdown" as const, steps: trace.map((item) => ({ label: item.name, status: item.status })), actions: [], agent: { runId, trace, applied: [], pending: [] } };
@@ -582,15 +611,32 @@ async function runGlobalAgent(req: Request, params: {
     const autoCommands = decisions.filter((decision) => decision.risk === "auto").map((decision) => decision.command);
     const pendingCommands = decisions.filter((decision) => decision.risk === "confirm").map((decision) => decision.command);
     const forbidden = decisions.filter((decision) => decision.risk === "forbidden");
+    let execution: ReturnType<typeof executeAgentCommands> | null = null;
+    if (autoCommands.length) {
+      try {
+        execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, autoCommands, { busyOccurrences: externalOccurrences, timezone: ctx.timezone, integrations: externalSources });
+      } catch (execError) {
+        const execMessage = execError instanceof Error ? execError.message : "";
+        const recoverable = /(SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID|SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID|Task title is required|not found)/i.test(execMessage);
+        if (recoverable && commandBatchRepairs < 1) {
+          commandBatchRepairs += 1;
+          messages.push({ role: "assistant", content });
+          messages.push({
+            role: "user",
+            content: `COMMAND_EXECUTION_ERROR: ${execMessage}. Fix the invalid field (e.g., round times to :00/:15/:30/:45, verify targetId exists via read tool, provide a non-empty title) and return a corrected kind=final object.`,
+          });
+          continue;
+        }
+        throw execError;
+      }
+    }
     const status = pendingCommands.length ? "pending_confirmation" : autoCommands.length ? "planned" : "planned";
     const run = await insertAgentRun({ admin: workspace.admin, userId: workspace.userId, workspaceId: workspace.workspaceId, conversationId: params.conversationId, trigger: params.trigger || "manual", status, summary: reply, baseRevision: workspace.profile.revision, toolLog: trace, commandLog: publicCommandLog(decisions), pendingCommands });
     recordedRunId = run.id;
-    let execution: ReturnType<typeof executeAgentCommands> | null = null;
     let appliedRevision: number | undefined;
     let undoExpiresAt: string | undefined;
     try {
-    if (autoCommands.length) {
-      execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, autoCommands, { busyOccurrences: externalOccurrences, timezone: ctx.timezone, integrations: externalSources });
+    if (execution) {
       undoExpiresAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
       const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId: run.id, expectedRevision: workspace.profile.revision, status: pendingCommands.length ? "pending_confirmation" : "applied", execution, commandLog: publicCommandLog(decisions), inverseCommands: execution.inverseCommands, undoExpiresAt });
       appliedRevision = applied.revision;
@@ -729,7 +775,7 @@ serve(async (req: Request) => {
 
   try {
     const body = await req.json();
-    const { mode, message, model, reasoningMode, context, history, memories, conversationId, trigger, attachmentText, attachmentName, providerConfig } = body as {
+    const { mode, message, model, reasoningMode, context, history, memories, conversationId, trigger, attachmentText, attachmentName, providerConfig, audioBase64, mimeType } = body as {
       mode?: string;
       message?: string;
       model?: string;
@@ -741,6 +787,8 @@ serve(async (req: Request) => {
       trigger?: "manual" | "start_brief" | "end_review";
       attachmentText?: string;
       attachmentName?: string;
+      audioBase64?: string;
+      mimeType?: string;
       runId?: string;
       cloudContext?: Record<string, unknown>;
       cloudTool?: Record<string, unknown>;
@@ -805,6 +853,24 @@ serve(async (req: Request) => {
     if (access.error) return new Response(JSON.stringify({ ok: false, error: access.error, quota }),
       { status: access.status, headers: corsHeaders });
     if (mode === "quota") return new Response(JSON.stringify({ ok: true, quota }), { headers: corsHeaders });
+
+    if (mode === "transcribe") {
+      const lang = context?.language === "en" ? "en" : "zh";
+      try {
+        const result = await transcribeAudio({
+          audioBase64: typeof audioBase64 === "string" ? audioBase64 : "",
+          mimeType: typeof mimeType === "string" ? mimeType : "audio/wav",
+          language: lang,
+          providerConfig: localProviderKey ? providerConfig : undefined,
+        });
+        return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], transcript: result.transcript, provider: result.provider, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+      } catch (error) {
+        if (error instanceof TranscribeError) {
+          return new Response(JSON.stringify({ ok: false, reply: error.message, actions: [], error: { code: error.code, retryable: error.code === "AI_PROVIDER", message: error.message } }), { status: error.status, headers: corsHeaders });
+        }
+        return new Response(JSON.stringify({ ok: false, reply: lang === "en" ? "Voice transcription failed." : "语音转写失败。", actions: [], error: { code: "AI_PROVIDER", retryable: true, message: lang === "en" ? "Voice transcription failed." : "语音转写失败。" } }), { status: 502, headers: corsHeaders });
+      }
+    }
 
     if (mode === "health") {
       return new Response(JSON.stringify({
@@ -953,6 +1019,7 @@ serve(async (req: Request) => {
     const timezone = (context?.timezone as string) || "Asia/Shanghai";
     const language = detectLanguage(message, context?.language === "zh" ? "zh" : "en");
     const currentDate = validIsoDate(context?.currentDate) ? context.currentDate : localDateForTimeZone(timezone);
+    const currentTime = validClockTime(context?.currentTime) ? context.currentTime : localTimeForTimeZone(timezone);
     const projectsInfo = context?.projects ? `Available projects: ${JSON.stringify(context.projects)}` : "";
     const scheduledTodayInfo = context?.scheduledToday
       ? `Already scheduled on current view date (${String(context?.currentViewDate || currentDate)}): ${JSON.stringify(context.scheduledToday)}`
@@ -975,6 +1042,7 @@ serve(async (req: Request) => {
     const promptCtx: PromptContext = {
       language,
       currentDate,
+      currentTime,
       timezone,
       tomorrow: getTomorrow(currentDate),
       dayAfterTomorrow: getDayAfterTomorrow(currentDate),

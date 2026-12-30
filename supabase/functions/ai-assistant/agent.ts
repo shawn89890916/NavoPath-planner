@@ -87,6 +87,111 @@ function isQuarterHourTime(value: unknown): value is string {
   return typeof value === "string" && CLOCK.test(value) && Number(value.slice(3)) % 15 === 0;
 }
 
+function normalizeEngagementValue(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return undefined;
+  const clamped = Math.min(100, Math.max(10, Math.round(num / 10) * 10));
+  return clamped;
+}
+
+function computeEndFromStartAndDuration(start: string, durationMinutes: number) {
+  const [hour, minute] = start.split(":").map(Number);
+  const endMinutes = hour * 60 + minute + durationMinutes;
+  return `${String(Math.floor(endMinutes / 60) % 24).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`;
+}
+
+function parseIsoDayUtc(dateStr: string): number {
+  return Date.parse(`${dateStr}T00:00:00Z`);
+}
+
+function formatIsoDayUtc(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function expandCalendarEventsForRange(
+  events: Array<Record<string, any>>,
+  fromArg?: string,
+  toArg?: string,
+): Array<Record<string, any>> {
+  const DAY_MS = 86_400_000;
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(fromArg || "") ? fromArg! : "";
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(toArg || "") ? toArg! : from;
+  const result: Array<Record<string, any>> = [];
+  const maxOccurrences = 500;
+  const maxWindowDays = 180;
+
+  for (const event of events) {
+    if (!event || typeof event !== "object" || event.timetableHidden === true) continue;
+    const baseDate = boundedText(event.startDate || event.date, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(baseDate)) continue;
+    const rec = isRecord(event.recurrence) ? event.recurrence : null;
+    const freq = rec ? boundedText(rec.frequency, 20) : "none";
+    const source = event.fixedCourse ? "course" : "event";
+    const details = typeof event.details === "string" ? event.details.slice(0, 300) : "";
+
+    const pushItem = (date: string) => {
+      if (result.length >= maxOccurrences) return;
+      result.push({
+        source,
+        id: event.id,
+        title: event.title,
+        date,
+        startTime: event.startTime || rec?.startTime || undefined,
+        endTime: event.endTime || undefined,
+        fixedCourse: Boolean(event.fixedCourse),
+        ...(details ? { details } : {}),
+      });
+    };
+
+    if (!rec || !freq || freq === "none") {
+      if ((!from || baseDate >= from) && (!to || baseDate <= to)) pushItem(baseDate);
+      continue;
+    }
+
+    const recStart = /^\d{4}-\d{2}-\d{2}$/.test(String(rec.startDate || "")) ? String(rec.startDate) : baseDate;
+    const recEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(rec.endDate || "")) ? String(rec.endDate) : "";
+    const recCount = typeof rec.count === "number" && Number.isFinite(rec.count) && rec.count > 0 ? Math.min(365, Math.floor(rec.count)) : 0;
+    const windowStart = from && from > recStart ? from : recStart;
+    const defaultEnd = formatIsoDayUtc(parseIsoDayUtc(windowStart) + 30 * DAY_MS);
+    let windowEnd = to || (recEnd && recEnd <= defaultEnd ? recEnd : defaultEnd);
+    if (recEnd && recEnd < windowEnd) windowEnd = recEnd;
+    if (parseIsoDayUtc(windowEnd) - parseIsoDayUtc(windowStart) > maxWindowDays * DAY_MS) {
+      windowEnd = formatIsoDayUtc(parseIsoDayUtc(windowStart) + maxWindowDays * DAY_MS);
+    }
+
+    const startMs = parseIsoDayUtc(recStart);
+    const startDateObj = new Date(startMs);
+    const startWeekday = startDateObj.getUTCDay();
+    const startDom = startDateObj.getUTCDate();
+    let emitted = 0;
+
+    if (!from && !to) {
+      pushItem(recStart);
+      continue;
+    }
+
+    for (let ms = startMs; ms <= parseIsoDayUtc(windowEnd) && result.length < maxOccurrences; ms += DAY_MS) {
+      const dateStr = formatIsoDayUtc(ms);
+      const day = new Date(ms);
+      const weekday = day.getUTCDay();
+      const diffDays = Math.round((ms - startMs) / DAY_MS);
+      let matches = false;
+      if (freq === "daily") matches = true;
+      else if (freq === "weekdays") matches = weekday >= 1 && weekday <= 5;
+      else if (freq === "weekends") matches = weekday === 0 || weekday === 6;
+      else if (freq === "weekly") matches = weekday === startWeekday;
+      else if (freq === "biweekly") matches = weekday === startWeekday && Math.floor(diffDays / 7) % 2 === 0;
+      else if (freq === "monthly") matches = day.getUTCDate() === startDom;
+      if (!matches) continue;
+      emitted += 1;
+      if (dateStr >= windowStart && dateStr <= windowEnd) pushItem(dateStr);
+      if (recCount && emitted >= recCount) break;
+    }
+  }
+  return result;
+}
+
 function now() {
   return new Date().toISOString();
 }
@@ -252,12 +357,62 @@ function defaultEntity(entity: AgentEntity, values: Record<string, unknown>, tim
   switch (entity) {
     case "task": {
       if (!title) throw new Error("Task title is required");
+      const id = generatedId("task");
+      const engagement = normalizeEngagementValue(values.engagement);
+      const completed = values.completed === true || values.executionStatus === "completed";
+      const scheduledDate = boundedText(values.scheduledDate ?? (values.start || values.scheduledStart ? values.date : ""), 10);
+      const scheduledStart = boundedText(values.scheduledStart ?? values.start, 5);
+      const rawEnd = boundedText(values.scheduledEnd ?? values.end, 5);
+      const rawDuration = values.durationMinutes !== undefined ? Number(values.durationMinutes) : 0;
+      let timelineRecords: Array<Record<string, any>> | undefined;
+      let estimatedHours = Math.max(Number(values.estimatedHours) || (Number(values.durationMinutes) || 30) / 60, 0.25);
+
+      if (scheduledDate && scheduledStart && (rawEnd || rawDuration > 0)) {
+        if (!isQuarterHourTime(scheduledStart)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
+        let scheduledEnd = rawEnd;
+        let spanMinutes = rawDuration;
+        if (scheduledEnd) {
+          if (!isQuarterHourTime(scheduledEnd)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
+          spanMinutes = clockMinutes(scheduledEnd) - clockMinutes(scheduledStart);
+          if (spanMinutes <= 0) spanMinutes += 24 * 60;
+        } else {
+          if (!Number.isFinite(rawDuration) || rawDuration < 15 || rawDuration > 1440 || rawDuration % 15 !== 0) {
+            throw new Error("SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID");
+          }
+          scheduledEnd = computeEndFromStartAndDuration(scheduledStart, rawDuration);
+        }
+        estimatedHours = Math.max(spanMinutes / 60, 0.25);
+        const executionStatus = values.executionStatus === "completed" || completed ? "completed" : "scheduled";
+        timelineRecords = [{
+          id: generatedId("record"),
+          taskId: id,
+          scheduledDate,
+          scheduledStart,
+          scheduledEnd,
+          executionStatus,
+          ...(engagement !== undefined ? { engagement } : {}),
+          createdAt: timestamp,
+        }];
+      }
+
       return {
-        id: generatedId("task"), title, dueDate: boundedText(values.dueDate ?? values.date, 10, timestamp.slice(0, 10)),
-        category: boundedText(values.category, 20, "personal"), priority: values.priority ?? "medium", notes: boundedText(values.notes, 10_000),
-        goalId: "", completed: false, projectId: boundedText(values.projectId, 200) || undefined,
-        estimatedHours: Math.max(Number(values.estimatedHours) || (Number(values.durationMinutes) || 30) / 60, 0.25),
-        subtasks: [], order: Date.now(), createdAt: timestamp, updatedAt: timestamp,
+        id,
+        title,
+        dueDate: boundedText(values.dueDate ?? values.date, 10, scheduledDate || timestamp.slice(0, 10)),
+        category: boundedText(values.category, 20, "personal"),
+        priority: values.priority ?? "medium",
+        notes: boundedText(values.notes, 10_000),
+        goalId: "",
+        completed,
+        ...(completed ? { completedAt: timestamp } : {}),
+        ...(engagement !== undefined ? { engagement } : {}),
+        ...(timelineRecords ? { timelineRecords } : {}),
+        projectId: boundedText(values.projectId, 200) || undefined,
+        estimatedHours,
+        subtasks: [],
+        order: Date.now(),
+        createdAt: timestamp,
+        updatedAt: timestamp,
       };
     }
     case "project":
@@ -395,6 +550,12 @@ export function executeAgentCommands(
     const { key, collection } = collectionFor(data, command.entity);
     if (command.operation === "create") {
       const item = defaultEntity(command.entity, command.values || {}, timestamp);
+      if (command.entity === "task" && Array.isArray(item.timelineRecords) && item.timelineRecords.length > 0) {
+        const record = item.timelineRecords[0];
+        if (record.executionStatus === "scheduled" && scheduleWouldConflict(data, item.id, record.scheduledDate, record.scheduledStart, record.scheduledEnd, options.busyOccurrences || [], options.timezone || "UTC")) {
+          throw new Error("SCHEDULE_CONFLICT");
+        }
+      }
       collection.push(item);
       syncDeletion(data, key, item.id, timestamp, false);
       inverseCommands.unshift(restoreCommand({ ...command, targetId: item.id }, null, key));
@@ -423,15 +584,41 @@ export function executeAgentCommands(
       if (!isQuarterHourTime(start)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
       if (duration < 15 || duration > 1440 || duration % 15 !== 0) throw new Error("SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID");
       if (command.values?.end !== undefined && command.values?.end !== null && command.values?.end !== "" && !isQuarterHourTime(command.values?.end)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
-      const [hour, minute] = start.split(":").map(Number);
-      const endMinutes = hour * 60 + minute + duration;
-      const end = boundedText(command.values?.end, 5, `${String(Math.floor(endMinutes / 60) % 24).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`);
-      if (scheduleWouldConflict(data, item.id, date, start, end, options.busyOccurrences || [], options.timezone || "UTC")) throw new Error("SCHEDULE_CONFLICT");
-      collection[index] = { ...item, dueDate: item.dueDate || date, timelineRecords: [...(item.timelineRecords || []), { id: generatedId("record"), taskId: item.id, scheduledDate: date, scheduledStart: start, scheduledEnd: end, executionStatus: "scheduled", createdAt: timestamp }], updatedAt: timestamp };
+      const end = boundedText(command.values?.end, 5, computeEndFromStartAndDuration(start, duration));
+      const executionStatus = command.values?.executionStatus === "completed" ? "completed" : "scheduled";
+      const engagement = normalizeEngagementValue(command.values?.engagement);
+      if (executionStatus === "scheduled" && scheduleWouldConflict(data, item.id, date, start, end, options.busyOccurrences || [], options.timezone || "UTC")) throw new Error("SCHEDULE_CONFLICT");
+      const nextCompleted = executionStatus === "completed" && command.values?.completed !== false ? true : item.completed;
+      collection[index] = {
+        ...item,
+        dueDate: item.dueDate || date,
+        completed: nextCompleted,
+        ...(nextCompleted && !item.completedAt ? { completedAt: timestamp } : {}),
+        ...(engagement !== undefined ? { engagement } : {}),
+        timelineRecords: [...(item.timelineRecords || []), {
+          id: generatedId("record"),
+          taskId: item.id,
+          scheduledDate: date,
+          scheduledStart: start,
+          scheduledEnd: end,
+          executionStatus,
+          ...(engagement !== undefined ? { engagement } : {}),
+          createdAt: timestamp,
+        }],
+        updatedAt: timestamp,
+      };
     } else if (command.operation === "unschedule" && command.entity === "task") {
       const recordId = boundedText(command.values?.recordId, 200);
       collection[index] = { ...item, timelineRecords: (item.timelineRecords || []).filter((record: Record<string, any>) => record.executionStatus !== "scheduled" || (recordId && record.id !== recordId)), scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, updatedAt: timestamp };
-    } else if (command.operation === "update") collection[index] = { ...item, ...(command.values || {}), id: item.id, updatedAt: "updatedAt" in item ? timestamp : item.updatedAt };
+    } else if (command.operation === "update") {
+      const patch = { ...(command.values || {}) };
+      if (Object.prototype.hasOwnProperty.call(patch, "engagement")) {
+        const normalizedEngagement = normalizeEngagementValue(patch.engagement);
+        if (normalizedEngagement === undefined) delete patch.engagement;
+        else patch.engagement = normalizedEngagement;
+      }
+      collection[index] = { ...item, ...patch, id: item.id, updatedAt: "updatedAt" in item ? timestamp : item.updatedAt };
+    }
     else throw new Error(`Unsupported operation: ${command.operation}`);
 
     inverseCommands.unshift(restoreCommand(command, previous, key));
@@ -499,11 +686,18 @@ function readRecord(item: Record<string, any>) {
   // Keep tool results compact so an ordinary delete/update request does not
   // force the model to re-read a large workspace snapshot.
   const record: Record<string, unknown> = { id: item.id, title: item.title, content: item.content };
-  for (const key of ["projectId", "completed", "archived", "dueDate", "dueDateSource", "date", "scheduledDate", "scheduledStart", "scheduledEnd", "plannedForDate", "workflowStatus", "executionLane", "category", "priority", "order"]) {
+  for (const key of ["projectId", "completed", "archived", "dueDate", "dueDateSource", "date", "startDate", "endDate", "startTime", "endTime", "fixedCourse", "engagement", "scheduledDate", "scheduledStart", "scheduledEnd", "plannedForDate", "workflowStatus", "executionLane", "category", "priority", "order"]) {
     if (item[key] !== undefined) record[key] = item[key];
   }
   if (Array.isArray(item.timelineRecords)) {
-    record.timelineRecords = item.timelineRecords.slice(-20).map((entry: Record<string, any>) => ({ id: entry.id, scheduledDate: entry.scheduledDate, scheduledStart: entry.scheduledStart, scheduledEnd: entry.scheduledEnd, executionStatus: entry.executionStatus }));
+    record.timelineRecords = item.timelineRecords.slice(-20).map((entry: Record<string, any>) => ({
+      id: entry.id,
+      scheduledDate: entry.scheduledDate,
+      scheduledStart: entry.scheduledStart,
+      scheduledEnd: entry.scheduledEnd,
+      executionStatus: entry.executionStatus,
+      ...(entry.engagement !== undefined ? { engagement: entry.engagement } : {}),
+    }));
   }
   if (typeof item.notes === "string") record.notes = item.notes.slice(0, 800);
   return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
@@ -518,10 +712,13 @@ export function executeReadTool(
 ) {
   const limit = Math.max(1, Math.min(200, Number(call.arguments.limit) || 100));
   const offset = Math.max(0, Math.min(10_000, Number(call.arguments.offset) || 0));
+  const visibleEvents = (data.events || []).filter((event: Record<string, any>) => !event?.timetableHidden);
   if (call.name === "workspace_overview") return {
     projects: (data.projects || []).length,
     tasks: (data.tasks || []).length,
     openTasks: (data.tasks || []).filter((task: Record<string, any>) => !task.completed).length,
+    events: visibleEvents.length,
+    courses: visibleEvents.filter((event: Record<string, any>) => Boolean(event.fixedCourse)).length,
     habits: (data.habits || []).filter((habit: Record<string, any>) => !habit.archived).length,
     notes: (data.notes || []).length,
     memories: (data.aiMemories || []).filter((memory: Record<string, any>) => !memory.archived).length,
@@ -530,8 +727,8 @@ export function executeReadTool(
     externalCalendars: (runtime.integrations || []).length,
   };
   if (call.name === "search_workspace") {
-    const types = Array.isArray(call.arguments.types) ? call.arguments.types.map(String) : ["tasks", "projects", "habits", "notes", "memories", "templates"];
-    const map: Record<string, Array<Record<string, any>>> = { tasks: data.tasks || [], projects: data.projects || [], habits: data.habits || [], notes: data.notes || [], memories: data.aiMemories || [], templates: data.scheduleTemplates || [] };
+    const types = Array.isArray(call.arguments.types) ? call.arguments.types.map(String) : ["tasks", "projects", "events", "habits", "notes", "memories", "templates"];
+    const map: Record<string, Array<Record<string, any>>> = { tasks: data.tasks || [], projects: data.projects || [], events: visibleEvents, habits: data.habits || [], notes: data.notes || [], memories: data.aiMemories || [], templates: data.scheduleTemplates || [] };
     const projectMatches = filtered(map.projects || [], call.arguments);
     const projectIds = new Set(projectMatches.map((project) => String(project.id)));
     return types.flatMap((type) => {
@@ -554,11 +751,26 @@ export function executeReadTool(
     return Object.fromEntries(safeKeys.map((key) => [key, settings[key]]));
   }
   if (call.name === "list_calendar") {
+    const fromArg = boundedText(call.arguments.from, 10);
+    const toArg = boundedText(call.arguments.to, 10);
     const taskBlocks = (data.tasks || [])
       .flatMap((task: Record<string, any>) => (task.timelineRecords || []).map((record: Record<string, any>) => ({ source: "navopath", taskId: task.id, title: task.title, ...record })))
-      .filter((record: Record<string, any>) => (!call.arguments.from || record.scheduledDate >= call.arguments.from) && (!call.arguments.to || record.scheduledDate <= call.arguments.to));
-    const external = externalOccurrences.filter((item) => (!call.arguments.from || item.start_date >= call.arguments.from) && (!call.arguments.to || item.start_date <= call.arguments.to));
-    return [...taskBlocks, ...external].slice(offset, offset + limit);
+      .filter((record: Record<string, any>) => (!fromArg || record.scheduledDate >= fromArg) && (!toArg || record.scheduledDate <= toArg));
+    const localEvents = expandCalendarEventsForRange(visibleEvents, fromArg, toArg);
+    const progressBlocks = (data.projectProgressBlocks || [])
+      .filter((block: Record<string, any>) => block && (!fromArg || block.scheduledDate >= fromArg) && (!toArg || block.scheduledDate <= toArg))
+      .map((block: Record<string, any>) => ({
+        source: "project_progress",
+        id: block.id,
+        projectId: block.projectId,
+        title: block.projectTitle,
+        scheduledDate: block.scheduledDate,
+        scheduledStart: block.scheduledStart,
+        scheduledEnd: block.scheduledEnd,
+        ...(block.notes ? { notes: String(block.notes).slice(0, 300) } : {}),
+      }));
+    const external = externalOccurrences.filter((item) => (!fromArg || item.start_date >= fromArg) && (!toArg || item.start_date <= toArg));
+    return [...localEvents, ...taskBlocks, ...progressBlocks, ...external].slice(offset, offset + limit);
   }
   if (call.name === "get_metrics") {
     const tasks = filtered(data.tasks || [], call.arguments);
@@ -579,10 +791,10 @@ export function executeReadTool(
 export function executeReadToolPage(call: AgentToolCall, data: Record<string, any>, settings: Record<string, any>, externalOccurrences: Array<Record<string, any>> = [], runtime: { timerStatus?: Record<string, unknown>; integrations?: Array<Record<string, any>> } = {}) {
   const offset = Math.max(0, Math.min(10_000, Number(call.arguments.offset) || 0));
   const limit = Math.max(1, Math.min(200, Number(call.arguments.limit) || 100));
-  const collections: Record<string, Array<Record<string, any>>> = { tasks: data.tasks || [], projects: data.projects || [], habits: data.habits || [], notes: data.notes || [], templates: data.scheduleTemplates || [], memories: (data.aiMemories || []).filter((memory: Record<string, any>) => !memory.archived) };
+  const collections: Record<string, Array<Record<string, any>>> = { tasks: data.tasks || [], projects: data.projects || [], events: (data.events || []).filter((event: Record<string, any>) => !event?.timetableHidden), habits: data.habits || [], notes: data.notes || [], templates: data.scheduleTemplates || [], memories: (data.aiMemories || []).filter((memory: Record<string, any>) => !memory.archived) };
   let rows: Array<Record<string, any>>;
   if (call.name === "search_workspace") {
-    const types = Array.isArray(call.arguments.types) ? call.arguments.types.map(String) : ["tasks", "projects", "habits", "notes", "memories", "templates"];
+    const types = Array.isArray(call.arguments.types) ? call.arguments.types.map(String) : ["tasks", "projects", "events", "habits", "notes", "memories", "templates"];
     const projects = filtered(collections.projects, call.arguments);
     const projectIds = new Set(projects.map((project) => String(project.id)));
     rows = [...(types.includes("projects") ? [{ __type: "projects", items: projects }] : []), ...types.filter((type) => type !== "projects").map((type) => ({ __type: type, items: [] as any[] }))].flatMap(({ __type: type, items: forced }) => {
