@@ -235,7 +235,7 @@ describe("Class Timetable Runtime 2", () => {
       },
     };
     const pkg = makePackage("class-timetable", [
-      "calendar.background", "calendar.courses", "settings.read", "settings.write", "ui.workspace",
+      "calendar.background", "calendar.courses", "settings.read", "settings.write", "ui.workspace", "ui.settings",
     ]);
     const wrapped = {
       onload: async (ctx: Parameters<typeof timetablePlugin.onload>[0]) => {
@@ -270,6 +270,23 @@ describe("Class Timetable Runtime 2", () => {
     // Hiding the group hides its fixed-course background immediately.
     await ctxRef!.calendar.courses.updateGroup("fall-2026", { hidden: true });
     expect(isCalendarBackgroundVisible(data.events.find(e => e.fixedCourse === true)!)).toBe(false);
+
+    // Update, skip, restore, reschedule, holiday, and day-swap operations work via V2 bridge.
+    await ctxRef!.calendar.courses.updateCourse(courseEvent.id, { details: "Room 202", repeat: "weekly" });
+    expect(data.events.find(e => e.id === courseEvent.id)?.details).toBe("Room 202");
+    await ctxRef!.calendar.courses.skipOccurrence(courseEvent.id, "2026-12-28");
+    expect(data.events.find(e => e.id === courseEvent.id)?.excludedDates).toEqual(["2026-12-28"]);
+    await ctxRef!.calendar.courses.restoreOccurrence(courseEvent.id, "2026-12-28");
+    expect(data.events.find(e => e.id === courseEvent.id)?.excludedDates).toBeUndefined();
+    await ctxRef!.calendar.courses.rescheduleOccurrence(courseEvent.id, "2026-12-28", {
+      date: "2026-12-29", startTime: "10:00", endTime: "11:30", details: "Lab 3", scope: "single",
+    });
+    expect(data.events.some(e => e.fixedCourse && e.date === "2026-12-29" && e.details === "Lab 3")).toBe(true);
+    const holidays = await ctxRef!.calendar.courses.setHolidays(["2026-12-31"], true, { label: "Break" });
+    expect(holidays.holidays.map(h => h.date)).toEqual(["2026-12-31"]);
+    const swapped = await ctxRef!.calendar.courses.setDaySwap("2027-01-03", 1);
+    expect(swapped.daySwaps.map(s => [s.date, s.sourceWeekday])).toEqual([["2027-01-03", 1]]);
+    expect((await ctxRef!.calendar.courses.getOverrides()).holidays).toHaveLength(1);
 
     // Deleting the group removes only its courses, never personal events.
     await ctxRef!.calendar.courses.removeGroup("fall-2026");

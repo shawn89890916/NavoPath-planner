@@ -29,6 +29,7 @@ export function normalizePlannerDataForClient(data: PlannerData): PlannerData {
     habits: habitPatch.habits || [],
     habitDailyStates: habitPatch.habitDailyStates || [],
     pluginConfigs: normalizeLegacyHabitPluginConfigs(data.pluginConfigs),
+    ...(data.timetableOverrides ? { timetableOverrides: data.timetableOverrides } : {}),
   };
   return {
     ...normalized,

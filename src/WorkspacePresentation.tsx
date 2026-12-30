@@ -792,7 +792,7 @@ export function ReturnedToPlanIcon({ color }: { color?: string }) {
   );
 }
 
-export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, extraStyle, dragging = false, onCreateTask, onOpenMenu }: {
+export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour = 0, hourHeight = HOUR_HEIGHT, extraStyle, dragging = false, onCreateTask, onOpenMenu, onQuickEdit }: {
   background: TimelineBackgroundSlice;
   viewMode: "daily" | "3day" | "weekly";
   lang: Language;
@@ -802,6 +802,7 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
   dragging?: boolean;
   onCreateTask?: (background: TimelineBackgroundSlice) => void;
   onOpenMenu?: (event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>, background: TimelineBackgroundSlice) => void;
+  onQuickEdit?: (event: React.MouseEvent<HTMLElement>, background: TimelineBackgroundSlice) => void;
 }) {
   if (!background.scheduledStart || !background.scheduledEnd) return null;
   const start = background.scheduledStart;
@@ -810,7 +811,10 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
   const minSlotHeight = hourHeight * SLOT_MINUTES / 60;
   const height = Math.max(timeBlockHeight(start, end, dayStartHour, hourHeight), minSlotHeight);
   const suppliedTop = typeof extraStyle?.top === "number" ? extraStyle.top : null;
-  const label = lang === "zh" ? `${background.title}，${start}–${end}，课程` : `${background.title}, ${start}–${end}, Class`;
+  const movedBadge = background.isRescheduled || background.swappedFromWeekday !== undefined;
+  const label = lang === "zh"
+    ? `${background.title}，${start}–${end}${background.details ? `，${background.details}` : ""}，课程`
+    : `${background.title}, ${start}–${end}${background.details ? `, ${background.details}` : ""}, Class`;
   return (
     <TaskBlock as="div" variant="course" className="df-course-background" accent={<></>}
       role="button" tabIndex={0} ariaLabel={label} title={label}
@@ -830,8 +834,26 @@ export function CourseBackgroundBlock({ background, viewMode, lang, dayStartHour
           onCreateTask(background);
         }
       } : undefined}>
-      <span className="df-course-background-title">{background.title}</span>
-      <span className="df-course-background-meta"><time>{start}–{end}</time><small>{lang === "zh" ? "课程" : "Class"}</small></span>
+      <span className="df-course-background-title">
+        {background.title}
+        {movedBadge && <span className="df-course-bg-flag" aria-label={lang === "zh" ? "已调整" : "Adjusted"}>{lang === "zh" ? "调" : "M"}</span>}
+      </span>
+      <span className="df-course-background-meta">
+        <time>{start}–{end}</time>
+        {background.details && height >= 42 ? <small>{background.details}</small> : <small>{lang === "zh" ? "课程" : "Class"}</small>}
+      </span>
+      {onQuickEdit && (
+        <button
+          type="button"
+          className="df-course-bg-action"
+          aria-label={lang === "zh" ? `调整 ${background.title}` : `Adjust ${background.title}`}
+          title={lang === "zh" ? "调课 / 停课" : "Reschedule / Skip"}
+          onPointerDown={(event) => { event.stopPropagation(); }}
+          onClick={(event) => { event.preventDefault(); event.stopPropagation(); onQuickEdit(event, background); }}
+        >
+          ···
+        </button>
+      )}
     </TaskBlock>
   );
 }

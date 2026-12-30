@@ -194,6 +194,59 @@ export async function loadV2Preview(
           if (changed) await bridge.host.saveData(next);
           return changed;
         },
+        async updateCourse(id, patch, signal) {
+          const { patchCourseById } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, changed } = patchCourseById(current, id, patch);
+          if (changed) await bridge.host.saveData(next);
+          return changed;
+        },
+        async skipOccurrence(id, date, signal) {
+          const { skipCourseDate } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, changed } = skipCourseDate(current, id, date);
+          if (changed) await bridge.host.saveData(next);
+          return changed;
+        },
+        async restoreOccurrence(id, date, signal) {
+          const { restoreCourseDate } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, changed } = restoreCourseDate(current, id, date);
+          if (changed) await bridge.host.saveData(next);
+          return changed;
+        },
+        async rescheduleOccurrence(id, occurrenceDate, target, signal) {
+          const { rescheduleCourseDate } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, changed } = rescheduleCourseDate(current, id, occurrenceDate, target);
+          if (changed) await bridge.host.saveData(next);
+          return changed;
+        },
+        async getOverrides(signal) {
+          const { getOverrides } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          return getOverrides(bridge.host.getData());
+        },
+        async setHolidays(dates, enabled, options, signal) {
+          const { applyTimetableHolidays } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, overrides } = applyTimetableHolidays(current, dates, enabled, options);
+          await bridge.host.saveData(next);
+          return overrides;
+        },
+        async setDaySwap(date, sourceWeekday, options, signal) {
+          const { applyTimetableDaySwap } = await import("./runtimeV2Courses");
+          if (signal.aborted || !bridge.isCurrent()) throw new V2ContractError("INACTIVE", "Workspace changed");
+          const current = bridge.host.getData();
+          const { next, overrides } = applyTimetableDaySwap(current, date, sourceWeekday, options);
+          await bridge.host.saveData(next);
+          return overrides;
+        },
         subscribe: bridge.subscribeWorkspace,
       } : undefined,
     } : undefined,

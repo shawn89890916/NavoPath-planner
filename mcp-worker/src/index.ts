@@ -1,4 +1,5 @@
 import { listHabits } from "./listHabits.ts";
+import { deleteCourse, expandTimetableRange, listTimetableSnapshot, manageGroup, rescheduleCourse, setDaySwap, setHolidays, skipCourse, upsertCourse } from "./timetable.ts";
 import {admit, limited, reportSupabaseQuota, sendResourceAlerts} from "./resourceMeter.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -522,14 +523,69 @@ export class NavoPathMCP extends McpAgent<Env, unknown, AgentProps> {
       return result({ ...workspaceMeta(target), tasks: (data.tasks || []).filter((task: Json) => (!projectId || task.projectId === projectId) && (completed === undefined || Boolean(task.completed) === completed)) });
     });
 
-    this.server.registerTool("list_calendar", { description: "List scheduled task blocks in an inclusive date range.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), workspaceId: workspaceIdParam } }, async ({ from, to, workspaceId }) => {
+    this.server.registerTool("list_calendar", { description: "List scheduled task blocks and expanded class timetable sessions in an inclusive date range (honors holidays, day swaps, and skipped classes).", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), workspaceId: workspaceIdParam } }, async ({ from, to, workspaceId }) => {
       const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
       const blocks = (data.tasks || []).flatMap((task: Json) =>
         (task.timelineRecords || [])
           .filter((record: Json) => record.scheduledDate >= from && record.scheduledDate <= to)
           .map((record: Json) => ({ taskId: task.id, title: task.title, projectId: task.projectId, ...record })),
       );
-      return result({ ...workspaceMeta(target), blocks });
+      const courses = expandTimetableRange(data, from, to);
+      return result({ ...workspaceMeta(target), blocks, courses });
+    });
+
+    this.server.registerTool("list_timetable", { description: "List timetable groups, courses, holidays, and day-swap overrides. Optionally supply from/to to expand occurrences.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), workspaceId: workspaceIdParam } }, async ({ from, to, workspaceId }) => {
+      const { target, profile: { data } } = await this.resolveAndReadSpace(workspaceId);
+      return result({ ...workspaceMeta(target), ...listTimetableSnapshot(data, from, to) });
+    });
+
+    this.server.registerTool("upsert_course", { description: "Create or update a fixed class course. Exact HH:MM clock times are allowed.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { courseId: z.string().optional(), title: z.string().min(1).max(300), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), details: z.string().max(2000).optional(), repeat: z.enum(["none", "weekly", "biweekly"]).default("weekly"), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), timetableId: z.string().optional(), timetableName: z.string().max(120).optional(), timetableColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), workspaceId: workspaceIdParam } }, async ({ workspaceId, ...input }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      const { nextData, course } = upsertCourse(profile.data, input);
+      await saveProfile(this.env, this.userId(), profile, { data: nextData }, target.workspaceId);
+      return result({ ...workspaceMeta(target), course });
+    });
+
+    this.server.registerTool("delete_course", { description: "Delete a class course by ID.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { courseId: z.string(), workspaceId: workspaceIdParam } }, async ({ courseId, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      const nextData = deleteCourse(profile.data, courseId);
+      await saveProfile(this.env, this.userId(), profile, { data: nextData }, target.workspaceId);
+      return result({ ...workspaceMeta(target), deleted: courseId });
+    });
+
+    this.server.registerTool("skip_course_occurrence", { description: "Skip a single occurrence of a recurring class (or remove a one-off class).", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { courseId: z.string(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), workspaceId: workspaceIdParam } }, async ({ courseId, date, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      const nextData = skipCourse(profile.data, courseId, date);
+      await saveProfile(this.env, this.userId(), profile, { data: nextData }, target.workspaceId);
+      return result({ ...workspaceMeta(target), skipped: { courseId, date } });
+    });
+
+    this.server.registerTool("reschedule_course_occurrence", { description: "Reschedule one occurrence of a class to a new date/time/location without breaking the recurring series.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { courseId: z.string(), fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), details: z.string().max(2000).optional(), workspaceId: workspaceIdParam } }, async ({ courseId, fromDate, toDate, startTime, endTime, details, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      const nextData = rescheduleCourse(profile.data, courseId, fromDate, toDate, startTime, endTime, details);
+      await saveProfile(this.env, this.userId(), profile, { data: nextData }, target.workspaceId);
+      return result({ ...workspaceMeta(target), rescheduled: { courseId, fromDate, toDate, startTime, endTime } });
+    });
+
+    this.server.registerTool("set_timetable_holidays", { description: "Mark or clear holiday dates that hide classes (defaults to all timetables).", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1).max(180), enabled: z.boolean().default(true), timetableIds: z.array(z.string()).optional(), label: z.string().max(80).optional(), workspaceId: workspaceIdParam } }, async ({ dates, enabled, timetableIds, label, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      const nextData = setHolidays(profile.data, dates, enabled, timetableIds, label);
+      await saveProfile(this.env, this.userId(), profile, { data: nextData }, target.workspaceId);
+      return result({ ...workspaceMeta(target), timetableOverrides: nextData.timetableOverrides });
+    });
+
+    this.server.registerTool("set_timetable_day_swap", { description: "Map a date to follow another weekday's schedule (0=Sun..6=Sat), replacing normal classes. Pass null to clear.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, inputSchema: { date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), sourceWeekday: z.number().int().min(0).max(6).nullable(), timetableIds: z.array(z.string()).optional(), label: z.string().max(80).optional(), workspaceId: workspaceIdParam } }, async ({ date, sourceWeekday, timetableIds, label, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      const nextData = setDaySwap(profile.data, date, sourceWeekday, timetableIds, label);
+      await saveProfile(this.env, this.userId(), profile, { data: nextData }, target.workspaceId);
+      return result({ ...workspaceMeta(target), timetableOverrides: nextData.timetableOverrides });
+    });
+
+    this.server.registerTool("manage_timetable_group", { description: "Rename, recolor, hide/show, or delete a timetable group.", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: { timetableId: z.string(), action: z.enum(["update", "delete"]), name: z.string().max(120).optional(), color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(), hidden: z.boolean().optional(), workspaceId: workspaceIdParam } }, async ({ timetableId, action, name, color, hidden, workspaceId }) => {
+      const { target, profile } = await this.resolveAndReadSpace(workspaceId);
+      const nextData = manageGroup(profile.data, timetableId, action, { name, color, hidden });
+      await saveProfile(this.env, this.userId(), profile, { data: nextData }, target.workspaceId);
+      return result({ ...workspaceMeta(target), timetableId, action });
     });
 
     this.server.registerTool("get_task", { description: "Read one task's full details, individual execution records, and recorded timer/manual time entries. Use record IDs from this result when rating engagement.", annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, inputSchema: { taskId: z.string(), workspaceId: workspaceIdParam } }, async ({ taskId, workspaceId }) => {

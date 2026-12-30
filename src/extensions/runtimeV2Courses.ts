@@ -1,6 +1,25 @@
 import type { CalendarEvent, PlannerData } from "../types";
-import type { V2CourseEvent, V2CourseGroupMeta, V2CourseGroupPatch, V2CourseMergeResult, V2Json } from "./sdkV2";
+import type {
+  V2CourseEvent,
+  V2CourseGroupMeta,
+  V2CourseGroupPatch,
+  V2CourseMergeResult,
+  V2CoursePatch,
+  V2CourseRescheduleInput,
+  V2Json,
+  V2TimetableOverrides,
+  V2TimetableScopeOptions,
+} from "./sdkV2";
 import { V2ContractError } from "./runtimeV2";
+import {
+  normalizeTimetableOverrides,
+  rescheduleCourseOccurrence,
+  restoreCourseOccurrence,
+  setTimetableDaySwap,
+  setTimetableHolidays,
+  skipCourseOccurrence,
+  updateCourseEvent,
+} from "../utils/timetableOperations";
 
 export const LEGACY_TIMETABLE_ID = "legacy";
 const MAX_EVENTS = 5_000;
@@ -85,19 +104,23 @@ export function listCourses(data: PlannerData): readonly V2CourseEvent[] {
     startTime: event.startTime ?? "00:00",
     endTime: event.endTime ?? "00:00",
     ...(event.details ? { details: event.details } : {}),
-    ...(event.recurrence && event.recurrence.frequency === "weekly" ? {
+    ...(event.recurrence && (event.recurrence.frequency === "weekly" || event.recurrence.frequency === "biweekly") ? {
       recurrence: {
         mode: "scheduled" as const,
-        frequency: "weekly" as const,
+        frequency: event.recurrence.frequency,
         startDate: event.recurrence.startDate ?? event.date,
         startTime: event.recurrence.startTime ?? event.startTime ?? "00:00",
         durationMinutes: event.recurrence.durationMinutes ?? 60,
+        ...(event.recurrence.endDate ? { endDate: event.recurrence.endDate } : {}),
+        ...(event.recurrence.count ? { count: event.recurrence.count } : {}),
       },
     } : {}),
     ...(event.timetableId ? { timetableId: event.timetableId } : {}),
     ...(event.timetableName ? { timetableName: event.timetableName } : {}),
     ...(event.timetableColor ? { timetableColor: event.timetableColor } : {}),
     ...(event.timetableHidden ? { timetableHidden: true } : {}),
+    ...(event.excludedDates?.length ? { excludedDates: [...event.excludedDates] } : {}),
+    ...(event.rescheduledFrom ? { rescheduledFrom: { ...event.rescheduledFrom } } : {}),
   }));
 }
 
@@ -145,12 +168,16 @@ export function mergeCourses(
 
     const recurrence = row.recurrence ? {
       mode: "scheduled" as const,
-      frequency: "weekly" as const,
+      frequency: row.recurrence.frequency === "biweekly" ? "biweekly" as const : "weekly" as const,
       startDate: isValidDate(row.recurrence.startDate) ? row.recurrence.startDate : row.date,
       startTime: isValidTime(row.recurrence.startTime) ? row.recurrence.startTime : row.startTime,
       durationMinutes: Number.isFinite(row.recurrence.durationMinutes) && row.recurrence.durationMinutes > 0
         ? Math.min(1440, Math.round(row.recurrence.durationMinutes))
         : toMinutes(row.endTime) - toMinutes(row.startTime),
+      ...(isValidDate(row.recurrence.endDate) ? { endDate: row.recurrence.endDate } : {}),
+      ...(typeof row.recurrence.count === "number" && Number.isFinite(row.recurrence.count) && row.recurrence.count > 0
+        ? { count: Math.min(1000, Math.round(row.recurrence.count)) }
+        : {}),
     } : undefined;
 
     additions.push({
@@ -225,4 +252,88 @@ export function removeCourseById(data: PlannerData, id: string): { next: Planner
   const events = data.events.filter(event => !(event.fixedCourse === true && event.id === id));
   const changed = events.length < data.events.length;
   return { next: changed ? { ...data, events } : data, changed };
+}
+
+export function patchCourseById(
+  data: PlannerData,
+  id: string,
+  patch: V2CoursePatch,
+  now = new Date().toISOString(),
+): { next: PlannerData; changed: boolean } {
+  if (typeof id !== "string" || !id || !patch || typeof patch !== "object") throw invalid("Invalid course patch");
+  try {
+    return updateCourseEvent(data, id, patch, now);
+  } catch (error) {
+    throw invalid(error instanceof Error ? error.message : "Invalid course patch");
+  }
+}
+
+export function skipCourseDate(
+  data: PlannerData,
+  id: string,
+  date: string,
+  now = new Date().toISOString(),
+): { next: PlannerData; changed: boolean } {
+  if (typeof id !== "string" || !id || !isValidDate(date)) throw invalid("Invalid course skip request");
+  const next = skipCourseOccurrence(data, id, date, now);
+  return { next, changed: next !== data };
+}
+
+export function restoreCourseDate(
+  data: PlannerData,
+  id: string,
+  date: string,
+  now = new Date().toISOString(),
+): { next: PlannerData; changed: boolean } {
+  if (typeof id !== "string" || !id || !isValidDate(date)) throw invalid("Invalid course restore request");
+  const next = restoreCourseOccurrence(data, id, date, { removeMakeup: true }, now);
+  return { next, changed: next !== data };
+}
+
+export function rescheduleCourseDate(
+  data: PlannerData,
+  id: string,
+  occurrenceDate: string,
+  target: V2CourseRescheduleInput,
+  now = new Date().toISOString(),
+): { next: PlannerData; changed: boolean } {
+  if (typeof id !== "string" || !id || !isValidDate(occurrenceDate) || !target || typeof target !== "object"
+    || !isValidDate(target.date) || !isValidTime(target.startTime) || !isValidTime(target.endTime)
+    || target.endTime <= target.startTime || (target.scope !== "single" && target.scope !== "series")) {
+    throw invalid("Invalid course reschedule request");
+  }
+  const next = rescheduleCourseOccurrence(data, id, occurrenceDate, target, now);
+  return { next, changed: next !== data };
+}
+
+export function getOverrides(data: PlannerData): V2TimetableOverrides {
+  return normalizeTimetableOverrides(data.timetableOverrides);
+}
+
+export function applyTimetableHolidays(
+  data: PlannerData,
+  dates: readonly string[],
+  enabled: boolean,
+  options?: V2TimetableScopeOptions,
+  now = new Date().toISOString(),
+): { next: PlannerData; overrides: V2TimetableOverrides } {
+  if (!Array.isArray(dates) || dates.length > 400 || dates.some((d) => !isValidDate(d)) || typeof enabled !== "boolean") {
+    throw invalid("Invalid holiday dates");
+  }
+  const next = setTimetableHolidays(data, dates, enabled, options, now);
+  return { next, overrides: normalizeTimetableOverrides(next.timetableOverrides) };
+}
+
+export function applyTimetableDaySwap(
+  data: PlannerData,
+  date: string,
+  sourceWeekday: number | null,
+  options?: V2TimetableScopeOptions,
+  now = new Date().toISOString(),
+): { next: PlannerData; overrides: V2TimetableOverrides } {
+  if (!isValidDate(date) || (sourceWeekday !== null && (!Number.isInteger(sourceWeekday) || sourceWeekday < 0 || sourceWeekday > 6))) {
+    throw invalid("Invalid day swap request");
+  }
+  const next = setTimetableDaySwap(data, date, sourceWeekday, options, now);
+  return { next, overrides: normalizeTimetableOverrides(next.timetableOverrides) };
 }

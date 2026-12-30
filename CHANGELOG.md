@@ -2,6 +2,22 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 55
+
+#### 新增
+
+- 课表月历支持拖选放假、调休与单节调课
+- 时间轴课程支持一键停课、调课与标假
+- AI 与 MCP 支持增删改课、放假及调休
+
+### Plugin · class-timetable · 1.2.0
+
+#### 新增
+
+- 新增极简纸面月历视图，直观标注有课日、放假日与已调课日，并在课表设置页与工作区同步可用。
+- 支持点选或拖选标记放假日期（默认全部课表，可选单套课表）、按星期几调休替换当日课程、单节或长期调课、停课与一键撤销。
+- 支持在界面内直接新建、编辑单双周与每周课程，并将导入与多课表管理收进更多菜单。
+
 ### Desktop · 2.2.3 Beta 54
 
 #### 新增
@@ -40,6 +56,7 @@
 
 #### 改进
 
+- 网页端同步上线新版课表月历、放假与调休规则、时间轴课程快捷操作弹窗及一键撤销。
 - 网页端同步升级 Navo AI 对话面板的无描边视觉与卡片排版样式，优化消息气泡、代码块与表格、日程/动作/澄清卡片以及深色模式下的按钮对比度。
 - 网页端同步精简 Navo AI 对话框布局与文案，采用单一画布与单一浮起输入舱，去除嵌套卡片、装饰性小字与冗余额度提示，并将 `@` 引用收进输入底栏。
 
@@ -48,6 +65,10 @@
 - 网页端同步修复 AI 回复中「今日时间块」卡片被压扁裁切、待添加卡片标签与按钮比例失衡及圆形发送键畸变的问题。
 
 ### Cloud
+
+#### 新增
+
+- 云端 AI 与外部连接支持完整读写课表，包括增删改课程、单节停课与调课、标记放假日期和整日调休。
 
 #### 修复
 
@@ -4743,6 +4764,22 @@
 
 ## 2026-12-30
 
+### Desktop · 2.2.3 Beta 55
+
+#### Added
+
+- Class calendar supports holidays, swaps, and rescheduling
+- Timeline courses add quick skip, move, holiday actions
+- AI and MCP edit courses, holidays, and swaps
+
+### Plugin · class-timetable · 1.2.0
+
+#### Added
+
+- Added a clean editorial month calendar marking class, holiday, and moved days across both plugin settings and workspace views.
+- Added click-or-drag holiday marking (all timetables by default, optional per-timetable scope), weekday swap replacement, single or series rescheduling, skip, and one-click undo.
+- Added inline creation and editing for weekly and biweekly classes, tucking import and group settings into the overflow menu.
+
 ### Desktop · 2.2.3 Beta 54
 
 #### Added
@@ -4781,6 +4818,7 @@
 
 #### Improved
 
+- Synced the redesigned class timetable calendar, holiday and swap rules, timeline course quick popover, and one-click undo on the web app.
 - Web also updates the Navo AI chat panel with the borderless visual redesign, refined message bubbles, Markdown blocks and tables, schedule/action/clarification cards, and improved dark-mode primary button contrast.
 - Web also adopts the single-canvas, single-floating-composer Navo AI redesign with tightened copy, flat structured blocks, on-demand mention chips, and inline `@` trigger.
 
@@ -4789,6 +4827,10 @@
 - Web also fixes the clipped AI "Today's time blocks" block, oversized suggested-action chips and buttons, and non-circular send button rendering.
 
 ### Cloud
+
+#### Added
+
+- Enabled cloud AI and external connections to read and edit timetables, including courses, skips, reschedules, holidays, and day swaps.
 
 #### Fixed
 

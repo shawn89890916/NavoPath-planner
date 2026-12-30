@@ -158,6 +158,13 @@ export function mergeWorkspaceData<T extends WorkspaceShape>(remote: T, local: T
   pruneExpiredTombstones(deleted, referenceTime);
   const localRecord = local as Record<string, unknown>;
   const remoteRecord = remote as Record<string, unknown>;
+  const localOverrides = localRecord.timetableOverrides as { updatedAt?: string } | undefined;
+  const remoteOverrides = remoteRecord.timetableOverrides as { updatedAt?: string } | undefined;
+  if (localOverrides || remoteOverrides) {
+    const localTime = Date.parse(localOverrides?.updatedAt || "") || 0;
+    const remoteTime = Date.parse(remoteOverrides?.updatedAt || "") || 0;
+    merged.timetableOverrides = localTime >= remoteTime ? (localOverrides ?? remoteOverrides) : remoteOverrides;
+  }
   merged.chat = localRecord.chat || remoteRecord.chat || [];
   merged.savedAt = mergedAt;
   return merged as T;

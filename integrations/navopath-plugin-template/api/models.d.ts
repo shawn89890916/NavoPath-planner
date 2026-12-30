@@ -272,6 +272,28 @@ export interface LongTermTask {
   updatedAt: string;
 }
 
+export interface TimetableHolidayEntry {
+  date: string;
+  /** Omitted or empty means all timetables are off on this date. */
+  timetableIds?: string[];
+  label?: string;
+}
+
+export interface TimetableDaySwapEntry {
+  date: string;
+  /** 0 (Sun) .. 6 (Sat) — replaces normal courses on `date` with this weekday's courses. */
+  sourceWeekday: number;
+  /** Omitted or empty means all timetables follow this swap. */
+  timetableIds?: string[];
+  label?: string;
+}
+
+export interface TimetableOverrides {
+  holidays: TimetableHolidayEntry[];
+  daySwaps: TimetableDaySwapEntry[];
+  updatedAt?: string;
+}
+
 export interface CalendarEvent {
   calendarKind?: "appointment";
   caldav?: { file: string; uid: string; ics: string; projection: string; endDate?: string; endTime?: string };
@@ -281,6 +303,8 @@ export interface CalendarEvent {
   timetableName?: string;
   timetableColor?: string;
   timetableHidden?: boolean;
+  excludedDates?: string[];
+  rescheduledFrom?: { eventId: string; date: string };
   id: string;
   title: string;
   date: string;
@@ -352,8 +376,8 @@ export interface ChatMessage {
   clarifications?: Array<{ id: string; question: string; options: string[] }>;
 }
 
-export type AgentEntity = "task" | "project" | "habit" | "note" | "memory" | "template" | "settings" | "integration" | "app" | "timer";
-export type AgentOperation = "create" | "update" | "schedule" | "unschedule" | "complete" | "checkin" | "append_subtasks" | "archive" | "delete" | "update_settings" | "navigate" | "start" | "pause";
+export type AgentEntity = "task" | "project" | "habit" | "note" | "memory" | "template" | "course" | "timetable" | "settings" | "integration" | "app" | "timer";
+export type AgentOperation = "create" | "update" | "schedule" | "unschedule" | "complete" | "checkin" | "append_subtasks" | "archive" | "delete" | "skip_occurrence" | "reschedule_occurrence" | "set_holidays" | "set_day_swap" | "update_group" | "delete_group" | "update_settings" | "navigate" | "start" | "pause";
 
 export interface AgentCommand {
   id: string;
@@ -493,6 +517,7 @@ export interface PlannerData {
   taskLayouts?: Record<string, { tree?: { x: number; y: number }; matrix?: { x: number; y: number } }>;
   sync?: { deleted: Record<string, string> };
   pluginConfigs?: Record<string, Record<string, unknown>>;
+  timetableOverrides?: TimetableOverrides;
 }
 
 export type Language = "en" | "zh";

@@ -6,7 +6,7 @@ import type { V2DailyOverviewSnapshot, V2DailyTask } from "./sdkV2";
 
 export function readDailyOverviewSnapshot(data: PlannerData, now = new Date()): V2DailyOverviewSnapshot {
   const day = dailyOverview(data.tasks, data.events.filter(event => !event.fixedCourse), now);
-  const visibleCourses = expandCourseBackgrounds(data.events.filter(isCalendarBackgroundVisible), [day.date]).map(slice => ({
+  const visibleCourses = expandCourseBackgrounds(data.events.filter(isCalendarBackgroundVisible), [day.date], data.timetableOverrides).map(slice => ({
     id: slice.id,
     title: slice.title,
     startTime: slice.scheduledStart,

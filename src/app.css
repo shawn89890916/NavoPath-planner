@@ -3054,6 +3054,55 @@ body:has(:active)::-webkit-scrollbar-thumb {
   color: var(--text-muted);
 }
 .df-course-background-meta small { font-size: inherit; }
+.df-course-bg-flag {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-family: var(--font-mono, monospace);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--surface-card) 68%, transparent);
+  vertical-align: 1px;
+}
+#root .df-app .df-course-background button.df-course-bg-action {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 22px;
+  width: 22px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  corner-shape: initial;
+  background-color: color-mix(in srgb, var(--surface-card) 82%, transparent);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+#root .df-app .df-task-block.df-course-background:is(:hover, :focus-within) button.df-course-bg-action,
+#root .df-app .df-course-background button.df-course-bg-action:focus-visible {
+  opacity: 1;
+}
+#root .df-app .df-course-background button.df-course-bg-action:hover {
+  background-color: var(--surface-card);
+  color: var(--text-main);
+}
 
 #root .df-app .df-month-task.df-month-course-background {
   background: color-mix(in srgb, var(--surface-raised) 86%, var(--df-course-color, #8A8173) 14%);
@@ -16942,7 +16991,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
   }
   #root .df-app.mode-execute .df-candidate-panel { padding: 10px 10px 0; }
   /* Timeline edge handles own their hit area and must stay centered on the edge. */
-  #root .df-app.mode-execute button:not([role="switch"]):not(.df-task-block-check):not(.df-resize-dot):not(.df-timeline-draft-handle):not(.df-brand-dock-help) { min-height: 44px; }
+  #root .df-app.mode-execute button:not([role="switch"]):not(.df-task-block-check):not(.df-resize-dot):not(.df-timeline-draft-handle):not(.df-brand-dock-help):not(.df-course-bg-action) { min-height: 44px; }
   #root .df-app.mode-execute [role="button"] { min-height: 44px; }
   #root .df-app.mode-execute .df-candidate-list { overflow-x: hidden; }
 }

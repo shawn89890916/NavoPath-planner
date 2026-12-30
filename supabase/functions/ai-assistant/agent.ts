@@ -1,4 +1,4 @@
-export type AgentEntity = "task" | "project" | "habit" | "note" | "memory" | "template" | "settings" | "integration" | "app" | "timer";
+export type AgentEntity = "task" | "project" | "habit" | "note" | "memory" | "template" | "course" | "timetable" | "settings" | "integration" | "app" | "timer";
 
 export type AgentOperation =
   | "create"
@@ -10,6 +10,12 @@ export type AgentOperation =
   | "append_subtasks"
   | "archive"
   | "delete"
+  | "skip_occurrence"
+  | "reschedule_occurrence"
+  | "set_holidays"
+  | "set_day_swap"
+  | "update_group"
+  | "delete_group"
   | "update_settings"
   | "navigate"
   | "start"
@@ -52,6 +58,7 @@ const DATA_COLLECTIONS: Partial<Record<AgentEntity, string>> = {
   note: "notes",
   memory: "aiMemories",
   template: "scheduleTemplates",
+  course: "events",
 };
 
 const ALLOWED_OPERATIONS: Record<AgentEntity, Set<AgentOperation>> = {
@@ -61,11 +68,35 @@ const ALLOWED_OPERATIONS: Record<AgentEntity, Set<AgentOperation>> = {
   note: new Set(["create", "update", "delete"]),
   memory: new Set(["create", "update", "archive", "delete"]),
   template: new Set(["create", "update", "delete"]),
+  course: new Set(["create", "update", "delete", "skip_occurrence", "reschedule_occurrence"]),
+  timetable: new Set(["set_holidays", "set_day_swap", "update_group", "delete_group"]),
   settings: new Set(["update_settings"]),
   integration: new Set(["update"]),
   app: new Set(["navigate"]),
   timer: new Set(["start", "pause"]),
 };
+
+const COURSE_COLORS = ["#e0987a", "#8faee8", "#8ec08c", "#b89bd9", "#deb96b", "#78bab3"] as const;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const COLOR_HEX_RE = /^#[0-9a-f]{6}$/i;
+const LEGACY_TIMETABLE_ID = "legacy";
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === "string" && ISO_DATE_RE.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
+
+function sameWeekDateUtc(date: string, targetWeekday: number): string {
+  const ms = parseIsoDayUtc(date);
+  const current = new Date(ms).getUTCDay();
+  const monIndex = (d: number) => (d + 6) % 7;
+  return formatIsoDayUtc(ms + (monIndex(targetWeekday) - monIndex(current)) * 86_400_000);
+}
+
+function scopeMatchesTimetable(timetableIds: unknown, groupId: string): boolean {
+  if (!Array.isArray(timetableIds) || timetableIds.length === 0) return true;
+  return timetableIds.includes(groupId);
+}
 
 const SENSITIVE_SETTING_RE = /(password|secret|token|api.?key|auth|account|identity|mcp|calendar.?url|ics.?url|baseurl)/i;
 const RECURRENCE_RE = /recurrence/i;
@@ -113,6 +144,7 @@ function expandCalendarEventsForRange(
   events: Array<Record<string, any>>,
   fromArg?: string,
   toArg?: string,
+  overridesRaw?: Record<string, any> | null,
 ): Array<Record<string, any>> {
   const DAY_MS = 86_400_000;
   const from = /^\d{4}-\d{2}-\d{2}$/.test(fromArg || "") ? fromArg! : "";
@@ -120,6 +152,16 @@ function expandCalendarEventsForRange(
   const result: Array<Record<string, any>> = [];
   const maxOccurrences = 500;
   const maxWindowDays = 180;
+  const holidays = new Map<string, Record<string, any>>();
+  const daySwaps = new Map<string, Record<string, any>>();
+  if (overridesRaw && typeof overridesRaw === "object") {
+    if (Array.isArray(overridesRaw.holidays)) {
+      for (const h of overridesRaw.holidays) if (h && isIsoDate(h.date)) holidays.set(h.date, h);
+    }
+    if (Array.isArray(overridesRaw.daySwaps)) {
+      for (const s of overridesRaw.daySwaps) if (s && isIsoDate(s.date) && Number.isInteger(Number(s.sourceWeekday))) daySwaps.set(s.date, s);
+    }
+  }
 
   for (const event of events) {
     if (!event || typeof event !== "object" || event.timetableHidden === true) continue;
@@ -128,9 +170,12 @@ function expandCalendarEventsForRange(
     const rec = isRecord(event.recurrence) ? event.recurrence : null;
     const freq = rec ? boundedText(rec.frequency, 20) : "none";
     const source = event.fixedCourse ? "course" : "event";
+    const groupId = typeof event.timetableId === "string" && event.timetableId ? event.timetableId : LEGACY_TIMETABLE_ID;
+    const excluded = new Set(Array.isArray(event.excludedDates) ? event.excludedDates.filter(isIsoDate) : []);
+    const isRescheduled = Boolean(event.rescheduledFrom);
     const details = typeof event.details === "string" ? event.details.slice(0, 300) : "";
 
-    const pushItem = (date: string) => {
+    const pushItem = (date: string, swappedFromWeekday?: number) => {
       if (result.length >= maxOccurrences) return;
       result.push({
         source,
@@ -140,12 +185,27 @@ function expandCalendarEventsForRange(
         startTime: event.startTime || rec?.startTime || undefined,
         endTime: event.endTime || undefined,
         fixedCourse: Boolean(event.fixedCourse),
+        ...(event.timetableId ? { timetableId: event.timetableId } : {}),
+        ...(event.timetableName ? { timetableName: event.timetableName } : {}),
+        ...(isRescheduled ? { rescheduledFrom: event.rescheduledFrom } : {}),
+        ...(swappedFromWeekday !== undefined ? { swappedFromWeekday } : {}),
         ...(details ? { details } : {}),
       });
     };
 
+    const allowedNormalDate = (date: string) => {
+      if (excluded.has(date)) return false;
+      if (event.fixedCourse) {
+        const hol = holidays.get(date);
+        if (hol && scopeMatchesTimetable(hol.timetableIds, groupId)) return false;
+        const swap = daySwaps.get(date);
+        if (swap && scopeMatchesTimetable(swap.timetableIds, groupId) && !isRescheduled) return false;
+      }
+      return true;
+    };
+
     if (!rec || !freq || freq === "none") {
-      if ((!from || baseDate >= from) && (!to || baseDate <= to)) pushItem(baseDate);
+      if ((!from || baseDate >= from) && (!to || baseDate <= to) && allowedNormalDate(baseDate)) pushItem(baseDate);
       continue;
     }
 
@@ -167,26 +227,44 @@ function expandCalendarEventsForRange(
     let emitted = 0;
 
     if (!from && !to) {
-      pushItem(recStart);
+      if (allowedNormalDate(recStart)) pushItem(recStart);
       continue;
     }
 
-    for (let ms = startMs; ms <= parseIsoDayUtc(windowEnd) && result.length < maxOccurrences; ms += DAY_MS) {
-      const dateStr = formatIsoDayUtc(ms);
+    const matchesRecDate = (dateStr: string) => {
+      const ms = parseIsoDayUtc(dateStr);
+      if (ms < startMs) return false;
+      if (recEnd && dateStr > recEnd) return false;
       const day = new Date(ms);
       const weekday = day.getUTCDay();
       const diffDays = Math.round((ms - startMs) / DAY_MS);
-      let matches = false;
-      if (freq === "daily") matches = true;
-      else if (freq === "weekdays") matches = weekday >= 1 && weekday <= 5;
-      else if (freq === "weekends") matches = weekday === 0 || weekday === 6;
-      else if (freq === "weekly") matches = weekday === startWeekday;
-      else if (freq === "biweekly") matches = weekday === startWeekday && Math.floor(diffDays / 7) % 2 === 0;
-      else if (freq === "monthly") matches = day.getUTCDate() === startDom;
-      if (!matches) continue;
+      if (freq === "daily") return true;
+      if (freq === "weekdays") return weekday >= 1 && weekday <= 5;
+      if (freq === "weekends") return weekday === 0 || weekday === 6;
+      if (freq === "weekly") return weekday === startWeekday;
+      if (freq === "biweekly") return weekday === startWeekday && Math.floor(diffDays / 7) % 2 === 0;
+      if (freq === "monthly") return day.getUTCDate() === startDom;
+      return false;
+    };
+
+    for (let ms = startMs; ms <= parseIsoDayUtc(windowEnd) && result.length < maxOccurrences; ms += DAY_MS) {
+      const dateStr = formatIsoDayUtc(ms);
+      if (!matchesRecDate(dateStr)) continue;
       emitted += 1;
-      if (dateStr >= windowStart && dateStr <= windowEnd) pushItem(dateStr);
+      if (dateStr >= windowStart && dateStr <= windowEnd && allowedNormalDate(dateStr)) pushItem(dateStr);
       if (recCount && emitted >= recCount) break;
+    }
+
+    if (event.fixedCourse && daySwaps.size > 0 && from) {
+      const swapEnd = to || windowEnd;
+      for (const [swapDate, swap] of daySwaps.entries()) {
+        if (swapDate < from || swapDate > swapEnd) continue;
+        if (!scopeMatchesTimetable(swap.timetableIds, groupId)) continue;
+        const hol = holidays.get(swapDate);
+        if (hol && scopeMatchesTimetable(hol.timetableIds, groupId)) continue;
+        const refDate = sameWeekDateUtc(swapDate, Number(swap.sourceWeekday));
+        if (!excluded.has(refDate) && matchesRecDate(refDate)) pushItem(swapDate, Number(swap.sourceWeekday));
+      }
     }
   }
   return result;
@@ -275,7 +353,7 @@ export function normalizeAgentCommands(value: unknown, options: { allowInternalR
     }
     if (!ALLOWED_OPERATIONS[entity].has(operation)) continue;
     const targetId = boundedText(raw.targetId, 200) || undefined;
-    if (!["create", "update_settings", "navigate", "start", "pause"].includes(operation) && !targetId) continue;
+    if (!["create", "update_settings", "navigate", "start", "pause", "set_holidays", "set_day_swap"].includes(operation) && !targetId) continue;
     commands.push({
       id,
       entity,
@@ -323,10 +401,10 @@ export function classifyAgentCommands(input: AgentCommand[]): AgentCommandDecisi
     if (valueKeys.some((key) => /(?:password|secret|token|api.?key|authorization)/i.test(key))) {
       return { command, risk: "forbidden", reason: "Commands may not contain credentials or authorization material." };
     }
-    if (["delete", "archive", "update_settings"].includes(command.operation)) {
+    if (["delete", "delete_group", "archive", "update_settings"].includes(command.operation)) {
       return { command, risk: "confirm", reason: "Destructive, archival, and settings changes require confirmation." };
     }
-    if (valueKeys.some((key) => RECURRENCE_RE.test(key))) {
+    if (command.entity !== "course" && valueKeys.some((key) => RECURRENCE_RE.test(key))) {
       return { command, risk: "confirm", reason: "Recurrence changes require confirmation." };
     }
     if (forceBatchConfirmation && !["navigate", "start", "pause"].includes(command.operation)) {
@@ -434,6 +512,52 @@ function defaultEntity(entity: AgentEntity, values: Record<string, unknown>, tim
     case "template":
       if (!title) throw new Error("Template title is required");
       return { id: generatedId("template"), title, slots: Array.isArray(values.slots) ? values.slots.slice(0, 48) : [], createdAt: timestamp, updatedAt: timestamp };
+    case "course": {
+      if (!title) throw new Error("Course title is required");
+      const date = boundedText(values.date, 10);
+      const startTime = boundedText(values.startTime ?? values.start, 5);
+      const endTime = boundedText(values.endTime ?? values.end, 5);
+      if (!isIsoDate(date) || !CLOCK.test(startTime) || !CLOCK.test(endTime) || endTime <= startTime) {
+        throw new Error("Invalid course date or time");
+      }
+      const rawRepeat = boundedText(values.repeat ?? (isRecord(values.recurrence) ? values.recurrence.frequency : "weekly"), 20);
+      const freq = rawRepeat === "none" ? "none" : rawRepeat === "biweekly" ? "biweekly" : "weekly";
+      const endDate = boundedText(values.endDate ?? (isRecord(values.recurrence) ? values.recurrence.endDate : ""), 10);
+      const durationMinutes = Math.max(1, clockMinutes(endTime) - clockMinutes(startTime));
+      const timetableId = boundedText(values.timetableId, 100);
+      const timetableName = boundedText(values.timetableName, 120);
+      const timetableColor = boundedText(values.timetableColor, 7);
+      return {
+        id: generatedId("course"),
+        title,
+        date,
+        startDate: date,
+        endDate: date,
+        startTime,
+        endTime,
+        category: "personal",
+        details: boundedText(values.details ?? values.location, 2000),
+        imported: true,
+        fixedCourse: true,
+        ...(freq !== "none" ? {
+          recurrence: {
+            mode: "scheduled",
+            frequency: freq,
+            startDate: date,
+            startTime,
+            durationMinutes,
+            ...(isIsoDate(endDate) && endDate >= date ? { endDate } : {}),
+          },
+        } : {}),
+        ...(timetableId && timetableId !== LEGACY_TIMETABLE_ID ? {
+          timetableId,
+          timetableName: timetableName || "Timetable",
+          timetableColor: COLOR_HEX_RE.test(timetableColor) ? timetableColor : COURSE_COLORS[0],
+        } : COLOR_HEX_RE.test(timetableColor) ? { timetableColor } : {}),
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+    }
     default:
       throw new Error(`Cannot create ${entity}`);
   }
@@ -511,6 +635,16 @@ export function executeAgentCommands(
         applied.push({ commandId: command.id, entity: command.entity, operation: command.operation, title: "Settings" });
         continue;
       }
+      if (command.entity === "timetable") {
+        const snap = command.values?.snapshot;
+        if (command.values?.collectionKey === "timetableOverrides") {
+          data.timetableOverrides = isRecord(snap) ? clone(snap) : { holidays: [], daySwaps: [] };
+        } else if (Array.isArray(snap)) {
+          data.events = clone(snap);
+        }
+        applied.push({ commandId: command.id, entity: command.entity, operation: command.operation, targetId: command.targetId, title: "Timetable" });
+        continue;
+      }
       const collectionKey = boundedText(command.values?.collectionKey, 80) || DATA_COLLECTIONS[command.entity];
       if (!collectionKey) continue;
       if (!Array.isArray(data[collectionKey])) data[collectionKey] = [];
@@ -545,6 +679,111 @@ export function executeAgentCommands(
       inverseCommands.unshift(restoreCommand({ ...command, targetId: next.id, entity: "habit" }, previous, "habitDailyStates"));
       applied.push({ commandId: command.id, entity: command.entity, operation: command.operation, targetId: command.targetId, title: date });
       continue;
+    }
+
+    if (command.entity === "timetable") {
+      if (!Array.isArray(data.events)) data.events = [];
+      if (command.operation === "set_holidays") {
+        const prevOverrides = isRecord(data.timetableOverrides) ? clone(data.timetableOverrides) : { holidays: [], daySwaps: [] };
+        const current = {
+          holidays: Array.isArray(prevOverrides.holidays) ? [...prevOverrides.holidays] : [],
+          daySwaps: Array.isArray(prevOverrides.daySwaps) ? [...prevOverrides.daySwaps] : [],
+        };
+        const map = new Map<string, Record<string, any>>(current.holidays.filter((h: any) => h && isIsoDate(h.date)).map((h: any) => [h.date, h]));
+        const dates: string[] = [];
+        if (Array.isArray(command.values?.dates)) {
+          for (const d of command.values.dates) if (isIsoDate(d)) dates.push(d);
+        } else if (isIsoDate(command.values?.from) && isIsoDate(command.values?.to) && command.values.from <= command.values.to) {
+          let cur = command.values.from;
+          for (let i = 0; i < 180 && cur <= command.values.to; i++) {
+            dates.push(cur);
+            cur = formatIsoDayUtc(parseIsoDayUtc(cur) + 86_400_000);
+          }
+        } else if (isIsoDate(command.values?.date)) {
+          dates.push(command.values.date);
+        }
+        if (!dates.length) throw new Error("Holiday dates are required");
+        const enabled = command.values?.enabled !== false;
+        const scopedIds = Array.isArray(command.values?.timetableIds)
+          ? [...new Set(command.values.timetableIds.filter((id: unknown): id is string => typeof id === "string" && id.trim().length > 0))]
+          : [];
+        const label = boundedText(command.values?.label, 80);
+        for (const d of dates) {
+          if (enabled) map.set(d, { date: d, ...(scopedIds.length ? { timetableIds: scopedIds } : {}), ...(label ? { label } : {}) });
+          else map.delete(d);
+        }
+        data.timetableOverrides = {
+          holidays: [...map.values()].sort((a, b) => a.date.localeCompare(b.date)),
+          daySwaps: current.daySwaps,
+          updatedAt: timestamp,
+        };
+        inverseCommands.unshift({ id: `undo_${command.id}`, entity: "timetable", operation: "restore_entity", values: { snapshot: prevOverrides, collectionKey: "timetableOverrides" } });
+        applied.push({ commandId: command.id, entity: "timetable", operation: "set_holidays", title: `${enabled ? "Holidays" : "Restore"} (${dates.length}d)` });
+        continue;
+      }
+      if (command.operation === "set_day_swap") {
+        const date = boundedText(command.values?.date, 10);
+        if (!isIsoDate(date)) throw new Error("Valid swap date is required");
+        const rawWd = command.values?.sourceWeekday;
+        const sourceWeekday = rawWd === null ? null : Number(rawWd);
+        if (sourceWeekday !== null && (!Number.isInteger(sourceWeekday) || sourceWeekday < 0 || sourceWeekday > 6)) {
+          throw new Error("sourceWeekday must be 0..6 or null");
+        }
+        const prevOverrides = isRecord(data.timetableOverrides) ? clone(data.timetableOverrides) : { holidays: [], daySwaps: [] };
+        const current = {
+          holidays: Array.isArray(prevOverrides.holidays) ? [...prevOverrides.holidays] : [],
+          daySwaps: Array.isArray(prevOverrides.daySwaps) ? [...prevOverrides.daySwaps] : [],
+        };
+        const map = new Map<string, Record<string, any>>(current.daySwaps.filter((s: any) => s && isIsoDate(s.date)).map((s: any) => [s.date, s]));
+        if (sourceWeekday === null) map.delete(date);
+        else {
+          const scopedIds = Array.isArray(command.values?.timetableIds)
+            ? [...new Set(command.values.timetableIds.filter((id: unknown): id is string => typeof id === "string" && id.trim().length > 0))]
+            : [];
+          const label = boundedText(command.values?.label, 80);
+          map.set(date, { date, sourceWeekday, ...(scopedIds.length ? { timetableIds: scopedIds } : {}), ...(label ? { label } : {}) });
+        }
+        data.timetableOverrides = {
+          holidays: current.holidays,
+          daySwaps: [...map.values()].sort((a, b) => a.date.localeCompare(b.date)),
+          updatedAt: timestamp,
+        };
+        inverseCommands.unshift({ id: `undo_${command.id}`, entity: "timetable", operation: "restore_entity", values: { snapshot: prevOverrides, collectionKey: "timetableOverrides" } });
+        applied.push({ commandId: command.id, entity: "timetable", operation: "set_day_swap", title: date });
+        continue;
+      }
+      if (command.operation === "update_group" && command.targetId) {
+        const prevEvents = clone(data.events);
+        const name = typeof command.values?.name === "string" ? boundedText(command.values.name, 120) : undefined;
+        const color = typeof command.values?.color === "string" && COLOR_HEX_RE.test(command.values.color) ? command.values.color : undefined;
+        const hidden = typeof command.values?.hidden === "boolean" ? command.values.hidden : undefined;
+        let changed = false;
+        data.events = data.events.map((event: Record<string, any>) => {
+          if (!event.fixedCourse || (event.timetableId || LEGACY_TIMETABLE_ID) !== command.targetId) return event;
+          changed = true;
+          return {
+            ...event,
+            ...(name ? { timetableName: name } : {}),
+            ...(color ? { timetableColor: color } : {}),
+            ...(hidden !== undefined ? { timetableHidden: hidden } : {}),
+            updatedAt: timestamp,
+          };
+        });
+        if (!changed) throw new Error(`timetable not found: ${command.targetId}`);
+        inverseCommands.unshift({ id: `undo_${command.id}`, entity: "timetable", operation: "restore_entity", values: { snapshot: prevEvents } });
+        applied.push({ commandId: command.id, entity: "timetable", operation: "update_group", targetId: command.targetId, title: name || command.targetId });
+        continue;
+      }
+      if (command.operation === "delete_group" && command.targetId) {
+        const prevEvents = clone(data.events);
+        const nextEvents = data.events.filter((event: Record<string, any>) => !event.fixedCourse || (event.timetableId || LEGACY_TIMETABLE_ID) !== command.targetId);
+        if (nextEvents.length === data.events.length) throw new Error(`timetable not found: ${command.targetId}`);
+        data.events = nextEvents;
+        inverseCommands.unshift({ id: `undo_${command.id}`, entity: "timetable", operation: "restore_entity", values: { snapshot: prevEvents } });
+        applied.push({ commandId: command.id, entity: "timetable", operation: "delete_group", targetId: command.targetId, title: command.targetId });
+        continue;
+      }
+      throw new Error(`Unsupported timetable operation: ${command.operation}`);
     }
 
     const { key, collection } = collectionFor(data, command.entity);
@@ -610,6 +849,61 @@ export function executeAgentCommands(
     } else if (command.operation === "unschedule" && command.entity === "task") {
       const recordId = boundedText(command.values?.recordId, 200);
       collection[index] = { ...item, timelineRecords: (item.timelineRecords || []).filter((record: Record<string, any>) => record.executionStatus !== "scheduled" || (recordId && record.id !== recordId)), scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, updatedAt: timestamp };
+    } else if (command.operation === "skip_occurrence" && command.entity === "course") {
+      if (!item.fixedCourse) throw new Error(`course not found: ${command.targetId}`);
+      const dates: string[] = [];
+      if (Array.isArray(command.values?.dates)) {
+        for (const d of command.values.dates) if (isIsoDate(d)) dates.push(d);
+      } else if (isIsoDate(command.values?.date)) {
+        dates.push(command.values.date);
+      }
+      if (!dates.length) throw new Error("Skip date is required");
+      const isRecurring = Boolean(item.recurrence && item.recurrence.frequency !== "none");
+      if (!isRecurring) {
+        collection.splice(index, 1);
+        syncDeletion(data, key, command.targetId!, timestamp, true);
+      } else {
+        const excluded = [...new Set([...(Array.isArray(item.excludedDates) ? item.excludedDates : []), ...dates])].sort();
+        collection[index] = { ...item, excludedDates: excluded, updatedAt: timestamp };
+      }
+    } else if (command.operation === "reschedule_occurrence" && command.entity === "course") {
+      if (!item.fixedCourse) throw new Error(`course not found: ${command.targetId}`);
+      const fromDate = boundedText(command.values?.fromDate, 10);
+      const toDate = boundedText(command.values?.toDate ?? command.values?.date, 10);
+      const startTime = boundedText(command.values?.startTime ?? command.values?.start, 5, item.startTime || "09:00");
+      const endTime = boundedText(command.values?.endTime ?? command.values?.end, 5, item.endTime || "10:00");
+      if (!isIsoDate(fromDate) || !isIsoDate(toDate) || !CLOCK.test(startTime) || !CLOCK.test(endTime) || endTime <= startTime) {
+        throw new Error("Invalid course reschedule values");
+      }
+      const details = command.values?.details !== undefined ? boundedText(command.values.details, 2000) : (command.values?.location !== undefined ? boundedText(command.values.location, 2000) : item.details || "");
+      const isRecurring = Boolean(item.recurrence && item.recurrence.frequency !== "none");
+      if (!isRecurring) {
+        collection[index] = { ...item, date: toDate, startDate: toDate, endDate: toDate, startTime, endTime, details, rescheduledFrom: item.rescheduledFrom || { eventId: item.id, date: fromDate }, updatedAt: timestamp };
+      } else {
+        const excluded = [...new Set([...(Array.isArray(item.excludedDates) ? item.excludedDates : []), fromDate])].sort();
+        collection[index] = { ...item, excludedDates: excluded, updatedAt: timestamp };
+        const makeup = {
+          id: generatedId("course_move"),
+          title: item.title,
+          date: toDate,
+          startDate: toDate,
+          endDate: toDate,
+          startTime,
+          endTime,
+          category: item.category || "personal",
+          details,
+          imported: true,
+          fixedCourse: true,
+          ...(item.timetableId ? { timetableId: item.timetableId } : {}),
+          ...(item.timetableName ? { timetableName: item.timetableName } : {}),
+          ...(item.timetableColor ? { timetableColor: item.timetableColor } : {}),
+          rescheduledFrom: { eventId: item.id, date: fromDate },
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        };
+        collection.push(makeup);
+        inverseCommands.unshift(restoreCommand({ ...command, id: `makeup_${command.id}`, targetId: makeup.id }, null, key));
+      }
     } else if (command.operation === "update") {
       const patch = { ...(command.values || {}) };
       if (Object.prototype.hasOwnProperty.call(patch, "engagement")) {
@@ -637,6 +931,7 @@ export type AgentReadToolName =
   | "list_notes"
   | "list_templates"
   | "list_memories"
+  | "list_timetable"
   | "get_settings"
   | "list_calendar"
   | "get_metrics"
@@ -651,7 +946,7 @@ export interface AgentToolCall {
 
 export function normalizeToolCalls(value: unknown): AgentToolCall[] {
   if (!Array.isArray(value)) return [];
-  const allowed = new Set<AgentReadToolName>(["workspace_overview", "search_workspace", "list_tasks", "list_projects", "list_habits", "list_notes", "list_templates", "list_memories", "get_settings", "list_calendar", "get_metrics", "get_timer_status", "list_integrations"]);
+  const allowed = new Set<AgentReadToolName>(["workspace_overview", "search_workspace", "list_tasks", "list_projects", "list_habits", "list_notes", "list_templates", "list_memories", "list_timetable", "get_settings", "list_calendar", "get_metrics", "get_timer_status", "list_integrations"]);
   return value.slice(0, 20).flatMap((raw) => {
     if (!isRecord(raw)) return [];
     const id = boundedText(raw.id, 200);
@@ -750,13 +1045,44 @@ export function executeReadTool(
     const safeKeys = Object.keys(settings).filter((key) => !SENSITIVE_SETTING_RE.test(key));
     return Object.fromEntries(safeKeys.map((key) => [key, settings[key]]));
   }
+  if (call.name === "list_timetable") {
+    const courses = (data.events || []).filter((event: Record<string, any>) => Boolean(event?.fixedCourse));
+    const groupMap = new Map<string, { id: string; name: string; color: string; hidden: boolean; count: number }>();
+    for (const c of courses) {
+      const id = c.timetableId || LEGACY_TIMETABLE_ID;
+      const g = groupMap.get(id) || { id, name: c.timetableName || "", color: c.timetableColor || COURSE_COLORS[0], hidden: c.timetableHidden === true, count: 0 };
+      g.count += 1;
+      groupMap.set(id, g);
+    }
+    const fromArg = boundedText(call.arguments.from, 10);
+    const toArg = boundedText(call.arguments.to, 10);
+    return {
+      groups: [...groupMap.values()],
+      courses: courses.slice(offset, offset + limit).map((c: Record<string, any>) => ({
+        id: c.id,
+        title: c.title,
+        date: c.date,
+        startTime: c.startTime,
+        endTime: c.endTime,
+        details: c.details || "",
+        timetableId: c.timetableId || LEGACY_TIMETABLE_ID,
+        timetableName: c.timetableName || "",
+        timetableHidden: c.timetableHidden === true,
+        recurrence: c.recurrence || null,
+        excludedDates: c.excludedDates || [],
+        ...(c.rescheduledFrom ? { rescheduledFrom: c.rescheduledFrom } : {}),
+      })),
+      overrides: isRecord(data.timetableOverrides) ? data.timetableOverrides : { holidays: [], daySwaps: [] },
+      ...(fromArg ? { expanded: expandCalendarEventsForRange(visibleEvents.filter((e: Record<string, any>) => e.fixedCourse), fromArg, toArg || fromArg, data.timetableOverrides) } : {}),
+    };
+  }
   if (call.name === "list_calendar") {
     const fromArg = boundedText(call.arguments.from, 10);
     const toArg = boundedText(call.arguments.to, 10);
     const taskBlocks = (data.tasks || [])
       .flatMap((task: Record<string, any>) => (task.timelineRecords || []).map((record: Record<string, any>) => ({ source: "navopath", taskId: task.id, title: task.title, ...record })))
       .filter((record: Record<string, any>) => (!fromArg || record.scheduledDate >= fromArg) && (!toArg || record.scheduledDate <= toArg));
-    const localEvents = expandCalendarEventsForRange(visibleEvents, fromArg, toArg);
+    const localEvents = expandCalendarEventsForRange(visibleEvents, fromArg, toArg, data.timetableOverrides);
     const progressBlocks = (data.projectProgressBlocks || [])
       .filter((block: Record<string, any>) => block && (!fromArg || block.scheduledDate >= fromArg) && (!toArg || block.scheduledDate <= toArg))
       .map((block: Record<string, any>) => ({

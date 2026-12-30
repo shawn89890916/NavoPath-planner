@@ -1,6 +1,6 @@
 {
   "author": "NavoPath",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "apiVersion": 2,
   "minAppVersion": "2.2.3-beta.27",
   "platforms": [
@@ -13,13 +13,14 @@
   "kind": "plugin",
   "id": "class-timetable",
   "name": "Class Timetable",
-  "description": "Import and color multiple class timetables on the timeline.",
+  "description": "Manage class timetables with a calendar, holidays, and rescheduling.",
   "main": "main.js",
   "permissions": [
     "calendar.background",
     "calendar.courses",
     "settings.read",
     "settings.write",
-    "ui.workspace"
+    "ui.workspace",
+    "ui.settings"
   ]
 }

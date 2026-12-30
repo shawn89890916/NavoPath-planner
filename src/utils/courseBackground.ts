@@ -1,7 +1,13 @@
-import type { CalendarEvent, Task } from "../types";
+import type { CalendarEvent, Task, TimetableOverrides } from "../types";
 import { computeConflictLayout, scheduledDateTimesOverlap, type ConflictLayout } from "./conflictLayout";
 import { expandTimedCalendarEvent } from "./calendarEventSlices";
 import { enumerateRecurrenceDates } from "./recurrence";
+import {
+  normalizeTimetableOverrides,
+  sameWeekDateForWeekday,
+  scopeMatchesGroup,
+  timetableGroupId,
+} from "./timetableCore";
 
 /** Runtime-only timeline projection. Course events remain CalendarEvent records. */
 export interface TimelineBackgroundSlice {
@@ -9,35 +15,123 @@ export interface TimelineBackgroundSlice {
   id: string;
   sourceEventId: string;
   title: string;
+  details?: string;
+  timetableId?: string;
+  timetableName?: string;
   timetableColor?: string;
   scheduledDate: string;
+  occurrenceDate?: string;
   scheduledStart?: string;
   scheduledEnd?: string;
+  isRecurring?: boolean;
+  isRescheduled?: boolean;
+  swappedFromWeekday?: number;
 }
 
-export function expandCourseBackgrounds(events: CalendarEvent[], visibleDates: Iterable<string>): TimelineBackgroundSlice[] {
-  const dates = [...visibleDates];
+export function expandCourseBackgrounds(
+  events: CalendarEvent[],
+  visibleDates: Iterable<string>,
+  overrides?: TimetableOverrides,
+): TimelineBackgroundSlice[] {
+  const dates = [...new Set(visibleDates)].sort();
   if (!dates.length) return [];
+
+  const normalized = normalizeTimetableOverrides(overrides);
+  const holidayByDate = new Map(normalized.holidays.map((entry) => [entry.date, entry]));
+  const swapByDate = new Map(normalized.daySwaps.map((entry) => [entry.date, entry]));
+
   const expanded: TimelineBackgroundSlice[] = [];
+
   for (const event of events) {
     if (!event.fixedCourse || event.timetableHidden) continue;
+    const groupId = timetableGroupId(event);
     const timetableColor = /^#[0-9a-f]{6}$/i.test(event.timetableColor || "") ? event.timetableColor : undefined;
+    const excluded = new Set(event.excludedDates || []);
+    const isRecurring = Boolean(event.recurrence && event.recurrence.frequency !== "none");
+    const isRescheduled = Boolean(event.rescheduledFrom);
+
+    // Filter dates where this course's normal occurrence is allowed (not holiday, not replaced by a day swap).
+    const normalDates = dates.filter((date) => {
+      const holiday = holidayByDate.get(date);
+      if (holiday && scopeMatchesGroup(holiday.timetableIds, groupId)) return false;
+      const swap = swapByDate.get(date);
+      if (swap && scopeMatchesGroup(swap.timetableIds, groupId) && !isRescheduled) return false;
+      return true;
+    });
+
     if (event.startTime) {
-      for (const slice of expandTimedCalendarEvent(event, dates)) {
-        expanded.push({
-          kind: "course", id: slice.id, sourceEventId: event.id, title: event.title, timetableColor,
-          scheduledDate: slice.date, scheduledStart: slice.startTime, scheduledEnd: slice.endTime,
-        });
+      if (normalDates.length) {
+        for (const slice of expandTimedCalendarEvent(event, normalDates)) {
+          if (excluded.has(slice.occurrenceDate)) continue;
+          expanded.push({
+            kind: "course",
+            id: slice.id,
+            sourceEventId: event.id,
+            title: event.title,
+            ...(event.details ? { details: event.details } : {}),
+            ...(event.timetableId ? { timetableId: event.timetableId } : {}),
+            ...(event.timetableName ? { timetableName: event.timetableName } : {}),
+            timetableColor,
+            scheduledDate: slice.date,
+            occurrenceDate: slice.occurrenceDate,
+            scheduledStart: slice.startTime,
+            scheduledEnd: slice.endTime,
+            isRecurring,
+            isRescheduled,
+          });
+        }
+      }
+      // Handle day-swap projection: recurring courses from the source weekday replace normal courses.
+      if (isRecurring && event.recurrence) {
+        for (const date of dates) {
+          const holiday = holidayByDate.get(date);
+          if (holiday && scopeMatchesGroup(holiday.timetableIds, groupId)) continue;
+          const swap = swapByDate.get(date);
+          if (!swap || !scopeMatchesGroup(swap.timetableIds, groupId)) continue;
+          const refDate = sameWeekDateForWeekday(date, swap.sourceWeekday);
+          if (excluded.has(refDate)) continue;
+          const activeOnRef = enumerateRecurrenceDates(event.recurrence, new Set([refDate]));
+          if (!activeOnRef.includes(refDate)) continue;
+          const startTime = event.startTime;
+          const endTime = event.endTime || event.startTime;
+          expanded.push({
+            kind: "course",
+            id: `swap_${event.id}_${date}_${startTime}`,
+            sourceEventId: event.id,
+            title: event.title,
+            ...(event.details ? { details: event.details } : {}),
+            ...(event.timetableId ? { timetableId: event.timetableId } : {}),
+            ...(event.timetableName ? { timetableName: event.timetableName } : {}),
+            timetableColor,
+            scheduledDate: date,
+            occurrenceDate: date,
+            scheduledStart: startTime,
+            scheduledEnd: endTime,
+            isRecurring: true,
+            isRescheduled: false,
+            swappedFromWeekday: swap.sourceWeekday,
+          });
+        }
       }
       continue;
     }
+
     const occurrenceDates = event.recurrence
-      ? enumerateRecurrenceDates(event.recurrence, new Set(dates))
-      : dates.filter(date => date >= (event.startDate || event.date) && date <= (event.endDate || event.startDate || event.date));
+      ? enumerateRecurrenceDates(event.recurrence, new Set(normalDates))
+      : normalDates.filter((date) => date >= (event.startDate || event.date) && date <= (event.endDate || event.startDate || event.date));
     for (const date of occurrenceDates) {
+      if (excluded.has(date)) continue;
       expanded.push({
-        kind: "course", id: `event_occ_${event.id}_${date}_all`, sourceEventId: event.id,
-        title: event.title, scheduledDate: date,
+        kind: "course",
+        id: `event_occ_${event.id}_${date}_all`,
+        sourceEventId: event.id,
+        title: event.title,
+        ...(event.details ? { details: event.details } : {}),
+        timetableColor,
+        scheduledDate: date,
+        occurrenceDate: date,
+        isRecurring,
+        isRescheduled,
       });
     }
   }
@@ -66,7 +160,7 @@ export function hasCourseOverlap(task: Task, backgrounds: TimelineBackgroundSlic
   if (task.fixedCourse || !task.scheduledStart || !task.scheduledEnd) return false;
   const date = task.scheduledDate || task.dueDate;
   if (!date) return false;
-  return backgrounds.some(background => background.scheduledStart && background.scheduledEnd
+  return backgrounds.some((background) => background.scheduledStart && background.scheduledEnd
     && scheduledDateTimesOverlap(date, task.scheduledStart!, task.scheduledEnd!,
       background.scheduledDate, background.scheduledStart!, background.scheduledEnd!));
 }
@@ -84,10 +178,10 @@ export function computeCourseOverlapTrack(
   return { left: lane.left + courseRail + gap, width: Math.max(lane.width - courseRail - gap, 80) };
 }
 
-export function courseBusyEvents(events: CalendarEvent[], dateRange: string[]) {
-  return expandCourseBackgrounds(events, dateRange)
+export function courseBusyEvents(events: CalendarEvent[], dateRange: string[], overrides?: TimetableOverrides) {
+  return expandCourseBackgrounds(events, dateRange, overrides)
     .filter((slice): slice is TimelineBackgroundSlice & { scheduledStart: string; scheduledEnd: string } => Boolean(slice.scheduledStart && slice.scheduledEnd))
-    .map(slice => ({
+    .map((slice) => ({
       id: slice.id,
       title: slice.title,
       scheduledDate: slice.scheduledDate,
@@ -106,13 +200,13 @@ export function normalizeCourseOverlapOpacity(value: unknown): number {
 }
 
 export function blockingCalendarEvents(events: CalendarEvent[]): CalendarEvent[] {
-  return events.filter(event => !event.fixedCourse);
+  return events.filter((event) => !event.fixedCourse);
 }
 
 // 旧版把课程事件转成普通任务：只合并从未编辑过、时间完全一致的自动副本。
 export function isUneditedMigratedCourse(task: Task, events: CalendarEvent[]): boolean {
   if (!task.id.startsWith("migrated_event_course_") || task.completed || task.projectId || task.subtasks?.length) return false;
-  const event = events.find(event => event.fixedCourse && task.id === `migrated_event_${event.id}_primary`);
+  const event = events.find((event) => event.fixedCourse && task.id === `migrated_event_${event.id}_primary`);
   if (!event || task.title !== event.title || task.notes !== (event.details || "")) return false;
   const records = task.timelineRecords || [];
   return records.length === 1 && records[0].executionStatus === "scheduled"

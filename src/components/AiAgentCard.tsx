@@ -13,6 +13,12 @@ const OP_LABEL: Record<AgentOperation, [string, string]> = {
   append_subtasks: ["添加子任务", "Add subtasks"],
   archive: ["归档", "Archive"],
   delete: ["删除", "Delete"],
+  skip_occurrence: ["停课", "Skip class"],
+  reschedule_occurrence: ["调课", "Reschedule class"],
+  set_holidays: ["标记放假", "Set holidays"],
+  set_day_swap: ["调休换日", "Swap weekday"],
+  update_group: ["更新课表", "Update timetable"],
+  delete_group: ["删除课表", "Remove timetable"],
   update_settings: ["修改设置", "Update settings"],
   navigate: ["打开", "Open"],
   start: ["开始计时", "Start timer"],
@@ -26,6 +32,8 @@ const ENTITY_LABEL: Record<AgentEntity, [string, string]> = {
   note: ["笔记", "note"],
   memory: ["记忆", "memory"],
   template: ["日程模板", "template"],
+  course: ["课程", "class"],
+  timetable: ["课表", "timetable"],
   settings: ["设置", "settings"],
   integration: ["外部日历", "calendar"],
   app: ["视图", "view"],
@@ -50,6 +58,11 @@ const FIELD_LABEL: Record<string, [string, string]> = {
   status: ["状态", "Status"],
   enabled: ["状态", "Status"],
   recurrence: ["重复", "Repeat"],
+  startTime: ["开始", "Start"],
+  endTime: ["结束", "End"],
+  details: ["地点", "Location"],
+  dates: ["日期", "Dates"],
+  sourceWeekday: ["按周几", "Follow day"],
 };
 
 function commandHeading(command: AgentCommand, zh: boolean): string {

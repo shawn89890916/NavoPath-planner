@@ -6,6 +6,7 @@ import { nativeCloudCredentials } from "./desktopCloudConfig";
 import { detectSystemLanguage } from "./i18n";
 import { ONBOARDING_START } from "./onboarding";
 import { isUneditedMigratedCourse } from "./utils/courseBackground";
+import { normalizeCourseEvent, normalizeTimetableOverrides } from "./utils/timetableCore";
 import type { AgentRunState, AiAction, AiPersonalizationProfile, ChatMessage, HabitDailyState, PlannerApi, PlannerData, Settings, Subtask, Task, TaskAiInference, TaskRecurrence, TimelineRecord } from "./types";
 import { normalizeSettings } from "./defaultSettings";
 import { normalizeTaskPriority } from "./utils/taskDefaults";
@@ -1058,7 +1059,10 @@ export function normalizeData(data: PlannerData): PlannerData {
         details: boundedPersistedString(draft.details, MAX_PERSISTED_TEXT_LENGTH),
     })),
     version: Math.max(safeData.version || 1, PLANNER_DATA_VERSION),
-    events: safeData.events.filter(event => event.fixedCourse === true && event.calendarKind !== "appointment"),
+    events: safeData.events
+      .filter(event => event.fixedCourse === true && event.calendarKind !== "appointment")
+      .map(normalizeCourseEvent),
+    timetableOverrides: data.timetableOverrides ? normalizeTimetableOverrides(data.timetableOverrides) : undefined,
     tasks: normalizedTasks,
   })));
 }

@@ -1,0 +1,857 @@
+.nt {
+  --nt-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  color: var(--text-main);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  display: grid;
+  gap: 12px;
+  position: relative;
+  overflow-x: clip;
+  container-type: inline-size;
+  container-name: nt;
+}
+
+.nt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle, var(--border-soft));
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.nt-month-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nt-month-title {
+  margin: 0 2px;
+  font: 600 16px/1.2 var(--paper-display, var(--font-display, inherit));
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nt-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  flex: none;
+}
+
+/* Explicit specificity beats host `.df-app button:not(...)` and narrow `min-height: 44px` rules without !important. */
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  corner-shape: initial;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms var(--nt-ease), border-color 140ms var(--nt-ease), color 140ms var(--nt-ease);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn:hover {
+  background-color: var(--surface-tint);
+  border-color: var(--border-soft);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn:focus-visible {
+  outline: 2px solid var(--accent-active);
+  outline-offset: 2px;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-icon {
+  width: 26px;
+  min-width: 26px;
+  padding: 0;
+  border-color: transparent;
+  font-family: var(--paper-mono, var(--font-mono, monospace));
+  font-size: 14px;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-icon:hover {
+  border-color: var(--border-subtle, var(--border-soft));
+  background-color: var(--surface-tint);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-primary {
+  background-color: var(--accent-active);
+  border-color: var(--accent-active);
+  color: var(--accent-on);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-primary:hover {
+  background-color: color-mix(in srgb, var(--accent-active) 88%, var(--text-main));
+  border-color: var(--accent-active);
+  color: var(--accent-on);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn.is-active {
+  background-color: color-mix(in srgb, var(--navo-coral, #d7816a) 16%, transparent);
+  border-color: var(--navo-coral, #d7816a);
+  color: var(--text-main);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-danger:hover {
+  color: var(--danger-ink, #b44b42);
+  border-color: var(--danger-ink, #b44b42);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-ghost {
+  border-color: transparent;
+  color: var(--text-muted);
+  padding: 0 7px;
+  min-height: 24px;
+  height: 24px;
+  font-size: 11.5px;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-ghost:hover {
+  color: var(--text-main);
+  border-color: transparent;
+  background-color: var(--surface-tint);
+}
+
+/* Holiday paint bar */
+.nt-holiday-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--navo-coral, #d7816a) 35%, var(--border-subtle));
+  background: color-mix(in srgb, var(--navo-coral, #d7816a) 9%, transparent);
+  border-radius: 7px;
+  font-size: 12px;
+  animation: nt-fade-down 160ms var(--nt-ease);
+}
+
+.nt-holiday-bar[hidden] {
+  display: none;
+}
+
+.nt-holiday-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nt-holiday-bar select {
+  min-height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--surface-card, var(--surface-main));
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+/* Main editorial canvas — container query stacks cleanly inside narrow Settings/Workspace drawers */
+.nt-canvas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(250px, 0.82fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@container nt (max-width: 620px) {
+  .nt-canvas {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .nt-month-title {
+    font-size: 15px;
+  }
+  :is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn {
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+}
+
+@container nt (max-width: 440px) {
+  .nt-month-title {
+    font-size: 14px;
+  }
+  :is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-icon {
+    width: 24px;
+    min-width: 24px;
+  }
+  :is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-btn-ghost {
+    padding: 0 5px;
+  }
+  .nt-course-main {
+    gap: 7px;
+  }
+}
+
+/* Month grid — crisp editorial hairlines, zero pill bleeding */
+.nt-cal-wrap {
+  min-width: 0;
+  width: 100%;
+  user-select: none;
+}
+
+.nt-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.nt-weekdays span {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.nt-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 100%;
+  box-sizing: border-box;
+  border-left: 1px solid var(--border-subtle, var(--border-soft));
+}
+
+.nt-grid.is-next {
+  animation: nt-slide-next 160ms var(--nt-ease);
+}
+
+.nt-grid.is-prev {
+  animation: nt-slide-prev 160ms var(--nt-ease);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  margin: 0;
+  padding: 5px 5px 6px;
+  border: 0;
+  border-right: 1px solid var(--border-subtle, var(--border-soft));
+  border-bottom: 1px solid var(--border-subtle, var(--border-soft));
+  border-radius: 0;
+  corner-shape: initial;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-main);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color 140ms var(--nt-ease);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-cell:hover {
+  background-color: color-mix(in srgb, var(--surface-tint) 65%, transparent);
+  border-right-color: var(--border-subtle, var(--border-soft));
+  border-bottom-color: var(--border-subtle, var(--border-soft));
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-cell:focus-visible {
+  outline: 2px solid var(--accent-active);
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-cell.is-outside {
+  color: var(--text-faint, var(--text-muted));
+  opacity: 0.42;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-cell.is-selected {
+  box-shadow: inset 0 0 0 1.5px var(--accent-active);
+  background-color: color-mix(in srgb, var(--accent-active) 6%, transparent);
+  z-index: 1;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-cell.is-holiday {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--surface-tint) 65%, transparent),
+    color-mix(in srgb, var(--surface-tint) 65%, transparent) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt button.nt-cell.is-paint-preview {
+  box-shadow: inset 0 0 0 1.5px var(--navo-coral, #d7816a);
+  background-color: color-mix(in srgb, var(--navo-coral, #d7816a) 13%, transparent);
+}
+
+.nt-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nt-day-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  font-family: var(--paper-mono, var(--font-mono, monospace));
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  flex: none;
+}
+
+.nt-cell.is-today .nt-day-num {
+  background: var(--navo-coral, #d7816a);
+  color: var(--coral-on, #27231e);
+  font-weight: 600;
+}
+
+.nt-cell.is-holiday .nt-day-num {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.nt-cell-flag {
+  font-family: var(--paper-mono, var(--font-mono, monospace));
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  flex: none;
+}
+
+.nt-cell-flag.is-holiday {
+  color: var(--navo-coral, #d7816a);
+}
+
+.nt-bars {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  transform-origin: left center;
+  transition: transform 160ms var(--nt-ease), opacity 140ms var(--nt-ease);
+}
+
+.nt-cell.is-holiday .nt-bars {
+  transform: scaleX(0);
+  opacity: 0;
+}
+
+.nt-bar {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.92;
+}
+
+.nt-bar-more {
+  font-family: var(--paper-mono, var(--font-mono, monospace));
+  font-size: 9px;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+/* Selected day detail sheet */
+.nt-day {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  animation: nt-fade-in 150ms var(--nt-ease);
+}
+
+.nt-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.nt-day-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.nt-day-title h3 {
+  margin: 0;
+  font: 600 14px/1.2 var(--paper-display, var(--font-display, inherit));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nt-pill {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  background: var(--surface-tint);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex: none;
+}
+
+.nt-pill.is-holiday {
+  background: color-mix(in srgb, var(--navo-coral, #d7816a) 16%, transparent);
+  color: var(--navo-coral, #d7816a);
+}
+
+.nt-day-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  flex: none;
+}
+
+.nt-course-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.nt-course-row {
+  border-bottom: 1px solid var(--border-subtle, var(--border-soft));
+  padding: 8px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.nt-course-main {
+  display: grid;
+  grid-template-columns: 3px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.nt-course-stripe {
+  width: 3px;
+  align-self: stretch;
+  min-height: 28px;
+  border-radius: 2px;
+}
+
+.nt-course-info {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.nt-course-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nt-course-meta {
+  font-family: var(--paper-mono, var(--font-mono, monospace));
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nt-course-ops {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  opacity: 0.45;
+  transition: opacity 140ms var(--nt-ease);
+}
+
+.nt-course-row:hover .nt-course-ops,
+.nt-course-row:focus-within .nt-course-ops,
+.nt-course-row.is-expanded .nt-course-ops {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .nt-course-ops {
+    opacity: 1;
+  }
+}
+
+.nt-day-empty {
+  margin: 0;
+  padding: 14px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.nt-skipped-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Inline forms (add / reschedule / edit) */
+.nt-inline-form {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 4px 13px;
+  animation: nt-fade-down 150ms var(--nt-ease);
+}
+
+.nt-sheet-form {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--border-soft);
+  animation: nt-fade-down 160ms var(--nt-ease);
+}
+
+.nt-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.nt-field {
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.nt-field-wide {
+  grid-column: 1 / -1;
+}
+
+.nt-field input,
+.nt-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--input-border, var(--border-soft));
+  border-radius: 7px;
+  background: var(--input-bg, var(--surface-card));
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.nt-scope {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-app-soft, var(--surface-tint));
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt .nt-scope button {
+  min-height: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  corner-shape: initial;
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt .nt-scope button.is-active {
+  background-color: var(--surface-card, var(--surface-raised));
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.nt-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Popover (overflow menu & weekday swap picker) */
+.nt-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 248px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--surface-raised, var(--surface-main));
+  box-shadow: var(--shadow-soft, 0 12px 28px rgba(39, 35, 30, 0.12));
+  display: grid;
+  gap: 10px;
+  animation: nt-fade-down 150ms var(--nt-ease);
+}
+
+.nt-swap-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt .nt-swap-grid button {
+  min-width: 0;
+  min-height: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-subtle, var(--border-soft));
+  border-radius: 6px;
+  corner-shape: initial;
+  background-color: transparent;
+  color: var(--text-main);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt .nt-swap-grid button:hover {
+  background-color: var(--surface-tint);
+}
+
+:is(#root .df-app.mode-execute, #root .df-app, body) .nt .nt-swap-grid button.is-active {
+  background-color: var(--accent-active);
+  border-color: var(--accent-active);
+  color: var(--accent-on);
+}
+
+.nt-menu-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.nt-menu-file:hover {
+  background: var(--surface-tint);
+}
+
+.nt-menu-file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.nt-menu-section {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle, var(--border-soft));
+}
+
+.nt-menu-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.nt-group-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nt-group-row input[type="color"] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.nt-group-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle, var(--border-soft));
+  border-radius: 6px;
+  background: var(--input-bg, var(--surface-card));
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.nt-opacity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.nt-opacity-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent-active);
+}
+
+.nt-opacity-row output {
+  font-family: var(--paper-mono, var(--font-mono, monospace));
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Empty state & drop zone */
+.nt-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  border-bottom: 1px solid var(--border-subtle, var(--border-soft));
+  text-align: center;
+}
+
+.nt-empty p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.nt-empty-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.nt.is-dragover::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1.5px dashed var(--accent-active);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-active) 5%, transparent);
+  pointer-events: none;
+}
+
+/* Floating undo toast */
+.nt-toast {
+  position: sticky;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface-raised, var(--surface-card));
+  box-shadow: var(--shadow-soft, 0 8px 20px rgba(39, 35, 30, 0.1));
+  font-size: 12px;
+  animation: nt-fade-up 160ms var(--nt-ease);
+}
+
+.nt-toast[hidden] {
+  display: none;
+}
+
+.nt-alert {
+  margin: 0;
+  font-size: 12px;
+  color: var(--warning-ink, #9a6b19);
+}
+
+@keyframes nt-fade-down {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nt-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nt-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes nt-slide-next {
+  from { opacity: 0.4; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes nt-slide-prev {
+  from { opacity: 0.4; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt *, .nt *::before, .nt *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Only tasks with an actual course time intersection may reveal the background. */
+#root .df-app.mode-execute .df-timeline-panel .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-kind="task"][data-course-overlap="true"] {
+  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) var(--class-timetable-overlap-opacity, 100%), transparent);
+  background-color: var(--task-bg);
+  backdrop-filter: none;
+}
+
+#root .df-app.mode-execute .df-timeline-panel .df-task-block[data-task-appearance][data-task-variant="scheduled"][data-kind="task"][data-course-overlap="true"]:is(:hover, :focus-within, .is-selected) {
+  --task-bg: color-mix(in srgb, var(--surface-card, var(--surface-main, #F8F7F3)) min(var(--class-timetable-overlap-opacity, 100%), 94%), transparent);
+  background-color: var(--task-bg);
+}

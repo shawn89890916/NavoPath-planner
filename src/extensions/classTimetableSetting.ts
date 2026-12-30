@@ -11,8 +11,8 @@ export function classTimetableOverlapOption(lang: Language): PluginSettingOption
     type: "number",
     label: lang === "zh" ? "重叠任务不透明度" : "Overlapping task opacity",
     description: lang === "zh"
-      ? "只调整与课程时间重叠的任务底色。100% 为完全不透明，课程底色不变。"
-      : "Only changes the fill of tasks that overlap a class. At 100%, tasks are opaque. Class backgrounds stay solid.",
+      ? "任务与课程重叠时的底色不透明度。"
+      : "Task fill opacity when overlapping a class.",
     default: 100,
     min: 80,
     max: 100,

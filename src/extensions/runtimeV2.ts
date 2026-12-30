@@ -3,7 +3,7 @@ import type {
   V2ContributionKind, V2ContributionMap, V2Dispose, V2ErrorCode, V2ManifestContract,
   V2MetricsProvider, V2Page, V2StorageRead, V2StorageResult, V2StorageWrite, V2Json,
   V2Task, V2TaskCommand, V2TaskGroup, V2TaskQuery, V2TaskResult, V2EntityTaskLink, V2WeReadRequest, V2WeReadReply, V2CounterActivity, V2CounterActivityResult, V2ProjectOption, V2Command, V2DailyOverviewSnapshot, V2TaskListView, V2TaskBoardView, V2TaskBoardTarget, V2RecurrenceInput, V2RecurrenceRules, V2HabitEditorDraft, V2HabitEdit, V2HabitEditorForm, V2TimelinePresets, V2TimelinePreset, V2TimelinePresetEdit, V2TimerMode, V2FocusTimerPreset,
-  V2LauncherStatus, V2WeatherGlyph, V2CalendarBackgroundEvent, V2CourseEvent, V2CourseGroupMeta, V2CourseGroupPatch, V2CourseMergeResult,
+  V2LauncherStatus, V2WeatherGlyph, V2CalendarBackgroundEvent, V2CourseEvent, V2CourseGroupMeta, V2CourseGroupPatch, V2CourseMergeResult, V2CoursePatch, V2CourseRescheduleInput, V2TimetableOverrides, V2TimetableScopeOptions,
 } from "./sdkV2";
 
 function checkedHabitEditorForm(form: V2HabitEditorForm) {
@@ -89,6 +89,13 @@ export interface V2HostAdapter {
       updateGroup(id: string, patch: V2CourseGroupPatch, signal: AbortSignal): Promise<boolean>;
       removeGroup(id: string, signal: AbortSignal): Promise<boolean>;
       removeCourse(id: string, signal: AbortSignal): Promise<boolean>;
+      updateCourse?(id: string, patch: V2CoursePatch, signal: AbortSignal): Promise<boolean>;
+      skipOccurrence?(id: string, date: string, signal: AbortSignal): Promise<boolean>;
+      restoreOccurrence?(id: string, date: string, signal: AbortSignal): Promise<boolean>;
+      rescheduleOccurrence?(id: string, occurrenceDate: string, target: V2CourseRescheduleInput, signal: AbortSignal): Promise<boolean>;
+      getOverrides?(signal: AbortSignal): Promise<V2TimetableOverrides>;
+      setHolidays?(dates: readonly string[], enabled: boolean, options: V2TimetableScopeOptions | undefined, signal: AbortSignal): Promise<V2TimetableOverrides>;
+      setDaySwap?(date: string, sourceWeekday: number | null, options: V2TimetableScopeOptions | undefined, signal: AbortSignal): Promise<V2TimetableOverrides>;
       subscribe(listener: () => void): V2Dispose;
     };
   };
@@ -518,6 +525,20 @@ export function createV2Session(manifest: V2ManifestContract, host: V2HostAdapte
           host.calendar!.courses!.removeGroup(id, controller.signal)),
         removeCourse: (id: string) => call("calendar.courses", () =>
           host.calendar!.courses!.removeCourse(id, controller.signal)),
+        updateCourse: (id: string, patch: V2CoursePatch) => call("calendar.courses", () =>
+          host.calendar!.courses!.updateCourse!(id, structuredClone(patch), controller.signal)),
+        skipOccurrence: (id: string, date: string) => call("calendar.courses", () =>
+          host.calendar!.courses!.skipOccurrence!(id, date, controller.signal)),
+        restoreOccurrence: (id: string, date: string) => call("calendar.courses", () =>
+          host.calendar!.courses!.restoreOccurrence!(id, date, controller.signal)),
+        rescheduleOccurrence: (id: string, occurrenceDate: string, target: V2CourseRescheduleInput) => call("calendar.courses", () =>
+          host.calendar!.courses!.rescheduleOccurrence!(id, occurrenceDate, structuredClone(target), controller.signal)),
+        getOverrides: () => call("calendar.courses", () =>
+          host.calendar!.courses!.getOverrides!(controller.signal)),
+        setHolidays: (dates: readonly string[], enabled: boolean, options?: V2TimetableScopeOptions) => call("calendar.courses", () =>
+          host.calendar!.courses!.setHolidays!(structuredClone(dates), enabled, structuredClone(options), controller.signal)),
+        setDaySwap: (date: string, sourceWeekday: number | null, options?: V2TimetableScopeOptions) => call("calendar.courses", () =>
+          host.calendar!.courses!.setDaySwap!(date, sourceWeekday, structuredClone(options), controller.signal)),
         subscribe: (listener: () => void) => {
           check("calendar.courses");
           return track(host.calendar!.courses!.subscribe(() => {

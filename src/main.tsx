@@ -96,6 +96,7 @@ const FilterChoices = lazy(() => import("./components/FilterChoices"));
 const DailyIntentTabs = lazy(() => import("./components/DailyIntentTabs").then(m => ({ default: m.DailyIntentTabs })));
 const TaskFilterModal = lazy(() => import("./components/TaskFilterModal"));
 const VoiceQuickHud = lazy(() => import("./components/VoiceQuickHud"));
+const CourseQuickPopover = lazy(() => import("./components/CourseQuickPopover"));
 import { intentDate, intentLabel, intents, intentTarget, setIntentDate, taskIntent, watchLocalClock, type Intent } from "./utils/dailyIntent";
 import { hasPendingReservation } from "./utils/overdueTasks";
 import { reorderTodayCandidates, returnScheduledTaskToToday } from "./utils/todayCandidates";
@@ -4459,8 +4460,8 @@ if (cached?.data && cached?.settings) {
   }, [tasks, visibleTimelineDates]);
 
   const courseBackgrounds = useMemo(
-    () => expandCourseBackgrounds(events, visibleTimelineDates),
-    [events, visibleTimelineDates],
+    () => expandCourseBackgrounds(events, visibleTimelineDates, data?.timetableOverrides),
+    [events, visibleTimelineDates, data?.timetableOverrides],
   );
 
   const courseConflictLayout = useMemo(() => computeCourseConflictLayout(courseBackgrounds), [courseBackgrounds]);
@@ -5088,7 +5089,7 @@ if (cached?.data && cached?.settings) {
         endTime: interval.end === 24 * 60 ? "24:00" : minutesToTime(interval.end),
       })),
     );
-    const courseIntervals = expandCourseBackgrounds(events, [day]).flatMap((course) => {
+    const courseIntervals = expandCourseBackgrounds(events, [day], dataRef.current?.timetableOverrides).flatMap((course) => {
       if (!course.scheduledStart || !course.scheduledEnd) return [];
       const start = timeToMinutes(course.scheduledStart);
       const rawEnd = course.scheduledEnd === "00:00" ? 24 * 60 : timeToMinutes(course.scheduledEnd);
@@ -6042,7 +6043,7 @@ if (cached?.data && cached?.settings) {
     const endInfo = calculateTimelineRecordEnd(date, startTime, durationMinutes);
     const affectedDates = [date];
     if (endInfo.scheduledEndDate && endInfo.scheduledEndDate !== date) affectedDates.push(endInfo.scheduledEndDate);
-    const courseSlices = expandCourseBackgrounds(events, affectedDates);
+    const courseSlices = expandCourseBackgrounds(events, affectedDates, dataRef.current?.timetableOverrides);
     const overlappingCourse = courseSlices.find((course) => {
       if (!course.scheduledStart || !course.scheduledEnd) return false;
       return scheduledDateTimesOverlap(date, startTime, endInfo.scheduledEnd, course.scheduledDate, course.scheduledStart, course.scheduledEnd);
@@ -6337,7 +6338,7 @@ if (cached?.data && cached?.settings) {
     const now = workspaceNow();
     if (date < localIsoDate(now)) return;
     const baseEvents = scheduledEvents ?? getScheduledEventsForRange([date]);
-    const courses = courseBusyEvents(events, [date]);
+    const courses = courseBusyEvents(events, [date], dataRef.current?.timetableOverrides);
     const taskInput = [{
       id: task.id,
       title: task.title,
@@ -6364,7 +6365,7 @@ if (cached?.data && cached?.settings) {
     const endInfo = calculateTimelineRecordEnd(date, startTime, durationMinutes);
     const affectedDates = [date];
     if (endInfo.scheduledEndDate && endInfo.scheduledEndDate !== date) affectedDates.push(endInfo.scheduledEndDate);
-    return expandCourseBackgrounds(events, affectedDates).find((course) =>
+    return expandCourseBackgrounds(events, affectedDates, dataRef.current?.timetableOverrides).find((course) =>
       course.scheduledStart && course.scheduledEnd
       && scheduledDateTimesOverlap(date, startTime, endInfo.scheduledEnd, course.scheduledDate, course.scheduledStart, course.scheduledEnd),
     )?.title;
@@ -10021,6 +10022,7 @@ if (cached?.data && cached?.settings) {
 
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [voiceHudOpen, setVoiceHudOpen] = useState(false);
+  const [coursePopover, setCoursePopover] = useState<{ background: TimelineBackgroundSlice; anchor: { x: number; y: number }; mode: "actions" | "reschedule" } | null>(null);
   const voiceHostRef = useRef<import("./voiceHudBridge").VoiceHudHost | null>(null);
   voiceHostRef.current = {
     lang,
@@ -11430,12 +11432,66 @@ if (cached?.data && cached?.settings) {
       committed: true,
     });
   }
+  function commitCourseChange(next: PlannerData, prev: PlannerData, message: string) {
+    void saveData(next);
+    showToastWithAction(message, lang === "zh" ? "撤销" : "Undo", () => {
+      const current = dataRef.current;
+      if (!current) return;
+      void saveData({ ...current, events: prev.events, timetableOverrides: prev.timetableOverrides, sync: prev.sync });
+    });
+  }
+  async function skipTimelineCourse(background: TimelineBackgroundSlice) {
+    const current = dataRef.current;
+    if (!current) return;
+    const { skipCourseOccurrence } = await import("./utils/timetableOperations");
+    const next = skipCourseOccurrence(current, background.sourceEventId, background.occurrenceDate || background.scheduledDate);
+    if (next === current) return;
+    setCoursePopover(null);
+    commitCourseChange(next, current, lang === "zh" ? `已停「${background.title}」` : `Skipped “${background.title}”`);
+  }
+  async function markTimelineHoliday(date: string) {
+    const current = dataRef.current;
+    if (!current) return;
+    const { setTimetableHolidays } = await import("./utils/timetableOperations");
+    const next = setTimetableHolidays(current, [date], true);
+    setCoursePopover(null);
+    commitCourseChange(next, current, lang === "zh" ? `已标记 ${date.slice(5)} 放假` : `Marked ${date.slice(5)} off`);
+  }
+  async function rescheduleTimelineCourse(background: TimelineBackgroundSlice, target: { date: string; startTime: string; endTime: string; details?: string; scope: "single" | "series" }) {
+    const current = dataRef.current;
+    if (!current) return;
+    const { rescheduleCourseOccurrence } = await import("./utils/timetableOperations");
+    const next = rescheduleCourseOccurrence(current, background.sourceEventId, background.occurrenceDate || background.scheduledDate, target);
+    if (next === current) return;
+    setCoursePopover(null);
+    commitCourseChange(next, current, lang === "zh" ? `已调整「${background.title}」` : `Rescheduled “${background.title}”`);
+  }
+  function openCourseQuickPopover(event: React.MouseEvent<HTMLElement>, background: TimelineBackgroundSlice, mode: "actions" | "reschedule" = "actions") {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setCoursePopover({ background, anchor: { x: rect.left, y: rect.bottom + 6 }, mode });
+  }
   function openCourseMenu(event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>, background: TimelineBackgroundSlice) {
     const start = background.scheduledStart || "09:00";
     const end = background.scheduledEnd || addMinutes(start, 60);
     const summary = `${background.title}\n${background.scheduledDate} ${start}–${end}`;
+    const rect = event.currentTarget.getBoundingClientRect();
     menus.open(event, (b) => [
       ...b.readOnlyText(lang, summary, copyText),
+      {
+        type: "action",
+        label: lang === "zh" ? "调课" : "Reschedule",
+        action: () => setCoursePopover({ background, anchor: { x: rect.left + 8, y: rect.top + 8 }, mode: "reschedule" }),
+      },
+      {
+        type: "action",
+        label: lang === "zh" ? "停这节" : "Skip this class",
+        action: () => skipTimelineCourse(background),
+      },
+      {
+        type: "action",
+        label: lang === "zh" ? "标记这天放假" : "Mark day off",
+        action: () => markTimelineHoliday(background.scheduledDate),
+      },
       {
         type: "action",
         label: lang === "zh" ? "在此时间新建任务" : "New task in this slot",
@@ -12611,6 +12667,7 @@ if (cached?.data && cached?.settings) {
                                       dragging={Boolean(drag)}
                                       onCreateTask={createCourseSlotDraft}
                                       onOpenMenu={openCourseMenu}
+                                      onQuickEdit={(event, bg) => openCourseQuickPopover(event, bg)}
                                       extraStyle={{ position: "absolute", ...bounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimelineEnabled ? continuousTimedTop(background.scheduledDate, background.scheduledStart!) : undefined }}
                                     />
                                   );
@@ -12968,6 +13025,7 @@ if (cached?.data && cached?.settings) {
                             dragging={Boolean(drag)}
                             onCreateTask={createCourseSlotDraft}
                             onOpenMenu={openCourseMenu}
+                            onQuickEdit={(event, bg) => openCourseQuickPopover(event, bg)}
                             extraStyle={{ ...dailyTimedBounds, ...(track ? { left: track.left, width: track.width } : {}), top: continuousTimedTop(background.scheduledDate, background.scheduledStart!) }}
                           />
                           );
@@ -13193,6 +13251,21 @@ if (cached?.data && cached?.settings) {
       )}
       {dragOverlay && !dragOverlayTask && drag?.kind !== "block" && <UnifiedDragOverlay snapshot={dragOverlay} pointer={dragOverlayPointer} />}
       {!dockFeedback && toastNotice}
+      {coursePopover && (
+        <Suspense fallback={null}>
+          <CourseQuickPopover
+            background={coursePopover.background}
+            anchor={coursePopover.anchor}
+            initialMode={coursePopover.mode}
+            lang={lang}
+            onClose={() => setCoursePopover(null)}
+            onSkip={() => skipTimelineCourse(coursePopover.background)}
+            onMarkHoliday={() => markTimelineHoliday(coursePopover.background.scheduledDate)}
+            onReschedule={(target) => rescheduleTimelineCourse(coursePopover.background, target)}
+            onOpenTimetable={() => openSettingsSection({ category: "plugins", pluginOwner: "official:class-timetable" })}
+          />
+        </Suspense>
+      )}
       <MenuLayer menus={menus} lang={lang}/>
     </div>
     </WorkspaceMenus.Provider>

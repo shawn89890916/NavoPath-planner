@@ -8,9 +8,9 @@
         "apiVersion": 1,
         "id": "class-timetable",
         "name": "Class Timetable",
-        "description": "Import and color multiple class timetables on the timeline.",
+        "description": "Manage class timetables with a calendar, holidays, and rescheduling.",
         "author": "Community",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "minAppVersion": "1.7.0-beta.13",
         "platforms": [
           "desktop",
@@ -22,7 +22,7 @@
         "license": "MIT"
       },
       "downloadUrl": "https://raw.githubusercontent.com/shawn89890916/NavoPath-planner/desktop-beta/public/extensions/packages/class-timetable.navopackage.json",
-      "sha256": "c3f4698381131ed4ff295017c19039cd36002e9cd805e6e9ea90cfad1a033e99"
+      "sha256": "9239fa33fc353945e0ca2f2e3574de236831a1b405a77b40270ded212d9ef2a2"
     },
     {
       "manifest": {

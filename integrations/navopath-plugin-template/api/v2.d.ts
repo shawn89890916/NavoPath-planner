@@ -300,10 +300,12 @@ export interface V2CalendarBackgroundEvent {
 }
 export interface V2CourseRecurrence {
   readonly mode: "scheduled";
-  readonly frequency: "weekly";
+  readonly frequency: "weekly" | "biweekly";
   readonly startDate: string;
   readonly startTime: string;
   readonly durationMinutes: number;
+  readonly endDate?: string;
+  readonly count?: number;
   readonly interval?: number;
   readonly weekdays?: readonly number[];
 }
@@ -319,6 +321,47 @@ export interface V2CourseEvent {
   readonly timetableName?: string;
   readonly timetableColor?: string;
   readonly timetableHidden?: boolean;
+  readonly excludedDates?: readonly string[];
+  readonly rescheduledFrom?: { readonly eventId: string; readonly date: string };
+}
+export interface V2CoursePatch {
+  readonly title?: string;
+  readonly date?: string;
+  readonly startTime?: string;
+  readonly endTime?: string;
+  readonly details?: string;
+  readonly repeat?: "none" | "weekly" | "biweekly";
+  readonly endDate?: string | null;
+  readonly timetableId?: string;
+  readonly timetableName?: string;
+  readonly timetableColor?: string;
+}
+export interface V2CourseRescheduleInput {
+  readonly date: string;
+  readonly startTime: string;
+  readonly endTime: string;
+  readonly details?: string;
+  readonly scope: "single" | "series";
+}
+export interface V2TimetableHolidayEntry {
+  readonly date: string;
+  readonly timetableIds?: readonly string[];
+  readonly label?: string;
+}
+export interface V2TimetableDaySwapEntry {
+  readonly date: string;
+  readonly sourceWeekday: number;
+  readonly timetableIds?: readonly string[];
+  readonly label?: string;
+}
+export interface V2TimetableOverrides {
+  readonly holidays: readonly V2TimetableHolidayEntry[];
+  readonly daySwaps: readonly V2TimetableDaySwapEntry[];
+  readonly updatedAt?: string;
+}
+export interface V2TimetableScopeOptions {
+  readonly timetableIds?: readonly string[];
+  readonly label?: string;
 }
 export interface V2CourseGroupMeta {
   readonly id: string;
@@ -404,6 +447,13 @@ export interface PluginContextV2 {
       updateGroup(id: string, patch: V2CourseGroupPatch): Promise<boolean>;
       removeGroup(id: string): Promise<boolean>;
       removeCourse(id: string): Promise<boolean>;
+      updateCourse(id: string, patch: V2CoursePatch): Promise<boolean>;
+      skipOccurrence(id: string, date: string): Promise<boolean>;
+      restoreOccurrence(id: string, date: string): Promise<boolean>;
+      rescheduleOccurrence(id: string, occurrenceDate: string, target: V2CourseRescheduleInput): Promise<boolean>;
+      getOverrides(): Promise<V2TimetableOverrides>;
+      setHolidays(dates: readonly string[], enabled: boolean, options?: V2TimetableScopeOptions): Promise<V2TimetableOverrides>;
+      setDaySwap(date: string, sourceWeekday: number | null, options?: V2TimetableScopeOptions): Promise<V2TimetableOverrides>;
       subscribe(listener: () => void): V2Dispose;
     };
   };
