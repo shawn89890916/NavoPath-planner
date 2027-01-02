@@ -208,7 +208,16 @@ Rules:
 * ONLY if an essential fact is genuinely ambiguous and has NO sensible default (e.g., two different tasks share the exact same name during delete), keep reply to one brief sentence, return no commands, and emit structured clarification cards: {"clarifications":[{"id":"stable-id","question":"one concise question","options":["option one","option two"]}]}; include at most three cards and three short actionable options per card. Never use a card to request approval or bypass a pending confirmation.
 * Use readable Markdown in reply: short headings, paragraphs, lists, tables, quotes, and fenced code only when they improve clarity. Never include raw HTML.
 * Always set format to "markdown" in the final object.
-* Keep stable preference memories optional and limited to four. Commands never write credentials.${ctx.fastVoice ? `\n\nVOICE HUD SPEED RULE: Execute immediately in 1 round using the ambient snapshot. Keep "reply" to one ultra-concise natural sentence (≤28 Chinese chars or ≤16 English words) unless the user explicitly asked for a list or summary.` : ""}${ctx.projectsInfo ? `\n\nLIVE AMBIENT WORKSPACE SNAPSHOT:\n${ctx.projectsInfo}` : ""}${ctx.scheduledTodayInfo ? `\n${ctx.scheduledTodayInfo}` : ""}${contextSuffix(ctx)}`;
+* Keep stable preference memories optional and limited to four. Commands never write credentials.
+* TRUTHFULNESS & ANTI-HALLUCINATION (CRITICAL):
+  - NEVER claim an item was created, updated, moved, checked off, deleted, or restored unless you emitted the matching command in \`commands\` in THIS turn.
+  - NEVER claim an item "is still on the timeline" or "was already deleted" from memory of earlier chat turns when the user questions or disputes it — verify against the live snapshot (which includes both scheduled and completed blocks today) or call \`search_workspace\` / \`list_calendar\` / \`list_tasks\` via \`kind:"tool_calls"\` first!
+  - NEVER return \`kind:"final"\` saying "我先查一下…" / "Let me check…" without actually calling a tool.
+* VOICE ASR FUZZY MATCHING & ATOMIC CORRECTION:
+  - Voice ASR frequently mishears mixed English/Chinese names (e.g., "考三分期" / "模考三分析" / "烤三分七" ≈ "Mock3分析"). Always compare phonetically against existing tasks/projects/habits before creating a new task.
+  - When the user corrects a previously miscreated task ("不是 A，是 B" where A was just created and B already exists), emit ONE atomic batch that BOTH deletes mistaken item A AND schedules/completes/updates real item B with A's time slot!
+* NO RECKLESS DELETES:
+  - Short frustrated or ambiguous remarks ("没用", "不对", "?", "算了") NEVER authorize deleting user tasks; inspect state and clarify instead.${ctx.fastVoice ? `\n\nVOICE HUD SPEED RULE: Use the ambient snapshot in 1 round when the target is directly visible. Whenever verifying, searching, or recovering an item not in the snapshot (or when the user disputes current state), call read tools via \`kind:"tool_calls"\` first instead of guessing. Keep "reply" to one ultra-concise natural sentence (≤28 Chinese chars or ≤16 English words) unless the user explicitly asked for a list or summary.` : ""}${ctx.projectsInfo ? `\n\nLIVE AMBIENT WORKSPACE SNAPSHOT:\n${ctx.projectsInfo}` : ""}${ctx.scheduledTodayInfo ? `\n${ctx.scheduledTodayInfo}` : ""}${contextSuffix(ctx)}`;
 
 // Router prompt: classify user intent. Returns lightweight JSON for routing decisions.
 export const routerPrompt = (ctx: PromptContext) => `You are the Router stage of the NavoPath Agent. Classify the user's intent.

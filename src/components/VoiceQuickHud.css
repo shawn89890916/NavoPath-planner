@@ -43,6 +43,8 @@
 .df-vhud.is-closing { animation: dfVhudExit 210ms var(--vhud-exit) both; pointer-events: none; }
 .df-vhud.is-launching { animation: dfVhudLaunch 200ms var(--vhud-ease) both; pointer-events: none; }
 .df-vhud[data-voice-active="true"] { border-color: color-mix(in srgb, var(--vhud-coral) 42%, var(--vhud-edge)); }
+.df-vhud[data-voice-active="true"] .df-vhud-suggestions { display: none; }
+.df-vhud-hairline.is-overlay { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
 .df-vhud[data-state="holding"] { width: 204px; padding: 7px 14px 7px 8px; border-radius: 999px; }
 .df-vhud[data-state="locked"] { width: 268px; padding: 7px 8px; border-radius: 999px; }
 .df-vhud[data-state="transcribing"], .df-vhud[data-state="thinking"] { width: 336px; padding: 0; border-radius: var(--vhud-radius); }

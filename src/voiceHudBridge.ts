@@ -39,6 +39,34 @@ let stickyVoiceConversationId = "";
 const voiceConversationHistory = new Map<string, Array<{ role: "user" | "assistant"; content: string }>>();
 let pendingVoiceRemoteSync: Promise<void> | null = null;
 
+async function syncBeforeServerMutation(host: Pick<VoiceHudHost, "flushPendingSync">): Promise<void> {
+  if (pendingVoiceRemoteSync) await pendingVoiceRemoteSync.catch(() => undefined);
+  await host.flushPendingSync?.().catch(() => undefined);
+}
+
+export function collectVoiceVocabulary(data: PlannerData | null): string[] {
+  if (!data) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (raw?: string) => {
+    const clean = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+    if (!clean || clean.length < 2 || clean.length > 24 || seen.has(clean.toLowerCase())) return;
+    seen.add(clean.toLowerCase());
+    out.push(clean);
+  };
+  const { currentDate } = localNowClock();
+  const tasks = data.tasks || [];
+  for (const t of tasks) if (!t.completed) add(t.title);
+  for (const t of tasks) {
+    if ((t.timelineRecords || []).some((r) => r.scheduledDate === currentDate) || t.scheduledDate === currentDate) {
+      add(t.title);
+    }
+  }
+  for (const h of data.habits || []) if (!h.archived) add(h.title);
+  for (const p of data.projects || []) if (!p.archivedAt && !p.completed) add(p.title);
+  return out.slice(0, 24);
+}
+
 export function getStickyVoiceConversationId(): string {
   if (!stickyVoiceConversationId) stickyVoiceConversationId = makeVoiceUid("conversation");
   return stickyVoiceConversationId;
@@ -692,6 +720,7 @@ export type VoiceHudHost = {
   }>;
   undoLocalAction?: (undoId: string) => Promise<boolean>;
   focusEntity?: (target: { entity: string; targetId?: string; date?: string; start?: string; title?: string; flight?: VoiceJumpFlightPayload }) => void;
+  flushPendingSync?: () => Promise<void>;
   refreshRemote: () => Promise<void>;
   applyClientActions: (agent?: AgentRunState) => void;
   openAiPanel: (conversationId?: string) => void;
@@ -774,12 +803,13 @@ export async function runVoiceAudioToCommand(
 ): Promise<VoiceHudStatusPayload> {
   const zh = host.lang === "zh";
   emit({ phase: "transcribing" });
+  const vocabulary = collectVoiceVocabulary(host.getData());
   const trans = await callAiAssistant({
     mode: "transcribe",
     audioBase64: params.audioBase64,
     mimeType: params.mimeType,
     lang: host.lang,
-    context: { language: host.lang },
+    context: { language: host.lang, ...(vocabulary.length ? { vocabulary } : {}) },
     timeoutMs: 25_000,
   });
   if (!trans.ok || !trans.transcript?.trim()) {
@@ -844,6 +874,7 @@ export async function runVoiceTextCommand(
   emit({ phase: "thinking", transcript: clean, conversationId });
 
   const cloud = host.isCloud();
+  if (cloud) await syncBeforeServerMutation(host);
   const data = host.getData();
   const settings = host.getSettings();
   const localCfg = readLocalAiProviderConfig();
@@ -974,6 +1005,7 @@ export async function runVoiceTextCommand(
       aiMemories: nextMemories,
     };
     await Promise.resolve(host.saveData(nextData)).catch(() => undefined);
+    await host.flushPendingSync?.().catch(() => undefined);
     if (savedConv?.messages) {
       host.syncConversationIfActive?.(conversationId, savedConv.messages);
     }
@@ -1118,19 +1150,34 @@ export async function runVoiceHudAction(
   if (!payload.runId) return;
   if (payload.type === "undo") {
     emit({ phase: "thinking", transcript: zh ? "正在撤回…" : "Undoing…", conversationId: payload.conversationId });
+    await syncBeforeServerMutation(host);
     const res = await decideAgentRun("agent_undo", payload.runId);
     if (res.ok) {
-      emit({ phase: "undone", conversationId: payload.conversationId, summary: zh ? "已撤回" : "Undone" });
-      void host.refreshRemote().catch(() => undefined);
+      const syncTask = Promise.resolve(host.refreshRemote()).catch(() => undefined)
+        .finally(() => { if (pendingVoiceRemoteSync === syncTask) pendingVoiceRemoteSync = null; });
+      pendingVoiceRemoteSync = syncTask;
+      await syncTask;
+      const undoneNames = (res.agent?.applied || []).map((a) => a.title).filter(Boolean).slice(0, 3).join(zh ? "、" : ", ");
+      emit({
+        phase: "undone",
+        conversationId: payload.conversationId,
+        summary: zh ? "已撤回" : "Undone",
+        ...(undoneNames ? { transcript: undoneNames } : {}),
+      });
     } else {
       emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }
     return;
   }
   if (payload.type === "confirm") {
+    await syncBeforeServerMutation(host);
     const res = await decideAgentRun("agent_confirm", payload.runId);
     if (res.ok) {
       host.applyClientActions(res.agent);
+      const syncTask = Promise.resolve(host.refreshRemote()).catch(() => undefined)
+        .finally(() => { if (pendingVoiceRemoteSync === syncTask) pendingVoiceRemoteSync = null; });
+      pendingVoiceRemoteSync = syncTask;
+      await syncTask;
       emit({
         phase: "done",
         source: "agent",
@@ -1142,7 +1189,6 @@ export async function runVoiceHudAction(
         reply: cleanVoiceReply(res.reply),
         markdownReply: normalizeAiReply(res.reply || ""),
       });
-      void host.refreshRemote().catch(() => undefined);
     } else {
       emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }

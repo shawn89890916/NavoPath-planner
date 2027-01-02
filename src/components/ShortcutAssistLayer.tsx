@@ -441,6 +441,8 @@ export default function ShortcutAssistLayer({
   const altOverlayRef = useRef<{ items: AltBadgeItem[]; controls: AltKeyBadgeItem[]; surfaceKind: SurfaceKind } | null>(null);
   const altTimerRef = useRef<number | null>(null);
   const altConsumedRef = useRef(false);
+  const voiceHudActiveRef = useRef(false);
+  const voiceHudGraceUntilRef = useRef(0);
   altOverlayRef.current = altOverlay;
 
   const [nudge, setNudge] = useState<ShortcutDefinition | null>(null);
@@ -555,7 +557,7 @@ export default function ShortcutAssistLayer({
       setAltOverlay(null);
     };
     const showAltNow = () => {
-      if (cheatsheetOpen) return;
+      if (cheatsheetOpen || voiceHudActiveRef.current || Date.now() < voiceHudGraceUntilRef.current) return;
       const prefix = apple ? "⌥+" : "Alt+";
       const active = resolveActiveSurface();
       const targets = resolveAltTargets(active.element);
@@ -588,6 +590,10 @@ export default function ShortcutAssistLayer({
         return;
       }
       if (isAltKeyEvent(e)) {
+        if (voiceHudActiveRef.current || Date.now() < voiceHudGraceUntilRef.current) {
+          hideAlt();
+          return;
+        }
         e.preventDefault();
         if (!e.repeat && !altOverlayRef.current && altTimerRef.current === null) {
           altConsumedRef.current = false;
@@ -644,6 +650,10 @@ export default function ShortcutAssistLayer({
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (isAltKeyEvent(e)) {
+        if (voiceHudActiveRef.current || Date.now() < voiceHudGraceUntilRef.current) {
+          hideAlt();
+          return;
+        }
         e.preventDefault();
         altConsumedRef.current = false;
         hideAlt();
@@ -657,6 +667,15 @@ export default function ShortcutAssistLayer({
     const onVisibility = () => {
       if (document.hidden) onBlur();
     };
+    const offVoiceHud = window.desktopApi?.voiceHud?.onState?.((s) => {
+      if (s?.active) {
+        voiceHudActiveRef.current = true;
+        hideAlt();
+      } else {
+        voiceHudActiveRef.current = false;
+        voiceHudGraceUntilRef.current = Date.now() + 350;
+      }
+    });
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("pointerdown", onPointerDown, true);
@@ -664,6 +683,7 @@ export default function ShortcutAssistLayer({
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearAltTimer();
+      offVoiceHud?.();
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("pointerdown", onPointerDown, true);

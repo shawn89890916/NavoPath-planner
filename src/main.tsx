@@ -10027,7 +10027,8 @@ if (cached?.data && cached?.settings) {
       todayIso: () => selectedDate || todayIso(),
       nowIso: () => workspaceNow().toISOString(),
     },
-    refreshRemote: async () => { queuedRemoteRefreshRef.current = true; await refreshQueuedRemote(); },
+    flushPendingSync: () => flushPendingSave({ urgent: true }),
+    refreshRemote: async () => { await flushPendingSave({ urgent: true }).catch(() => {}); queuedRemoteRefreshRef.current = true; await refreshQueuedRemote(); },
     applyClientActions: applyAgentClientActions,
     openAiPanel: (conversationId) => { setAiOpen(true); if (conversationId) selectAiConversation(conversationId); },
     saveData,
@@ -10187,7 +10188,10 @@ if (cached?.data && cached?.settings) {
     };
     const handleShortcut = (event: KeyboardEvent) => {
       if (event.isComposing || (event.target as Element)?.closest?.(".ui-context-root")) return;
-      if (voiceHudSessionRef.current || electronVoiceHudActiveRef.current) return;
+      if (voiceHudSessionRef.current || electronVoiceHudActiveRef.current) {
+        if (!shortcutsModRef.current?.isTypingContext(event.target) && shortcutsModRef.current?.isVoiceTriggerKey(event, settingsRef.current?.voiceHudShortcut)) event.preventDefault();
+        return;
+      }
       const mod = shortcutsModRef.current;
       const nav = kbdNavModRef.current;
       if (!mod) return;

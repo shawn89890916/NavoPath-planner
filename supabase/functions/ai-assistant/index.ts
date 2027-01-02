@@ -606,10 +606,26 @@ function buildAmbientWorkspaceSnapshot(
 
   const scheduledTasks = (Array.isArray(profile.data.tasks) ? profile.data.tasks : []).flatMap((t: any) => {
     const recs = (Array.isArray(t?.timelineRecords) ? t.timelineRecords : [])
-      .filter((r: any) => r.scheduledDate === viewDate && (!r.executionStatus || r.executionStatus === "scheduled"))
-      .map((r: any) => ({ id: t.id, title: String(t.title || "").slice(0, 60), start: r.scheduledStart, end: r.scheduledEnd, ...(t.projectId ? { projectId: t.projectId } : {}) }));
+      .filter((r: any) => r.scheduledDate === viewDate && (!r.executionStatus || r.executionStatus === "scheduled" || r.executionStatus === "completed"))
+      .map((r: any) => ({
+        id: t.id,
+        recordId: r.id,
+        title: String(t.title || "").slice(0, 60),
+        start: r.scheduledStart,
+        end: r.scheduledEnd,
+        status: r.executionStatus === "completed" ? "completed" : "scheduled",
+        ...(t.projectId ? { projectId: t.projectId } : {}),
+      }));
     if (t?.scheduledDate === viewDate && t?.scheduledStart && t?.scheduledEnd) {
-      recs.push({ id: t.id, title: String(t.title || "").slice(0, 60), start: t.scheduledStart, end: t.scheduledEnd, ...(t.projectId ? { projectId: t.projectId } : {}) });
+      recs.push({
+        id: t.id,
+        recordId: undefined,
+        title: String(t.title || "").slice(0, 60),
+        start: t.scheduledStart,
+        end: t.scheduledEnd,
+        status: t.completed ? "completed" : "scheduled",
+        ...(t.projectId ? { projectId: t.projectId } : {}),
+      });
     }
     return recs;
   }).sort((a: any, b: any) => String(a.start || "").localeCompare(String(b.start || ""))).slice(0, 25);
@@ -649,6 +665,24 @@ function buildAmbientWorkspaceSnapshot(
       };
     });
 
+  const completedToday = (Array.isArray(profile.data.tasks) ? profile.data.tasks : [])
+    .filter((t: any) => t && t.completed && !t.archived && (
+      String(t.completedAt || "").startsWith(viewDate)
+      || String(t.completedAt || "").startsWith(currentDate)
+      || (Array.isArray(t.timelineRecords) && t.timelineRecords.some((r: any) => r?.scheduledDate === viewDate))
+    ))
+    .slice(0, 15)
+    .map((t: any) => ({
+      id: t.id,
+      title: String(t.title || "").slice(0, 70),
+      ...(t.projectId ? { projectId: t.projectId } : {}),
+      completed: true,
+      records: (Array.isArray(t.timelineRecords) ? t.timelineRecords : [])
+        .filter((r: any) => r?.scheduledDate === viewDate)
+        .slice(-5)
+        .map((r: any) => ({ id: r.id, date: r.scheduledDate, start: r.scheduledStart, end: r.scheduledEnd, status: r.executionStatus || "scheduled" })),
+    }));
+
   const habits = (Array.isArray(profile.data.habits) ? profile.data.habits : [])
     .filter((h: any) => h && !h.archived)
     .slice(0, 20)
@@ -683,8 +717,8 @@ function buildAmbientWorkspaceSnapshot(
 
   return {
     projectsInfo: `UI state: page=${page}, view=${timelineView}, viewDate=${viewDate}${timerLine ? `, ${timerLine}` : ""}\nActive projects: ${JSON.stringify(projects)}`,
-    scheduledTodayInfo: `Schedule on ${viewDate}:\n- Tasks: ${JSON.stringify(scheduledTasks)}\n- Courses/Events: ${JSON.stringify(expandedToday)}${externalToday.length ? `\n- External busy: ${JSON.stringify(externalToday)}` : ""}\n- Free slots (≥30m): ${JSON.stringify(freeSlots)}`,
-    activeTasksInfo: `Open tasks (today's scheduled first, top 35): ${JSON.stringify(openTasks)}${habits.length ? `\nActive habits: ${JSON.stringify(habits)}` : ""}`,
+    scheduledTodayInfo: `Schedule on ${viewDate} (scheduled & completed blocks):\n- Tasks: ${JSON.stringify(scheduledTasks)}\n- Courses/Events: ${JSON.stringify(expandedToday)}${externalToday.length ? `\n- External busy: ${JSON.stringify(externalToday)}` : ""}\n- Free slots (≥30m): ${JSON.stringify(freeSlots)}`,
+    activeTasksInfo: `Open tasks (today's scheduled first, top 35): ${JSON.stringify(openTasks)}${completedToday.length ? `\nCompleted today (visible on timeline or finished today): ${JSON.stringify(completedToday)}` : ""}${habits.length ? `\nActive habits: ${JSON.stringify(habits)}` : ""}`,
     focusTaskInfo,
   };
 }
@@ -823,6 +857,7 @@ async function runGlobalAgent(req: Request, params: {
   let toolCallCount = 0;
   let toolProtocolRepairs = 0;
   let commandBatchRepairs = 0;
+  let unfinishedLookupRepairs = 0;
   const readResultCache = new Map<string, { ok: boolean; data?: unknown; error?: string }>();
   let recordedRunId = "";
   let roundsCompleted = 0;
@@ -940,6 +975,21 @@ async function runGlobalAgent(req: Request, params: {
     const rawCommands = clarifications.length || hasMalformedCommands
       ? []
       : [...(Array.isArray(parsed.commands) ? parsed.commands : []), ...memoryCommands];
+    if (
+      !rawCommands.length
+      && !clarifications.length
+      && trace.length === 0
+      && unfinishedLookupRepairs < 1
+      && /^(?:我先|让我|我来|我帮你|好的[，,]?\s*我先|好[，,]?\s*我先).{0,14}(?:查一下|看看|核对|确认|搜索|找一下)|^(?:let me|i['’]ll|i will)\s+(?:check|look up|search|verify)/i.test(reply.trim())
+    ) {
+      unfinishedLookupRepairs += 1;
+      messages.push({ role: "assistant", content });
+      messages.push({
+        role: "user",
+        content: 'UNFINISHED_LOOKUP: Do not promise to check in a final reply. Call a read tool via kind="tool_calls" now to inspect the workspace, or return the verified final answer.',
+      });
+      continue;
+    }
     const commandBatch = params.trigger && params.trigger !== "manual"
       ? { commands: [] as AgentCommand[], valid: true }
       : hasMalformedCommands
@@ -961,8 +1011,20 @@ async function runGlobalAgent(req: Request, params: {
     }
     const commands = commandBatch.commands;
     const decisions = applyAgentSafetyLevel(classifyAgentCommands(commands), workspace.profile.settings.aiSafetyLevel);
-    const autoCommands = decisions.filter((decision) => decision.risk === "auto").map((decision) => decision.command);
-    const pendingCommands = decisions.filter((decision) => decision.risk === "confirm").map((decision) => decision.command);
+    const hasExplicitDeleteIntent = /(?:删|删除|移除|去掉|清掉|清除|清空|不要了|干掉|抹掉|\bdelete\b|\bremove\b|\bdrop\b|\bclear\b|\btrash\b)/i.test(params.message);
+    const autoCommands: AgentCommand[] = [];
+    const pendingCommands: AgentCommand[] = [];
+    for (const decision of decisions) {
+      if (decision.risk === "auto") {
+        if ((decision.command.operation === "delete" || decision.command.operation === "delete_group") && !hasExplicitDeleteIntent) {
+          pendingCommands.push(decision.command);
+        } else {
+          autoCommands.push(decision.command);
+        }
+      } else if (decision.risk === "confirm") {
+        pendingCommands.push(decision.command);
+      }
+    }
     const forbidden = decisions.filter((decision) => decision.risk === "forbidden");
     // Duplicate-move guardrail: if user asked to move/reschedule an existing task (not create/copy),
     // reject any task.create that duplicates an open task or ignores currentActiveTask.
@@ -1256,6 +1318,7 @@ serve(async (req: Request) => {
           audioBase64: typeof audioBase64 === "string" ? audioBase64 : "",
           mimeType: typeof mimeType === "string" ? mimeType : "audio/wav",
           language: lang,
+          vocabulary: Array.isArray(context?.vocabulary) ? context.vocabulary as string[] : undefined,
           providerConfig: localProviderKey ? providerConfig : undefined,
           userAuthorization: req.headers.get("authorization") || undefined,
           serviceKey: keys.serviceKey || undefined,

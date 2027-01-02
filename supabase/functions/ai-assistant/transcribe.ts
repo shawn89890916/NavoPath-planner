@@ -18,6 +18,7 @@ export type TranscribeParams = {
   audioBase64: string;
   mimeType?: string;
   language?: "zh" | "en";
+  vocabulary?: string[];
   providerConfig?: { provider?: string; apiKey?: string; baseUrl?: string; model?: string };
   userAuthorization?: string;
   serviceKey?: string;
@@ -28,10 +29,15 @@ export type TranscribeParams = {
 
 const DEFAULT_CLOUDFLARE_STT_URL = "https://navopath-mcp.shawn89890916.workers.dev/api/transcribe";
 
-function navoPathSttPrompt(language?: "zh" | "en"): string {
-  return language === "en"
+function navoPathSttPrompt(language?: "zh" | "en", vocabulary?: string[]): string {
+  const base = language === "en"
     ? "NavoPath commands: schedule, timeline, planning view, timetable, holiday, day swap, skip class, habit check-in, focus timer, engagement, subtask, dark mode, light mode."
     : "NavoPath 语音指令：排程、时间轴、规划页、课表、调休、停课、打卡、专注计时、投入度、子任务、深色模式、浅色模式、待办任务。";
+  const terms = Array.isArray(vocabulary)
+    ? [...new Set(vocabulary.map((v) => String(v || "").trim().replace(/\s+/g, " ")).filter((v) => v.length >= 2 && v.length <= 24))].slice(0, 24)
+    : [];
+  if (!terms.length) return base;
+  return `${base}${language === "en" ? " Tasks/projects: " : " 任务与项目："}${terms.join(language === "en" ? ", " : "、")}`.slice(0, 400);
 }
 
 async function signCloudflareSttProof(serviceKey: string, timestampMs = Date.now()): Promise<{ ts: string; sig: string }> {
@@ -53,6 +59,7 @@ async function callCloudflareWorkersStt(params: {
   url: string;
   audioBase64: string;
   language?: "zh" | "en";
+  vocabulary?: string[];
   userAuthorization?: string;
   serviceKey?: string;
   fetchImpl: typeof fetch;
@@ -74,7 +81,7 @@ async function callCloudflareWorkersStt(params: {
     body: JSON.stringify({
       audioBase64: cleaned,
       language: params.language,
-      prompt: navoPathSttPrompt(params.language),
+      prompt: navoPathSttPrompt(params.language, params.vocabulary),
     }),
     signal: params.signal,
   });
@@ -144,6 +151,7 @@ async function callWhisperEndpoint(params: {
   bytes: Uint8Array;
   mimeType: string;
   language?: "zh" | "en";
+  vocabulary?: string[];
   fetchImpl: typeof fetch;
   signal?: AbortSignal;
 }): Promise<string> {
@@ -152,7 +160,7 @@ async function callWhisperEndpoint(params: {
     if (params.language) fields.push({ name: "language", value: params.language });
     fields.push({
       name: "prompt",
-      value: navoPathSttPrompt(params.language),
+      value: navoPathSttPrompt(params.language, params.vocabulary),
     });
   }
   const ext = extensionForMime(params.mimeType);
@@ -184,14 +192,19 @@ async function callOpenRouterAudioFallback(params: {
   audioBase64: string;
   mimeType: string;
   language?: "zh" | "en";
+  vocabulary?: string[];
   fetchImpl: typeof fetch;
   signal?: AbortSignal;
 }): Promise<string> {
   const cleaned = params.audioBase64.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
   const format = extensionForMime(params.mimeType) === "mp3" ? "mp3" : "wav";
-  const prompt = params.language === "en"
+  const terms = Array.isArray(params.vocabulary)
+    ? [...new Set(params.vocabulary.map((v) => String(v || "").trim().replace(/\s+/g, " ")).filter((v) => v.length >= 2 && v.length <= 24))].slice(0, 24)
+    : [];
+  const termsNote = terms.length ? (params.language === "en" ? ` Workspace tasks/projects: ${terms.join(", ")}.` : ` 工作区任务/项目：${terms.join("、")}。`) : "";
+  const prompt = (params.language === "en"
     ? "Transcribe this NavoPath voice command verbatim with clean punctuation. Common terms: NavoPath, schedule, timeline, planning, timetable, check-in, focus timer, subtask, dark mode. Strip pure filler noises (um, uh). Output only the cleaned spoken text."
-    : "请准确转写这段 NavoPath 语音指令，保留自然标点并去掉无意义语气词（嗯、呃、啊）。常见词：NavoPath、排程、时间轴、规划页、课表、调休、停课、打卡、专注计时、投入度、子任务、深色模式、浅色模式。只输出文字，不要解释。";
+    : "请准确转写这段 NavoPath 语音指令，保留自然标点并去掉无意义语气词（嗯、呃、啊）。常见词：NavoPath、排程、时间轴、规划页、课表、调休、停课、打卡、专注计时、投入度、子任务、深色模式、浅色模式。只输出文字，不要解释。") + termsNote;
   const response = await params.fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -235,7 +248,7 @@ export async function transcribeAudio(params: TranscribeParams): Promise<{ trans
     const model = envGet("STT_MODEL") || "gpt-4o-mini-transcribe";
     attempts.push({
       label: "managed-stt",
-      run: () => callWhisperEndpoint({ url: normalizeTranscriptionEndpoint(base), apiKey: sttKey, model, bytes, mimeType, language: params.language, fetchImpl: defaultFetch, signal: params.signal }),
+      run: () => callWhisperEndpoint({ url: normalizeTranscriptionEndpoint(base), apiKey: sttKey, model, bytes, mimeType, language: params.language, vocabulary: params.vocabulary, fetchImpl: defaultFetch, signal: params.signal }),
     });
   }
 
@@ -243,7 +256,7 @@ export async function transcribeAudio(params: TranscribeParams): Promise<{ trans
   if (sfKey) {
     attempts.push({
       label: "siliconflow",
-      run: () => callWhisperEndpoint({ url: "https://api.siliconflow.cn/v1/audio/transcriptions", apiKey: sfKey, model: envGet("SILICONFLOW_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall", bytes, mimeType, language: params.language, fetchImpl: defaultFetch, signal: params.signal }),
+      run: () => callWhisperEndpoint({ url: "https://api.siliconflow.cn/v1/audio/transcriptions", apiKey: sfKey, model: envGet("SILICONFLOW_STT_MODEL") || "FunAudioLLM/SenseVoiceSmall", bytes, mimeType, language: params.language, vocabulary: params.vocabulary, fetchImpl: defaultFetch, signal: params.signal }),
     });
   }
 
@@ -251,7 +264,7 @@ export async function transcribeAudio(params: TranscribeParams): Promise<{ trans
   if (openaiKey) {
     attempts.push({
       label: "openai",
-      run: () => callWhisperEndpoint({ url: "https://api.openai.com/v1/audio/transcriptions", apiKey: openaiKey, model: envGet("OPENAI_STT_MODEL") || "gpt-4o-mini-transcribe", bytes, mimeType, language: params.language, fetchImpl: defaultFetch, signal: params.signal }),
+      run: () => callWhisperEndpoint({ url: "https://api.openai.com/v1/audio/transcriptions", apiKey: openaiKey, model: envGet("OPENAI_STT_MODEL") || "gpt-4o-mini-transcribe", bytes, mimeType, language: params.language, vocabulary: params.vocabulary, fetchImpl: defaultFetch, signal: params.signal }),
     });
   }
 
@@ -273,7 +286,7 @@ export async function transcribeAudio(params: TranscribeParams): Promise<{ trans
         const safeFetch = params.fetchImpl || (byokProvider === "openai-compatible" ? createPinnedAiFetch() : defaultFetch);
         attempts.push({
           label: `byok-${byokProvider}`,
-          run: () => callWhisperEndpoint({ url: normalizeTranscriptionEndpoint(baseUrl), apiKey: byokKey, model, bytes, mimeType, language: params.language, fetchImpl: safeFetch, signal: params.signal }),
+          run: () => callWhisperEndpoint({ url: normalizeTranscriptionEndpoint(baseUrl), apiKey: byokKey, model, bytes, mimeType, language: params.language, vocabulary: params.vocabulary, fetchImpl: safeFetch, signal: params.signal }),
         });
       }
     }
@@ -290,6 +303,7 @@ export async function transcribeAudio(params: TranscribeParams): Promise<{ trans
         url: rawCfSttUrl,
         audioBase64: params.audioBase64,
         language: params.language,
+        vocabulary: params.vocabulary,
         userAuthorization: params.userAuthorization,
         serviceKey: params.serviceKey,
         fetchImpl: defaultFetch,
@@ -303,7 +317,7 @@ export async function transcribeAudio(params: TranscribeParams): Promise<{ trans
     const orModel = envGet("STT_OPENROUTER_MODEL") || "google/gemini-2.5-flash";
     attempts.push({
       label: "openrouter-audio",
-      run: () => callOpenRouterAudioFallback({ apiKey: openRouterKey, model: orModel, audioBase64: params.audioBase64, mimeType, language: params.language, fetchImpl: defaultFetch, signal: params.signal }),
+      run: () => callOpenRouterAudioFallback({ apiKey: openRouterKey, model: orModel, audioBase64: params.audioBase64, mimeType, language: params.language, vocabulary: params.vocabulary, fetchImpl: defaultFetch, signal: params.signal }),
     });
   }
 

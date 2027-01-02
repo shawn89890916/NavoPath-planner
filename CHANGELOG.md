@@ -2,6 +2,20 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 64
+
+#### 改进
+
+- 语音识别加入工作区任务名提示词
+- 语音浮窗原地追问并区分定位与展开
+- AI 可见今日已完成项并防止误删
+
+#### 修复
+
+- 修复语音撤回与云端保存竞争导致回滚
+- 修复长按语音快捷键闪烁徽标与误输入
+- 修复浮窗回复截断、重试失效与撤回中断
+
 ### Desktop · 2.2.3 Beta 63
 
 #### 新增
@@ -4880,6 +4894,20 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 64
+
+#### Improved
+
+- Bias voice recognition with workspace task names
+- Keep voice HUD inline and label Locate
+- Show completed today items to AI safely
+
+#### Fixed
+
+- Fix voice undo race with cloud sync
+- Stop voice shortcut flashing badges or keys
+- Fix HUD truncation, retry, and undone follow-up
 
 ### Desktop · 2.2.3 Beta 63
 

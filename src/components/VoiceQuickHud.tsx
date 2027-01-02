@@ -294,6 +294,11 @@ export default function VoiceQuickHud({
     setDraft("");
     setFollowUp("");
     setInlineHint("");
+    if (["done", "error", "clarify", "undone", "fallback-text"].includes(stateRef.current)) {
+      setInlineVoiceMode("processing");
+      setInlineProcessingText(`${zh ? "正在执行：" : "Running: "}${clean}`);
+      clearAutoHide();
+    }
     void runVoiceTextCommand(clean, host, emitStatus, { conversationId: options?.conversationId || conversationIdRef.current });
   };
 
@@ -578,7 +583,7 @@ export default function VoiceQuickHud({
     if (!open) return;
     if (!hovered && !followUpFocused && inlineVoiceMode === "none" && state === "undone") {
       clearAutoHide();
-      autoHideRef.current = window.setTimeout(dismiss, 1800);
+      autoHideRef.current = window.setTimeout(dismiss, 4500);
     }
     return clearAutoHide;
   }, [open, state, hovered, followUpFocused, inlineVoiceMode]);
@@ -655,13 +660,17 @@ export default function VoiceQuickHud({
 
   const voiceActive = state === "holding" || state === "locked" || state === "transcribing" || state === "thinking" || inlineVoiceMode !== "none";
   const displayMd = (status?.markdownReply || status?.reply || "").trim();
-  const titleText = state === "undone" ? (zh ? "已撤回" : "Undone") : (status?.summary || (zh ? "已完成" : "Done"));
   const appliedList: AgentAppliedAction[] = Array.isArray(status?.applied) ? status!.applied! : [];
+  const isPureReply = state === "done" && appliedList.length === 0 && Boolean(displayMd);
+  const titleText = state === "undone"
+    ? (zh ? "已撤回" : "Undone")
+    : (isPureReply ? (zh ? "AI 回复" : "Reply") : (status?.summary || (zh ? "已完成" : "Done")));
   const primaryTarget = state === "done" ? primaryTargetFromApplied(appliedList) : undefined;
-  const jumpLabel = primaryTarget ? (zh ? "跳到对应位置" : "Jump to item") : (zh ? "在 AI 面板中打开" : "Open in AI panel");
-  const showBody = (state === "done" && (appliedList.length > 0 || (displayMd && displayMd !== titleText)))
+  const jumpLabel = primaryTarget ? (zh ? "定位" : "Locate") : (zh ? "在 AI 面板中打开" : "Open in AI panel");
+  const showBody = (state === "done" && (appliedList.length > 0 || isPureReply || (displayMd && displayMd !== titleText)))
     || (state === "confirm" && Boolean(displayMd || status?.pending?.length))
     || (state === "clarify");
+  const showExpand = state === "done" && (appliedList.length > 0 || displayMd.length > 60 || displayMd.includes("\n"));
   const canUndo = state === "done" && status?.undoable && (status.runId || status.localUndoId);
 
   const renderWaveBars = () => (
@@ -718,6 +727,9 @@ export default function VoiceQuickHud({
         onMouseEnter={() => { setHovered(true); clearAutoHide(); }}
         onMouseLeave={() => setHovered(false)}
       >
+        {inlineVoiceMode === "processing" && state !== "transcribing" && state !== "thinking" && (
+          <div className="df-vhud-hairline is-overlay" />
+        )}
         {state === "holding" && (
           <div className="df-vhud-row">
             <span className="df-vhud-voice-orb">{waveGlyph}</span>
@@ -755,7 +767,7 @@ export default function VoiceQuickHud({
               <span className="df-vhud-badge is-sage">{checkIcon}</span>
               <div className="df-vhud-text">
                 <div className="df-vhud-title">{titleText}</div>
-                {state === "done" && status?.transcript && <div className="df-vhud-prompt">{status.transcript}</div>}
+                {status?.transcript && <div className="df-vhud-prompt">{status.transcript}</div>}
               </div>
               <div className="df-vhud-actions">
                 {canUndo && (
@@ -771,21 +783,33 @@ export default function VoiceQuickHud({
                     {undoBusy ? (zh ? "撤回中…" : "Undoing…") : (zh ? "撤回" : "Undo")}
                   </button>
                 )}
-                {state === "done" && showBody && expandBtn}
-                <button
-                  type="button"
-                  className="df-vhud-icon"
-                  aria-label={jumpLabel}
-                  title={jumpLabel}
-                  onClick={() => {
-                    const hudRect = rectOf(hudRef.current);
-                    const fromRect = rectOf(hudRef.current?.querySelector(".df-vhud-receipt-title") || hudRef.current?.querySelector(".df-vhud-title"));
-                    const flight = primaryTarget ? { title: primaryTarget.title, ...(fromRect ? { fromRect } : {}), ...(hudRect ? { hudRect } : {}) } : undefined;
-                    void runVoiceHudAction({ type: "open-app", conversationId: conversationIdRef.current, ...(primaryTarget ? { target: primaryTarget, flight } : {}) }, host, emitStatus);
-                    if (primaryTarget) dismissLaunch();
-                    else dismiss();
-                  }}
-                >{popoutIcon}</button>
+                {showExpand && expandBtn}
+                {primaryTarget ? (
+                  <button
+                    type="button"
+                    className="df-vhud-pill is-ghost"
+                    aria-label={zh ? "跳到对应位置" : "Jump to item"}
+                    title={zh ? "跳到对应位置" : "Jump to item"}
+                    onClick={() => {
+                      const hudRect = rectOf(hudRef.current);
+                      const fromRect = rectOf(hudRef.current?.querySelector(".df-vhud-receipt-title") || hudRef.current?.querySelector(".df-vhud-title"));
+                      const flight = { title: primaryTarget.title, ...(fromRect ? { fromRect } : {}), ...(hudRect ? { hudRect } : {}) };
+                      void runVoiceHudAction({ type: "open-app", conversationId: conversationIdRef.current, target: primaryTarget, flight }, host, emitStatus);
+                      dismissLaunch();
+                    }}
+                  >{jumpLabel}</button>
+                ) : (
+                  <button
+                    type="button"
+                    className="df-vhud-icon"
+                    aria-label={jumpLabel}
+                    title={jumpLabel}
+                    onClick={() => {
+                      void runVoiceHudAction({ type: "open-app", conversationId: conversationIdRef.current }, host, emitStatus);
+                      dismiss();
+                    }}
+                  >{popoutIcon}</button>
+                )}
                 <button type="button" className="df-vhud-icon" aria-label={zh ? "关闭" : "Close"} onClick={dismiss}>{closeIcon}</button>
               </div>
             </div>
@@ -819,7 +843,7 @@ export default function VoiceQuickHud({
                     })}
                   </div>
                 )}
-                {displayMd && displayMd !== titleText && (
+                {(isPureReply || (displayMd && displayMd !== titleText)) && (
                   <div className="df-vhud-md">
                     <Suspense fallback={<div>{status?.reply || displayMd}</div>}>
                       <AiMarkdown>{displayMd}</AiMarkdown>
@@ -828,7 +852,7 @@ export default function VoiceQuickHud({
                 )}
               </div>
             )}
-            {state === "done" && renderInlineVoiceStrip(
+            {renderInlineVoiceStrip(
               <form
                 className="df-vhud-followup"
                 onSubmit={(e) => {
@@ -912,7 +936,9 @@ export default function VoiceQuickHud({
                     type="button"
                     className="df-vhud-chip"
                     onClick={() => {
-                      emitStatus({ phase: "thinking", transcript: opt, conversationId: status?.conversationId });
+                      setInlineVoiceMode("processing");
+                      setInlineProcessingText(`${zh ? "正在执行：" : "Running: "}${opt}`);
+                      clearAutoHide();
                       void runVoiceHudAction({ type: "clarify", text: `${status.clarifications![0].question}\n${opt}`, conversationId: status?.conversationId }, host, emitStatus);
                     }}
                   >
@@ -928,7 +954,10 @@ export default function VoiceQuickHud({
                   e.preventDefault();
                   const ans = followUp.trim();
                   if (!ans) return;
-                  emitStatus({ phase: "thinking", transcript: ans, conversationId: status?.conversationId });
+                  setFollowUp("");
+                  setInlineVoiceMode("processing");
+                  setInlineProcessingText(`${zh ? "正在执行：" : "Running: "}${ans}`);
+                  clearAutoHide();
                   void runVoiceHudAction({ type: "clarify", text: `${status.clarifications![0].question}\n${ans}`, conversationId: status?.conversationId }, host, emitStatus);
                 }}
               >
@@ -973,7 +1002,7 @@ export default function VoiceQuickHud({
               </form>,
               true
             )}
-            {suggestions.length > 0 && (
+            {inlineVoiceMode === "none" && suggestions.length > 0 && (
               <div className="df-vhud-suggestions" role="listbox">
                 {suggestions.map((item, idx) => (
                   <button

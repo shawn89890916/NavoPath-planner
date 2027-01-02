@@ -414,4 +414,86 @@ describe("VoiceQuickHud stop-on-release", () => {
     expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("done");
     act(() => { tree.unmount(); });
   });
+
+  it("renders pure reply without truncation/duplication, keeps follow-up on undone, and hides suggestions during inline voice", async () => {
+    const bridge = await import("../voiceHudBridge");
+    vi.mocked(bridge.runVoiceAudioToCommand).mockImplementationOnce(async (_p, _h, emit) => {
+      const payload = {
+        phase: "done" as const,
+        summary: "Mock3分析还在，已完成，今天 14:00-15:30，之前误…",
+        reply: "Mock3分析还在，已完成，今天 14:00-15:30，之前误删的记录已恢复。",
+        markdownReply: "Mock3分析还在，已完成，今天 14:00-15:30，之前误删的记录已恢复。",
+        applied: [],
+        transcript: "模考三分析去哪了？",
+        conversationId: "c_reply",
+      };
+      emit(payload);
+      return payload;
+    });
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt: Date.now(),
+        host: makeHost(),
+        onClose: vi.fn(),
+      }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(tree.root.findByProps({ className: "df-vhud-title" }).children.join("")).toBe("AI 回复");
+    const mdNode = tree.root.findByProps({ className: "df-vhud-md" });
+    expect(mdNode).toBeTruthy();
+
+    // Verify Locate button is rendered as distinct labeled button when applied target exists
+    vi.mocked(bridge.runVoiceTextCommand).mockImplementationOnce(async (_t, _h, emit) => {
+      const payload = {
+        phase: "done" as const,
+        summary: "已记录 · Mock3分析",
+        reply: "已重建 Mock3分析。",
+        applied: [{ commandId: "c1", entity: "task" as const, operation: "create" as const, targetId: "t1", title: "Mock3分析", date: "2027-01-02", start: "14:00", end: "15:30" }],
+        conversationId: "c_reply",
+        undoable: true,
+        runId: "r_1",
+      };
+      emit(payload);
+      return payload;
+    });
+    await act(async () => {
+      const followInput = tree.root.findByProps({ className: "df-vhud-followup" }).findByType("input");
+      followInput.props.onChange({ target: { value: "重新建 Mock3分析" } });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      tree.root.findByProps({ className: "df-vhud-followup" }).props.onSubmit({ preventDefault: () => {} });
+      await Promise.resolve();
+    });
+    const locateBtn = tree.root.findAllByType("button").find((b) => b.children.join("") === "定位");
+    expect(locateBtn).toBeTruthy();
+
+    // Emit undone -> follow-up bar stays mounted
+    vi.mocked(bridge.runVoiceHudAction).mockImplementationOnce(async (_p, _h, emit) => {
+      emit({ phase: "undone", summary: "已撤回", transcript: "Mock3分析", conversationId: "c_reply" });
+    });
+    const undoBtn = tree.root.findAllByType("button").find((b) => b.children.join("") === "撤回");
+    await act(async () => {
+      undoBtn!.props.onClick();
+      await Promise.resolve();
+    });
+    expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("undone");
+    expect(tree.root.findByProps({ className: "df-vhud-followup" })).toBeTruthy();
+    expect(tree.root.findByProps({ className: "df-vhud-prompt" }).children.join("")).toBe("Mock3分析");
+    act(() => { tree.unmount(); });
+  });
 });

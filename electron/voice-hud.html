@@ -103,6 +103,8 @@
     .hud.is-closing { opacity: 0; transform: translateY(10px) scale(0.975); pointer-events: none; transition: opacity 210ms var(--vhud-exit), transform 210ms var(--vhud-exit); }
     .hud.is-launching { opacity: 0; transform: translateY(-28px) scale(1.04); pointer-events: none; transition: opacity 200ms var(--vhud-ease), transform 200ms var(--vhud-ease); }
     .hud[data-voice-active="true"] { border-color: rgba(215, 129, 106, 0.48); }
+    .hud[data-voice-active="true"] .suggestions { display: none; }
+    .voice-hairline.is-overlay { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
     html[data-theme="dark"] .hud[data-voice-active="true"] { border-color: rgba(212, 137, 119, 0.46); }
 
     .hud[data-state="holding"] { width: 204px; padding: 7px 14px 7px 8px; border-radius: 999px; }
@@ -600,12 +602,37 @@
           ];
     }
 
-    function submitTextDirect(rawText) {
+    function ensureTopHairline(show) {
+      const existing = hud.querySelector(".voice-hairline.is-overlay");
+      if (show && !existing) {
+        hud.insertAdjacentHTML("afterbegin", `<div class="voice-hairline is-overlay"></div>`);
+      } else if (!show && existing) {
+        existing.remove();
+      }
+    }
+
+    function submitTextDirect(rawText, clarifyText) {
       const text = String(rawText || "").trim();
       if (!text) return;
       api?.setFocusable(false);
-      render("thinking", { transcript: text, conversationId: currentConversationId });
-      api?.submitText({ text, conversationId: currentConversationId || undefined });
+      const keepOpenCard = hud.classList.contains("is-open")
+        && ["done", "error", "clarify", "undone", "fallback-text"].includes(state);
+      if (keepOpenCard) {
+        inlineVoiceMode = "processing";
+        inlineProcessingText = `${zh() ? "正在执行：" : "Running: "}${text}`;
+        inlineHintPlaceholder = "";
+        clearAutoHide();
+        hud.dataset.voiceActive = "true";
+        ensureTopHairline(true);
+        updateFooter();
+      } else {
+        render("thinking", { transcript: text, conversationId: currentConversationId });
+      }
+      if (clarifyText) {
+        api?.sendAction({ type: "clarify", text: clarifyText, conversationId: currentConversationId });
+      } else {
+        api?.submitText({ text, conversationId: currentConversationId || undefined });
+      }
     }
 
     function primaryTarget(payload) {
@@ -645,7 +672,7 @@
         const ph = inlineHintPlaceholder || (zh() ? "输入补充或长按说话…" : "Type answer or hold to speak…");
         return `<form class="followup" id="clarify-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Speak"}">${WAVE_SVG}</button><input id="clarify-input" type="text" placeholder="${escapeHtml(ph)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
       }
-      if (state === "done" || state === "error") {
+      if (state === "done" || state === "undone" || state === "error") {
         if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(false);
         const ph = inlineHintPlaceholder || (state === "error"
           ? (zh() ? "换个说法再试一次…" : "Rephrase and try again…")
@@ -723,8 +750,7 @@
           e.preventDefault();
           const ans = input?.value?.trim();
           if (!ans) return;
-          render("thinking", { transcript: ans, conversationId: currentConversationId });
-          api?.sendAction({ type: "clarify", text: `${q.question}\n${ans}`, conversationId: currentConversationId });
+          submitTextDirect(ans, `${q.question}\n${ans}`);
         });
         return;
       }
@@ -804,18 +830,24 @@
 
       if (nextState === "done" || nextState === "undone") {
         const rawMd = String(payload.markdownReply || payload.reply || "").trim();
-        const title = nextState === "undone" ? (zh() ? "已撤回" : "Undone") : (payload.summary || (zh() ? "已完成" : "Done"));
         const applied = Array.isArray(payload.applied) ? payload.applied : [];
-        const hasBody = nextState === "done" && (applied.length > 0 || (rawMd && rawMd !== title));
+        const isPureReply = nextState === "done" && applied.length === 0 && Boolean(rawMd);
+        const title = nextState === "undone"
+          ? (zh() ? "已撤回" : "Undone")
+          : (isPureReply ? (zh() ? "AI 回复" : "Reply") : (payload.summary || (zh() ? "已完成" : "Done")));
+        const hasBody = nextState === "done" && (applied.length > 0 || isPureReply || (rawMd && rawMd !== title));
+        const showExpand = nextState === "done" && (applied.length > 0 || rawMd.length > 60 || rawMd.includes("\n"));
         currentRunId = payload.runId || "";
         currentLocalUndoId = payload.localUndoId || "";
         const target = nextState === "done" ? primaryTarget(payload) : undefined;
         const canUndo = nextState === "done" && payload.undoable && (currentRunId || currentLocalUndoId);
         const undoBtn = canUndo ? `<button type="button" class="pill-btn" id="btn-undo">${zh() ? "撤回" : "Undo"}</button>` : "";
-        const jumpLabel = target ? (zh() ? "跳到对应位置" : "Jump to item") : (zh() ? "在 AI 面板中打开" : "Open in AI panel");
-        const openBtn = `<button type="button" class="icon-btn" id="btn-open" aria-label="${jumpLabel}" title="${jumpLabel}">${POPOUT_SVG}</button>`;
+        const jumpLabel = target ? (zh() ? "定位" : "Locate") : (zh() ? "在 AI 面板中打开" : "Open in AI panel");
+        const openBtn = target
+          ? `<button type="button" class="pill-btn ghost" id="btn-open" aria-label="${zh() ? "跳到对应位置" : "Jump to item"}" title="${zh() ? "跳到对应位置" : "Jump to item"}">${jumpLabel}</button>`
+          : `<button type="button" class="icon-btn" id="btn-open" aria-label="${jumpLabel}" title="${jumpLabel}">${POPOUT_SVG}</button>`;
         const closeBtn = `<button type="button" class="icon-btn" id="btn-close-done" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button>`;
-        const promptHtml = nextState === "done" && payload.transcript ? `<div class="status-prompt">${escapeHtml(payload.transcript)}</div>` : "";
+        const promptHtml = payload.transcript ? `<div class="status-prompt">${escapeHtml(payload.transcript)}</div>` : "";
         const receiptsHtml = applied.length > 0 ? `<div class="receipts">${applied.slice(0, 8).map((item, idx) => {
           const op = (OP_LABEL[item.operation] || [item.operation, item.operation])[zh() ? 0 : 1];
           const timeMeta = [item.date, item.start && item.end ? `${item.start}–${item.end}` : item.start].filter(Boolean).join(" ");
@@ -823,9 +855,9 @@
           const dotStyle = item.color ? ` style="background:${escapeHtml(item.color)}"` : "";
           return `<button type="button" class="receipt" data-ridx="${idx}"><span class="receipt-dot"${dotStyle}></span><span class="receipt-kind">${escapeHtml(op)}</span><span class="receipt-title">${escapeHtml(item.title)}</span>${meta ? `<span class="receipt-meta">${escapeHtml(meta)}</span>` : ""}</button>`;
         }).join("")}</div>` : "";
-        const mdHtml = rawMd && rawMd !== title ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
-        const footerHtml = nextState === "done" ? `<div id="hud-footer">${footerHtmlForCurrentState()}</div>` : "";
-        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${hasBody ? expandBtnHtml() : ""}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${footerHtml}`;
+        const mdHtml = (isPureReply || (rawMd && rawMd !== title)) ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
+        const footerHtml = `<div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
+        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${showExpand ? expandBtnHtml() : ""}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${footerHtml}`;
         bindExpandButton();
         animateHeightMorph(prevHeight);
         hud.querySelector("#btn-undo")?.addEventListener("click", (e) => {
@@ -864,9 +896,9 @@
             }
           });
         });
-        if (nextState === "done") bindFooterControls();
+        bindFooterControls();
         api?.setInteractive(true);
-        if (nextState === "undone") scheduleAutoHide(1800);
+        if (nextState === "undone") scheduleAutoHide(4500);
         return;
       }
 
@@ -907,8 +939,7 @@
         hud.querySelectorAll("[data-opt]").forEach((btn) => {
           btn.addEventListener("click", () => {
             const answer = btn.getAttribute("data-opt") || "";
-            render("thinking", { transcript: answer, conversationId: currentConversationId });
-            api?.sendAction({ type: "clarify", text: `${q.question}\n${answer}`, conversationId: currentConversationId });
+            submitTextDirect(answer, `${q.question}\n${answer}`);
           });
         });
         bindFooterControls();
@@ -944,7 +975,7 @@
         hud.innerHTML = `<div class="card-head is-compact"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title is-wrap">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${expandBtnHtml()}<button type="button" class="icon-btn" id="btn-close-err" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div></div>${errActions}<div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
         bindExpandButton();
         hud.querySelector("#btn-close-err").onclick = () => dismiss();
-        hud.querySelector("#btn-retry")?.addEventListener("click", () => submitCommand(payload.transcript));
+        hud.querySelector("#btn-retry")?.addEventListener("click", () => submitTextDirect(payload.transcript));
         hud.querySelector("#btn-ai-settings")?.addEventListener("click", () => {
           api?.sendAction({ type: "open-settings", category: "plugins", anchor: "ai-provider" });
           dismiss();

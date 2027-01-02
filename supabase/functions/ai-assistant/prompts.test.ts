@@ -52,3 +52,12 @@ test("global agent prompt enforces RIGHT NOW grounding and in-place reschedule",
   assert.match(prompt, /operation":"reschedule"/);
   assert.match(prompt, /NEVER use `operation:"create"`/);
 });
+
+test("global agent prompt enforces truthfulness, ASR fuzzy matching, and no reckless deletes", () => {
+  const prompt = globalAgentPrompt({ ...context, fastVoice: true });
+  assert.match(prompt, /TRUTHFULNESS & ANTI-HALLUCINATION/);
+  assert.match(prompt, /NEVER return `kind:"final"` saying "我先查一下…"/);
+  assert.match(prompt, /VOICE ASR FUZZY MATCHING & ATOMIC CORRECTION/);
+  assert.match(prompt, /NO RECKLESS DELETES/);
+  assert.match(prompt, /call read tools via `kind:"tool_calls"` first/);
+});

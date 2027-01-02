@@ -15,6 +15,7 @@ vi.mock("./aiAssistantApi", () => ({
 
 import {
   cleanVoiceReply,
+  collectVoiceVocabulary,
   createLocalChatActionsApplier,
   getStickyVoiceConversationId,
   resetStickyVoiceConversation,
@@ -24,7 +25,7 @@ import {
   type VoiceHudHost,
   type VoiceHudLocalOps,
 } from "./voiceHudBridge";
-import { callAiAssistant } from "./aiAssistantApi";
+import { callAiAssistant, decideAgentRun } from "./aiAssistantApi";
 
 function makeData(): PlannerData {
   return {
@@ -333,5 +334,52 @@ describe("voiceHudBridge", () => {
     expect(r2.source).toBe("local");
     expect(current.tasks.some((t) => t.title === "读书")).toBe(true);
     expect(vi.mocked(callAiAssistant).mock.calls.length).toBe(callsBefore);
+  });
+
+  it("collects deduplicated workspace vocabulary for voice transcription biasing", async () => {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const data = {
+      ...makeData(),
+      tasks: [
+        { id: "t1", title: "Mock3分析", completed: false },
+        { id: "t2", title: "Mock3分析", completed: false },
+        { id: "t3", title: "x", completed: false },
+        { id: "t4", title: "考三分期", completed: true, timelineRecords: [{ id: "r1", scheduledDate: today }] },
+      ],
+      habits: [{ id: "h1", title: "TARA", archived: false }],
+      projects: [{ id: "p1", title: "笔面试", archivedAt: undefined, completed: false }],
+    } as unknown as PlannerData;
+    const vocab = collectVoiceVocabulary(data);
+    expect(vocab).toEqual(["Mock3分析", "考三分期", "TARA", "笔面试"]);
+  });
+
+  it("serializes agent_undo behind flushPendingSync and awaits refreshRemote before emitting undone", async () => {
+    const order: string[] = [];
+    vi.mocked(decideAgentRun).mockImplementationOnce(async () => {
+      order.push("decide_undo");
+      return { ok: true, reply: "已撤回", actions: [], agent: { runId: "run_1", trace: [], applied: [{ commandId: "u1", entity: "task", operation: "update", title: "Mock3分析" }], pending: [] } };
+    });
+    const host: VoiceHudHost = {
+      lang: "zh",
+      isCloud: () => true,
+      getData: () => makeData(),
+      getSettings: () => null,
+      flushPendingSync: async () => { order.push("flush"); },
+      refreshRemote: async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        order.push("refresh");
+      },
+      applyClientActions: () => {},
+      openAiPanel: () => {},
+      sendFallbackText: async () => {},
+    };
+    const emitted: Array<{ phase: string; transcript?: string }> = [];
+    await runVoiceHudAction({ type: "undo", runId: "run_1", conversationId: "c1" }, host, (s) => {
+      if (s.phase === "undone") order.push("emit_undone");
+      emitted.push(s);
+    });
+    expect(order).toEqual(["flush", "decide_undo", "refresh", "emit_undone"]);
+    expect(emitted.at(-1)).toMatchObject({ phase: "undone", transcript: "Mock3分析" });
   });
 });

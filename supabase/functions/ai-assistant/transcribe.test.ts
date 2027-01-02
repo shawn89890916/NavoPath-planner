@@ -98,3 +98,23 @@ test("transcribeAudio falls back to signed Cloudflare Workers AI STT endpoint", 
   assert.equal(seenBody.language, "zh");
   assert.match(String(seenBody.prompt || ""), /NavoPath/);
 });
+
+test("transcribeAudio forwards workspace vocabulary hints into Cloudflare STT prompt", async () => {
+  let seenBody: Record<string, unknown> = {};
+  await transcribeAudio({
+    audioBase64: sampleBase64,
+    mimeType: "audio/wav",
+    language: "zh",
+    vocabulary: ["Mock3分析", "TARA", "x", "Mock3分析"],
+    serviceKey: "service_secret_123456",
+    fetchImpl: async (_input, init) => {
+      seenBody = JSON.parse(String(init?.body || "{}"));
+      return new Response(JSON.stringify({ ok: true, text: "Mock3分析" }), { status: 200 });
+    },
+  });
+  const prompt = String(seenBody.prompt || "");
+  assert.match(prompt, /Mock3分析/);
+  assert.match(prompt, /TARA/);
+  assert.equal(prompt.indexOf("Mock3分析"), prompt.lastIndexOf("Mock3分析"));
+  assert.ok(prompt.length <= 400);
+});
