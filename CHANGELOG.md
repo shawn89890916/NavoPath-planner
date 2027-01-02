@@ -1,5 +1,18 @@
 # NavoPath 更新日志
 
+## 2027-01-02
+
+### Desktop · 2.2.3 Beta 58
+
+#### 新增
+
+- 短按 Alt+N 打开万能指令栏，本地操作直达
+
+#### 改进
+
+- 浮窗适配页面主题，新增结果卡与连续追问
+- AI 感知当前视图与空档，常规操作免确认直达
+
 ## 2026-12-30
 
 ### Desktop · 2.2.3 Beta 57
@@ -4774,6 +4787,19 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2027-01-02
+
+### Desktop · 2.2.3 Beta 58
+
+#### Added
+
+- Tap Alt+N for a universal command bar with instant local actions
+
+#### Improved
+
+- Command HUD matches page themes with action cards and follow-ups
+- AI reads current view and free slots, acting directly without nagging
 
 ## 2026-12-30
 
