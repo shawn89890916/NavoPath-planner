@@ -3575,47 +3575,18 @@ if (cached?.data && cached?.settings) {
     import("./utils/syncBatchUndo").then(({ runUndoSyncOperation }) => runUndoSyncOperation(syncBatchHost(), operation, isStillTarget));
 
   function undoTaskOperation(operation: TaskOperation, requireLatest = false): Promise<boolean> {
-    const findOp = () => taskOperationsRef.current.find((entry) => entry.id === operation.id) || operation;
-    const isStillTarget = () => !requireLatest || latestUndoableTaskOperation(
-      taskOperationsRef.current, loadedWorkspaceKeyRef.current, workspaceNow().getTime(),
-    )?.id === operation.id;
-    const canUndo = (op: TaskOperation) => Boolean(dataRef.current) && isStillTarget() && !op.undone
-      && op.workspaceKey === loadedWorkspaceKeyRef.current
-      && Date.parse(op.at) > workspaceNow().getTime() - TASK_OPERATION_RETENTION_MS;
-    const fail = () => { showToast(lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again."); return false; };
-    const isUndone = () => Boolean(findOp().undone);
-    operation = findOp();
-    if (!canUndo(operation)) return Promise.resolve(false);
-    if (operation.sync) return undoSyncOperation(operation, isStillTarget).then(isUndone).catch(fail);
-    const h = taskBatchHost();
-    if (operation.externalActivity) {
-      return import("./reading/readingActivityHost").then(async ({ undoReadingActivity }) => {
-        await undoReadingActivity(operation, {
-          ...h, getData: () => isStillTarget() ? dataRef.current : null,
-          saveData: (next, source) => saveData(next, source, undefined, { reversesOperationId: operation.id }),
-          preserveTimelineViewport: h.preserveViewport,
-          markUndone: (wk, id) => changeTaskOperations(wk, es => es.map(e => e.id === id ? { ...e, undone: true } : e)),
-        });
-        return isUndone();
-      }).catch(fail);
-    }
-    return withUndoRestore(({ runUndoOperation }) => runUndoOperation(operation, {
-      ...h, canUndo,
-      onIntentReplay: (replay) => {
-        intentRedo.current.push(replay);
-        showToastWithAction(t(lang, "toast.undone"), lang === "zh" ? "重做" : "Redo", () => redoIntent(replay));
-      },
+    return import("./utils/taskUndoRestore").then(({ dispatchUndoTaskOperation }) => dispatchUndoTaskOperation(operation, requireLatest, {
+      ...taskBatchHost(),
+      undoSync: undoSyncOperation,
+      onIntentReplay: (replay) => { intentRedo.current.push(replay); showToastWithAction(t(lang, "toast.undone"), lang === "zh" ? "重做" : "Redo", () => redoIntent(replay)); },
       toastUndone: (kind) => showToast(t(lang, "toast.undone"), kind === "schedule" ? "candidate" : undefined),
-    })).catch(fail);
-  }
-  function withUndoRestore<T>(run: (mod: typeof import("./utils/taskUndoRestore")) => T) {
-    return import("./utils/taskUndoRestore").then(run);
+    }));
   }
   const taskBatchHost = () => {
     const s = syncBatchHost(), now = workspaceNow(), k = s.getWorkspaceKey();
     return {
       ...s, workspaceKey: k, nowMs: now.getTime(), nowIso: now.toISOString(), retentionMs: TASK_OPERATION_RETENTION_MS,
-      save: (n: PlannerData, id?: string) => void saveData(n, "undo", undefined, id ? { reversesOperationId: id } : undefined),
+      save: (n: PlannerData, id?: string) => saveData(n, "undo", undefined, id ? { reversesOperationId: id } : undefined),
       updateOps: (u: (e: TaskOperation[]) => TaskOperation[]) => changeTaskOperations(k, u),
       markAiUndone: (ids: ReadonlySet<string>) => setAiMessages((ms) => ms.map((m) => m.importCommit?.operationId && ids.has(m.importCommit.operationId) ? { ...m, actionState: "undone", importCommit: undefined } : m)),
       clearIntentRedo: () => { intentRedo.current = []; },

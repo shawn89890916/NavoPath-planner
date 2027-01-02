@@ -1,5 +1,6 @@
 import type { TaskOperation } from "../components/TaskOperationHistory";
 import { setIntentDate } from "./dailyIntent";
+import { latestUndoableTaskOperation } from "./taskOperationHistory";
 import type { PlannerData, Task } from "../types";
 import {
   habitDayId,
@@ -329,7 +330,7 @@ export type TaskBatchHost = {
   retentionMs: number;
   lang: "zh" | "en";
   preserveViewport: () => void;
-  save: (next: PlannerData, reversesOperationId?: string) => void;
+  save: (next: PlannerData, reversesOperationId?: string) => unknown;
   updateOps: (updater: (entries: TaskOperation[]) => TaskOperation[]) => void;
   markAiUndone?: (ids: ReadonlySet<string>) => void;
   clearIntentRedo?: () => void;
@@ -362,6 +363,48 @@ export function runUndoOperation(
   host.clearIntentRedo?.();
   host.toastUndone(action.kind);
   return true;
+}
+
+export async function dispatchUndoTaskOperation(
+  operation: TaskOperation,
+  requireLatest: boolean,
+  host: TaskBatchHost & {
+    getWorkspaceKey: () => string;
+    undoSync: (op: TaskOperation, isStillTarget: () => boolean) => Promise<unknown>;
+    onIntentReplay: (replay: NonNullable<ReturnType<typeof intentReplay>>) => void;
+    toastUndone: (kind: TaskOperation["kind"]) => void;
+  },
+): Promise<boolean> {
+  const findOp = () => host.getOperations().find((entry) => entry.id === operation.id) || operation;
+  const isStillTarget = () => !requireLatest || latestUndoableTaskOperation(
+    host.getOperations(), host.getWorkspaceKey(), host.nowMs,
+  )?.id === operation.id;
+  const canUndo = (op: TaskOperation) => Boolean(host.getData()) && isStillTarget() && !op.undone
+    && op.workspaceKey === host.getWorkspaceKey()
+    && Date.parse(op.at) > host.nowMs - host.retentionMs;
+  const fail = () => {
+    host.showToast(host.lang === "zh" ? "撤销失败，请重试。" : "Undo failed. Try again.");
+    return false;
+  };
+  const isUndone = () => Boolean(findOp().undone);
+  const target = findOp();
+  if (!canUndo(target)) return false;
+  if (target.sync) return host.undoSync(target, isStillTarget).then(isUndone).catch(fail);
+  if (target.externalActivity) {
+    return import("../reading/readingActivityHost").then(async ({ undoReadingActivity }) => {
+      await undoReadingActivity(target, {
+        getData: () => isStillTarget() ? host.getData() : null,
+        getWorkspaceKey: host.getWorkspaceKey,
+        saveData: async (next) => host.save(next, target.id),
+        preserveTimelineViewport: host.preserveViewport,
+        markUndone: (_wk, id) => host.updateOps((es) => es.map((e) => e.id === id ? { ...e, undone: true } : e)),
+        showToast: host.showToast,
+        lang: host.lang,
+      });
+      return isUndone();
+    }).catch(fail);
+  }
+  try { return runUndoOperation(target, { ...host, canUndo }); } catch { return fail(); }
 }
 
 export function runDeleteOperations(ids: string[], host: Pick<TaskBatchHost, "updateOps" | "showToast" | "lang">): void {
