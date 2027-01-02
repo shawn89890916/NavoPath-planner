@@ -19,9 +19,71 @@ export type TranscribeParams = {
   mimeType?: string;
   language?: "zh" | "en";
   providerConfig?: { provider?: string; apiKey?: string; baseUrl?: string; model?: string };
+  userAuthorization?: string;
+  serviceKey?: string;
+  cloudflareSttUrl?: string;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
 };
+
+const DEFAULT_CLOUDFLARE_STT_URL = "https://navopath-mcp.shawn89890916.workers.dev/api/transcribe";
+
+function navoPathSttPrompt(language?: "zh" | "en"): string {
+  return language === "en"
+    ? "NavoPath commands: schedule, timeline, planning view, timetable, holiday, day swap, skip class, habit check-in, focus timer, engagement, subtask, dark mode, light mode."
+    : "NavoPath 语音指令：排程、时间轴、规划页、课表、调休、停课、打卡、专注计时、投入度、子任务、深色模式、浅色模式、待办任务。";
+}
+
+async function signCloudflareSttProof(serviceKey: string, timestampMs = Date.now()): Promise<{ ts: string; sig: string }> {
+  const ts = String(Math.floor(timestampMs));
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(serviceKey),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sigBytes = await crypto.subtle.sign("HMAC", key, enc.encode(`navopath-stt:${ts}`));
+  const sig = Array.from(new Uint8Array(sigBytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  return { ts, sig };
+}
+
+async function callCloudflareWorkersStt(params: {
+  url: string;
+  audioBase64: string;
+  language?: "zh" | "en";
+  userAuthorization?: string;
+  serviceKey?: string;
+  fetchImpl: typeof fetch;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const cleaned = params.audioBase64.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (params.serviceKey) {
+    const proof = await signCloudflareSttProof(params.serviceKey);
+    headers["X-NavoPath-STT-Ts"] = proof.ts;
+    headers["X-NavoPath-STT-Sig"] = proof.sig;
+  }
+  if (params.userAuthorization) {
+    headers.Authorization = params.userAuthorization;
+  }
+  const response = await params.fetchImpl(params.url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      audioBase64: cleaned,
+      language: params.language,
+      prompt: navoPathSttPrompt(params.language),
+    }),
+    signal: params.signal,
+  });
+  if (!response.ok) throw new Error(`Cloudflare Workers AI STT HTTP ${response.status}`);
+  const payload = await response.json() as { ok?: unknown; text?: unknown };
+  const text = typeof payload?.text === "string" ? payload.text.trim() : "";
+  if (!text) throw new Error("Cloudflare Workers AI STT returned empty text");
+  return text;
+}
 
 function decodeBase64(input: string): Uint8Array {
   const cleaned = input.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
@@ -90,9 +152,7 @@ async function callWhisperEndpoint(params: {
     if (params.language) fields.push({ name: "language", value: params.language });
     fields.push({
       name: "prompt",
-      value: params.language === "en"
-        ? "NavoPath commands: schedule, timeline, planning view, timetable, holiday, day swap, skip class, habit check-in, focus timer, engagement, subtask, dark mode, light mode."
-        : "NavoPath 语音指令：排程、时间轴、规划页、课表、调休、停课、打卡、专注计时、投入度、子任务、深色模式、浅色模式、待办任务。",
+      value: navoPathSttPrompt(params.language),
     });
   }
   const ext = extensionForMime(params.mimeType);
@@ -217,6 +277,25 @@ export async function transcribeAudio(params: TranscribeParams): Promise<{ trans
         });
       }
     }
+  }
+
+  const rawCfSttUrl = params.cloudflareSttUrl !== undefined
+    ? params.cloudflareSttUrl.trim()
+    : (envGet("CLOUDFLARE_STT_URL") || DEFAULT_CLOUDFLARE_STT_URL);
+  const cfSttEnabled = Boolean(rawCfSttUrl) && !/^(?:disabled|off|false|0)$/i.test(rawCfSttUrl);
+  if (cfSttEnabled && (params.serviceKey || params.userAuthorization)) {
+    attempts.push({
+      label: "cloudflare-workers-ai",
+      run: () => callCloudflareWorkersStt({
+        url: rawCfSttUrl,
+        audioBase64: params.audioBase64,
+        language: params.language,
+        userAuthorization: params.userAuthorization,
+        serviceKey: params.serviceKey,
+        fetchImpl: defaultFetch,
+        signal: params.signal,
+      }),
+    });
   }
 
   const openRouterKey = envGet("OPENROUTER_API_KEY");

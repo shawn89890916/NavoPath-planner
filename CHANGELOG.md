@@ -32,7 +32,7 @@
 #### 改进
 
 - 首轮即注入当前视图、项目、排程与可用空档快照，支持排程冲突自动避让并减少常规操作重复确认。
-- 语音转写新增中英文 NavoPath 常用术语提示，提升指令识别准确度。
+- 语音转写默认接入 Cloudflare Workers AI（Whisper Large v3 Turbo），无需第三方实名认证或额外配置密钥即可开箱使用，并保留中英文 NavoPath 常用术语提示。
 
 ## 2026-12-30
 
@@ -4848,7 +4848,7 @@
 #### Improved
 
 - Injects current view, projects, schedule, and free slots on the first turn, auto-resolves schedule conflicts, and cuts routine confirmation prompts.
-- Added bilingual NavoPath vocabulary hints to speech transcription for higher command accuracy.
+- Enabled out-of-the-box cloud speech transcription via Cloudflare Workers AI (Whisper Large v3 Turbo) with bilingual NavoPath vocabulary hints, requiring no third-party real-name verification or extra API keys.
 
 ## 2026-12-30
 

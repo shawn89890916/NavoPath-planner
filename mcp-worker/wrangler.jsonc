@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
   "secrets": { "required": ["SUPABASE_SERVICE_ROLE_KEY"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "MCP_OBJECT", "class_name": "NavoPathMCP" }] },
   "queues": {
     "producers": [{ "binding": "ASSISTANT_QUEUE", "queue": "navopath-cloud-assistant" }],

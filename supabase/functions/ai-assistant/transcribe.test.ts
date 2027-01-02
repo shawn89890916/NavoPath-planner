@@ -69,3 +69,32 @@ test("transcribeAudio supports BYOK SiliconFlow SenseVoice endpoint", async () =
   assert.equal(seenUrl, "https://api.siliconflow.cn/v1/audio/transcriptions");
   assert.equal(result.transcript, "明天上午九点复习微积分");
 });
+
+test("transcribeAudio falls back to signed Cloudflare Workers AI STT endpoint", async () => {
+  let seenUrl = "";
+  let seenTs = "";
+  let seenSig = "";
+  let seenBody: Record<string, unknown> = {};
+  const result = await transcribeAudio({
+    audioBase64: `data:audio/wav;base64,${sampleBase64}`,
+    mimeType: "audio/wav",
+    language: "zh",
+    serviceKey: "service_secret_123456",
+    fetchImpl: async (input, init) => {
+      seenUrl = String(input);
+      const headers = new Headers(init?.headers);
+      seenTs = headers.get("X-NavoPath-STT-Ts") || "";
+      seenSig = headers.get("X-NavoPath-STT-Sig") || "";
+      seenBody = JSON.parse(String(init?.body || "{}"));
+      return new Response(JSON.stringify({ ok: true, text: "打开规划页" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
+  assert.equal(result.provider, "cloudflare-workers-ai");
+  assert.equal(result.transcript, "打开规划页");
+  assert.equal(seenUrl, "https://navopath-mcp.shawn89890916.workers.dev/api/transcribe");
+  assert.match(seenTs, /^\d{10,16}$/);
+  assert.match(seenSig, /^[a-f0-9]{64}$/);
+  assert.equal(seenBody.audioBase64, sampleBase64);
+  assert.equal(seenBody.language, "zh");
+  assert.match(String(seenBody.prompt || ""), /NavoPath/);
+});

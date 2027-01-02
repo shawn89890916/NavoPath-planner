@@ -966,6 +966,8 @@ serve(async (req: Request) => {
           mimeType: typeof mimeType === "string" ? mimeType : "audio/wav",
           language: lang,
           providerConfig: localProviderKey ? providerConfig : undefined,
+          userAuthorization: req.headers.get("authorization") || undefined,
+          serviceKey: keys.serviceKey || undefined,
         });
         return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], transcript: result.transcript, provider: result.provider, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
       } catch (error) {

@@ -1,4 +1,5 @@
 import { listHabits } from "./listHabits.ts";
+import { handleTranscribeRequest } from "./transcribe.ts";
 import { deleteCourse, expandTimetableRange, listTimetableSnapshot, manageGroup, rescheduleCourse, setDaySwap, setHolidays, skipCourse, upsertCourse } from "./timetable.ts";
 import {admit, limited, reportSupabaseQuota, sendResourceAlerts} from "./resourceMeter.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -63,6 +64,7 @@ export interface Env extends CloudAssistantEnv {
   SUPABASE_SERVICE_ROLE_KEY: string;
   MCP_SERVER_NAME: string;
   MCP_OBJECT: DurableObjectNamespace<NavoPathMCP>;
+  AI?: Ai;
 }
 
 type Json = Record<string, any>;
@@ -891,6 +893,7 @@ export default {
       });
     }
     if (url.pathname === "/api/task-split") return splitReviewApi(request, env);
+    if (url.pathname === "/api/transcribe") return handleTranscribeRequest(request, env);
     if (url.pathname === "/calendar/history-link") return calendarHistoryLinkApi(request, env);
     const calendarMatch = url.pathname.match(/^\/calendar\/(nvc_[a-f0-9]{64})(-history)?\.ics$/);
     const historyMatch = url.pathname.match(/^\/calendar\/(nvh_[0-9a-f-]{36}_[0-9a-f]{64})-history\.ics$/);
