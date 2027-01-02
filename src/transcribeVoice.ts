@@ -1,6 +1,9 @@
 export async function transcribeVoice(endpoint: string, token: string, req: { context?: { language?: string }; audioBase64?: string }, signal?: AbortSignal) {
   const lang = req.context?.language === "en" ? "en" : "zh";
-  const res = await fetch(`${new URL(endpoint).origin}/api/transcribe`, {
+  // The connection gateway only serves integrations. Use the same STT Worker as ai-assistant.
+  const origin = new URL(endpoint).origin;
+  const host = origin === "https://connect.navopath.com" ? "https://navopath-mcp.shawn89890916.workers.dev" : origin;
+  const res = await fetch(`${host}/api/transcribe`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
