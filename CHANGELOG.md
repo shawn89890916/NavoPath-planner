@@ -2,6 +2,18 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 61
+
+#### 改进
+
+- 常见语音指令本地直达，边缘转写与云端提速
+- 打开任务新增小窗展开与标题飞入聚焦动效
+- 通用设置集中管理通知和更新，搜索可直接调整
+
+#### 修复
+
+- 修复完成后停留在正在执行与输入框外虚框
+
 ### Desktop · 2.2.3 Beta 60
 
 #### 改进
@@ -4813,6 +4825,18 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 61
+
+#### Improved
+
+- Instant local voice commands and faster edge STT
+- Smooth HUD-to-workspace expand and flying title jump
+- Manage notifications and updates in General and edit settings directly in search results
+
+#### Fixed
+
+- Fixed stuck Working status and input focus ring
 
 ### Desktop · 2.2.3 Beta 60
 
