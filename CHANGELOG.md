@@ -2,6 +2,19 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 59
+
+#### 改进
+
+- 语音浮窗保持上下文记忆，新增 Gemini 能量动效
+- 打开状态长按 Alt+N 直接底部语音追问不关闭
+- AI 精准识别当前任务，改期直接移动不再重复
+- 顶栏搜索原生嵌入展开，任务结果采用任务块与单分隔线，支持 AI 语义检索；统计页升级活跃热力图
+
+#### 修复
+
+- 修复浮窗撤回、打开与继续说按钮无响应
+
 ### Desktop · 2.2.3 Beta 58
 
 #### 新增
@@ -4789,6 +4802,19 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 59
+
+#### Improved
+
+- Voice HUD keeps conversation context with Gemini energy wave
+- Hold Alt+N while open to speak follow-ups inline
+- AI grounds current task and reschedules without duplicates
+- Native topbar-expanding search with TaskBlock results and AI semantic fuzzy search; updated Metrics activity heatmap
+
+#### Fixed
+
+- Fixed unresponsive Undo, Open, and follow-up mic buttons
 
 ### Desktop · 2.2.3 Beta 58
 
