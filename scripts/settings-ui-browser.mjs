@@ -155,6 +155,7 @@ export async function exerciseSettings({layoutOnly=false}={}){
     assert(toggle.getAttribute("aria-expanded")==="true" && !panel.inert,"Open restores controls");
     cases++;
   }
+  document.documentElement.style.removeProperty("--workspace-corner-radius");
   const opened=[];
   flushSync(()=>root.render(h("div",{id:"settings-fixture",className:"df-app mode-execute"},
     h("main",{className:"fixture-pane df-settings-surface"},

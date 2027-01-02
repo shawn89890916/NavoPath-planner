@@ -218,7 +218,7 @@ async function runRenderer() {
             nativeSet.call(input,String(r));input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));
             await wait(()=>document.documentElement.style.getPropertyValue("--workspace-corner-radius")===r+"px");
             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-            assert(Math.abs(round(group)-Math.min(r,22))<.1,"Group radius "+round(group)+" at "+r);
+            assert(Math.abs(round(group)-r)<.1,"Group radius "+round(group)+" at "+r);
             assert(Math.abs(round(select)-r)<.1,"Control radius "+round(select)+" at "+r);
             assert(Math.abs(round(nav)-r)<.1,"Navigation radius "+round(nav)+" at "+r);
             const trackRadius=Math.min(r,parseFloat(outline().height)/2);
