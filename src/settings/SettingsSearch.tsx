@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { renderHighlightedTitle } from "../components/searchHighlight";
 import { EmptyState } from "../components/EmptyState";
 import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingTextInput } from "../components/SettingsControls";
 import { UiHistoryIcon, UiRefreshIcon } from "../components/UiIcons";
@@ -128,7 +129,7 @@ export function useSettingsSearch({
                     className="df-settings-result-link"
                     onClick={() => navigateSettings(result.target)}
                   >
-                    {label}
+                    {renderHighlightedTitle(label, navigationQuery, false)}
                   </Button>
                 }
                 description={settingsSearchPath(result, lang).split(" › ").slice(0, -1).join(" › ")}
@@ -163,7 +164,7 @@ export function useSettingsSearch({
                   className="df-settings-result-link"
                   onClick={() => navigateSettings(page.target)}
                 >
-                  {page.title}
+                  {renderHighlightedTitle(page.title, navigationQuery, false)}
                 </Button>
               }
               description={page.ownerTitle}

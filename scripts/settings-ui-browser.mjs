@@ -70,7 +70,7 @@ export async function exerciseSettings({layoutOnly=false}={}){
     const f=document.getElementById("settings-fixture");
     const pick=a=>'[data-settings-anchor="'+a+'"]';
     for(const selector of [pick("select")+" select",pick("text")+" input",pick("color")+" .df-settings-color-field",pick("radius")+" input[type=number]"])close(parseFloat(getComputedStyle(f.querySelector(selector)).borderTopLeftRadius),r,"Shared radius "+selector);
-    const groupRadius=Math.min(22,r);
+    const groupRadius=r;
     close(parseFloat(getComputedStyle(f.querySelector(".df-settings-group--grouped > .df-settings-group-body")).borderTopLeftRadius),groupRadius,"Grouped surface radius");
     for(const anchor of ["plugin","switch"]){
       const track=f.querySelector(pick(anchor)+" [role=switch]"), face=getComputedStyle(track,"::before");

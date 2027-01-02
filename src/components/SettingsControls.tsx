@@ -1,3 +1,4 @@
+import { containsSearchMatch, highlightTextInNode, renderHighlightedTitle } from "./searchHighlight";
 import React, { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Input } from "./UiPrimitives";
 import { UiChevronDownIcon } from "./UiIcons";
@@ -5,11 +6,23 @@ import { SegmentedControl } from "./SegmentedControl";
 import { useFeedbackPresence } from "../useMotionPresence";
 import "./SettingsControls.css";
 
-type SettingsSearchState = { anchors: ReadonlySet<string>; insideMatch: boolean };
+type SettingsSearchState = { query: string; anchors: ReadonlySet<string>; matchBasis?: ReadonlyMap<string, string>; insideMatch: boolean };
 const SettingsSearchContext = createContext<SettingsSearchState | null>(null);
 
-export function SettingsSearchScope({ anchors, children }: { anchors: ReadonlySet<string>; children: ReactNode }) {
-  const value = useMemo(() => ({ anchors, insideMatch: false }), [anchors]);
+function highlight(text: ReactNode, ctx: SettingsSearchState | null) {
+  return ctx && ctx.query ? highlightTextInNode(text, ctx.query) : text;
+}
+
+function renderMatchBasis(anchor: string | undefined, matched: boolean, title: ReactNode, description: ReactNode, ctx: SettingsSearchState | null) {
+  if (!matched || !ctx || !anchor || !ctx.query.trim()) return null;
+  const basis = ctx.matchBasis?.get(anchor);
+  if (!basis) return null;
+  if (containsSearchMatch(title, ctx.query) || containsSearchMatch(description, ctx.query)) return null;
+  return <span className="df-settings-match-basis">{renderHighlightedTitle(basis, ctx.query, false)}</span>;
+}
+
+export function SettingsSearchScope({ anchors, query = "", matchBasis, children }: { query?: string; anchors: ReadonlySet<string>; matchBasis?: ReadonlyMap<string, string>; children: ReactNode }) {
+  const value = useMemo(() => ({ anchors, query, matchBasis, insideMatch: false }), [anchors, query, matchBasis]);
   return <SettingsSearchContext.Provider value={value}>{children}</SettingsSearchContext.Provider>;
 }
 
@@ -23,7 +36,7 @@ export function SettingAnchor({ anchor, children }: { anchor: string; children: 
   const matched = Boolean(ctx && !ctx.insideMatch && ctx.anchors.has(anchor));
   const filter = Boolean(ctx && !ctx.insideMatch && !matched);
   const content = matched && ctx
-    ? <SettingsSearchContext.Provider value={{ anchors: ctx.anchors, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
+    ? <SettingsSearchContext.Provider value={{ ...ctx, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
     : children;
   return (
     <div
@@ -80,7 +93,7 @@ export function SettingSection({
   const matched = Boolean(ctx && !ctx.insideMatch && anchor && ctx.anchors.has(anchor));
   const filter = Boolean(ctx && !ctx.insideMatch && !matched);
   const content = matched && ctx
-    ? <SettingsSearchContext.Provider value={{ anchors: ctx.anchors, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
+    ? <SettingsSearchContext.Provider value={{ ...ctx, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
     : children;
   return (
     <section
@@ -91,8 +104,8 @@ export function SettingSection({
       tabIndex={anchor ? -1 : undefined}
     >
       {(title || description) && <header className="df-settings-group-head">
-        {title && <h3 className="df-settings-group-title">{title}</h3>}
-        {description ? <p className="df-settings-group-desc">{description}</p> : null}
+        {title && <h3 className="df-settings-group-title">{highlight(title, ctx)}</h3>}
+        {description ? <p className="df-settings-group-desc">{highlight(description, ctx)}</p> : null}
       </header>}
       <div className="df-settings-group-body">{content}</div>
     </section>
@@ -135,8 +148,9 @@ export function SettingRow({
       tabIndex={anchor ? -1 : undefined}
     >
       <div className="df-settings-row-label">
-        <span className="df-settings-row-title">{title}</span>
-        {description ? <span className="df-settings-row-desc">{description}</span> : null}
+        <span className="df-settings-row-title">{highlight(title, ctx)}</span>
+        {description ? <span className="df-settings-row-desc">{highlight(description, ctx)}</span> : null}
+        {renderMatchBasis(anchor, matched, title, description, ctx)}
       </div>
       <div className="df-settings-row-control">{control ?? children}</div>
       {trailing != null && <div className="df-settings-row-trailing">{trailing}</div>}
@@ -204,7 +218,7 @@ export function SettingDisclosure({ title, description, children, anchor, open, 
   }, [expanded, passthrough]);
 
   const content = matched && ctx
-    ? <SettingsSearchContext.Provider value={{ anchors: ctx.anchors, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
+    ? <SettingsSearchContext.Provider value={{ ...ctx, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
     : children;
 
   return (
@@ -221,8 +235,9 @@ export function SettingDisclosure({ title, description, children, anchor, open, 
           onToggle?.(!expanded);
         }}>
         <span className="df-settings-row-label">
-          <span className="df-settings-row-title">{title}</span>
-          {description && <span className="df-settings-row-desc">{description}</span>}
+          <span className="df-settings-row-title">{highlight(title, ctx)}</span>
+          {description && <span className="df-settings-row-desc">{highlight(description, ctx)}</span>}
+          {renderMatchBasis(anchor, matched, title, description, ctx)}
         </span>
         <UiChevronDownIcon size={16} />
       </button>

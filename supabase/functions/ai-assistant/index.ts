@@ -187,10 +187,11 @@ async function callDeepSeek(
       model: Deno.env.get("DEEPSEEK_MODEL") || STABLE_MODEL,
     });
   }
+  const maxTokensForProvider = providerConfig?.provider === "chatgpt" ? Math.max(maxTokens, 4_096) : maxTokens;
   const result = await callAiGateway({
     providers,
     messages,
-    maxTokens,
+    maxTokens: maxTokensForProvider,
     reasoningMode,
     perProviderTimeoutMs: 25_000,
     totalTimeoutMs: 30_000,
@@ -1434,7 +1435,7 @@ serve(async (req: Request) => {
             code: gatewayError?.code || "AI_PROVIDER",
             retryable: gatewayError?.retryable ?? true,
             requestId,
-            message: gatewayErrorMessage(gatewayError?.code || "AI_PROVIDER", gatewayError?.attempts[gatewayError.attempts.length - 1]?.detail),
+            message: gatewayErrorMessage(gatewayError?.code || "AI_PROVIDER", gatewayError?.attempts[gatewayError.attempts.length - 1]?.detail, gatewayError?.attempts[gatewayError.attempts.length - 1]?.provider),
           },
         }), { status: gatewayError?.code === "AI_AUTH" ? 401 : gatewayError?.code === "AI_RATE_LIMIT" ? 429 : 503, headers: corsHeaders });
       }
@@ -1464,8 +1465,8 @@ serve(async (req: Request) => {
         const rawMessage = error instanceof Error ? error.message : "AI agent failed";
         const gatewayError = error instanceof AiGatewayError ? error : null;
         const code = rawMessage === "AI_AUTH" ? "AI_AUTH" : /PROFILE_REVISION_CONFLICT/.test(rawMessage) ? "AI_PLAN_EXPIRED" : rawMessage === "SCHEDULE_CONFLICT" ? "AI_BAD_RESPONSE" : gatewayError?.code || "AI_PROVIDER";
-        const detail = gatewayError?.attempts[gatewayError.attempts.length - 1]?.detail;
-        const publicMessage = rawMessage === "AI_AUTH" ? "请先登录云端账号后使用全局 AI。" : code === "AI_PLAN_EXPIRED" ? "工作区已变化，请重新发送请求。" : rawMessage === "SCHEDULE_CONFLICT" ? "目标时间与现有排程或外部日历冲突，未执行任何写入。" : gatewayError ? gatewayErrorMessage(gatewayError.code, detail) : workspaceFailureMessage(rawMessage);
+        const lastAttempt = gatewayError?.attempts[gatewayError.attempts.length - 1];
+        const publicMessage = rawMessage === "AI_AUTH" ? "请先登录云端账号后使用全局 AI。" : code === "AI_PLAN_EXPIRED" ? "工作区已变化，请重新发送请求。" : rawMessage === "SCHEDULE_CONFLICT" ? "目标时间与现有排程或外部日历冲突，未执行任何写入。" : gatewayError ? gatewayErrorMessage(gatewayError.code, lastAttempt?.detail, lastAttempt?.provider) : workspaceFailureMessage(rawMessage);
         const failureRequestId = error && typeof error === "object" && typeof (error as Error & { requestId?: unknown }).requestId === "string" ? (error as Error & { requestId: string }).requestId : requestId;
         console.error("Global agent failed", { requestId: failureRequestId, code, detail: rawMessage.slice(0, 120) });
         return new Response(JSON.stringify({ ok: false, reply: publicMessage, actions: [], error: { code, retryable: gatewayError?.retryable ?? (code !== "AI_AUTH" && rawMessage !== "SCHEDULE_CONFLICT"), requestId: failureRequestId, message: publicMessage } }), { status: code === "AI_AUTH" ? 401 : code === "AI_RATE_LIMIT" ? 429 : code === "AI_PLAN_EXPIRED" || rawMessage === "SCHEDULE_CONFLICT" ? 409 : 503, headers: corsHeaders });
@@ -1545,7 +1546,7 @@ serve(async (req: Request) => {
           code: gatewayError?.code || "AI_PROVIDER",
           retryable: gatewayError?.retryable ?? true,
           requestId,
-          message: gatewayErrorMessage(gatewayError?.code || "AI_PROVIDER", gatewayError?.attempts[gatewayError.attempts.length - 1]?.detail),
+          message: gatewayErrorMessage(gatewayError?.code || "AI_PROVIDER", gatewayError?.attempts[gatewayError.attempts.length - 1]?.detail, gatewayError?.attempts[gatewayError.attempts.length - 1]?.provider),
         },
       }), { status: gatewayError?.code === "AI_AUTH" ? 401 : gatewayError?.code === "AI_RATE_LIMIT" ? 429 : 503, headers: corsHeaders });
     }

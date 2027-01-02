@@ -2,6 +2,20 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 62
+
+#### 改进
+
+- 优化语音浮窗尺寸阴影与展开动画
+- 活动历史支持多选、时段与反撤回
+- 设置搜索仅显示匹配项并加粗依据
+
+#### 修复
+
+- 修复 ChatGPT 订阅空响应报错
+- 修复语音快捷键误开添加任务抽屉
+- 修复搜索外观崩溃并统一设置圆角
+
 ### Desktop · 2.2.3 Beta 61
 
 #### 改进
@@ -4860,6 +4874,20 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 62
+
+#### Improved
+
+- Refine voice HUD size, shadow, and expand animation
+- Add Activity history multi-select, range, and redo
+- Show only matching settings and highlight match basis
+
+#### Fixed
+
+- Fix ChatGPT subscription empty-response error
+- Stop voice shortcut from opening task drawer
+- Fix appearance search crash and unify settings radii
 
 ### Desktop · 2.2.3 Beta 61
 

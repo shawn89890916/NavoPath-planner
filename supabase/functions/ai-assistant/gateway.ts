@@ -75,12 +75,30 @@ function providerUrl(baseUrl: string, provider: AiProviderConfig["name"]): strin
   return /\/chat\/completions$/i.test(normalized) ? normalized : `${normalized}/chat/completions`;
 }
 
-export function gatewayErrorMessage(code: GatewayErrorCode, detail?: string): string {
+export function gatewayErrorMessage(code: GatewayErrorCode, detail?: string, providerName?: string): string {
   if (code === "AI_AUTH") return "API Key 或 ChatGPT 登录授权无效，或无权访问所选模型。";
   if (code === "AI_RATE_LIMIT") return "AI 服务额度不足或请求过于频繁，请稍后重试。";
   if (code === "AI_TIMEOUT") return "AI 服务响应超时，请重试。";
   if (code === "AI_NOT_CONFIGURED") return "请先配置 AI 提供商和 API Key。";
+  if (providerName === "chatgpt") {
+    return detail ? `ChatGPT 未返回有效结果（${detail}），请重试或切换模型。` : "ChatGPT 未返回有效结果，请重试或切换模型。";
+  }
   return detail ? `AI 服务拒绝了请求（${detail}），请检查 API 地址和模型名称。` : "AI 服务拒绝了请求，请检查 API 地址和模型名称。";
+}
+
+function textFromResponsesItem(item: unknown): string {
+  if (!item || typeof item !== "object") return "";
+  const content = (item as Record<string, unknown>).content;
+  if (!Array.isArray(content)) return "";
+  const chunks: string[] = [];
+  for (const part of content) {
+    if (!part || typeof part !== "object") continue;
+    const partRec = part as Record<string, unknown>;
+    if ((partRec.type === "output_text" || partRec.type === "text") && typeof partRec.text === "string") {
+      chunks.push(partRec.text);
+    }
+  }
+  return chunks.join("");
 }
 
 function textFromResponsesPayload(payload: unknown): string {
@@ -88,20 +106,41 @@ function textFromResponsesPayload(payload: unknown): string {
   const record = payload as Record<string, unknown>;
   if (typeof record.output_text === "string" && record.output_text) return record.output_text;
   if (!Array.isArray(record.output)) return "";
-  const chunks: string[] = [];
-  for (const item of record.output) {
-    if (!item || typeof item !== "object") continue;
-    const content = (item as Record<string, unknown>).content;
-    if (!Array.isArray(content)) continue;
-    for (const part of content) {
-      if (!part || typeof part !== "object") continue;
-      const partRec = part as Record<string, unknown>;
-      if ((partRec.type === "output_text" || partRec.type === "text") && typeof partRec.text === "string") {
-        chunks.push(partRec.text);
+  return record.output.map(textFromResponsesItem).join("");
+}
+
+function extractResponsesFailureDetail(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const record = payload as Record<string, unknown>;
+  const errorObj = record.error && typeof record.error === "object" ? record.error as Record<string, unknown> : undefined;
+  if (errorObj) {
+    const err = safeProviderDetail(errorObj.message || errorObj.code);
+    if (err) return err;
+  }
+  if (Array.isArray(record.output)) {
+    for (const item of record.output) {
+      const content = item && typeof item === "object" ? (item as Record<string, unknown>).content : undefined;
+      if (!Array.isArray(content)) continue;
+      for (const part of content) {
+        if (!part || typeof part !== "object") continue;
+        const partRec = part as Record<string, unknown>;
+        if (partRec.type === "refusal" && typeof partRec.refusal === "string") {
+          const ref = safeProviderDetail(partRec.refusal);
+          if (ref) return ref;
+        }
       }
     }
   }
-  return chunks.join("");
+  const incomplete = record.incomplete_details && typeof record.incomplete_details === "object"
+    ? record.incomplete_details as Record<string, unknown>
+    : undefined;
+  if (typeof incomplete?.reason === "string" && incomplete.reason.trim()) {
+    return safeProviderDetail(`incomplete: ${incomplete.reason}`);
+  }
+  if (record.status === "incomplete" || record.status === "failed") {
+    return safeProviderDetail(`status: ${record.status}`);
+  }
+  return undefined;
 }
 
 export async function extractResponsesContent(response: Response): Promise<{ text: string; errorDetail?: string }> {
@@ -111,15 +150,18 @@ export async function extractResponsesContent(response: Response): Promise<{ tex
   const isSse = /text\/event-stream/i.test(contentType) || /^(?:event:|data:)/m.test(raw.trimStart());
   if (!isSse) {
     const payload = JSON.parse(raw) as Record<string, unknown>;
-    const errorObj = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : undefined;
     const text = textFromResponsesPayload(payload);
-    if (!text && errorObj) {
-      return { text: "", errorDetail: safeProviderDetail(errorObj.message || errorObj.code || "Responses request failed") };
+    if (!text) {
+      return { text: "", errorDetail: extractResponsesFailureDetail(payload) };
     }
     return { text };
   }
   let deltaText = "";
+  let doneText = "";
+  let partText = "";
+  let itemText = "";
   let completedText = "";
+  let incompleteText = "";
   let errorDetail: string | undefined;
   const blocks = raw.replace(/\r\n/g, "\n").split(/\n\n+/);
   for (const block of blocks) {
@@ -141,17 +183,43 @@ export async function extractResponsesContent(response: Response): Promise<{ tex
     const eventType = eventName || (typeof parsed.type === "string" ? parsed.type : "");
     if (eventType === "response.output_text.delta" && typeof parsed.delta === "string") {
       deltaText += parsed.delta;
+    } else if (eventType === "response.output_text.done" && typeof parsed.text === "string" && parsed.text) {
+      doneText += parsed.text;
+    } else if (eventType === "response.content_part.done" && parsed.part && typeof parsed.part === "object") {
+      const part = parsed.part as Record<string, unknown>;
+      if ((part.type === "output_text" || part.type === "text") && typeof part.text === "string" && part.text) {
+        partText += part.text;
+      } else if (part.type === "refusal" && typeof part.refusal === "string") {
+        errorDetail = safeProviderDetail(part.refusal) || errorDetail;
+      }
+    } else if (eventType === "response.output_item.done" && parsed.item) {
+      const candidate = textFromResponsesItem(parsed.item);
+      if (candidate) itemText += candidate;
+      else {
+        const content = (parsed.item as Record<string, unknown>)?.content;
+        if (Array.isArray(content)) {
+          for (const p of content) {
+            if (p && typeof p === "object" && (p as Record<string, unknown>).type === "refusal" && typeof (p as Record<string, unknown>).refusal === "string") {
+              errorDetail = safeProviderDetail((p as Record<string, unknown>).refusal) || errorDetail;
+            }
+          }
+        }
+      }
     } else if (eventType === "response.completed" && parsed.response) {
       const candidate = textFromResponsesPayload(parsed.response);
       if (candidate) completedText = candidate;
+      else errorDetail = extractResponsesFailureDetail(parsed.response) || errorDetail;
+    } else if (eventType === "response.incomplete" && parsed.response) {
+      const candidate = textFromResponsesPayload(parsed.response);
+      if (candidate) incompleteText = candidate;
+      else errorDetail = extractResponsesFailureDetail(parsed.response) || errorDetail;
     } else if (eventType === "response.failed" || eventType === "error") {
-      const respObj = parsed.response && typeof parsed.response === "object" ? parsed.response as Record<string, unknown> : undefined;
-      const respErr = respObj?.error && typeof respObj.error === "object" ? respObj.error as Record<string, unknown> : undefined;
+      const respDetail = extractResponsesFailureDetail(parsed.response);
       const topErr = parsed.error && typeof parsed.error === "object" ? parsed.error as Record<string, unknown> : undefined;
-      errorDetail = safeProviderDetail(respErr?.message || topErr?.message || parsed.message || respErr?.code || topErr?.code || parsed.code || "Responses stream failed");
+      errorDetail = respDetail || safeProviderDetail(topErr?.message || parsed.message || topErr?.code || parsed.code || "Responses stream failed");
     }
   }
-  const text = deltaText || completedText;
+  const text = deltaText || doneText || partText || itemText || completedText || incompleteText;
   return text ? { text } : { text: "", errorDetail };
 }
 
@@ -233,15 +301,16 @@ export async function callAiGateway(params: {
       } else {
         headers.Authorization = `Bearer ${provider.apiKey}`;
       }
+      const effectiveMaxTokens = isChatGpt && providerAttempt > 0 ? Math.max(params.maxTokens, 8_192) : params.maxTokens;
       const body = isChatGpt
         ? {
             model: provider.model,
             ...(systemMessages ? { instructions: systemMessages } : {}),
             input: messages.map((message) => ({ role: message.role === "assistant" ? "assistant" : "user", content: message.content })),
-            max_output_tokens: params.maxTokens,
+            max_output_tokens: effectiveMaxTokens,
             store: false,
             stream: true,
-            ...reasoningParameters(provider, params.reasoningMode, params.maxTokens),
+            ...reasoningParameters(provider, params.reasoningMode, effectiveMaxTokens),
           }
         : isAnthropic
           ? { model: provider.model, ...(systemMessages ? { system: systemMessages } : {}), messages, max_tokens: params.maxTokens, ...reasoningParameters(provider, params.reasoningMode, params.maxTokens) }
@@ -279,6 +348,9 @@ export async function callAiGateway(params: {
       if (typeof content !== "string" || !content.trim()) {
         attempts.push({ provider: provider.name, code: "AI_PROVIDER", status: response.status, elapsedMs, ...(detail ? { detail } : {}) });
         params.onAttempt?.({ provider: provider.name, ok: false, code: "AI_PROVIDER", status: response.status, elapsedMs });
+        if (isChatGpt && providerAttempt + 1 < maxAttempts && (!detail || /max_output_tokens|incomplete/i.test(detail)) && deadline - Date.now() > 0) {
+          continue;
+        }
         break;
       }
       params.onAttempt?.({ provider: provider.name, ok: true, status: response.status, elapsedMs });

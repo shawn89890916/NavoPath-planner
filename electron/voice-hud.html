@@ -20,7 +20,8 @@
       --vhud-coral-soft: rgba(215, 129, 106, 0.14);
       --vhud-sage: var(--color-success, #537E4B);
       --vhud-sage-soft: rgba(83, 126, 75, 0.14);
-      --vhud-shadow: var(--paper-float-shadow, 0 8px 22px rgba(39, 35, 30, 0.11), 0 1px 3px rgba(39, 35, 30, 0.06));
+      --vhud-shadow: 0 2px 8px rgba(39, 35, 30, 0.08), 0 1px 2px rgba(39, 35, 30, 0.05);
+      --vhud-radius: clamp(12px, var(--np-corner, 14px), 22px);
       --vhud-font: var(--paper-sans, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
       --vhud-mono: var(--paper-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
       --vhud-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -42,7 +43,7 @@
       --vhud-coral-soft: rgba(212, 137, 119, 0.18);
       --vhud-sage: var(--color-success, #8DB884);
       --vhud-sage-soft: rgba(141, 184, 132, 0.18);
-      --vhud-shadow: var(--paper-float-shadow, 0 10px 26px rgba(0, 0, 0, 0.44), 0 1px 3px rgba(0, 0, 0, 0.28));
+      --vhud-shadow: 0 4px 14px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.22);
     }
 
     * { box-sizing: border-box; }
@@ -63,7 +64,7 @@
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      padding: 22px 28px 28px;
+      padding: 12px 16px 16px;
       pointer-events: none;
     }
 
@@ -76,11 +77,12 @@
     .hud {
       position: relative;
       isolation: isolate;
+      flex-shrink: 0;
       pointer-events: auto;
       background: var(--vhud-bg);
       color: var(--vhud-ink);
       border: 1px solid var(--vhud-edge);
-      border-radius: 14px;
+      border-radius: var(--vhud-radius);
       box-shadow: var(--vhud-shadow);
       overflow: hidden;
       transform-origin: center bottom;
@@ -90,12 +92,12 @@
       transition:
         opacity 220ms var(--vhud-exit),
         transform 240ms var(--vhud-exit),
-        width 280ms var(--vhud-ease),
+        width 260ms var(--vhud-ease),
         border-radius 240ms var(--vhud-ease),
         border-color 200ms ease,
         box-shadow 220ms ease;
-      min-width: 184px;
-      max-width: 520px;
+      min-width: 196px;
+      max-width: calc(100vw - 32px);
     }
     .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
     .hud.is-closing { opacity: 0; transform: translateY(10px) scale(0.975); pointer-events: none; transition: opacity 210ms var(--vhud-exit), transform 210ms var(--vhud-exit); }
@@ -103,15 +105,16 @@
     .hud[data-voice-active="true"] { border-color: rgba(215, 129, 106, 0.48); }
     html[data-theme="dark"] .hud[data-voice-active="true"] { border-color: rgba(212, 137, 119, 0.46); }
 
-    .hud[data-state="holding"] { width: 196px; padding: 7px 14px 7px 8px; border-radius: 999px; }
-    .hud[data-state="locked"] { width: 256px; padding: 7px 8px; border-radius: 999px; }
-    .hud[data-state="transcribing"], .hud[data-state="thinking"] { width: 310px; padding: 0; border-radius: 14px; }
+    .hud[data-state="holding"] { width: 204px; padding: 7px 14px 7px 8px; border-radius: 999px; }
+    .hud[data-state="locked"] { width: 268px; padding: 7px 8px; border-radius: 999px; }
+    .hud[data-state="transcribing"], .hud[data-state="thinking"] { width: 336px; padding: 0; border-radius: var(--vhud-radius); }
     .hud[data-state="fallback-text"],
     .hud[data-state="done"],
     .hud[data-state="undone"],
     .hud[data-state="error"],
     .hud[data-state="confirm"],
-    .hud[data-state="clarify"] { width: 500px; padding: 0; border-radius: 14px; }
+    .hud[data-state="clarify"] { width: 500px; padding: 0; border-radius: var(--vhud-radius); }
+    .hud[data-expanded="true"] { width: 640px; }
 
     .row { display: flex; align-items: center; gap: 10px; min-height: 28px; }
     .thinking-row { padding: 11px 14px; }
@@ -203,12 +206,12 @@
 
     .card-head {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 9px;
       padding: 11px 12px 10px;
       border-bottom: 1px solid var(--vhud-rule);
     }
-    .card-head.is-compact { border-bottom: 0; padding: 11px 12px; }
+    .card-head.is-compact { align-items: center; border-bottom: 0; padding: 11px 12px; }
     .card-body {
       display: grid;
       gap: 8px;
@@ -216,7 +219,9 @@
       max-height: 320px;
       overflow-y: auto;
       animation: hudReveal 220ms var(--vhud-ease) both;
+      transition: max-height 260ms var(--vhud-ease);
     }
+    .hud[data-expanded="true"] .card-body { max-height: 500px; }
     .card-body::-webkit-scrollbar { width: 4px; }
     .card-body::-webkit-scrollbar-thumb { background: var(--vhud-edge); border-radius: 999px; }
 
@@ -233,19 +238,25 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+      transition: background-color 140ms ease, color 140ms ease, transform 120ms ease, opacity 140ms ease;
     }
-    .icon-btn:hover { background: var(--vhud-wash); color: var(--vhud-ink); }
-    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn:hover:not(:disabled) { background: var(--vhud-wash); color: var(--vhud-ink); }
+    .icon-btn:active:not(:disabled) { transform: scale(0.94); }
+    .icon-btn:disabled { opacity: 0.4; cursor: default; }
     .icon-btn.round { border-radius: 999px; }
     .icon-btn.primary { border-radius: 999px; background: var(--vhud-accent); color: var(--vhud-accent-on); }
-    .icon-btn.primary:hover { background: var(--vhud-accent); color: var(--vhud-accent-on); opacity: 0.9; }
+    .icon-btn.primary:hover:not(:disabled) { background: var(--vhud-accent); color: var(--vhud-accent-on); opacity: 0.9; }
+    .icon-btn.primary:disabled { background: var(--vhud-wash); color: var(--vhud-faint); opacity: 0.75; }
 
-    .status-text { min-width: 0; flex: 1; display: grid; gap: 1px; }
-    .status-title { font: 580 13.5px/1.35 var(--vhud-font); color: var(--vhud-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status-text { min-width: 0; flex: 1; display: grid; gap: 2px; padding-top: 1px; }
+    .status-title { font: 580 13.5px/1.4 var(--vhud-font); color: var(--vhud-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status-title.is-wrap { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+    .hud[data-expanded="true"] .status-title.is-wrap { display: block; -webkit-line-clamp: unset; }
+    .error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 10px 43px; }
     .status-sub, .status-prompt { font: 450 11.5px/1.35 var(--vhud-font); color: var(--vhud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hud[data-expanded="true"] .status-prompt { white-space: normal; overflow-wrap: anywhere; }
 
-    .badge { width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .badge { width: 22px; height: 22px; margin-top: 1px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .badge.sage { background: var(--vhud-sage-soft); color: var(--vhud-sage); }
     .badge.coral { background: var(--vhud-coral-soft); color: var(--vhud-coral); }
     .badge svg path.check { stroke-dasharray: 22; stroke-dashoffset: 22; animation: drawCheck 260ms var(--vhud-ease) 40ms forwards; }
@@ -407,6 +418,7 @@
     let stopRequested = false;
     let startSeq = 0;
     let closeTimerId = 0;
+    let expanded = false;
 
     const zh = () => lang !== "en";
     const clearAutoHide = () => { if (autoHideId) { clearTimeout(autoHideId); autoHideId = 0; } };
@@ -415,10 +427,45 @@
       autoHideId = setTimeout(() => { if (!hovered && !followUpFocused) dismiss(); }, ms);
     };
 
+    function targetWidthForState(nextState, isExpanded) {
+      if (nextState === "holding") return 204;
+      if (nextState === "locked") return 268;
+      if (nextState === "transcribing" || nextState === "thinking") return 336;
+      return isExpanded ? 640 : 500;
+    }
+
+    function ensureWindowSizeForState(nextState, isExpanded, extraHeight = 0) {
+      const targetW = targetWidthForState(nextState, isExpanded);
+      const currentH = Math.ceil(hud.getBoundingClientRect().height || 56);
+      const targetH = Math.max(currentH, extraHeight);
+      api?.resize?.({ width: targetW + 32, height: targetH + 28 });
+    }
+
+    function shouldOfferAiSettings(errorCode, errorText) {
+      if (errorCode && ["AI_AUTH", "AI_PROVIDER", "AI_NOT_CONFIGURED", "AI_RATE_LIMIT"].includes(errorCode)) return true;
+      return /chatgpt|api\s*key|api\s*地址|授权|登录|模型|quota|额度/i.test(errorText || "");
+    }
+
+    function animateHeightMorph(prevHeight) {
+      if (!prevHeight || prevHeight <= 0 || typeof hud.animate !== "function") return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const nextHeight = hud.getBoundingClientRect().height;
+      if (Math.abs(nextHeight - prevHeight) < 2) return;
+      for (const anim of hud.getAnimations?.() || []) {
+        if (anim.id === "vhud-morph") anim.cancel();
+      }
+      const anim = hud.animate(
+        [{ height: `${prevHeight}px` }, { height: `${nextHeight}px` }],
+        { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+      anim.id = "vhud-morph";
+    }
+
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
       const rect = hud.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        api?.resize?.({ width: Math.ceil(rect.width) + 56, height: Math.ceil(rect.height) + 50 });
+        const targetW = Math.max(Math.ceil(rect.width), targetWidthForState(state, expanded));
+        api?.resize?.({ width: targetW + 32, height: Math.ceil(rect.height) + 28 });
       }
     }) : null;
     resizeObserver?.observe(hud);
@@ -509,6 +556,31 @@
     const CLOSE_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
     const ALERT_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>`;
     const POPOUT_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M10 14L20 4"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>`;
+    const EXPAND_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
+    const COLLAPSE_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>`;
+
+    function expandBtnHtml() {
+      const label = expanded ? (zh() ? "收起" : "Collapse") : (zh() ? "展开" : "Expand");
+      return `<button type="button" class="icon-btn" id="btn-expand" aria-expanded="${expanded}" aria-label="${label}" title="${label}">${expanded ? COLLAPSE_SVG : EXPAND_SVG}</button>`;
+    }
+
+    function bindExpandButton() {
+      hud.querySelector("#btn-expand")?.addEventListener("click", () => {
+        const prevH = hud.getBoundingClientRect().height || 0;
+        expanded = !expanded;
+        hud.dataset.expanded = expanded ? "true" : "false";
+        ensureWindowSizeForState(state, expanded, prevH);
+        const btn = hud.querySelector("#btn-expand");
+        if (btn) {
+          const label = expanded ? (zh() ? "收起" : "Collapse") : (zh() ? "展开" : "Expand");
+          btn.setAttribute("aria-expanded", String(expanded));
+          btn.setAttribute("aria-label", label);
+          btn.setAttribute("title", label);
+          btn.innerHTML = expanded ? COLLAPSE_SVG : EXPAND_SVG;
+        }
+        requestAnimationFrame(() => animateHeightMorph(prevH));
+      });
+    }
 
     function starterItems() {
       return zh()
@@ -585,6 +657,12 @@
 
     function bindEditable(input) {
       if (!input) return;
+      const syncSubmitState = () => {
+        const submitBtn = input.form?.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = !String(input.value || "").trim();
+      };
+      syncSubmitState();
+      input.addEventListener("input", syncSubmitState);
       input.addEventListener("mousedown", () => {
         followUpFocused = true;
         clearAutoHide();
@@ -682,19 +760,26 @@
 
     function render(nextState, payload = {}) {
       if (closeTimerId) { clearTimeout(closeTimerId); closeTimerId = 0; }
+      const prevHeight = hud.classList.contains("is-open") ? (hud.getBoundingClientRect().height || 0) : 0;
       state = nextState;
       lastPayload = payload || {};
+      if (nextState === "holding" || nextState === "locked" || nextState === "transcribing" || nextState === "thinking" || nextState === "undone") {
+        expanded = false;
+      }
       hud.dataset.state = nextState;
+      hud.dataset.expanded = expanded ? "true" : "false";
       hud.dataset.voiceActive = (nextState === "holding" || nextState === "locked" || nextState === "transcribing" || nextState === "thinking" || inlineVoiceMode !== "none") ? "true" : "false";
       if (payload.conversationId) currentConversationId = payload.conversationId;
       hud.classList.remove("is-closing", "is-launching");
       hud.classList.add("is-open");
       clearAutoHide();
+      ensureWindowSizeForState(nextState, expanded, prevHeight);
 
       if (nextState === "holding") {
         hud.innerHTML = `<div class="row"><span class="voice-orb">${WAVE_SVG}</span>${waveHtml()}</div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
         api?.setInteractive(false);
+        animateHeightMorph(prevHeight);
         return;
       }
 
@@ -704,6 +789,7 @@
         hud.querySelector("#btn-cancel").onclick = () => { cancelRecording(); dismiss(); };
         hud.querySelector("#btn-send").onclick = () => void stopAndSubmit();
         api?.setInteractive(true);
+        animateHeightMorph(prevHeight);
         return;
       }
 
@@ -712,6 +798,7 @@
         const sub = payload.transcript ? `<div class="status-sub">${escapeHtml(payload.transcript)}</div>` : "";
         hud.innerHTML = `<div class="voice-hairline"></div><div class="row thinking-row"><span class="cadence"><i></i><i></i><i></i></span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div></div>`;
         api?.setInteractive(hovered);
+        animateHeightMorph(prevHeight);
         return;
       }
 
@@ -738,7 +825,9 @@
         }).join("")}</div>` : "";
         const mdHtml = rawMd && rawMd !== title ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
         const footerHtml = nextState === "done" ? `<div id="hud-footer">${footerHtmlForCurrentState()}</div>` : "";
-        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${footerHtml}`;
+        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${hasBody ? expandBtnHtml() : ""}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${footerHtml}`;
+        bindExpandButton();
+        animateHeightMorph(prevHeight);
         hud.querySelector("#btn-undo")?.addEventListener("click", (e) => {
           const btn = e.currentTarget;
           btn.disabled = true;
@@ -792,7 +881,9 @@
           return `<div class="confirm-item"><strong>${escapeHtml(op)} · ${escapeHtml(t)}</strong>${c.reason ? `<span>${escapeHtml(c.reason)}</span>` : ""}</div>`;
         }).join("")}</div>` : "";
         const mdHtml = rawMd ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
-        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(currentConfirmSummary)}</div></div><button type="button" class="icon-btn" id="btn-reject-x" aria-label="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button></div><div class="card-body">${listHtml}${mdHtml}</div><div class="actions is-end"><button type="button" class="pill-btn ghost" id="btn-reject">${zh() ? "取消" : "Cancel"}</button><button type="button" class="pill-btn primary" id="btn-confirm">${zh() ? "确认执行" : "Apply"}</button></div>`;
+        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title is-wrap">${escapeHtml(currentConfirmSummary)}</div></div><div class="actions">${expandBtnHtml()}<button type="button" class="icon-btn" id="btn-reject-x" aria-label="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button></div></div><div class="card-body">${listHtml}${mdHtml}</div><div class="actions is-end"><button type="button" class="pill-btn ghost" id="btn-reject">${zh() ? "取消" : "Cancel"}</button><button type="button" class="pill-btn primary" id="btn-confirm">${zh() ? "确认执行" : "Apply"}</button></div>`;
+        bindExpandButton();
+        animateHeightMorph(prevHeight);
         const reject = () => { api?.sendAction({ type: "reject", runId: currentRunId, conversationId: currentConversationId }); dismiss(); };
         const confirm = () => { render("thinking", { transcript: currentConfirmSummary, conversationId: currentConversationId }); api?.sendAction({ type: "confirm", runId: currentRunId, conversationId: currentConversationId }); };
         hud.querySelector("#btn-reject").onclick = reject;
@@ -809,7 +900,9 @@
         const rawMd = String(payload.markdownReply || payload.reply || "").trim();
         const mdHtml = rawMd && rawMd !== q.question ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
         const chips = (q.options || []).slice(0, 3).map((opt) => `<button type="button" class="chip" data-opt="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`).join("");
-        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(q.question)}</div></div><button type="button" class="icon-btn" id="btn-close" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div><div class="card-body">${mdHtml}<div class="chips">${chips}</div></div><div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
+        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title is-wrap">${escapeHtml(q.question)}</div></div><div class="actions">${expandBtnHtml()}<button type="button" class="icon-btn" id="btn-close" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div></div><div class="card-body">${mdHtml}<div class="chips">${chips}</div></div><div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
+        bindExpandButton();
+        animateHeightMorph(prevHeight);
         hud.querySelector("#btn-close").onclick = () => dismiss();
         hud.querySelectorAll("[data-opt]").forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -837,15 +930,28 @@
             if (s) submitTextDirect(s.text);
           });
         });
+        animateHeightMorph(prevHeight);
         return;
       }
 
       if (nextState === "error") {
         const title = payload.error || (zh() ? "执行失败" : "Failed");
-        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div><button type="button" class="icon-btn" id="btn-close-err" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div><div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
+        const promptHtml = payload.transcript ? `<div class="status-prompt">${escapeHtml(payload.transcript)}</div>` : "";
+        const showSettings = shouldOfferAiSettings(payload.errorCode, title);
+        const retryBtn = payload.transcript ? `<button type="button" class="pill-btn primary" id="btn-retry">${zh() ? "重试" : "Retry"}</button>` : "";
+        const settingsBtn = showSettings ? `<button type="button" class="pill-btn" id="btn-ai-settings">${zh() ? "AI 设置" : "AI settings"}</button>` : "";
+        const errActions = (retryBtn || settingsBtn) ? `<div class="error-actions">${retryBtn}${settingsBtn}</div>` : "";
+        hud.innerHTML = `<div class="card-head is-compact"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title is-wrap">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${expandBtnHtml()}<button type="button" class="icon-btn" id="btn-close-err" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div></div>${errActions}<div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
+        bindExpandButton();
         hud.querySelector("#btn-close-err").onclick = () => dismiss();
+        hud.querySelector("#btn-retry")?.addEventListener("click", () => submitCommand(payload.transcript));
+        hud.querySelector("#btn-ai-settings")?.addEventListener("click", () => {
+          api?.sendAction({ type: "open-settings", category: "plugins", anchor: "ai-provider" });
+          dismiss();
+        });
         bindFooterControls();
         api?.setInteractive(true);
+        animateHeightMorph(prevHeight);
       }
     }
 

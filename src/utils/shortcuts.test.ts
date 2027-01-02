@@ -99,6 +99,15 @@ describe("shortcuts", () => {
     expect(isTypingContext({ tagName: "button" } as unknown as EventTarget)).toBe(false);
   });
 
+  it("ignores OS auto-repeat on one-shot action shortcuts like new-task", () => {
+    expect(matchShortcut({ key: "n", repeat: true } as KeyboardEvent)).toBeNull();
+    expect(matchShortcut({ key: "c", repeat: true } as KeyboardEvent)).toBeNull();
+    expect(matchShortcut({ key: "i", repeat: true } as KeyboardEvent)).toBeNull();
+    expect(matchShortcut({ key: "n", repeat: false } as KeyboardEvent)?.id).toBe("new-task");
+    expect(matchShortcut({ key: "j", repeat: true } as KeyboardEvent)?.id).toBe("previous-date");
+    expect(matchShortcut({ key: "]", repeat: true } as KeyboardEvent)?.id).toBe("task-duration-inc");
+  });
+
   it("opens search from text fields while leaving text undo and composition native", () => {
     const target = { tagName: "textarea" } as unknown as EventTarget;
     const event = (key: string, patch: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: true, target, ...patch }) as KeyboardEvent;

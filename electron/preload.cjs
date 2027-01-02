@@ -114,6 +114,11 @@ contextBridge.exposeInMainWorld("desktopApi", {
       ipcRenderer.on("voice-hud:action", handler);
       return () => ipcRenderer.removeListener("voice-hud:action", handler);
     },
+    onState: (listener) => {
+      const handler = (_event, payload) => listener(payload);
+      ipcRenderer.on("voice-hud:state", handler);
+      return () => ipcRenderer.removeListener("voice-hud:state", handler);
+    },
   },
   onWorkspaceIdle: (listener) => {
     const handler = (_event, idle) => listener(Boolean(idle));

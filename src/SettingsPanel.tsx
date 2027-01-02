@@ -1,3 +1,4 @@
+import { renderHighlightedTitle } from "./components/searchHighlight";
 import { UiSparklesIcon } from "./components/UiIcons";
 import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { UiChevronLeftIcon, UiChevronRightIcon, UiPencilIcon, UiPlusIcon, UiRefreshIcon } from "./components/UiIcons";
@@ -486,6 +487,11 @@ function SettingsShell({
     return null;
   };
 
+  const selectedAccent = settings.executeAccentColor || settings.planningAccentColor || "";
+  const defaultAccentLabel = lang === "zh" ? "主题默认" : "Theme default";
+  const accentOptions = [...new Set(["", selectedAccent.toUpperCase(), ...ACCENT_PRESETS])];
+  const saveAccent = (color: string) => onSave({ executeAccentColor: color, planningAccentColor: color });
+
   const renderLiveGroup = (groupKey: string) => {
     if (groupKey === "general") {
       return (
@@ -582,7 +588,17 @@ function SettingsShell({
 
   const searchResults = (() => {
     if (modifiedOnly || !navigationQuery.trim()) return modifiedSearchResults;
-    type LiveGroup = { key: string; label: string; target: SettingsTarget; anchors: Set<string> };
+    const trimmedLower = navigationQuery.trim().toLowerCase();
+    const pickMatchBasis = (item: typeof navigationResults[number]): string | undefined => {
+      const candidates = [
+        lang === "zh" ? item.labelZh : item.labelEn,
+        lang === "zh" ? item.descriptionZh : item.descriptionEn,
+        lang === "zh" ? item.labelEn : item.labelZh,
+        ...(item.keywords ? item.keywords.split(/\s+/) : []),
+      ].filter((value): value is string => Boolean(value));
+      return candidates.find((value) => value.toLowerCase().includes(trimmedLower));
+    };
+    type LiveGroup = { key: string; label: string; target: SettingsTarget; anchors: Set<string>; matchBasis: Map<string, string> };
     const groups = new Map<string, LiveGroup>();
     const jumpEntries: typeof navigationResults = [];
     const livePluginOwners = new Set([
@@ -621,11 +637,13 @@ function SettingsShell({
 
       let group = groups.get(groupKey);
       if (!group) {
-        group = { key: groupKey, label, target, anchors: new Set<string>() };
+        group = { key: groupKey, label, target, anchors: new Set<string>(), matchBasis: new Map<string, string>() };
         groups.set(groupKey, group);
       }
       const anchor = item.target.anchor || item.id;
       group.anchors.add(anchor);
+      const basis = pickMatchBasis(item);
+      if (basis && !group.matchBasis.has(anchor)) group.matchBasis.set(anchor, basis);
       if (anchor === "account") group.anchors.add("account-profile");
     }
 
@@ -653,7 +671,7 @@ function SettingsShell({
                 <UiChevronRightIcon size={14} />
               </Button>
             </header>
-            <SettingsSearchScope anchors={group.anchors}>
+            <SettingsSearchScope anchors={group.anchors} query={navigationQuery} matchBasis={group.matchBasis}>
               {renderLiveGroup(group.key)}
             </SettingsSearchScope>
           </section>
@@ -666,7 +684,7 @@ function SettingsShell({
                   key={result.id}
                   title={
                     <Button variant="text" className="df-settings-result-link" onClick={() => navigateSettings(result.target)}>
-                      {lang === "zh" ? result.labelZh : result.labelEn}
+                      {renderHighlightedTitle(lang === "zh" ? result.labelZh : result.labelEn, navigationQuery, false)}
                     </Button>
                   }
                   description={settingsSearchPath(result, lang).split(" › ").slice(0, -1).join(" › ")}
@@ -677,7 +695,7 @@ function SettingsShell({
                   key={page.id}
                   title={
                     <Button variant="text" className="df-settings-result-link" onClick={() => navigateSettings(page.target)}>
-                      {page.title}
+                      {renderHighlightedTitle(page.title, navigationQuery, false)}
                     </Button>
                   }
                   description={page.ownerTitle}
@@ -768,11 +786,6 @@ function SettingsShell({
     onClose();
     window.setTimeout(() => onOpenNotifications?.(), 220);
   }
-
-  const selectedAccent = settings.executeAccentColor || settings.planningAccentColor || "";
-  const defaultAccentLabel = lang === "zh" ? "主题默认" : "Theme default";
-  const accentOptions = [...new Set(["", selectedAccent.toUpperCase(), ...ACCENT_PRESETS])];
-  const saveAccent = (color: string) => onSave({ executeAccentColor: color, planningAccentColor: color });
 
   const profileHero = (
     <section className="df-settings-profile-hero" aria-label={lang === "zh" ? "当前账户" : "Current account"}>

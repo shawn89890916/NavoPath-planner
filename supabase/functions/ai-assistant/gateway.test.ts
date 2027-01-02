@@ -206,6 +206,55 @@ test("explains provider failures with actionable configuration messages", () => 
   assert.match(gatewayErrorMessage("AI_AUTH"), /ChatGPT/);
   assert.match(gatewayErrorMessage("AI_RATE_LIMIT"), /额度|频繁/);
   assert.match(gatewayErrorMessage("AI_PROVIDER"), /API 地址.*模型/);
+  assert.match(gatewayErrorMessage("AI_PROVIDER", "incomplete: max_output_tokens", "chatgpt"), /ChatGPT.*max_output_tokens/);
+  assert.doesNotMatch(gatewayErrorMessage("AI_PROVIDER", undefined, "chatgpt"), /API 地址/);
+});
+
+test("handles response.incomplete, output_text.done, output_item.done, and retries empty ChatGPT 200 with larger token budget", async () => {
+  const doneOnly = 'event: response.output_text.done\ndata: {"type":"response.output_text.done","text":"from done event"}';
+  const rDone = await callAiGateway({
+    providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "tok", model: "gpt-5.4" }],
+    messages: [{ role: "user", content: "hi" }],
+    maxTokens: 1200,
+    fetchImpl: async () => new Response(doneOnly, { headers: { "Content-Type": "text/event-stream" } }),
+  });
+  assert.equal(rDone.content, "from done event");
+
+  const itemDoneOnly = 'event: response.output_item.done\ndata: {"type":"response.output_item.done","item":{"content":[{"type":"output_text","text":"from item done"}]}}';
+  const rItem = await callAiGateway({
+    providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "tok", model: "gpt-5.4" }],
+    messages: [{ role: "user", content: "hi" }],
+    maxTokens: 1200,
+    fetchImpl: async () => new Response(itemDoneOnly, { headers: { "Content-Type": "text/event-stream" } }),
+  });
+  assert.equal(rItem.content, "from item done");
+
+  const incompleteWithText = 'event: response.incomplete\ndata: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"},"output":[{"content":[{"type":"output_text","text":"partial answer"}]}]}}';
+  const rPartial = await callAiGateway({
+    providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "tok", model: "gpt-5.4" }],
+    messages: [{ role: "user", content: "hi" }],
+    maxTokens: 1200,
+    fetchImpl: async () => new Response(incompleteWithText, { headers: { "Content-Type": "text/event-stream" } }),
+  });
+  assert.equal(rPartial.content, "partial answer");
+
+  const seenBudgets: number[] = [];
+  const emptyIncomplete = 'event: response.incomplete\ndata: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"},"output":[]}}';
+  const completedOk = 'event: response.completed\ndata: {"type":"response.completed","response":{"output_text":"recovered after bump"}}';
+  const rRetry = await callAiGateway({
+    providers: [{ name: "chatgpt", baseUrl: "https://api.openai.com/v1", apiKey: "tok", model: "gpt-5.4" }],
+    messages: [{ role: "user", content: "hi" }],
+    maxTokens: 1200,
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { max_output_tokens: number };
+      seenBudgets.push(body.max_output_tokens);
+      return seenBudgets.length === 1
+        ? new Response(emptyIncomplete, { headers: { "Content-Type": "text/event-stream" } })
+        : new Response(completedOk, { headers: { "Content-Type": "text/event-stream" } });
+    },
+  });
+  assert.equal(rRetry.content, "recovered after bump");
+  assert.deepEqual(seenBudgets, [1200, 8192]);
 });
 
 test("uses the OpenAI Responses API SSE protocol for chatgpt provider", async () => {

@@ -29,6 +29,7 @@ export type VoiceHudStatusPayload = {
   clarifications?: AiClarification[];
   pending?: AgentCommand[];
   error?: string;
+  errorCode?: string;
   placeholder?: string;
   contextLabel?: string;
 };
@@ -296,7 +297,7 @@ export type VoiceHudLocalOps = {
   setTimelineView: (view: "daily" | "3day" | "weekly" | "month") => void;
   setSelectedDate: (date: string) => void;
   goToNow: () => void;
-  openSettings: (category: string) => void;
+  openSettings: (category: string, anchor?: string) => void;
   openPanel: (panel: "ai" | "history" | "shortcuts" | "command") => void;
   saveSettings: (patch: Partial<Settings>) => Promise<void>;
   pauseTimer: () => void;
@@ -694,6 +695,7 @@ export type VoiceHudHost = {
   refreshRemote: () => Promise<void>;
   applyClientActions: (agent?: AgentRunState) => void;
   openAiPanel: (conversationId?: string) => void;
+  openSettings?: (target: { category: string; anchor?: string }) => void;
   saveData?: (next: PlannerData) => Promise<void> | void;
   syncConversationIfActive?: (conversationId: string, messages: PlannerData["chat"]) => void;
   sendFallbackText: (text: string) => Promise<void>;
@@ -869,6 +871,7 @@ export async function runVoiceTextCommand(
       transcript: clean,
       conversationId,
       error: result.error.message || (zh ? "执行失败" : "Request failed"),
+      errorCode: result.error.code,
     };
     emit(failed);
     return failed;
@@ -1001,6 +1004,8 @@ export async function runVoiceHudAction(
     date?: string;
     start?: string;
     title?: string;
+    category?: string;
+    anchor?: string;
     flight?: VoiceJumpFlightPayload;
     target?: { entity?: string; targetId?: string; date?: string; start?: string; title?: string; flight?: VoiceJumpFlightPayload };
   },
@@ -1071,6 +1076,12 @@ export async function runVoiceHudAction(
   if (payload.type === "new-conversation") {
     const nextId = resetStickyVoiceConversation();
     emit({ phase: "fallback-text", conversationId: nextId });
+    return;
+  }
+  if (payload.type === "open-settings") {
+    const category = payload.category || "plugins";
+    if (host.openSettings) host.openSettings({ category, ...(payload.anchor ? { anchor: payload.anchor } : {}) });
+    else host.localOps?.openSettings(category, payload.anchor);
     return;
   }
   if (payload.type === "open-app") {
@@ -1215,7 +1226,7 @@ const HUD_THEME_TOKENS = [
   "--bg-app", "--surface-main", "--surface-card", "--surface-raised", "--surface-tint",
   "--text-main", "--text-muted", "--text-faint", "--border-subtle", "--border-soft",
   "--accent-active", "--accent-on", "--navo-coral", "--coral-on", "--color-success",
-  "--danger-ink", "--paper-sans", "--paper-mono", "--paper-float-shadow", "--corner-shape",
+  "--danger-ink", "--paper-sans", "--paper-mono", "--np-corner", "--corner-shape",
 ];
 
 export function syncElectronVoiceHudTheme(params: { dark: boolean; lang: Language; contextLabel: string; safetyLevel: string }) {

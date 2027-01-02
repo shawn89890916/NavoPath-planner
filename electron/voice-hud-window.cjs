@@ -220,6 +220,15 @@ function createVoiceHudService(deps) {
     }
   };
 
+  let lastEmittedState = "";
+  const emitMainState = () => {
+    const next = { active: phase !== "idle", phase };
+    const key = `${next.active}:${next.phase}`;
+    if (key === lastEmittedState) return;
+    lastEmittedState = key;
+    sendToMain("voice-hud:state", next);
+  };
+
   const isHudSender = (event) => {
     if (win && !win.isDestroyed() && event?.sender && event.sender === win.webContents) return true;
     const senderUrl = (event?.senderFrame?.url || event?.sender?.getURL?.() || "").toLowerCase();
@@ -244,6 +253,7 @@ function createVoiceHudService(deps) {
       if (elapsed < holdThresholdMs) {
         if (origin === "typing") {
           phase = "idle";
+          emitMainState();
           if (win && !win.isDestroyed()) {
             setWindowInteractive(false, false);
             win.hide();
@@ -251,11 +261,13 @@ function createVoiceHudService(deps) {
           return;
         }
         phase = "result";
+        emitMainState();
         setWindowInteractive(true, true);
         sendToHud("voice-hud:mode", { mode: "focus-followup" });
         return;
       }
       phase = "processing";
+      emitMainState();
       sendToHud("voice-hud:stop-and-submit", {});
       return;
     }
@@ -263,6 +275,7 @@ function createVoiceHudService(deps) {
     const elapsed = nowFn() - pressedAt;
     if (elapsed < holdThresholdMs) {
       phase = "typing";
+      emitMainState();
       setWindowInteractive(true, true);
       if (!ready && pendingShow?.payload) {
         pendingShow.payload.mode = "fallback-text";
@@ -274,6 +287,7 @@ function createVoiceHudService(deps) {
     if (!ready) {
       pendingShow = null;
       phase = "idle";
+      emitMainState();
       if (win && !win.isDestroyed()) {
         setWindowInteractive(false, false);
         win.hide();
@@ -281,6 +295,7 @@ function createVoiceHudService(deps) {
       return;
     }
     phase = "processing";
+    emitMainState();
     sendToHud("voice-hud:stop-and-submit", {});
   };
 
@@ -295,6 +310,7 @@ function createVoiceHudService(deps) {
       return;
     }
     phase = "typing";
+    emitMainState();
     if (!ready && pendingShow?.payload) {
       pendingShow.payload.mode = "fallback-text";
       return;
@@ -361,6 +377,7 @@ function createVoiceHudService(deps) {
       win = null;
       ready = false;
       phase = "idle";
+      emitMainState();
       pendingShow = null;
     });
     void win.loadFile(htmlPath);
@@ -375,6 +392,7 @@ function createVoiceHudService(deps) {
     if (typeof target.showInactive === "function") target.showInactive();
     else target.show();
     phase = platform === "win32" && source === "shortcut" ? "holding" : "typing";
+    emitMainState();
     pressedAt = nowFn();
     const payload = {
       mode: phase === "holding" ? "holding" : "fallback-text",
@@ -399,12 +417,14 @@ function createVoiceHudService(deps) {
     if (phase === "holding" || phase === "holding-inline") return; // ignore OS key repeat while physically held
     if (phase === "locked") {
       phase = "processing";
+      emitMainState();
       sendToHud("voice-hud:stop-and-submit", {});
       return;
     }
     if ((phase === "typing" || phase === "result") && win && !win.isDestroyed() && ready) {
       returnPhase = phase;
       phase = "holding-inline";
+      emitMainState();
       pressedAt = nowFn();
       win.setFocusable?.(false);
       sendToHud("voice-hud:mode", { mode: "inline-holding" });
@@ -417,6 +437,7 @@ function createVoiceHudService(deps) {
     if (phase === "typing") {
       holdWatcher.cancel();
       phase = "idle";
+      emitMainState();
       if (win && !win.isDestroyed()) {
         win.setFocusable?.(false);
         win.setIgnoreMouseEvents?.(true, { forward: true });
@@ -471,12 +492,15 @@ function createVoiceHudService(deps) {
       if (!payload || typeof payload !== "object") return;
       if (payload.phase === "fallback-text") {
         phase = "typing";
+        emitMainState();
         setWindowInteractive(true, true);
       } else if (payload.phase === "done" || payload.phase === "undone" || payload.phase === "error" || payload.phase === "confirm" || payload.phase === "clarify") {
         phase = "result";
+        emitMainState();
         setWindowInteractive(true, payload.phase === "confirm" || payload.phase === "clarify");
       } else if (payload.phase === "transcribing" || payload.phase === "thinking") {
         phase = "processing";
+        emitMainState();
       }
       sendToHud("voice-hud:status", payload);
     });
@@ -484,6 +508,7 @@ function createVoiceHudService(deps) {
     deps.ipcMain.on("voice-hud:submit-audio", (event, payload) => {
       if (!isHudSender(event) || !payload || typeof payload !== "object") return;
       phase = "processing";
+      emitMainState();
       holdWatcher.cancel();
       sendToMain("voice-hud:audio-command", {
         audioBase64: typeof payload.audioBase64 === "string" ? payload.audioBase64 : "",
@@ -519,6 +544,7 @@ function createVoiceHudService(deps) {
       const text = typeof payload.text === "string" ? payload.text.trim().slice(0, 4000) : "";
       if (!text) return;
       phase = "processing";
+      emitMainState();
       sendToMain("voice-hud:text-command", {
         text,
         conversationId: typeof payload.conversationId === "string" ? payload.conversationId.slice(0, 120) : undefined,
@@ -527,7 +553,7 @@ function createVoiceHudService(deps) {
 
     deps.ipcMain.on("voice-hud:action", (event, payload) => {
       if (!isHudSender(event) || !payload || typeof payload !== "object") return;
-      if (payload.type === "open-app" || payload.type === "focus-entity") {
+      if (payload.type === "open-app" || payload.type === "focus-entity" || payload.type === "open-settings") {
         deps.showMainWindow?.();
       }
       sendToMain("voice-hud:action", payload);
@@ -542,6 +568,7 @@ function createVoiceHudService(deps) {
       if (!isHudSender(event)) return;
       if (nextPhase === "holding-inline" || nextPhase === "locked" || nextPhase === "result" || nextPhase === "typing" || nextPhase === "processing" || nextPhase === "idle") {
         phase = nextPhase;
+        emitMainState();
       }
     });
 
@@ -552,8 +579,8 @@ function createVoiceHudService(deps) {
       const area = display.workArea;
       const rawW = Number(size.width) || HUD_WIDTH;
       const rawH = Number(size.height) || HUD_HEIGHT;
-      const width = Math.min(Math.max(200, Math.round(rawW)), Math.min(680, Math.max(320, area.width - 24)));
-      const height = Math.min(Math.max(56, Math.round(rawH)), Math.min(620, Math.max(200, area.height - 24)));
+      const width = Math.min(Math.max(200, Math.round(rawW)), Math.min(720, Math.max(320, area.width - 24)));
+      const height = Math.min(Math.max(56, Math.round(rawH)), Math.min(680, Math.max(200, area.height - 24)));
       const x = Math.round(area.x + (area.width - width) / 2);
       const y = Math.round(area.y + area.height - height - HUD_BOTTOM_MARGIN);
       win.setBounds({ x, y, width, height });
@@ -569,6 +596,7 @@ function createVoiceHudService(deps) {
       if (!isHudSender(event)) return;
       holdWatcher.cancel();
       phase = "idle";
+      emitMainState();
       if (win && !win.isDestroyed()) {
         setWindowInteractive(false, false);
         win.hide();

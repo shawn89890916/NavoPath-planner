@@ -3,7 +3,7 @@ import type { PlannerData, ProjectProgressBlock, ScheduleTemplate, Task, TimeEnt
 import { createDemoData } from "../productDemoData";
 import { normalizeData } from "../browserFallback";
 import { captureTaskUndo, hasTaskUndo, refreshTaskCreationUndo } from "./taskUndo";
-import { undoTaskChanges } from "./taskUndoRestore";
+import { applyTaskOperationBatch, canRedoTaskOperation, redoTaskChanges, undoTaskChanges } from "./taskUndoRestore";
 import { removeHabit, scheduleHabitRecord, toggleHabitCompletion, unscheduleHabitRecord } from "./habits";
 import { applyMobilePlacement } from "./mobilePlacement";
 import { withDeletionTombstones } from "../syncMerge";
@@ -116,6 +116,41 @@ describe("operation-scoped task undo", () => {
     expect(undoTaskChanges(latest, undo, stamp).tasks[0].plannedForDate).toBe("2026-10-15");
     const deleted = { ...latest, tasks: latest.tasks.slice(1) };
     expect(undoTaskChanges(deleted, undo, stamp).tasks.map((task) => task.id)).toEqual(deleted.tasks.map((task) => task.id));
+  });
+
+  it("redoes undone create/edit/delete operations and chains batches in reverse/forward order", () => {
+    const base = normalizeData(createDemoData("en", "planning", 0));
+    const created: Task = { ...base.tasks[0], id: "redo-task", title: "Redo me", order: 100 };
+    const afterCreate = { ...base, tasks: [...base.tasks, created] };
+    const createUndo = captureTaskUndo(base, afterCreate);
+    const afterEdit = {
+      ...afterCreate,
+      tasks: afterCreate.tasks.map((t) => (t.id === created.id ? { ...t, title: "Edited redo" } : t)),
+    };
+    const editUndo = captureTaskUndo(afterCreate, afterEdit);
+
+    const op1 = { id: "op1", workspaceKey: "local", at: "2026-10-13T09:00:00.000Z", kind: "create" as const, titles: ["Redo me"], undo: createUndo };
+    const op2 = { id: "op2", workspaceKey: "local", at: "2026-10-13T09:05:00.000Z", kind: "edit" as const, titles: ["Edited redo"], undo: editUndo };
+    expect(canRedoTaskOperation(op1)).toBe(true);
+
+    // Batch undo runs newest-first (op2 then op1)
+    const undoneBatch = applyTaskOperationBatch(afterEdit, [op1, op2], "undo", stamp);
+    expect(undoneBatch.appliedIds).toEqual(["op2", "op1"]);
+    expect(undoneBatch.skippedIds).toEqual([]);
+    expect(undoneBatch.next.tasks.some((t) => t.id === created.id)).toBe(false);
+
+    // Batch redo runs oldest-first (op1 then op2)
+    const redoneBatch = applyTaskOperationBatch(
+      undoneBatch.next,
+      [{ ...op1, undone: true }, { ...op2, undone: true }],
+      "redo",
+      stamp,
+    );
+    expect(redoneBatch.appliedIds).toEqual(["op1", "op2"]);
+    expect(redoneBatch.next.tasks.find((t) => t.id === created.id)?.title).toBe("Edited redo");
+
+    // Redo refuses if task already exists with conflicting state
+    expect(redoTaskChanges(afterEdit, createUndo, stamp)).toBe(afterEdit);
   });
 
   it("undoes a promoted subtask and persists a tombstone while keeping new work", () => {

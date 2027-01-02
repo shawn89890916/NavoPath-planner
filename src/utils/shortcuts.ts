@@ -211,6 +211,8 @@ export function matchChordShortcut(
   ) || null;
 }
 
+const REPEATABLE_SHORTCUT_IDS = new Set(["previous-date", "next-date", "task-duration-dec", "task-duration-inc"]);
+
 export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinition[] = SHORTCUTS): ShortcutDefinition | null {
   if (event.defaultPrevented || event.isComposing) return null;
   const typing = isTypingContext(event.target);
@@ -222,6 +224,7 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
   const hasPrimary = event.ctrlKey || event.metaKey;
   return shortcuts.find((shortcut) => {
     if (shortcut.scope === "chord" || shortcut.scope === "placement" || shortcut.scope === "drawer") return false;
+    if (event.repeat && !REPEATABLE_SHORTCUT_IDS.has(shortcut.id)) return false;
     return shortcut.keys.some((combo) => {
       if (CONTEXTUAL_KEYS.has(combo)) return false;
       if (combo === "Ctrl/Cmd+Shift+Z") return hasPrimary && event.shiftKey && !event.altKey && !event.repeat && key === "Z";
@@ -243,6 +246,13 @@ export function matchShortcut(event: KeyboardEvent, shortcuts: ShortcutDefinitio
 
 export function getShortcutById(id: string, shortcuts: ShortcutDefinition[] = SHORTCUTS): ShortcutDefinition | undefined {
   return shortcuts.find((shortcut) => shortcut.id === id);
+}
+
+export function isVoiceTriggerKey(event: KeyboardEvent, shortcut = "Alt+N"): boolean {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+  const k = shortcut.split("+").pop()?.trim().toLowerCase() || "n";
+  const expectedCode = k === "space" ? "Space" : k.length === 1 ? `Key${k.toUpperCase()}` : "";
+  return event.key.toLowerCase() === k || (Boolean(expectedCode) && event.code === expectedCode);
 }
 
 export function shortcutTooltipAttrs(label: string, combo?: string, shortcutId?: string) {

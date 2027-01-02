@@ -3586,45 +3586,42 @@ if (cached?.data && cached?.settings) {
     const isUndone = () => Boolean(findOp().undone);
     operation = findOp();
     if (!canUndo(operation)) return Promise.resolve(false);
+    if (operation.sync) return undoSyncOperation(operation, isStillTarget).then(isUndone).catch(fail);
+    const h = taskBatchHost();
     if (operation.externalActivity) {
       return import("./reading/readingActivityHost").then(async ({ undoReadingActivity }) => {
         await undoReadingActivity(operation, {
-          getData: () => isStillTarget() ? dataRef.current : null,
-          getWorkspaceKey: () => loadedWorkspaceKeyRef.current,
+          ...h, getData: () => isStillTarget() ? dataRef.current : null,
           saveData: (next, source) => saveData(next, source, undefined, { reversesOperationId: operation.id }),
-          preserveTimelineViewport: preserveTimelineViewportOnNextDataChange,
-          markUndone: (workspaceKey, id) => changeTaskOperations(workspaceKey, entries => entries.map(entry => entry.id === id ? { ...entry, undone: true } : entry)),
-          showToast, lang,
+          preserveTimelineViewport: h.preserveViewport,
+          markUndone: (wk, id) => changeTaskOperations(wk, es => es.map(e => e.id === id ? { ...e, undone: true } : e)),
         });
         return isUndone();
       }).catch(fail);
     }
-    if (operation.sync) return undoSyncOperation(operation, isStillTarget).then(isUndone).catch(fail);
-    return import("./utils/taskUndoRestore").then(({ undoTaskChanges, intentReplay }) => {
-      const latest = dataRef.current, action = findOp();
-      if (!latest || !canUndo(action)) return false;
-      const next = undoTaskChanges(latest, action.undo, workspaceNow().toISOString());
-      if (next === latest) {
-        showToast(lang === "zh" ? "相关记录已有后续改动，暂时无法撤销。" : "Related records have since changed. This action can’t be undone yet.");
-        return false;
-      }
-      preserveTimelineViewportOnNextDataChange();
-      void saveData(next, "undo", undefined, { reversesOperationId: action.id });
-      changeTaskOperations(action.workspaceKey, entries => entries.map(entry => entry.id === action.id ? { ...entry, undone: true } : entry));
-      setAiMessages((ms) => ms.some((m) => m.importCommit?.operationId === action.id)
-        ? ms.map((m) => m.importCommit?.operationId === action.id ? { ...m, actionState: "undone", importCommit: undefined } : m)
-        : ms);
-      const replay = intentReplay(action);
-      if (replay) {
+    return withUndoRestore(({ runUndoOperation }) => runUndoOperation(operation, {
+      ...h, canUndo,
+      onIntentReplay: (replay) => {
         intentRedo.current.push(replay);
         showToastWithAction(t(lang, "toast.undone"), lang === "zh" ? "重做" : "Redo", () => redoIntent(replay));
-        return true;
-      }
-      intentRedo.current = [];
-      showToast(t(lang, "toast.undone"), action.kind === "schedule" ? "candidate" : undefined);
-      return true;
-    }).catch(fail);
+      },
+      toastUndone: (kind) => showToast(t(lang, "toast.undone"), kind === "schedule" ? "candidate" : undefined),
+    })).catch(fail);
   }
+  function withUndoRestore<T>(run: (mod: typeof import("./utils/taskUndoRestore")) => T) {
+    return import("./utils/taskUndoRestore").then(run);
+  }
+  const taskBatchHost = () => {
+    const s = syncBatchHost(), now = workspaceNow(), k = s.getWorkspaceKey();
+    return {
+      ...s, workspaceKey: k, nowMs: now.getTime(), nowIso: now.toISOString(), retentionMs: TASK_OPERATION_RETENTION_MS,
+      save: (n: PlannerData, id?: string) => void saveData(n, "undo", undefined, id ? { reversesOperationId: id } : undefined),
+      updateOps: (u: (e: TaskOperation[]) => TaskOperation[]) => changeTaskOperations(k, u),
+      markAiUndone: (ids: ReadonlySet<string>) => setAiMessages((ms) => ms.map((m) => m.importCommit?.operationId && ids.has(m.importCommit.operationId) ? { ...m, actionState: "undone", importCommit: undefined } : m)),
+      clearIntentRedo: () => { intentRedo.current = []; },
+      undoSingleSpecial: undoTaskOperation,
+    };
+  };
   async function persistData(next: PlannerData) {
     const skipBackup = replayingBackupData.current.delete(next) || next === dataRef.current;
     const mutation = analyticsMutations.get(next);
@@ -10020,6 +10017,9 @@ if (cached?.data && cached?.settings) {
   const [voiceHudSession, setVoiceHudSession] = useState<{ id: number; pressedAt: number; released: boolean; retriggerSeq?: number; retriggerAt?: number; retriggerReleased?: boolean } | null>(null);
   const voiceHudSessionRef = useRef<{ id: number; pressedAt: number; released: boolean; retriggerSeq?: number; retriggerAt?: number; retriggerReleased?: boolean } | null>(null);
   voiceHudSessionRef.current = voiceHudSession;
+  const electronVoiceHudActiveRef = useRef(false);
+  const voiceShortcutGuardUntilRef = useRef(0);
+  const guardVoice = (t = Date.now()) => { voiceShortcutGuardUntilRef.current = t + 450; };
   const [electronVoiceRegistered, setElectronVoiceRegistered] = useState(true);
   const [coursePopover, setCoursePopover] = useState<{ background: TimelineBackgroundSlice; anchor: { x: number; y: number }; mode: "actions" | "reschedule" } | null>(null);
   const voiceContextLabel = `${shelfTreeOpen ? (lang === "zh" ? "规划页" : "Planning") : (lang === "zh" ? "执行页" : "Execute")} · ${selectedDate}`;
@@ -10033,7 +10033,7 @@ if (cached?.data && cached?.settings) {
     localOps: {
       openPlanning: openTreeView, openExecute: showTimelineWorkspace, setTimelineView, setSelectedDate, goToNow, saveSettings, saveData,
       normalizeDuration: normalizeTaskDuration, normalizeStart: normalizeTaskStartTime, createScheduledRecord,
-      openSettings: (category) => openSettingsSection({ category: category as import("./settingsNavigation").SettingsCategory }),
+      openSettings: (category, anchor) => openSettingsSection({ category: category as import("./settingsNavigation").SettingsCategory, ...(anchor ? { anchor } : {}) }),
       openPanel: (p) => p === "ai" ? aiEnabled && setAiOpen(true) : p === "history" ? openTaskHistory() : p === "shortcuts" ? setShortcutsModalOpen(true) : setCommandOpen(true),
       pauseTimer: () => handleWidgetAction({ type: "timerPause" }),
       startTimer: (taskId) => handleWidgetAction({ type: "timerStart", taskId }),
@@ -10069,8 +10069,9 @@ if (cached?.data && cached?.settings) {
     let dispose = () => {};
     let active = true;
     void api.getConfig().then((cfg) => active && setElectronVoiceRegistered(Boolean(cfg?.registered))).catch(() => {});
+    const offState = api.onState?.((s) => { if (active) { electronVoiceHudActiveRef.current = Boolean(s?.active); guardVoice(); } });
     void import("./voiceHudBridge").then(({ attachElectronVoiceHud }) => { if (active) dispose = attachElectronVoiceHud(() => voiceHostRef.current); });
-    return () => { active = false; dispose(); };
+    return () => { active = false; offState?.(); dispose(); };
   }, [productDemo]);
   useEffect(() => {
     if (productDemo || !window.desktopApi?.voiceHud?.syncTheme) return;
@@ -10085,11 +10086,17 @@ if (cached?.data && cached?.settings) {
       dispose = attachWebVoiceShortcut(
         settings?.voiceHudShortcut || "Alt+N",
         () => Boolean(voiceHudSessionRef.current),
-        (now) => setVoiceHudSession((prev) => prev
-          ? { ...prev, retriggerSeq: (prev.retriggerSeq || 0) + 1, retriggerAt: now, retriggerReleased: false }
-          : { id: now, pressedAt: now, released: false }),
-        () => setVoiceHudSession((prev) => !prev ? prev
-          : (prev.retriggerSeq ? { ...prev, retriggerReleased: true } : (!prev.released ? { ...prev, released: true } : prev))),
+        (now) => {
+          guardVoice(now);
+          setVoiceHudSession((prev) => prev
+            ? { ...prev, retriggerSeq: (prev.retriggerSeq || 0) + 1, retriggerAt: now, retriggerReleased: false }
+            : { id: now, pressedAt: now, released: false });
+        },
+        () => {
+          guardVoice();
+          setVoiceHudSession((prev) => !prev ? prev
+            : (prev.retriggerSeq ? { ...prev, retriggerReleased: true } : (!prev.released ? { ...prev, released: true } : prev)));
+        },
       );
     });
     return () => { active = false; dispose(); };
@@ -10207,9 +10214,14 @@ if (cached?.data && cached?.settings) {
     };
     const handleShortcut = (event: KeyboardEvent) => {
       if (event.isComposing || (event.target as Element)?.closest?.(".ui-context-root")) return;
+      if (voiceHudSessionRef.current || electronVoiceHudActiveRef.current) return;
       const mod = shortcutsModRef.current;
       const nav = kbdNavModRef.current;
       if (!mod) return;
+      if (Date.now() < voiceShortcutGuardUntilRef.current && settingsRef.current?.voiceHudEnabled !== false && mod.isVoiceTriggerKey(event, settingsRef.current?.voiceHudShortcut)) {
+        event.preventDefault();
+        return;
+      }
 
       // 1. Keyboard Timeline Placement Mode ("键盘拖到时间轴") takes highest priority when active.
       if (mobilePlacementRef.current && !mod.isTypingContext(event.target)) {
@@ -10582,8 +10594,13 @@ if (cached?.data && cached?.settings) {
           break;
       }
     };
+    const handleAltKeyUp = (e: KeyboardEvent) => { if (/^Alt/.test(e.key) || /^Alt/.test(e.code)) guardVoice(); };
     document.addEventListener("keydown", handleShortcut);
-    return () => document.removeEventListener("keydown", handleShortcut);
+    window.addEventListener("keyup", handleAltKeyUp, true);
+    return () => {
+      document.removeEventListener("keydown", handleShortcut);
+      window.removeEventListener("keyup", handleAltKeyUp, true);
+    };
   }, [drawerOpen, quickAddOpen, allDayQuickAdd, monthQuickAdd, aiOpen, utilityPanel, activeExtensionPanel, habitPanel, drag, dragCreate, dragOverlay, mobilePlacement, commandOpen, shortcutsModalOpen, scheduleTemplateOpen, dialog.host, unfinishedNotification, notificationCenterOpen, timelineView, selectedDate, timerTaskId, timerRunning, headerTask, lang, today, fullscreen, isRightTaskPane, aiEnabled, compactLayout, autoScheduleState, mobileExecution]);
 
   const hasOpenEditor = Boolean(drawerOpen || quickAddOpen || allDayQuickAdd || monthQuickAdd || aiOpen || workspacePanel
@@ -11721,7 +11738,15 @@ if (cached?.data && cached?.settings) {
       }} onSave={saveSettings} onSaveProfile={async (patch) => { await saveSettings(patch); await flushPendingSettings({ urgent: true }); }} onWidgetAction={handleWidgetAction} accountScope={layoutAccountScope} onCustomizeToolbar={compactLayout ? undefined : () => setToolbarEditing("toolbar")} onSaveData={saveData} onSaveOperation={saveTaskOperation} onClearChatHistory={() => { void saveData({ ...data, chat: [], aiConversations: [], activeAiConversationId: undefined }); setAiMessages([]); setActiveAiConversationId(""); setAiConversationListOpen(false); setAiMemoryNotice(""); }} onShowAbout={() => window.open(`https://navopath.com/changelog?lang=${lang}`, "_blank", "noopener,noreferrer")} onOpenNotifications={() => setNotificationCenterOpen(true)} onSignOut={authState?.mode === "cloud" && authState.user ? (() => void handleSignOut()) : undefined} onDeleteAccount={authState?.mode === "cloud" && authState.user ? (() => void handleDeleteAccount()) : undefined} onSyncNow={(direction) => handleSyncNow({ direction })} isManualSyncing={isManualSyncing} cloudLogin={!productDemo && !usesLocalPreview() ? cloudAuthForm(true) : undefined} checkCloudAvailability={checkCloudAvailability} offlineCopy={Boolean(window.plannerApi?.offlineWorkspaceAccount)} onOpenDeviceWorkspace={window.plannerApi?.offlineWorkspaceAccount ? () => void leaveOfflineAccountCopy() : undefined} onMergeDeviceWorkspace={!productDemo && !usesLocalPreview() && authState?.user ? () => void mergeDeviceWorkspace() : undefined} cloudReady={authState?.mode === "cloud" && Boolean(authState?.user)} accounts={accountRegistry.accounts} activeAccountId={authState?.mode === "cloud" && authState.user ? authState.user.id : accountRegistry.activeAccountId} cloudConfigured={!productDemo && !usesLocalPreview() && Boolean(authState?.configured || authState?.mode === "cloud")} accountSwitchBusy={accountBusy} onAddAccount={handleAddAccount} onSwitchAccount={handleSwitchAccount} onSwitchToLocalWorkspace={handleSwitchToLocalWorkspace} onSignOutAccount={handleSignOutAccount} onUpdateAccountMeta={handleUpdateAccountMeta} workspaces={workspaces} activeWorkspaceId={activeWorkspaceId} onSwitchWorkspace={handleSwitchWorkspace} onCreateWorkspace={handleCreateWorkspace} onEditWorkspace={handleEditWorkspace} onDeleteWorkspace={handleDeleteWorkspace} settingsSavePhase={saveFeedback.settings} lang={lang} /></Suspense></ModuleErrorBoundary>}
       {utilityPanel === "extension" && activeExtensionPanel && <RightUtilityPanel focusOnOpen={activeExtensionPanel.nativeMode === "activity-history"} label={activeExtensionPanel.nativeMode === "activity-history" ? (lang === "zh" ? "活动历史" : "Activity history") : activeExtensionPanel.name} closeLabel={t(lang, "settings.close")} className="df-extension-utility" onClose={() => closeUtilityPanel()}>
         {activeExtensionPanel.nativeMode === "activity-history" ? <Suspense fallback={<div className="df-shelf-loading" role="status">{lang === "zh" ? "正在打开…" : "Opening…"}</div>}>
-          <TaskOperationHistory operations={taskOperations} projects={projects} lang={lang} now={workspaceNow()} label={lang === "zh" ? "活动历史" : "Activity history"} onUndo={undoTaskOperation} />
+          <TaskOperationHistory
+            operations={taskOperations}
+            projects={projects}
+            lang={lang}
+            now={workspaceNow()}
+            label={lang === "zh" ? "活动历史" : "Activity history"}
+            onUndo={undoTaskOperation}
+            historyHost={taskBatchHost}
+          />
         </Suspense> : <div className="df-extension-page-content"><ExtensionMount contribution={activeExtensionPanel} lang={lang} /></div>}
       </RightUtilityPanel>}
       {focusOverlayMode && (

@@ -1,3 +1,4 @@
+import { renderHighlightedTitle } from "./searchHighlight";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Language, PlannerData, Settings, Task } from "../types";
 import type { AiSemanticSearchMatch } from "../aiAssistantApi";
@@ -8,26 +9,6 @@ import { TaskBlock, TaskBlockContent, TaskBlockDuration, TaskBlockRow, TaskCheck
 import { Button, CloseButton } from "./UiPrimitives";
 import { UiCheckIcon, UiCommandKindIcon, UiSearchIcon, UiSparklesIcon } from "./UiIcons";
 import { ShortcutKeys } from "./ShortcutKeys";
-
-function renderHighlightedTitle(title: string, query: string) {
-  const trimmed = query.trim();
-  if (!trimmed) return title;
-  const idx = title.toLowerCase().indexOf(trimmed.toLowerCase());
-  if (idx < 0) return title;
-  // Center the visible snippet around late matches in long titles so match tokens are never hidden by ellipsis.
-  const startOffset = idx > 28 ? Math.max(0, idx - 16) : 0;
-  const prefix = startOffset > 0 ? "…" : "";
-  const visible = title.slice(startOffset);
-  const localIdx = idx - startOffset;
-  return (
-    <>
-      {prefix}
-      {visible.slice(0, localIdx)}
-      <mark className="df-command-mark">{visible.slice(localIdx, localIdx + trimmed.length)}</mark>
-      {visible.slice(localIdx + trimmed.length)}
-    </>
-  );
-}
 
 function formatSearchDuration(minutes?: number): string | null {
   if (!minutes || !Number.isFinite(minutes) || minutes <= 0) return null;

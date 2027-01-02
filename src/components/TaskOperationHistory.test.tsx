@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { describe, expect, it, vi } from "vitest";
 import { createDemoData } from "../productDemoData";
 import { captureTaskUndo } from "../utils/taskUndo";
 import type { Task, TimeEntry } from "../types";
-import { describeOperationDetails, type TaskOperation } from "./TaskOperationHistory";
+import TaskOperationHistory, { describeOperationDetails, type TaskOperation } from "./TaskOperationHistory";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const dates = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric" });
 const calendar = new Intl.DateTimeFormat("en-GB", { year: "numeric", month: "short", day: "numeric" });
@@ -74,6 +77,80 @@ describe("activity history descriptions", () => {
     const memOp: TaskOperation = { id: "op4", workspaceKey: "local", at: now, kind: "create", titles: [memory.content], undo: captureTaskUndo(data, { ...data, aiMemories: [memory] }) };
     expect(describeOperationDetails(memOp, "en", data.projects, dates, calendar)).toEqual(["Added AI memory “Prefer quiet blocks”"]);
     expect(describeOperationDetails(memOp, "zh", data.projects, dates, calendar)).toEqual(["添加 AI 记忆 「Prefer quiet blocks」"]);
+  });
+});
+
+describe("TaskOperationHistory interactions", () => {
+  it("supports Shift+click range selection, time-range presets, batch undo/delete, and clicking undone to redo", async () => {
+    const data = createDemoData("zh", "planning", 0);
+    const now = new Date("2027-01-02T12:00:00");
+    const makeOp = (id: string, minutesAgo: number, undone = false): TaskOperation => {
+      const task = { ...data.tasks[0], id: `t-${id}`, title: `Task ${id}` };
+      return {
+        id,
+        workspaceKey: "local",
+        at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(),
+        kind: "create",
+        titles: [task.title],
+        undo: captureTaskUndo(data, { ...data, tasks: [...data.tasks, task] }),
+        undone,
+      };
+    };
+    const ops = [makeOp("1", 5), makeOp("2", 10, true), makeOp("3", 12), makeOp("4", 90)];
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
+    const onBatchUndo = vi.fn();
+    const onDeleteOperations = vi.fn();
+
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(
+        <TaskOperationHistory
+          operations={ops}
+          projects={data.projects}
+          lang="zh"
+          now={now}
+          label="活动历史"
+          onUndo={onUndo}
+          onRedo={onRedo}
+          onBatchUndo={onBatchUndo}
+          onDeleteOperations={onDeleteOperations}
+        />,
+      );
+    });
+
+    // Click row 0 then Shift+click row 2 -> selects rows 0, 1, 2
+    const rowChecks = () => tree.root.findAll((node) => node.type === "input" && node.props.type === "checkbox" && node.props["aria-label"]?.startsWith("选择"));
+    await act(async () => { rowChecks()[0].props.onClick({ shiftKey: false, stopPropagation: () => {} }); });
+    await act(async () => { rowChecks()[2].props.onClick({ shiftKey: true, stopPropagation: () => {} }); });
+    expect(tree.root.findByProps({ className: "df-task-history-batch-count" }).children.join("")).toContain("3");
+
+    // Batch undo invokes onBatchUndo with only the non-undone ops (op 1 & op 3)
+    const batchUndoBtn = tree.root.findByProps({ className: "df-task-history-batch-actions" })
+      .findAllByType("button").find((b) => b.children.join("").includes("撤回 (2)"));
+    expect(batchUndoBtn).toBeTruthy();
+    await act(async () => { batchUndoBtn!.props.onClick(); });
+    expect(onBatchUndo).toHaveBeenCalledTimes(1);
+    expect(onBatchUndo.mock.calls[0][0].map((o: TaskOperation) => o.id)).toEqual(["1", "3"]);
+
+    // Click "已撤回" on row 1 to cancel undo (redo)
+    const redoBtn = tree.root.findByProps({ className: "df-task-history-undone is-redoable" });
+    await act(async () => { redoBtn.props.onClick(); });
+    expect(onRedo).toHaveBeenCalledTimes(1);
+    expect(onRedo.mock.calls[0][0].id).toBe("2");
+
+    // Time range preset "最近 15 分钟" selects ops 1, 2, 3 and deletes them
+    const rangeToggle = tree.root.findByProps({ className: "df-task-history-range-toggle" });
+    await act(async () => { rangeToggle.props.onClick(); });
+    const preset15 = tree.root.findByProps({ className: "df-task-history-range-presets" })
+      .findAllByType("button").find((b) => b.children.join("").includes("15 分钟"));
+    await act(async () => { preset15!.props.onClick(); });
+    const deleteRangeBtn = tree.root.findByProps({ className: "df-task-history-range-actions" })
+      .findAllByType("button").find((b) => b.children.join("").includes("删除该时段"));
+    await act(async () => { deleteRangeBtn!.props.onClick(); });
+    expect(onDeleteOperations).toHaveBeenCalledWith(["1", "2", "3"]);
+
+    act(() => tree.unmount());
   });
 });
 

@@ -284,6 +284,13 @@ test("voice-hud status fallback-text sets typing phase, holding-inline disables 
 
   h.ipcListeners.get("voice-hud:action")(sender, { type: "focus-entity", entity: "task", targetId: "t1" });
   assert.equal(h.getShowMainCalls(), 1);
+  h.ipcListeners.get("voice-hud:action")(sender, { type: "open-settings", category: "plugins", anchor: "ai-provider" });
+  assert.equal(h.getShowMainCalls(), 2);
+
+  h.ipcListeners.get("voice-hud:hide")(sender);
+  assert.equal(h.service.getPhase(), "idle");
+  assert.equal(h.mainSent.some((item) => item.channel === "voice-hud:state" && item.payload.active === true && item.payload.phase === "holding"), true);
+  assert.equal(h.mainSent.some((item) => item.channel === "voice-hud:state" && item.payload.active === false && item.payload.phase === "idle"), true);
   h.service.dispose();
 });
 

@@ -1152,7 +1152,8 @@ declare global {
         sendStatus: (payload: unknown) => void;
         onAudioCommand: (listener: (payload: { audioBase64: string; mimeType: string; durationMs: number; conversationId?: string }) => void) => () => void;
         onTextCommand: (listener: (payload: { text: string; conversationId?: string }) => void) => () => void;
-        onAction: (listener: (payload: { type: string; runId?: string; localUndoId?: string; text?: string; conversationId?: string; entity?: string; targetId?: string; date?: string; start?: string }) => void) => () => void;
+        onAction: (listener: (payload: { type: string; runId?: string; localUndoId?: string; text?: string; conversationId?: string; entity?: string; targetId?: string; date?: string; start?: string; category?: string; anchor?: string }) => void) => () => void;
+        onState?: (listener: (payload: { active: boolean; phase: string }) => void) => () => void;
       };
       onWorkspaceIdle?: (listener: (idle: boolean) => void) => () => void;
       desktopChrome?: "win" | "mac" | "none";

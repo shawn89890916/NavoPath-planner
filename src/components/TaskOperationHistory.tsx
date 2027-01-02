@@ -1,11 +1,13 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "./EmptyState";
 import { t } from "../i18n";
 import type { Language, Project, Subtask, Task, TimelineRecord, TimeEntry } from "../types";
 import { isIsoDate } from "../utils/localDate";
 import type { TaskUndo } from "../utils/taskUndo";
+import { canRedoTaskOperation, runBatchOperation, runDeleteOperations, runRedoOperation, type TaskBatchHost } from "../utils/taskUndoRestore";
 import type { SyncBatchUndo } from "../utils/syncBatchUndo";
 import { countDoneSubtasks, countSubtasks } from "../utils/treeOrder";
-import { UndoButton } from "./UiPrimitives";
+import { Button, UndoButton } from "./UiPrimitives";
 
 const operationVerbs = {
   create: ["创建了", "Created"],
@@ -225,15 +227,42 @@ export function describeOperationDetails(operation: TaskOperation, lang: Languag
   return details;
 }
 
-export default function TaskOperationHistory({ operations, projects, lang, now, label, onUndo }: {
+function toLocalDateTimeInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export default function TaskOperationHistory({
+  operations,
+  projects,
+  lang,
+  now,
+  label,
+  onUndo,
+  onRedo,
+  onBatchUndo,
+  onBatchRedo,
+  onDeleteOperations,
+  historyHost,
+}: {
   operations: TaskOperation[];
   projects: Project[];
   lang: Language;
   now: Date;
   label: string;
-  onUndo: (operation: TaskOperation) => void;
+  onUndo: (operation: TaskOperation) => void | Promise<unknown>;
+  onRedo?: (operation: TaskOperation) => void | Promise<unknown>;
+  onBatchUndo?: (operations: TaskOperation[]) => void | Promise<unknown>;
+  onBatchRedo?: (operations: TaskOperation[]) => void | Promise<unknown>;
+  onDeleteOperations?: (ids: string[]) => void | Promise<unknown>;
+  historyHost?: () => TaskBatchHost;
 }) {
-  const locale = lang === "zh" ? "zh-CN" : "en-GB";
+  const effectiveRedo = onRedo ?? (historyHost ? (op: TaskOperation) => runRedoOperation(op, historyHost()) : undefined);
+  const effectiveBatchUndo = onBatchUndo ?? (historyHost ? (ops: TaskOperation[]) => runBatchOperation(ops, "undo", historyHost()) : undefined);
+  const effectiveBatchRedo = onBatchRedo ?? (historyHost ? (ops: TaskOperation[]) => runBatchOperation(ops, "redo", historyHost()) : undefined);
+  const effectiveDelete = onDeleteOperations ?? (historyHost ? (ids: string[]) => runDeleteOperations(ids, historyHost()) : undefined);
+  const zh = lang === "zh";
+  const locale = zh ? "zh-CN" : "en-GB";
   const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const calendar = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
   const dates = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
@@ -242,42 +271,295 @@ export default function TaskOperationHistory({ operations, projects, lang, now, 
   const todayLabel = calendar.format(now);
   const yesterdayLabel = calendar.format(yesterday);
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [rangeStart, setRangeStart] = useState("");
+  const [rangeEnd, setRangeEnd] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const lastClickedIndexRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const valid = new Set(operations.map((op) => op.id));
+    setSelectedIds((prev) => {
+      if (!prev.size) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (valid.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [operations]);
+
+  const selectedOps = useMemo(
+    () => operations.filter((op) => selectedIds.has(op.id)),
+    [operations, selectedIds],
+  );
+  const undoableSelected = useMemo(() => selectedOps.filter((op) => !op.undone), [selectedOps]);
+  const redoableSelected = useMemo(
+    () => selectedOps.filter((op) => Boolean(op.undone) && canRedoTaskOperation(op)),
+    [selectedOps],
+  );
+  const allSelected = operations.length > 0 && selectedIds.size === operations.length;
+  const someSelected = selectedIds.size > 0 && !allSelected;
+
+  const rangeMatchedIds = useMemo(() => {
+    const startMs = rangeStart ? Date.parse(rangeStart) : -Infinity;
+    const endMs = rangeEnd ? Date.parse(rangeEnd) + 59_999 : Infinity;
+    if (!Number.isFinite(startMs) && !Number.isFinite(endMs)) return [];
+    if (rangeStart && Number.isNaN(startMs)) return [];
+    if (rangeEnd && Number.isNaN(endMs)) return [];
+    if (!rangeStart && !rangeEnd) return [];
+    return operations
+      .filter((op) => {
+        const ms = Date.parse(op.at);
+        return ms >= startMs && ms <= endMs;
+      })
+      .map((op) => op.id);
+  }, [operations, rangeStart, rangeEnd]);
+
+  const applyRangePreset = (preset: "15m" | "1h" | "today") => {
+    const end = new Date(now);
+    const start = new Date(now);
+    if (preset === "15m") start.setMinutes(start.getMinutes() - 15);
+    else if (preset === "1h") start.setHours(start.getHours() - 1);
+    else start.setHours(0, 0, 0, 0);
+    const startStr = toLocalDateTimeInput(start);
+    const endStr = toLocalDateTimeInput(end);
+    setRangeStart(startStr);
+    setRangeEnd(endStr);
+    const startMs = start.getTime();
+    const endMs = end.getTime() + 59_999;
+    setSelectedIds(new Set(operations.filter((op) => {
+      const ms = Date.parse(op.at);
+      return ms >= startMs && ms <= endMs;
+    }).map((op) => op.id)));
+  };
+
+  const toggleRow = (index: number, id: string, shiftKey: boolean) => {
+    const anchor = lastClickedIndexRef.current;
+    if (shiftKey && anchor !== null && anchor >= 0 && anchor < operations.length) {
+      const lo = Math.min(anchor, index);
+      const hi = Math.max(anchor, index);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (let i = lo; i <= hi; i += 1) next.add(operations[i].id);
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+    }
+    lastClickedIndexRef.current = index;
+  };
+
+  const runBatchAction = async (kind: "undo" | "redo" | "delete") => {
+    if (batchBusy) return;
+    setBatchBusy(true);
+    try {
+      if (kind === "undo" && undoableSelected.length) {
+        if (effectiveBatchUndo) await effectiveBatchUndo(undoableSelected);
+        else for (const op of undoableSelected) await onUndo(op);
+      } else if (kind === "redo" && redoableSelected.length) {
+        if (effectiveBatchRedo) await effectiveBatchRedo(redoableSelected);
+        else if (effectiveRedo) for (const op of redoableSelected) await effectiveRedo(op);
+      } else if (kind === "delete" && selectedOps.length && effectiveDelete) {
+        await effectiveDelete(selectedOps.map((op) => op.id));
+      }
+      setSelectedIds(new Set());
+      lastClickedIndexRef.current = null;
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
   return (
     <section className="df-task-history" aria-label={label}>
       {operations.length === 0 ? (
-        <EmptyState compact title={lang === "zh" ? "最近三天没有任务操作" : "No task activity in the last three days"} />
+        <EmptyState compact title={zh ? "最近三天没有任务操作" : "No task activity in the last three days"} />
       ) : (
-        <ol className="df-task-history-list">
-          {operations.map((operation) => {
-            const date = new Date(operation.at);
-            const day = calendar.format(date);
-            const dayLabel = day === todayLabel ? (lang === "zh" ? "今天" : "Today")
-              : day === yesterdayLabel ? (lang === "zh" ? "昨天" : "Yesterday") : day;
-            const description = describeOperation(operation, lang);
-            const details = describeOperationDetails(operation, lang, projects, dates, calendar);
-            return (
-              <li className="df-task-history-row" key={operation.id} tabIndex={-1}>
-                <div>
-                  <time dateTime={operation.at} title={`${day} ${clock.format(date)}`}>{dayLabel} {clock.format(date)}</time>
-                  <p>{description}</p>
-                  {details.map((detail, index) => <p key={index} className="df-task-history-detail">{detail}</p>)}
+        <>
+          <div className="df-task-history-toolbar">
+            <label className="df-task-history-select-all">
+              <input
+                type="checkbox"
+                className="df-task-history-check"
+                checked={allSelected}
+                ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                onChange={(event) => {
+                  lastClickedIndexRef.current = null;
+                  setSelectedIds(event.target.checked ? new Set(operations.map((op) => op.id)) : new Set());
+                }}
+              />
+              <span>{zh ? "全选" : "Select all"}</span>
+            </label>
+            <Button
+              variant="text"
+              className="df-task-history-range-toggle"
+              aria-expanded={rangeOpen}
+              onClick={() => setRangeOpen((open) => !open)}
+            >
+              {zh ? "按时间段" : "Time range"}
+            </Button>
+          </div>
+          <div className="df-task-history-range-collapse" data-open={rangeOpen ? "true" : "false"} aria-hidden={!rangeOpen}>
+            <div className="df-task-history-range-clip">
+              <div className="df-task-history-range-panel">
+                <div className="df-task-history-range-presets">
+                  <Button onClick={() => applyRangePreset("15m")}>{zh ? "最近 15 分钟" : "Last 15m"}</Button>
+                  <Button onClick={() => applyRangePreset("1h")}>{zh ? "最近 1 小时" : "Last 1h"}</Button>
+                  <Button onClick={() => applyRangePreset("today")}>{zh ? "今天" : "Today"}</Button>
                 </div>
-                {operation.undone ? (
-                  <span className="df-task-history-undone" role="status">{lang === "zh" ? "已撤销" : "Undone"}</span>
-                ) : (
-                  <UndoButton aria-label={`${t(lang, "toast.undo")} · ${description}`} onClick={(event) => {
-                    if (event.currentTarget.matches(":focus-visible")) {
-                      event.currentTarget.closest("li")?.focus({ preventScroll: true });
-                    }
-                    onUndo(operation);
-                  }}>
-                    {t(lang, "toast.undo")}
+                <div className="df-task-history-range-inputs">
+                  <input
+                    type="datetime-local"
+                    aria-label={zh ? "开始时间" : "Start time"}
+                    value={rangeStart}
+                    onChange={(event) => setRangeStart(event.target.value)}
+                  />
+                  <span aria-hidden="true">–</span>
+                  <input
+                    type="datetime-local"
+                    aria-label={zh ? "结束时间" : "End time"}
+                    value={rangeEnd}
+                    onChange={(event) => setRangeEnd(event.target.value)}
+                  />
+                </div>
+                <div className="df-task-history-range-actions">
+                  <Button
+                    disabled={!rangeMatchedIds.length}
+                    onClick={() => {
+                      setSelectedIds(new Set(rangeMatchedIds));
+                      lastClickedIndexRef.current = null;
+                    }}
+                  >
+                    {zh ? `选中该时段 (${rangeMatchedIds.length})` : `Select range (${rangeMatchedIds.length})`}
+                  </Button>
+                  {effectiveDelete && rangeMatchedIds.length > 0 && (
+                    <Button
+                      className="df-task-history-danger-btn"
+                      disabled={batchBusy}
+                      onClick={() => {
+                        setBatchBusy(true);
+                        void Promise.resolve(effectiveDelete(rangeMatchedIds)).finally(() => {
+                          setBatchBusy(false);
+                          setSelectedIds(new Set());
+                        });
+                      }}
+                    >
+                      {zh ? "删除该时段记录" : "Delete range"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+          {selectedIds.size > 0 && (
+            <div className="df-task-history-batch" role="region" aria-label={zh ? "批量操作" : "Batch actions"}>
+              <span className="df-task-history-batch-count">
+                {zh ? `已选 ${selectedIds.size} 项` : `${selectedIds.size} selected`}
+              </span>
+              <div className="df-task-history-batch-actions">
+                {undoableSelected.length > 0 && (
+                  <UndoButton disabled={batchBusy} onClick={() => void runBatchAction("undo")}>
+                    {batchBusy ? (zh ? "撤回中…" : "Undoing…") : (zh ? `撤回 (${undoableSelected.length})` : `Undo (${undoableSelected.length})`)}
                   </UndoButton>
                 )}
-              </li>
-            );
-          })}
-        </ol>
+                {redoableSelected.length > 0 && effectiveRedo && (
+                  <Button disabled={batchBusy} onClick={() => void runBatchAction("redo")}>
+                    {zh ? `取消撤回 (${redoableSelected.length})` : `Redo (${redoableSelected.length})`}
+                  </Button>
+                )}
+                {effectiveDelete && (
+                  <Button className="df-task-history-danger-btn" disabled={batchBusy} onClick={() => void runBatchAction("delete")}>
+                    {zh ? "删除记录" : "Delete"}
+                  </Button>
+                )}
+                <Button variant="text" disabled={batchBusy} onClick={() => { setSelectedIds(new Set()); lastClickedIndexRef.current = null; }}>
+                  {zh ? "取消" : "Clear"}
+                </Button>
+              </div>
+            </div>
+          )}
+          <ol className="df-task-history-list">
+            {operations.map((operation, index) => {
+              const date = new Date(operation.at);
+              const day = calendar.format(date);
+              const dayLabel = day === todayLabel ? (zh ? "今天" : "Today")
+                : day === yesterdayLabel ? (zh ? "昨天" : "Yesterday") : day;
+              const description = describeOperation(operation, lang);
+              const details = describeOperationDetails(operation, lang, projects, dates, calendar);
+              const selected = selectedIds.has(operation.id);
+              const redoable = Boolean(operation.undone && effectiveRedo && canRedoTaskOperation(operation));
+              const isBusy = busyId === operation.id || batchBusy;
+              return (
+                <li className={`df-task-history-row${selected ? " is-selected" : ""}`} key={operation.id} tabIndex={-1}>
+                  <input
+                    type="checkbox"
+                    className="df-task-history-check"
+                    checked={selected}
+                    aria-label={`${zh ? "选择" : "Select"} · ${description}`}
+                    onChange={() => {}}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleRow(index, operation.id, event.shiftKey);
+                    }}
+                  />
+                  <div>
+                    <time dateTime={operation.at} title={`${day} ${clock.format(date)}`}>{dayLabel} {clock.format(date)}</time>
+                    <p>{description}</p>
+                    {details.map((detail, detailIndex) => <p key={detailIndex} className="df-task-history-detail">{detail}</p>)}
+                  </div>
+                  {operation.undone ? (
+                    redoable ? (
+                      <button
+                        type="button"
+                        className="df-task-history-undone is-redoable"
+                        disabled={isBusy}
+                        title={zh ? "点击取消撤回（恢复此操作）" : "Click to cancel undo and restore"}
+                        aria-label={zh ? `取消撤回 · ${description}` : `Cancel undo · ${description}`}
+                        onClick={() => {
+                          setBusyId(operation.id);
+                          void Promise.resolve(effectiveRedo!(operation)).finally(() => setBusyId((cur) => cur === operation.id ? null : cur));
+                        }}
+                      >
+                        {busyId === operation.id ? (zh ? "恢复中…" : "Restoring…") : (zh ? "已撤回" : "Undone")}
+                      </button>
+                    ) : (
+                      <span
+                        className="df-task-history-undone"
+                        role="status"
+                        title={zh ? "此记录不支持取消撤回" : "This entry cannot be restored"}
+                      >
+                        {zh ? "已撤回" : "Undone"}
+                      </span>
+                    )
+                  ) : (
+                    <UndoButton
+                      disabled={isBusy}
+                      aria-label={`${t(lang, "toast.undo")} · ${description}`}
+                      onClick={(event) => {
+                        if (event.currentTarget.matches(":focus-visible")) {
+                          event.currentTarget.closest("li")?.focus({ preventScroll: true });
+                        }
+                        setBusyId(operation.id);
+                        void Promise.resolve(onUndo(operation)).finally(() => setBusyId((cur) => cur === operation.id ? null : cur));
+                      }}
+                    >
+                      {t(lang, "toast.undo")}
+                    </UndoButton>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
     </section>
   );
