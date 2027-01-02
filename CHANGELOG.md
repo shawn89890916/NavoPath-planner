@@ -2,6 +2,17 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 60
+
+#### 改进
+
+- 语音浮窗换用极简暖纸声波，扁平优雅收起
+- 跳转按钮直达对应任务日期并闪烁聚焦提示
+
+#### 修复
+
+- 修复 AI 打勾未同步时间轴与浮窗按钮难点击
+
 ### Desktop · 2.2.3 Beta 59
 
 #### 改进
@@ -35,17 +46,18 @@
 
 #### 改进
 
-- 快捷浮窗完整适配浅色暖纸与深色中性灰主题，新增可点击结果卡、Markdown 回复、连续对话上下文记忆与 Gemini 能量语音波纹；浮窗已打开时长按 Alt+N 直接在底部录音追问不关闭卡片。
+- 快捷浮窗完整适配浅色暖纸与深色中性灰主题，改用扁平单一纸面与陶土暖色实时声波条，移除计时器、多余按钮与嵌套边框，收起与展开更顺滑；浮窗已打开或处于建议态时长按 Alt+N 直接在底部录音追问不关闭卡片。
+- 未识别到语音时自动给出上下文推荐指令，跳转按钮改为小窗跳大窗图标，点击直达对应任务或日期并触发聚焦框闪烁。
 
 #### 修复
 
-- 修复本地模式下 AI 返回的任务与排程动作未自动执行的问题，并支持一键撤销；修复语音浮窗撤回、打开与继续说按钮点击无响应的问题。
+- 修复本地模式下 AI 返回的任务与排程动作未自动执行的问题，并支持一键撤销；修复 AI 打勾未同步时间轴块完成状态，以及浮窗撤回、打开、继续说与贴合尺寸后的点击无响应问题。
 
 ### Cloud
 
 #### 改进
 
-- 首轮即注入当前视图、当前活跃任务（按运行计时、当前时段与焦点精准识别）、项目、排程与可用空档快照，任务改期原地移动不重复，自动防复制校验并保持多轮语音上下文。
+- 首轮即注入当前视图、当前活跃任务（按运行计时、当前时段与焦点精准识别）、刚结束任务（120 分钟内）、项目、排程与可用空档快照，任务改期原地移动不重复，完成任务自动同步时间轴块勾选状态，并保持多轮语音上下文。
 - 语音转写默认接入 Cloudflare Workers AI（Whisper Large v3 Turbo），无需第三方实名认证或额外配置密钥即可开箱使用，并保留中英文 NavoPath 常用术语提示。
 - 新增语义检索后端能力，为命令面板提供跨语言、同义词与模糊拼写的 AI 语义召回。
 - 优化云端 AI 一键撤回校验，修复对话历史保存后偶发撤销失效的问题。
@@ -4834,6 +4846,17 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 60
+
+#### Improved
+
+- Minimal flat warm-paper voice bar with smooth transitions
+- Jump icon opens exact task date with focus pulse
+
+#### Fixed
+
+- Fixed timeline checkmarks on AI complete and HUD clicks
+
 ### Desktop · 2.2.3 Beta 59
 
 #### Improved
@@ -4867,17 +4890,18 @@
 
 #### Improved
 
-- The quick HUD matches warm light and neutral dark page themes with clickable action cards, Markdown replies, persistent conversation context, and a Gemini-style energy wave; holding Alt+N while open records follow-ups inline at the bottom without closing the card.
+- The quick HUD matches warm light and neutral dark page themes with a flat single-sheet surface and terracotta real-time acoustic waveform bar, removing the timer, redundant buttons, and nested borders for smooth expand/close motion; holding Alt+N while open or on suggestions records follow-ups inline at the bottom without closing the card.
+- Empty or unrecognized voice input now offers one-click contextual recommendations, and the pop-out icon jumps straight to the affected task or date with a brief focus highlight pulse.
 
 #### Fixed
 
-- Fixed local-mode AI task and schedule actions not executing automatically, with one-click undo; fixed unresponsive Undo, Open, and follow-up mic buttons in the voice HUD.
+- Fixed local-mode AI task and schedule actions not executing automatically, with one-click undo; fixed AI task completion not syncing timeline block checkmarks, and fixed unresponsive HUD clicks across Undo, Open, follow-up voice, and tight window sizing.
 
 ### Cloud
 
 #### Improved
 
-- Injects current view, grounded active task (resolved by running timer, active scheduled block, and focus), projects, schedule, and free slots on the first turn; reschedules tasks in-place without duplicates, enforces duplicate-move guardrails, and preserves multi-turn voice context.
+- Injects current view, grounded active task (resolved by running timer, active scheduled block, and focus), recently ended task (within 120 minutes), projects, schedule, and free slots on the first turn; reschedules tasks in-place without duplicates, syncs timeline block checkmarks on task completion, and preserves multi-turn voice context.
 - Enabled out-of-the-box cloud speech transcription via Cloudflare Workers AI (Whisper Large v3 Turbo) with bilingual NavoPath vocabulary hints, requiring no third-party real-name verification or extra API keys.
 - Added AI semantic search reranking for cross-language, synonym, and fuzzy Command Palette queries.
 - Hardened one-click cloud AI Undo against benign chat-history revision updates.

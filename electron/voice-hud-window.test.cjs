@@ -7,6 +7,7 @@ const { PassThrough } = require("node:stream");
 function createFakeHarness({ platform = "win32", nowSeq = [0, 400], deferLoad = false } = {}) {
   const sent = [];
   const mainSent = [];
+  let showMainCalls = 0;
   let registered = new Map();
   let ipcHandlers = new Map();
   let ipcListeners = new Map();
@@ -31,15 +32,17 @@ function createFakeHarness({ platform = "win32", nowSeq = [0, 400], deferLoad = 
       };
       this.ignoreMouseCalls = [];
       this.focusableCalls = [];
+      this.boundsCalls = [];
     }
     triggerLoad() { this._finishLoad?.(); }
     isDestroyed() { return this.destroyed; }
     on() {}
-    setBounds() {}
+    setBounds(b) { this.boundsCalls.push(b); }
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
     setIgnoreMouseEvents(...args) { this.ignoreMouseCalls.push(args); }
     setFocusable(val) { this.focusableCalls.push(val); }
+    focus() {}
     showInactive() { this.shown = true; }
     show() { this.shown = true; }
     hide() { this.shown = false; }
@@ -67,6 +70,7 @@ function createFakeHarness({ platform = "win32", nowSeq = [0, 400], deferLoad = 
       isDestroyed: () => false,
       webContents: { send: (channel, payload) => mainSent.push({ channel, payload }) },
     }),
+    showMainWindow: () => { showMainCalls += 1; },
     now: () => nowSeq[Math.min(nowIdx++, nowSeq.length - 1)],
     createHoldWatcher: (opts) => {
       watcher = {
@@ -84,7 +88,7 @@ function createFakeHarness({ platform = "win32", nowSeq = [0, 400], deferLoad = 
     writePreferences: () => {},
   });
 
-  return { service, sent, mainSent, registered, ipcHandlers, ipcListeners, getWatcher: () => watcher, getWindow: () => lastWindow };
+  return { service, sent, mainSent, registered, ipcHandlers, ipcListeners, getWatcher: () => watcher, getWindow: () => lastWindow, getShowMainCalls: () => showMainCalls };
 }
 
 test("normalizes shortcuts and converts accelerators to virtual keys", () => {
@@ -252,6 +256,34 @@ test("voice-hud:set-interactive passes false without forward flag when interacti
 
   setInteractive(sender, false);
   assert.deepEqual(win.ignoreMouseCalls.at(-1), [true, { forward: true }]);
+  h.service.dispose();
+});
+
+test("voice-hud status fallback-text sets typing phase, holding-inline disables focusable, resize hugs card, and focus-entity shows main window", async () => {
+  const h = createFakeHarness({ nowSeq: [1000, 1450] });
+  h.service.registerIpc();
+  h.service.initShortcut();
+  h.service.triggerShortcutForTest();
+  await new Promise((r) => setImmediate(r));
+  const win = h.getWindow();
+  const sender = { sender: win.webContents };
+
+  h.ipcListeners.get("voice-hud:status")(sender, { phase: "fallback-text" });
+  assert.equal(h.service.getPhase(), "typing");
+  assert.deepEqual(win.ignoreMouseCalls.at(-1), [false]);
+  assert.equal(win.focusableCalls.at(-1), true);
+
+  win.focusableCalls.length = 0;
+  h.service.triggerShortcutForTest();
+  assert.equal(h.service.getPhase(), "holding-inline");
+  assert.equal(win.focusableCalls[0], false);
+
+  h.ipcListeners.get("voice-hud:resize")(sender, { width: 240, height: 80 });
+  assert.equal(win.boundsCalls.at(-1).width, 240);
+  assert.equal(win.boundsCalls.at(-1).height, 80);
+
+  h.ipcListeners.get("voice-hud:action")(sender, { type: "focus-entity", entity: "task", targetId: "t1" });
+  assert.equal(h.getShowMainCalls(), 1);
   h.service.dispose();
 });
 

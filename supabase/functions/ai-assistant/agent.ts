@@ -630,6 +630,96 @@ function restoreCommand(command: AgentCommand, snapshot: Record<string, any> | n
   };
 }
 
+function applyTaskCompletion(
+  data: Record<string, any>,
+  item: Record<string, any>,
+  completed: boolean,
+  timestamp: string,
+  inverseCommands: AgentCommand[],
+  commandId: string,
+  options?: { recordId?: string; date?: string },
+): { updated: Record<string, any>; matchedRecord: Record<string, any> | null } {
+  const existingRecords = Array.isArray(item.timelineRecords) ? item.timelineRecords as Array<Record<string, any>> : null;
+  const targetRecordId = options?.recordId || "";
+  const targetDate = options?.date || "";
+  let targetedSingleRecord = false;
+  let matchedRecord: Record<string, any> | null = null;
+  let nextRecords: Array<Record<string, any>> | undefined;
+
+  if (existingRecords) {
+    const exactMatch = targetRecordId ? existingRecords.find((r) => r && r.id === targetRecordId) : undefined;
+    const dateMatches = !exactMatch && targetDate
+      ? existingRecords.filter((r) => r && r.scheduledDate === targetDate && (!r.executionStatus || r.executionStatus === "scheduled" || r.executionStatus === "completed"))
+      : [];
+    targetedSingleRecord = Boolean(exactMatch);
+    nextRecords = existingRecords.map((r) => {
+      if (!r || r.executionStatus === "cancelled") return r;
+      if (exactMatch) {
+        if (r.id !== exactMatch.id) return r;
+        const nextRec = { ...r, executionStatus: completed ? "completed" : "scheduled" };
+        matchedRecord = nextRec;
+        return nextRec;
+      }
+      if (dateMatches.length > 0) {
+        if (!dateMatches.includes(r)) return r;
+        const nextRec = { ...r, executionStatus: completed ? "completed" : "scheduled" };
+        matchedRecord = nextRec;
+        return nextRec;
+      }
+      if (r.executionStatus && r.executionStatus !== "scheduled" && r.executionStatus !== "completed") return r;
+      const nextRec = { ...r, executionStatus: completed ? "completed" : "scheduled" };
+      matchedRecord = nextRec;
+      return nextRec;
+    });
+  }
+
+  const activeRecords = (nextRecords || []).filter((r) => !r?.executionStatus || r.executionStatus === "scheduled" || r.executionStatus === "completed");
+  const hasRecurrence = Boolean(item.recurrence && item.recurrence.frequency && item.recurrence.frequency !== "none");
+  const taskCompleted = targetedSingleRecord
+    ? (!hasRecurrence && activeRecords.length > 0 && activeRecords.every((r) => r.executionStatus === "completed"))
+    : completed;
+
+  const updated: Record<string, any> = {
+    ...item,
+    completed: taskCompleted,
+    completedAt: taskCompleted ? timestamp : undefined,
+    workflowStatus: taskCompleted ? "done" : (item.workflowStatus === "done" ? "doing" : item.workflowStatus),
+    ...(nextRecords ? { timelineRecords: nextRecords } : {}),
+    ...(!targetedSingleRecord && item.executionStatus ? { executionStatus: completed ? "completed" : "scheduled" } : {}),
+    updatedAt: timestamp,
+  };
+
+  if (typeof item.id === "string" && item.id.startsWith("habit-task-") && Array.isArray(data.habits)) {
+    for (const habit of data.habits) {
+      if (!habit?.id) continue;
+      const prefix = `habit-task-${habit.id}-`;
+      if (item.id.startsWith(prefix)) {
+        const habitDate = item.id.slice(prefix.length);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(habitDate)) {
+          const states = Array.isArray(data.habitDailyStates) ? data.habitDailyStates as Array<Record<string, any>> : (data.habitDailyStates = []);
+          const idx = states.findIndex((s) => s.habitId === habit.id && s.date === habitDate);
+          const prevHabitState = idx === -1 ? null : clone(states[idx]);
+          const nextHabitState = {
+            ...(prevHabitState || {}),
+            id: prevHabitState?.id || generatedId("habit_state"),
+            habitId: habit.id,
+            date: habitDate,
+            completed: taskCompleted,
+            completedAt: taskCompleted ? timestamp : undefined,
+            createdAt: prevHabitState?.createdAt || timestamp,
+            updatedAt: timestamp,
+          };
+          if (idx === -1) states.push(nextHabitState); else states[idx] = nextHabitState;
+          inverseCommands.unshift(restoreCommand({ id: `${commandId}_habit`, entity: "habit", operation: "checkin", targetId: nextHabitState.id }, prevHabitState, "habitDailyStates"));
+        }
+        break;
+      }
+    }
+  }
+
+  return { updated, matchedRecord };
+}
+
 export function executeAgentCommands(
   originalData: Record<string, any>,
   originalSettings: Record<string, any>,
@@ -920,7 +1010,16 @@ export function executeAgentCommands(
       syncDeletion(data, key, command.targetId!, timestamp, true);
     }
     else if (command.operation === "archive") collection[index] = { ...item, archived: true, completed: command.entity === "project" ? true : item.completed, updatedAt: timestamp };
-    else if (command.operation === "complete") collection[index] = { ...item, completed: command.values?.completed !== false, completedAt: command.values?.completed === false ? undefined : timestamp, updatedAt: timestamp };
+    else if (command.operation === "complete") {
+      const completedFlag = command.values?.completed !== false;
+      if (command.entity === "task") {
+        const recordId = boundedText(command.values?.recordId, 200) || undefined;
+        const date = boundedText(command.values?.date, 10) || undefined;
+        collection[index] = applyTaskCompletion(data, item, completedFlag, timestamp, inverseCommands, command.id, { recordId, date }).updated;
+      } else {
+        collection[index] = { ...item, completed: completedFlag, completedAt: completedFlag ? timestamp : undefined, updatedAt: timestamp };
+      }
+    }
     else if (command.operation === "append_subtasks" && command.entity === "task") {
       const subtasks = Array.isArray(command.values?.subtasks) ? command.values?.subtasks as Array<Record<string, unknown>> : [];
       collection[index] = { ...item, subtasks: [...(item.subtasks || []), ...subtasks.slice(0, 20).map((subtask, order) => ({ id: generatedId("subtask"), title: boundedText(subtask.title, 300), completed: false, done: false, order: (item.subtasks || []).length + order, createdAt: timestamp })).filter((subtask) => subtask.title)], updatedAt: timestamp };
@@ -1051,14 +1150,23 @@ export function executeAgentCommands(
         if (normalizedEngagement === undefined) delete patch.engagement;
         else patch.engagement = normalizedEngagement;
       }
-      collection[index] = { ...item, ...patch, id: item.id, updatedAt: "updatedAt" in item ? timestamp : item.updatedAt };
+      if (command.entity === "task" && typeof patch.completed === "boolean" && patch.timelineRecords === undefined) {
+        const completedFlag = patch.completed;
+        delete patch.completed;
+        const baseItem = { ...item, ...patch, id: item.id };
+        collection[index] = applyTaskCompletion(data, baseItem, completedFlag, timestamp, inverseCommands, command.id).updated;
+      } else {
+        collection[index] = { ...item, ...patch, id: item.id, updatedAt: "updatedAt" in item ? timestamp : item.updatedAt };
+      }
     }
     else throw new Error(`Unsupported operation: ${command.operation}`);
 
     inverseCommands.unshift(restoreCommand(command, previous, key));
     const afterItem = collection[index];
     const lastRec = command.entity === "task" && Array.isArray(afterItem?.timelineRecords) && afterItem.timelineRecords.length > 0
-      ? afterItem.timelineRecords[afterItem.timelineRecords.length - 1]
+      ? (command.operation === "complete"
+          ? ([...afterItem.timelineRecords].reverse().find((rec: Record<string, any>) => rec?.executionStatus === "completed") || afterItem.timelineRecords[afterItem.timelineRecords.length - 1])
+          : afterItem.timelineRecords[afterItem.timelineRecords.length - 1])
       : null;
     applied.push({
       commandId: command.id,
@@ -1066,7 +1174,7 @@ export function executeAgentCommands(
       operation: command.operation,
       targetId: command.targetId,
       title: titleFor(previous, command.entity),
-      ...((command.operation === "schedule" || command.operation === "reschedule") && lastRec ? { date: lastRec.scheduledDate, start: lastRec.scheduledStart, end: lastRec.scheduledEnd } : {}),
+      ...((command.operation === "schedule" || command.operation === "reschedule" || command.operation === "complete") && lastRec ? { date: lastRec.scheduledDate, start: lastRec.scheduledStart, end: lastRec.scheduledEnd } : {}),
       ...(command.operation === "reschedule_occurrence" && command.values ? {
         date: boundedText(command.values.toDate ?? command.values.date, 10) || undefined,
         start: boundedText(command.values.startTime ?? command.values.start, 5) || undefined,

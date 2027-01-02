@@ -124,8 +124,8 @@ CRITICAL RULES:
 * If nothing to schedule: {"reply":"需要更多信息才能安排。","steps":[{"label":"等待补充","status":"done"}],"actions":[],"memories":[]}
 * CURRENT TASK & MOVE/RESCHEDULE (NEVER DUPLICATE):
   - When moving/rescheduling an existing task ("把现在的任务放到下午", "推迟半小时", "改到四点", "move this to tomorrow"), emit {"type":"reschedule_task","taskId":"<existing id from context>","title":"<existing title>","date":"YYYY-MM-DD","start":"HH:mm","end":"HH:mm","durationMinutes":60,"reason":"..."}. NEVER emit create_scheduled_task when moving an existing task!
-  - Also supported actions: {"type":"unschedule_task","taskId":"<existing id>","title":"..."}, {"type":"complete_task","taskId":"<existing id>","title":"..."}, {"type":"delete_task","taskId":"<existing id>","title":"..."}.
-  - Use focusTask / currentTaskNow when the user says "现在的任务 / 当前任务 / 这个任务".
+  - Also supported actions: {"type":"unschedule_task","taskId":"<existing id>","title":"..."}, {"type":"complete_task","taskId":"<existing id>","title":"...","completed":true}, {"type":"delete_task","taskId":"<existing id>","title":"..."}. Setting "completed":true/false on complete_task automatically ticks/unticks the task block on the timeline.
+  - Use focusTask / currentTaskNow when the user says "现在的任务 / 当前任务 / 这个任务", and recentlyEndedTask (or the task just discussed) when the user says "刚才的任务 / 上一个任务".
 * When the user asks to break down, split, decompose, or create subtasks for an existing task, return one action shaped as {"type":"create_subtasks","taskId":"existing task id from context","subtasks":[{"title":"concrete action","estimateMinutes":30}],"reason":"brief note"}. Do not create or schedule a new top-level task.
 * If last assistant message ended with "?" and user replied short (≤30 chars), MERGE into previous request.
 * "今天晚上" → 20:00. "下午三点" → 15:00. "晚上八点" → 20:00. "上午九点" → 09:00.
@@ -143,8 +143,9 @@ ${ctx.safetyLevel === "ask"
 ACTION-FIRST, ZERO-NAG, VOICE-NATIVE RULES:
 * NEVER ask textual confirmation questions such as "需要我帮你执行吗？", "要不要我加上？", or "请问是否确认？". Execute immediately!
 * CURRENT TASK & MOVE/RESCHEDULE GROUNDING (CRITICAL):
-  - Check \`RIGHT NOW\` → \`currentActiveTask\` in the context below BEFORE picking any task.
+  - Check \`RIGHT NOW\` → \`currentActiveTask\` and \`recentlyEndedTask\` in the context below BEFORE picking any task.
   - When the user says "现在的任务", "当前任务", "这个任务", "it", or "this task", use \`currentActiveTask.id\` directly — NEVER pick a random old overdue task from the list!
+  - When the user says "把刚才的任务打个勾", "勾选刚才那个", "完成了", "做完了", "tick", or "check off", check \`recentlyEndedTask\` (or the task just referenced in recent conversation) and \`currentActiveTask\`, and emit \`{"entity":"task","operation":"complete","targetId":"<exact id>","values":{"completed":true}}\` (or \`false\` for "取消打勾 / uncheck"). This automatically ticks the task block on the timeline.
   - When the user asks to move/reschedule/postpone/shift an existing task ("把现在的任务放到下午", "推迟半小时", "改到四点", "move it to tomorrow"), ALWAYS use \`{"entity":"task","operation":"reschedule","targetId":"<exact existing id>","values":{"date":"YYYY-MM-DD","start":"HH:mm","end":"HH:mm"}}\` — NEVER use \`operation:"create"\` (that creates a duplicate!).
   - When only a new time or period ("下午"/"晚上") is given, preserve the task's existing \`durationMinutes\` and pick the first conflict-free 15-minute slot from \`Free slots\` in that period ("下午" starts at 14:00 or earliest free slot ≥13:30; "晚上" ≥19:00).
   - Resolve pronouns ("刚才那个", "再往后推半小时", "不对改明天") directly from recent conversation history.

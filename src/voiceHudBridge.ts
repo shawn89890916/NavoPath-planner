@@ -3,6 +3,7 @@ import { completeAiConversationTurn, completeAiMemoryUpdate, toAiHistory } from 
 import type { AgentAppliedAction, AgentCommand, AgentRunState, AiConversation, Language, PlannerData, Settings } from "./types";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
 import { normalizeAiReply } from "./utils/aiReply";
+import { setTaskCompletion } from "./utils/taskCompletion";
 import { matchInstantUniversalSkill, type ActiveUniversalContext, type InstantSkillMatch } from "./utils/universalCommandSkills";
 
 export type VoiceHudThemePayload = {
@@ -151,6 +152,37 @@ function findCurrentTaskNow(data: PlannerData | null, ui: VoiceUiState | undefin
   return null;
 }
 
+function findRecentlyEndedTask(data: PlannerData | null, currentDate: string, currentTime: string) {
+  const tasks = data?.tasks || [];
+  const nowMin = clockToMins(currentTime);
+  if (!tasks.length || nowMin < 0) return null;
+  const ended: Array<{ task: PlannerData["tasks"][number]; start: string; end: string; endMin: number; durationMinutes: number; completed: boolean }> = [];
+  for (const t of tasks) {
+    for (const r of t.timelineRecords || []) {
+      if (r.scheduledDate === currentDate && (!r.executionStatus || r.executionStatus === "scheduled" || r.executionStatus === "completed") && r.scheduledStart && r.scheduledEnd) {
+        const sm = clockToMins(r.scheduledStart);
+        let em = clockToMins(r.scheduledEnd);
+        if (em <= sm) em += 24 * 60;
+        if (sm >= 0 && em <= nowMin && nowMin - em <= 120) {
+          ended.push({ task: t, start: r.scheduledStart, end: r.scheduledEnd, endMin: em, durationMinutes: em - sm, completed: Boolean(t.completed || r.executionStatus === "completed") });
+        }
+      }
+    }
+    if (t.scheduledDate === currentDate && t.scheduledStart && t.scheduledEnd) {
+      const sm = clockToMins(t.scheduledStart);
+      let em = clockToMins(t.scheduledEnd);
+      if (em <= sm) em += 24 * 60;
+      if (sm >= 0 && em <= nowMin && nowMin - em <= 120) {
+        ended.push({ task: t, start: t.scheduledStart, end: t.scheduledEnd, endMin: em, durationMinutes: em - sm, completed: Boolean(t.completed) });
+      }
+    }
+  }
+  ended.sort((a, b) => b.endMin - a.endMin);
+  const hit = ended[0];
+  if (!hit) return null;
+  return { id: hit.task.id, title: hit.task.title, projectId: hit.task.projectId, date: currentDate, start: hit.start, end: hit.end, durationMinutes: hit.durationMinutes, ...(hit.completed ? { completed: true } : {}) };
+}
+
 export function registerLocalVoiceUndo(fn: () => Promise<void> | void): string {
   const id = `lu_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 6)}`;
   localUndoStore.set(id, fn);
@@ -197,6 +229,7 @@ function deriveAmbientContext(host: VoiceHudHost): Record<string, unknown> {
   const { currentDate, currentTime, timezone } = localNowClock();
   const active = deriveActiveContext(host);
   const currentTaskNow = findCurrentTaskNow(data, ui, currentDate, currentTime);
+  const recentlyEndedTask = findRecentlyEndedTask(data, currentDate, currentTime);
   const focused = active.focusedTaskId ? data?.tasks.find((t) => t.id === active.focusedTaskId) : undefined;
   const viewDate = active.currentViewDate || currentDate;
   const base: Record<string, unknown> = {
@@ -214,6 +247,7 @@ function deriveAmbientContext(host: VoiceHudHost): Record<string, unknown> {
       },
     } : {}),
     ...(currentTaskNow ? { currentTaskNow } : {}),
+    ...(recentlyEndedTask && recentlyEndedTask.id !== currentTaskNow?.id ? { recentlyEndedTask } : {}),
     ...(focused ? { focusTask: { id: focused.id, title: focused.title, projectId: focused.projectId } } : (currentTaskNow ? { focusTask: { id: currentTaskNow.id, title: currentTaskNow.title, projectId: currentTaskNow.projectId } } : {})),
   };
   if (!host.isCloud() && data) {
@@ -359,15 +393,22 @@ export function createVoiceLocalSkillExecutor(
     if (skill.kind === "complete_task") {
       const prev = cur;
       const nowIso = ops.nowIso();
-      await ops.saveTaskOp({
-        ...cur,
-        tasks: cur.tasks.map((t) => t.id === skill.taskId ? { ...t, completed: true, completedAt: nowIso, updatedAt: nowIso } : t),
-      }, "edit");
+      const next = setTaskCompletion(cur, skill.taskId, true, nowIso);
+      const updatedTask = next.tasks.find((t) => t.id === skill.taskId);
+      const doneRec = (updatedTask?.timelineRecords || []).slice().reverse().find((r) => r.executionStatus === "completed") || updatedTask?.timelineRecords?.slice(-1)[0];
+      await ops.saveTaskOp(next, "edit");
       const localUndoId = regUndo(() => ops.saveData(prev));
       return {
         summary: skill.label,
         localUndoId,
-        applied: [{ commandId: "local_complete", entity: "task", operation: "complete", targetId: skill.taskId, title: skill.taskTitle }],
+        applied: [{
+          commandId: "local_complete",
+          entity: "task",
+          operation: "complete",
+          targetId: skill.taskId,
+          title: skill.taskTitle,
+          ...(doneRec ? { date: doneRec.scheduledDate, start: doneRec.scheduledStart, end: doneRec.scheduledEnd } : {}),
+        }],
       };
     }
     if (skill.kind === "checkin_habit") {
@@ -435,8 +476,19 @@ export function createLocalChatActionsApplier(
         const targetIdx = nextTasks.findIndex((t) => typeof a.taskId === "string" && t.id === a.taskId);
         if (targetIdx >= 0) {
           const existing = nextTasks[targetIdx];
-          nextTasks[targetIdx] = { ...existing, completed: true, completedAt: nowIso, updatedAt: nowIso };
-          applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "complete", targetId: existing.id, title: existing.title });
+          const completed = a.completed !== false;
+          const nextData = setTaskCompletion({ ...cur, tasks: nextTasks }, existing.id, completed, nowIso);
+          nextTasks = nextData.tasks;
+          const updatedTask = nextTasks.find((t) => t.id === existing.id);
+          const rec = (updatedTask?.timelineRecords || []).slice().reverse().find((r) => r.executionStatus === (completed ? "completed" : "scheduled")) || updatedTask?.timelineRecords?.slice(-1)[0];
+          applied.push({
+            commandId: `local_${applied.length}`,
+            entity: "task",
+            operation: "complete",
+            targetId: existing.id,
+            title: existing.title,
+            ...(rec ? { date: rec.scheduledDate, start: rec.scheduledStart, end: rec.scheduledEnd } : {}),
+          });
           continue;
         }
       }
@@ -598,15 +650,12 @@ export async function runVoiceAudioToCommand(
     timeoutMs: 25_000,
   });
   if (!trans.ok || !trans.transcript?.trim()) {
-    const fallback: VoiceHudStatusPayload = trans.error?.code === "STT_NOT_CONFIGURED"
-      ? {
-          phase: "fallback-text",
-          placeholder: zh ? "暂未开启云端语音识别，直接输入…" : "Cloud STT not configured — type here…",
-        }
-      : {
-          phase: "error",
-          error: trans.error?.message || (zh ? "没听清，再说一次或改用文字" : "Could not transcribe — try again or type"),
-        };
+    const fallback: VoiceHudStatusPayload = {
+      phase: "fallback-text",
+      placeholder: trans.error?.code === "STT_NOT_CONFIGURED"
+        ? (zh ? "暂未开启云端语音识别，直接输入…" : "Cloud STT not configured — type here…")
+        : (zh ? "没听清，试试下面推荐或直接输入…" : "Didn't catch that — pick a suggestion or type…"),
+    };
     emit(fallback);
     return fallback;
   }
@@ -800,38 +849,72 @@ export async function runVoiceTextCommand(
 }
 
 export async function runVoiceHudAction(
-  payload: { type: string; runId?: string; localUndoId?: string; text?: string; conversationId?: string; entity?: string; targetId?: string; date?: string; start?: string },
+  payload: {
+    type: string;
+    runId?: string;
+    localUndoId?: string;
+    text?: string;
+    conversationId?: string;
+    entity?: string;
+    targetId?: string;
+    date?: string;
+    start?: string;
+    target?: { entity?: string; targetId?: string; date?: string; start?: string };
+  },
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<void> {
   const zh = host.lang === "zh";
+  const jumpToTarget = (target: { entity?: string; targetId?: string; date?: string; start?: string }): boolean => {
+    if (host.focusEntity && (target.entity || target.date)) {
+      host.focusEntity({ entity: target.entity || "task", targetId: target.targetId, date: target.date, start: target.start });
+      return true;
+    }
+    if (!host.localOps) return false;
+    if (target.entity === "project") {
+      host.localOps.openPlanning();
+      return true;
+    }
+    if (target.entity === "task" && target.targetId) {
+      const task = host.getData()?.tasks.find((t) => t.id === target.targetId);
+      const recs = task?.timelineRecords || [];
+      const exactRec = (target.date && target.start)
+        ? recs.find((r) => r.scheduledDate === target.date && r.scheduledStart === target.start)
+        : undefined;
+      const dateRec = target.date
+        ? [...recs].reverse().find((r) => r.scheduledDate === target.date)
+        : undefined;
+      const anyRec = [...recs].reverse().find((r) => r.executionStatus === "scheduled" || r.executionStatus === "completed") || recs[recs.length - 1];
+      const rec = exactRec || dateRec || anyRec;
+      const d = target.date || rec?.scheduledDate || task?.scheduledDate || task?.dueDate || host.localOps.todayIso();
+      const s = target.start || rec?.scheduledStart || task?.scheduledStart || "09:00";
+      host.localOps.openExecute();
+      host.localOps.setSelectedDate(d);
+      host.localOps.focusTimeline(d, s, rec?.id || task?.id || target.targetId);
+      return true;
+    }
+    if (target.date && /^\d{4}-\d{2}-\d{2}$/.test(target.date)) {
+      host.localOps.openExecute();
+      host.localOps.setSelectedDate(target.date);
+      host.localOps.focusTimeline(target.date, target.start || "09:00", target.targetId);
+      return true;
+    }
+    return false;
+  };
   if (payload.type === "new-conversation") {
     const nextId = resetStickyVoiceConversation();
     emit({ phase: "fallback-text", conversationId: nextId });
     return;
   }
   if (payload.type === "open-app") {
+    if (payload.target && (payload.target.entity || payload.target.targetId || payload.target.date)) {
+      if (jumpToTarget(payload.target)) return;
+    }
     host.openAiPanel(payload.conversationId || getStickyVoiceConversationId());
     return;
   }
   if (payload.type === "focus-entity" && payload.entity) {
-    if (host.focusEntity) {
-      host.focusEntity({ entity: payload.entity, targetId: payload.targetId, date: payload.date, start: payload.start });
-    } else if (host.localOps) {
-      if (payload.entity === "task" && payload.targetId) {
-        const target = host.getData()?.tasks.find((t) => t.id === payload.targetId);
-        if (target) {
-          host.localOps.openExecute();
-          const d = payload.date || target.scheduledDate || target.dueDate || host.localOps.todayIso();
-          host.localOps.setSelectedDate(d);
-          host.localOps.focusTimeline(d, payload.start || target.scheduledStart || "09:00", target.id);
-        }
-      } else if (payload.date && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)) {
-        host.localOps.openExecute();
-        host.localOps.setSelectedDate(payload.date);
-        if (payload.start) host.localOps.focusTimeline(payload.date, payload.start);
-      }
-    }
+    jumpToTarget({ entity: payload.entity, targetId: payload.targetId, date: payload.date, start: payload.start });
     return;
   }
   if (payload.type === "clarify" && payload.text) {

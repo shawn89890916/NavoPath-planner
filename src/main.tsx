@@ -3056,8 +3056,13 @@ if (cached?.data && cached?.settings) {
       setVisibleTimelineDate(targetDate);
       timelineInitialFocusCompleteRef.current = true;
       lastTimelineScrollRef.current = { top: container.scrollTop, left: container.scrollLeft };
-      if (pendingTimelineFocus.highlight && pendingTimelineFocus.taskId) {
-        const node = container.querySelector<HTMLElement>(`.df-time-block[data-task-id="${CSS.escape(pendingTimelineFocus.taskId)}"]`);
+      if (pendingTimelineFocus.highlight) {
+        const escapedId = pendingTimelineFocus.taskId ? CSS.escape(pendingTimelineFocus.taskId) : "";
+        const escapedDate = CSS.escape(targetDate);
+        const node = (escapedId ? container.querySelector<HTMLElement>(`.df-time-block[data-task-id="${escapedId}"]`) : null)
+          || (escapedId ? document.querySelector<HTMLElement>(`[data-task-id="${escapedId}"]`) : null)
+          || container.querySelector<HTMLElement>(`.df-day-header[data-date="${escapedDate}"]`)
+          || container.querySelector<HTMLElement>(`[data-date="${escapedDate}"]`);
         if (node) void import("./utils/highlightTaskLocation").then(({ highlightTaskLocation }) => {
           if (node.isConnected) highlightTaskLocation(node);
         });
@@ -10033,7 +10038,14 @@ if (cached?.data && cached?.settings) {
         const f = defaultForm("task");
         return makeSmartTask({ ...f, title, dueDate, projectId: extra?.projectId || f.projectId, estimatedHours: extra?.durationMinutes ? extra.durationMinutes / 60 : f.estimatedHours });
       },
-      focusTimeline: (date, startTime, taskId) => requestTimelineFocus({ date, startTime, taskId, source: "schedule" }),
+      focusTimeline: (date, startTime, taskId) => {
+        setCompactExecuteView("schedule");
+        if (timelineView === "month") setTimelineView("daily");
+        setSelectedDate(date);
+        setVisibleTimelineDate(date);
+        if (drawerOpen) void closeTaskDrawer({ autoSave: true });
+        requestTimelineFocus({ date, startTime, taskId, source: "schedule", behavior: "smooth", highlight: true });
+      },
       todayIso: () => selectedDate || todayIso(),
       nowIso: () => workspaceNow().toISOString(),
     },

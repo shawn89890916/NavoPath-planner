@@ -226,6 +226,16 @@ function createVoiceHudService(deps) {
     return senderUrl === hudUrl || senderUrl.startsWith(`${hudUrl}?`);
   };
 
+  const setWindowInteractive = (interactive, focusable) => {
+    if (!win || win.isDestroyed()) return;
+    if (interactive) win.setIgnoreMouseEvents?.(false);
+    else win.setIgnoreMouseEvents?.(true, { forward: true });
+    if (typeof focusable === "boolean") {
+      win.setFocusable?.(focusable);
+      if (focusable) win.focus?.();
+    }
+  };
+
   const handleRelease = () => {
     if (phase === "holding-inline") {
       const elapsed = nowFn() - pressedAt;
@@ -235,13 +245,13 @@ function createVoiceHudService(deps) {
         if (origin === "typing") {
           phase = "idle";
           if (win && !win.isDestroyed()) {
-            win.setFocusable?.(false);
-            win.setIgnoreMouseEvents?.(true, { forward: true });
+            setWindowInteractive(false, false);
             win.hide();
           }
           return;
         }
         phase = "result";
+        setWindowInteractive(true, true);
         sendToHud("voice-hud:mode", { mode: "focus-followup" });
         return;
       }
@@ -253,6 +263,7 @@ function createVoiceHudService(deps) {
     const elapsed = nowFn() - pressedAt;
     if (elapsed < holdThresholdMs) {
       phase = "typing";
+      setWindowInteractive(true, true);
       if (!ready && pendingShow?.payload) {
         pendingShow.payload.mode = "fallback-text";
         return;
@@ -264,8 +275,7 @@ function createVoiceHudService(deps) {
       pendingShow = null;
       phase = "idle";
       if (win && !win.isDestroyed()) {
-        win.setFocusable?.(false);
-        win.setIgnoreMouseEvents?.(true, { forward: true });
+        setWindowInteractive(false, false);
         win.hide();
       }
       return;
@@ -396,6 +406,7 @@ function createVoiceHudService(deps) {
       returnPhase = phase;
       phase = "holding-inline";
       pressedAt = nowFn();
+      win.setFocusable?.(false);
       sendToHud("voice-hud:mode", { mode: "inline-holding" });
       if (platform === "win32") {
         holdWatcher.cancel();
@@ -458,8 +469,12 @@ function createVoiceHudService(deps) {
     deps.ipcMain.on("voice-hud:status", (event, payload) => {
       try { deps.assertTrustedSender?.(event); } catch { return; }
       if (!payload || typeof payload !== "object") return;
-      if (payload.phase === "done" || payload.phase === "undone" || payload.phase === "error" || payload.phase === "confirm" || payload.phase === "clarify" || payload.phase === "fallback-text") {
+      if (payload.phase === "fallback-text") {
+        phase = "typing";
+        setWindowInteractive(true, true);
+      } else if (payload.phase === "done" || payload.phase === "undone" || payload.phase === "error" || payload.phase === "confirm" || payload.phase === "clarify") {
         phase = "result";
+        setWindowInteractive(true, payload.phase === "confirm" || payload.phase === "clarify");
       } else if (payload.phase === "transcribing" || payload.phase === "thinking") {
         phase = "processing";
       }
@@ -512,7 +527,7 @@ function createVoiceHudService(deps) {
 
     deps.ipcMain.on("voice-hud:action", (event, payload) => {
       if (!isHudSender(event) || !payload || typeof payload !== "object") return;
-      if (payload.type === "open-app") {
+      if (payload.type === "open-app" || payload.type === "focus-entity") {
         deps.showMainWindow?.();
       }
       sendToMain("voice-hud:action", payload);
@@ -520,15 +535,28 @@ function createVoiceHudService(deps) {
 
     deps.ipcMain.on("voice-hud:set-interactive", (event, interactive) => {
       if (!isHudSender(event) || !win || win.isDestroyed()) return;
-      if (interactive) win.setIgnoreMouseEvents?.(false);
-      else win.setIgnoreMouseEvents?.(true, { forward: true });
+      setWindowInteractive(Boolean(interactive));
     });
 
     deps.ipcMain.on("voice-hud:set-phase", (event, nextPhase) => {
       if (!isHudSender(event)) return;
-      if (nextPhase === "locked" || nextPhase === "result" || nextPhase === "typing" || nextPhase === "processing" || nextPhase === "idle") {
+      if (nextPhase === "holding-inline" || nextPhase === "locked" || nextPhase === "result" || nextPhase === "typing" || nextPhase === "processing" || nextPhase === "idle") {
         phase = nextPhase;
       }
+    });
+
+    deps.ipcMain.on("voice-hud:resize", (event, size) => {
+      if (!isHudSender(event) || !win || win.isDestroyed() || !size || typeof size !== "object") return;
+      const point = deps.screen.getCursorScreenPoint?.() || { x: 0, y: 0 };
+      const display = deps.screen.getDisplayNearestPoint?.(point) || deps.screen.getPrimaryDisplay();
+      const area = display.workArea;
+      const rawW = Number(size.width) || HUD_WIDTH;
+      const rawH = Number(size.height) || HUD_HEIGHT;
+      const width = Math.min(Math.max(200, Math.round(rawW)), Math.min(640, Math.max(320, area.width - 24)));
+      const height = Math.min(Math.max(56, Math.round(rawH)), Math.min(580, Math.max(200, area.height - 32)));
+      const x = Math.round(area.x + (area.width - width) / 2);
+      const y = Math.round(area.y + area.height - height - HUD_BOTTOM_MARGIN);
+      win.setBounds({ x, y, width, height });
     });
 
     deps.ipcMain.on("voice-hud:set-focusable", (event, focusable) => {
@@ -542,8 +570,7 @@ function createVoiceHudService(deps) {
       holdWatcher.cancel();
       phase = "idle";
       if (win && !win.isDestroyed()) {
-        win.setFocusable?.(false);
-        win.setIgnoreMouseEvents?.(true, { forward: true });
+        setWindowInteractive(false, false);
         win.hide();
       }
     });

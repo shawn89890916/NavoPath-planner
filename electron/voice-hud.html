@@ -7,45 +7,42 @@
   <style>
     :root {
       --vhud-bg: var(--surface-raised, #FCFBF8);
-      --vhud-card: var(--surface-card, #FFFFFF);
       --vhud-ink: var(--text-main, #27231E);
       --vhud-muted: var(--text-muted, #665E53);
       --vhud-faint: var(--text-faint, #877E72);
       --vhud-rule: var(--border-subtle, #E7E2D8);
       --vhud-edge: var(--border-soft, #D4CCC0);
       --vhud-wash: var(--surface-tint, #EEEBE3);
-      --vhud-wash-strong: rgba(39, 35, 30, 0.10);
       --vhud-accent: var(--accent-active, #584D3D);
       --vhud-accent-on: var(--accent-on, #FFFFFF);
       --vhud-coral: var(--navo-coral, #D7816A);
       --vhud-on-coral: #FFFFFF;
-      --vhud-coral-soft: rgba(215, 129, 106, 0.15);
+      --vhud-coral-soft: rgba(215, 129, 106, 0.14);
       --vhud-sage: var(--color-success, #537E4B);
-      --vhud-sage-soft: rgba(83, 126, 75, 0.15);
-      --vhud-shadow: var(--paper-float-shadow, 0 20px 48px rgba(39, 35, 30, 0.18));
+      --vhud-sage-soft: rgba(83, 126, 75, 0.14);
+      --vhud-shadow: var(--paper-float-shadow, 0 18px 42px rgba(39, 35, 30, 0.14));
       --vhud-font: var(--paper-sans, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
       --vhud-mono: var(--paper-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
       --vhud-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --vhud-exit: cubic-bezier(0.32, 0.72, 0, 1);
     }
 
     html[data-theme="dark"] {
-      --vhud-bg: var(--surface-raised, #2C2C2C);
-      --vhud-card: var(--surface-card, #262626);
+      --vhud-bg: var(--surface-raised, #262626);
       --vhud-ink: var(--text-main, #ECECEC);
       --vhud-muted: var(--text-muted, #A0A0A0);
       --vhud-faint: var(--text-faint, #737373);
       --vhud-rule: var(--border-subtle, rgba(255, 255, 255, 0.08));
-      --vhud-edge: var(--border-soft, rgba(255, 255, 255, 0.14));
-      --vhud-wash: var(--surface-tint, #343434);
-      --vhud-wash-strong: rgba(255, 255, 255, 0.12);
+      --vhud-edge: var(--border-soft, rgba(255, 255, 255, 0.13));
+      --vhud-wash: var(--surface-tint, #333333);
       --vhud-accent: var(--accent-active, #D4D4D4);
       --vhud-accent-on: var(--accent-on, #171717);
       --vhud-coral: var(--navo-coral, #D48977);
       --vhud-on-coral: #171717;
-      --vhud-coral-soft: rgba(212, 137, 119, 0.2);
+      --vhud-coral-soft: rgba(212, 137, 119, 0.18);
       --vhud-sage: var(--color-success, #8DB884);
-      --vhud-sage-soft: rgba(141, 184, 132, 0.2);
-      --vhud-shadow: var(--paper-float-shadow, 0 22px 52px rgba(0, 0, 0, 0.52));
+      --vhud-sage-soft: rgba(141, 184, 132, 0.18);
+      --vhud-shadow: var(--paper-float-shadow, 0 22px 50px rgba(0, 0, 0, 0.52));
     }
 
     * { box-sizing: border-box; }
@@ -66,9 +63,15 @@
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      padding: 0 14px 16px;
+      padding: 12px 14px 16px;
       pointer-events: none;
     }
+
+    @keyframes hudReveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes hairlineGlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(220%); } }
+    @keyframes breathRing { 0% { transform: scale(0.94); opacity: 0.55; } 100% { transform: scale(calc(1.26 + var(--energy) * 0.34)); opacity: 0; } }
+    @keyframes cadencePulse { 0%, 80%, 100% { opacity: 0.28; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+    @keyframes drawCheck { to { stroke-dashoffset: 0; } }
 
     .hud {
       position: relative;
@@ -77,195 +80,69 @@
       background: var(--vhud-bg);
       color: var(--vhud-ink);
       border: 1px solid var(--vhud-edge);
-      border-radius: 16px;
+      border-radius: 14px;
       box-shadow: var(--vhud-shadow);
       overflow: hidden;
       transform-origin: center bottom;
       opacity: 0;
-      transform: translateY(16px) scale(0.94);
-      --energy: 0.15;
-      --g-blue: #4285F4;
-      --g-violet: #8B5CF6;
-      --g-rose: #D96570;
-      --g-cyan: #38BDF8;
+      transform: translateY(12px) scale(0.97);
+      --energy: 0.14;
       transition:
-        opacity 200ms var(--vhud-ease),
-        transform 260ms var(--vhud-ease),
+        opacity 220ms var(--vhud-exit),
+        transform 240ms var(--vhud-exit),
         width 280ms var(--vhud-ease),
         border-radius 240ms var(--vhud-ease),
-        padding 220ms var(--vhud-ease),
-        box-shadow 220ms ease,
-        border-color 220ms ease;
-      min-width: 168px;
-      max-width: 580px;
+        border-color 200ms ease,
+        box-shadow 220ms ease;
+      min-width: 184px;
+      max-width: 520px;
     }
-
-    .hud[data-voice-active="true"] {
-      border-color: rgba(139, 92, 246, 0.55);
-      box-shadow:
-        var(--vhud-shadow),
-        0 0 0 1px rgba(66, 133, 244, calc(0.28 + var(--energy) * 0.42)),
-        0 10px 34px rgba(139, 92, 246, calc(0.22 + var(--energy) * 0.34)),
-        0 4px 18px rgba(217, 101, 112, calc(0.14 + var(--energy) * 0.24));
-    }
-
     .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
-    .hud.is-closing { opacity: 0; transform: translateY(12px) scale(0.94); pointer-events: none; }
+    .hud.is-closing { opacity: 0; transform: translateY(10px) scale(0.975); pointer-events: none; transition: opacity 210ms var(--vhud-exit), transform 210ms var(--vhud-exit); }
+    .hud[data-voice-active="true"] { border-color: rgba(215, 129, 106, 0.48); }
+    html[data-theme="dark"] .hud[data-voice-active="true"] { border-color: rgba(212, 137, 119, 0.46); }
 
-    .hud[data-state="holding"] { width: 176px; padding: 8px 16px 8px 8px; border-radius: 999px; }
-    .hud[data-state="holding"][data-has-elapsed="true"] { width: 222px; }
-    .hud[data-state="locked"] { width: 300px; padding: 8px; border-radius: 999px; }
-    .hud[data-state="transcribing"],
-    .hud[data-state="thinking"] { width: 390px; padding: 11px 14px; border-radius: 14px; }
-    .hud[data-state="fallback-text"] { width: 560px; padding: 0; border-radius: 16px; }
+    .hud[data-state="holding"] { width: 196px; padding: 7px 14px 7px 8px; border-radius: 999px; }
+    .hud[data-state="locked"] { width: 256px; padding: 7px 8px; border-radius: 999px; }
+    .hud[data-state="transcribing"], .hud[data-state="thinking"] { width: 310px; padding: 0; border-radius: 14px; }
+    .hud[data-state="fallback-text"],
     .hud[data-state="done"],
     .hud[data-state="undone"],
-    .hud[data-state="error"] { width: 540px; padding: 0; border-radius: 16px; }
+    .hud[data-state="error"],
     .hud[data-state="confirm"],
-    .hud[data-state="clarify"] { width: 520px; padding: 0; border-radius: 16px; }
-
-    @keyframes geminiFlow {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
-    }
-    @keyframes geminiOrb {
-      0%, 100% { transform: scale(calc(0.92 + var(--energy) * 0.16)); filter: saturate(1.1); }
-      50% { transform: scale(calc(1.04 + var(--energy) * 0.22)); filter: saturate(1.3); }
-    }
-    @keyframes geminiRing {
-      0% { transform: scale(0.92); opacity: 0.72; }
-      100% { transform: scale(calc(1.35 + var(--energy) * 0.55)); opacity: 0; }
-    }
-
-    .gemini-orb {
-      position: relative;
-      isolation: isolate;
-      z-index: 0;
-      width: 28px;
-      height: 28px;
-      border: 0;
-      padding: 0;
-      border-radius: 999px;
-      background: linear-gradient(125deg, var(--g-blue), var(--g-violet), var(--g-rose), var(--g-cyan), var(--g-blue));
-      background-size: 300% 300%;
-      color: #fff;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      animation: geminiFlow 2.8s ease infinite, geminiOrb 1.3s ease-in-out infinite;
-    }
-    button.gemini-orb { cursor: pointer; }
-    .gemini-orb::after {
-      content: "";
-      position: absolute;
-      inset: -4px;
-      border-radius: 999px;
-      background: linear-gradient(125deg, var(--g-blue), var(--g-violet), var(--g-rose));
-      opacity: 0.45;
-      filter: blur(5px);
-      z-index: -1;
-      animation: geminiRing 1.45s ease-out infinite;
-    }
-
-    .energy-ribbon {
-      height: 3px;
-      width: 100%;
-      background: linear-gradient(90deg, var(--g-blue), var(--g-violet), var(--g-rose), var(--g-cyan), var(--g-blue));
-      background-size: 260% 100%;
-      animation: geminiFlow 2s linear infinite;
-    }
-
-    .inline-voice {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      padding: 8px 10px 9px 12px;
-      border-top: 1px solid rgba(139, 92, 246, 0.28);
-      background: linear-gradient(90deg, rgba(66, 133, 244, 0.12), rgba(139, 92, 246, 0.14), rgba(217, 101, 112, 0.11));
-      background-size: 220% 220%;
-      animation: geminiFlow 3s ease infinite;
-    }
-    .inline-voice::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: linear-gradient(90deg, var(--g-blue), var(--g-violet), var(--g-rose), var(--g-cyan), var(--g-blue));
-      background-size: 260% 100%;
-      animation: geminiFlow 1.8s linear infinite;
-    }
-    .inline-voice-label {
-      font: 560 12px/1.2 var(--vhud-font);
-      color: var(--vhud-ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      flex: 1;
-      min-width: 0;
-    }
+    .hud[data-state="clarify"] { width: 500px; padding: 0; border-radius: 14px; }
 
     .row { display: flex; align-items: center; gap: 10px; min-height: 28px; }
-    .card-head {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 11px 12px 10px;
-      border-bottom: 1px solid var(--vhud-rule);
-    }
-    .card-head.is-compact { border-bottom: 0; padding: 11px 12px; }
-    .card-body {
-      display: grid;
-      gap: 10px;
-      padding: 10px 14px 12px;
-      max-height: 360px;
-      overflow-y: auto;
-    }
-    .card-body::-webkit-scrollbar { width: 5px; }
-    .card-body::-webkit-scrollbar-thumb { background: var(--vhud-wash-strong); border-radius: 999px; }
+    .thinking-row { padding: 11px 14px; }
 
-    .meta-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 7px 12px;
-      border-bottom: 1px solid var(--vhud-rule);
-      background: var(--vhud-wash);
-      font: 500 11px/1.2 var(--vhud-font);
-      color: var(--vhud-muted);
-    }
-    .meta-left { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
-    .ctx-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--vhud-card);
-      border: 1px solid var(--vhud-rule);
-      color: var(--vhud-muted);
-      font: 500 11px/1.25 var(--vhud-mono);
-      white-space: nowrap;
+    .voice-hairline {
+      position: relative;
+      height: 2px;
+      width: 100%;
       overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 240px;
+      background: var(--vhud-coral-soft);
     }
-    .kbd {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 5px;
-      border-radius: 4px;
-      border: 1px solid var(--vhud-edge);
-      background: var(--vhud-card);
-      color: var(--vhud-muted);
-      font: 500 10px/1.2 var(--vhud-mono);
+    .voice-hairline::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 42%;
+      background: linear-gradient(90deg, transparent, var(--vhud-coral), transparent);
+      animation: hairlineGlide 1.15s var(--vhud-ease) infinite;
     }
 
-    .mic-core {
+    .cadence { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 0 2px; }
+    .cadence i {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--vhud-coral);
+      animation: cadencePulse 1.05s ease-in-out infinite;
+    }
+    .cadence i:nth-child(2) { animation-delay: 150ms; }
+    .cadence i:nth-child(3) { animation-delay: 300ms; }
+
+    .voice-orb {
       position: relative;
       isolation: isolate;
       z-index: 0;
@@ -281,34 +158,66 @@
       justify-content: center;
       flex-shrink: 0;
     }
-    button.mic-core { cursor: pointer; }
-    .mic-core::after {
+    .voice-orb::before, .voice-orb::after {
       content: "";
       position: absolute;
       inset: -3px;
       border-radius: 999px;
-      background: var(--vhud-coral-soft);
-      animation: micPulse 1.5s var(--vhud-ease) infinite;
+      border: 1px solid rgba(215, 129, 106, 0.42);
       z-index: -1;
+      pointer-events: none;
+      animation: breathRing 1.75s ease-out infinite;
     }
-    @keyframes micPulse {
-      0%, 100% { transform: scale(0.94); opacity: 0.72; }
-      50% { transform: scale(1.16); opacity: 0.25; }
-    }
+    html[data-theme="dark"] .voice-orb::before,
+    html[data-theme="dark"] .voice-orb::after { border-color: rgba(212, 137, 119, 0.42); }
+    .voice-orb::after { animation-delay: 860ms; }
 
-    .wave { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 82px; }
+    .wave { flex: 1; height: 26px; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 96px; }
     .wave i {
       display: block;
       width: 3px;
       height: 5px;
       border-radius: 999px;
-      background: linear-gradient(180deg, var(--g-cyan), var(--g-blue), var(--g-violet), var(--g-rose));
-      box-shadow: 0 0 8px rgba(139, 92, 246, calc(0.2 + var(--energy) * 0.45));
-      transition: height 65ms ease-out;
+      background: var(--vhud-coral);
+      transition: height 55ms ease-out;
       will-change: height;
     }
-    .elapsed { display: inline-flex; align-items: center; justify-content: flex-end; height: 28px; min-width: 34px; flex-shrink: 0; font: 600 12px/1 var(--vhud-mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--vhud-muted); }
-    .elapsed:empty { display: none; }
+    .wave i:nth-child(1), .wave i:nth-child(9) { opacity: 0.42; }
+    .wave i:nth-child(2), .wave i:nth-child(8) { opacity: 0.64; }
+    .wave i:nth-child(3), .wave i:nth-child(7) { opacity: 0.84; }
+
+    .inline-voice {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-top: 1px solid var(--vhud-rule);
+      background: rgba(215, 129, 106, 0.06);
+      animation: hudReveal 180ms var(--vhud-ease) both;
+    }
+    .inline-voice.is-flush { border-top: 0; }
+    .inline-hint { font: 500 11.5px/1 var(--vhud-font); color: var(--vhud-muted); white-space: nowrap; flex-shrink: 0; }
+    .inline-label { flex: 1; min-width: 0; font: 520 12.5px/1.2 var(--vhud-font); color: var(--vhud-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 11px 12px 10px;
+      border-bottom: 1px solid var(--vhud-rule);
+    }
+    .card-head.is-compact { border-bottom: 0; padding: 11px 12px; }
+    .card-body {
+      display: grid;
+      gap: 8px;
+      padding: 8px 12px 10px;
+      max-height: 320px;
+      overflow-y: auto;
+      animation: hudReveal 220ms var(--vhud-ease) both;
+    }
+    .card-body::-webkit-scrollbar { width: 4px; }
+    .card-body::-webkit-scrollbar-thumb { background: var(--vhud-edge); border-radius: 999px; }
 
     .icon-btn {
       width: 28px;
@@ -327,136 +236,79 @@
     }
     .icon-btn:hover { background: var(--vhud-wash); color: var(--vhud-ink); }
     .icon-btn:active { transform: scale(0.94); }
-    .icon-btn.round { border-radius: 999px; background: var(--vhud-wash); }
-    .icon-btn.round:hover { background: var(--vhud-wash-strong); }
+    .icon-btn.round { border-radius: 999px; }
     .icon-btn.primary { border-radius: 999px; background: var(--vhud-accent); color: var(--vhud-accent-on); }
-    .icon-btn.primary:hover { opacity: 0.9; background: var(--vhud-accent); color: var(--vhud-accent-on); }
+    .icon-btn.primary:hover { background: var(--vhud-accent); color: var(--vhud-accent-on); opacity: 0.9; }
 
-    .think-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      background: var(--vhud-coral);
-      flex-shrink: 0;
-      animation: thinkHue 1.4s ease-in-out infinite;
-    }
-    @keyframes thinkHue {
-      0%, 100% { transform: scale(0.85); background: var(--vhud-coral); }
-      50% { transform: scale(1.15); background: var(--vhud-accent); }
-    }
+    .status-text { min-width: 0; flex: 1; display: grid; gap: 1px; }
+    .status-title { font: 580 13.5px/1.35 var(--vhud-font); color: var(--vhud-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status-sub, .status-prompt { font: 450 11.5px/1.35 var(--vhud-font); color: var(--vhud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .status-text { min-width: 0; flex: 1; display: grid; gap: 2px; }
-    .status-title { font: 590 13.5px/1.35 var(--vhud-font); color: var(--vhud-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .status-sub { font: 450 12px/1.35 var(--vhud-font); color: var(--vhud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .status-prompt { font: 460 11.5px/1.35 var(--vhud-font); color: var(--vhud-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .badge { width: 24px; height: 24px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .badge { width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .badge.sage { background: var(--vhud-sage-soft); color: var(--vhud-sage); }
     .badge.coral { background: var(--vhud-coral-soft); color: var(--vhud-coral); }
-    .badge svg path.check { stroke-dasharray: 22; stroke-dashoffset: 22; animation: drawCheck 280ms var(--vhud-ease) 40ms forwards; }
-    @keyframes drawCheck { to { stroke-dashoffset: 0; } }
+    .badge svg path.check { stroke-dasharray: 22; stroke-dashoffset: 22; animation: drawCheck 260ms var(--vhud-ease) 40ms forwards; }
 
-    .actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-    .hud[data-state="locked"] .actions { gap: 6px; }
-    .actions.is-end { justify-content: flex-end; padding: 8px 12px 11px; border-top: 1px solid var(--vhud-rule); }
+    .actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .actions.is-end { justify-content: flex-end; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--vhud-rule); }
 
     .pill-btn {
       height: 26px;
       padding: 0 10px;
-      border: 1px solid var(--vhud-edge);
-      border-radius: 8px;
-      background: var(--vhud-card);
+      border: 0;
+      border-radius: 7px;
+      background: var(--vhud-wash);
       color: var(--vhud-ink);
-      font: 550 12px/1 var(--vhud-font);
+      font: 540 12px/1 var(--vhud-font);
       cursor: pointer;
+      transition: opacity 140ms ease, background-color 140ms ease;
     }
-    .pill-btn:hover { background: var(--vhud-wash); }
-    .pill-btn.primary { border-color: transparent; background: var(--vhud-accent); color: var(--vhud-accent-on); }
-    .pill-btn.ghost { border-color: transparent; background: transparent; color: var(--vhud-muted); padding: 0 8px; }
+    .pill-btn:hover { opacity: 0.86; }
+    .pill-btn:disabled { opacity: 0.55; cursor: default; }
+    .pill-btn.primary { background: var(--vhud-accent); color: var(--vhud-accent-on); }
+    .pill-btn.ghost { background: transparent; color: var(--vhud-muted); padding: 0 8px; }
     .pill-btn.ghost:hover { color: var(--vhud-ink); background: var(--vhud-wash); }
 
-    .receipts { display: grid; gap: 5px; }
+    .receipts, .confirm-list { display: grid; gap: 2px; }
     .receipt {
       display: flex;
       align-items: center;
       gap: 8px;
       width: 100%;
-      padding: 7px 10px;
-      border: 1px solid var(--vhud-rule);
-      border-radius: 10px;
-      background: var(--vhud-card);
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
       color: var(--vhud-ink);
       font: 500 12.5px/1.3 var(--vhud-font);
       text-align: left;
       cursor: pointer;
+      transition: background-color 120ms ease;
     }
-    .receipt:hover { background: var(--vhud-wash); border-color: var(--vhud-edge); }
-    .receipt-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; background: var(--vhud-sage); }
-    .receipt-kind { font: 500 11px/1 var(--vhud-font); color: var(--vhud-muted); flex-shrink: 0; }
-    .receipt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; }
-    .receipt-meta { font: 500 11px/1 var(--vhud-mono); color: var(--vhud-muted); padding: 3px 6px; border-radius: 6px; background: var(--vhud-wash); flex-shrink: 0; }
+    .receipt:hover { background: var(--vhud-wash); }
+    .receipt-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; background: var(--vhud-sage); }
+    .receipt-kind { font: 480 11.5px/1 var(--vhud-font); color: var(--vhud-muted); flex-shrink: 0; }
+    .receipt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 540; }
+    .receipt-meta { font: 480 11px/1 var(--vhud-mono); color: var(--vhud-faint); flex-shrink: 0; }
 
-    .md-reply { font: 450 13px/1.55 var(--vhud-font); color: var(--vhud-ink); user-select: text; word-break: break-word; }
+    .confirm-item { display: grid; gap: 2px; padding: 4px 0 4px 10px; border-left: 2px solid var(--vhud-coral); font: 500 12.5px/1.35 var(--vhud-font); }
+    .confirm-item span { font-size: 11.5px; color: var(--vhud-muted); }
+
+    .md-reply { font: 450 13px/1.55 var(--vhud-font); color: var(--vhud-ink); padding: 0 2px; user-select: text; word-break: break-word; }
     .md-reply p { margin: 0 0 6px; }
     .md-reply p:last-child { margin-bottom: 0; }
-    .md-reply h3, .md-reply h4 { font-size: 13.5px; font-weight: 640; margin: 8px 0 4px; }
-    .md-reply ul, .md-reply ol { margin: 4px 0 6px; padding-left: 18px; }
-    .md-reply li { margin-bottom: 3px; }
+    .md-reply h3, .md-reply h4 { font-size: 13px; font-weight: 620; margin: 6px 0 3px; }
+    .md-reply ul, .md-reply ol { margin: 3px 0 5px; padding-left: 18px; }
+    .md-reply li { margin-bottom: 2px; }
     .md-reply code { font-family: var(--vhud-mono); font-size: 11.5px; padding: 1px 4px; border-radius: 4px; background: var(--vhud-wash); }
     .md-reply blockquote { margin: 4px 0; padding-left: 10px; border-left: 2px solid var(--vhud-edge); color: var(--vhud-muted); }
 
-    .confirm-list { display: grid; gap: 6px; }
-    .confirm-item { padding: 8px 10px; border: 1px solid var(--vhud-rule); border-radius: 10px; background: var(--vhud-card); display: grid; gap: 3px; }
-    .confirm-item strong { font: 590 12.5px/1.3 var(--vhud-font); }
-    .confirm-item span { font: 450 12px/1.35 var(--vhud-font); color: var(--vhud-muted); }
-
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { height: 29px; padding: 0 11px; border: 1px solid var(--vhud-edge); border-radius: 999px; background: var(--vhud-card); color: var(--vhud-ink); font: 520 12px/1 var(--vhud-font); cursor: pointer; }
-    .chip:hover { background: var(--vhud-wash); border-color: var(--vhud-accent); }
+    .chip { height: 28px; padding: 0 11px; border: 1px solid var(--vhud-edge); border-radius: 999px; background: transparent; color: var(--vhud-ink); font: 510 12px/1 var(--vhud-font); cursor: pointer; }
+    .chip:hover { background: var(--vhud-wash); }
 
-    .text-form { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 10px 10px 12px; }
-    .text-form input {
-      flex: 1;
-      min-width: 0;
-      height: 30px;
-      border: 0;
-      outline: none;
-      background: transparent;
-      color: var(--vhud-ink);
-      font: 480 14px/1.35 var(--vhud-font);
-      user-select: text;
-    }
-    .text-form input::placeholder { color: var(--vhud-faint); }
-
-    .suggestions { border-top: 1px solid var(--vhud-rule); padding: 6px; display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
-    .suggestion {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      width: 100%;
-      padding: 7px 10px;
-      border: 0;
-      border-radius: 9px;
-      background: transparent;
-      color: var(--vhud-ink);
-      text-align: left;
-      cursor: pointer;
-    }
-    .suggestion:hover, .suggestion.is-active { background: var(--vhud-wash); }
-    .s-badge { padding: 2px 7px; border-radius: 6px; background: var(--vhud-card); border: 1px solid var(--vhud-rule); color: var(--vhud-muted); font: 520 10.5px/1.25 var(--vhud-font); flex-shrink: 0; }
-    .s-badge.instant { background: var(--vhud-sage-soft); border-color: transparent; color: var(--vhud-sage); }
-    .s-badge.ai { background: var(--vhud-coral-soft); border-color: transparent; color: var(--vhud-coral); }
-    .s-title { flex: 1; min-width: 0; font: 530 12.5px/1.3 var(--vhud-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .followup {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 7px 9px 7px 12px;
-      border-top: 1px solid var(--vhud-rule);
-      background: var(--vhud-wash);
-    }
-    .followup input {
+    .text-form { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 9px 8px 11px; }
+    .text-form input, .followup input {
       flex: 1;
       min-width: 0;
       height: 28px;
@@ -464,14 +316,42 @@
       outline: none;
       background: transparent;
       color: var(--vhud-ink);
-      font: 460 12.5px/1.3 var(--vhud-font);
+      font: 470 13.5px/1.35 var(--vhud-font);
       user-select: text;
     }
-    .followup input::placeholder { color: var(--vhud-faint); }
+    .text-form input::placeholder, .followup input::placeholder { color: var(--vhud-faint); }
+
+    .suggestions { border-top: 1px solid var(--vhud-rule); padding: 5px 6px 6px; display: grid; gap: 1px; max-height: 220px; overflow-y: auto; animation: hudReveal 180ms var(--vhud-ease) both; }
+    .suggestion {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 9px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--vhud-ink);
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 120ms ease;
+    }
+    .suggestion:hover { background: var(--vhud-wash); }
+    .s-title { flex: 1; min-width: 0; font: 510 12.5px/1.3 var(--vhud-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .s-tag { font: 480 11px/1 var(--vhud-font); color: var(--vhud-faint); flex-shrink: 0; }
+
+    .followup {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 9px 7px 10px;
+      border-top: 1px solid var(--vhud-rule);
+      background: transparent;
+    }
 
     @media (prefers-reduced-motion: reduce) {
-      .hud, .wave i, .icon-btn, .pill-btn, .chip, .receipt { transition: none; }
-      .mic-core::after, .gemini-orb, .gemini-orb::after, .energy-ribbon, .inline-voice, .inline-voice::before, .think-dot, .badge svg path.check { animation: none; stroke-dashoffset: 0; }
+      .hud, .hud.is-closing, .wave i, .icon-btn, .pill-btn, .chip, .receipt, .suggestion { transition: none; }
+      .voice-orb::before, .voice-orb::after, .voice-hairline::after, .cadence i, .badge svg path.check, .card-body, .suggestions, .inline-voice { animation: none; stroke-dashoffset: 0; }
     }
   </style>
 </head>
@@ -485,23 +365,24 @@
     let state = "holding";
     let lang = "zh";
     let shortcutLabel = "Alt+N";
-    let contextLabel = "";
     let mediaStream = null;
     let recorder = null;
     let chunks = [];
     let audioCtx = null;
     let analyser = null;
     let rafId = 0;
-    let timerId = 0;
+    let maxTimerId = 0;
     let autoHideId = 0;
     let hovered = false;
     let followUpFocused = false;
     let startedAt = 0;
     let bars = [];
-    let smoothed = new Array(12).fill(0.18);
-    const MIC_START_DELAY_MS = 180;
+    let smoothed = new Array(9).fill(0.18);
+    let wavePhase = 0;
+    const MIC_START_DELAY_MS = 160;
     let inlineVoiceMode = "none"; // none | holding | locked | processing
     let inlineProcessingText = "";
+    let inlineHintPlaceholder = "";
     let lastPayload = {};
     let currentRunId = "";
     let currentLocalUndoId = "";
@@ -513,19 +394,27 @@
     let stopInFlight = false;
     let stopRequested = false;
     let startSeq = 0;
+    let closeTimerId = 0;
 
     const zh = () => lang !== "en";
     const clearAutoHide = () => { if (autoHideId) { clearTimeout(autoHideId); autoHideId = 0; } };
-    const scheduleAutoHide = (ms = 4200) => {
+    const scheduleAutoHide = (ms = 2200) => {
       clearAutoHide();
       autoHideId = setTimeout(() => { if (!hovered && !followUpFocused) dismiss(); }, ms);
     };
+
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      const rect = hud.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        api?.resize?.({ width: Math.ceil(rect.width) + 32, height: Math.ceil(rect.height) + 36 });
+      }
+    }) : null;
+    resizeObserver?.observe(hud);
 
     function setTheme(theme) {
       if (typeof theme?.dark === "boolean") document.documentElement.dataset.theme = theme.dark ? "dark" : "light";
       if (theme?.lang === "en" || theme?.lang === "zh") lang = theme.lang;
       if (typeof theme?.shortcut === "string" && theme.shortcut) shortcutLabel = theme.shortcut;
-      if (typeof theme?.contextLabel === "string") contextLabel = theme.contextLabel;
       if (theme?.tokens && typeof theme.tokens === "object") {
         for (const [k, v] of Object.entries(theme.tokens)) {
           if (/^--[a-z0-9-]+$/i.test(k) && typeof v === "string") {
@@ -578,7 +467,7 @@
     }
 
     function waveHtml() {
-      return `<div class="wave">${Array.from({ length: 12 }, () => "<i></i>").join("")}</div>`;
+      return `<div class="wave">${Array.from({ length: 9 }, () => "<i></i>").join("")}</div>`;
     }
 
     const OP_LABEL = {
@@ -602,28 +491,28 @@
       pause: ["暂停", "Paused"],
     };
 
-    const MIC_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2"/><path d="M12 19v3"/></svg>`;
-    const CHECK_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path class="check" d="M5 13l4 4L19 7"/></svg>`;
-    const KEY_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>`;
+    const WAVE_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4"/><path d="M9 6v12"/><path d="M15 8v8"/><path d="M20 11v2"/></svg>`;
+    const CHECK_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path class="check" d="M5 13l4 4L19 7"/></svg>`;
     const SEND_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>`;
     const CLOSE_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
     const ALERT_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>`;
+    const POPOUT_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M10 14L20 4"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>`;
 
     function starterItems() {
       return zh()
         ? [
-            { badge: "AI", cls: "ai", title: "帮我看看今天的空档并合理安排任务", text: "帮我看看今天的空档并把待办任务合理安排好" },
-            { badge: "AI", cls: "ai", title: "今天还有哪些课和安排？", text: "总结我今天剩下的课程和任务安排" },
-            { badge: "立即执行", cls: "instant", title: "打开规划页", text: "打开规划页" },
-            { badge: "立即执行", cls: "instant", title: "切换深色模式", text: "深色模式" },
-            { badge: "快捷技能", cls: "", title: "/task  新建任务", text: "/task " },
+            { tag: "AI", title: "把刚才的任务打个勾", text: "把刚才的任务打个勾" },
+            { tag: "AI", title: "把现在的任务移到下午", text: "把现在的任务移到下午" },
+            { tag: "AI", title: "安排今天空档时间", text: "帮我看看今天的空档并把待办任务合理安排好" },
+            { tag: "AI", title: "今天还有哪些课和安排？", text: "总结我今天剩下的课程和任务安排" },
+            { tag: "跳转", title: "打开规划页", text: "打开规划页" },
           ]
         : [
-            { badge: "AI", cls: "ai", title: "Find free slots and plan my day", text: "Check today's free slots and schedule my open tasks" },
-            { badge: "AI", cls: "ai", title: "What's left on my schedule today?", text: "Summarize my remaining classes and tasks today" },
-            { badge: "Instant", cls: "instant", title: "Open Planning view", text: "open planning" },
-            { badge: "Instant", cls: "instant", title: "Switch to Dark mode", text: "dark mode" },
-            { badge: "Skill", cls: "", title: "/task  New task", text: "/task " },
+            { tag: "AI", title: "Check off my last task", text: "Check off the task I just worked on" },
+            { tag: "AI", title: "Move current task to afternoon", text: "Move my current task to this afternoon" },
+            { tag: "AI", title: "Plan today's free slots", text: "Check today's free slots and schedule my open tasks" },
+            { tag: "AI", title: "What's left today?", text: "Summarize my remaining classes and tasks today" },
+            { tag: "Jump", title: "Open Planning view", text: "open planning" },
           ];
     }
 
@@ -635,106 +524,180 @@
       api?.submitText({ text, conversationId: currentConversationId || undefined });
     }
 
-    function inlineVoiceHtml(fallbackFormHtml) {
-      if (inlineVoiceMode === "holding") {
-        return `<div class="inline-voice"><button type="button" class="gemini-orb" id="btn-stop-inline" title="${zh() ? "停止并发送" : "Stop and send"}">${MIC_SVG}</button>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
-      }
-      if (inlineVoiceMode === "locked") {
-        return `<div class="inline-voice"><span class="gemini-orb">${MIC_SVG}</span>${waveHtml()}<div class="actions"><button type="button" class="icon-btn round" id="btn-cancel-inline" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button type="button" class="icon-btn primary" id="btn-send-inline" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
-      }
-      if (inlineVoiceMode === "processing") {
-        return `<div class="inline-voice"><span class="gemini-orb">${MIC_SVG}</span><span class="inline-voice-label">${escapeHtml(inlineProcessingText || (zh() ? "正在识别并执行…" : "Transcribing & running…"))}</span></div>`;
-      }
-      return fallbackFormHtml;
+    function primaryTarget(payload) {
+      const applied = Array.isArray(payload?.applied) ? payload.applied : [];
+      const first = applied.find((item) => item && (item.entity === "task" || item.entity === "course" || item.entity === "project" || item.date));
+      if (!first) return undefined;
+      return {
+        entity: first.entity,
+        targetId: first.targetId,
+        date: first.date,
+        start: first.start,
+      };
     }
 
-    function bindInlineControls() {
-      bars = Array.from(hud.querySelectorAll(".wave i"));
-      hud.querySelector("#btn-stop-inline")?.addEventListener("click", () => void stopAndSubmit());
-      hud.querySelector("#btn-send-inline")?.addEventListener("click", () => void stopAndSubmit());
-      hud.querySelector("#btn-cancel-inline")?.addEventListener("click", () => {
-        cancelRecording();
-        inlineVoiceMode = "none";
-        inlineProcessingText = "";
-        hud.dataset.voiceActive = "false";
-        api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
-        render(state, lastPayload);
+    function inlineVoiceInnerHtml(flush) {
+      if (inlineVoiceMode === "holding") {
+        return `<div class="inline-voice${flush ? " is-flush" : ""}"><span class="voice-orb">${WAVE_SVG}</span>${waveHtml()}<span class="inline-hint">${zh() ? "松开发送" : "Release"}</span></div>`;
+      }
+      if (inlineVoiceMode === "locked") {
+        return `<div class="inline-voice${flush ? " is-flush" : ""}"><span class="voice-orb">${WAVE_SVG}</span>${waveHtml()}<div class="actions"><button type="button" class="icon-btn round" id="btn-cancel-inline" aria-label="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button type="button" class="icon-btn primary" id="btn-send-inline" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
+      }
+      if (inlineVoiceMode === "processing") {
+        return `<div class="inline-voice${flush ? " is-flush" : ""}"><span class="cadence"><i></i><i></i><i></i></span><span class="inline-label">${escapeHtml(inlineProcessingText || (zh() ? "正在识别…" : "Transcribing…"))}</span></div>`;
+      }
+      return "";
+    }
+
+    function footerHtmlForCurrentState() {
+      if (state === "fallback-text") {
+        if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(true);
+        const placeholder = inlineHintPlaceholder || lastPayload.placeholder || (zh() ? `输入指令，或按住 ${shortcutLabel} 说话…` : `Type a command, or hold ${shortcutLabel}…`);
+        return `<form class="text-form" id="text-form"><button type="button" class="icon-btn round" id="btn-switch-voice" aria-label="${zh() ? "语音输入" : "Speak"}" title="${zh() ? "语音输入" : "Speak"}">${WAVE_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
+      }
+      if (state === "clarify") {
+        if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(false);
+        const ph = inlineHintPlaceholder || (zh() ? "输入补充或长按说话…" : "Type answer or hold to speak…");
+        return `<form class="followup" id="clarify-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Speak"}">${WAVE_SVG}</button><input id="clarify-input" type="text" placeholder="${escapeHtml(ph)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
+      }
+      if (state === "done" || state === "error") {
+        if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(false);
+        const ph = inlineHintPlaceholder || (state === "error"
+          ? (zh() ? "换个说法再试一次…" : "Rephrase and try again…")
+          : (zh() ? `继续说或长按 ${shortcutLabel}…` : `Follow up or hold ${shortcutLabel}…`));
+        return `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Speak"}" title="${zh() ? `语音追问（或长按 ${shortcutLabel}）` : `Speak follow-up (or hold ${shortcutLabel})`}">${WAVE_SVG}</button><input id="followup-input" type="text" placeholder="${escapeHtml(ph)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
+      }
+      return "";
+    }
+
+    function bindEditable(input) {
+      if (!input) return;
+      input.addEventListener("mousedown", () => {
+        followUpFocused = true;
+        clearAutoHide();
+        api?.setInteractive(true);
+        api?.setFocusable(true);
       });
+      input.addEventListener("focus", () => {
+        followUpFocused = true;
+        clearAutoHide();
+        api?.setInteractive(true);
+        api?.setFocusable(true);
+      });
+      input.addEventListener("blur", () => { followUpFocused = false; });
+    }
+
+    function bindFooterControls() {
+      const footer = hud.querySelector("#hud-footer");
+      if (!footer) return;
+      if (inlineVoiceMode !== "none") {
+        bars = Array.from(footer.querySelectorAll(".wave i"));
+        footer.querySelector("#btn-send-inline")?.addEventListener("click", () => void stopAndSubmit());
+        footer.querySelector("#btn-cancel-inline")?.addEventListener("click", () => {
+          cancelRecording();
+          inlineVoiceMode = "none";
+          inlineProcessingText = "";
+          inlineHintPlaceholder = "";
+          api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
+          updateFooter();
+        });
+        return;
+      }
+      if (state === "fallback-text") {
+        const input = footer.querySelector("#quick-input");
+        bindEditable(input);
+        footer.querySelector("#btn-switch-voice")?.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          api?.setFocusable(false);
+          void startInlineRecording("locked");
+        });
+        footer.querySelector("#text-form")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          submitTextDirect(input?.value || "");
+        });
+        return;
+      }
+      if (state === "clarify") {
+        const q = currentClarifications[0] || { question: "" };
+        const input = footer.querySelector("#clarify-input");
+        bindEditable(input);
+        footer.querySelector("#followup-mic")?.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          api?.setFocusable(false);
+          void startInlineRecording("locked");
+        });
+        footer.querySelector("#clarify-form")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const ans = input?.value?.trim();
+          if (!ans) return;
+          render("thinking", { transcript: ans, conversationId: currentConversationId });
+          api?.sendAction({ type: "clarify", text: `${q.question}\n${ans}`, conversationId: currentConversationId });
+        });
+        return;
+      }
+      const input = footer.querySelector("#followup-input");
+      bindEditable(input);
+      footer.querySelector("#followup-mic")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        api?.setFocusable(false);
+        void startInlineRecording("locked");
+      });
+      footer.querySelector("#followup-form")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submitTextDirect(input?.value || "");
+      });
+    }
+
+    function updateFooter() {
+      const footer = hud.querySelector("#hud-footer");
+      hud.dataset.voiceActive = (state === "holding" || state === "locked" || state === "transcribing" || state === "thinking" || inlineVoiceMode !== "none") ? "true" : "false";
+      if (!footer) { render(state, lastPayload); return; }
+      footer.innerHTML = footerHtmlForCurrentState();
+      bindFooterControls();
+      api?.setInteractive(true);
     }
 
     function focusEditable(input) {
       if (!input) return;
       api?.setInteractive(true);
       api?.setFocusable(true);
-      setTimeout(() => { try { input.focus(); } catch {} }, 10);
-    }
-
-    function bindFollowUpInput() {
-      const input = hud.querySelector("#followup-input");
-      const form = hud.querySelector("#followup-form");
-      const mic = hud.querySelector("#followup-mic");
-      if (input) {
-        input.addEventListener("mousedown", () => {
-          followUpFocused = true;
-          clearAutoHide();
-          api?.setInteractive(true);
-          api?.setFocusable(true);
-        });
-        input.addEventListener("focus", () => {
-          followUpFocused = true;
-          clearAutoHide();
-          api?.setInteractive(true);
-          api?.setFocusable(true);
-        });
-        input.addEventListener("blur", () => { followUpFocused = false; });
-      }
-      mic?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        api?.setInteractive(true);
-        api?.setFocusable(false);
-        void startInlineRecording("locked");
-      });
-      form?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        submitTextDirect(input?.value || "");
-      });
+      setTimeout(() => { try { input.focus(); } catch {} }, 12);
     }
 
     function render(nextState, payload = {}) {
+      if (closeTimerId) { clearTimeout(closeTimerId); closeTimerId = 0; }
       state = nextState;
       lastPayload = payload || {};
       hud.dataset.state = nextState;
       hud.dataset.voiceActive = (nextState === "holding" || nextState === "locked" || nextState === "transcribing" || nextState === "thinking" || inlineVoiceMode !== "none") ? "true" : "false";
-      delete hud.dataset.hasElapsed;
       if (payload.conversationId) currentConversationId = payload.conversationId;
-      if (payload.contextLabel) contextLabel = payload.contextLabel;
       hud.classList.remove("is-closing");
       hud.classList.add("is-open");
       clearAutoHide();
 
       if (nextState === "holding") {
-        hud.innerHTML = `<div class="row"><button type="button" class="gemini-orb" id="btn-stop-holding" title="${zh() ? "停止并发送" : "Stop and send"}">${MIC_SVG}</button>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
+        hud.innerHTML = `<div class="row"><span class="voice-orb">${WAVE_SVG}</span>${waveHtml()}</div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
-        hud.querySelector("#btn-stop-holding").onclick = () => stopAndSubmit();
         api?.setInteractive(false);
         return;
       }
 
       if (nextState === "locked") {
-        hud.innerHTML = `<div class="row"><span class="gemini-orb">${MIC_SVG}</span>${waveHtml()}<div class="actions"><button class="icon-btn round" id="btn-type" title="${zh() ? "改用文字" : "Type"}">${KEY_SVG}</button><button class="icon-btn round" id="btn-cancel" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button class="icon-btn primary" id="btn-send" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
+        hud.innerHTML = `<div class="row"><span class="voice-orb">${WAVE_SVG}</span>${waveHtml()}<div class="actions"><button type="button" class="icon-btn round" id="btn-cancel" aria-label="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button type="button" class="icon-btn primary" id="btn-send" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
-        hud.querySelector("#btn-type").onclick = () => { cancelRecording(); render("fallback-text", {}); };
         hud.querySelector("#btn-cancel").onclick = () => { cancelRecording(); dismiss(); };
-        hud.querySelector("#btn-send").onclick = () => stopAndSubmit();
+        hud.querySelector("#btn-send").onclick = () => void stopAndSubmit();
         api?.setInteractive(true);
         return;
       }
 
       if (nextState === "transcribing" || nextState === "thinking") {
-        const title = nextState === "transcribing" ? (zh() ? "正在识别语音…" : "Transcribing…") : (zh() ? "正在执行…" : "Working…");
+        const title = nextState === "transcribing" ? (zh() ? "正在识别…" : "Transcribing…") : (zh() ? "正在执行…" : "Working…");
         const sub = payload.transcript ? `<div class="status-sub">${escapeHtml(payload.transcript)}</div>` : "";
-        hud.innerHTML = `<div class="energy-ribbon"></div><div class="row" style="padding:10px 14px"><span class="gemini-orb" style="width:22px;height:22px"></span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div></div>`;
+        hud.innerHTML = `<div class="voice-hairline"></div><div class="row thinking-row"><span class="cadence"><i></i><i></i><i></i></span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div></div>`;
         api?.setInteractive(hovered);
         return;
       }
@@ -746,10 +709,11 @@
         const hasBody = nextState === "done" && (applied.length > 0 || (rawMd && rawMd !== title));
         currentRunId = payload.runId || "";
         currentLocalUndoId = payload.localUndoId || "";
+        const target = nextState === "done" ? primaryTarget(payload) : undefined;
         const canUndo = nextState === "done" && payload.undoable && (currentRunId || currentLocalUndoId);
         const undoBtn = canUndo ? `<button type="button" class="pill-btn" id="btn-undo">${zh() ? "撤回" : "Undo"}</button>` : "";
-        const newBtn = nextState === "done" ? `<button type="button" class="icon-btn" id="btn-new-chat" title="${zh() ? "新对话" : "New chat"}">+</button>` : "";
-        const openBtn = `<button type="button" class="pill-btn ghost" id="btn-open">${zh() ? "打开" : "Open"}</button>`;
+        const jumpLabel = target ? (zh() ? "跳到对应位置" : "Jump to item") : (zh() ? "在 AI 面板中打开" : "Open in AI panel");
+        const openBtn = `<button type="button" class="icon-btn" id="btn-open" aria-label="${jumpLabel}" title="${jumpLabel}">${POPOUT_SVG}</button>`;
         const closeBtn = `<button type="button" class="icon-btn" id="btn-close-done" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button>`;
         const promptHtml = nextState === "done" && payload.transcript ? `<div class="status-prompt">${escapeHtml(payload.transcript)}</div>` : "";
         const receiptsHtml = applied.length > 0 ? `<div class="receipts">${applied.slice(0, 8).map((item, idx) => {
@@ -760,36 +724,29 @@
           return `<button type="button" class="receipt" data-ridx="${idx}"><span class="receipt-dot"${dotStyle}></span><span class="receipt-kind">${escapeHtml(op)}</span><span class="receipt-title">${escapeHtml(item.title)}</span>${meta ? `<span class="receipt-meta">${escapeHtml(meta)}</span>` : ""}</button>`;
         }).join("")}</div>` : "";
         const mdHtml = rawMd && rawMd !== title ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
-        const followUpBase = `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Voice follow-up"}" title="${zh() ? `继续说（或长按 ${shortcutLabel}）` : `Speak follow-up (or hold ${shortcutLabel})`}">${MIC_SVG}</button><input id="followup-input" type="text" placeholder="${zh() ? `继续说或长按 ${escapeHtml(shortcutLabel)} 追问…` : `Follow up or hold ${escapeHtml(shortcutLabel)}…`}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
-        const followUpHtml = nextState === "done" ? inlineVoiceHtml(followUpBase) : "";
-        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${newBtn}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${followUpHtml}`;
+        const footerHtml = nextState === "done" ? `<div id="hud-footer">${footerHtmlForCurrentState()}</div>` : "";
+        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${footerHtml}`;
         hud.querySelector("#btn-undo")?.addEventListener("click", (e) => {
           const btn = e.currentTarget;
           btn.disabled = true;
           btn.textContent = zh() ? "撤回中…" : "Undoing…";
           api?.sendAction({ type: "undo", runId: currentRunId, localUndoId: currentLocalUndoId, conversationId: currentConversationId });
         });
-        hud.querySelector("#btn-new-chat")?.addEventListener("click", () => {
-          currentConversationId = "";
-          inlineVoiceMode = "none";
-          api?.sendAction({ type: "new-conversation" });
-        });
         hud.querySelector("#btn-open")?.addEventListener("click", () => {
-          api?.sendAction({ type: "open-app", runId: currentRunId, conversationId: currentConversationId });
-          setTimeout(() => dismiss(), 80);
+          api?.sendAction({ type: "open-app", runId: currentRunId, conversationId: currentConversationId, ...(target ? { target } : {}) });
+          dismiss();
         });
         hud.querySelector("#btn-close-done")?.addEventListener("click", () => dismiss());
         hud.querySelectorAll("[data-ridx]").forEach((btn) => {
-          btn.onclick = () => {
+          btn.addEventListener("click", () => {
             const item = applied[Number(btn.getAttribute("data-ridx"))];
             if (item) api?.sendAction({ type: "focus-entity", entity: item.entity, targetId: item.targetId, date: item.date, start: item.start });
-            setTimeout(() => dismiss(), 60);
-          };
+            dismiss();
+          });
         });
-        if (inlineVoiceMode !== "none") bindInlineControls();
-        else bindFollowUpInput();
+        if (nextState === "done") bindFooterControls();
         api?.setInteractive(true);
-        if (nextState === "undone") scheduleAutoHide(2200);
+        if (nextState === "undone") scheduleAutoHide(1800);
         return;
       }
 
@@ -804,7 +761,7 @@
           return `<div class="confirm-item"><strong>${escapeHtml(op)} · ${escapeHtml(t)}</strong>${c.reason ? `<span>${escapeHtml(c.reason)}</span>` : ""}</div>`;
         }).join("")}</div>` : "";
         const mdHtml = rawMd ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
-        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(currentConfirmSummary)}</div></div><button class="icon-btn" id="btn-reject-x">${CLOSE_SVG}</button></div><div class="card-body">${listHtml}${mdHtml}</div><div class="actions is-end"><button class="pill-btn ghost" id="btn-reject">${zh() ? "取消 (Esc)" : "Cancel (Esc)"}</button><button class="pill-btn primary" id="btn-confirm">${zh() ? "确认执行 (↵)" : "Apply (↵)"}</button></div>`;
+        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(currentConfirmSummary)}</div></div><button type="button" class="icon-btn" id="btn-reject-x" aria-label="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button></div><div class="card-body">${listHtml}${mdHtml}</div><div class="actions is-end"><button type="button" class="pill-btn ghost" id="btn-reject">${zh() ? "取消" : "Cancel"}</button><button type="button" class="pill-btn primary" id="btn-confirm">${zh() ? "确认执行" : "Apply"}</button></div>`;
         const reject = () => { api?.sendAction({ type: "reject", runId: currentRunId, conversationId: currentConversationId }); dismiss(); };
         const confirm = () => { render("thinking", { transcript: currentConfirmSummary, conversationId: currentConversationId }); api?.sendAction({ type: "confirm", runId: currentRunId, conversationId: currentConversationId }); };
         hud.querySelector("#btn-reject").onclick = reject;
@@ -820,87 +777,50 @@
         const q = currentClarifications[0] || { question: payload.summary || (zh() ? "请补充一下" : "Quick check"), options: [] };
         const rawMd = String(payload.markdownReply || payload.reply || "").trim();
         const mdHtml = rawMd && rawMd !== q.question ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
-        const chips = (q.options || []).slice(0, 3).map((opt, idx) => `<button class="chip" data-opt="${escapeHtml(opt)}">${idx + 1}. ${escapeHtml(opt)}</button>`).join("");
-        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(q.question)}</div></div><button class="icon-btn" id="btn-close">${CLOSE_SVG}</button></div><div class="card-body">${mdHtml}<div class="chips">${chips}<button class="chip" id="btn-open-clarify">${zh() ? "打开 AI" : "Open AI"}</button></div></div><form class="followup" id="clarify-form"><input id="clarify-input" type="text" placeholder="${zh() ? "或直接输入补充信息…" : "Or type your answer…"}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
+        const chips = (q.options || []).slice(0, 3).map((opt) => `<button type="button" class="chip" data-opt="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`).join("");
+        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(q.question)}</div></div><button type="button" class="icon-btn" id="btn-close" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div><div class="card-body">${mdHtml}<div class="chips">${chips}</div></div><div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
         hud.querySelector("#btn-close").onclick = () => dismiss();
-        hud.querySelector("#btn-open-clarify").onclick = () => { api?.sendAction({ type: "open-app", conversationId: currentConversationId }); dismiss(); };
         hud.querySelectorAll("[data-opt]").forEach((btn) => {
-          btn.onclick = () => {
+          btn.addEventListener("click", () => {
             const answer = btn.getAttribute("data-opt") || "";
             render("thinking", { transcript: answer, conversationId: currentConversationId });
             api?.sendAction({ type: "clarify", text: `${q.question}\n${answer}`, conversationId: currentConversationId });
-          };
+          });
         });
-        hud.querySelector("#clarify-form").onsubmit = (e) => {
-          e.preventDefault();
-          const ans = hud.querySelector("#clarify-input").value.trim();
-          if (!ans) return;
-          render("thinking", { transcript: ans, conversationId: currentConversationId });
-          api?.sendAction({ type: "clarify", text: `${q.question}\n${ans}`, conversationId: currentConversationId });
-        };
+        bindFooterControls();
         api?.setInteractive(true);
         api?.setFocusable(true);
         return;
       }
 
       if (nextState === "fallback-text") {
-        const placeholder = payload.placeholder || (zh() ? "输入任何指令，Enter 直接执行（/ 查看技能）…" : "Type any command, Enter to run (/ for skills)…");
         const starters = starterItems();
-        const ctxHtml = contextLabel ? `<span class="ctx-pill">${escapeHtml(contextLabel)}</span>` : "";
-        const suggHtml = starters.map((s, idx) => `<button type="button" class="suggestion" data-sidx="${idx}"><span class="s-badge ${s.cls}">${escapeHtml(s.badge)}</span><span class="s-title">${escapeHtml(s.title)}</span></button>`).join("");
-        const inputRow = `<form class="text-form" id="text-form"><button type="button" class="icon-btn round" id="btn-switch-voice" title="${zh() ? "改用语音" : "Switch to voice"}">${MIC_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
-        hud.innerHTML = `<div class="meta-bar"><div class="meta-left">${ctxHtml}<span>${zh() ? `按住 ${escapeHtml(shortcutLabel)} 说话` : `Hold ${escapeHtml(shortcutLabel)} to speak`}</span></div><div class="actions"><button type="button" class="icon-btn" id="btn-new-chat-meta" title="${zh() ? "新对话" : "New chat"}">+</button><span class="kbd">Esc</span><button type="button" class="icon-btn" id="btn-close-text" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div></div>${inlineVoiceMode !== "none" ? inlineVoiceHtml(inputRow) : inputRow}<div class="suggestions">${suggHtml}</div>`;
+        const suggHtml = starters.map((s, idx) => `<button type="button" class="suggestion" data-sidx="${idx}"><span class="s-title">${escapeHtml(s.title)}</span><span class="s-tag">${escapeHtml(s.tag)}</span></button>`).join("");
+        hud.innerHTML = `<div id="hud-footer">${footerHtmlForCurrentState()}</div><div class="suggestions">${suggHtml}</div>`;
         api?.setInteractive(true);
-        hud.querySelector("#btn-close-text").onclick = () => dismiss();
-        hud.querySelector("#btn-new-chat-meta").onclick = () => {
-          currentConversationId = "";
-          inlineVoiceMode = "none";
-          api?.sendAction({ type: "new-conversation" });
-        };
-        if (inlineVoiceMode !== "none") {
-          bindInlineControls();
-        } else {
-          const input = hud.querySelector("#quick-input");
-          api?.setFocusable(true);
-          setTimeout(() => input?.focus(), 20);
-          input?.addEventListener("mousedown", () => { api?.setInteractive(true); api?.setFocusable(true); });
-          hud.querySelector("#btn-switch-voice").onclick = () => { void startInlineRecording("locked"); };
-          hud.querySelector("#text-form").onsubmit = (e) => {
-            e.preventDefault();
-            submitTextDirect(input.value);
-          };
-        }
+        bindFooterControls();
+        if (inlineVoiceMode === "none") focusEditable(hud.querySelector("#quick-input"));
         hud.querySelectorAll("[data-sidx]").forEach((btn) => {
-          btn.onclick = () => {
+          btn.addEventListener("click", () => {
             const s = starters[Number(btn.getAttribute("data-sidx"))];
-            if (!s) return;
-            const input = hud.querySelector("#quick-input");
-            if (s.text.endsWith(" ") && input) {
-              input.value = s.text;
-              focusEditable(input);
-            } else {
-              submitTextDirect(s.text);
-            }
-          };
+            if (s) submitTextDirect(s.text);
+          });
         });
         return;
       }
 
       if (nextState === "error") {
         const title = payload.error || (zh() ? "执行失败" : "Failed");
-        const followBase = `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Voice follow-up"}">${MIC_SVG}</button><input id="followup-input" type="text" placeholder="${zh() ? "换个说法或补充信息重试…" : "Rephrase or add details…"}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
-        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div><div class="actions"><button type="button" class="pill-btn" id="btn-type-err">${zh() ? "重试" : "Retry"}</button><button type="button" class="icon-btn" id="btn-close-err">${CLOSE_SVG}</button></div></div>${inlineVoiceHtml(followBase)}`;
-        hud.querySelector("#btn-type-err").onclick = () => { inlineVoiceMode = "none"; render("fallback-text", {}); };
+        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div><button type="button" class="icon-btn" id="btn-close-err" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div><div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
         hud.querySelector("#btn-close-err").onclick = () => dismiss();
-        if (inlineVoiceMode !== "none") bindInlineControls();
-        else bindFollowUpInput();
+        bindFooterControls();
         api?.setInteractive(true);
       }
     }
 
     function stopAudioGraph() {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-      if (timerId) { clearInterval(timerId); timerId = 0; }
+      if (maxTimerId) { clearTimeout(maxTimerId); maxTimerId = 0; }
       if (mediaStream) { mediaStream.getTracks().forEach((t) => t.stop()); mediaStream = null; }
       if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; analyser = null; }
     }
@@ -920,12 +840,12 @@
       clearAutoHide();
       cancelRecording();
       followUpFocused = false;
-      delete hud.dataset.hasElapsed;
       api?.setFocusable(false);
       api?.setInteractive(false);
       hud.classList.add("is-closing");
       hud.classList.remove("is-open");
-      setTimeout(() => api?.hide(), 220);
+      if (closeTimerId) clearTimeout(closeTimerId);
+      closeTimerId = setTimeout(() => { closeTimerId = 0; api?.hide(); }, 220);
     }
 
     function encodeWavBase64(audioBuffer) {
@@ -975,18 +895,29 @@
 
     function animateWave() {
       if (!analyser) return;
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      analyser.getByteFrequencyData(data);
-      const weights = [0.48, 0.65, 0.82, 0.96, 1.08, 1.15, 1.15, 1.08, 0.96, 0.82, 0.65, 0.48];
-      let sum = 0;
-      for (let i = 0; i < 12; i++) {
-        const sample = (data[Math.min(data.length - 1, i + 1)] || 0) / 255;
-        sum += sample;
-        const target = Math.max(0.16, Math.min(1, sample * 1.65 * weights[i]));
-        smoothed[i] += (target - smoothed[i]) * 0.36;
-        if (bars[i]) bars[i].style.height = `${Math.round(5 + smoothed[i] * 19)}px`;
+      const freq = new Uint8Array(analyser.frequencyBinCount);
+      const time = new Uint8Array(analyser.fftSize);
+      analyser.getByteFrequencyData(freq);
+      analyser.getByteTimeDomainData(time);
+      let sq = 0;
+      for (let i = 0; i < time.length; i++) {
+        const v = (time[i] - 128) / 128;
+        sq += v * v;
       }
-      const energy = Math.min(1, Math.max(0.08, (sum / 12) * 2.1));
+      const rms = Math.min(1, Math.sqrt(sq / Math.max(1, time.length)) * 3.8);
+      wavePhase += 0.14;
+      const weights = [0.45, 0.68, 0.88, 1.04, 1.16, 1.04, 0.88, 0.68, 0.45];
+      let sum = 0;
+      for (let i = 0; i < 9; i++) {
+        const bin = (freq[Math.min(freq.length - 1, i + 1)] || 0) / 255;
+        const idle = 0.14 + 0.08 * Math.sin(wavePhase + i * 0.72);
+        const live = Math.max(bin * 1.35, rms * 1.25) * weights[i];
+        const target = Math.max(0.16, Math.min(1, Math.max(idle, live)));
+        sum += live;
+        smoothed[i] += (target - smoothed[i]) * 0.42;
+        if (bars[i]) bars[i].style.height = `${Math.round(5 + smoothed[i] * 18)}px`;
+      }
+      const energy = Math.min(1, Math.max(0.08, Math.max(rms, sum / 9)));
       hud.style.setProperty("--energy", energy.toFixed(3));
       rafId = requestAnimationFrame(animateWave);
     }
@@ -1001,9 +932,9 @@
       startedAt = Date.now();
       inlineVoiceMode = mode;
       inlineProcessingText = "";
-      hud.dataset.voiceActive = "true";
+      inlineHintPlaceholder = "";
       api?.setPhase?.(mode === "locked" ? "locked" : "holding-inline");
-      render(state, lastPayload);
+      updateFooter();
 
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -1012,12 +943,20 @@
       } catch {
         if (cancelPending || stopRequested || seq !== startSeq) return;
         inlineVoiceMode = "none";
-        hud.dataset.voiceActive = "false";
-        render(state, lastPayload);
+        inlineHintPlaceholder = zh() ? "未开启麦克风，可直接输入…" : "Mic unavailable — type here…";
+        api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
+        updateFooter();
         return;
       }
       if (cancelPending || seq !== startSeq) { stopAudioGraph(); return; }
-      if (stopRequested) { stopAudioGraph(); inlineVoiceMode = "none"; render(state, lastPayload); return; }
+      if (stopRequested) {
+        stopAudioGraph();
+        inlineVoiceMode = "none";
+        inlineHintPlaceholder = zh() ? "按住稍久一点即可说话…" : "Hold a beat longer to speak…";
+        api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
+        updateFooter();
+        return;
+      }
 
       try {
         audioCtx = new AudioContext();
@@ -1028,12 +967,7 @@
         animateWave();
       } catch {}
 
-      timerId = setInterval(() => {
-        const sec = (Date.now() - startedAt) / 1000;
-        if (sec >= 90) { void stopAndSubmit(); return; }
-        const el = hud.querySelector("#elapsed");
-        if (el && sec >= 1.0) el.textContent = `${Math.floor(sec)}s`;
-      }, 250);
+      maxTimerId = setTimeout(() => { void stopAndSubmit(); }, 90000);
 
       try {
         recorder = new MediaRecorder(mediaStream);
@@ -1042,7 +976,8 @@
       } catch {
         stopAudioGraph();
         inlineVoiceMode = "none";
-        render(state, lastPayload);
+        inlineHintPlaceholder = zh() ? "录音不可用，请直接输入…" : "Recording unavailable — type…";
+        updateFooter();
       }
     }
 
@@ -1054,6 +989,7 @@
       stopInFlight = false;
       chunks = [];
       startedAt = Date.now();
+      inlineHintPlaceholder = "";
       render(mode);
 
       if (mode === "holding") {
@@ -1061,7 +997,10 @@
           micDelayId = setTimeout(() => { micDelayId = 0; resolve(); }, MIC_START_DELAY_MS);
         });
         if (cancelPending || seq !== startSeq) return;
-        if (stopRequested) { dismiss(); return; }
+        if (stopRequested) {
+          render("fallback-text", { placeholder: zh() ? "没听清，试试下面推荐或直接输入…" : "Didn't catch that — pick a suggestion or type…" });
+          return;
+        }
       }
 
       try {
@@ -1075,7 +1014,11 @@
       }
 
       if (cancelPending || seq !== startSeq) { stopAudioGraph(); return; }
-      if (stopRequested) { stopAudioGraph(); dismiss(); return; }
+      if (stopRequested) {
+        stopAudioGraph();
+        render("fallback-text", { placeholder: zh() ? "没听清，试试下面推荐或直接输入…" : "Didn't catch that — pick a suggestion or type…" });
+        return;
+      }
 
       try {
         audioCtx = new AudioContext();
@@ -1086,16 +1029,7 @@
         animateWave();
       } catch {}
 
-      timerId = setInterval(() => {
-        const sec = (Date.now() - startedAt) / 1000;
-        if (sec >= 90) { void stopAndSubmit(); return; }
-        const el = hud.querySelector("#elapsed");
-        if (!el) return;
-        if (sec >= 1.5) {
-          el.textContent = `${Math.floor(sec)}s`;
-          if (state === "holding") hud.dataset.hasElapsed = "true";
-        }
-      }, 250);
+      maxTimerId = setTimeout(() => { void stopAndSubmit(); }, 90000);
 
       try {
         recorder = new MediaRecorder(mediaStream);
@@ -1115,10 +1049,11 @@
         if (isInline) {
           cancelRecording();
           inlineVoiceMode = "none";
+          inlineHintPlaceholder = zh() ? "没听清，可继续输入或再长按说话…" : "Didn't catch that — type or hold again…";
           api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
-          render(state, lastPayload);
+          updateFooter();
         } else if (state === "holding" || state === "locked") {
-          dismiss();
+          render("fallback-text", { placeholder: zh() ? "没听清，试试下面推荐或直接输入…" : "Didn't catch that — pick a suggestion or type…" });
         }
         return;
       }
@@ -1129,8 +1064,8 @@
 
       if (isInline) {
         inlineVoiceMode = "processing";
-        inlineProcessingText = zh() ? "正在识别语音…" : "Transcribing…";
-        render(state, lastPayload);
+        inlineProcessingText = zh() ? "正在识别…" : "Transcribing…";
+        updateFooter();
       } else {
         render("transcribing");
       }
@@ -1144,10 +1079,11 @@
         stopInFlight = false;
         if (isInline) {
           inlineVoiceMode = "none";
+          inlineHintPlaceholder = zh() ? "没听清，可继续输入或再长按说话…" : "Didn't catch that — type or hold again…";
           api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
-          render(state, lastPayload);
+          updateFooter();
         } else if (!cancelPending) {
-          dismiss();
+          render("fallback-text", { placeholder: zh() ? "没听清，试试下面推荐或直接输入…" : "Didn't catch that — pick a suggestion or type…" });
         }
         return;
       }
@@ -1158,7 +1094,7 @@
         api?.submitAudio({ audioBase64: wavBase64, mimeType: "audio/wav", durationMs, conversationId: currentConversationId || undefined });
       } catch {
         inlineVoiceMode = "none";
-        render("fallback-text", { placeholder: zh() ? "音频处理失败，请直接输入…" : "Audio failed — type command…" });
+        render("fallback-text", { placeholder: zh() ? "没听清，试试下面推荐或直接输入…" : "Didn't catch that — pick a suggestion or type…" });
       } finally {
         chunks = [];
         stopInFlight = false;
@@ -1166,6 +1102,7 @@
     }
 
     hud.addEventListener("mouseenter", () => { hovered = true; clearAutoHide(); api?.setInteractive(true); });
+    hud.addEventListener("pointerdown", () => { api?.setInteractive(true); });
     hud.addEventListener("mouseleave", () => {
       hovered = false;
       if (state === "holding" || state === "transcribing" || state === "thinking") api?.setInteractive(false);
@@ -1193,6 +1130,7 @@
       setTheme(payload);
       inlineVoiceMode = "none";
       inlineProcessingText = "";
+      inlineHintPlaceholder = "";
       if (payload?.mode === "fallback-text") {
         cancelRecording();
         render("fallback-text", {});
@@ -1207,8 +1145,8 @@
         cancelRecording();
         inlineVoiceMode = "none";
         inlineProcessingText = "";
-        render(state, lastPayload);
-        focusEditable(hud.querySelector("#followup-input") || hud.querySelector("#quick-input"));
+        updateFooter();
+        focusEditable(hud.querySelector("#followup-input") || hud.querySelector("#quick-input") || hud.querySelector("#clarify-input"));
       } else if (payload?.mode === "fallback-text") {
         cancelRecording();
         inlineVoiceMode = "none";
@@ -1222,13 +1160,14 @@
       if (!payload || typeof payload !== "object") return;
       if (inlineVoiceMode === "processing" && (payload.phase === "transcribing" || payload.phase === "thinking")) {
         inlineProcessingText = payload.phase === "transcribing"
-          ? (zh() ? "正在识别语音…" : "Transcribing…")
+          ? (zh() ? "正在识别…" : "Transcribing…")
           : (payload.transcript ? `${zh() ? "正在执行：" : "Running: "}${payload.transcript}` : (zh() ? "正在执行…" : "Working…"));
-        render(state, lastPayload);
+        updateFooter();
         return;
       }
       inlineVoiceMode = "none";
       inlineProcessingText = "";
+      inlineHintPlaceholder = "";
       render(payload.phase || "done", payload);
     });
   </script>

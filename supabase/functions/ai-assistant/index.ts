@@ -480,9 +480,9 @@ export function resolveCurrentActiveTask(
     }
   }
 
-  // 4. Recently ended (within 45m) or next upcoming scheduled task today
+  // 4. Recently ended (within 120m) or next upcoming scheduled task today
   if (nowMin >= 0 && todayBlocks.length > 0) {
-    const recent = [...todayBlocks].reverse().find((b) => b.endMin <= nowMin && nowMin - b.endMin <= 45);
+    const recent = [...todayBlocks].reverse().find((b) => b.endMin <= nowMin && nowMin - b.endMin <= 120);
     if (recent) {
       return {
         id: recent.task.id,
@@ -511,6 +511,60 @@ export function resolveCurrentActiveTask(
   }
 
   return null;
+}
+
+export function resolveRecentlyEndedTask(
+  data: Record<string, any>,
+  currentDate: string,
+  currentTime: string,
+): {
+  id: string;
+  title: string;
+  projectId?: string;
+  date: string;
+  start: string;
+  end: string;
+  durationMinutes: number;
+  completed?: boolean;
+} | null {
+  const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+  const nowMin = clockToMinutesSimple(currentTime);
+  if (nowMin < 0) return null;
+  const ended: Array<{ task: Record<string, any>; start: string; end: string; endMin: number; durationMinutes: number; completed: boolean }> = [];
+  for (const t of tasks) {
+    if (!t || t.archived) continue;
+    for (const r of Array.isArray(t.timelineRecords) ? t.timelineRecords : []) {
+      if (r?.scheduledDate === currentDate && (!r.executionStatus || r.executionStatus === "scheduled" || r.executionStatus === "completed") && r.scheduledStart && r.scheduledEnd) {
+        const sm = clockToMinutesSimple(r.scheduledStart);
+        let em = clockToMinutesSimple(r.scheduledEnd);
+        if (em <= sm) em += 24 * 60;
+        if (sm >= 0 && em <= nowMin && nowMin - em <= 120) {
+          ended.push({ task: t, start: r.scheduledStart, end: r.scheduledEnd, endMin: em, durationMinutes: em - sm, completed: Boolean(t.completed || r.executionStatus === "completed") });
+        }
+      }
+    }
+    if (t.scheduledDate === currentDate && t.scheduledStart && t.scheduledEnd) {
+      const sm = clockToMinutesSimple(t.scheduledStart);
+      let em = clockToMinutesSimple(t.scheduledEnd);
+      if (em <= sm) em += 24 * 60;
+      if (sm >= 0 && em <= nowMin && nowMin - em <= 120) {
+        ended.push({ task: t, start: t.scheduledStart, end: t.scheduledEnd, endMin: em, durationMinutes: em - sm, completed: Boolean(t.completed) });
+      }
+    }
+  }
+  ended.sort((a, b) => b.endMin - a.endMin);
+  const hit = ended[0];
+  if (!hit) return null;
+  return {
+    id: hit.task.id,
+    title: String(hit.task.title || "").slice(0, 80),
+    ...(hit.task.projectId ? { projectId: hit.task.projectId } : {}),
+    date: currentDate,
+    start: hit.start,
+    end: hit.end,
+    durationMinutes: hit.durationMinutes,
+    ...(hit.completed ? { completed: true } : {}),
+  };
 }
 
 function buildAmbientWorkspaceSnapshot(
@@ -593,6 +647,7 @@ function buildAmbientWorkspaceSnapshot(
     .map((h: any) => ({ id: h.id, title: String(h.title || "").slice(0, 60), freq: h.frequencyRule || "daily" }));
 
   const currentActiveTask = resolveCurrentActiveTask(profile.data, bodyContext, currentDate, currentTime);
+  const recentlyEndedTask = resolveRecentlyEndedTask(profile.data, currentDate, currentTime);
   const timerRaw = bodyContext?.timerStatus as Record<string, unknown> | undefined;
   const timerLine = timerRaw && typeof timerRaw === "object"
     ? `Timer: ${timerRaw.running ? "running" : "idle"}${timerRaw.taskId ? ` taskId=${timerRaw.taskId}` : ""}${timerRaw.elapsedSeconds ? ` elapsed=${Math.floor(Number(timerRaw.elapsedSeconds))}s` : ""}`
@@ -603,6 +658,9 @@ function buildAmbientWorkspaceSnapshot(
     nowParts.push(`currentActiveTask (what "现在的任务 / 当前任务 / 这个任务" refers to): ${JSON.stringify(currentActiveTask)}`);
   } else {
     nowParts.push("currentActiveTask: none active/focused right now.");
+  }
+  if (recentlyEndedTask && recentlyEndedTask.id !== currentActiveTask?.id) {
+    nowParts.push(`recentlyEndedTask (what "刚才的任务 / 上一个任务" refers to): ${JSON.stringify(recentlyEndedTask)}`);
   }
   if (timerLine) nowParts.push(timerLine);
   const focusTaskInfo = nowParts.join("\n");

@@ -26,7 +26,10 @@ vi.mock("../voiceHudBridge", () => ({
     emit(payload);
     return payload;
   }),
-  runVoiceHudAction: vi.fn(async () => ({ phase: "undone" })),
+  runVoiceHudAction: vi.fn(async (payload, host) => {
+    if (payload?.type === "open-app") host?.openAiPanel?.(payload.conversationId);
+    return { phase: "undone" };
+  }),
   runVoiceTextCommand: vi.fn(async () => ({ phase: "done" })),
 }));
 
@@ -156,18 +159,16 @@ describe("VoiceQuickHud stop-on-release", () => {
     });
     const hud = () => tree.root.findByProps({ role: "status" });
     expect(hud().props["data-state"]).toBe("holding");
-    expect(hud().props["data-has-elapsed"]).toBeUndefined();
 
     await act(async () => {
       vi.advanceTimersByTime(200);
       await Promise.resolve();
     });
     await act(async () => {
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(1000);
       await Promise.resolve();
     });
-    expect(hud().props["data-has-elapsed"]).toBe("true");
-    expect(tree.root.findByProps({ className: "df-vhud-elapsed" }).children.join("")).toBe("2s");
+    expect(tree.root.findAllByProps({ className: "df-vhud-elapsed" })).toHaveLength(0);
 
     await act(async () => {
       fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
@@ -177,14 +178,17 @@ describe("VoiceQuickHud stop-on-release", () => {
     expect(recorderStop).toHaveBeenCalledTimes(1);
     expect(trackStop).toHaveBeenCalled();
     expect(hud().props["data-state"]).toBe("done");
-    expect(hud().props["data-expanded"]).toBe("true");
     expect(tree.root.findByProps({ className: "df-vhud-md" })).toBeTruthy();
     expect(JSON.stringify(tree.toJSON())).toContain("第二行详细安排：下午 3 点完成设计评审，晚上 8 点整理复盘笔记。");
 
-    const openBtn = tree.root.findAllByType("button").find((btn) => btn.children.join("") === "打开");
+    const openBtn = tree.root.findByProps({ "aria-label": "在 AI 面板中打开" });
     expect(openBtn).toBeTruthy();
-    act(() => { openBtn!.props.onClick(); });
+    await act(async () => {
+      openBtn.props.onClick();
+      await Promise.resolve();
+    });
     expect(openAiPanel).toHaveBeenCalledWith("conversation_abc123");
+    act(() => { vi.advanceTimersByTime(250); });
     expect(onClose).toHaveBeenCalled();
     act(() => { tree.unmount(); });
   });
@@ -255,7 +259,8 @@ describe("VoiceQuickHud stop-on-release", () => {
         onClose,
       }));
     });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("fallback-text");
 
     await act(async () => {
       resolveStream({ getTracks: () => [{ stop: trackStop }] });
@@ -354,6 +359,59 @@ describe("VoiceQuickHud stop-on-release", () => {
 
     resolveUndo({ phase: "undone" });
     await act(async () => { await Promise.resolve(); });
+    act(() => { tree.unmount(); });
+  });
+
+  it("holding Alt+N while in fallback-text stays open with inline waveform and submits on keyup", async () => {
+    const onClose = vi.fn();
+    let tree!: ReactTestRenderer;
+    const baseTime = Date.now();
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt: baseTime,
+        host: makeHost(),
+        onClose,
+      }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(80);
+      fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
+      await Promise.resolve();
+    });
+    expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("fallback-text");
+
+    // Re-trigger Alt+N while fallback-text is open -> stays open in inline-holding mode
+    await act(async () => {
+      tree.update(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt: baseTime,
+        retriggerSeq: 1,
+        retriggerAt: Date.now(),
+        retriggerReleased: false,
+        host: makeHost(),
+        onClose,
+      }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(tree.root.findAll((el) => typeof el.props.className === "string" && el.props.className.includes("df-vhud-inline-voice")).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(recorderStop).toHaveBeenCalledTimes(1);
+    expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("done");
     act(() => { tree.unmount(); });
   });
 });

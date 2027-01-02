@@ -18,11 +18,13 @@ import {
   createLocalChatActionsApplier,
   getStickyVoiceConversationId,
   resetStickyVoiceConversation,
+  runVoiceAudioToCommand,
   runVoiceHudAction,
   runVoiceTextCommand,
   type VoiceHudHost,
   type VoiceHudLocalOps,
 } from "./voiceHudBridge";
+import { callAiAssistant } from "./aiAssistantApi";
 
 function makeData(): PlannerData {
   return {
@@ -151,5 +153,84 @@ describe("voiceHudBridge", () => {
     expect(current.tasks).toHaveLength(1);
     expect(res2.applied[0]?.operation).toBe("reschedule");
     expect(current.tasks[0]!.timelineRecords?.find((r) => r.executionStatus === "scheduled")?.scheduledStart).toBe("15:30");
+  });
+
+  it("local complete_task checks off timelineRecords and open-app with target jumps directly to timeline", async () => {
+    const task = {
+      id: "task_last",
+      title: "复习高数",
+      dueDate: "2027-01-03",
+      completed: false,
+      timelineRecords: [
+        { id: "rec_tmrw", taskId: "task_last", scheduledDate: "2027-01-03", scheduledStart: "10:00", scheduledEnd: "11:00", executionStatus: "scheduled" },
+      ],
+    };
+    let current = { ...makeData(), tasks: [task] } as unknown as PlannerData;
+    const ops = {
+      openExecute: vi.fn(),
+      openPlanning: vi.fn(),
+      setSelectedDate: vi.fn(),
+      focusTimeline: vi.fn(),
+      saveTaskOp: vi.fn(async (next: PlannerData) => { current = next; }),
+      saveData: vi.fn(async (next: PlannerData) => { current = next; }),
+      todayIso: () => "2027-01-02",
+      nowIso: () => "2027-01-02T10:00:00.000Z",
+    } as unknown as VoiceHudLocalOps;
+
+    const applier = createLocalChatActionsApplier(() => current, ops);
+    const res = await applier([{ type: "complete_task", taskId: "task_last", completed: true } as any], "把刚才的任务打个勾");
+    expect(current.tasks[0]!.completed).toBe(true);
+    expect(current.tasks[0]!.timelineRecords?.[0]?.executionStatus).toBe("completed");
+    expect(res.applied[0]?.date).toBe("2027-01-03");
+    expect(res.applied[0]?.start).toBe("10:00");
+
+    const openAiPanel = vi.fn();
+    const host: VoiceHudHost = {
+      lang: "zh",
+      isCloud: () => false,
+      getData: () => current,
+      getSettings: () => null,
+      localOps: ops,
+      refreshRemote: async () => {},
+      applyClientActions: () => {},
+      openAiPanel,
+      sendFallbackText: async () => {},
+    };
+
+    await runVoiceHudAction({
+      type: "open-app",
+      conversationId: "conv_1",
+      target: { entity: "task", targetId: "task_last", date: "2027-01-03", start: "10:00" },
+    }, host, () => {});
+    expect(ops.openExecute).toHaveBeenCalledTimes(1);
+    expect(ops.setSelectedDate).toHaveBeenCalledWith("2027-01-03");
+    expect(ops.focusTimeline).toHaveBeenCalledWith("2027-01-03", "10:00", "rec_tmrw");
+    expect(openAiPanel).not.toHaveBeenCalled();
+
+    await runVoiceHudAction({ type: "open-app", conversationId: "conv_1" }, host, () => {});
+    expect(openAiPanel).toHaveBeenCalledWith("conv_1");
+  });
+
+  it("returns fallback-text recommendations when voice transcription is empty or fails", async () => {
+    vi.mocked(callAiAssistant).mockResolvedValueOnce({
+      ok: true,
+      reply: "",
+      transcript: "   ",
+      actions: [],
+    } as any);
+    const host: VoiceHudHost = {
+      lang: "zh",
+      isCloud: () => true,
+      getData: () => makeData(),
+      getSettings: () => null,
+      refreshRemote: async () => {},
+      applyClientActions: () => {},
+      openAiPanel: vi.fn(),
+      sendFallbackText: async () => {},
+    };
+    const emitted: Array<{ phase: string; placeholder?: string }> = [];
+    const res = await runVoiceAudioToCommand({ audioBase64: "ZmFrZQ==", mimeType: "audio/wav" }, host, (s) => emitted.push(s));
+    expect(res.phase).toBe("fallback-text");
+    expect(res.placeholder).toContain("推荐");
   });
 });

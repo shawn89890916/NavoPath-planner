@@ -18,5 +18,6 @@ contextBridge.exposeInMainWorld("voiceHudApi", {
   setInteractive: (interactive) => ipcRenderer.send("voice-hud:set-interactive", Boolean(interactive)),
   setFocusable: (focusable) => ipcRenderer.send("voice-hud:set-focusable", Boolean(focusable)),
   setPhase: (phase) => ipcRenderer.send("voice-hud:set-phase", String(phase || "")),
+  resize: (size) => ipcRenderer.send("voice-hud:resize", size),
   hide: () => ipcRenderer.send("voice-hud:hide"),
 });

@@ -389,3 +389,38 @@ test("reschedule moves a scheduled task in-place without duplicating, preserves 
   assert.equal(t1Restored.timelineRecords[1].scheduledStart, "11:30");
   assert.equal(t1Restored.timelineRecords[1].scheduledEnd, "12:30");
 });
+
+test("task.complete and task.update({completed:true}) sync timelineRecords executionStatus and workflowStatus with undo", () => {
+  const workspace = data();
+  workspace.tasks[0] = {
+    ...task("t1", "Finish essay"),
+    workflowStatus: "doing",
+    timelineRecords: [
+      { id: "rec-1", taskId: "t1", scheduledDate: "2026-08-20", scheduledStart: "14:00", scheduledEnd: "15:00", executionStatus: "scheduled", createdAt: "2026-08-20T00:00:00.000Z" },
+    ],
+  };
+
+  const completed = executeAgentCommands(workspace, {}, [
+    { id: "c1", entity: "task", operation: "complete", targetId: "t1", values: { completed: true } },
+  ], { timestamp: "2026-08-20T07:10:00.000Z", timezone: "Asia/Shanghai" });
+  const t1Done = completed.data.tasks.find((item: { id: string }) => item.id === "t1");
+  assert.equal(t1Done.completed, true);
+  assert.equal(t1Done.workflowStatus, "done");
+  assert.equal(t1Done.timelineRecords[0].executionStatus, "completed");
+  assert.equal(completed.applied[0].date, "2026-08-20");
+  assert.equal(completed.applied[0].start, "14:00");
+  assert.equal(completed.applied[0].end, "15:00");
+
+  const undone = executeAgentCommands(completed.data, completed.settings, completed.inverseCommands, { allowInternalRestore: true });
+  const t1Back = undone.data.tasks.find((item: { id: string }) => item.id === "t1");
+  assert.equal(t1Back.completed, false);
+  assert.equal(t1Back.timelineRecords[0].executionStatus, "scheduled");
+
+  const updated = executeAgentCommands(workspace, {}, [
+    { id: "u1", entity: "task", operation: "update", targetId: "t1", values: { completed: true } },
+  ], { timestamp: "2026-08-20T07:15:00.000Z", timezone: "Asia/Shanghai" });
+  const t1Upd = updated.data.tasks.find((item: { id: string }) => item.id === "t1");
+  assert.equal(t1Upd.completed, true);
+  assert.equal(t1Upd.workflowStatus, "done");
+  assert.equal(t1Upd.timelineRecords[0].executionStatus, "completed");
+});
