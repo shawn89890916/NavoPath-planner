@@ -116,7 +116,7 @@ describe("DesktopUpdateControl", () => {
     const releaseLink = renderer!.root.findByProps({ "aria-label": "查看发布说明" });
     expect(releaseLink.type).toBe("a");
     expect(releaseLink.props.href).toBe("https://navopath.com/changelog");
-    expect(releaseLink.props.title).toBe("查看发布说明");
+    expect(releaseLink.props["data-tooltip"]).toBe("查看发布说明");
     expect(releaseLink.findAll((node) => typeof node.children?.[0] === "string" && node.children[0].includes("查看发布说明"))).toHaveLength(0);
 
     // Highlights are not visible inline before clicking the info icon

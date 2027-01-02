@@ -195,6 +195,7 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
           target="_blank"
           rel="noreferrer"
           aria-label={releaseNotesLabel}
+          data-tooltip={releaseNotesLabel}
         >
           <UiExternalLinkIcon size={15} />
         </a>

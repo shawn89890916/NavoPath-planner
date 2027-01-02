@@ -66,7 +66,7 @@ describe("DesktopUpdateAction", () => {
 
     const button = renderer!.root.findByProps({ "data-desktop-update-action": "true" });
     expect(nodeText(button)).toContain("重启并更新");
-    expect(button.props.title).toContain("2.2.0 Beta 20");
+    expect(button.props["data-tooltip"]).toContain("2.2.0 Beta 20");
     // Label appears before the right-pointing arrow icon
     expect(button.children.map((child: any) => child.type)).toEqual(["span", expect.any(Function)]);
 
@@ -86,7 +86,7 @@ describe("DesktopUpdateAction", () => {
     await act(async () => {
       listener?.(makeState({ status: "downloaded", availableVersion: "2.2.0-beta.21", progress: 100 }));
     });
-    expect(renderer!.root.findByProps({ "data-desktop-update-action": "true" }).props.title).toContain("2.2.0 Beta 21");
+    expect(renderer!.root.findByProps({ "data-desktop-update-action": "true" }).props["data-tooltip"]).toContain("2.2.0 Beta 21");
   });
 
   it("offers manual download action on macOS with hover instructions and dismiss button", async () => {

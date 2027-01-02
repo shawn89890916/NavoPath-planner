@@ -466,6 +466,7 @@ export default function ShortcutAssistLayer({
   // 0. Track pointer vs keyboard input modality so focus outlines only appear on keyboard navigation.
   useEffect(() => {
     const root = document.documentElement;
+    if (!root?.dataset) return;
     root.dataset.inputModality = "pointer";
     const onPointer = () => { root.dataset.inputModality = "pointer"; };
     const onKey = (e: KeyboardEvent) => {
@@ -567,7 +568,7 @@ export default function ShortcutAssistLayer({
     };
     const onFocusIn = (e: FocusEvent) => {
       const target = (e.target as Element | null)?.closest<HTMLElement>("[data-shortcut-tip], [data-tooltip]");
-      if (target && target.matches(":focus-visible") && document.documentElement.dataset.inputModality === "keyboard") scheduleShow(target, true);
+      if (target && target.matches(":focus-visible") && document.documentElement?.dataset?.inputModality === "keyboard") scheduleShow(target, true);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") hide();
