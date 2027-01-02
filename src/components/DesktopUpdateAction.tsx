@@ -27,10 +27,18 @@ export default function DesktopUpdateAction({ lang }: { lang: Language }) {
     };
   }, [api]);
 
+  useEffect(() => {
+    if (state?.status === "error" || state?.status === "idle" || state?.status === "current") {
+      setInstalling(false);
+    }
+  }, [state?.status]);
+
   const isDownloaded = state?.status === "downloaded";
+  const isDownloading = state?.status === "downloading";
+  const isAvailable = state?.status === "available" && !state.manualDownload;
   const isManualAvailable = state?.status === "available" && Boolean(state.manualDownload);
   const readyKey = state?.availableVersion || "__ready__";
-  if (!api?.installUpdate || (!isDownloaded && !isManualAvailable) || dismissedVersion === readyKey) {
+  if (!api?.installUpdate || (!isDownloaded && !isDownloading && !isAvailable && !isManualAvailable) || (!isDownloading && dismissedVersion === readyKey)) {
     return null;
   }
 
@@ -38,18 +46,24 @@ export default function DesktopUpdateAction({ lang }: { lang: Language }) {
   const versionLabel = state.availableVersion ? formatVersionLabel(state.availableVersion) : "";
   const label = isManualAvailable
     ? (zh ? "下载更新" : "Download update")
-    : (zh ? "重启并更新" : "Restart to update");
+    : isDownloading
+      ? (zh ? `正在更新 ${state.progress}%` : `Updating ${state.progress}%`)
+      : (zh ? "更新并重启" : "Update & restart");
   const description = isManualAvailable
     ? (zh
       ? `${versionLabel ? `${versionLabel} ` : ""}已发布，点击下载 macOS 安装包（.dmg）并拖入“应用程序”覆盖更新`
       : `${versionLabel ? `${versionLabel} ` : ""}is available. Click to download the macOS installer (.dmg) and drag it into Applications to replace.`)
-    : (zh
-      ? `${versionLabel ? `${versionLabel} ` : ""}已准备就绪，点击重启并更新`
-      : `${versionLabel ? `${versionLabel} ` : ""}is ready. Click to restart and update`);
+    : isDownloading
+      ? (zh
+        ? `正在下载${versionLabel ? ` ${versionLabel}` : "更新"}（${state.progress}%），完成后将自动重启`
+        : `Downloading${versionLabel ? ` ${versionLabel}` : " update"} (${state.progress}%). Will restart automatically when finished.`)
+      : (zh
+        ? `${versionLabel ? `${versionLabel} ` : ""}已检测到更新，点击下载并重启更新`
+        : `${versionLabel ? `${versionLabel} ` : ""}is available. Click to download and restart to update`);
   const showManualGuide = isManualAvailable && (hovered || focused);
 
   async function handleClick() {
-    if (installing || !api?.installUpdate) return;
+    if (installing || isDownloading || !api?.installUpdate) return;
     setInstalling(true);
     try {
       const ok = await api.installUpdate();
@@ -88,28 +102,34 @@ export default function DesktopUpdateAction({ lang }: { lang: Language }) {
         type="button"
         className="df-desktop-update-action"
         data-desktop-update-action="true"
-        disabled={installing}
+        disabled={installing || isDownloading}
         aria-label={description}
-        data-tooltip={!isManualAvailable && versionLabel ? (zh ? `已就绪 · ${versionLabel}` : `Ready · ${versionLabel}`) : undefined}
+        data-tooltip={!isManualAvailable && versionLabel
+          ? isDownloading
+            ? (zh ? `正在下载 ${versionLabel}，完成后自动重启` : `Downloading ${versionLabel}, restarting automatically`)
+            : (zh ? `发现新版本 · ${versionLabel}` : `Update available · ${versionLabel}`)
+          : undefined}
         onClick={() => { void handleClick(); }}
       >
         <span>{label}</span>
         <UiArrowRightIcon size={14} strokeWidth={2} />
       </button>
-      <button
-        type="button"
-        className="df-desktop-update-close"
-        data-desktop-update-close="true"
-        aria-label={zh ? "关闭更新提示" : "Dismiss update prompt"}
-        data-tooltip={zh ? "关闭" : "Dismiss"}
-        onClick={() => {
-          setHovered(false);
-          setFocused(false);
-          setDismissedVersion(readyKey);
-        }}
-      >
-        <UiCloseIcon size={10} strokeWidth={2.4} />
-      </button>
+      {!isDownloading && (
+        <button
+          type="button"
+          className="df-desktop-update-close"
+          data-desktop-update-close="true"
+          aria-label={zh ? "关闭更新提示" : "Dismiss update prompt"}
+          data-tooltip={zh ? "关闭" : "Dismiss"}
+          onClick={() => {
+            setHovered(false);
+            setFocused(false);
+            setDismissedVersion(readyKey);
+          }}
+        >
+          <UiCloseIcon size={10} strokeWidth={2.4} />
+        </button>
+      )}
       {showManualGuide && (
         <div
           className="df-desktop-update-popover"

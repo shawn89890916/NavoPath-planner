@@ -18,6 +18,8 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
   let checkPromise = null;
   let downloadPromise = null;
   let installScheduled = false;
+  let installAfterDownload = false;
+  let channelSwitchCount = 0;
   let discovering = false;
 
   function publish(patch) {
@@ -28,6 +30,7 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
 
   function fail() {
     installScheduled = false;
+    installAfterDownload = false;
     return publish({ status: "error", message: "Could not check or install the update. Try again or open the official releases page." });
   }
 
@@ -64,13 +67,33 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
   async function setAcceptBetaUpdates(enabled) {
     if (typeof enabled !== "boolean") throw new TypeError("Beta update preference must be a boolean.");
     // Never change providers midway through a check or background download.
-    while (checkPromise || downloadPromise) await (checkPromise || downloadPromise);
-    persistAcceptBetaUpdates(enabled);
-    if (acceptsBeta === enabled) return acceptsBeta;
-    acceptsBeta = enabled;
-    if (configured) applyChannel(getUpdater());
-    if (!installScheduled) publish({ status: isPackaged ? "idle" : "unsupported", availableVersion: "", highlights: null, progress: 0, message: state.message });
-    return acceptsBeta;
+    channelSwitchCount += 1;
+    try {
+      while (checkPromise || downloadPromise) await (checkPromise || downloadPromise);
+      persistAcceptBetaUpdates(enabled);
+      installAfterDownload = false;
+      if (acceptsBeta === enabled) return acceptsBeta;
+      acceptsBeta = enabled;
+      if (configured) applyChannel(getUpdater());
+      if (!installScheduled) publish({ status: isPackaged ? "idle" : "unsupported", availableVersion: "", highlights: null, progress: 0, message: state.message });
+      return acceptsBeta;
+    } finally {
+      channelSwitchCount -= 1;
+    }
+  }
+
+  function scheduleInstall() {
+    if (state.status !== "downloaded" || installScheduled) return false;
+    installScheduled = true;
+    installAfterDownload = false;
+    defer(() => {
+      try {
+        getUpdater().quitAndInstall(true, true);
+      } catch (error) {
+        fail(error);
+      }
+    });
+    return true;
   }
 
   async function install() {
@@ -84,17 +107,18 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
         return false;
       }
     }
-    // Only a verified update-downloaded event permits installation.
-    if (state.status !== "downloaded" || installScheduled) return false;
-    installScheduled = true;
-    defer(() => {
-      try {
-        getUpdater().quitAndInstall(true, true);
-      } catch (error) {
-        fail(error);
+    if (state.status === "downloaded") return scheduleInstall();
+    if (state.status === "available") {
+      if (downloadPromise || installScheduled) return false;
+      installAfterDownload = true;
+      await downloadAvailable();
+      if (channelSwitchCount === 0 && state.status === "downloaded" && installAfterDownload) {
+        return scheduleInstall();
       }
-    });
-    return true;
+      installAfterDownload = false;
+      return false;
+    }
+    return false;
   }
 
   function downloadAvailable() {
@@ -156,16 +180,13 @@ function createDesktopUpdater({ isPackaged, currentVersion, currentHighlights, g
     if (downloadPromise) return downloadPromise;
     if (state.status === "downloading") return Promise.resolve(state);
     if (state.status === "downloaded") return Promise.resolve(state);
-    if (state.status === "available" && !isManualDownload) return downloadAvailable();
+    if (state.status === "available" && !manual) return Promise.resolve(state);
     checkPromise = (async () => {
       try {
         configure();
         publish({ status: "checking", progress: 0, message: "" });
         if (loadPublishedFeeds) await checkPublishedUpdates();
         else await getUpdater().checkForUpdates();
-        if (!isManualDownload && state.status === "available" && (manual || checksAutomatically)) {
-          return await downloadAvailable();
-        }
         return state;
       } catch (error) {
         return fail(error);

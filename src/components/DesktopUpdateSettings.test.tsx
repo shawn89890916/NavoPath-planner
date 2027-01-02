@@ -80,6 +80,34 @@ describe("DesktopUpdateControl", () => {
     expect(text).toContain("下载安装包");
   });
 
+  it("shows Update & restart when available and calls installUpdate on click", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const installUpdate = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal("window", {
+      desktopApi: {
+        getUpdateState: async () => ({
+          status: "available",
+          currentVersion: "2.2.3-beta.66",
+          availableVersion: "2.2.3-beta.67",
+          progress: 0,
+          message: "",
+        }),
+        onUpdateState: () => () => {},
+        checkForUpdates: async () => ({}),
+        installUpdate,
+      },
+    });
+    await act(async () => {
+      renderer = create(<DesktopUpdateControl lang="zh" />);
+    });
+    const text = JSON.stringify(renderer!.toJSON());
+    expect(text).toContain("发现 2.2.3 Beta 67，点击更新并重启");
+    expect(text).toContain("更新并重启");
+    const actionBtn = renderer!.root.findByProps({ disabled: false, type: "button" });
+    await act(async () => actionBtn.props.onClick());
+    expect(installUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it("tucks update highlights into an info popover and renders release notes as a jump icon link", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("document", new EventTarget());

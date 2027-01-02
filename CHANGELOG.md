@@ -1,5 +1,18 @@
 # NavoPath 更新日志
 
+## 2027-01-03
+
+### Desktop · 2.2.3 Beta 67
+
+#### 改进
+
+- 检测更新不再自动下载，改为点击更新并重启
+- 恢复“回到现在”文案并对齐日期右侧
+
+#### 修复
+
+- 彻底修复 Windows 任务栏显示默认图标
+
 ## 2027-01-02
 
 ### Desktop · 2.2.3 Beta 66
@@ -4926,6 +4939,19 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2027-01-03
+
+### Desktop · 2.2.3 Beta 67
+
+#### Improved
+
+- Stop auto-downloading; click Update & restart instead
+- Restore Back to now beside the date header
+
+#### Fixed
+
+- Fix Windows taskbar showing the default icon
 
 ## 2027-01-02
 

@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 
 describe("DesktopUpdateAction", () => {
-  it("renders Restart to update with right arrow, invokes installUpdate, and can be dismissed per version", async () => {
+  it("renders Update & restart when available, shows live progress while downloading, invokes installUpdate, and can be dismissed per version", async () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     let listener: ((state: DesktopUpdateState) => void) | undefined;
     const installUpdate = vi.fn().mockResolvedValue(true);
@@ -51,7 +51,10 @@ describe("DesktopUpdateAction", () => {
     await act(async () => {
       renderer = create(<DesktopUpdateAction lang="zh" />);
     });
-    expect(renderer!.toJSON()).toBeNull();
+    const downloadingBtn = renderer!.root.findByProps({ "data-desktop-update-action": "true" });
+    expect(nodeText(downloadingBtn)).toContain("正在更新 65%");
+    expect(downloadingBtn.props.disabled).toBe(true);
+    expect(renderer!.root.findAllByProps({ "data-desktop-update-close": "true" })).toHaveLength(0);
 
     for (const status of ["idle", "checking", "current", "error"] as const) {
       await act(async () => {
@@ -61,11 +64,11 @@ describe("DesktopUpdateAction", () => {
     }
 
     await act(async () => {
-      listener?.(makeState({ status: "downloaded", availableVersion: "2.2.0-beta.20", progress: 100 }));
+      listener?.(makeState({ status: "available", availableVersion: "2.2.0-beta.20", progress: 0 }));
     });
 
     const button = renderer!.root.findByProps({ "data-desktop-update-action": "true" });
-    expect(nodeText(button)).toContain("重启并更新");
+    expect(nodeText(button)).toContain("更新并重启");
     expect(button.props["data-tooltip"]).toContain("2.2.0 Beta 20");
     // Label appears before the right-pointing arrow icon
     expect(button.children.map((child: any) => child.type)).toEqual(["span", expect.any(Function)]);
@@ -84,7 +87,7 @@ describe("DesktopUpdateAction", () => {
     expect(renderer!.toJSON()).toBeNull();
 
     await act(async () => {
-      listener?.(makeState({ status: "downloaded", availableVersion: "2.2.0-beta.21", progress: 100 }));
+      listener?.(makeState({ status: "available", availableVersion: "2.2.0-beta.21", progress: 0 }));
     });
     expect(renderer!.root.findByProps({ "data-desktop-update-action": "true" }).props["data-tooltip"]).toContain("2.2.0 Beta 21");
   });

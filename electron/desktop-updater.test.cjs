@@ -85,37 +85,45 @@ test("changing channels waits for an in-flight check and download, then clears t
     }),
   });
   const checking = h.service.check();
-  const changing = h.service.setAcceptBetaUpdates(false);
   assert.equal(h.updater.channel, "beta");
   finishCheck();
+  await checking;
+  assert.equal(h.service.getState().status, "available");
+  assert.equal(h.calls.downloads, 0);
+
+  const installing = h.service.install();
+  const changing = h.service.setAcceptBetaUpdates(false);
   await new Promise(setImmediate);
   assert.equal(h.service.getState().status, "downloading");
   assert.equal(h.updater.channel, "beta");
   finishDownload();
-  await Promise.all([checking, changing]);
+  await Promise.all([installing, changing]);
   assert.equal(h.updater.channel, "latest");
   assert.equal(h.service.getState().availableVersion, "");
   assert.equal(h.service.getState().status, "idle");
+  assert.equal(h.calls.deferred.length, 0);
 });
 
 for (const manual of [false, true]) {
-  test(`${manual ? "manual" : "automatic"} check downloads silently in background and waits for restart to install`, async () => {
+  test(`${manual ? "manual" : "automatic"} check stops at available and install downloads then restarts automatically`, async () => {
     const h = harness();
     await h.service.check(manual);
     assert.equal(h.calls.checks, 1);
-    assert.equal(h.calls.downloads, 1);
-    assert.deepEqual(h.calls.states.map((state) => state.status), ["checking", "available", "downloading", "downloading", "downloaded"]);
-    assert.equal(h.calls.states[3].progress, 42);
+    assert.equal(h.calls.downloads, 0);
+    assert.deepEqual(h.calls.states.map((state) => state.status), ["checking", "available"]);
     assert.equal(h.calls.deferred.length, 0);
     assert.equal(h.calls.installs.length, 0);
 
-    // Subsequent check while already downloaded does not re-download or auto-install
-    await h.service.check(true);
+    // Subsequent automatic check while already available does not re-check or auto-download
+    await h.service.check(false);
     assert.equal(h.calls.checks, 1);
-    assert.equal(h.calls.downloads, 1);
+    assert.equal(h.calls.downloads, 0);
 
     assert.equal(await h.service.install(), true);
     assert.equal(await h.service.install(), false);
+    assert.equal(h.calls.downloads, 1);
+    assert.deepEqual(h.calls.states.map((state) => state.status), ["checking", "available", "downloading", "downloading", "downloaded"]);
+    assert.equal(h.calls.states[3].progress, 42);
     assert.equal(h.calls.installs.length, 0);
     h.flush();
     assert.deepEqual(h.calls.installs, [[true, true]]);
@@ -124,7 +132,7 @@ for (const manual of [false, true]) {
   });
 }
 
-test("install refuses before an update is downloaded", async () => {
+test("install refuses before an update is known, and downloads then cancels auto-restart if update-downloaded never fires", async () => {
   const h = harness({
     check: (updater) => updater.emit("update-available", { version: "1.4.8" }),
     download: () => {},
@@ -133,10 +141,12 @@ test("install refuses before an update is downloaded", async () => {
   await h.service.check();
   assert.equal(h.service.getState().status, "available");
   assert.equal(await h.service.install(), false);
+  assert.equal(h.calls.downloads, 1);
+  assert.equal(h.service.getState().status, "available");
   assert.equal(h.calls.deferred.length, 0);
 });
 
-test("overlapping automatic and manual checks share one check and background download", async () => {
+test("overlapping automatic and manual checks share one check without auto-downloading", async () => {
   let finishCheck;
   const h = harness({ check: (updater) => new Promise((resolve) => {
     finishCheck = () => { updater.emit("update-available", { version: "1.4.8" }); resolve(); };
@@ -146,30 +156,34 @@ test("overlapping automatic and manual checks share one check and background dow
   assert.equal(first, second);
   finishCheck();
   await Promise.all([first, second]);
-  await h.service.check(true);
+  assert.equal(h.calls.checks, 1);
+  assert.equal(h.calls.downloads, 0);
   assert.equal(await h.service.install(), true);
   h.flush();
-  assert.equal(h.calls.checks, 1);
   assert.equal(h.calls.downloads, 1);
   assert.equal(h.calls.installs.length, 1);
 });
 
-test("repeated checks during an active background download share the download", async () => {
+test("repeated checks during an active user-initiated download share the download", async () => {
   let finishDownload;
   const h = harness({
     download: (updater) => new Promise((resolve) => {
       finishDownload = () => { updater.emit("update-downloaded", { version: "1.4.8" }); resolve(); };
     }),
   });
-  const first = h.service.check(false);
+  await h.service.check(false);
+  assert.equal(h.calls.downloads, 0);
+  const installing = h.service.install();
   await new Promise(setImmediate);
   assert.equal(h.service.getState().status, "downloading");
   const second = h.service.check(true);
-  assert.equal(first, second);
-  finishDownload();
-  await Promise.all([first, second]);
   assert.equal(h.calls.downloads, 1);
+  finishDownload();
+  const [installOk] = await Promise.all([installing, second]);
+  assert.equal(installOk, true);
   assert.equal(h.service.getState().status, "downloaded");
+  h.flush();
+  assert.equal(h.calls.installs.length, 1);
 });
 
 test("current versions stay quiet", async () => {
@@ -204,6 +218,8 @@ test("download rejection never installs and a manual retry checks again", async 
     updater.emit("update-downloaded", { version: "1.4.8" });
   } });
   await h.service.check(true);
+  assert.equal(h.service.getState().status, "available");
+  assert.equal(await h.service.install(), false);
   assert.equal(h.service.getState().status, "error");
   assert.equal(h.calls.deferred.length, 0);
   reject = false;
@@ -217,9 +233,10 @@ test("download rejection never installs and a manual retry checks again", async 
 test("an updater error event without a verified download never installs", async () => {
   const h = harness({ download: (updater) => updater.emit("error", new Error("checksum mismatch")) });
   await h.service.check(true);
+  assert.equal(h.service.getState().status, "available");
+  assert.equal(await h.service.install(), false);
   assert.equal(h.service.getState().status, "error");
   assert.equal(h.service.getState().message, "Could not check or install the update. Try again or open the official releases page.");
-  assert.equal(await h.service.install(), false);
   h.flush();
   assert.equal(h.calls.installs.length, 0);
 });
@@ -232,11 +249,11 @@ test("resolving a download without update-downloaded reverts to available and ne
   await h.service.check(true);
   assert.equal(h.service.getState().status, "available");
   assert.equal(await h.service.install(), false);
+  assert.equal(h.service.getState().status, "available");
   assert.equal(h.calls.deferred.length, 0);
   missingEvent = false;
-  await h.service.check(true);
-  assert.equal(h.service.getState().status, "downloaded");
   assert.equal(await h.service.install(), true);
+  assert.equal(h.service.getState().status, "downloaded");
   h.flush();
   assert.equal(h.calls.installs.length, 1);
 });
@@ -270,7 +287,7 @@ test("keeps only valid bilingual highlights and drops them when unavailable or l
     },
   });
   await h.service.check();
-  assert.equal(h.service.getState().status, "downloaded");
+  assert.equal(h.service.getState().status, "available");
   assert.deepEqual(h.service.getState().highlights, { zh: ["新功能"], en: ["New feature"] });
 
   await h.service.setAcceptBetaUpdates(true);
@@ -278,7 +295,7 @@ test("keeps only valid bilingual highlights and drops them when unavailable or l
   assert.equal(h.service.getState().highlights, null);
 
   await h.service.check();
-  assert.equal(h.service.getState().status, "downloaded");
+  assert.equal(h.service.getState().status, "available");
   assert.equal(h.service.getState().highlights, null);
 });
 
@@ -321,8 +338,8 @@ test("turning off automatic update checks does not disable manual checks", async
   assert.equal(h.calls.downloads, 0);
   await h.service.check(true);
   assert.equal(h.calls.checks, 1);
-  assert.equal(h.calls.downloads, 1);
-  assert.equal(h.service.getState().status, "downloaded");
+  assert.equal(h.calls.downloads, 0);
+  assert.equal(h.service.getState().status, "available");
   assert.equal(h.service.setAutomaticUpdateChecks(true), true);
   await h.service.check();
   assert.equal(h.calls.checks, 1);
@@ -330,7 +347,7 @@ test("turning off automatic update checks does not disable manual checks", async
   assert.throws(() => h.service.setAutomaticUpdateChecks("false"), /boolean/);
 });
 
-test("turning off automatic checks before a pending result suppresses background download", async () => {
+test("automatic and manual checks both wait for explicit install before downloading", async () => {
   let resolve;
   const h = harness({ check: updater => new Promise(done => {
     resolve = () => { updater.emit("update-available", { version: "1.4.8" }); done(); };
@@ -341,9 +358,11 @@ test("turning off automatic checks before a pending result suppresses background
   await checking;
   assert.equal(h.calls.downloads, 0);
   assert.equal(h.service.getState().status, "available");
-  await h.service.check(true);
+  assert.equal(await h.service.install(), true);
   assert.equal(h.calls.downloads, 1);
   assert.equal(h.service.getState().status, "downloaded");
+  h.flush();
+  assert.deepEqual(h.calls.installs, [[true, true]]);
 });
 
 
@@ -360,7 +379,7 @@ test("published updater skips missing and wrong manifests without presenting or 
   } });
   await h.service.check(true);
   assert.equal(h.calls.checks, 3);
-  assert.equal(h.calls.downloads, 1);
+  assert.equal(h.calls.downloads, 0);
   assert.deepEqual(h.calls.states.filter(s => s.status === "available").map(s => s.availableVersion), ["1.4.8"]);
   assert.ok(!h.calls.states.some(s => s.message.includes("private stack")));
   assert.equal(h.updater.allowDowngrade, false);

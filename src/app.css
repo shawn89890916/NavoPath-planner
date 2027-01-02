@@ -9586,11 +9586,12 @@ html[data-input-modality="pointer"] #root .df-app :is(button, a, summary, [role=
 .df-timeline-daily-head {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
+  column-gap: 10px;
   align-items: center;
-  width: min(500px, calc(100% - 24px));
-  max-width: 500px;
+  width: var(--daily-column-width, min(500px, calc(100% - 24px)));
   margin-inline: auto;
   min-height: 56px;
+  box-sizing: border-box;
 }
 .df-timeline-daily-head .df-date-title-compact {
   grid-column: 2;
@@ -9598,12 +9599,12 @@ html[data-input-modality="pointer"] #root .df-app :is(button, a, summary, [role=
 .df-app .df-back-to-now {
   box-shadow: none; filter: none;
   grid-column: 3;
-  justify-self: end;
+  justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   position: static;
-  min-height: 28px;
+  min-height: 26px;
   padding: 0 9px;
   border: 1px solid var(--paper-rule);
   border-radius: 999px;
@@ -9611,6 +9612,7 @@ html[data-input-modality="pointer"] #root .df-app :is(button, a, summary, [role=
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
   background: transparent;
   transition: opacity 180ms ease, color 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
@@ -11946,9 +11948,10 @@ body:not(.df-timeline-pointer-drag) .df-candidate-list .df-list-insertion-line {
 #root .df-app .df-back-to-now svg {
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
-  width: 18px;
-  height: 18px;
+  stroke-width: 1.9;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
 @media (min-width: 900px), (orientation: landscape) {
   #root .df-app .df-timeline-daily > .df-mobile-date-picker {
@@ -15835,7 +15838,7 @@ body.df-unified-dragging .df-unified-drag-overlay {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     padding: 0 7px;
     font: 750 12px/1 var(--paper-sans);
     border: 0;
@@ -19320,10 +19323,13 @@ button.df-task-history-undone.is-redoable:disabled {
     --date-title-shift-x: var(--timeline-side-gap, 20px);
     --date-picker-shift-x: var(--timeline-side-gap, 20px);
   }
-  #root .df-app.mode-execute > .df-execute > .df-timeline-panel .df-timeline-daily > :is(.df-timeline-scroll, .df-timeline-allday) {
+  #root .df-app.mode-execute > .df-execute > .df-timeline-panel .df-timeline-daily > :is(.df-timeline-scroll, .df-timeline-allday, .df-timeline-daily-head) {
     width: var(--daily-column-width);
     margin-inline: auto;
     transform: translate3d(var(--timeline-shift-x), 0, 0);
+  }
+  #root .df-app.mode-execute > .df-execute > .df-timeline-panel .df-timeline-daily > .df-timeline-daily-head {
+    padding-left: var(--df-daily-time-gutter);
   }
   #root .df-app.mode-execute > .df-execute > .df-timeline-panel .df-timeline-daily > .df-date-title {
     align-self: flex-start;

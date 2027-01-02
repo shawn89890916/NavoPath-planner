@@ -12911,7 +12911,7 @@ if (cached?.data && cached?.settings) {
                     </TimelineDateTag>
                     {showBackToNow && <button className="df-back-to-now" type="button" onClick={goToNow} aria-label={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-tip={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-keys="T" data-shortcut-id="today">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>
-                      <span>{timelineWindowAnchorDate !== today ? (lang === "zh" ? "今天" : "Today") : (lang === "zh" ? "此刻" : "Now")}</span>
+                      <span>{lang === "zh" ? "回到现在" : "Back to now"}</span>
                     </button>}
                     </div>
                     {!compactLayout && timelineDatePicker}

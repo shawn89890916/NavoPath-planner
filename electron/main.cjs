@@ -35,8 +35,9 @@ const { buildMacApplicationMenu, buildMacManualDownloadUrl, createMacTrayImage }
 const { takePostUpdateNotice } = require("./post-update-notice.cjs");
 const { readInstalledHighlights } = require("./update-highlights.cjs");
 const {
-  DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
+  DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_DEV_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
   applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
+  removeConflictingElectronShortcuts, notifyWindowsShellIconChange,
 } = require("./desktop-brand.cjs");
 const { readAcceptBetaUpdates, writeAcceptBetaUpdates, readSkipAutomaticUpdateChecks, writeSkipAutomaticUpdateChecks, readLowMemoryMode, writeLowMemoryMode, readTrayCloseHintShown, writeTrayCloseHintShown } = require("./device-preferences.cjs");
 const { buildRecoveryPageDataUrl, createCrashLoopGuard } = require("./window-recovery.cjs");
@@ -77,7 +78,7 @@ function getAutoUpdater() {
 }
 
 app.setName(DESKTOP_PRODUCT_NAME);
-if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
+if (process.platform === "win32") app.setAppUserModelId(app.isPackaged ? WINDOWS_APP_USER_MODEL_ID : WINDOWS_DEV_APP_USER_MODEL_ID);
 const renderingPreferencesPath = path.join(app.getPath("userData"), "rendering-preferences.json");
 const trayCloseHintPath = path.join(app.getPath("userData"), "tray-close-hint.json");
 if (process.platform === "win32" && readLowMemoryMode(renderingPreferencesPath)) {
@@ -299,6 +300,13 @@ function setTaskbarBrand(win, iconPath) {
 
 function resolveWindowIconImage() {
   try {
+    if (process.platform === "win32") {
+      const icoPath = resolveDesktopIconPath({ preferIco: true });
+      if (icoPath && fs.existsSync(icoPath)) {
+        const icoImage = nativeImage.createFromPath(icoPath);
+        if (!icoImage.isEmpty()) return icoPath;
+      }
+    }
     const pngPath = resolveDesktopIconPath({ preferIco: false });
     if (pngPath && fs.existsSync(pngPath)) {
       const pngImage = nativeImage.createFromPath(pngPath);
@@ -482,8 +490,19 @@ app.whenReady().then(() => {
   }
   const brandIcon = path.join(process.resourcesPath || "", WINDOWS_BRAND_ICON_NAME);
   const shortcutOptions = { app, shell, iconPath: fs.existsSync(brandIcon) ? brandIcon : undefined };
-  repairInstalledToastShortcut(shortcutOptions);
-  repairInstalledTaskbarAndDesktopShortcuts(shortcutOptions);
+  const removedConflicting = removeConflictingElectronShortcuts(shortcutOptions);
+  const repairedToast = repairInstalledToastShortcut(shortcutOptions);
+  const repairedLinks = repairInstalledTaskbarAndDesktopShortcuts(shortcutOptions);
+  if (removedConflicting > 0 || repairedToast || repairedLinks > 0) {
+    try {
+      const navoShortcut = path.win32.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", `${DESKTOP_PRODUCT_NAME}.lnk`);
+      if (fs.existsSync(navoShortcut)) {
+        const now = new Date();
+        fs.utimesSync(navoShortcut, now, now);
+      }
+    } catch { /* best-effort timestamp bump */ }
+    notifyWindowsShellIconChange();
+  }
   // Open the workspace before deferred, non-critical initialization
   const restoreCompactDock = !desktopAuthInbox.hasPending() && dockWindowService.hasSavedMode("compact");
   createWindow({ showWhenReady: !restoreCompactDock });

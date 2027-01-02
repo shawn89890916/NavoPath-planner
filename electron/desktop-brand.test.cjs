@@ -1,8 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
+  DESKTOP_PRODUCT_NAME, WINDOWS_APP_USER_MODEL_ID, WINDOWS_DEV_APP_USER_MODEL_ID, WINDOWS_BRAND_ICON_NAME,
   applyWindowsTaskbarBrand, repairInstalledToastShortcut, repairInstalledTaskbarAndDesktopShortcuts,
+  removeConflictingElectronShortcuts,
 } = require("./desktop-brand.cjs");
 const { build } = require("../package.json");
 
@@ -43,6 +44,7 @@ test("taskbar surfaces share the same tooltip and relaunch identity without repl
     },
   });
   applyWindowsTaskbarBrand(win, { platform: "win32", executable, developmentEntry: "C:\\dev space\\workspace" });
+  assert.equal(actual.details.appId, WINDOWS_DEV_APP_USER_MODEL_ID);
   assert.equal(actual.details.relaunchCommand, `"${executable}" "C:\\dev space\\workspace"`);
   assert.equal(actual.details.appIconPath, undefined);
 });
@@ -152,4 +154,31 @@ test("refreshes only the exact installed NavoPath Desktop and classic taskbar li
   const portable = setup({ target: executable });
   assert.equal(repairInstalledTaskbarAndDesktopShortcuts({ ...portable, iconPath: brandIcon, portable: "D:\\Fixture.exe" }), 0);
   assert.deepEqual(portable.calls, []);
+});
+
+test("removes conflicting Electron shortcuts claiming the production AUMID", () => {
+  const startMenu = "C:\\Profile\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
+  const taskBar = "C:\\Profile\\AppData\\Roaming\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar";
+  const files = new Map([
+    [`${startMenu}\\Electron.lnk`, { target: "D:\\NavoPath\\node_modules\\electron\\dist\\electron.exe", appUserModelId: WINDOWS_APP_USER_MODEL_ID }],
+    [`${startMenu}\\ElectronDev.lnk`, { target: "C:\\Other\\electron.exe", appUserModelId: "electron.app.Electron" }],
+    [`${startMenu}\\ElectronCustom.lnk`, { target: "C:\\Other\\app.exe", appUserModelId: WINDOWS_APP_USER_MODEL_ID }],
+    [`${taskBar}\\Electron.lnk`, { target: "C:\\Tools\\electron.exe", appUserModelId: WINDOWS_APP_USER_MODEL_ID }],
+  ]);
+  const removed = [];
+  const env = {
+    platform: "win32",
+    portable: "",
+    app: { isPackaged: true, getPath: () => "C:\\Profile\\AppData\\Roaming" },
+    shell: { readShortcutLink: (file) => files.get(file) },
+    readdir: () => ["Electron.lnk", "ElectronDev.lnk", "ElectronCustom.lnk", "NavoPath.lnk"],
+    exists: (file) => file === startMenu || files.has(file),
+    unlink: (file) => removed.push(file),
+  };
+  assert.equal(removeConflictingElectronShortcuts(env), 2);
+  assert.deepEqual(removed.sort(), [`${startMenu}\\Electron.lnk`, `${taskBar}\\Electron.lnk`].sort());
+
+  assert.equal(removeConflictingElectronShortcuts({ ...env, platform: "darwin" }), 0);
+  assert.equal(removeConflictingElectronShortcuts({ ...env, portable: "D:\\NavoPath-Portable.exe" }), 0);
+  assert.equal(removeConflictingElectronShortcuts({ ...env, app: { ...env.app, isPackaged: false } }), 0);
 });

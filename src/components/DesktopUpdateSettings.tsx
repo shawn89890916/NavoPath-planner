@@ -155,10 +155,10 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
     if (state.status === "checking") return lang === "zh" ? "正在检查更新…" : "Checking for updates…";
     if (state.status === "available") {
       if (state.manualDownload) return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，macOS 需下载安装包覆盖更新` : `${formatVersionLabel(state.availableVersion || "")} available. macOS requires downloading the installer to replace the app.`;
-      return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，准备后台下载…` : `${formatVersionLabel(state.availableVersion || "")} available. Preparing background download…`;
+      return lang === "zh" ? `发现 ${formatVersionLabel(state.availableVersion || "")}，点击更新并重启` : `${formatVersionLabel(state.availableVersion || "")} available. Click Update & restart to install.`;
     }
-    if (state.status === "downloading") return lang === "zh" ? `正在后台下载 ${state.progress}%` : `Downloading in background ${state.progress}%`;
-    if (state.status === "downloaded") return lang === "zh" ? `${formatVersionLabel(state.availableVersion || "")} 已下载就绪，重启后完成更新` : `${formatVersionLabel(state.availableVersion || "")} downloaded and ready. Restart to update.`;
+    if (state.status === "downloading") return lang === "zh" ? `正在下载更新 ${state.progress}%，完成后将自动重启…` : `Downloading update ${state.progress}%, restarting automatically…`;
+    if (state.status === "downloaded") return lang === "zh" ? `${formatVersionLabel(state.availableVersion || "")} 已下载就绪，点击更新并重启` : `${formatVersionLabel(state.availableVersion || "")} downloaded and ready. Click Update & restart.`;
     if (state.status === "current") return lang === "zh" ? "当前已是最新版" : "You're up to date";
     if (state.status === "error") return lang === "zh" ? "暂时无法更新。请重试，或从官方页面下载安装包。" : "Could not update. Try again or download from the official releases page.";
     return "";
@@ -168,14 +168,16 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
   const hasUpdateNotes = Boolean(highlights?.length || currentHighlights?.length);
   const releaseNotesLabel = lang === "zh" ? "查看发布说明" : "View release notes";
   const busy = !state || state.status === "checking" || state.status === "downloading";
-  const canInstall = state?.status === "downloaded" || Boolean(state?.status === "available" && state.manualDownload);
-  const actionLabel = state?.status === "downloaded"
-    ? (lang === "zh" ? "重启并更新" : "Restart to update")
-    : state?.status === "available" && state.manualDownload
-      ? (lang === "zh" ? "下载安装包" : "Download update")
-      : state?.status === "error"
-        ? (lang === "zh" ? "重试检查" : "Try again")
-        : (lang === "zh" ? "立即检查更新" : "Check for updates");
+  const canInstall = state?.status === "available" || state?.status === "downloaded";
+  const actionLabel = state?.status === "available" && state.manualDownload
+    ? (lang === "zh" ? "下载安装包" : "Download update")
+    : state?.status === "available" || state?.status === "downloaded"
+      ? (lang === "zh" ? "更新并重启" : "Update & restart")
+      : state?.status === "downloading"
+        ? (lang === "zh" ? `正在更新 ${state.progress}%` : `Updating ${state.progress}%`)
+        : state?.status === "error"
+          ? (lang === "zh" ? "重试检查" : "Try again")
+          : (lang === "zh" ? "立即检查更新" : "Check for updates");
 
   return <section className="df-update-card" aria-label={lang === "zh" ? "桌面应用更新" : "Desktop app updates"}>
     <div>
