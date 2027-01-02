@@ -4,9 +4,9 @@ const { pathToFileURL } = require("node:url");
 
 const DEFAULT_VOICE_SHORTCUT = "Alt+N";
 const HOLD_THRESHOLD_MS = 260;
-const HUD_WIDTH = 484;
-const HUD_HEIGHT = 440;
-const HUD_BOTTOM_MARGIN = 26;
+const HUD_WIDTH = 620;
+const HUD_HEIGHT = 580;
+const HUD_BOTTOM_MARGIN = 24;
 
 const VK_MAP = {
   alt: 0x12,
@@ -189,7 +189,7 @@ function createVoiceHudService(deps) {
   let pendingShow = null;
   let ipcRegistered = false;
   let registeredShortcut = null;
-  let theme = { dark: Boolean(deps.isDark?.()), lang: deps.getLang?.() || "zh" };
+  let theme = { dark: Boolean(deps.isDark?.()), lang: deps.getLang?.() || "zh", tokens: {}, contextLabel: "", safetyLevel: "approve" };
   let phase = "idle"; // idle | holding | locked | processing | result
   let pressedAt = 0;
 
@@ -272,9 +272,11 @@ function createVoiceHudService(deps) {
     const point = deps.screen.getCursorScreenPoint?.() || { x: 0, y: 0 };
     const display = deps.screen.getDisplayNearestPoint?.(point) || deps.screen.getPrimaryDisplay();
     const area = display.workArea;
-    const x = Math.round(area.x + (area.width - HUD_WIDTH) / 2);
-    const y = Math.round(area.y + area.height - HUD_HEIGHT - HUD_BOTTOM_MARGIN);
-    target.setBounds({ x, y, width: HUD_WIDTH, height: HUD_HEIGHT });
+    const width = Math.min(HUD_WIDTH, Math.max(320, area.width - 24));
+    const height = Math.min(HUD_HEIGHT, Math.max(240, area.height - 32));
+    const x = Math.round(area.x + (area.width - width) / 2);
+    const y = Math.round(area.y + area.height - height - HUD_BOTTOM_MARGIN);
+    target.setBounds({ x, y, width, height });
   }
 
   function ensureWindow() {
@@ -341,6 +343,9 @@ function createVoiceHudService(deps) {
       shortcut: prefs.shortcut,
       dark: theme.dark,
       lang: theme.lang,
+      tokens: theme.tokens,
+      contextLabel: theme.contextLabel,
+      safetyLevel: theme.safetyLevel,
     };
     if (ready) sendToHud("voice-hud:start", payload);
     else pendingShow = { channel: "voice-hud:start", payload };
@@ -357,6 +362,16 @@ function createVoiceHudService(deps) {
     if (phase === "locked") {
       phase = "processing";
       sendToHud("voice-hud:stop-and-submit", {});
+      return;
+    }
+    if (phase === "typing") {
+      holdWatcher.cancel();
+      phase = "idle";
+      if (win && !win.isDestroyed()) {
+        win.setFocusable?.(false);
+        win.setIgnoreMouseEvents?.(true, { forward: true });
+        win.hide();
+      }
       return;
     }
     startSession("shortcut");
@@ -420,7 +435,29 @@ function createVoiceHudService(deps) {
         audioBase64: typeof payload.audioBase64 === "string" ? payload.audioBase64 : "",
         mimeType: typeof payload.mimeType === "string" ? payload.mimeType : "audio/wav",
         durationMs: Number(payload.durationMs) || 0,
+        conversationId: typeof payload.conversationId === "string" ? payload.conversationId.slice(0, 120) : undefined,
       });
+    });
+
+    deps.ipcMain.on("voice-hud:sync-theme", (event, payload) => {
+      try { deps.assertTrustedSender?.(event); } catch { return; }
+      if (!payload || typeof payload !== "object") return;
+      const safeTokens = {};
+      if (payload.tokens && typeof payload.tokens === "object") {
+        for (const [k, v] of Object.entries(payload.tokens)) {
+          if (/^--[a-z0-9-]+$/i.test(k) && typeof v === "string" && v.length < 240 && !/[;{}<>]/.test(v)) {
+            safeTokens[k] = v;
+          }
+        }
+      }
+      theme = {
+        dark: typeof payload.dark === "boolean" ? payload.dark : theme.dark,
+        lang: payload.lang === "en" || payload.lang === "zh" ? payload.lang : theme.lang,
+        tokens: Object.keys(safeTokens).length ? safeTokens : theme.tokens,
+        contextLabel: typeof payload.contextLabel === "string" ? payload.contextLabel.slice(0, 80) : theme.contextLabel,
+        safetyLevel: typeof payload.safetyLevel === "string" ? payload.safetyLevel.slice(0, 20) : theme.safetyLevel,
+      };
+      sendToHud("voice-hud:theme", theme);
     });
 
     deps.ipcMain.on("voice-hud:submit-text", (event, payload) => {
@@ -428,7 +465,10 @@ function createVoiceHudService(deps) {
       const text = typeof payload.text === "string" ? payload.text.trim().slice(0, 4000) : "";
       if (!text) return;
       phase = "processing";
-      sendToMain("voice-hud:text-command", { text });
+      sendToMain("voice-hud:text-command", {
+        text,
+        conversationId: typeof payload.conversationId === "string" ? payload.conversationId.slice(0, 120) : undefined,
+      });
     });
 
     deps.ipcMain.on("voice-hud:action", (event, payload) => {
@@ -474,6 +514,7 @@ function createVoiceHudService(deps) {
     },
     setTheme: (nextTheme) => {
       theme = {
+        ...theme,
         dark: typeof nextTheme?.dark === "boolean" ? nextTheme.dark : theme.dark,
         lang: nextTheme?.lang === "en" || nextTheme?.lang === "zh" ? nextTheme.lang : theme.lang,
       };

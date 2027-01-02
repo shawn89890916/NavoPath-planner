@@ -129,7 +129,7 @@ test("short tap (<260ms) enters keyboard input mode without starting mic", async
   assert.equal(h.sent.some((item) => item.channel === "voice-hud:mode" && item.payload.mode === "fallback-text"), true);
 
   h.service.triggerShortcutForTest();
-  assert.equal(h.service.getPhase(), "holding");
+  assert.equal(h.service.getPhase(), "idle");
   h.service.dispose();
 });
 

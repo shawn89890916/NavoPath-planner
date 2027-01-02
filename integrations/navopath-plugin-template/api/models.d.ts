@@ -377,7 +377,7 @@ export interface ChatMessage {
 }
 
 export type AgentEntity = "task" | "project" | "habit" | "note" | "memory" | "template" | "course" | "timetable" | "settings" | "integration" | "app" | "timer";
-export type AgentOperation = "create" | "update" | "schedule" | "unschedule" | "complete" | "checkin" | "append_subtasks" | "archive" | "delete" | "skip_occurrence" | "reschedule_occurrence" | "set_holidays" | "set_day_swap" | "update_group" | "delete_group" | "update_settings" | "navigate" | "start" | "pause";
+export type AgentOperation = "create" | "update" | "schedule" | "unschedule" | "complete" | "checkin" | "append_subtasks" | "archive" | "delete" | "skip_occurrence" | "reschedule_occurrence" | "set_holidays" | "set_day_swap" | "update_group" | "delete_group" | "update_settings" | "navigate" | "ui_action" | "start" | "pause";
 
 export interface AgentCommand {
   id: string;
@@ -394,6 +394,12 @@ export interface AgentAppliedAction {
   operation: AgentOperation;
   targetId?: string;
   title: string;
+  detail?: string;
+  date?: string;
+  start?: string;
+  end?: string;
+  projectName?: string;
+  color?: string;
 }
 
 export interface AgentRunState {
@@ -1139,10 +1145,11 @@ declare global {
       voiceHud?: {
         getConfig: () => Promise<{ enabled: boolean; shortcut: string; registered: boolean }>;
         setConfig: (patch: { enabled?: boolean; shortcut?: string }) => Promise<{ enabled: boolean; shortcut: string; ok: boolean; registered: boolean; error?: string }>;
+        syncTheme?: (theme: { dark: boolean; lang: Language; tokens?: Record<string, string>; contextLabel?: string; safetyLevel?: string }) => void;
         sendStatus: (payload: unknown) => void;
-        onAudioCommand: (listener: (payload: { audioBase64: string; mimeType: string; durationMs: number }) => void) => () => void;
-        onTextCommand: (listener: (payload: { text: string }) => void) => () => void;
-        onAction: (listener: (payload: { type: string; runId?: string; text?: string; conversationId?: string }) => void) => () => void;
+        onAudioCommand: (listener: (payload: { audioBase64: string; mimeType: string; durationMs: number; conversationId?: string }) => void) => () => void;
+        onTextCommand: (listener: (payload: { text: string; conversationId?: string }) => void) => () => void;
+        onAction: (listener: (payload: { type: string; runId?: string; localUndoId?: string; text?: string; conversationId?: string; entity?: string; targetId?: string; date?: string; start?: string }) => void) => () => void;
       };
       onWorkspaceIdle?: (listener: (idle: boolean) => void) => () => void;
       desktopChrome?: "win" | "mac" | "none";

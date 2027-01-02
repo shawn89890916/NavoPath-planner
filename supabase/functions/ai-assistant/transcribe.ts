@@ -86,7 +86,15 @@ async function callWhisperEndpoint(params: {
   signal?: AbortSignal;
 }): Promise<string> {
   const fields: Array<{ name: string; value: string }> = [{ name: "model", value: params.model }];
-  if (params.language && !/sensevoice/i.test(params.model)) fields.push({ name: "language", value: params.language });
+  if (!/sensevoice/i.test(params.model)) {
+    if (params.language) fields.push({ name: "language", value: params.language });
+    fields.push({
+      name: "prompt",
+      value: params.language === "en"
+        ? "NavoPath commands: schedule, timeline, planning view, timetable, holiday, day swap, skip class, habit check-in, focus timer, engagement, subtask, dark mode, light mode."
+        : "NavoPath 语音指令：排程、时间轴、规划页、课表、调休、停课、打卡、专注计时、投入度、子任务、深色模式、浅色模式、待办任务。",
+    });
+  }
   const ext = extensionForMime(params.mimeType);
   const { contentType, body } = buildMultipartBody(fields, {
     name: "file",
@@ -122,8 +130,8 @@ async function callOpenRouterAudioFallback(params: {
   const cleaned = params.audioBase64.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
   const format = extensionForMime(params.mimeType) === "mp3" ? "mp3" : "wav";
   const prompt = params.language === "en"
-    ? "Transcribe this voice note verbatim. Output only the spoken words with natural punctuation, no commentary."
-    : "请原样转写这段语音内容，只输出带有自然标点的文字，不要添加任何解释。";
+    ? "Transcribe this NavoPath voice command verbatim with clean punctuation. Common terms: NavoPath, schedule, timeline, planning, timetable, check-in, focus timer, subtask, dark mode. Strip pure filler noises (um, uh). Output only the cleaned spoken text."
+    : "请准确转写这段 NavoPath 语音指令，保留自然标点并去掉无意义语气词（嗯、呃、啊）。常见词：NavoPath、排程、时间轴、规划页、课表、调休、停课、打卡、专注计时、投入度、子任务、深色模式、浅色模式。只输出文字，不要解释。";
   const response = await params.fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {

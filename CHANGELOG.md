@@ -1,5 +1,39 @@
 # NavoPath 更新日志
 
+## 2027-01-02
+
+### Desktop · 2.2.3 Beta 58
+
+#### 新增
+
+- 短按 Alt+N 打开万能指令栏，本地操作直达
+
+#### 改进
+
+- 浮窗适配页面主题，新增结果卡与连续追问
+- AI 感知当前视图与空档，常规操作免确认直达
+
+### Web
+
+#### 新增
+
+- 短按 Alt+N 打开万能指令栏，支持斜杠技能、上下文建议与本地即时操作。
+
+#### 改进
+
+- 快捷浮窗完整适配浅色暖纸与深色中性灰主题，新增可点击结果卡、Markdown 回复与行内连续追问。
+
+#### 修复
+
+- 修复本地模式下 AI 返回的任务与排程动作未自动执行的问题，并支持一键撤销。
+
+### Cloud
+
+#### 改进
+
+- 首轮即注入当前视图、项目、排程与可用空档快照，支持排程冲突自动避让并减少常规操作重复确认。
+- 语音转写新增中英文 NavoPath 常用术语提示，提升指令识别准确度。
+
 ## 2026-12-30
 
 ### Desktop · 2.2.3 Beta 57
@@ -4781,6 +4815,40 @@
 - 提供完整的找回密码流程，并保持任务勾选框常显。
 
 # NavoPath Changelog
+
+## 2027-01-02
+
+### Desktop · 2.2.3 Beta 58
+
+#### Added
+
+- Tap Alt+N for a universal command bar with instant local actions
+
+#### Improved
+
+- Command HUD matches page themes with action cards and follow-ups
+- AI reads current view and free slots, acting directly without nagging
+
+### Web
+
+#### Added
+
+- Tap Alt+N for a universal command bar with slash skills, contextual suggestions, and instant local actions.
+
+#### Improved
+
+- The quick HUD now matches warm light and neutral dark page themes with clickable action cards, Markdown replies, and inline follow-ups.
+
+#### Fixed
+
+- Fixed local-mode AI task and schedule actions not executing automatically, with one-click undo.
+
+### Cloud
+
+#### Improved
+
+- Injects current view, projects, schedule, and free slots on the first turn, auto-resolves schedule conflicts, and cuts routine confirmation prompts.
+- Added bilingual NavoPath vocabulary hints to speech transcription for higher command accuracy.
 
 ## 2026-12-30
 

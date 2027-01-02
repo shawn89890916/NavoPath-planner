@@ -97,6 +97,7 @@ contextBridge.exposeInMainWorld("desktopApi", {
   voiceHud: {
     getConfig: () => ipcRenderer.invoke("voice-hud:get-config"),
     setConfig: (patch) => ipcRenderer.invoke("voice-hud:set-config", patch),
+    syncTheme: (theme) => ipcRenderer.send("voice-hud:sync-theme", theme),
     sendStatus: (payload) => ipcRenderer.send("voice-hud:status", payload),
     onAudioCommand: (listener) => {
       const handler = (_event, payload) => listener(payload);

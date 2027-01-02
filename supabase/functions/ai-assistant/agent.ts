@@ -20,6 +20,7 @@ export type AgentOperation =
   | "navigate"
   | "start"
   | "pause"
+  | "ui_action"
   | "restore_entity";
 
 export type AgentRisk = "auto" | "confirm" | "forbidden";
@@ -43,7 +44,19 @@ export interface AgentCommandDecision {
 export interface AgentExecutionResult {
   data: Record<string, any>;
   settings: Record<string, any>;
-  applied: Array<{ commandId: string; entity: AgentEntity; operation: AgentOperation; targetId?: string; title: string }>;
+  applied: Array<{
+    commandId: string;
+    entity: AgentEntity;
+    operation: AgentOperation;
+    targetId?: string;
+    title: string;
+    detail?: string;
+    date?: string;
+    start?: string;
+    end?: string;
+    projectName?: string;
+    color?: string;
+  }>;
   inverseCommands: AgentCommand[];
   clientActions: AgentCommand[];
   integrationCommands: AgentCommand[];
@@ -72,9 +85,19 @@ const ALLOWED_OPERATIONS: Record<AgentEntity, Set<AgentOperation>> = {
   timetable: new Set(["set_holidays", "set_day_swap", "update_group", "delete_group"]),
   settings: new Set(["update_settings"]),
   integration: new Set(["update"]),
-  app: new Set(["navigate"]),
+  app: new Set(["navigate", "ui_action"]),
   timer: new Set(["start", "pause"]),
 };
+
+const COSMETIC_SETTING_KEYS = new Set([
+  "theme",
+  "baseMode",
+  "language",
+  "timelineView",
+  "defaultView",
+  "voiceHudEnabled",
+  "voiceHudShortcut",
+]);
 
 const COURSE_COLORS = ["#e0987a", "#8faee8", "#8ec08c", "#b89bd9", "#deb96b", "#78bab3"] as const;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -140,7 +163,7 @@ function formatIsoDayUtc(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function expandCalendarEventsForRange(
+export function expandCalendarEventsForRange(
   events: Array<Record<string, any>>,
   fromArg?: string,
   toArg?: string,
@@ -353,7 +376,7 @@ export function normalizeAgentCommands(value: unknown, options: { allowInternalR
     }
     if (!ALLOWED_OPERATIONS[entity].has(operation)) continue;
     const targetId = boundedText(raw.targetId, 200) || undefined;
-    if (!["create", "update_settings", "navigate", "start", "pause", "set_holidays", "set_day_swap"].includes(operation) && !targetId) continue;
+    if (!["create", "update_settings", "navigate", "ui_action", "start", "pause", "set_holidays", "set_day_swap"].includes(operation) && !targetId) continue;
     commands.push({
       id,
       entity,
@@ -384,8 +407,8 @@ export function classifyAgentCommands(input: AgentCommand[]): AgentCommandDecisi
   const commands = normalizeAgentCommands(input);
   const createCount = commands.filter((command) => command.operation === "create").length;
   const memoryCreateCount = commands.filter((command) => command.entity === "memory" && command.operation === "create").length;
-  const existingMutationCount = commands.filter((command) => !["create", "navigate", "start", "pause"].includes(command.operation)).length;
-  const forceBatchConfirmation = createCount > 5 || existingMutationCount >= 2 || memoryCreateCount > 4;
+  const existingMutationCount = commands.filter((command) => !["create", "navigate", "ui_action", "start", "pause"].includes(command.operation)).length;
+  const forceBatchConfirmation = createCount > 12 || existingMutationCount > 8 || memoryCreateCount > 4;
 
   return commands.map((command) => {
     const valueKeys = Object.keys(command.values || {});
@@ -401,13 +424,20 @@ export function classifyAgentCommands(input: AgentCommand[]): AgentCommandDecisi
     if (valueKeys.some((key) => /(?:password|secret|token|api.?key|authorization)/i.test(key))) {
       return { command, risk: "forbidden", reason: "Commands may not contain credentials or authorization material." };
     }
-    if (["delete", "delete_group", "archive", "update_settings"].includes(command.operation)) {
+    if (command.operation === "update_settings") {
+      const isCosmeticOnly = valueKeys.length > 0 && valueKeys.every((key) => COSMETIC_SETTING_KEYS.has(key));
+      if (!isCosmeticOnly) {
+        return { command, risk: "confirm", reason: "Destructive, archival, and settings changes require confirmation." };
+      }
+      return { command, risk: "auto", reason: "This is a reversible appearance or preference update." };
+    }
+    if (["delete", "delete_group", "archive"].includes(command.operation)) {
       return { command, risk: "confirm", reason: "Destructive, archival, and settings changes require confirmation." };
     }
-    if (command.entity !== "course" && valueKeys.some((key) => RECURRENCE_RE.test(key))) {
+    if (command.entity !== "course" && command.operation !== "create" && valueKeys.some((key) => RECURRENCE_RE.test(key))) {
       return { command, risk: "confirm", reason: "Recurrence changes require confirmation." };
     }
-    if (forceBatchConfirmation && !["navigate", "start", "pause"].includes(command.operation)) {
+    if (forceBatchConfirmation && !["navigate", "ui_action", "start", "pause"].includes(command.operation)) {
       return { command, risk: "confirm", reason: "Bulk changes require confirmation." };
     }
     return { command, risk: "auto", reason: "This is a reversible, low-risk NavoPath action." };
@@ -415,7 +445,7 @@ export function classifyAgentCommands(input: AgentCommand[]): AgentCommandDecisi
 }
 
 export function applyAgentSafetyLevel(decisions: AgentCommandDecision[], level: unknown): AgentCommandDecision[] {
-  const safetyLevel: AgentSafetyLevel = level === "ask" || level === "full" ? level : "approve";
+  const safetyLevel = level === "ask" || level === "full" ? level : "approve";
   if (safetyLevel === "full") return decisions.map((decision) => decision.risk === "forbidden" ? decision : { ...decision, risk: "auto" });
   return decisions.map((decision) => {
     if (decision.risk === "forbidden" || decision.command.entity === "app") return decision;
@@ -604,11 +634,65 @@ export function executeAgentCommands(
   const clientActions: AgentCommand[] = [];
   const integrationCommands: AgentCommand[] = [];
   const timestamp = options.timestamp || now();
+  const createdIdsByCommand = new Map<string, { id: string; title: string }>();
+  const projectMeta = (projectId?: string) => {
+    if (!projectId) return {};
+    const project = (data.projects || []).find((p: Record<string, any>) => p.id === projectId);
+    if (!project) return {};
+    return {
+      ...(typeof project.title === "string" && project.title ? { projectName: project.title.slice(0, 80) } : {}),
+      ...(typeof project.color === "string" && project.color ? { color: project.color.slice(0, 32) } : {}),
+    };
+  };
 
   for (const command of commands) {
-    if (command.operation === "navigate" || command.entity === "timer") {
-      clientActions.push(command);
-      applied.push({ commandId: command.id, entity: command.entity, operation: command.operation, targetId: command.targetId, title: command.reason || command.operation });
+    if (command.operation === "navigate" || command.operation === "ui_action" || command.entity === "timer") {
+      let resolvedCommand = command;
+      let label = command.reason || command.operation;
+      let detail: string | undefined;
+      if (command.entity === "timer" && command.operation === "start") {
+        let targetId = command.targetId;
+        const fromCmdId = boundedText(command.values?.fromCommandId, 200);
+        const taskTitle = boundedText(command.values?.taskTitle, 300);
+        if (!targetId && fromCmdId && createdIdsByCommand.has(fromCmdId)) {
+          const ref = createdIdsByCommand.get(fromCmdId)!;
+          targetId = ref.id;
+          label = ref.title;
+        } else if (!targetId && taskTitle) {
+          const found = (data.tasks || []).find((t: Record<string, any>) => String(t.title || "").trim().toLowerCase() === taskTitle.toLowerCase());
+          if (found) {
+            targetId = found.id;
+            label = titleFor(found, taskTitle);
+          }
+        } else if (targetId) {
+          const found = (data.tasks || []).find((t: Record<string, any>) => t.id === targetId);
+          if (found) label = titleFor(found, label);
+        }
+        resolvedCommand = { ...command, ...(targetId ? { targetId } : {}) };
+        detail = command.values?.fromCommandId ? "Started timer" : undefined;
+      } else if (command.operation === "navigate") {
+        const vals = command.values || {};
+        if (vals.mode === "planning") label = "Planning";
+        else if (vals.mode === "execute") label = "Execute";
+        else if (typeof vals.view === "string") label = vals.view;
+        else if (typeof vals.settingsCategory === "string") label = vals.settingsCategory;
+        else if (typeof vals.openPanel === "string") label = vals.openPanel;
+        else if (typeof vals.date === "string") label = vals.date;
+      } else if (command.operation === "ui_action") {
+        const vals = command.values || {};
+        if (typeof vals.action === "string") label = vals.action;
+        if (typeof vals.theme === "string") detail = vals.theme;
+        else if (typeof vals.language === "string") detail = vals.language;
+      }
+      clientActions.push(resolvedCommand);
+      applied.push({
+        commandId: command.id,
+        entity: command.entity,
+        operation: command.operation,
+        targetId: resolvedCommand.targetId,
+        title: label,
+        ...(detail ? { detail } : {}),
+      });
       continue;
     }
     if (command.entity === "integration") {
@@ -796,9 +880,21 @@ export function executeAgentCommands(
         }
       }
       collection.push(item);
+      createdIdsByCommand.set(command.id, { id: item.id, title: titleFor(item, command.entity) });
       syncDeletion(data, key, item.id, timestamp, false);
       inverseCommands.unshift(restoreCommand({ ...command, targetId: item.id }, null, key));
-      applied.push({ commandId: command.id, entity: command.entity, operation: command.operation, targetId: item.id, title: titleFor(item, command.entity) });
+      const rec = Array.isArray(item.timelineRecords) && item.timelineRecords.length > 0 ? item.timelineRecords[item.timelineRecords.length - 1] : null;
+      applied.push({
+        commandId: command.id,
+        entity: command.entity,
+        operation: command.operation,
+        targetId: item.id,
+        title: titleFor(item, command.entity),
+        ...(command.entity === "task" && rec ? { date: rec.scheduledDate, start: rec.scheduledStart, end: rec.scheduledEnd } : {}),
+        ...(command.entity === "course" ? { date: item.date, start: item.startTime, end: item.endTime, ...(item.details ? { detail: String(item.details).slice(0, 80) } : {}) } : {}),
+        ...(command.entity === "task" && !rec && item.dueDate ? { date: item.dueDate } : {}),
+        ...(command.entity === "task" ? projectMeta(item.projectId) : {}),
+      });
       continue;
     }
 
@@ -916,7 +1012,24 @@ export function executeAgentCommands(
     else throw new Error(`Unsupported operation: ${command.operation}`);
 
     inverseCommands.unshift(restoreCommand(command, previous, key));
-    applied.push({ commandId: command.id, entity: command.entity, operation: command.operation, targetId: command.targetId, title: titleFor(previous, command.entity) });
+    const afterItem = collection[index];
+    const lastRec = command.entity === "task" && Array.isArray(afterItem?.timelineRecords) && afterItem.timelineRecords.length > 0
+      ? afterItem.timelineRecords[afterItem.timelineRecords.length - 1]
+      : null;
+    applied.push({
+      commandId: command.id,
+      entity: command.entity,
+      operation: command.operation,
+      targetId: command.targetId,
+      title: titleFor(previous, command.entity),
+      ...(command.operation === "schedule" && lastRec ? { date: lastRec.scheduledDate, start: lastRec.scheduledStart, end: lastRec.scheduledEnd } : {}),
+      ...(command.operation === "reschedule_occurrence" && command.values ? {
+        date: boundedText(command.values.toDate ?? command.values.date, 10) || undefined,
+        start: boundedText(command.values.startTime ?? command.values.start, 5) || undefined,
+        end: boundedText(command.values.endTime ?? command.values.end, 5) || undefined,
+      } : {}),
+      ...(command.entity === "task" ? projectMeta(afterItem?.projectId ?? previous.projectId) : {}),
+    });
   }
 
   return { data, settings, applied, inverseCommands, clientActions, integrationCommands };
@@ -934,6 +1047,7 @@ export type AgentReadToolName =
   | "list_timetable"
   | "get_settings"
   | "list_calendar"
+  | "find_free_slots"
   | "get_metrics"
   | "get_timer_status"
   | "list_integrations";
@@ -946,7 +1060,7 @@ export interface AgentToolCall {
 
 export function normalizeToolCalls(value: unknown): AgentToolCall[] {
   if (!Array.isArray(value)) return [];
-  const allowed = new Set<AgentReadToolName>(["workspace_overview", "search_workspace", "list_tasks", "list_projects", "list_habits", "list_notes", "list_templates", "list_memories", "list_timetable", "get_settings", "list_calendar", "get_metrics", "get_timer_status", "list_integrations"]);
+  const allowed = new Set<AgentReadToolName>(["workspace_overview", "search_workspace", "list_tasks", "list_projects", "list_habits", "list_notes", "list_templates", "list_memories", "list_timetable", "get_settings", "list_calendar", "find_free_slots", "get_metrics", "get_timer_status", "list_integrations"]);
   return value.slice(0, 20).flatMap((raw) => {
     if (!isRecord(raw)) return [];
     const id = boundedText(raw.id, 200);
@@ -998,12 +1112,109 @@ function readRecord(item: Record<string, any>) {
   return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
 }
 
+export function findFreeSlotsForRange(
+  data: Record<string, any>,
+  externalOccurrences: Array<Record<string, any>> = [],
+  options: {
+    date?: string;
+    from?: string;
+    to?: string;
+    durationMinutes?: number;
+    dayStart?: string;
+    dayEnd?: string;
+    timezone?: string;
+  } = {},
+): Array<{ date: string; start: string; end: string; durationMinutes: number }> {
+  const timeZone = options.timezone || "Asia/Shanghai";
+  const defaultDate = localDateTime(now(), timeZone).date;
+  const from = isIsoDate(options.from) ? options.from : isIsoDate(options.date) ? options.date : defaultDate;
+  const to = isIsoDate(options.to) ? options.to : from;
+  const minDuration = Math.max(15, Math.min(480, Math.ceil((Number(options.durationMinutes) || 30) / 15) * 15));
+  const rawStart = CLOCK.test(options.dayStart || "") ? options.dayStart! : "08:00";
+  const rawEnd = CLOCK.test(options.dayEnd || "") ? options.dayEnd! : "23:00";
+  const dayStartMin = Math.ceil(clockMinutes(rawStart) / 15) * 15;
+  const dayEndMin = Math.floor(clockMinutes(rawEnd) / 15) * 15;
+  if (dayEndMin <= dayStartMin) return [];
+
+  const visibleEvents = (data.events || []).filter((event: Record<string, any>) => !event?.timetableHidden);
+  const expandedEvents = expandCalendarEventsForRange(visibleEvents, from, to, data.timetableOverrides);
+  const formatClock = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+  const slots: Array<{ date: string; start: string; end: string; durationMinutes: number }> = [];
+  const DAY_MS = 86_400_000;
+
+  for (let ms = parseIsoDayUtc(from), days = 0; ms <= parseIsoDayUtc(to) && days < 14; ms += DAY_MS, days += 1) {
+    const date = formatIsoDayUtc(ms);
+    const busy: Array<[number, number]> = [];
+    const addBusy = (startClock?: string, endClock?: string) => {
+      if (!CLOCK.test(startClock || "") || !CLOCK.test(endClock || "")) return;
+      const s = clockMinutes(startClock!);
+      let e = clockMinutes(endClock!);
+      if (e <= s) e = 24 * 60;
+      const clampedStart = Math.max(dayStartMin, Math.floor(s / 15) * 15);
+      const clampedEnd = Math.min(dayEndMin, Math.ceil(e / 15) * 15);
+      if (clampedEnd > clampedStart) busy.push([clampedStart, clampedEnd]);
+    };
+
+    for (const task of data.tasks || []) {
+      for (const rec of task.timelineRecords || []) {
+        if (rec.executionStatus && rec.executionStatus !== "scheduled") continue;
+        if (rec.scheduledDate === date) addBusy(rec.scheduledStart, rec.scheduledEnd);
+      }
+      if (task.scheduledDate === date && task.scheduledStart && task.scheduledEnd) {
+        addBusy(task.scheduledStart, task.scheduledEnd);
+      }
+    }
+    for (const ev of expandedEvents) {
+      if (ev.date === date && ev.startTime && ev.endTime) addBusy(ev.startTime, ev.endTime);
+    }
+    for (const pb of data.projectProgressBlocks || []) {
+      if (pb && pb.scheduledDate === date) addBusy(pb.scheduledStart, pb.scheduledEnd);
+    }
+    for (const occ of externalOccurrences) {
+      if (occ.status === "cancelled") continue;
+      if (occ.all_day) {
+        const sd = occ.start_date || "";
+        const ed = occ.end_date || sd;
+        if (date >= sd && date <= ed) busy.push([dayStartMin, dayEndMin]);
+        continue;
+      }
+      if (!occ.start_at || !occ.end_at) continue;
+      const s = localDateTime(occ.start_at, timeZone);
+      const e = localDateTime(occ.end_at, timeZone);
+      if (s.date === date && e.date === date) addBusy(s.time, e.time);
+      else if (s.date === date && e.date > date) addBusy(s.time, "23:59");
+      else if (s.date < date && e.date === date) addBusy("00:00", e.time);
+      else if (s.date < date && e.date > date) busy.push([dayStartMin, dayEndMin]);
+    }
+
+    busy.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged: Array<[number, number]> = [];
+    for (const interval of busy) {
+      const prev = merged[merged.length - 1];
+      if (prev && interval[0] <= prev[1]) prev[1] = Math.max(prev[1], interval[1]);
+      else merged.push([interval[0], interval[1]]);
+    }
+
+    let cursor = dayStartMin;
+    for (const [bs, be] of merged) {
+      if (bs - cursor >= minDuration) {
+        slots.push({ date, start: formatClock(cursor), end: formatClock(bs), durationMinutes: bs - cursor });
+      }
+      cursor = Math.max(cursor, be);
+    }
+    if (dayEndMin - cursor >= minDuration) {
+      slots.push({ date, start: formatClock(cursor), end: formatClock(dayEndMin), durationMinutes: dayEndMin - cursor });
+    }
+  }
+  return slots.slice(0, 40);
+}
+
 export function executeReadTool(
   call: AgentToolCall,
   data: Record<string, any>,
   settings: Record<string, any>,
   externalOccurrences: Array<Record<string, any>> = [],
-  runtime: { timerStatus?: Record<string, unknown>; integrations?: Array<Record<string, any>> } = {},
+  runtime: { timerStatus?: Record<string, unknown>; integrations?: Array<Record<string, any>>; timezone?: string } = {},
 ) {
   const limit = Math.max(1, Math.min(200, Number(call.arguments.limit) || 100));
   const offset = Math.max(0, Math.min(10_000, Number(call.arguments.offset) || 0));
@@ -1097,6 +1308,17 @@ export function executeReadTool(
       }));
     const external = externalOccurrences.filter((item) => (!fromArg || item.start_date >= fromArg) && (!toArg || item.start_date <= toArg));
     return [...localEvents, ...taskBlocks, ...progressBlocks, ...external].slice(offset, offset + limit);
+  }
+  if (call.name === "find_free_slots") {
+    return findFreeSlotsForRange(data, externalOccurrences, {
+      date: boundedText(call.arguments.date, 10) || undefined,
+      from: boundedText(call.arguments.from, 10) || undefined,
+      to: boundedText(call.arguments.to, 10) || undefined,
+      durationMinutes: Number(call.arguments.durationMinutes) || 30,
+      dayStart: boundedText(call.arguments.dayStart, 5) || "08:00",
+      dayEnd: boundedText(call.arguments.dayEnd, 5) || "23:00",
+      timezone: runtime.timezone || "Asia/Shanghai",
+    });
   }
   if (call.name === "get_metrics") {
     const tasks = filtered(data.tasks || [], call.arguments);

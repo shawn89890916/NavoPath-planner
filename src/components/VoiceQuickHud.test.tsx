@@ -171,7 +171,8 @@ describe("VoiceQuickHud stop-on-release", () => {
     expect(trackStop).toHaveBeenCalled();
     expect(hud().props["data-state"]).toBe("done");
     expect(hud().props["data-expanded"]).toBe("true");
-    expect(tree.root.findByProps({ className: "df-vhud-reply" }).children.join("")).toBe(LONG_REPLY);
+    expect(tree.root.findByProps({ className: "df-vhud-md" })).toBeTruthy();
+    expect(JSON.stringify(tree.toJSON())).toContain("第二行详细安排：下午 3 点完成设计评审，晚上 8 点整理复盘笔记。");
 
     const openBtn = tree.root.findAllByType("button").find((btn) => btn.children.join("") === "打开");
     expect(openBtn).toBeTruthy();

@@ -1,28 +1,315 @@
-import { callAiAssistant, decideAgentRun, type AiClarification } from "./aiAssistantApi";
+import { callAiAssistant, decideAgentRun, type AiAction, type AiClarification } from "./aiAssistantApi";
 import { completeAiConversationTurn, completeAiMemoryUpdate, toAiHistory } from "./aiContext";
-import type { AgentCommand, AgentRunState, AiConversation, Language, PlannerData, Settings } from "./types";
+import type { AgentAppliedAction, AgentCommand, AgentRunState, AiConversation, Language, PlannerData, Settings } from "./types";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
 import { normalizeAiReply } from "./utils/aiReply";
+import { matchInstantUniversalSkill, type ActiveUniversalContext, type InstantSkillMatch } from "./utils/universalCommandSkills";
+
+export type VoiceHudThemePayload = {
+  dark: boolean;
+  lang: Language;
+  tokens?: Record<string, string>;
+  contextLabel?: string;
+  safetyLevel?: string;
+};
 
 export type VoiceHudStatusPayload = {
   phase: "transcribing" | "thinking" | "done" | "confirm" | "clarify" | "undone" | "fallback-text" | "error";
   transcript?: string;
   summary?: string;
   reply?: string;
+  markdownReply?: string;
+  source?: "local" | "agent" | "chat";
   conversationId?: string;
   runId?: string;
+  localUndoId?: string;
   undoable?: boolean;
+  applied?: AgentAppliedAction[];
   clarifications?: AiClarification[];
   pending?: AgentCommand[];
   error?: string;
   placeholder?: string;
+  contextLabel?: string;
 };
+
+const localUndoStore = new Map<string, () => Promise<void> | void>();
+
+export function registerLocalVoiceUndo(fn: () => Promise<void> | void): string {
+  const id = `lu_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 6)}`;
+  localUndoStore.set(id, fn);
+  return id;
+}
+
+export async function runLocalVoiceUndo(id: string): Promise<boolean> {
+  const fn = localUndoStore.get(id);
+  if (!fn) return false;
+  localUndoStore.delete(id);
+  await Promise.resolve(fn());
+  return true;
+}
+
+export type VoiceUiState = {
+  treeView: boolean;
+  timelineView: "daily" | "3day" | "weekly" | "month";
+  selectedDate: string;
+  focusedId?: string;
+  timerTaskId?: string | null;
+  timerRunning: boolean;
+  timerElapsed: number;
+};
+
+function deriveActiveContext(host: VoiceHudHost): ActiveUniversalContext {
+  if (host.getActiveContext) return host.getActiveContext();
+  const ui = host.getUiState?.();
+  if (!ui) return {};
+  const focused = ui.focusedId ? host.getData()?.tasks.find((t) => t.id === ui.focusedId) : undefined;
+  return {
+    page: ui.treeView ? "planning" : "execute",
+    timelineView: ui.timelineView,
+    currentViewDate: ui.selectedDate,
+    focusedTaskId: focused?.id,
+    focusedTaskTitle: focused?.title,
+    timerRunning: Boolean(ui.timerRunning),
+  };
+}
+
+function deriveAmbientContext(host: VoiceHudHost): Record<string, unknown> {
+  if (host.getContext) return host.getContext();
+  const ui = host.getUiState?.();
+  if (!ui) return {};
+  const active = deriveActiveContext(host);
+  const focused = active.focusedTaskId ? host.getData()?.tasks.find((t) => t.id === active.focusedTaskId) : undefined;
+  return {
+    page: active.page,
+    timelineView: active.timelineView,
+    currentViewDate: active.currentViewDate,
+    timerStatus: {
+      taskId: ui.timerTaskId || "",
+      running: Boolean(ui.timerRunning),
+      elapsedSeconds: ui.timerElapsed || 0,
+    },
+    ...(focused ? { focusTask: { id: focused.id, title: focused.title, projectId: focused.projectId } } : {}),
+  };
+}
+
+export type VoiceHudLocalOps = {
+  openPlanning: () => void;
+  openExecute: () => void;
+  setTimelineView: (view: "daily" | "3day" | "weekly" | "month") => void;
+  setSelectedDate: (date: string) => void;
+  goToNow: () => void;
+  openSettings: (category: string) => void;
+  openPanel: (panel: "ai" | "history" | "shortcuts" | "command") => void;
+  saveSettings: (patch: Partial<Settings>) => Promise<void>;
+  pauseTimer: () => void;
+  startTimer: (taskId: string) => void;
+  autoPlanToday: () => void;
+  saveTaskOp: (next: PlannerData, kind: "create" | "edit") => Promise<void>;
+  saveData: (next: PlannerData) => Promise<void>;
+  makeTask: (title: string, dueDate: string, extra?: { projectId?: string; durationMinutes?: number }) => PlannerData["tasks"][number];
+  normalizeDuration: (minutes: number) => number;
+  normalizeStart: (start: string) => string;
+  createScheduledRecord: (task: PlannerData["tasks"][number], date: string, start: string, duration: number) => NonNullable<PlannerData["tasks"][number]["timelineRecords"]>[number];
+  focusTimeline: (date: string, start: string, taskId?: string) => void;
+  todayIso: () => string;
+  nowIso: () => string;
+  registerUndo?: (fn: () => Promise<void> | void) => string;
+  runUndo?: (id: string) => Promise<boolean>;
+};
+
+export function createVoiceLocalSkillExecutor(
+  getData: () => PlannerData | null,
+  getSettings: () => Settings | null,
+  ops: VoiceHudLocalOps,
+) {
+  const regUndo = ops.registerUndo || registerLocalVoiceUndo;
+  return async (skill: InstantSkillMatch): Promise<{
+    summary: string;
+    detail?: string;
+    applied?: AgentAppliedAction[];
+    localUndoId?: string;
+  } | null> => {
+    if (skill.kind === "navigate") {
+      if (skill.mode === "planning") ops.openPlanning();
+      if (skill.mode === "execute") ops.openExecute();
+      if (skill.view) ops.setTimelineView(skill.view);
+      if (skill.jumpNow) ops.goToNow();
+      else if (skill.date) ops.setSelectedDate(skill.date);
+      if (skill.settingsCategory) ops.openSettings(skill.settingsCategory);
+      if (skill.openPanel) ops.openPanel(skill.openPanel);
+      return {
+        summary: skill.label,
+        applied: [{ commandId: "local_nav", entity: "app", operation: "navigate", title: skill.label }],
+      };
+    }
+    if (skill.kind === "set_theme") {
+      const prevBase = getSettings()?.baseMode || "light";
+      const prevTheme = getSettings()?.theme || "light";
+      await ops.saveSettings({ baseMode: skill.theme, ...(skill.theme === "system" ? {} : { theme: skill.theme }) });
+      const localUndoId = regUndo(() => ops.saveSettings({ baseMode: prevBase, theme: prevTheme }));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{ commandId: "local_theme", entity: "app", operation: "ui_action", title: skill.label }],
+      };
+    }
+    if (skill.kind === "set_language") {
+      const prevLang = getSettings()?.language || "zh";
+      await ops.saveSettings({ language: skill.language });
+      const localUndoId = regUndo(() => ops.saveSettings({ language: prevLang }));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{ commandId: "local_lang", entity: "app", operation: "ui_action", title: skill.label }],
+      };
+    }
+    if (skill.kind === "timer_pause") {
+      ops.pauseTimer();
+      return {
+        summary: skill.label,
+        applied: [{ commandId: "local_pause", entity: "timer", operation: "pause", title: skill.label }],
+      };
+    }
+    if (skill.kind === "timer_start" && skill.taskId) {
+      ops.startTimer(skill.taskId);
+      return {
+        summary: skill.label,
+        applied: [{ commandId: "local_start", entity: "timer", operation: "start", targetId: skill.taskId, title: skill.taskTitle || skill.label }],
+      };
+    }
+    if (skill.kind === "auto_plan_today") {
+      ops.autoPlanToday();
+      return {
+        summary: skill.label,
+        applied: [{ commandId: "local_autoplan", entity: "app", operation: "ui_action", title: skill.label }],
+      };
+    }
+    const cur = getData();
+    if (!cur) return null;
+    if (skill.kind === "quick_task") {
+      const prev = cur;
+      const newTask = ops.makeTask(skill.title, ops.todayIso());
+      await ops.saveTaskOp({ ...cur, tasks: [...cur.tasks, newTask] }, "create");
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{ commandId: "local_task", entity: "task", operation: "create", targetId: newTask.id, title: newTask.title, date: newTask.dueDate }],
+      };
+    }
+    if (skill.kind === "quick_note") {
+      const prev = cur;
+      const note = { id: makeVoiceUid("note"), content: skill.content, tags: [], createdAt: ops.nowIso() };
+      await ops.saveData({ ...cur, notes: [...(cur.notes || []), note] });
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{ commandId: "local_note", entity: "note", operation: "create", targetId: note.id, title: skill.content.slice(0, 40) }],
+      };
+    }
+    if (skill.kind === "quick_habit") {
+      const prev = cur;
+      const nowIso = ops.nowIso();
+      const habit = { id: makeVoiceUid("habit"), title: skill.title, defaultDurationMinutes: 30, notes: "", frequencyRule: "daily" as const, activeWeekdays: [0, 1, 2, 3, 4, 5, 6], archived: false, order: Date.now(), createdAt: nowIso, updatedAt: nowIso };
+      await ops.saveData({ ...cur, habits: [...(cur.habits || []), habit] });
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{ commandId: "local_habit", entity: "habit", operation: "create", targetId: habit.id, title: habit.title }],
+      };
+    }
+    if (skill.kind === "complete_task") {
+      const prev = cur;
+      const nowIso = ops.nowIso();
+      await ops.saveTaskOp({
+        ...cur,
+        tasks: cur.tasks.map((t) => t.id === skill.taskId ? { ...t, completed: true, completedAt: nowIso, updatedAt: nowIso } : t),
+      }, "edit");
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{ commandId: "local_complete", entity: "task", operation: "complete", targetId: skill.taskId, title: skill.taskTitle }],
+      };
+    }
+    if (skill.kind === "checkin_habit") {
+      const prev = cur;
+      const nowIso = ops.nowIso();
+      const states = [...(cur.habitDailyStates || [])];
+      const idx = states.findIndex((s) => s.habitId === skill.habitId && s.date === skill.date);
+      const nextState = { ...(idx >= 0 ? states[idx] : {}), id: idx >= 0 ? states[idx].id : makeVoiceUid("habit_state"), habitId: skill.habitId, date: skill.date, completed: true, completedAt: nowIso, createdAt: idx >= 0 ? states[idx].createdAt : nowIso, updatedAt: nowIso };
+      if (idx >= 0) states[idx] = nextState; else states.push(nextState);
+      await ops.saveData({ ...cur, habitDailyStates: states });
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{ commandId: "local_checkin", entity: "habit", operation: "checkin", targetId: skill.habitId, title: skill.habitTitle, date: skill.date }],
+      };
+    }
+    return null;
+  };
+}
+
+export function createLocalChatActionsApplier(
+  getData: () => PlannerData | null,
+  ops: VoiceHudLocalOps,
+) {
+  return async (actions: AiAction[]): Promise<{ applied: AgentAppliedAction[]; localUndoId?: string }> => {
+    const cur = getData();
+    if (!cur || !actions.length) return { applied: [] };
+    const prev = cur;
+    const nowIso = ops.nowIso();
+    const nextTasks = [...cur.tasks];
+    const applied: AgentAppliedAction[] = [];
+    for (const action of actions) {
+      if ((action.type === "create_scheduled_task" || action.type === "create_task") && action.title) {
+        const a = action as Record<string, any>;
+        const dur = ops.normalizeDuration(Number(a.durationMinutes) || 30);
+        const date = typeof a.date === "string" ? a.date : ops.todayIso();
+        const start = typeof a.start === "string" ? ops.normalizeStart(a.start) : undefined;
+        let end: string | undefined;
+        const baseTask = ops.makeTask(action.title, date, { projectId: typeof a.projectId === "string" ? a.projectId : undefined, durationMinutes: dur });
+        if (start) {
+          const rec = ops.createScheduledRecord(baseTask, date, start, dur);
+          end = rec.scheduledEnd;
+          baseTask.timelineRecords = [rec];
+        }
+        baseTask.updatedAt = nowIso;
+        nextTasks.push(baseTask);
+        applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "create", targetId: baseTask.id, title: baseTask.title, date, ...(start ? { start, end } : {}) });
+      }
+    }
+    if (!applied.length) return { applied: [] };
+    await ops.saveTaskOp({ ...cur, tasks: nextTasks }, "create");
+    const localUndoId = (ops.registerUndo || registerLocalVoiceUndo)(() => ops.saveData(prev));
+    return { applied, localUndoId };
+  };
+}
 
 export type VoiceHudHost = {
   lang: Language;
   isCloud: () => boolean;
   getData: () => PlannerData | null;
   getSettings: () => Settings | null;
+  getContext?: () => Record<string, unknown>;
+  getActiveContext?: () => ActiveUniversalContext;
+  getUiState?: () => VoiceUiState;
+  localOps?: VoiceHudLocalOps;
+  executeLocalSkill?: (skill: InstantSkillMatch) => Promise<{
+    summary: string;
+    detail?: string;
+    applied?: AgentAppliedAction[];
+    localUndoId?: string;
+  } | null>;
+  applyLocalChatActions?: (actions: AiAction[]) => Promise<{
+    applied: AgentAppliedAction[];
+    localUndoId?: string;
+  }>;
+  undoLocalAction?: (undoId: string) => Promise<boolean>;
+  focusEntity?: (target: { entity: string; targetId?: string; date?: string; start?: string }) => void;
   refreshRemote: () => Promise<void>;
   applyClientActions: (agent?: AgentRunState) => void;
   openAiPanel: (conversationId?: string) => void;
@@ -68,13 +355,23 @@ export function summarizeVoiceResult(lang: Language, reply: string, applied?: Ar
         ? (zh ? "已记录" : "Added")
         : item.operation === "complete"
           ? (zh ? "已完成" : "Completed")
-          : item.operation === "unschedule"
-            ? (zh ? "已取消排程" : "Unscheduled")
-            : item.operation === "schedule"
-              ? (zh ? "已排程" : "Scheduled")
-              : item.operation === "delete"
-                ? (zh ? "已删除" : "Deleted")
-                : (zh ? "已更新" : "Updated");
+          : item.operation === "checkin"
+            ? (zh ? "已打卡" : "Checked in")
+            : item.operation === "unschedule"
+              ? (zh ? "已取消排程" : "Unscheduled")
+              : item.operation === "schedule"
+                ? (zh ? "已排程" : "Scheduled")
+                : item.operation === "delete"
+                  ? (zh ? "已删除" : "Deleted")
+                  : item.operation === "navigate"
+                    ? (zh ? "已跳转" : "Opened")
+                    : item.operation === "ui_action"
+                      ? (zh ? "已切换" : "Updated")
+                      : item.operation === "start"
+                        ? (zh ? "已开始专注" : "Timer started")
+                        : item.operation === "pause"
+                          ? (zh ? "已暂停专注" : "Timer paused")
+                          : (zh ? "已更新" : "Updated");
       return `${opLabel} · ${item.title}`;
     }
     return zh ? `已执行 ${applied.length} 项操作` : `Applied ${applied.length} actions`;
@@ -121,7 +418,7 @@ export async function runVoiceTextCommand(
   text: string,
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
-  options?: { conversationId?: string },
+  options?: { conversationId?: string; skipLocalSkills?: boolean },
 ): Promise<VoiceHudStatusPayload> {
   const zh = host.lang === "zh";
   const clean = text.trim();
@@ -131,6 +428,35 @@ export async function runVoiceTextCommand(
     return empty;
   }
   const conversationId = options?.conversationId || makeVoiceUid("conversation");
+
+  // Layer 1: Instant deterministic local skills (<5ms, zero network latency).
+  const runLocal = host.executeLocalSkill || (host.localOps ? createVoiceLocalSkillExecutor(host.getData, host.getSettings, host.localOps) : undefined);
+  if (!options?.skipLocalSkills && runLocal) {
+    const instant = matchInstantUniversalSkill(clean, {
+      lang: host.lang,
+      data: host.getData(),
+      activeContext: deriveActiveContext(host),
+    });
+    if (instant) {
+      const localResult = await runLocal(instant);
+      if (localResult) {
+        const done: VoiceHudStatusPayload = {
+          phase: "done",
+          source: "local",
+          transcript: clean,
+          conversationId,
+          summary: localResult.summary,
+          reply: localResult.detail || "",
+          applied: localResult.applied,
+          localUndoId: localResult.localUndoId,
+          undoable: Boolean(localResult.localUndoId),
+        };
+        emit(done);
+        return done;
+      }
+    }
+  }
+
   emit({ phase: "thinking", transcript: clean, conversationId });
 
   const cloud = host.isCloud();
@@ -142,6 +468,7 @@ export async function runVoiceTextCommand(
   const userCreatedAt = new Date().toISOString();
   const userId = makeVoiceUid("chat");
   const assistantId = makeVoiceUid("chat");
+  const ambientContext = deriveAmbientContext(host);
 
   const result = await callAiAssistant({
     mode: cloud ? "agent" : "chat",
@@ -151,7 +478,7 @@ export async function runVoiceTextCommand(
     history,
     lang: host.lang,
     conversationId,
-    context: { language: host.lang },
+    context: { language: host.lang, ...ambientContext },
     timeoutMs: 60_000,
   });
 
@@ -166,9 +493,19 @@ export async function runVoiceTextCommand(
     return failed;
   }
 
+  let appliedActions: AgentAppliedAction[] = result.agent?.applied || [];
+  let localUndoId: string | undefined;
+
+  const applyChat = host.applyLocalChatActions || (host.localOps ? createLocalChatActionsApplier(host.getData, host.localOps) : undefined);
   if (result.agent?.applied?.length) {
     await host.refreshRemote().catch(() => undefined);
     host.applyClientActions(result.agent);
+  } else if (!cloud && result.actions?.length && applyChat) {
+    const localApplied = await applyChat(result.actions).catch(() => null);
+    if (localApplied && localApplied.applied.length > 0) {
+      appliedActions = localApplied.applied;
+      localUndoId = localApplied.localUndoId;
+    }
   }
 
   const currentData = host.getData();
@@ -183,7 +520,7 @@ export async function runVoiceTextCommand(
       userCreatedAt,
       createdAt,
       result,
-      actions: result.actions || [],
+      actions: localUndoId ? [] : (result.actions || []),
       agent: result.agent,
       lang: host.lang,
       createConversation: (title) => ({ ...makeVoiceConversation(title), id: conversationId }),
@@ -207,15 +544,18 @@ export async function runVoiceTextCommand(
     }
   }
 
+  const markdownReply = normalizeAiReply(result.reply || "");
   const fullReply = cleanVoiceReply(result.reply);
 
   if (result.clarifications && result.clarifications.length > 0) {
     const clarify: VoiceHudStatusPayload = {
       phase: "clarify",
+      source: cloud ? "agent" : "chat",
       transcript: clean,
       conversationId,
       summary: result.clarifications[0].question,
       reply: fullReply,
+      markdownReply,
       clarifications: result.clarifications,
     };
     emit(clarify);
@@ -225,33 +565,39 @@ export async function runVoiceTextCommand(
   if (result.agent?.pending?.length) {
     const confirm: VoiceHudStatusPayload = {
       phase: "confirm",
+      source: "agent",
       transcript: clean,
       conversationId,
       runId: result.agent.runId,
       pending: result.agent.pending,
       summary: zh ? `待确认 ${result.agent.pending.length} 项操作` : `Confirm ${result.agent.pending.length} action(s)`,
       reply: fullReply,
+      markdownReply,
     };
     emit(confirm);
     return confirm;
   }
 
-  const summary = summarizeVoiceResult(host.lang, result.reply, result.agent?.applied);
+  const summary = summarizeVoiceResult(host.lang, result.reply, appliedActions);
   const done: VoiceHudStatusPayload = {
     phase: "done",
+    source: cloud ? "agent" : "chat",
     transcript: clean,
     conversationId,
     summary,
     reply: fullReply,
+    markdownReply,
+    applied: appliedActions,
     runId: result.agent?.runId,
-    undoable: Boolean(result.agent?.runId && result.agent.applied?.length),
+    localUndoId,
+    undoable: Boolean((result.agent?.runId && result.agent.applied?.length) || localUndoId),
   };
   emit(done);
   return done;
 }
 
 export async function runVoiceHudAction(
-  payload: { type: string; runId?: string; text?: string; conversationId?: string },
+  payload: { type: string; runId?: string; localUndoId?: string; text?: string; conversationId?: string; entity?: string; targetId?: string; date?: string; start?: string },
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<void> {
@@ -260,8 +606,35 @@ export async function runVoiceHudAction(
     host.openAiPanel(payload.conversationId);
     return;
   }
+  if (payload.type === "focus-entity" && payload.entity) {
+    if (host.focusEntity) {
+      host.focusEntity({ entity: payload.entity, targetId: payload.targetId, date: payload.date, start: payload.start });
+    } else if (host.localOps) {
+      if (payload.entity === "task" && payload.targetId) {
+        const target = host.getData()?.tasks.find((t) => t.id === payload.targetId);
+        if (target) {
+          host.localOps.openExecute();
+          const d = payload.date || target.scheduledDate || target.dueDate || host.localOps.todayIso();
+          host.localOps.setSelectedDate(d);
+          host.localOps.focusTimeline(d, payload.start || target.scheduledStart || "09:00", target.id);
+        }
+      } else if (payload.date && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)) {
+        host.localOps.openExecute();
+        host.localOps.setSelectedDate(payload.date);
+        if (payload.start) host.localOps.focusTimeline(payload.date, payload.start);
+      }
+    }
+    return;
+  }
   if (payload.type === "clarify" && payload.text) {
     await runVoiceTextCommand(payload.text, host, emit, { conversationId: payload.conversationId });
+    return;
+  }
+  if (payload.type === "undo" && payload.localUndoId) {
+    const undoFn = host.undoLocalAction || host.localOps?.runUndo || runLocalVoiceUndo;
+    const ok = await undoFn(payload.localUndoId);
+    if (ok) emit({ phase: "undone", conversationId: payload.conversationId, summary: zh ? "已撤回" : "Undone" });
+    else emit({ phase: "error", conversationId: payload.conversationId, error: zh ? "无法撤回此操作" : "Could not undo action" });
     return;
   }
   if (!payload.runId) return;
@@ -282,11 +655,14 @@ export async function runVoiceHudAction(
       host.applyClientActions(res.agent);
       emit({
         phase: "done",
+        source: "agent",
         conversationId: payload.conversationId,
         runId: payload.runId,
         undoable: true,
+        applied: res.agent?.applied,
         summary: summarizeVoiceResult(host.lang, res.reply, res.agent?.applied),
         reply: cleanVoiceReply(res.reply),
+        markdownReply: normalizeAiReply(res.reply || ""),
       });
     } else {
       emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
@@ -345,13 +721,107 @@ export async function recordBlobToWavBase64(blob: Blob): Promise<string> {
   }
 }
 
-export function attachElectronVoiceHud(host: VoiceHudHost): () => void {
+const HUD_THEME_TOKENS = [
+  "--bg-app", "--surface-main", "--surface-card", "--surface-raised", "--surface-tint",
+  "--text-main", "--text-muted", "--text-faint", "--border-subtle", "--border-soft",
+  "--accent-active", "--accent-on", "--navo-coral", "--coral-on", "--color-success",
+  "--danger-ink", "--paper-sans", "--paper-mono", "--paper-float-shadow", "--corner-shape",
+];
+
+export function syncElectronVoiceHudTheme(params: { dark: boolean; lang: Language; contextLabel: string; safetyLevel: string }) {
+  const syncFn = window.desktopApi?.voiceHud?.syncTheme;
+  if (!syncFn) return;
+  const computed = getComputedStyle(document.querySelector(".df-app") || document.documentElement);
+  const tokens: Record<string, string> = {};
+  for (const name of HUD_THEME_TOKENS) {
+    const value = computed.getPropertyValue(name).trim();
+    if (value) tokens[name] = value;
+  }
+  syncFn({ dark: params.dark, lang: params.lang, tokens, contextLabel: params.contextLabel, safetyLevel: params.safetyLevel });
+}
+
+export function applyVoiceAgentClientActions(agent: AgentRunState | undefined, data: PlannerData | null, ops: Pick<VoiceHudLocalOps, "pauseTimer" | "startTimer" | "saveSettings" | "goToNow" | "autoPlanToday" | "openPlanning" | "openExecute" | "setTimelineView" | "setSelectedDate" | "openSettings" | "openPanel" | "focusTimeline" | "todayIso">) {
+  for (const command of agent?.clientActions || []) {
+    if (command.entity === "timer") {
+      if (command.operation === "pause") ops.pauseTimer();
+      else if (command.operation === "start" && command.targetId && data?.tasks.some((item) => item.id === command.targetId)) ops.startTimer(command.targetId);
+      continue;
+    }
+    if (command.entity === "app" && command.operation === "ui_action") {
+      const vals = command.values || {};
+      if (vals.action === "set_theme" && (vals.theme === "light" || vals.theme === "dark" || vals.theme === "system")) {
+        void ops.saveSettings({ baseMode: vals.theme, ...(vals.theme === "system" ? {} : { theme: vals.theme }) });
+      } else if (vals.action === "set_language" && (vals.language === "zh" || vals.language === "en")) {
+        void ops.saveSettings({ language: vals.language });
+      } else if (vals.action === "jump_now") ops.goToNow();
+      else if (vals.action === "auto_plan_today") ops.autoPlanToday();
+      continue;
+    }
+    if (command.entity !== "app" || command.operation !== "navigate") continue;
+    const values = command.values || {};
+    if (values.mode === "planning") ops.openPlanning();
+    if (values.mode === "execute") ops.openExecute();
+    if (values.view === "daily" || values.view === "3day" || values.view === "weekly" || values.view === "month") ops.setTimelineView(values.view);
+    if (typeof values.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(values.date)) ops.setSelectedDate(values.date);
+    if (typeof values.settingsCategory === "string" && values.settingsCategory) ops.openSettings(values.settingsCategory);
+    if (values.openPanel === "ai" || values.openPanel === "history" || values.openPanel === "shortcuts" || values.openPanel === "command") ops.openPanel(values.openPanel);
+    if (command.targetId && data?.tasks.some((item) => item.id === command.targetId)) {
+      const target = data.tasks.find((item) => item.id === command.targetId)!;
+      const date = target.scheduledDate || target.dueDate || ops.todayIso();
+      ops.setSelectedDate(date);
+      ops.focusTimeline(date, target.scheduledStart || "09:00", target.id);
+    }
+  }
+}
+
+export function attachWebVoiceShortcut(
+  shortcut: string,
+  isOpen: () => boolean,
+  onPress: (pressedAt: number) => void,
+  onRelease: () => void,
+): () => void {
+  const parts = (shortcut || "Alt+N").split("+").map((p) => p.trim().toLowerCase()).filter(Boolean);
+  const needAlt = parts.includes("alt") || parts.includes("option");
+  const needCtrl = parts.includes("ctrl") || parts.includes("control");
+  const needShift = parts.includes("shift");
+  const needMeta = parts.includes("meta") || parts.includes("cmd") || parts.includes("command") || parts.includes("super");
+  const key = parts.find((p) => !["alt", "option", "ctrl", "control", "shift", "meta", "cmd", "command", "super"].includes(p)) || "n";
+  const expectedCode = key === "space" ? "Space" : key.length === 1 ? `Key${key.toUpperCase()}` : "";
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.repeat || e.isComposing || e.altKey !== needAlt || e.ctrlKey !== needCtrl || e.shiftKey !== needShift || e.metaKey !== needMeta) return;
+    if (e.key.toLowerCase() !== key && (!expectedCode || e.code !== expectedCode)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isOpen()) onPress(Date.now());
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (!isOpen()) return;
+    const k = e.key.toLowerCase();
+    const c = e.code;
+    const modifierMatch = (needAlt && (k === "alt" || k === "altgraph" || c === "AltLeft" || c === "AltRight"))
+      || (needCtrl && (k === "control" || c === "ControlLeft" || c === "ControlRight"))
+      || (needShift && (k === "shift" || c === "ShiftLeft" || c === "ShiftRight"))
+      || (needMeta && (k === "meta" || c === "MetaLeft" || c === "MetaRight"));
+    if (modifierMatch || k === key || (Boolean(expectedCode) && c === expectedCode)) onRelease();
+  };
+  window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("keyup", onKeyUp, true);
+  window.addEventListener("blur", onRelease);
+  return () => {
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("keyup", onKeyUp, true);
+    window.removeEventListener("blur", onRelease);
+  };
+}
+
+export function attachElectronVoiceHud(hostOrGetter: VoiceHudHost | (() => VoiceHudHost | null)): () => void {
   const api = window.desktopApi?.voiceHud;
   if (!api) return () => {};
   const emit = (status: VoiceHudStatusPayload) => api.sendStatus(status);
-  const offAudio = api.onAudioCommand((payload) => { void runVoiceAudioToCommand(payload, host, emit); });
-  const offText = api.onTextCommand((payload) => { void runVoiceTextCommand(payload.text, host, emit); });
-  const offAction = api.onAction((payload) => { void runVoiceHudAction(payload, host, emit); });
+  const getHost = () => (typeof hostOrGetter === "function" ? hostOrGetter() : hostOrGetter);
+  const offAudio = api.onAudioCommand((payload) => { const h = getHost(); if (h) void runVoiceAudioToCommand(payload, h, emit); });
+  const offText = api.onTextCommand((payload) => { const h = getHost(); if (h) void runVoiceTextCommand(payload.text, h, emit, { conversationId: payload.conversationId }); });
+  const offAction = api.onAction((payload) => { const h = getHost(); if (h) void runVoiceHudAction(payload, h, emit); });
   return () => {
     offAudio();
     offText();

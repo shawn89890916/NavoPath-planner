@@ -34,16 +34,28 @@ test("rejects malformed command batches before any command can be applied", () =
   assert.equal(validateAgentCommandBatch([{ id: "bad-values", entity: "task", operation: "complete", targetId: "t1", values: "nope" }]).valid, false);
 });
 
-test("uses deterministic confirmation thresholds", () => {
+test("uses deterministic optimistic confirmation thresholds", () => {
   const single: AgentCommand[] = [{ id: "one", entity: "task", operation: "complete", targetId: "t1", values: { completed: true } }];
   assert.equal(classifyAgentCommands(single)[0].risk, "auto");
-  const bulk: AgentCommand[] = [
-    ...single,
-    { id: "two", entity: "task", operation: "update", targetId: "t2", values: { title: "Changed" } },
-  ];
-  assert.ok(classifyAgentCommands(bulk).every((decision) => decision.risk === "confirm"));
+  const moderateUpdates: AgentCommand[] = Array.from({ length: 8 }, (_, index) => ({
+    id: `u${index}`,
+    entity: "task" as const,
+    operation: "update" as const,
+    targetId: `t${index + 1}`,
+    values: { title: `Changed ${index}` },
+  }));
+  assert.ok(classifyAgentCommands(moderateUpdates).every((decision) => decision.risk === "auto"));
+  const bulkUpdates: AgentCommand[] = Array.from({ length: 9 }, (_, index) => ({
+    id: `bu${index}`,
+    entity: "task" as const,
+    operation: "update" as const,
+    targetId: `t${index + 1}`,
+    values: { title: `Changed ${index}` },
+  }));
+  assert.ok(classifyAgentCommands(bulkUpdates).every((decision) => decision.risk === "confirm"));
   assert.equal(classifyAgentCommands([{ id: "delete", entity: "task", operation: "delete", targetId: "t1" }])[0].risk, "confirm");
-  assert.ok(classifyAgentCommands(Array.from({ length: 6 }, (_, index) => ({ id: `c${index}`, entity: "task" as const, operation: "create" as const, values: { title: `New ${index}` } }))).every((decision) => decision.risk === "confirm"));
+  assert.ok(classifyAgentCommands(Array.from({ length: 12 }, (_, index) => ({ id: `c${index}`, entity: "task" as const, operation: "create" as const, values: { title: `New ${index}` } }))).every((decision) => decision.risk === "auto"));
+  assert.ok(classifyAgentCommands(Array.from({ length: 13 }, (_, index) => ({ id: `c${index}`, entity: "task" as const, operation: "create" as const, values: { title: `New ${index}` } }))).every((decision) => decision.risk === "confirm"));
 });
 
 test("permission levels map to approval behavior", () => {
@@ -137,17 +149,21 @@ test("workspace text is returned as data and cannot become a tool or command", (
   assert.equal(normalizeToolCalls([{ id: "network", name: "fetch_url", arguments: { url: "https://example.com" } }]).length, 0);
 });
 
-test("settings, integrations, recurrence, and multi-record writes always require confirmation", () => {
+test("structural settings, integrations, existing recurrence edits, and huge bulk writes require confirmation while cosmetic settings and recurring creates auto-run", () => {
   assert.equal(classifyAgentCommands([{ id: "setting", entity: "settings", operation: "update_settings", values: { enabledPlugins: ["x"] } }])[0].risk, "confirm");
+  assert.equal(classifyAgentCommands([{ id: "theme", entity: "settings", operation: "update_settings", values: { baseMode: "dark" } }])[0].risk, "auto");
   assert.equal(classifyAgentCommands([{ id: "safety", entity: "settings", operation: "update_settings", values: { aiSafetyLevel: "full" } }])[0].risk, "forbidden");
   assert.equal(classifyAgentCommands([{ id: "calendar", entity: "integration", operation: "update", targetId: "source-1", values: { enabled: false } }])[0].risk, "confirm");
   assert.equal(classifyAgentCommands([{ id: "calendar-url", entity: "integration", operation: "update", targetId: "source-1", values: { url: "https://example.com/a.ics" } }])[0].risk, "forbidden");
   assert.equal(classifyAgentCommands([{ id: "repeat", entity: "task", operation: "update", targetId: "t1", values: { recurrence: { frequency: "daily" } } }])[0].risk, "confirm");
+  assert.equal(classifyAgentCommands([{ id: "repeat-create", entity: "task", operation: "create", values: { title: "Daily standup", recurrence: { frequency: "daily" } } }])[0].risk, "auto");
   const two = classifyAgentCommands([
     { id: "a", entity: "task", operation: "schedule", targetId: "t1", values: { date: "2026-08-20", start: "09:00" } },
     { id: "b", entity: "task", operation: "complete", targetId: "t2", values: { completed: true } },
   ]);
-  assert.ok(two.every((decision) => decision.risk === "confirm"));
+  assert.ok(two.every((decision) => decision.risk === "auto"));
+  const uiAction = classifyAgentCommands([{ id: "ui", entity: "app", operation: "ui_action", values: { action: "set_theme", theme: "dark" } }]);
+  assert.equal(applyAgentSafetyLevel(uiAction, "ask")[0].risk, "auto");
 });
 
 test("exposes bounded local timer status and redacted integration metadata", () => {
@@ -288,4 +304,51 @@ test("completed engagement record via schedule does not conflict with existing s
   assert.equal(target.engagement, 70);
   assert.equal(target.timelineRecords[0].executionStatus, "completed");
   assert.equal(target.timelineRecords[0].engagement, 70);
+});
+
+test("find_free_slots computes conflict-free 15-min windows respecting tasks, courses, and external events", () => {
+  const workspace = data();
+  workspace.tasks[0] = {
+    ...task("busy-task", "Morning Deep Work"),
+    timelineRecords: [{ id: "r1", taskId: "busy-task", scheduledDate: "2026-08-24", scheduledStart: "09:00", scheduledEnd: "10:30", executionStatus: "scheduled", createdAt: "2026-08-20T00:00:00.000Z" }],
+  };
+  workspace.events = [{
+    id: "course-1",
+    title: "Calculus",
+    date: "2026-08-24",
+    startDate: "2026-08-24",
+    startTime: "13:10",
+    endTime: "14:50",
+    fixedCourse: true,
+  }];
+  const call = normalizeToolCalls([{ id: "free", name: "find_free_slots", arguments: { date: "2026-08-24", durationMinutes: 60, dayStart: "08:00", dayEnd: "18:00" } }])[0];
+  const slots = executeReadTool(call, workspace, {}, [
+    { start_at: "2026-08-24T08:00:00.000Z", end_at: "2026-08-24T09:00:00.000Z", start_date: "2026-08-24", end_date: "2026-08-24", all_day: false, status: "confirmed" },
+  ], { timezone: "UTC" }) as Array<{ date: string; start: string; end: string; durationMinutes: number }>;
+  assert.deepEqual(slots, [
+    { date: "2026-08-24", start: "10:30", end: "13:00", durationMinutes: 150 },
+    { date: "2026-08-24", start: "15:00", end: "18:00", durationMinutes: 180 },
+  ]);
+});
+
+test("chains task create with timer start via fromCommandId and enriches applied visual metadata", () => {
+  const workspace = data();
+  workspace.projects = [{ id: "p1", title: "Work", color: "#584D3D", notes: "" }];
+  const result = executeAgentCommands(workspace, {}, [
+    { id: "c1", entity: "task", operation: "create", values: { title: "Write weekly report", projectId: "p1", date: "2026-08-24", start: "14:00", durationMinutes: 60 } },
+    { id: "t1", entity: "timer", operation: "start", values: { fromCommandId: "c1" } },
+    { id: "ui1", entity: "app", operation: "ui_action", values: { action: "set_theme", theme: "dark" } },
+  ], { timestamp: "2026-08-24T05:00:00.000Z", timezone: "Asia/Shanghai" });
+  const created = result.data.tasks.find((item: { title: string }) => item.title === "Write weekly report");
+  assert.ok(created);
+  assert.equal(result.clientActions[0].entity, "timer");
+  assert.equal(result.clientActions[0].targetId, created.id);
+  assert.equal(result.clientActions[1].operation, "ui_action");
+  assert.equal(result.applied[0].date, "2026-08-24");
+  assert.equal(result.applied[0].start, "14:00");
+  assert.equal(result.applied[0].end, "15:00");
+  assert.equal(result.applied[0].projectName, "Work");
+  assert.equal(result.applied[0].color, "#584D3D");
+  assert.equal(result.applied[2].title, "set_theme");
+  assert.equal(result.applied[2].detail, "dark");
 });

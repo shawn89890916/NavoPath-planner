@@ -8203,25 +8203,10 @@ if (cached?.data && cached?.settings) {
   }
 
   function applyAgentClientActions(agent?: AgentRunState) {
-    if (!isAiActive()) return;
-    for (const command of agent?.clientActions || []) {
-      if (command.entity === "timer") {
-        if (command.operation === "pause") handleWidgetAction({ type: "timerPause" });
-        else if (command.operation === "start" && command.targetId && dataRef.current?.tasks.some((item) => item.id === command.targetId)) handleWidgetAction({ type: "timerStart", taskId: command.targetId });
-        continue;
-      }
-      if (command.entity !== "app" || command.operation !== "navigate") continue;
-      const values = command.values || {};
-      if (values.mode === "planning") openTreeView();
-      if (values.mode === "execute") showTimelineWorkspace();
-      if (values.view === "daily" || values.view === "3day" || values.view === "weekly" || values.view === "month") setTimelineView(values.view);
-      if (typeof values.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(values.date)) setSelectedDate(values.date);
-      if (command.targetId && dataRef.current?.tasks.some((item) => item.id === command.targetId)) {
-        const target = dataRef.current.tasks.find((item) => item.id === command.targetId)!;
-        setSelectedDate(target.scheduledDate || target.dueDate || todayIso());
-
-      }
-    }
+    if (!isAiActive() || !voiceHostRef.current?.localOps) return;
+    void import("./voiceHudBridge").then(({ applyVoiceAgentClientActions }) => {
+      applyVoiceAgentClientActions(agent, dataRef.current, voiceHostRef.current!.localOps!);
+    });
   }
 
   function explicitAgentDecision(message: string): "approve" | "reject" | null {
@@ -10024,88 +10009,70 @@ if (cached?.data && cached?.settings) {
   const [voiceHudSession, setVoiceHudSession] = useState<{ id: number; pressedAt: number; released: boolean } | null>(null);
   const voiceHudSessionRef = useRef<{ id: number; pressedAt: number; released: boolean } | null>(null);
   voiceHudSessionRef.current = voiceHudSession;
+  const [electronVoiceRegistered, setElectronVoiceRegistered] = useState(true);
   const [coursePopover, setCoursePopover] = useState<{ background: TimelineBackgroundSlice; anchor: { x: number; y: number }; mode: "actions" | "reschedule" } | null>(null);
+  const voiceContextLabel = `${shelfTreeOpen ? (lang === "zh" ? "规划页" : "Planning") : (lang === "zh" ? "执行页" : "Execute")} · ${selectedDate}`;
   const voiceHostRef = useRef<import("./voiceHudBridge").VoiceHudHost | null>(null);
   voiceHostRef.current = {
     lang,
     isCloud: () => authStateRef.current?.mode === "cloud" && Boolean(authStateRef.current?.user),
     getData: () => dataRef.current,
     getSettings: () => settingsRef.current,
+    getUiState: () => ({ treeView: Boolean(shelfTreeOpen), timelineView, selectedDate, focusedId: kbdSelectionRef.current?.taskId || (editingId && addType === "task" ? editingId : ""), timerTaskId, timerRunning, timerElapsed }),
+    localOps: {
+      openPlanning: openTreeView, openExecute: showTimelineWorkspace, setTimelineView, setSelectedDate, goToNow, saveSettings, saveData,
+      normalizeDuration: normalizeTaskDuration, normalizeStart: normalizeTaskStartTime, createScheduledRecord,
+      openSettings: (category) => openSettingsSection({ category: category as import("./settingsNavigation").SettingsCategory }),
+      openPanel: (p) => p === "ai" ? aiEnabled && setAiOpen(true) : p === "history" ? openTaskHistory() : p === "shortcuts" ? setShortcutsModalOpen(true) : setCommandOpen(true),
+      pauseTimer: () => handleWidgetAction({ type: "timerPause" }),
+      startTimer: (taskId) => handleWidgetAction({ type: "timerStart", taskId }),
+      autoPlanToday: () => void planMyDay(),
+      saveTaskOp: (next, kind) => saveTaskOperation(next, kind, { source: "ai" }),
+      makeTask: (title, dueDate, extra) => {
+        const f = defaultForm("task");
+        return makeSmartTask({ ...f, title, dueDate, projectId: extra?.projectId || f.projectId, estimatedHours: extra?.durationMinutes ? extra.durationMinutes / 60 : f.estimatedHours });
+      },
+      focusTimeline: (date, startTime, taskId) => requestTimelineFocus({ date, startTime, taskId, source: "schedule" }),
+      todayIso: () => selectedDate || todayIso(),
+      nowIso: () => workspaceNow().toISOString(),
+    },
     refreshRemote: async () => { queuedRemoteRefreshRef.current = true; await refreshQueuedRemote(); },
-    applyClientActions: (agent) => applyAgentClientActions(agent),
+    applyClientActions: applyAgentClientActions,
     openAiPanel: (conversationId) => { setAiOpen(true); if (conversationId) selectAiConversation(conversationId); },
-    saveData: (next) => saveData(next),
+    saveData,
     syncConversationIfActive: (conversationId, messages) => {
-      if ((activeAiConversationId || dataRef.current?.activeAiConversationId) === conversationId) {
-        setAiMessages(chatToSessionMessages(messages));
-      }
+      if ((activeAiConversationId || dataRef.current?.activeAiConversationId) === conversationId) setAiMessages(chatToSessionMessages(messages));
     },
     sendFallbackText: async (text) => { await sendAi(text, "manual"); },
   };
   useEffect(() => {
-    if (productDemo || !window.desktopApi?.voiceHud) return;
+    const api = window.desktopApi?.voiceHud;
+    if (productDemo || !api) return;
     let dispose = () => {};
     let active = true;
-    void import("./voiceHudBridge").then(({ attachElectronVoiceHud }) => {
-      if (!active) return;
-      dispose = attachElectronVoiceHud({
-        get lang() { return voiceHostRef.current?.lang || "zh"; },
-        isCloud: () => Boolean(voiceHostRef.current?.isCloud()),
-        getData: () => voiceHostRef.current?.getData() || null,
-        getSettings: () => voiceHostRef.current?.getSettings() || null,
-        refreshRemote: () => voiceHostRef.current?.refreshRemote() || Promise.resolve(),
-        applyClientActions: (agent) => voiceHostRef.current?.applyClientActions(agent),
-        openAiPanel: (conversationId) => voiceHostRef.current?.openAiPanel(conversationId),
-        saveData: (next) => voiceHostRef.current?.saveData?.(next),
-        syncConversationIfActive: (conversationId, messages) => voiceHostRef.current?.syncConversationIfActive?.(conversationId, messages),
-        sendFallbackText: (text) => voiceHostRef.current?.sendFallbackText(text) || Promise.resolve(),
-      });
-    });
+    void api.getConfig().then((cfg) => active && setElectronVoiceRegistered(Boolean(cfg?.registered))).catch(() => {});
+    void import("./voiceHudBridge").then(({ attachElectronVoiceHud }) => { if (active) dispose = attachElectronVoiceHud(() => voiceHostRef.current); });
     return () => { active = false; dispose(); };
   }, [productDemo]);
   useEffect(() => {
-    if (productDemo || window.desktopApi?.voiceHud || settings?.voiceHudEnabled === false) return;
-    const parts = (settings?.voiceHudShortcut || "Alt+N").split("+").map((p) => p.trim().toLowerCase()).filter(Boolean);
-    const needAlt = parts.includes("alt") || parts.includes("option");
-    const needCtrl = parts.includes("ctrl") || parts.includes("control");
-    const needShift = parts.includes("shift");
-    const needMeta = parts.includes("meta") || parts.includes("cmd") || parts.includes("command") || parts.includes("super");
-    const key = parts.find((p) => !["alt", "option", "ctrl", "control", "shift", "meta", "cmd", "command", "super"].includes(p)) || "n";
-    const expectedCode = key === "space" ? "Space" : key.length === 1 ? `Key${key.toUpperCase()}` : "";
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.isComposing || e.altKey !== needAlt || e.ctrlKey !== needCtrl || e.shiftKey !== needShift || e.metaKey !== needMeta) return;
-      if (e.key.toLowerCase() !== key && (!expectedCode || e.code !== expectedCode)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!voiceHudSessionRef.current) {
-        const now = Date.now();
-        setVoiceHudSession({ id: now, pressedAt: now, released: false });
-      }
-    };
-    const markReleased = () => {
-      if (!voiceHudSessionRef.current || voiceHudSessionRef.current.released) return;
-      setVoiceHudSession((prev) => (prev && !prev.released ? { ...prev, released: true } : prev));
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (!voiceHudSessionRef.current || voiceHudSessionRef.current.released) return;
-      const k = e.key.toLowerCase();
-      const c = e.code;
-      const modifierMatch = (needAlt && (k === "alt" || k === "altgraph" || c === "AltLeft" || c === "AltRight"))
-        || (needCtrl && (k === "control" || c === "ControlLeft" || c === "ControlRight"))
-        || (needShift && (k === "shift" || c === "ShiftLeft" || c === "ShiftRight"))
-        || (needMeta && (k === "meta" || c === "MetaLeft" || c === "MetaRight"));
-      const keyMatch = k === key || (Boolean(expectedCode) && c === expectedCode);
-      if (modifierMatch || keyMatch) markReleased();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    window.addEventListener("blur", markReleased);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-      window.removeEventListener("blur", markReleased);
-    };
-  }, [productDemo, settings?.voiceHudEnabled, settings?.voiceHudShortcut]);
+    if (productDemo || !window.desktopApi?.voiceHud?.syncTheme) return;
+    void import("./voiceHudBridge").then(({ syncElectronVoiceHudTheme }) => syncElectronVoiceHudTheme({ dark: effectiveTheme === "dark", lang, contextLabel: voiceContextLabel, safetyLevel: settings?.aiSafetyLevel || "approve" }));
+  }, [productDemo, effectiveTheme, lang, settings?.accentColor, settings?.workspaceCornerRadius, settings?.theme, settings?.baseMode, settings?.executeAccentColor, settings?.planningAccentColor, settings?.aiSafetyLevel, voiceContextLabel]);
+  useEffect(() => {
+    if (productDemo || (window.desktopApi?.voiceHud && electronVoiceRegistered) || settings?.voiceHudEnabled === false) return;
+    let dispose = () => {};
+    let active = true;
+    void import("./voiceHudBridge").then(({ attachWebVoiceShortcut }) => {
+      if (!active) return;
+      dispose = attachWebVoiceShortcut(
+        settings?.voiceHudShortcut || "Alt+N",
+        () => Boolean(voiceHudSessionRef.current),
+        (now) => setVoiceHudSession({ id: now, pressedAt: now, released: false }),
+        () => setVoiceHudSession((prev) => (prev && !prev.released ? { ...prev, released: true } : prev)),
+      );
+    });
+    return () => { active = false; dispose(); };
+  }, [productDemo, settings?.voiceHudEnabled, settings?.voiceHudShortcut, electronVoiceRegistered]);
   const [activeChord, setActiveChord] = useState<"G" | null>(null);
   const activeChordRef = useRef<"G" | null>(null);
   const chordTimerRef = useRef<number | null>(null);
@@ -13184,7 +13151,7 @@ if (cached?.data && cached?.settings) {
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
       {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
       {!productDemo && <Suspense fallback={null}><ShortcutAssistLayer lang={lang} cheatsheetOpen={shortcutsModalOpen} activeChord={activeChord} kbdSelection={kbdSelection} placing={Boolean(mobilePlacement)} onOpenCheatsheet={() => setShortcutsModalOpen(true)} onCloseCheatsheet={() => setShortcutsModalOpen(false)} onOpenSettingsShortcuts={() => { setShortcutsModalOpen(false); openSettingsSection("shortcuts"); }} /></Suspense>}
-      {!productDemo && voiceHudSession && voiceHostRef.current && <Suspense fallback={null}><VoiceQuickHud key={voiceHudSession.id} open pressedAt={voiceHudSession.pressedAt} shortcutReleased={voiceHudSession.released} lang={lang} dark={effectiveTheme === "dark"} shortcut={settings?.voiceHudShortcut || "Alt+N"} host={voiceHostRef.current} onClose={() => setVoiceHudSession(null)} /></Suspense>}
+      {!productDemo && voiceHudSession && voiceHostRef.current && <Suspense fallback={null}><VoiceQuickHud key={voiceHudSession.id} open pressedAt={voiceHudSession.pressedAt} shortcutReleased={voiceHudSession.released} lang={lang} dark={effectiveTheme === "dark"} shortcut={settings?.voiceHudShortcut || "Alt+N"} contextLabel={voiceContextLabel} host={voiceHostRef.current} onClose={() => setVoiceHudSession(null)} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer

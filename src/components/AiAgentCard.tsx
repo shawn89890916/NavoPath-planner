@@ -21,6 +21,7 @@ const OP_LABEL: Record<AgentOperation, [string, string]> = {
   delete_group: ["删除课表", "Remove timetable"],
   update_settings: ["修改设置", "Update settings"],
   navigate: ["打开", "Open"],
+  ui_action: ["操作", "Action"],
   start: ["开始计时", "Start timer"],
   pause: ["暂停计时", "Pause timer"],
 };

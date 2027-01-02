@@ -7,7 +7,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { chatPrompt, globalAgentPrompt, importSchedulePrompt, suggestSubtasksPrompt, summarizeMemoryPrompt, type PromptContext } from "./prompts.ts";
 import { AiGatewayError, callAiGateway, gatewayErrorMessage, type AiProviderConfig } from "./gateway.ts";
-import { applyAgentSafetyLevel, classifyAgentCommands, executeAgentCommands, executeReadTool, executeReadToolPage, normalizeToolCalls, validateAgentCommandBatch, type AgentCommand, type AgentToolCall } from "./agent.ts";
+import { applyAgentSafetyLevel, classifyAgentCommands, executeAgentCommands, executeReadTool, executeReadToolPage, expandCalendarEventsForRange, findFreeSlotsForRange, normalizeToolCalls, validateAgentCommandBatch, type AgentCommand, type AgentToolCall } from "./agent.ts";
 import { unwrapReplyLayers } from "./response.ts";
 import { serializeToolResults } from "./toolResults.ts";
 import { transcribeAudio, TranscribeError } from "./transcribe.ts";
@@ -377,7 +377,94 @@ function buildWorkspaceSignalsInfo(bodyContext: Record<string, unknown> | undefi
   return parts.join("\n");
 }
 
-function agentPromptContext(profile: { data: Record<string, any>; settings: Record<string, any> }, bodyContext: Record<string, unknown> | undefined, message = ""): PromptContext {
+function buildAmbientWorkspaceSnapshot(
+  profile: { data: Record<string, any>; settings: Record<string, any> },
+  bodyContext: Record<string, unknown> | undefined,
+  externalOccurrences: Array<Record<string, any>>,
+  currentDate: string,
+  timezone: string,
+) {
+  const viewDate = validIsoDate(bodyContext?.currentViewDate) ? bodyContext.currentViewDate : currentDate;
+  const page = bodyContext?.page === "planning" ? "planning" : "execute";
+  const timelineView = typeof bodyContext?.timelineView === "string" ? bodyContext.timelineView : "daily";
+
+  const projects = (Array.isArray(profile.data.projects) ? profile.data.projects : [])
+    .filter((p: any) => p && !p.archivedAt && !p.completed)
+    .slice(0, 30)
+    .map((p: any) => ({ id: p.id, title: String(p.title || "").slice(0, 60), ...(p.color ? { color: p.color } : {}) }));
+
+  const visibleEvents = (Array.isArray(profile.data.events) ? profile.data.events : []).filter((e: any) => e && !e.timetableHidden);
+  const expandedToday = expandCalendarEventsForRange(visibleEvents, viewDate, viewDate, profile.data.timetableOverrides)
+    .slice(0, 20)
+    .map((e: any) => ({
+      source: e.source,
+      id: e.id,
+      title: String(e.title || "").slice(0, 60),
+      start: e.startTime || "",
+      end: e.endTime || "",
+      ...(e.details ? { loc: String(e.details).slice(0, 40) } : {}),
+    }));
+
+  const scheduledTasks = (Array.isArray(profile.data.tasks) ? profile.data.tasks : []).flatMap((t: any) => {
+    const recs = (Array.isArray(t?.timelineRecords) ? t.timelineRecords : [])
+      .filter((r: any) => r.scheduledDate === viewDate && (!r.executionStatus || r.executionStatus === "scheduled"))
+      .map((r: any) => ({ id: t.id, title: String(t.title || "").slice(0, 60), start: r.scheduledStart, end: r.scheduledEnd }));
+    if (t?.scheduledDate === viewDate && t?.scheduledStart && t?.scheduledEnd) {
+      recs.push({ id: t.id, title: String(t.title || "").slice(0, 60), start: t.scheduledStart, end: t.scheduledEnd });
+    }
+    return recs;
+  }).slice(0, 20);
+
+  const externalToday = externalOccurrences
+    .filter((occ: any) => occ && occ.status !== "cancelled" && occ.start_date <= viewDate && (occ.end_date || occ.start_date) >= viewDate)
+    .slice(0, 10)
+    .map((occ: any) => ({ title: String(occ.title || "").slice(0, 50), start_at: occ.start_at, end_at: occ.end_at, all_day: Boolean(occ.all_day) }));
+
+  const openTasks = (Array.isArray(profile.data.tasks) ? profile.data.tasks : [])
+    .filter((t: any) => t && !t.completed && !t.archived)
+    .sort((a: any, b: any) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")) || String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
+    .slice(0, 30)
+    .map((t: any) => ({
+      id: t.id,
+      title: String(t.title || "").slice(0, 70),
+      ...(t.projectId ? { projectId: t.projectId } : {}),
+      ...(t.dueDate ? { due: t.dueDate } : {}),
+      ...(t.priority ? { p: t.priority } : {}),
+      ...(t.plannedForDate ? { planned: t.plannedForDate } : {}),
+    }));
+
+  const habits = (Array.isArray(profile.data.habits) ? profile.data.habits : [])
+    .filter((h: any) => h && !h.archived)
+    .slice(0, 20)
+    .map((h: any) => ({ id: h.id, title: String(h.title || "").slice(0, 60), freq: h.frequencyRule || "daily" }));
+
+  const focusRaw = bodyContext?.focusTask as Record<string, unknown> | undefined;
+  const focusTaskInfo = focusRaw && typeof focusRaw.id === "string"
+    ? `Focused task in UI: ${JSON.stringify({ id: focusRaw.id, title: focusRaw.title, projectId: focusRaw.projectId })}`
+    : "";
+
+  const timerRaw = bodyContext?.timerStatus as Record<string, unknown> | undefined;
+  const timerLine = timerRaw && typeof timerRaw === "object"
+    ? `Timer: ${timerRaw.running ? "running" : "idle"}${timerRaw.taskId ? ` taskId=${timerRaw.taskId}` : ""}${timerRaw.elapsedSeconds ? ` elapsed=${Math.floor(Number(timerRaw.elapsedSeconds))}s` : ""}`
+    : "";
+
+  const freeSlots = findFreeSlotsForRange(profile.data, externalOccurrences, {
+    date: viewDate,
+    durationMinutes: 30,
+    dayStart: "08:00",
+    dayEnd: "23:00",
+    timezone,
+  }).slice(0, 8);
+
+  return {
+    projectsInfo: `UI state: page=${page}, view=${timelineView}, viewDate=${viewDate}${timerLine ? `, ${timerLine}` : ""}\nActive projects: ${JSON.stringify(projects)}`,
+    scheduledTodayInfo: `Schedule on ${viewDate}:\n- Tasks: ${JSON.stringify(scheduledTasks)}\n- Courses/Events: ${JSON.stringify(expandedToday)}${externalToday.length ? `\n- External busy: ${JSON.stringify(externalToday)}` : ""}\n- Free slots (≥30m): ${JSON.stringify(freeSlots)}`,
+    activeTasksInfo: `Open tasks (top 30): ${JSON.stringify(openTasks)}${habits.length ? `\nActive habits: ${JSON.stringify(habits)}` : ""}`,
+    focusTaskInfo,
+  };
+}
+
+function agentPromptContext(profile: { data: Record<string, any>; settings: Record<string, any> }, bodyContext: Record<string, unknown> | undefined, message = "", externalOccurrences: Array<Record<string, any>> = []): PromptContext {
   const timezone = typeof bodyContext?.timezone === "string" ? bodyContext.timezone : "Asia/Shanghai";
   const currentDate = validIsoDate(bodyContext?.currentDate) ? bodyContext.currentDate : localDateForTimeZone(timezone);
   const currentTime = validClockTime(bodyContext?.currentTime) ? bodyContext.currentTime : localTimeForTimeZone(timezone);
@@ -387,6 +474,7 @@ function agentPromptContext(profile: { data: Record<string, any>; settings: Reco
     .filter((memory: unknown): memory is Record<string, any> => Boolean(memory && typeof memory === "object" && !(memory as Record<string, unknown>).archived))
     .slice(-20)
     .map((memory: Record<string, any>) => ({ content: typeof memory.content === "string" ? memory.content : "", tags: Array.isArray(memory.tags) ? memory.tags : [] }));
+  const ambient = buildAmbientWorkspaceSnapshot(profile, bodyContext, externalOccurrences, currentDate, timezone);
   return {
     language,
     currentDate,
@@ -395,12 +483,12 @@ function agentPromptContext(profile: { data: Record<string, any>; settings: Reco
     timezone,
     tomorrow: getTomorrow(currentDate),
     dayAfterTomorrow: getDayAfterTomorrow(currentDate),
-    projectsInfo: "",
-    scheduledTodayInfo: "",
-    activeTasksInfo: "",
+    projectsInfo: ambient.projectsInfo,
+    scheduledTodayInfo: ambient.scheduledTodayInfo,
+    activeTasksInfo: ambient.activeTasksInfo,
     eventsInfo: "",
     notesInfo: "",
-    focusTaskInfo: "",
+    focusTaskInfo: ambient.focusTaskInfo,
     memoryInfo: memories.length ? `Long-term user memory: ${JSON.stringify(memories).slice(0, 5_000)}` : "Long-term user memory: none supplied.",
     workspaceSignalsInfo: buildWorkspaceSignalsInfo(bodyContext),
   };
@@ -446,11 +534,13 @@ async function runGlobalAgent(req: Request, params: {
   requestId: string;
 }) {
   const workspace = await authenticatedWorkspace(req, params.workspaceId);
-  const ctx = agentPromptContext(workspace.profile, params.context, params.message);
+  const initialTz = typeof params.context?.timezone === "string" ? params.context.timezone : "Asia/Shanghai";
+  const initialDate = validIsoDate(params.context?.currentDate) ? params.context.currentDate : localDateForTimeZone(initialTz);
   const [externalOccurrences, externalSources] = await Promise.all([
-    loadExternalOccurrences(workspace.admin, workspace.userId, ctx.currentDate),
+    loadExternalOccurrences(workspace.admin, workspace.userId, initialDate),
     loadExternalSources(workspace.admin, workspace.userId),
   ]);
+  const ctx = agentPromptContext(workspace.profile, params.context, params.message, externalOccurrences);
   const timerInput = params.context?.timerStatus;
   const timerStatus = timerInput && typeof timerInput === "object" && !Array.isArray(timerInput)
     ? {
@@ -551,8 +641,8 @@ async function runGlobalAgent(req: Request, params: {
         if (cached) return { id: call.id, name: call.name, ...cached };
         try {
           const result = ["search_workspace", "list_tasks", "list_projects", "list_habits", "list_notes", "list_templates", "list_memories"].includes(call.name)
-            ? executeReadToolPage(call, workspace.profile.data, workspace.profile.settings, externalOccurrences, { timerStatus, integrations: externalSources })
-            : executeReadTool(call, workspace.profile.data, workspace.profile.settings, externalOccurrences, { timerStatus, integrations: externalSources });
+            ? executeReadToolPage(call, workspace.profile.data, workspace.profile.settings, externalOccurrences, { timerStatus, integrations: externalSources, timezone: ctx.timezone })
+            : executeReadTool(call, workspace.profile.data, workspace.profile.settings, externalOccurrences, { timerStatus, integrations: externalSources, timezone: ctx.timezone });
           readResultCache.set(cacheKey, { ok: true, data: result });
           trace.push({ id: call.id, name: call.name, status: "done" });
           return { id: call.id, name: call.name, ok: true, data: result };
@@ -617,13 +707,27 @@ async function runGlobalAgent(req: Request, params: {
         execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, autoCommands, { busyOccurrences: externalOccurrences, timezone: ctx.timezone, integrations: externalSources });
       } catch (execError) {
         const execMessage = execError instanceof Error ? execError.message : "";
-        const recoverable = /(SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID|SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID|Task title is required|not found)/i.test(execMessage);
-        if (recoverable && commandBatchRepairs < 1) {
+        const recoverable = /(SCHEDULE_CONFLICT|SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID|SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID|Task title is required|not found)/i.test(execMessage);
+        if (recoverable && commandBatchRepairs < 2) {
           commandBatchRepairs += 1;
+          let hint = "";
+          if (/SCHEDULE_CONFLICT/i.test(execMessage)) {
+            const conflictDates = [...new Set(autoCommands
+              .map((cmd) => String(cmd.values?.date || cmd.values?.scheduledDate || ctx.currentDate))
+              .filter(validIsoDate))];
+            const openSlots = conflictDates.flatMap((d) => findFreeSlotsForRange(workspace.profile.data, externalOccurrences, {
+              date: d,
+              durationMinutes: 30,
+              dayStart: "08:00",
+              dayEnd: "23:00",
+              timezone: ctx.timezone,
+            }).slice(0, 8));
+            hint = ` Available conflict-free 15-minute slots: ${JSON.stringify(openSlots)}. Automatically move the conflicting task/block to the nearest suitable open slot and explain the adjusted time briefly in reply.`;
+          }
           messages.push({ role: "assistant", content });
           messages.push({
             role: "user",
-            content: `COMMAND_EXECUTION_ERROR: ${execMessage}. Fix the invalid field (e.g., round times to :00/:15/:30/:45, verify targetId exists via read tool, provide a non-empty title) and return a corrected kind=final object.`,
+            content: `COMMAND_EXECUTION_ERROR: ${execMessage}.${hint} Fix the invalid field (e.g., round times to :00/:15/:30/:45, avoid conflicts using the free slots, verify targetId exists, provide a non-empty title) and return a corrected kind=final object.`,
           });
           continue;
         }
