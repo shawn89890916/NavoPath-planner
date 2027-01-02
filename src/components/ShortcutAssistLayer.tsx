@@ -449,6 +449,36 @@ export default function ShortcutAssistLayer({
   const nudgeTimerRef = useRef<number | null>(null);
   const nudgeHoverRef = useRef(false);
 
+  const [showKbdBar, setShowKbdBar] = useState(false);
+  const lastKbdBarShownRef = useRef(0);
+  const kbdBarShowTimerRef = useRef<number | null>(null);
+  const kbdBarHideTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const clearTimers = () => {
+      if (kbdBarShowTimerRef.current !== null) { window.clearTimeout(kbdBarShowTimerRef.current); kbdBarShowTimerRef.current = null; }
+      if (kbdBarHideTimerRef.current !== null) { window.clearTimeout(kbdBarHideTimerRef.current); kbdBarHideTimerRef.current = null; }
+    };
+    const isKbdMode = !document.documentElement?.dataset || document.documentElement.dataset.inputModality === "keyboard";
+    if (!kbdSelection || !isKbdMode || altOverlay || activeChord || placing || nudge || cheatsheetOpen) {
+      clearTimers();
+      setShowKbdBar(false);
+      return;
+    }
+    if (Date.now() - lastKbdBarShownRef.current < 90_000) return;
+    clearTimers();
+    kbdBarShowTimerRef.current = window.setTimeout(() => {
+      kbdBarShowTimerRef.current = null;
+      lastKbdBarShownRef.current = Date.now();
+      setShowKbdBar(true);
+      kbdBarHideTimerRef.current = window.setTimeout(() => {
+        kbdBarHideTimerRef.current = null;
+        setShowKbdBar(false);
+      }, 3200);
+    }, 500);
+    return clearTimers;
+  }, [kbdSelection, altOverlay, activeChord, placing, nudge, cheatsheetOpen]);
+
   const [cheatsheetQuery, setCheatsheetQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -892,7 +922,7 @@ export default function ShortcutAssistLayer({
         document.body,
       )}
 
-      {kbdSelection && !altOverlay && !activeChord && !placing && !nudge && !cheatsheetOpen && createPortal(
+      {showKbdBar && kbdSelection && !altOverlay && !activeChord && !placing && !nudge && !cheatsheetOpen && createPortal(
         <div className="ui-kbd-action-bar" role="status" aria-live="polite">
           <span className="ui-kbd-action-chip"><kbd className="ui-kbd">S</kbd><span>{kbdSelection.scheduled ? (zh ? "移动" : "Move") : (zh ? "排程" : "Schedule")}</span></span>
           <span className="ui-kbd-action-chip"><kbd className="ui-kbd">X</kbd><span>{zh ? "完成" : "Done"}</span></span>

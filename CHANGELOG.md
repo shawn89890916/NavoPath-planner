@@ -2,6 +2,19 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 66
+
+#### 改进
+
+- 回到现在按钮移至日期右侧并释放全天栏
+- 云端语音改为单跳并行处理并加速全天指令
+- 底部快捷键条仅在键盘导航时低频提示
+
+#### 修复
+
+- 修复拖入全天栏失败与短标题半宽问题
+- 修复 AI 误判全天栏占用及外部全天事件冲突
+
 ### Desktop · 2.2.3 Beta 65
 
 #### 新增
@@ -4915,6 +4928,19 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 66
+
+#### Improved
+
+- Move Back to now right of date header
+- Add single-hop voice agent and local all-day skills
+- Show bottom shortcut bar rarely on keyboard only
+
+#### Fixed
+
+- Fix drag to all-day bar and half-width short blocks
+- Fix AI all-day conflicts and false occupied errors
 
 ### Desktop · 2.2.3 Beta 65
 

@@ -348,12 +348,9 @@ function scheduleWouldConflict(
   }
   for (const occurrence of busy) {
     if (occurrence.status === "cancelled") continue;
-    if (occurrence.all_day) {
-      const startDate = occurrence.start_date || "";
-      const endDate = occurrence.end_date || startDate;
-      if (date <= endDate && new Date(requestEnd * 60_000).toISOString().slice(0, 10) >= startDate) return true;
-      continue;
-    }
+    // All-day external calendar items (holidays, birthdays, reminders) are informational
+    // and must never block scheduling tasks on that day.
+    if (occurrence.all_day) continue;
     if (!occurrence.start_at || !occurrence.end_at) continue;
     const occurrenceStart = localDateTime(occurrence.start_at, timeZone);
     const occurrenceEnd = localDateTime(occurrence.end_at, timeZone);

@@ -61,6 +61,8 @@ test("global agent prompt enforces truthfulness, ASR fuzzy matching, and no reck
   assert.match(prompt, /NO RECKLESS DELETES/);
   assert.match(prompt, /call read tools via `kind:"tool_calls"` first/);
   assert.match(prompt, /ALL-DAY TASKS \("全天任务"\)/);
+  assert.match(prompt, /UNLIMITED tasks per day/);
+  assert.match(prompt, /NEVER refuse a second all-day task/);
   assert.match(prompt, /"allDay":true/);
   assert.match(prompt, /不是这个定，是订个酒店的/);
 });

@@ -604,18 +604,31 @@ function buildAmbientWorkspaceSnapshot(
       ...(e.details ? { loc: String(e.details).slice(0, 40) } : {}),
     }));
 
+  const allDayTasks: Array<Record<string, any>> = [];
   const scheduledTasks = (Array.isArray(profile.data.tasks) ? profile.data.tasks : []).flatMap((t: any) => {
     const recs = (Array.isArray(t?.timelineRecords) ? t.timelineRecords : [])
       .filter((r: any) => r.scheduledDate === viewDate && (!r.executionStatus || r.executionStatus === "scheduled" || r.executionStatus === "completed"))
-      .map((r: any) => ({
-        id: t.id,
-        recordId: r.id,
-        title: String(t.title || "").slice(0, 60),
-        start: r.scheduledStart,
-        end: r.scheduledEnd,
-        status: r.executionStatus === "completed" ? "completed" : "scheduled",
-        ...(t.projectId ? { projectId: t.projectId } : {}),
-      }));
+      .flatMap((r: any) => {
+        if (!r.scheduledStart && !r.scheduledEnd) {
+          allDayTasks.push({
+            id: t.id,
+            recordId: r.id,
+            title: String(t.title || "").slice(0, 60),
+            status: r.executionStatus === "completed" ? "completed" : "scheduled",
+            ...(t.projectId ? { projectId: t.projectId } : {}),
+          });
+          return [];
+        }
+        return [{
+          id: t.id,
+          recordId: r.id,
+          title: String(t.title || "").slice(0, 60),
+          start: r.scheduledStart,
+          end: r.scheduledEnd,
+          status: r.executionStatus === "completed" ? "completed" : "scheduled",
+          ...(t.projectId ? { projectId: t.projectId } : {}),
+        }];
+      });
     if (t?.scheduledDate === viewDate && t?.scheduledStart && t?.scheduledEnd) {
       recs.push({
         id: t.id,
@@ -627,13 +640,10 @@ function buildAmbientWorkspaceSnapshot(
         ...(t.projectId ? { projectId: t.projectId } : {}),
       });
     } else if (t?.scheduledDate === viewDate && !t?.scheduledStart && !t?.scheduledEnd) {
-      recs.push({
+      allDayTasks.push({
         id: t.id,
         recordId: undefined,
         title: String(t.title || "").slice(0, 60),
-        start: "",
-        end: "",
-        allDay: true,
         status: t.completed ? "completed" : "scheduled",
         ...(t.projectId ? { projectId: t.projectId } : {}),
       });
@@ -734,7 +744,7 @@ function buildAmbientWorkspaceSnapshot(
 
   return {
     projectsInfo: `UI state: page=${page}, view=${timelineView}, viewDate=${viewDate}${timerLine ? `, ${timerLine}` : ""}\nActive projects: ${JSON.stringify(projects)}`,
-    scheduledTodayInfo: `Schedule on ${viewDate} (scheduled & completed blocks):\n- Tasks: ${JSON.stringify(scheduledTasks)}\n- Courses/Events: ${JSON.stringify(expandedToday)}${externalToday.length ? `\n- External busy: ${JSON.stringify(externalToday)}` : ""}\n- Free slots (≥30m): ${JSON.stringify(freeSlots)}`,
+    scheduledTodayInfo: `Schedule on ${viewDate} (timed blocks):\n- Timed tasks: ${JSON.stringify(scheduledTasks)}\n- All-day tasks on ${viewDate} (unlimited capacity, NEVER conflict with each other or timed slots): ${JSON.stringify(allDayTasks.slice(0, 25))}\n- Courses/Events: ${JSON.stringify(expandedToday)}${externalToday.length ? `\n- External busy: ${JSON.stringify(externalToday)}` : ""}\n- Free slots (≥30m): ${JSON.stringify(freeSlots)}`,
     activeTasksInfo: `Open tasks (today's scheduled first, top 35): ${JSON.stringify(openTasks)}${completedToday.length ? `\nCompleted today (visible on timeline or finished today): ${JSON.stringify(completedToday)}` : ""}${habits.length ? `\nActive habits: ${JSON.stringify(habits)}` : ""}`,
     focusTaskInfo,
   };
@@ -811,29 +821,40 @@ async function runGlobalAgent(req: Request, params: {
   attachmentName?: string;
   providerConfig?: { provider?: string; apiKey?: string; baseUrl?: string; model?: string };
   requestId: string;
+  preloaded?: {
+    workspace: Awaited<ReturnType<typeof authenticatedWorkspace>>;
+    externalOccurrences: Array<Record<string, any>>;
+    externalSources: Array<Record<string, any>>;
+  };
 }) {
   const initialTz = typeof params.context?.timezone === "string" ? params.context.timezone : "Asia/Shanghai";
   const initialDate = validIsoDate(params.context?.currentDate) ? params.context.currentDate : localDateForTimeZone(initialTz);
   const keys = supabaseKeys();
   const authorization = req.headers.get("authorization") || "";
   let userId = params.knownUserId || "";
-  if (!userId && (!authorization || !keys.url || !keys.clientKey || !keys.serviceKey)) throw new Error("AI_AUTH");
-  const admin = userId ? createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } }) : null;
+  if (!params.preloaded && !userId && (!authorization || !keys.url || !keys.clientKey || !keys.serviceKey)) throw new Error("AI_AUTH");
   let workspace: Awaited<ReturnType<typeof authenticatedWorkspace>>;
   let externalOccurrences: Array<Record<string, any>>;
   let externalSources: Array<Record<string, any>>;
-  if (userId && admin) {
-    [workspace, externalOccurrences, externalSources] = await Promise.all([
-      authenticatedWorkspace(req, params.workspaceId, userId),
-      loadExternalOccurrences(admin, userId, initialDate),
-      loadExternalSources(admin, userId),
-    ]);
+  if (params.preloaded) {
+    workspace = params.preloaded.workspace;
+    externalOccurrences = params.preloaded.externalOccurrences;
+    externalSources = params.preloaded.externalSources;
   } else {
-    workspace = await authenticatedWorkspace(req, params.workspaceId);
-    [externalOccurrences, externalSources] = await Promise.all([
-      loadExternalOccurrences(workspace.admin, workspace.userId, initialDate),
-      loadExternalSources(workspace.admin, workspace.userId),
-    ]);
+    const admin = userId ? createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } }) : null;
+    if (userId && admin) {
+      [workspace, externalOccurrences, externalSources] = await Promise.all([
+        authenticatedWorkspace(req, params.workspaceId, userId),
+        loadExternalOccurrences(admin, userId, initialDate),
+        loadExternalSources(admin, userId),
+      ]);
+    } else {
+      workspace = await authenticatedWorkspace(req, params.workspaceId);
+      [externalOccurrences, externalSources] = await Promise.all([
+        loadExternalOccurrences(workspace.admin, workspace.userId, initialDate),
+        loadExternalSources(workspace.admin, workspace.userId),
+      ]);
+    }
   }
   const fastVoice = Boolean(params.context?.source === "voice_hud");
   const ctx = agentPromptContext(workspace.profile, params.context, params.message, externalOccurrences);
@@ -1391,6 +1412,9 @@ serve(async (req: Request) => {
       if (mode === "chat" || mode === "agent") {
         if (!hasGenerativeProvider || !message) throw new Error(!message ? "Missing message" : "AI_NOT_CONFIGURED");
       }
+      if (mode === "voice_agent") {
+        if (!hasGenerativeProvider || !audioBase64) throw new Error(!audioBase64 ? "Missing audio" : "AI_NOT_CONFIGURED");
+      }
       const admin = createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } });
       const { data, error } = await admin.rpc(rpc, args);
       if (error || !data) throw new Error("AI quota unavailable");
@@ -1437,7 +1461,77 @@ serve(async (req: Request) => {
     }
 
     if (!localProviderKey && mode === "enrich_task" && (typeSafeApiKey || openRouterApiKey || jevApiKey)) {
-      if (!message) {
+      if (mode === "voice_agent") {
+      const requestId = crypto.randomUUID();
+      const lang = context?.language === "en" ? "en" : "zh";
+      const initialTz = typeof context?.timezone === "string" ? context.timezone : "Asia/Shanghai";
+      const initialDate = validIsoDate(context?.currentDate) ? context.currentDate : localDateForTimeZone(initialTz);
+      const selectedModel = localProviderKey && typeof providerConfig?.model === "string" && /^[A-Za-z0-9._:/-]{2,160}$/.test(providerConfig.model) ? providerConfig.model : STABLE_MODEL;
+      const admin = authedUserId ? createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } }) : null;
+      try {
+        const preloadWorkspace = async () => {
+          if (authedUserId && admin) {
+            const [workspace, externalOccurrences, externalSources] = await Promise.all([
+              authenticatedWorkspace(req, body.workspaceId, authedUserId),
+              loadExternalOccurrences(admin, authedUserId, initialDate),
+              loadExternalSources(admin, authedUserId),
+            ]);
+            return { workspace, externalOccurrences, externalSources };
+          }
+          const workspace = await authenticatedWorkspace(req, body.workspaceId);
+          const [externalOccurrences, externalSources] = await Promise.all([
+            loadExternalOccurrences(workspace.admin, workspace.userId, initialDate),
+            loadExternalSources(workspace.admin, workspace.userId),
+          ]);
+          return { workspace, externalOccurrences, externalSources };
+        };
+        const [transResult, preloaded] = await Promise.all([
+          transcribeAudio({
+            audioBase64: typeof audioBase64 === "string" ? audioBase64 : "",
+            mimeType: typeof mimeType === "string" ? mimeType : "audio/wav",
+            language: lang,
+            vocabulary: Array.isArray(context?.vocabulary) ? context.vocabulary as string[] : undefined,
+            providerConfig: localProviderKey ? providerConfig : undefined,
+            userAuthorization: req.headers.get("authorization") || undefined,
+            serviceKey: keys.serviceKey || undefined,
+          }),
+          preloadWorkspace(),
+        ]);
+        const transcript = (transResult.transcript || "").trim();
+        if (!transcript) {
+          return new Response(JSON.stringify({ quota, ok: true, transcript: "", reply: "", actions: [], version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+        }
+        const agentResult = await runGlobalAgent(req, {
+          workspaceId: body.workspaceId,
+          knownUserId: preloaded.workspace.userId,
+          requestId,
+          apiKey: localProviderKey || apiKey,
+          model: selectedModel,
+          reasoningMode: "instant",
+          message: transcript,
+          history,
+          context: { ...(context || {}), source: "voice_hud" },
+          conversationId,
+          trigger,
+          providerConfig: localProviderKey ? providerConfig : undefined,
+          preloaded,
+        });
+        return new Response(JSON.stringify({ quota, ok: true, transcript, ...agentResult, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+      } catch (error) {
+        if (error instanceof TranscribeError) {
+          return new Response(JSON.stringify({ ok: false, reply: error.message, actions: [], error: { code: error.code, retryable: error.code === "AI_PROVIDER", message: error.message } }), { status: error.status, headers: corsHeaders });
+        }
+        const rawMessage = error instanceof Error ? error.message : "AI agent failed";
+        const gatewayError = error instanceof AiGatewayError ? error : null;
+        const code = rawMessage === "AI_AUTH" ? "AI_AUTH" : /PROFILE_REVISION_CONFLICT/.test(rawMessage) ? "AI_PLAN_EXPIRED" : rawMessage === "SCHEDULE_CONFLICT" ? "AI_BAD_RESPONSE" : gatewayError?.code || "AI_PROVIDER";
+        const lastAttempt = gatewayError?.attempts[gatewayError.attempts.length - 1];
+        const publicMessage = rawMessage === "AI_AUTH" ? "请先登录云端账号后使用全局 AI。" : code === "AI_PLAN_EXPIRED" ? "工作区已变化，请重新发送请求。" : rawMessage === "SCHEDULE_CONFLICT" ? "目标时间与现有排程或外部日历冲突，未执行任何写入。" : gatewayError ? gatewayErrorMessage(gatewayError.code, lastAttempt?.detail, lastAttempt?.provider) : workspaceFailureMessage(rawMessage);
+        console.error("Voice agent failed", { requestId, code, detail: rawMessage.slice(0, 120) });
+        return new Response(JSON.stringify({ ok: false, reply: publicMessage, actions: [], error: { code, retryable: gatewayError?.retryable ?? (code !== "AI_AUTH" && rawMessage !== "SCHEDULE_CONFLICT"), requestId, message: publicMessage } }), { status: code === "AI_AUTH" ? 401 : code === "AI_RATE_LIMIT" ? 429 : code === "AI_PLAN_EXPIRED" || rawMessage === "SCHEDULE_CONFLICT" ? 409 : 503, headers: corsHeaders });
+      }
+    }
+
+    if (!message) {
         return new Response(JSON.stringify({ error: "Missing mode or message" }), { status: 400, headers: corsHeaders });
       }
       const predictionContext = (context || {}) as Record<string, unknown>;
@@ -1497,6 +1591,76 @@ serve(async (req: Request) => {
         ok: false,
         error: { code: "AI_NOT_CONFIGURED", retryable: false, requestId: crypto.randomUUID(), message: "AI 服务尚未配置。" },
       }), { status: 503, headers: corsHeaders });
+    }
+
+    if (mode === "voice_agent") {
+      const requestId = crypto.randomUUID();
+      const lang = context?.language === "en" ? "en" : "zh";
+      const initialTz = typeof context?.timezone === "string" ? context.timezone : "Asia/Shanghai";
+      const initialDate = validIsoDate(context?.currentDate) ? context.currentDate : localDateForTimeZone(initialTz);
+      const selectedModel = localProviderKey && typeof providerConfig?.model === "string" && /^[A-Za-z0-9._:/-]{2,160}$/.test(providerConfig.model) ? providerConfig.model : STABLE_MODEL;
+      const admin = authedUserId ? createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } }) : null;
+      try {
+        const preloadWorkspace = async () => {
+          if (authedUserId && admin) {
+            const [workspace, externalOccurrences, externalSources] = await Promise.all([
+              authenticatedWorkspace(req, body.workspaceId, authedUserId),
+              loadExternalOccurrences(admin, authedUserId, initialDate),
+              loadExternalSources(admin, authedUserId),
+            ]);
+            return { workspace, externalOccurrences, externalSources };
+          }
+          const workspace = await authenticatedWorkspace(req, body.workspaceId);
+          const [externalOccurrences, externalSources] = await Promise.all([
+            loadExternalOccurrences(workspace.admin, workspace.userId, initialDate),
+            loadExternalSources(workspace.admin, workspace.userId),
+          ]);
+          return { workspace, externalOccurrences, externalSources };
+        };
+        const [transResult, preloaded] = await Promise.all([
+          transcribeAudio({
+            audioBase64: typeof audioBase64 === "string" ? audioBase64 : "",
+            mimeType: typeof mimeType === "string" ? mimeType : "audio/wav",
+            language: lang,
+            vocabulary: Array.isArray(context?.vocabulary) ? context.vocabulary as string[] : undefined,
+            providerConfig: localProviderKey ? providerConfig : undefined,
+            userAuthorization: req.headers.get("authorization") || undefined,
+            serviceKey: keys.serviceKey || undefined,
+          }),
+          preloadWorkspace(),
+        ]);
+        const transcript = (transResult.transcript || "").trim();
+        if (!transcript) {
+          return new Response(JSON.stringify({ quota, ok: true, transcript: "", reply: "", actions: [], version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+        }
+        const agentResult = await runGlobalAgent(req, {
+          workspaceId: body.workspaceId,
+          knownUserId: preloaded.workspace.userId,
+          requestId,
+          apiKey: localProviderKey || apiKey,
+          model: selectedModel,
+          reasoningMode: "instant",
+          message: transcript,
+          history,
+          context: { ...(context || {}), source: "voice_hud" },
+          conversationId,
+          trigger,
+          providerConfig: localProviderKey ? providerConfig : undefined,
+          preloaded,
+        });
+        return new Response(JSON.stringify({ quota, ok: true, transcript, ...agentResult, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+      } catch (error) {
+        if (error instanceof TranscribeError) {
+          return new Response(JSON.stringify({ ok: false, reply: error.message, actions: [], error: { code: error.code, retryable: error.code === "AI_PROVIDER", message: error.message } }), { status: error.status, headers: corsHeaders });
+        }
+        const rawMessage = error instanceof Error ? error.message : "AI agent failed";
+        const gatewayError = error instanceof AiGatewayError ? error : null;
+        const code = rawMessage === "AI_AUTH" ? "AI_AUTH" : /PROFILE_REVISION_CONFLICT/.test(rawMessage) ? "AI_PLAN_EXPIRED" : rawMessage === "SCHEDULE_CONFLICT" ? "AI_BAD_RESPONSE" : gatewayError?.code || "AI_PROVIDER";
+        const lastAttempt = gatewayError?.attempts[gatewayError.attempts.length - 1];
+        const publicMessage = rawMessage === "AI_AUTH" ? "请先登录云端账号后使用全局 AI。" : code === "AI_PLAN_EXPIRED" ? "工作区已变化，请重新发送请求。" : rawMessage === "SCHEDULE_CONFLICT" ? "目标时间与现有排程或外部日历冲突，未执行任何写入。" : gatewayError ? gatewayErrorMessage(gatewayError.code, lastAttempt?.detail, lastAttempt?.provider) : workspaceFailureMessage(rawMessage);
+        console.error("Voice agent failed", { requestId, code, detail: rawMessage.slice(0, 120) });
+        return new Response(JSON.stringify({ ok: false, reply: publicMessage, actions: [], error: { code, retryable: gatewayError?.retryable ?? (code !== "AI_AUTH" && rawMessage !== "SCHEDULE_CONFLICT"), requestId, message: publicMessage } }), { status: code === "AI_AUTH" ? 401 : code === "AI_RATE_LIMIT" ? 429 : code === "AI_PLAN_EXPIRED" || rawMessage === "SCHEDULE_CONFLICT" ? 409 : 503, headers: corsHeaders });
+      }
     }
 
     if (!message) {

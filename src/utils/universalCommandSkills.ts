@@ -14,7 +14,8 @@ export type InstantSkillMatch =
   | { kind: "quick_note"; content: string; label: string }
   | { kind: "quick_habit"; title: string; label: string }
   | { kind: "complete_task"; taskId: string; taskTitle: string; completed?: boolean; label: string }
-  | { kind: "schedule_task"; title: string; date: string; start?: string; end?: string; durationMinutes?: number; label: string }
+  | { kind: "schedule_task"; title: string; date: string; start?: string; end?: string; durationMinutes?: number; allDay?: boolean; label: string }
+  | { kind: "set_all_day"; taskId: string; taskTitle: string; date: string; label: string }
   | { kind: "reschedule_task"; taskId: string; taskTitle: string; date: string; start: string; end: string; durationMinutes: number; label: string }
   | { kind: "unschedule_task"; taskId: string; taskTitle: string; label: string }
   | { kind: "checkin_habit"; habitId: string; habitTitle: string; date: string; label: string };
@@ -596,6 +597,31 @@ export function matchInstantUniversalSkill(
     const ref = (completeBa?.[1] || completeShort?.[1] || completeDirect?.[1] || "").trim();
     const hit = resolveLocalTaskTarget(ref, data, activeContext);
     if (hit) return { kind: "complete_task", taskId: hit.id, taskTitle: hit.title, completed: true, label: zh ? `已完成 · ${hit.title}` : `Completed · ${hit.title}` };
+  }
+
+  // Natural-language create all-day task (unlimited, zero conflict, instant <5ms)
+  const addAllDayZh = /^(今天|明天|后天|大后天|(?:这|本|下)?(?:个)?(?:周|星期|礼拜)[一二三四五六日天])?\s*(?:的)?\s*(?:全天任务|全天栏|全天)\s*(?:里|中)?\s*(?:加个|加上|添加|新建|创建|记个|放个|加)\s*(.+)$/.exec(clean)
+    || /^(?:加个|加上|添加|新建|创建|记个|放个|加)\s*(今天|明天|后天|大后天|(?:这|本|下)?(?:个)?(?:周|星期|礼拜)[一二三四五六日天])?\s*(?:的)?\s*(?:全天任务|全天栏|全天)\s*(.+)$/.exec(clean);
+  if (addAllDayZh && !isCompound(clean)) {
+    const rawDate = addAllDayZh[1] || "";
+    const title = (addAllDayZh[2] || "").replace(/^(?:一个|个|任务)\s*/, "").trim();
+    if (title && title.length <= 60) {
+      const dateInfo = rawDate ? parseRelativeDate(rawDate, today) : null;
+      const date = dateInfo?.date || activeContext?.currentViewDate || today;
+      return { kind: "schedule_task", title, date, allDay: true, label: zh ? `已加入全天 · ${title}` : `All-day · ${title}` };
+    }
+  }
+
+  // Natural-language move existing task to all-day
+  const toAllDayBa = /^(?:把|将)?(.*?)(?:放到|添加到|移到|挪到|改到|设为|加到|放入)\s*(今天|明天|后天|大后天|(?:这|本|下)?(?:个)?(?:周|星期|礼拜)[一二三四五六日天])?\s*(?:的)?\s*(?:全天任务|全天栏|全天)(?:里|中)?$/.exec(clean);
+  if (toAllDayBa && !isCompound(clean)) {
+    const ref = (toAllDayBa[1] || "").trim() || "现在";
+    const hit = resolveLocalTaskTarget(ref, data, activeContext);
+    if (hit) {
+      const dateInfo = toAllDayBa[2] ? parseRelativeDate(toAllDayBa[2], today) : null;
+      const date = dateInfo?.date || activeContext?.currentViewDate || today;
+      return { kind: "set_all_day", taskId: hit.id, taskTitle: hit.title, date, label: zh ? `已设为全天 · ${hit.title}` : `Moved to all-day · ${hit.title}` };
+    }
   }
 
   // Natural-language unschedule

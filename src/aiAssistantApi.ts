@@ -7,7 +7,7 @@ import { filterAiModels } from "./utils/aiModels";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
 import type { AgentAuditEntry, AgentRunState, Language } from "./types";
 
-export type AiMode = "quota" | "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory" | "transcribe" | "semantic_search";
+export type AiMode = "quota" | "health" | "agent" | "voice_agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory" | "transcribe" | "semantic_search";
 export type AiSemanticSearchMatch = { id: string; score: number; promote: boolean; reason?: string };
 export type AiStep = { label: string; status: "pending" | "running" | "done" | "error" };
 export type AiChatMessage = { role: "user" | "assistant" | "system"; content: string };
@@ -228,7 +228,7 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
   providerConfig?: ReturnType<typeof readLocalAiProviderConfig>;
 }): Promise<AiAssistantResponse> {
   const lang = resolveAiLang(params.lang, params.context);
-  const timeoutMs = params.timeoutMs || (params.mode === "agent" ? AI_AGENT_REQUEST_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS);
+  const timeoutMs = params.timeoutMs || (params.mode === "agent" || params.mode === "voice_agent" ? AI_AGENT_REQUEST_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS);
   const controller = new AbortController();
   let timedOut = false;
   const timeoutId = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
@@ -319,7 +319,7 @@ export async function fetchAiQuota(signedIn: boolean) {
 }
 export async function callAiAssistant(params: Parameters<typeof invokeAiAssistant>[1]): Promise<AiAssistantResponse> {
   const result = await requestAssistant(params);
-  if (params.mode === "chat" || params.mode === "agent") {
+  if (params.mode === "chat" || params.mode === "agent" || params.mode === "voice_agent") {
     const quota = result.quota || (result.error?.code === "AI_QUOTA_EXCEEDED" ? { source: "managed" as const, remaining: 0 } : undefined);
     if (quota) quotaListeners.forEach(listener => listener(quota));
   }

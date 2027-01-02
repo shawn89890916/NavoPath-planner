@@ -453,3 +453,17 @@ test("supports all-day task create, schedule, update, and undo without requiring
   assert.equal(renamed.data.tasks[0].title, "订酒店");
   assert.equal(renamed.applied[0].title, "订酒店");
 });
+
+test("allows multiple all-day tasks on the same date and ignores informational external all-day events", () => {
+  const res = executeAgentCommands({ tasks: [] }, {}, [
+    { id: "ad_a", entity: "task", operation: "create", values: { title: "订酒店", date: "2027-01-03", allDay: true } },
+    { id: "ad_b", entity: "task", operation: "create", values: { title: "买车票", date: "2027-01-03", allDay: true } },
+    { id: "tm_c", entity: "task", operation: "create", values: { title: "写报告", date: "2027-01-03", start: "10:00", durationMinutes: 60 } },
+  ], {
+    timestamp: "2027-01-02T10:00:00.000Z",
+    timezone: "Asia/Shanghai",
+    busyOccurrences: [{ start_date: "2027-01-03", end_date: "2027-01-03", all_day: true, status: "confirmed" }],
+  });
+  assert.equal(res.data.tasks.length, 3);
+  assert.equal(res.applied.filter((a) => a.detail === "allDay").length, 2);
+});

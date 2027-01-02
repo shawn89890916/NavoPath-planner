@@ -9041,14 +9041,28 @@ if (cached?.data && cached?.settings) {
         dragTargetDateRef.current = monthDate;
         return;
       }
-      const allDayCell = pointedElement?.closest<HTMLElement>("[data-all-day-date]");
-      setAllDayDragOver(Boolean(allDayCell));
-      if (allDayCell) {
-        const targetDate = allDayCell.dataset.allDayDate || timelineDate;
-        setAllDayDragDate(targetDate);
+      const alldayEl = document.querySelector<HTMLElement>(".df-timeline-allday, .df-timeline-3day-allday");
+      let allDayTargetDate = pointedElement?.closest<HTMLElement>("[data-all-day-date]")?.dataset.allDayDate || "";
+      if (!allDayTargetDate && alldayEl) {
+        const r = alldayEl.getBoundingClientRect();
+        if (pointerEvent.clientX >= r.left - 6 && pointerEvent.clientX <= r.right + 6 && pointerEvent.clientY >= r.top - 6 && pointerEvent.clientY <= r.bottom + 6) {
+          allDayTargetDate = alldayEl.dataset.allDayDate || timelineDate;
+          if (timelineView === "3day" || timelineView === "weekly") {
+            const cols = getVisibleDays(timelineView === "weekly" ? "weekly" : "3day", timelineDate);
+            const dEl = alldayEl.querySelector(".df-timeline-3day-dates");
+            if (dEl) {
+              const dr = dEl.getBoundingClientRect();
+              allDayTargetDate = cols[Math.min(Math.max(Math.floor((pointerEvent.clientX - dr.left) / (dr.width / cols.length)), 0), cols.length - 1)] || allDayTargetDate;
+            }
+          }
+        }
+      }
+      setAllDayDragOver(Boolean(allDayTargetDate));
+      if (allDayTargetDate) {
+        setAllDayDragDate(allDayTargetDate);
         dropTime = "";
         setHoverSlot("");
-        dragTargetDateRef.current = targetDate;
+        dragTargetDateRef.current = allDayTargetDate;
         return;
       }
       setAllDayDragDate("");
@@ -9173,14 +9187,32 @@ if (cached?.data && cached?.settings) {
         }
         const candidatePanel = source === "allDay" ? pointedElement?.closest<HTMLElement>(".df-candidate-panel, .df-mobile-candidates-trigger") : null;
         const allDayCell = pointedElement?.closest<HTMLElement>("[data-all-day-date]");
+        const alldayEl = document.querySelector<HTMLElement>(".df-timeline-allday, .df-timeline-3day-allday");
+        let fallbackAllDayDate = "";
+        if (!allDayCell && alldayEl) {
+          const r = alldayEl.getBoundingClientRect();
+          if (pointerEvent.clientX >= r.left - 6 && pointerEvent.clientX <= r.right + 6 && pointerEvent.clientY >= r.top - 6 && pointerEvent.clientY <= r.bottom + 6) {
+            fallbackAllDayDate = alldayEl.dataset.allDayDate || timelineDate;
+            if (timelineView === "3day" || timelineView === "weekly") {
+              const cols = getVisibleDays(timelineView === "weekly" ? "weekly" : "3day", timelineDate);
+              const dEl = alldayEl.querySelector(".df-timeline-3day-dates");
+              if (dEl) {
+                const dr = dEl.getBoundingClientRect();
+                fallbackAllDayDate = cols[Math.min(Math.max(Math.floor((pointerEvent.clientX - dr.left) / (dr.width / cols.length)), 0), cols.length - 1)] || fallbackAllDayDate;
+              }
+            }
+          }
+        }
         const monthDate = monthDateAtPointer({ x: pointerEvent.clientX, y: pointerEvent.clientY });
-        if (monthDate || allDayCell) {
-          const date = monthDate || allDayCell?.dataset.allDayDate || timelineDate;
+        if (monthDate || allDayCell || fallbackAllDayDate) {
+          const date = monthDate || allDayCell?.dataset.allDayDate || fallbackAllDayDate || timelineDate;
           if (source === "allDay") {
             if (monthDate) void moveTaskToMonthDate(task, date);
             else makeAllDay(task.id, date);
           } else if (task.id.startsWith("habit:")) {
             scheduleHabitAt(task.id.slice("habit:".length), date, minutesToTime(dayStartHour * 60), false);
+          } else if (hasActiveTaskSchedule(task)) {
+            makeAllDay(task.id, date);
           } else if (options.onSchedule) options.onSchedule(date, "");
           else commitShelfSchedule(task.id, date, "");
         } else if (candidatePanel) {
@@ -10143,11 +10175,12 @@ if (cached?.data && cached?.settings) {
       if (target) syncKbdSelection(target);
     };
     const onFocusIn = (event: FocusEvent) => {
+      if (document.documentElement?.dataset?.inputModality !== "keyboard") return;
       const target = kbdNavModRef.current?.resolveFocusedTaskTarget(event.target as Element | null);
       if (target) syncKbdSelection(target);
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest("[data-candidate-task-id], .df-time-block[data-task-id], .ui-kbd-action-bar, .ui-context-root")) return;
+      if (event.target instanceof Element && event.target.closest(".ui-kbd-action-bar, .ui-context-root")) return;
       if (kbdSelectionRef.current) syncKbdSelection(null);
     };
     window.addEventListener("navopath:kbd-select", onAltSelect);
@@ -12853,6 +12886,7 @@ if (cached?.data && cached?.settings) {
                   </ModuleErrorBoundary>
                 ) : (
                   <div className="df-timeline-daily">
+                    <div className="df-timeline-daily-head">
                     <TimelineDateTag
                       type={productPresentation ? undefined : "button"}
                       className={`df-date-title df-date-title-compact${productPresentation ? "" : " df-date-title-button"}${timelineWindowAnchorDate === today ? " today" : ""}`}
@@ -12875,6 +12909,11 @@ if (cached?.data && cached?.settings) {
                       })()}
                       {!productPresentation && <UiChevronDownIcon className={`df-date-title-chevron${mobileDatePickerOpen ? " open" : ""}`} size={14} />}
                     </TimelineDateTag>
+                    {showBackToNow && <button className="df-back-to-now" type="button" onClick={goToNow} aria-label={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-tip={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-keys="T" data-shortcut-id="today">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>
+                      <span>{timelineWindowAnchorDate !== today ? (lang === "zh" ? "今天" : "Today") : (lang === "zh" ? "此刻" : "Now")}</span>
+                    </button>}
+                    </div>
                     {!compactLayout && timelineDatePicker}
                     {!hiddenControls?.includes("all-day-bar") && <div
                       className="df-timeline-allday"
@@ -12897,11 +12936,6 @@ if (cached?.data && cached?.settings) {
                       }}
                     >
                       <span className="df-timeline-allday-label">{t(lang, "timeline.allDay")}</span>
-                      {showBackToNow && <button className="df-back-to-now" type="button" onClick={goToNow} aria-label={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-tip={lang === "zh" ? "回到现在" : "Back to now"} data-shortcut-keys="T" data-shortcut-id="today">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>
-                        <span>{lang === "zh" ? "回到现在" : "Back to now"}</span>
-                        <ShortcutKeys combo="T" variant="inline" />
-                      </button>}
                       <div className="df-timeline-allday-content"
                         onClick={(event) => {
                           if (drawerOpen || drag || resizePreview || autoScheduleState === "generating") return;
@@ -13455,7 +13489,6 @@ function AllDayBlock({ compactMenu, task, resolvedUnfinished, engagementEnabled,
   const stripeColor = projects.find((project) => String(project.id) === String(task.projectId || ""))?.color || categories[task.category].color;
   const isEvent = isEventDisplayTask(task);
   const isExternalEvent = isExternalCalendarDisplayTask(task);
-  const isShortName = task.title.length <= 6;
   const isReturnedUnfinished = task.executionStatus === "returned_unfinished";
   const isSkipped = task.executionStatus === "skipped";
   const [badgeWidth, setBadgeWidth] = useState(0);
@@ -13473,7 +13506,7 @@ function AllDayBlock({ compactMenu, task, resolvedUnfinished, engagementEnabled,
       ? `${task.title} · ${lang === "zh" ? "已回到规划，可重新安排" : "Returned to planning"}`
       : task.title;
   return (
-    <TaskBlock menuTask={task} menuScope="timeline" lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="article" variant="allDay" appearance="calm" priority={taskBlockPriorityFor(task.priority)} checked={!isEvent && task.completed} selected={projectOpen} dragging={dragging} projectColor={stripeColor} className={`df-all-day-block ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${projectOpen ? "project-open" : ""} ${isShortName ? "short-name" : ""}${dragging ? " is-dragging" : ""}`} dataAttrs={{ "task-id": task.id, "vt-date": task.scheduledDate || task.plannedForDate, kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, readonly: isEvent ? "true" : undefined }} style={{ "--badge-width": badgeWidth ? `${badgeWidth}px` : "0px" } as CSSProperties} onPointerDown={isEvent || isSkipped ? undefined : onPointerDragStart} onClick={task.fixedCourse ? undefined : onEdit} onMouseEnter={() => setHovered(true)} onMouseLeave={() => { setProjectOpen(false); setHovered(false); }} title={allDayTooltip}>
+    <TaskBlock menuTask={task} menuScope="timeline" lang={lang} engagement={engagementEnabled && !isEvent ? normalizeEngagement(task.engagement) : undefined} as="article" variant="allDay" appearance="calm" priority={taskBlockPriorityFor(task.priority)} checked={!isEvent && task.completed} selected={projectOpen} dragging={dragging} projectColor={stripeColor} className={`df-all-day-block ${!isEvent && task.completed ? "completed" : ""} ${isEvent ? "is-event" : ""} ${isExternalEvent ? "is-external-calendar" : ""} ${isReturnedUnfinished ? "returned-unfinished" : ""} ${isSkipped ? "skipped" : ""} ${projectOpen ? "project-open" : ""}${dragging ? " is-dragging" : ""}`} dataAttrs={{ "task-id": task.id, "vt-date": task.scheduledDate || task.plannedForDate, kind: isEvent ? "event" : "task", "resolved-unfinished": resolvedUnfinished ? "true" : undefined, readonly: isEvent ? "true" : undefined }} style={{ "--badge-width": badgeWidth ? `${badgeWidth}px` : "0px" } as CSSProperties} onPointerDown={isEvent || isSkipped ? undefined : onPointerDragStart} onClick={task.fixedCourse ? undefined : onEdit} onMouseEnter={() => setHovered(true)} onMouseLeave={() => { setProjectOpen(false); setHovered(false); }} title={allDayTooltip}>
       <TaskRecurrenceIndicator recurrence={task.recurrence} lang={lang} />
       <TaskBlockRow className="df-all-day-row">
         {!isEvent && <TaskCheckbox lang={lang} checked={task.completed} tone={normalizeTaskCheckTone(task)} priority={task.priority} returned={isReturnedUnfinished || isSkipped} title={allDayTooltip} onClick={(event) => {

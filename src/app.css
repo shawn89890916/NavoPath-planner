@@ -3583,14 +3583,6 @@ body:has(:active)::-webkit-scrollbar-thumb {
   overflow: hidden;
   corner-shape: var(--corner-shape, squircle);
 }
-.df-all-day-block.short-name {
-  flex: 0 0 calc(50% - 3px);
-  max-width: calc(50% - 3px);
-}
-.df-timeline-3day-allday .df-all-day-block.short-name {
-  flex: 0 0 100%;
-  max-width: 100%;
-}
 .df-all-day-block:hover {
   background: color-mix(in srgb, var(--accent-active) 6%, var(--surface-card));
   box-shadow: 0 2px 6px rgba(0,0,0,0.08);
@@ -9591,23 +9583,36 @@ html[data-input-modality="pointer"] #root .df-app :is(button, a, summary, [role=
   height: 100%;
   position: relative;
 }
+.df-timeline-daily-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: min(500px, calc(100% - 24px));
+  max-width: 500px;
+  margin-inline: auto;
+  min-height: 56px;
+}
+.df-timeline-daily-head .df-date-title-compact {
+  grid-column: 2;
+}
 .df-app .df-back-to-now {
   box-shadow: none; filter: none;
+  grid-column: 3;
+  justify-self: end;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  z-index: 8;
-  min-height: 32px;
-  min-width: 70px;
-  padding: 0 10px;
-  border-color: var(--paper-rule);
-  color: var(--accent-active);
+  gap: 5px;
+  position: static;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--paper-rule);
+  border-radius: 999px;
+  color: var(--text-muted);
   font-size: 12px;
+  font-weight: 500;
   line-height: 1;
-  background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
+  background: transparent;
+  transition: opacity 180ms ease, color 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
 /* Fullscreen is a viewport mode, not merely a hidden-header variant. Keep the
    entire timeline height chain independent from the desktop workbench offset. */
@@ -17474,9 +17479,6 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
     padding-right: 10px;
     text-align: right;
   }
-  #root .df-app.mode-execute .df-timeline-daily .df-timeline-allday:has(.df-back-to-now) .df-timeline-allday-content {
-    padding-right: 112px;
-  }
   #root .df-app.mode-execute .df-timeline-3day {
     width: calc(100% - 16px);
     max-width: none;
@@ -18177,26 +18179,6 @@ html[data-theme="dark"]:not(:has(> head > style[data-navopath-extension-theme]))
     display: flex;
     align-items: center;
     height: 44px;
-  }
-  #root .df-app.mode-execute .df-timeline-daily .df-timeline-allday:has(.df-back-to-now):has(.df-all-day-block) {
-    align-items: flex-start;
-    gap: 4px;
-  }
-  #root .df-app.mode-execute .df-timeline-daily .df-timeline-allday:has(.df-all-day-block) .df-back-to-now {
-    position: static;
-    order: 2;
-    flex: 0 0 44px;
-    width: 44px;
-    min-width: 44px;
-    padding: 0;
-  }
-  #root .df-app.mode-execute .df-timeline-daily .df-timeline-allday:has(.df-all-day-block) .df-back-to-now span {
-    display: none;
-  }
-  #root .df-app.mode-execute .df-timeline-daily .df-timeline-allday:has(.df-back-to-now):has(.df-all-day-block) .df-timeline-allday-content {
-    order: 1;
-    min-height: 44px;
-    padding-right: 0;
   }
 }
 #root .df-app .df-brand-dock-trigger:is(:hover, :active) {
@@ -19359,13 +19341,6 @@ button.df-task-history-undone.is-redoable:disabled {
   }
   #root .df-app.mode-execute > .df-execute > .df-timeline-panel .df-timeline-daily > .df-timeline-allday > .df-timeline-allday-label {
     margin-inline-start: 0;
-  }
-  #root .df-app[data-overlay-panel-open] .df-timeline-daily > .df-timeline-allday .df-back-to-now {
-    position: static;
-    flex: none;
-    margin-inline-start: auto;
-    left: auto;
-    right: auto;
   }
   #root .df-app[data-overlay-panel-open] > .df-execute > .df-candidate-panel .df-panel-title > div {
     gap: 2px;

@@ -27,7 +27,7 @@ export async function authorizeAi(mode: string, localKey: string, limit: number,
   if (!user) return { status: 401, error: { code: "AI_AUTH", retryable: false,
     message: `请先登录账号以使用免费 Navo AI（每周 ${limit} 次对话），或前往设置配置自己的 API Key` } };
   const { weekStart, resetAt } = quotaWeek();
-  const charge = mode === "chat" || mode === "agent";
+  const charge = mode === "chat" || mode === "agent" || mode === "voice_agent";
   const usage = await read(charge ? "consume_ai_managed_chat_quota" : "get_ai_managed_chat_quota",
     { p_user_id: user, p_week_start: weekStart, p_limit: limit });
   const effectiveLimit = typeof usage.limit === "number" && Number.isFinite(usage.limit) ? usage.limit : limit;

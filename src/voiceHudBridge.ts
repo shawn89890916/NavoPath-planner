@@ -500,7 +500,13 @@ export function createVoiceLocalSkillExecutor(
       const dur = ops.normalizeDuration(skill.durationMinutes || 30);
       const baseTask = ops.makeTask(skill.title, skill.date, { durationMinutes: dur });
       let end = skill.end;
-      if (skill.start) {
+      if (skill.allDay) {
+        baseTask.plannedForDate = skill.date;
+        baseTask.executionLane = undefined;
+        baseTask.scheduledDate = skill.date;
+        baseTask.scheduledStart = undefined;
+        baseTask.scheduledEnd = undefined;
+      } else if (skill.start) {
         const start = ops.normalizeStart(skill.start);
         const rec = ops.createScheduledRecord(baseTask, skill.date, start, dur);
         end = rec.scheduledEnd;
@@ -519,7 +525,43 @@ export function createVoiceLocalSkillExecutor(
           targetId: baseTask.id,
           title: baseTask.title,
           date: skill.date,
-          ...(skill.start ? { start: ops.normalizeStart(skill.start), end } : {}),
+          ...(skill.allDay ? { detail: "allDay" } : skill.start ? { start: ops.normalizeStart(skill.start), end } : {}),
+        }],
+      };
+    }
+    if (skill.kind === "set_all_day") {
+      const idx = cur.tasks.findIndex((t) => t.id === skill.taskId);
+      if (idx < 0) return null;
+      const prev = cur;
+      const nowIso = ops.nowIso();
+      const existing = cur.tasks[idx];
+      const kept = (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled");
+      const nextTasks = [...cur.tasks];
+      nextTasks[idx] = {
+        ...existing,
+        dueDate: existing.dueDate || skill.date,
+        plannedForDate: skill.date,
+        executionLane: undefined,
+        scheduledDate: skill.date,
+        scheduledStart: undefined,
+        scheduledEnd: undefined,
+        executionStatus: existing.completed ? "completed" : undefined,
+        timelineRecords: kept,
+        updatedAt: nowIso,
+      };
+      await ops.saveTaskOp({ ...cur, tasks: nextTasks }, "edit");
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{
+          commandId: "local_all_day",
+          entity: "task",
+          operation: "schedule",
+          targetId: skill.taskId,
+          title: skill.taskTitle,
+          date: skill.date,
+          detail: "allDay",
         }],
       };
     }
@@ -839,9 +881,105 @@ export async function runVoiceAudioToCommand(
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<VoiceHudStatusPayload> {
   const zh = host.lang === "zh";
+  const vocabulary = collectVoiceVocabulary(host.getData());
+  const cloud = host.isCloud();
+  const conversationId = params.conversationId || getStickyVoiceConversationId();
+  setStickyVoiceConversationId(conversationId);
+
+  if (cloud) {
+    // Route 1 Phase 1: Single-hop parallel voice_agent (transcribe + workspace load concurrently).
+    const run = beginVoiceRun();
+    emit({ phase: "thinking", transcript: zh ? "正在听并执行…" : "Listening & running…", conversationId });
+    await syncBeforeServerMutation(host);
+    if (run.isStale()) return { phase: "fallback-text", conversationId };
+    const data = host.getData();
+    const settings = host.getSettings();
+    const localCfg = readLocalAiProviderConfig();
+    const history = mergedVoiceHistory(data, conversationId);
+    const userCreatedAt = new Date().toISOString();
+    const userId = makeVoiceUid("chat");
+    const assistantId = makeVoiceUid("chat");
+    const ambientContext = deriveAmbientContext(host);
+
+    const result = await callAiAssistant({
+      mode: "voice_agent",
+      audioBase64: params.audioBase64,
+      mimeType: params.mimeType,
+      model: localCfg.model,
+      reasoningMode: "instant",
+      history: history.length ? history : undefined,
+      lang: host.lang,
+      conversationId,
+      context: { language: host.lang, source: "voice_hud", ...(vocabulary.length ? { vocabulary } : {}), ...ambientContext },
+      signal: run.controller.signal,
+      timeoutMs: 60_000,
+    });
+    if (run.isStale()) return { phase: "fallback-text", conversationId };
+    run.finish();
+
+    if (!result.ok) {
+      if (result.error.code === "AI_CANCELLED") return { phase: "fallback-text", conversationId };
+      if (result.error.code === "STT_NOT_CONFIGURED") {
+        const fb: VoiceHudStatusPayload = { phase: "fallback-text", placeholder: zh ? "暂未开启云端语音识别，直接输入…" : "Cloud STT not configured — type here…" };
+        emit(fb);
+        return fb;
+      }
+      const failed: VoiceHudStatusPayload = {
+        phase: "error",
+        conversationId,
+        error: result.error.message || (zh ? "执行失败" : "Request failed"),
+        errorCode: result.error.code,
+      };
+      emit(failed);
+      return failed;
+    }
+
+    const transcript = (result.transcript || "").trim();
+    if (!transcript) {
+      const fb: VoiceHudStatusPayload = { phase: "fallback-text", placeholder: zh ? "没听清，试试下面推荐或直接输入…" : "Didn't catch that — pick a suggestion or type…" };
+      emit(fb);
+      return fb;
+    }
+
+    const appliedActions: AgentAppliedAction[] = result.agent?.applied || [];
+    const needRemoteRefresh = Boolean(result.agent?.applied?.length);
+    if (needRemoteRefresh) host.applyClientActions(result.agent);
+    recordVoiceTurn(conversationId, transcript, normalizeAiReply(result.reply || "") || summarizeVoiceResult(host.lang, result.reply, appliedActions));
+    const markdownReply = normalizeAiReply(result.reply || "");
+    const fullReply = cleanVoiceReply(result.reply);
+    const payload: VoiceHudStatusPayload = result.clarifications?.length
+      ? { phase: "clarify", source: "agent", transcript, conversationId, summary: result.clarifications[0].question, reply: fullReply, markdownReply, clarifications: result.clarifications }
+      : result.agent?.pending?.length
+        ? { phase: "confirm", source: "agent", transcript, conversationId, runId: result.agent.runId, pending: result.agent.pending, summary: zh ? `待确认 ${result.agent.pending.length} 项操作` : `Confirm ${result.agent.pending.length} action(s)`, reply: fullReply, markdownReply }
+        : { phase: "done", source: "agent", transcript, conversationId, summary: summarizeVoiceResult(host.lang, result.reply, appliedActions), reply: fullReply, markdownReply, applied: appliedActions, runId: result.agent?.runId, undoable: Boolean(result.agent?.runId && result.agent.applied?.length) };
+    emit(payload);
+
+    const persistConversation = async () => {
+      const currentData = host.getData();
+      if (!currentData || !host.saveData) return;
+      const createdAt = new Date().toISOString();
+      const nextConversations = completeAiConversationTurn({
+        conversations: currentData.aiConversations,
+        conversationId, assistantId, userId, message: transcript, userCreatedAt, createdAt, result, actions: result.actions || [], agent: result.agent, lang: host.lang,
+        createConversation: (title) => ({ ...makeVoiceConversation(title), id: conversationId }),
+      });
+      const { memories: nextMemories } = completeAiMemoryUpdate(currentData, transcript, result, settings?.aiMemoryEnabled !== false, host.lang);
+      const savedConv = nextConversations.find((item) => item.id === conversationId);
+      await Promise.resolve(host.saveData({ ...currentData, aiConversations: nextConversations, aiMemories: nextMemories })).catch(() => undefined);
+      await host.flushPendingSync?.().catch(() => undefined);
+      if (savedConv?.messages) host.syncConversationIfActive?.(conversationId, savedConv.messages);
+    };
+    if (needRemoteRefresh) {
+      const syncTask = host.refreshRemote().catch(() => undefined).then(() => persistConversation()).finally(() => { if (pendingVoiceRemoteSync === syncTask) pendingVoiceRemoteSync = null; });
+      pendingVoiceRemoteSync = syncTask;
+    } else {
+      await persistConversation();
+    }
+    return payload;
+  }
+
   const run = beginVoiceRun();
   emit({ phase: "transcribing" });
-  const vocabulary = collectVoiceVocabulary(host.getData());
   const trans = await callAiAssistant({
     mode: "transcribe",
     audioBase64: params.audioBase64,

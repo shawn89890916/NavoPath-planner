@@ -427,4 +427,58 @@ describe("voiceHudBridge", () => {
     await runVoiceHudAction({ type: "focus-entity", entity: "task", targetId: "t_cand" }, host, () => {});
     expect(ops.focusTimeline).toHaveBeenCalledWith("2027-01-04", "", "t_cand", undefined, { placement: "candidate" });
   });
+
+  it("handles instant local all-day creation/conversion and uses single-hop voice_agent on cloud audio", async () => {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const td = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    const tomorrow = `${td.getFullYear()}-${String(td.getMonth() + 1).padStart(2, "0")}-${String(td.getDate()).padStart(2, "0")}`;
+    let current: PlannerData = {
+      ...makeData(),
+      tasks: [{ id: "t_cur", title: "写报告", dueDate: today, timelineRecords: [{ id: "r1", taskId: "t_cur", scheduledDate: today, scheduledStart: "14:00", scheduledEnd: "15:00", executionStatus: "scheduled" }] }] as PlannerData["tasks"],
+    };
+    const ops = {
+      saveTaskOp: vi.fn(async (next: PlannerData) => { current = next; }),
+      saveData: vi.fn(async (next: PlannerData) => { current = next; }),
+      makeTask: (title: string, dueDate: string) => ({ id: "t_new", title, dueDate, category: "personal", priority: "medium", notes: "", goalId: "", completed: false, estimatedHours: 0.5, subtasks: [], order: 1, createdAt: "", updatedAt: "" }),
+      normalizeDuration: (m: number) => m,
+      normalizeStart: (s: string) => s,
+      createScheduledRecord: (task: any, date: string, start: string) => ({ id: "r_new", taskId: task.id, scheduledDate: date, scheduledStart: start, scheduledEnd: "15:00", executionStatus: "scheduled" as const }),
+      todayIso: () => today,
+      nowIso: () => `${today}T09:00:00.000Z`,
+    } as unknown as VoiceHudLocalOps;
+    const callsBefore = vi.mocked(callAiAssistant).mock.calls.length;
+    const host: VoiceHudHost = {
+      lang: "zh",
+      isCloud: () => true,
+      getData: () => current,
+      getSettings: () => null,
+      getUiState: () => ({ treeView: false, timelineView: "daily", selectedDate: today, focusedId: "t_cur", timerRunning: false, timerElapsed: 0 }),
+      localOps: ops,
+      refreshRemote: async () => {},
+      applyClientActions: () => {},
+      openAiPanel: () => {},
+      sendFallbackText: async () => {},
+    };
+    const r1 = await runVoiceTextCommand("明天全天加个订酒店", host, () => {});
+    expect(r1.source).toBe("local");
+    expect(current.tasks.find((t) => t.title === "订酒店")).toMatchObject({ scheduledDate: tomorrow, scheduledStart: undefined });
+    const r2 = await runVoiceTextCommand("把现在的任务放到全天", host, () => {});
+    expect(r2.source).toBe("local");
+    expect(current.tasks.find((t) => t.id === "t_cur")).toMatchObject({ scheduledDate: today, scheduledStart: undefined, timelineRecords: [] });
+    expect(vi.mocked(callAiAssistant).mock.calls.length).toBe(callsBefore);
+
+    vi.mocked(callAiAssistant).mockResolvedValueOnce({
+      ok: true,
+      transcript: "总结一下今天",
+      reply: "今天有一项全天任务",
+      actions: [],
+      agent: { runId: "r_va", trace: [], applied: [], pending: [] },
+    });
+    const emitted: Array<{ phase: string }> = [];
+    const r3 = await runVoiceAudioToCommand({ audioBase64: "AAA=", mimeType: "audio/wav" }, host, (s) => emitted.push(s));
+    expect(vi.mocked(callAiAssistant).mock.calls.at(-1)?.[0]).toMatchObject({ mode: "voice_agent", audioBase64: "AAA=" });
+    expect(r3.phase).toBe("done");
+    expect(r3.transcript).toBe("总结一下今天");
+  });
 });
