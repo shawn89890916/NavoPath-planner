@@ -2,6 +2,17 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 60
+
+#### 改进
+
+- 语音浮窗换用极简暖纸声波，扁平优雅收起
+- 跳转按钮直达对应任务日期并闪烁聚焦提示
+
+#### 修复
+
+- 修复 AI 打勾未同步时间轴与浮窗按钮难点击
+
 ### Desktop · 2.2.3 Beta 59
 
 #### 改进
@@ -4802,6 +4813,17 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 60
+
+#### Improved
+
+- Minimal flat warm-paper voice bar with smooth transitions
+- Jump icon opens exact task date with focus pulse
+
+#### Fixed
+
+- Fixed timeline checkmarks on AI complete and HUD clicks
 
 ### Desktop · 2.2.3 Beta 59
 
