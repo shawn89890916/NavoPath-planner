@@ -7,7 +7,8 @@ import { filterAiModels } from "./utils/aiModels";
 import { readLocalAiProviderConfig } from "./aiProviderConfig";
 import type { AgentAuditEntry, AgentRunState, Language } from "./types";
 
-export type AiMode = "quota" | "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory" | "transcribe";
+export type AiMode = "quota" | "health" | "agent" | "agent_audit" | "agent_confirm" | "agent_reject" | "agent_undo" | "chat" | "suggest_subtasks" | "parse_task" | "plan_day" | "plan_schedule" | "enrich_task" | "import_schedule" | "summarize_memory" | "transcribe" | "semantic_search";
+export type AiSemanticSearchMatch = { id: string; score: number; promote: boolean; reason?: string };
 export type AiStep = { label: string; status: "pending" | "running" | "done" | "error" };
 export type AiChatMessage = { role: "user" | "assistant" | "system"; content: string };
 export type AiMemoryPatch = { content: string; tags?: string[] };
@@ -80,6 +81,7 @@ type AiAssistantPayload = {
   audits?: AgentAuditEntry[];
   clarifications?: AiClarification[];
   transcript?: string;
+  searchMatches?: AiSemanticSearchMatch[];
 };
 
 export type AiAssistantResponse =
@@ -277,6 +279,7 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
       agent: data.agent && typeof data.agent === "object" ? data.agent as AgentRunState : undefined,
       audits: Array.isArray(data.audits) ? data.audits as AgentAuditEntry[] : undefined,
       transcript: typeof data.transcript === "string" ? data.transcript : undefined,
+      searchMatches: data.searchMatches,
       clarifications: Array.isArray(data.clarifications) ? data.clarifications.slice(0, 3).flatMap((item: any, index: number) => {
         if (!item || typeof item.question !== "string") return [];
         const options = Array.isArray(item.options) ? item.options.filter((option: unknown): option is string => typeof option === "string").slice(0, 3) : [];

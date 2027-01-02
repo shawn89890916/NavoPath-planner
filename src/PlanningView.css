@@ -603,7 +603,6 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   corner-shape: var(--corner-shape, squircle);
 }
 .df-app .df-planning .df-filter-trigger:hover {
-  border-right-color: var(--accent-active);
   color: var(--text-main);
   border-color: var(--paper-rule-strong);
   background: var(--surface-main);
@@ -614,7 +613,6 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   background: var(--surface-main);
 }
 .df-app .df-planning .df-filter-trigger.active {
-  border-right-color: var(--accent-active);
   color: var(--text-main);
   border-color: var(--paper-rule-strong);
   background: var(--surface-main);
@@ -816,7 +814,6 @@ html[data-motion-fallback][data-motion-scope="planning"] .df-app > .df-planning 
   height: 36px;
   min-height: 34px;
   border: 0;
-  border-right: 2px solid transparent;
   border-radius: var(--radius-card);
   box-shadow: none;
   corner-shape: var(--corner-shape, squircle);
@@ -1593,7 +1590,7 @@ html.product-demo-fullscreen #root .df-app .df-planning .df-plan-task-node { wid
 .df-metric-filter-choices :is(.df-filter-option-dot,.df-filter-option input) { flex:none; }
 #root .df-app .df-metric-filter-popover :is(.df-filter-option:hover,.df-filter-option:focus-within,button[aria-pressed="true"]) { background:var(--paper-note); }
 .df-metric-filter-choices .df-metrics-custom-dates { display:grid; gap:6px; }
-.df-metric-filter-choices input[type=date] { width:100%; box-sizing:border-box; max-width:100%; color:inherit; font:inherit; background:transparent; border:0; border-bottom:1px solid var(--paper-rule); }
+#root .df-app .df-metric-filter-choices input[type="date"] { width:100%; box-sizing:border-box; max-width:100%; color:inherit; font:inherit; background:transparent; border:0; border-bottom:1px solid var(--paper-rule); border-radius:0; corner-shape:round; padding:6px 2px; box-shadow:none; }
 #root .df-app .df-metrics-utility .df-utility-body { padding:0; }
 #root .df-app .df-metrics-utility .df-planning :is(.df-planning-main,.df-planning-content,.df-tree-wrap,.df-metrics-view) {
   background:transparent; box-shadow:none; border:0; border-radius:0;

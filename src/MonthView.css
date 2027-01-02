@@ -29,10 +29,6 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   min-height: 110px;
 }
-.df-month-week-row:not([data-first-week]) .df-month-cell {
-  border-top: 1px solid var(--border-subtle);
-}
-.df-month-cell:nth-child(7n) { border-right: 0; }
 .df-month-cell.muted {
   background: color-mix(in srgb, var(--surface-card) 85%, transparent);
 }
@@ -186,16 +182,15 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
 .df-month-cell {
   position: relative;
   padding: 6px 5px;
-  border-right: 1px solid var(--border-subtle);
   background: var(--timeline-paper);
   cursor: pointer;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--paper-rule);
   border-radius: var(--radius-card);
   box-shadow: none;
-  transition: all .15s ease; border-color: var(--paper-rule); corner-shape: var(--corner-shape, squircle); }
+  transition: all .15s ease; corner-shape: var(--corner-shape, squircle); }
 .df-month-weekdays span {
   text-align: center;
   color: var(--text-faint);
@@ -264,7 +259,6 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
   gap: 7px;
   padding: 0 2px 4px;
   border: 0;
-  border-bottom: 1px solid transparent;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -273,11 +267,9 @@ html[data-motion-fallback][data-motion-scope="timeline"] #df-execute-timeline :i
 }
 .df-month-name:hover {
   color: var(--accent-active);
-  border-bottom-color: var(--accent-active);
 }
 .df-month-name:focus-visible {
   color: var(--accent-active);
-  border-bottom-color: var(--accent-active);
 }
 .df-month-name[aria-expanded="true"] .df-month-name-chevron { transform: translateY(2px) rotate(225deg); }
 @media (orientation: portrait),

@@ -190,7 +190,8 @@ function createVoiceHudService(deps) {
   let ipcRegistered = false;
   let registeredShortcut = null;
   let theme = { dark: Boolean(deps.isDark?.()), lang: deps.getLang?.() || "zh", tokens: {}, contextLabel: "", safetyLevel: "approve" };
-  let phase = "idle"; // idle | holding | locked | processing | result
+  let phase = "idle"; // idle | holding | holding-inline | locked | typing | processing | result
+  let returnPhase = "idle";
   let pressedAt = 0;
 
   const readPrefs = () => {
@@ -220,11 +221,34 @@ function createVoiceHudService(deps) {
   };
 
   const isHudSender = (event) => {
+    if (win && !win.isDestroyed() && event?.sender && event.sender === win.webContents) return true;
     const senderUrl = (event?.senderFrame?.url || event?.sender?.getURL?.() || "").toLowerCase();
     return senderUrl === hudUrl || senderUrl.startsWith(`${hudUrl}?`);
   };
 
   const handleRelease = () => {
+    if (phase === "holding-inline") {
+      const elapsed = nowFn() - pressedAt;
+      const origin = returnPhase;
+      returnPhase = "idle";
+      if (elapsed < holdThresholdMs) {
+        if (origin === "typing") {
+          phase = "idle";
+          if (win && !win.isDestroyed()) {
+            win.setFocusable?.(false);
+            win.setIgnoreMouseEvents?.(true, { forward: true });
+            win.hide();
+          }
+          return;
+        }
+        phase = "result";
+        sendToHud("voice-hud:mode", { mode: "focus-followup" });
+        return;
+      }
+      phase = "processing";
+      sendToHud("voice-hud:stop-and-submit", {});
+      return;
+    }
     if (phase !== "holding") return;
     const elapsed = nowFn() - pressedAt;
     if (elapsed < holdThresholdMs) {
@@ -251,6 +275,10 @@ function createVoiceHudService(deps) {
   };
 
   const handleWatcherUnavailable = () => {
+    if (phase === "holding-inline") {
+      handleRelease();
+      return;
+    }
     if (phase !== "holding") return;
     if (nowFn() - pressedAt >= holdThresholdMs) {
       handleRelease();
@@ -358,10 +386,21 @@ function createVoiceHudService(deps) {
   }
 
   function handleShortcutPress() {
-    if (phase === "holding") return; // ignore OS key repeat while physically held
+    if (phase === "holding" || phase === "holding-inline") return; // ignore OS key repeat while physically held
     if (phase === "locked") {
       phase = "processing";
       sendToHud("voice-hud:stop-and-submit", {});
+      return;
+    }
+    if ((phase === "typing" || phase === "result") && win && !win.isDestroyed() && ready) {
+      returnPhase = phase;
+      phase = "holding-inline";
+      pressedAt = nowFn();
+      sendToHud("voice-hud:mode", { mode: "inline-holding" });
+      if (platform === "win32") {
+        holdWatcher.cancel();
+        holdWatcher.watch(acceleratorToVirtualKeys(prefs.shortcut));
+      }
       return;
     }
     if (phase === "typing") {
@@ -481,7 +520,15 @@ function createVoiceHudService(deps) {
 
     deps.ipcMain.on("voice-hud:set-interactive", (event, interactive) => {
       if (!isHudSender(event) || !win || win.isDestroyed()) return;
-      win.setIgnoreMouseEvents?.(!interactive, { forward: true });
+      if (interactive) win.setIgnoreMouseEvents?.(false);
+      else win.setIgnoreMouseEvents?.(true, { forward: true });
+    });
+
+    deps.ipcMain.on("voice-hud:set-phase", (event, nextPhase) => {
+      if (!isHudSender(event)) return;
+      if (nextPhase === "locked" || nextPhase === "result" || nextPhase === "typing" || nextPhase === "processing" || nextPhase === "idle") {
+        phase = nextPhase;
+      }
     });
 
     deps.ipcMain.on("voice-hud:set-focusable", (event, focusable) => {

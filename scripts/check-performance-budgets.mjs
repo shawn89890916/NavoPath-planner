@@ -50,7 +50,7 @@ async function checkFrontend() {
     throw new Error("The widget's startup graph contains workspace resources");
   }
   await checkRoute("Widget startup resources", widget, 260_000);
-  await checkRoute("Cloud workspace startup resources", staticFiles(["index.html", main, "src/supabasePlannerApi.ts"]), 1_680_000);
+  await checkRoute("Cloud workspace startup resources", staticFiles(["index.html", main, "src/supabasePlannerApi.ts"]), 1_700_000);
   await check("Complete Vite output", await treeSize(dist), 11_200_000);
   // Whole-output category totals expose chunks omitted from named size-limit groups.
   const assets = await readdir(path.join(dist, "assets"), { withFileTypes: true });

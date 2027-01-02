@@ -193,7 +193,8 @@
 .df-settings-search-results .df-settings-row:has(.df-settings-result-link) {
   position: relative;
   cursor: pointer;
-  border-radius: var(--radius-control);
+  border-radius: 0;
+  corner-shape: round;
   padding-inline: var(--space-2);
   transition: background-color var(--paper-motion);
 }

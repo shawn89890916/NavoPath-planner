@@ -377,7 +377,7 @@ export interface ChatMessage {
 }
 
 export type AgentEntity = "task" | "project" | "habit" | "note" | "memory" | "template" | "course" | "timetable" | "settings" | "integration" | "app" | "timer";
-export type AgentOperation = "create" | "update" | "schedule" | "unschedule" | "complete" | "checkin" | "append_subtasks" | "archive" | "delete" | "skip_occurrence" | "reschedule_occurrence" | "set_holidays" | "set_day_swap" | "update_group" | "delete_group" | "update_settings" | "navigate" | "ui_action" | "start" | "pause";
+export type AgentOperation = "create" | "update" | "schedule" | "reschedule" | "unschedule" | "complete" | "checkin" | "append_subtasks" | "archive" | "delete" | "skip_occurrence" | "reschedule_occurrence" | "set_holidays" | "set_day_swap" | "update_group" | "delete_group" | "update_settings" | "navigate" | "ui_action" | "start" | "pause";
 
 export interface AgentCommand {
   id: string;

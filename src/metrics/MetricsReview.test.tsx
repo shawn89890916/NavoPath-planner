@@ -72,4 +72,20 @@ describe("Measured time views",()=>{
     const enabled=renderToStaticMarkup(<MetricsBreakdown {...fixture} view="projects" engagementEnabled onApplyQuery={()=>{}}/>);
     expect(enabled).toContain("Rating coverage");
   });
+  it("renders GitHub-style contribution heatmap and labeled weekday-hour heatmap",()=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    vi.setSystemTime(new Date(2026,11,16,11));
+    const fixture=props([entry("today-measured",16,40,"timer")]);
+    const html=renderToStaticMarkup(<MetricsTimeSeries {...fixture} chart="heatmap" grain="day" setChart={()=>{}} setGrain={()=>{}}/>);
+    expect(html).toContain("df-heat-card");
+    expect(html).toContain("df-heat-grid");
+    expect(html).toContain("df-heat-legend");
+    expect(html).toContain("data-level=");
+    expect(html).toContain("data-bucket-date=\"2026-12-16\"");
+    expect(html).toContain("Jump to today");
+    expect(html).toContain("df-metric-hour-axis");
+    expect(html).toContain("00");
+    expect(html).toContain("12");
+    expect(html).toContain("21");
+  });
 });

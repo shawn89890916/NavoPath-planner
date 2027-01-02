@@ -1291,9 +1291,10 @@ function App() {
   const [newHabitDraft, setNewHabitDraft] = useState<Habit | null>(null);
   const [settingsSectionTarget, setSettingsSectionTarget] = useState<SettingsTargetInput>();
   const commandOpen = workspacePanel?.kind === "search";
-  const commandPresence = useMotionPresence(commandOpen);
+  const commandPresence = useMotionPresence(commandOpen, MOTION.base);
   const setCommandOpen = (open: boolean) => setWorkspacePanelOpen("search", open);
   const [commandQuery, setCommandQuery] = useState("");
+  const commandKeyHandlerRef = useRef<((event: React.KeyboardEvent<HTMLInputElement>) => void) | null>(null);
   const [activeToast, setToast] = useState<{
     id: string;
     message: string; deletionId?: string; candidateFeedback?: boolean;
@@ -10006,8 +10007,8 @@ if (cached?.data && cached?.settings) {
   }
 
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
-  const [voiceHudSession, setVoiceHudSession] = useState<{ id: number; pressedAt: number; released: boolean } | null>(null);
-  const voiceHudSessionRef = useRef<{ id: number; pressedAt: number; released: boolean } | null>(null);
+  const [voiceHudSession, setVoiceHudSession] = useState<{ id: number; pressedAt: number; released: boolean; retriggerSeq?: number; retriggerAt?: number; retriggerReleased?: boolean } | null>(null);
+  const voiceHudSessionRef = useRef<{ id: number; pressedAt: number; released: boolean; retriggerSeq?: number; retriggerAt?: number; retriggerReleased?: boolean } | null>(null);
   voiceHudSessionRef.current = voiceHudSession;
   const [electronVoiceRegistered, setElectronVoiceRegistered] = useState(true);
   const [coursePopover, setCoursePopover] = useState<{ background: TimelineBackgroundSlice; anchor: { x: number; y: number }; mode: "actions" | "reschedule" } | null>(null);
@@ -10067,8 +10068,11 @@ if (cached?.data && cached?.settings) {
       dispose = attachWebVoiceShortcut(
         settings?.voiceHudShortcut || "Alt+N",
         () => Boolean(voiceHudSessionRef.current),
-        (now) => setVoiceHudSession({ id: now, pressedAt: now, released: false }),
-        () => setVoiceHudSession((prev) => (prev && !prev.released ? { ...prev, released: true } : prev)),
+        (now) => setVoiceHudSession((prev) => prev
+          ? { ...prev, retriggerSeq: (prev.retriggerSeq || 0) + 1, retriggerAt: now, retriggerReleased: false }
+          : { id: now, pressedAt: now, released: false }),
+        () => setVoiceHudSession((prev) => !prev ? prev
+          : (prev.retriggerSeq ? { ...prev, retriggerReleased: true } : (!prev.released ? { ...prev, released: true } : prev))),
       );
     });
     return () => { active = false; dispose(); };
@@ -10344,7 +10348,7 @@ if (cached?.data && cached?.settings) {
         event.preventDefault();
         shortcutUsedRecorder.current?.(shortcut.id);
         if (commandOpen) {
-          document.querySelector<HTMLInputElement>(".df-command-palette input")?.focus();
+          document.querySelector<HTMLInputElement>(".df-toolbar-search-input, .df-command-palette input")?.focus();
         } else {
           setCommandOpen(true);
           setCommandQuery("");
@@ -10354,7 +10358,7 @@ if (cached?.data && cached?.settings) {
       if (commandOpen && shortcut.id === "command-search") {
         event.preventDefault();
         shortcutUsedRecorder.current?.(shortcut.id);
-        document.querySelector<HTMLInputElement>(".df-command-palette input")?.focus();
+        document.querySelector<HTMLInputElement>(".df-toolbar-search-input, .df-command-palette input")?.focus();
         return;
       }
       if (shortcut.id === "undo-task-operation" || shortcut.id === "redo-intent") {
@@ -11885,7 +11889,7 @@ if (cached?.data && cached?.settings) {
     }} className={`df-app${productDemo ? " product-demo-workspace" : ""} mode-execute theme-${effectiveTheme} type-${settings.typographyStyle || "editorial"}${fullscreen ? " is-timeline-fullscreen" : ""}${drag ? " is-dragging" : ""}${settings.taskBlockFill ? " task-block-fill" : ""}${aiOpen || isOverlayPanelOpen ? " is-mobile-sheet-open" : ""}${aiOpen && aiDocked && !workspaceChatPanel ? " is-ai-docked" : ""}${desktopDockSide ? " is-desktop-docked" : ""}${quickAddOpen ? " is-compact-quick-add-open" : ""}`} data-layout-ready={layoutReady ? "true" : undefined} data-desktop-titlebar={desktopTitlebar} data-workspace-customizing={toolbarEditing && !compactLayout || undefined} data-workspace-layout={workspaceLayout} data-return-peek={drag?.portraitReturn || undefined} data-ai-open={aiOpen || undefined} data-overlay-panel-open={isOverlayPanelOpen || undefined} data-inline-timeline-draft={inlineTimelineDraft ? "true" : undefined} data-phone-execution={mobileExecution ? "true" : undefined} data-side-workspace-open={mobileExecution && candidateDrawerOpen || undefined} data-mobile-placing={mobilePlacement ? "true" : undefined} data-product-feature={productAiPresentation ? "ai" : undefined} data-product-revealing={productAiPresentation && demoRevealing ? "true" : undefined} data-timeline-view={timelineView} data-task-block-fill={settings.taskBlockFill ? "true" : undefined} style={{ ...workspaceVars, "--timeline-slot-height": `${timelineSlotHeight}px`, "--timeline-hour-height": `${timelineHourHeight}px` } as CSSProperties}>
       {readingEnabled && <Suspense fallback={null}><ReadingRuntimeLazy key={readingAccount} account={readingAccount} pollOwner={ownsTimerClock} onChange={setReadingSnapshot} onActivity={recordWeReadActivity} /></Suspense>}
       {productAiPresentation && !demoGuideDismissed && !demoHasSchedule && !demoPresetBusy && <span className="df-product-click-guide" aria-hidden="true"><span className="df-product-click-guide-motion"><UiCursorIcon className="df-product-click-guide-cursor" size={32} /><UiPointingHandIcon className="df-product-click-guide-hand" size={32} /></span></span>}
-      {(!compactLayout || productDemo) && <header className="df-header" data-navo-region="toolbar" data-toolbar-editing={toolbarEditing ? "true" : undefined}>
+      {(!compactLayout || productDemo) && <header className="df-header" data-navo-region="toolbar" data-toolbar-editing={toolbarEditing ? "true" : undefined} data-search-open={commandOpen ? "true" : undefined}>
 
         {productDemo?.navigation?.(<ProductIcon compact />) ?? (productDemo ? <div className="df-header-inner">
           <div className="df-brand">
@@ -11916,6 +11920,11 @@ if (cached?.data && cached?.settings) {
             onAddPlugins={() => openSettingsSection({ category: "plugins", anchor: "plugin-market" })}
             onPluginSettings={openPluginSettings}
             onOpenSearch={() => { setWorkspacePanelOpen("search", (open) => !open); setCommandQuery(""); }}
+            searchOpen={commandOpen}
+            searchQuery={commandQuery}
+            onSearchQuery={setCommandQuery}
+            onCloseSearch={() => setCommandOpen(false)}
+            onSearchKeyDown={(event) => commandKeyHandlerRef.current?.(event)}
             onOpenNotifications={() => setWorkspacePanelOpen("notifications", (open) => !open)}
             onOpenSettings={() => openSettingsHome(true)}
             onEditingChange={setToolbarEditing}
@@ -13149,9 +13158,9 @@ if (cached?.data && cached?.settings) {
         },
       } : undefined} onOpenProjectMetrics={metricsAvailable ? openProjectMetrics : undefined} onProjectUpdate={updateProject} projectProgress={addType === "project" && editingProjectProgressId && findProgressBlock(editingProjectProgressId)?.projectId === editingId ? findProgressBlock(editingProjectProgressId) : undefined} onSaveProjectProgress={block => runProjectProgressMutation({ kind: "edit", block })} onDeleteProjectProgress={deleteProjectProgress} onProjectArchive={setProjectArchived} onAddProjectTask={addProjectDrawerTask} onToggleProjectTask={toggleTaskDone} onOpenProjectTask={openTaskEdit} onOccurrenceOutcome={setRecurringOccurrenceOutcome} menuRepeat={menuRepeat} habitsEnabled={habitsEnabled} engagementEnabled={engagementEnabled} type={addType} setType={(type) => { if (type === "habit" && !habitsEnabled) return; setAddType(type); if (!editingId) { const initial = defaultForm(type); drawerInitialFormRef.current = initial; setForm(initial); } }} form={form} setForm={setForm} projects={projects} editing={Boolean(editingId)} task={tasks.find((task) => task.id === editingId)} project={projects.find((project) => project.id === editingId)} habit={(data.habits || []).find((habit) => habit.id === editingId)} today={today} onClose={() => closeTaskDrawer(editingId && addType === "task" ? { autoSave: true } : undefined)} onSave={saveForm} onDelete={deleteEditingItem} onCopy={copyEditingTask} onTaskUpdate={updateTask} onQuickReschedule={quickRescheduleTask} onEditSchedule={editTaskSchedule} weekStartsOn={settings.weekStartsOn} onLocateTimeline={locateTaskOnTimeline} onLocateTree={treeView ? locateTaskInTree : undefined} onProjectColorChange={(projectId, color) => updateProject(projectId, { color })} onCompleteProject={completeProject} onToggleDone={() => toggleTaskDone(editingOccurrence ? buildRecurrenceOccurrenceId(editingOccurrence.taskId, editingOccurrence.scheduledDate, editingOccurrence.scheduledStart) : editingRecordId || editingId)} onCreateProject={quickCreateProject} editingRecordId={editingRecordId} setEditingRecordId={setEditingRecordId} editingOccurrence={editingOccurrence} data={data} saveData={next=>saveTaskOperation(next,"edit")} onSaveRecurrence={saveTaskRecurrence} onCancelAllRecurrence={cancelAllRecurringFuture} aiEnabled={!productDemo && aiEnabled} subtaskAiLoading={subtaskAiBusyId === editingId} subtaskAiRevealIds={subtaskAiRevealIds} onGenerateSubtasks={(taskId) => void generateTaskSubtasks(taskId)} lang={lang} compactSummary={compactLayout && mobileTaskSummary} onCompactActionSuccess={(message) => { void closeTaskDrawer(); showToast(message); }} onShowMore={() => setMobileTaskSummary(false)} /></Suspense>}
       {!productAiPresentation && !workspaceChatPanel && aiPanel}
-      {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} /></Suspense>}
+      {commandPresence.present && (commandOpen || !workspacePanel) && <Suspense fallback={null}><CommandPalette closing={commandPresence.closing} query={commandQuery} data={data} settings={settings} readingBooks={readingEnabled ? reading.library?.books : undefined} lang={lang} embeddedInput={!compactLayout && !productDemo} aiEnabled={!productDemo && aiEnabled && ((authState?.mode === "cloud" && Boolean(authState.user)) || hasLocalAiAuth)} onQuery={setCommandQuery} onClose={() => setCommandOpen(false)} onChoose={chooseCommand} onToggleTask={toggleTaskDone} registerKeyHandler={(handler) => { commandKeyHandlerRef.current = handler; }} /></Suspense>}
       {!productDemo && <Suspense fallback={null}><ShortcutAssistLayer lang={lang} cheatsheetOpen={shortcutsModalOpen} activeChord={activeChord} kbdSelection={kbdSelection} placing={Boolean(mobilePlacement)} onOpenCheatsheet={() => setShortcutsModalOpen(true)} onCloseCheatsheet={() => setShortcutsModalOpen(false)} onOpenSettingsShortcuts={() => { setShortcutsModalOpen(false); openSettingsSection("shortcuts"); }} /></Suspense>}
-      {!productDemo && voiceHudSession && voiceHostRef.current && <Suspense fallback={null}><VoiceQuickHud key={voiceHudSession.id} open pressedAt={voiceHudSession.pressedAt} shortcutReleased={voiceHudSession.released} lang={lang} dark={effectiveTheme === "dark"} shortcut={settings?.voiceHudShortcut || "Alt+N"} contextLabel={voiceContextLabel} host={voiceHostRef.current} onClose={() => setVoiceHudSession(null)} /></Suspense>}
+      {!productDemo && voiceHudSession && voiceHostRef.current && <Suspense fallback={null}><VoiceQuickHud key={voiceHudSession.id} open pressedAt={voiceHudSession.pressedAt} shortcutReleased={voiceHudSession.released} retriggerSeq={voiceHudSession.retriggerSeq} retriggerAt={voiceHudSession.retriggerAt} retriggerReleased={voiceHudSession.retriggerReleased} lang={lang} dark={effectiveTheme === "dark"} shortcut={settings?.voiceHudShortcut || "Alt+N"} contextLabel={voiceContextLabel} host={voiceHostRef.current} onClose={() => setVoiceHudSession(null)} /></Suspense>}
       {!productDemo && window.desktopApi && <Suspense fallback={null}><PostUpdateNotice lang={lang} compactLayout={compactLayout} onNavigate={openSettingsSection} /></Suspense>}
       {drag?.kind === "block" && drag.pointer && draggedTask && !timelineSnapActive && (
         <TaskDragLayer

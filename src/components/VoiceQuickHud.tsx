@@ -2,7 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AgentAppliedAction, Language } from "../types";
 import {
+  getStickyVoiceConversationId,
   recordBlobToWavBase64,
+  resetStickyVoiceConversation,
   runVoiceAudioToCommand,
   runVoiceHudAction,
   runVoiceTextCommand,
@@ -66,6 +68,7 @@ const OP_LABEL: Record<string, [string, string]> = {
   create: ["新增", "Added"],
   update: ["更新", "Updated"],
   schedule: ["排程", "Scheduled"],
+  reschedule: ["改期", "Moved"],
   unschedule: ["取消排程", "Unscheduled"],
   complete: ["完成", "Done"],
   checkin: ["打卡", "Checked in"],
@@ -90,6 +93,9 @@ export default function VoiceQuickHud({
   contextLabel,
   pressedAt,
   shortcutReleased = false,
+  retriggerSeq = 0,
+  retriggerAt = 0,
+  retriggerReleased = false,
   host,
   onClose,
 }: {
@@ -100,12 +106,18 @@ export default function VoiceQuickHud({
   contextLabel?: string;
   pressedAt?: number;
   shortcutReleased?: boolean;
+  retriggerSeq?: number;
+  retriggerAt?: number;
+  retriggerReleased?: boolean;
   host: VoiceHudHost;
   onClose: () => void;
 }) {
   const zh = lang === "zh";
   const [state, setState] = useState<HudVisualState>("holding");
   const [status, setStatus] = useState<VoiceHudStatusPayload | null>(null);
+  const [inlineVoiceMode, setInlineVoiceMode] = useState<"none" | "holding" | "locked" | "processing">("none");
+  const [inlineProcessingText, setInlineProcessingText] = useState("");
+  const [undoBusy, setUndoBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [followUpFocused, setFollowUpFocused] = useState(false);
@@ -113,7 +125,10 @@ export default function VoiceQuickHud({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [hovered, setHovered] = useState(false);
 
+  const hudRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef<HudVisualState>("holding");
+  const inlineVoiceRef = useRef<"none" | "holding" | "locked" | "processing">("none");
+  const conversationIdRef = useRef<string>(getStickyVoiceConversationId());
   const pressedAtRef = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -121,7 +136,7 @@ export default function VoiceQuickHud({
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const barsRef = useRef<Array<HTMLElement | null>>([]);
-  const smoothedRef = useRef<number[]>(new Array(10).fill(0.18));
+  const smoothedRef = useRef<number[]>(new Array(12).fill(0.18));
   const rafRef = useRef(0);
   const timerRef = useRef(0);
   const micDelayRef = useRef(0);
@@ -134,6 +149,8 @@ export default function VoiceQuickHud({
   const followUpRef = useRef<HTMLInputElement>(null);
 
   stateRef.current = state;
+  inlineVoiceRef.current = inlineVoiceMode;
+  if (status?.conversationId) conversationIdRef.current = status.conversationId;
 
   const suggestions = useMemo(() => {
     if (state !== "fallback-text") return [];
@@ -169,6 +186,16 @@ export default function VoiceQuickHud({
   };
 
   const emitStatus = (next: VoiceHudStatusPayload) => {
+    if (next.conversationId) conversationIdRef.current = next.conversationId;
+    if (inlineVoiceRef.current === "processing" && (next.phase === "transcribing" || next.phase === "thinking")) {
+      setInlineProcessingText(next.phase === "transcribing"
+        ? (zh ? "正在识别语音…" : "Transcribing…")
+        : (next.transcript ? `${zh ? "正在执行：" : "Running: "}${next.transcript}` : (zh ? "正在执行…" : "Working…")));
+      return;
+    }
+    setInlineVoiceMode("none");
+    setInlineProcessingText("");
+    setUndoBusy(false);
     setStatus(next);
     setState(next.phase);
     if (next.phase === "fallback-text") {
@@ -183,7 +210,7 @@ export default function VoiceQuickHud({
     if (!clean) return;
     setDraft("");
     setFollowUp("");
-    void runVoiceTextCommand(clean, host, emitStatus, options);
+    void runVoiceTextCommand(clean, host, emitStatus, { conversationId: options?.conversationId || conversationIdRef.current });
   };
 
   const chooseSuggestion = (item: UniversalSuggestionItem) => {
@@ -218,15 +245,68 @@ export default function VoiceQuickHud({
     if (!analyser) return;
     const data = new Uint8Array(analyser.frequencyBinCount);
     analyser.getByteFrequencyData(data);
-    const weights = [0.55, 0.72, 0.88, 1, 1.08, 1.08, 1, 0.88, 0.72, 0.55];
-    for (let i = 0; i < 10; i += 1) {
-      const sample = (data[i * 2 + 1] || 0) / 255;
-      const target = Math.max(0.18, Math.min(1, sample * 1.45 * weights[i]));
-      smoothedRef.current[i] += (target - smoothedRef.current[i]) * 0.34;
+    const weights = [0.48, 0.65, 0.82, 0.96, 1.08, 1.15, 1.15, 1.08, 0.96, 0.82, 0.65, 0.48];
+    let sum = 0;
+    for (let i = 0; i < 12; i += 1) {
+      const sample = (data[Math.min(data.length - 1, i + 1)] || 0) / 255;
+      sum += sample;
+      const target = Math.max(0.16, Math.min(1, sample * 1.65 * weights[i]));
+      smoothedRef.current[i] += (target - smoothedRef.current[i]) * 0.36;
       const el = barsRef.current[i];
-      if (el) el.style.height = `${Math.round(5 + smoothedRef.current[i] * 17)}px`;
+      if (el) el.style.height = `${Math.round(5 + smoothedRef.current[i] * 19)}px`;
     }
+    const energy = Math.min(1, Math.max(0.08, (sum / 12) * 2.1));
+    hudRef.current?.style.setProperty("--vhud-energy", energy.toFixed(3));
     rafRef.current = requestAnimationFrame(animateWave);
+  };
+
+  const startInlineRecording = async (mode: "holding" | "locked", triggerTime?: number) => {
+    const seq = ++startSeqRef.current;
+    cancelAll();
+    cancelledRef.current = false;
+    stopRequestedRef.current = false;
+    releaseHandledRef.current = false;
+    chunksRef.current = [];
+    pressedAtRef.current = triggerTime || Date.now();
+    setElapsedSec(0);
+    setInlineVoiceMode(mode);
+    setInlineProcessingText("");
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      if (cancelledRef.current || stopRequestedRef.current || seq !== startSeqRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        if (stopRequestedRef.current && seq === startSeqRef.current) setInlineVoiceMode("none");
+        return;
+      }
+      streamRef.current = stream;
+      try {
+        const ctx = new AudioContext();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 64;
+        src.connect(analyser);
+        ctxRef.current = ctx;
+        analyserRef.current = analyser;
+        animateWave();
+      } catch { /* audio visualization optional */ }
+
+      timerRef.current = window.setInterval(() => {
+        const nextSec = (Date.now() - pressedAtRef.current) / 1000;
+        if (nextSec >= 90) { void stopAndSubmit(); return; }
+        setElapsedSec(nextSec);
+      }, 250);
+
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      recorder.start(80);
+      recorderRef.current = recorder;
+    } catch {
+      if (cancelledRef.current || seq !== startSeqRef.current) return;
+      setInlineVoiceMode("none");
+    }
   };
 
   const startRecording = async (mode: "holding" | "locked" = "holding") => {
@@ -294,10 +374,14 @@ export default function VoiceQuickHud({
   };
 
   const stopAndSubmit = async () => {
+    const isInline = inlineVoiceRef.current === "holding" || inlineVoiceRef.current === "locked";
     const recorder = recorderRef.current;
     if (!recorder) {
       stopRequestedRef.current = true;
-      if (stateRef.current === "holding" || stateRef.current === "locked") {
+      if (isInline) {
+        cancelAll();
+        setInlineVoiceMode("none");
+      } else if (stateRef.current === "holding" || stateRef.current === "locked") {
         cancelAll();
         onClose();
       }
@@ -305,21 +389,28 @@ export default function VoiceQuickHud({
     }
     recorderRef.current = null;
     const durationMs = Date.now() - pressedAtRef.current;
-    emitStatus({ phase: "transcribing" });
+    if (isInline) {
+      setInlineVoiceMode("processing");
+      setInlineProcessingText(zh ? "正在识别语音…" : "Transcribing…");
+    } else {
+      emitStatus({ phase: "transcribing" });
+    }
     await new Promise<void>((resolve) => {
       recorder.addEventListener("stop", () => resolve(), { once: true });
       try { recorder.stop(); } catch { resolve(); }
     });
     stopAudio();
     if (cancelledRef.current || chunksRef.current.length === 0 || durationMs < 220) {
-      onClose();
+      if (isInline) setInlineVoiceMode("none");
+      else onClose();
       return;
     }
     try {
       const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
       const wavBase64 = await recordBlobToWavBase64(blob);
-      await runVoiceAudioToCommand({ audioBase64: wavBase64, mimeType: "audio/wav", durationMs, conversationId: status?.conversationId }, host, emitStatus);
+      await runVoiceAudioToCommand({ audioBase64: wavBase64, mimeType: "audio/wav", durationMs, conversationId: conversationIdRef.current }, host, emitStatus);
     } catch {
+      setInlineVoiceMode("none");
       emitStatus({ phase: "fallback-text", placeholder: zh ? "音频处理失败，改用文字…" : "Audio failed — type command…" });
     } finally {
       chunksRef.current = [];
@@ -327,6 +418,21 @@ export default function VoiceQuickHud({
   };
 
   const handleHoldRelease = () => {
+    if (inlineVoiceRef.current === "holding") {
+      const heldMs = Date.now() - pressedAtRef.current;
+      if (heldMs < HOLD_THRESHOLD_MS) {
+        cancelAll();
+        setInlineVoiceMode("none");
+        if (stateRef.current === "fallback-text" && !draft.trim()) {
+          onClose();
+        } else {
+          window.setTimeout(() => (followUpRef.current || inputRef.current)?.focus(), 10);
+        }
+        return;
+      }
+      void stopAndSubmit();
+      return;
+    }
     if (stateRef.current !== "holding" || releaseHandledRef.current) return;
     releaseHandledRef.current = true;
     const heldMs = Date.now() - pressedAtRef.current;
@@ -337,6 +443,22 @@ export default function VoiceQuickHud({
     }
     void stopAndSubmit();
   };
+
+  useEffect(() => {
+    if (!open || !retriggerSeq) return;
+    if (inlineVoiceRef.current === "locked") {
+      void stopAndSubmit();
+    } else if (stateRef.current === "locked") {
+      void stopAndSubmit();
+    } else if (stateRef.current === "done" || stateRef.current === "error" || stateRef.current === "clarify" || stateRef.current === "fallback-text") {
+      void startInlineRecording("holding", retriggerAt);
+    }
+  }, [retriggerSeq]);
+
+  useEffect(() => {
+    if (!open || !retriggerReleased) return;
+    if (inlineVoiceRef.current === "holding") handleHoldRelease();
+  }, [open, retriggerReleased, retriggerSeq]);
 
   useEffect(() => {
     if (!open) { cancelAll(); return; }
@@ -353,12 +475,12 @@ export default function VoiceQuickHud({
     if (!open) return;
     const hasRichReply = Boolean((status?.markdownReply || status?.reply || "").trim());
     const hasReceipts = Boolean(status?.applied?.length);
-    if (!hovered && !followUpFocused && (state === "undone" || (state === "done" && !hasRichReply && !hasReceipts))) {
+    if (!hovered && !followUpFocused && inlineVoiceMode === "none" && state === "undone") {
       clearAutoHide();
-      autoHideRef.current = window.setTimeout(onClose, state === "undone" ? 2000 : 4200);
+      autoHideRef.current = window.setTimeout(onClose, 2200);
     }
     return clearAutoHide;
-  }, [open, state, hovered, followUpFocused, onClose, status?.markdownReply, status?.reply, status?.applied?.length]);
+  }, [open, state, hovered, followUpFocused, inlineVoiceMode, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -424,6 +546,7 @@ export default function VoiceQuickHud({
   const alertIcon = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 8v5" /><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none" /></svg>;
 
   const showElapsed = state === "holding" && elapsedSec >= 1.5;
+  const voiceActive = state === "holding" || state === "locked" || state === "transcribing" || state === "thinking" || inlineVoiceMode !== "none";
   const displayMd = (status?.markdownReply || status?.reply || "").trim();
   const titleText = state === "undone" ? (zh ? "已撤回" : "Undone") : (status?.summary || (zh ? "已完成" : "Done"));
   const appliedList: AgentAppliedAction[] = Array.isArray(status?.applied) ? status!.applied! : [];
@@ -432,11 +555,54 @@ export default function VoiceQuickHud({
     || (state === "clarify");
   const canUndo = state === "done" && status?.undoable && (status.runId || status.localUndoId);
 
+  const renderWaveBars = () => (
+    <div className="df-vhud-wave">
+      {Array.from({ length: 12 }, (_, idx) => (
+        <i key={idx} ref={(el) => { barsRef.current[idx] = el; }} />
+      ))}
+    </div>
+  );
+
+  const renderInlineVoiceStrip = (fallback: React.ReactNode) => {
+    if (inlineVoiceMode === "holding") {
+      return (
+        <div className="df-vhud-inline-voice">
+          <button type="button" className="df-vhud-orb" aria-label={zh ? "停止并发送" : "Stop and send"} onClick={() => void stopAndSubmit()}>{micIcon}</button>
+          {renderWaveBars()}
+          {elapsedSec >= 1 && <span className="df-vhud-elapsed">{Math.floor(elapsedSec)}s</span>}
+        </div>
+      );
+    }
+    if (inlineVoiceMode === "locked") {
+      return (
+        <div className="df-vhud-inline-voice">
+          <span className="df-vhud-orb">{micIcon}</span>
+          {renderWaveBars()}
+          <div className="df-vhud-actions">
+            <button type="button" className="df-vhud-icon is-round" aria-label={zh ? "取消" : "Cancel"} onClick={() => { cancelAll(); setInlineVoiceMode("none"); }}>{closeIcon}</button>
+            <button type="button" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"} onClick={() => void stopAndSubmit()}>{sendIcon}</button>
+          </div>
+        </div>
+      );
+    }
+    if (inlineVoiceMode === "processing") {
+      return (
+        <div className="df-vhud-inline-voice">
+          <span className="df-vhud-orb is-sm" />
+          <span className="df-vhud-inline-label">{inlineProcessingText || (zh ? "正在识别并执行…" : "Transcribing & running…")}</span>
+        </div>
+      );
+    }
+    return fallback;
+  };
+
   return createPortal(
     <div className={`df-vhud-stage${dark ? " is-dark" : ""}`}>
       <div
+        ref={hudRef}
         className="df-vhud"
         data-state={state}
+        data-voice-active={voiceActive ? "true" : undefined}
         data-has-elapsed={showElapsed ? "true" : undefined}
         data-expanded={showBody ? "true" : undefined}
         role="status"
@@ -447,15 +613,11 @@ export default function VoiceQuickHud({
         {(state === "holding" || state === "locked") && (
           <div className="df-vhud-row">
             {state === "holding" ? (
-              <button type="button" className="df-vhud-mic" aria-label={zh ? "停止并发送" : "Stop and send"} onClick={() => void stopAndSubmit()}>{micIcon}</button>
+              <button type="button" className="df-vhud-orb" aria-label={zh ? "停止并发送" : "Stop and send"} onClick={() => void stopAndSubmit()}>{micIcon}</button>
             ) : (
-              <span className="df-vhud-mic">{micIcon}</span>
+              <span className="df-vhud-orb">{micIcon}</span>
             )}
-            <div className="df-vhud-wave">
-              {Array.from({ length: 10 }, (_, idx) => (
-                <i key={idx} ref={(el) => { barsRef.current[idx] = el; }} />
-              ))}
-            </div>
+            {renderWaveBars()}
             {showElapsed && <span className="df-vhud-elapsed">{Math.floor(elapsedSec)}s</span>}
             {state === "locked" && (
               <div className="df-vhud-actions">
@@ -468,13 +630,16 @@ export default function VoiceQuickHud({
         )}
 
         {(state === "transcribing" || state === "thinking") && (
-          <div className="df-vhud-row">
-            <span className="df-vhud-dot" />
-            <div className="df-vhud-text">
-              <div className="df-vhud-title">{state === "transcribing" ? (zh ? "正在识别语音…" : "Transcribing…") : (zh ? "正在执行…" : "Working…")}</div>
-              {status?.transcript && <div className="df-vhud-sub">{status.transcript}</div>}
+          <>
+            <div className="df-vhud-ribbon" />
+            <div className="df-vhud-row df-vhud-thinking-row">
+              <span className="df-vhud-orb is-sm" />
+              <div className="df-vhud-text">
+                <div className="df-vhud-title">{state === "transcribing" ? (zh ? "正在识别语音…" : "Transcribing…") : (zh ? "正在执行…" : "Working…")}</div>
+                {status?.transcript && <div className="df-vhud-sub">{status.transcript}</div>}
+              </div>
             </div>
-          </div>
+          </>
         )}
 
         {(state === "done" || state === "undone") && (
@@ -490,12 +655,29 @@ export default function VoiceQuickHud({
                   <button
                     type="button"
                     className="df-vhud-pill"
-                    onClick={() => void runVoiceHudAction({ type: "undo", runId: status?.runId, localUndoId: status?.localUndoId, conversationId: status?.conversationId }, host, emitStatus)}
+                    disabled={undoBusy}
+                    onClick={() => {
+                      setUndoBusy(true);
+                      void runVoiceHudAction({ type: "undo", runId: status?.runId, localUndoId: status?.localUndoId, conversationId: conversationIdRef.current }, host, emitStatus);
+                    }}
                   >
-                    {zh ? "撤回" : "Undo"}
+                    {undoBusy ? (zh ? "撤回中…" : "Undoing…") : (zh ? "撤回" : "Undo")}
                   </button>
                 )}
-                <button type="button" className="df-vhud-pill is-ghost" onClick={() => { host.openAiPanel(status?.conversationId); onClose(); }}>{zh ? "打开" : "Open"}</button>
+                {state === "done" && (
+                  <button
+                    type="button"
+                    className="df-vhud-icon"
+                    title={zh ? "新对话" : "New chat"}
+                    aria-label={zh ? "新对话" : "New chat"}
+                    onClick={() => {
+                      conversationIdRef.current = resetStickyVoiceConversation();
+                      setInlineVoiceMode("none");
+                      emitStatus({ phase: "fallback-text", conversationId: conversationIdRef.current });
+                    }}
+                  >+</button>
+                )}
+                <button type="button" className="df-vhud-pill is-ghost" onClick={() => { host.openAiPanel(conversationIdRef.current); onClose(); }}>{zh ? "打开" : "Open"}</button>
                 <button type="button" className="df-vhud-icon" aria-label={zh ? "关闭" : "Close"} onClick={onClose}>{closeIcon}</button>
               </div>
             </div>
@@ -537,22 +719,22 @@ export default function VoiceQuickHud({
                 )}
               </div>
             )}
-            {state === "done" && (
+            {state === "done" && renderInlineVoiceStrip(
               <form
                 className="df-vhud-followup"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  submitCommand(followUp, { conversationId: status?.conversationId });
+                  submitCommand(followUp, { conversationId: conversationIdRef.current });
                 }}
               >
-                <button type="button" className="df-vhud-icon" aria-label={zh ? "语音追问" : "Voice follow-up"} onClick={() => void startRecording("locked")}>{micIcon}</button>
+                <button type="button" className="df-vhud-icon" aria-label={zh ? "继续说" : "Voice follow-up"} title={zh ? `继续说（或长按 ${shortcut}）` : `Speak follow-up (or hold ${shortcut})`} onClick={() => void startInlineRecording("locked")}>{micIcon}</button>
                 <input
                   ref={followUpRef}
                   value={followUp}
                   onFocus={() => { setFollowUpFocused(true); clearAutoHide(); }}
                   onBlur={() => setFollowUpFocused(false)}
                   onChange={(e) => setFollowUp(e.target.value)}
-                  placeholder={zh ? "继续说或补充（如：改成下午 4 点）…" : "Follow up (e.g. move to 4pm)…"}
+                  placeholder={zh ? `继续说或长按 ${shortcut} 追问…` : `Follow up or hold ${shortcut}…`}
                 />
                 <button type="submit" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"}>{sendIcon}</button>
               </form>
@@ -644,38 +826,51 @@ export default function VoiceQuickHud({
                 <span className="df-vhud-meta-hint">{zh ? `按住 ${shortcut} 说话` : `Hold ${shortcut} to speak`}</span>
               </div>
               <div className="df-vhud-actions">
+                <button
+                  type="button"
+                  className="df-vhud-icon"
+                  title={zh ? "新对话" : "New chat"}
+                  aria-label={zh ? "新对话" : "New chat"}
+                  onClick={() => {
+                    conversationIdRef.current = resetStickyVoiceConversation();
+                    setInlineVoiceMode("none");
+                    setDraft("");
+                  }}
+                >+</button>
                 <span className="df-vhud-kbd">Esc</span>
                 <button type="button" className="df-vhud-icon" aria-label={zh ? "关闭" : "Close"} onClick={onClose}>{closeIcon}</button>
               </div>
             </div>
-            <form
-              className="df-vhud-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const picked = draft.trim() ? suggestions[activeIndex] : undefined;
-                if (picked && activeIndex > 0) chooseSuggestion(picked);
-                else if (draft.trim()) submitCommand(draft, { conversationId: status?.conversationId });
-                else if (suggestions[activeIndex]) chooseSuggestion(suggestions[activeIndex]);
-              }}
-            >
-              <button type="button" className="df-vhud-icon is-round" aria-label={zh ? "改用语音" : "Switch to voice"} title={zh ? "改用语音" : "Switch to voice"} onClick={() => void startRecording("locked")}>{micIcon}</button>
-              <input
-                ref={inputRef}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (suggestions.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-                    e.preventDefault();
-                    setActiveIndex((idx) => (idx + (e.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
-                  } else if (e.key === "Tab" && suggestions[activeIndex]?.commandText) {
-                    e.preventDefault();
-                    setDraft(suggestions[activeIndex].commandText!);
-                  }
+            {renderInlineVoiceStrip(
+              <form
+                className="df-vhud-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const picked = draft.trim() ? suggestions[activeIndex] : undefined;
+                  if (picked && activeIndex > 0) chooseSuggestion(picked);
+                  else if (draft.trim()) submitCommand(draft, { conversationId: conversationIdRef.current });
+                  else if (suggestions[activeIndex]) chooseSuggestion(suggestions[activeIndex]);
                 }}
-                placeholder={status?.placeholder || (zh ? "输入任何指令，Enter 直接执行（/ 查看技能）…" : "Type any command, Enter to run (/ for skills)…")}
-              />
-              <button type="submit" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"}>{sendIcon}</button>
-            </form>
+              >
+                <button type="button" className="df-vhud-icon is-round" aria-label={zh ? "改用语音" : "Switch to voice"} title={zh ? "改用语音" : "Switch to voice"} onClick={() => void startInlineRecording("locked")}>{micIcon}</button>
+                <input
+                  ref={inputRef}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (suggestions.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                      e.preventDefault();
+                      setActiveIndex((idx) => (idx + (e.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
+                    } else if (e.key === "Tab" && suggestions[activeIndex]?.commandText) {
+                      e.preventDefault();
+                      setDraft(suggestions[activeIndex].commandText!);
+                    }
+                  }}
+                  placeholder={status?.placeholder || (zh ? "输入任何指令，Enter 直接执行（/ 查看技能）…" : "Type any command, Enter to run (/ for skills)…")}
+                />
+                <button type="submit" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"}>{sendIcon}</button>
+              </form>
+            )}
             {suggestions.length > 0 && (
               <div className="df-vhud-suggestions" role="listbox">
                 {suggestions.map((item, idx) => (

@@ -7,6 +7,7 @@ const OP_LABEL: Record<AgentOperation, [string, string]> = {
   create: ["创建", "Create"],
   update: ["更新", "Update"],
   schedule: ["安排", "Schedule"],
+  reschedule: ["改期", "Reschedule"],
   unschedule: ["取消排程", "Unschedule"],
   complete: ["完成", "Complete"],
   checkin: ["打卡", "Check in"],

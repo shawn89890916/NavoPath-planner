@@ -358,7 +358,7 @@ body:has(.df-mobile-more-menu, .df-workspace-overlay) .df-mobile-floating-action
   #root .df-app[data-phone-execution] .df-execute > .df-mobile-date-picker {
     left: 0; right: 0; margin: 0; box-sizing: border-box;
     padding: 8px 6px 12px; max-height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    border-radius: 0 0 var(--radius-card) var(--radius-card); border-bottom: 1px solid var(--paper-rule);
+    border-radius: 0; corner-shape: round; border-bottom: 1px solid var(--paper-rule);
     background: var(--surface-main);
   }
   @container (max-width: 245px) {

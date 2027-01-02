@@ -33,6 +33,123 @@ export type VoiceHudStatusPayload = {
 };
 
 const localUndoStore = new Map<string, () => Promise<void> | void>();
+let stickyVoiceConversationId = "";
+const voiceConversationHistory = new Map<string, Array<{ role: "user" | "assistant"; content: string }>>();
+
+export function getStickyVoiceConversationId(): string {
+  if (!stickyVoiceConversationId) stickyVoiceConversationId = makeVoiceUid("conversation");
+  return stickyVoiceConversationId;
+}
+
+export function setStickyVoiceConversationId(id: string): void {
+  if (id && typeof id === "string") stickyVoiceConversationId = id;
+}
+
+export function resetStickyVoiceConversation(): string {
+  stickyVoiceConversationId = makeVoiceUid("conversation");
+  return stickyVoiceConversationId;
+}
+
+function recordVoiceTurn(conversationId: string, userText: string, assistantText: string): void {
+  if (!conversationId) return;
+  const prev = voiceConversationHistory.get(conversationId) || [];
+  const next = [...prev];
+  if (userText.trim()) next.push({ role: "user", content: userText.trim().slice(0, 2000) });
+  if (assistantText.trim()) next.push({ role: "assistant", content: assistantText.trim().slice(0, 2000) });
+  voiceConversationHistory.set(conversationId, next.slice(-20));
+}
+
+function mergedVoiceHistory(data: PlannerData | null, conversationId: string): Array<{ role: "user" | "assistant"; content: string }> {
+  const existingConv = (data?.aiConversations || []).find((item) => item.id === conversationId);
+  const stored = existingConv?.messages?.length
+    ? toAiHistory([], [], existingConv.messages)
+        .filter((m): m is { role: "user" | "assistant"; content: string } => m.role === "user" || m.role === "assistant")
+        .map((m) => ({ role: m.role, content: m.content }))
+    : [];
+  const cached = voiceConversationHistory.get(conversationId) || [];
+  if (!cached.length) return stored.slice(-20);
+  if (cached.length >= stored.length) return cached.slice(-20);
+  return [
+    ...stored,
+    ...cached.filter((c) => !stored.some((s) => s.role === c.role && s.content === c.content)),
+  ].slice(-20);
+}
+
+function localNowClock(): { currentDate: string; currentTime: string; timezone: string } {
+  const d = new Date();
+  const timezone = (() => {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai"; } catch { return "Asia/Shanghai"; }
+  })();
+  const currentDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const currentTime = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return { currentDate, currentTime, timezone };
+}
+
+function clockToMins(clock?: string): number {
+  const m = /^(\d{2}):(\d{2})$/.exec(String(clock || ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+}
+
+function findCurrentTaskNow(data: PlannerData | null, ui: VoiceUiState | undefined, currentDate: string, currentTime: string) {
+  const tasks = data?.tasks || [];
+  if (!tasks.length) return null;
+  const nowMin = clockToMins(currentTime);
+  const slotOf = (t: PlannerData["tasks"][number]) => {
+    const rec = (t.timelineRecords || []).find((r) => (!r.executionStatus || r.executionStatus === "scheduled") && r.scheduledDate === currentDate)
+      || (t.timelineRecords || []).find((r) => !r.executionStatus || r.executionStatus === "scheduled");
+    if (rec?.scheduledDate && rec.scheduledStart && rec.scheduledEnd) {
+      let dur = clockToMins(rec.scheduledEnd) - clockToMins(rec.scheduledStart);
+      if (dur <= 0) dur += 24 * 60;
+      return { date: rec.scheduledDate, start: rec.scheduledStart, end: rec.scheduledEnd, durationMinutes: dur };
+    }
+    if (t.scheduledDate && t.scheduledStart && t.scheduledEnd) {
+      let dur = clockToMins(t.scheduledEnd) - clockToMins(t.scheduledStart);
+      if (dur <= 0) dur += 24 * 60;
+      return { date: t.scheduledDate, start: t.scheduledStart, end: t.scheduledEnd, durationMinutes: dur };
+    }
+    return {};
+  };
+  if (ui?.timerRunning && ui.timerTaskId) {
+    const t = tasks.find((x) => x.id === ui.timerTaskId);
+    if (t) return { id: t.id, title: t.title, projectId: t.projectId, ...slotOf(t), source: "running_timer" as const };
+  }
+  const todayBlocks: Array<{ task: PlannerData["tasks"][number]; start: string; end: string; startMin: number; endMin: number; durationMinutes: number }> = [];
+  for (const t of tasks) {
+    if (t.completed) continue;
+    for (const r of t.timelineRecords || []) {
+      if (r.scheduledDate === currentDate && (!r.executionStatus || r.executionStatus === "scheduled") && r.scheduledStart && r.scheduledEnd) {
+        const sm = clockToMins(r.scheduledStart);
+        let em = clockToMins(r.scheduledEnd);
+        if (em <= sm) em += 24 * 60;
+        if (sm >= 0) todayBlocks.push({ task: t, start: r.scheduledStart, end: r.scheduledEnd, startMin: sm, endMin: em, durationMinutes: em - sm });
+      }
+    }
+    if (t.scheduledDate === currentDate && t.scheduledStart && t.scheduledEnd) {
+      const sm = clockToMins(t.scheduledStart);
+      let em = clockToMins(t.scheduledEnd);
+      if (em <= sm) em += 24 * 60;
+      if (sm >= 0) todayBlocks.push({ task: t, start: t.scheduledStart, end: t.scheduledEnd, startMin: sm, endMin: em, durationMinutes: em - sm });
+    }
+  }
+  todayBlocks.sort((a, b) => a.startMin - b.startMin);
+  if (nowMin >= 0) {
+    const activeNow = todayBlocks.find((b) => b.startMin <= nowMin && nowMin < b.endMin);
+    if (activeNow) {
+      return { id: activeNow.task.id, title: activeNow.task.title, projectId: activeNow.task.projectId, date: currentDate, start: activeNow.start, end: activeNow.end, durationMinutes: activeNow.durationMinutes, source: "scheduled_now" as const };
+    }
+  }
+  if (ui?.focusedId) {
+    const t = tasks.find((x) => x.id === ui.focusedId);
+    if (t) return { id: t.id, title: t.title, projectId: t.projectId, ...slotOf(t), source: "ui_focused" as const };
+  }
+  if (nowMin >= 0 && todayBlocks.length) {
+    const recent = [...todayBlocks].reverse().find((b) => b.endMin <= nowMin && nowMin - b.endMin <= 45);
+    if (recent) return { id: recent.task.id, title: recent.task.title, projectId: recent.task.projectId, date: currentDate, start: recent.start, end: recent.end, durationMinutes: recent.durationMinutes, source: "recently_ended" as const };
+    const next = todayBlocks.find((b) => b.startMin >= nowMin);
+    if (next) return { id: next.task.id, title: next.task.title, projectId: next.task.projectId, date: currentDate, start: next.start, end: next.end, durationMinutes: next.durationMinutes, source: "next_upcoming" as const };
+  }
+  return null;
+}
 
 export function registerLocalVoiceUndo(fn: () => Promise<void> | void): string {
   const id = `lu_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 6)}`;
@@ -76,20 +193,39 @@ function deriveActiveContext(host: VoiceHudHost): ActiveUniversalContext {
 function deriveAmbientContext(host: VoiceHudHost): Record<string, unknown> {
   if (host.getContext) return host.getContext();
   const ui = host.getUiState?.();
-  if (!ui) return {};
+  const data = host.getData();
+  const { currentDate, currentTime, timezone } = localNowClock();
   const active = deriveActiveContext(host);
-  const focused = active.focusedTaskId ? host.getData()?.tasks.find((t) => t.id === active.focusedTaskId) : undefined;
-  return {
-    page: active.page,
-    timelineView: active.timelineView,
-    currentViewDate: active.currentViewDate,
-    timerStatus: {
-      taskId: ui.timerTaskId || "",
-      running: Boolean(ui.timerRunning),
-      elapsedSeconds: ui.timerElapsed || 0,
-    },
-    ...(focused ? { focusTask: { id: focused.id, title: focused.title, projectId: focused.projectId } } : {}),
+  const currentTaskNow = findCurrentTaskNow(data, ui, currentDate, currentTime);
+  const focused = active.focusedTaskId ? data?.tasks.find((t) => t.id === active.focusedTaskId) : undefined;
+  const viewDate = active.currentViewDate || currentDate;
+  const base: Record<string, unknown> = {
+    currentDate,
+    currentTime,
+    timezone,
+    page: active.page || "execute",
+    timelineView: active.timelineView || "daily",
+    currentViewDate: viewDate,
+    ...(ui ? {
+      timerStatus: {
+        taskId: ui.timerTaskId || "",
+        running: Boolean(ui.timerRunning),
+        elapsedSeconds: ui.timerElapsed || 0,
+      },
+    } : {}),
+    ...(currentTaskNow ? { currentTaskNow } : {}),
+    ...(focused ? { focusTask: { id: focused.id, title: focused.title, projectId: focused.projectId } } : (currentTaskNow ? { focusTask: { id: currentTaskNow.id, title: currentTaskNow.title, projectId: currentTaskNow.projectId } } : {})),
   };
+  if (!host.isCloud() && data) {
+    base.projects = (data.projects || []).filter((p) => !p.archivedAt && !p.completed).slice(0, 25).map((p) => ({ id: p.id, title: p.title }));
+    base.scheduledToday = (data.tasks || []).flatMap((t) => {
+      const recs = (t.timelineRecords || []).filter((r) => r.scheduledDate === viewDate && (!r.executionStatus || r.executionStatus === "scheduled")).map((r) => ({ id: t.id, title: t.title, start: r.scheduledStart, end: r.scheduledEnd }));
+      if (t.scheduledDate === viewDate && t.scheduledStart && t.scheduledEnd) recs.push({ id: t.id, title: t.title, start: t.scheduledStart, end: t.scheduledEnd });
+      return recs;
+    }).sort((a, b) => String(a.start).localeCompare(String(b.start))).slice(0, 25);
+    base.activeTasks = (data.tasks || []).filter((t) => !t.completed).slice(0, 30).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate, projectId: t.projectId }));
+  }
+  return base;
 }
 
 export type VoiceHudLocalOps = {
@@ -257,16 +393,78 @@ export function createLocalChatActionsApplier(
   getData: () => PlannerData | null,
   ops: VoiceHudLocalOps,
 ) {
-  return async (actions: AiAction[]): Promise<{ applied: AgentAppliedAction[]; localUndoId?: string }> => {
+  return async (actions: AiAction[], userText = ""): Promise<{ applied: AgentAppliedAction[]; localUndoId?: string }> => {
     const cur = getData();
     if (!cur || !actions.length) return { applied: [] };
     const prev = cur;
     const nowIso = ops.nowIso();
-    const nextTasks = [...cur.tasks];
+    let nextTasks = [...cur.tasks];
     const applied: AgentAppliedAction[] = [];
+    const isMoveUtterance = /(?:放到|移到|改到|挪到|推迟|延后|换到|调到|顺延|搬到|\bmove\b|\breschedule\b|\bpostpone\b|\bshift\b)/i.test(userText)
+      && !/(?:新建|创建|再建|添加|复制|克隆|copy|duplicate|create\s+new)/i.test(userText);
+
     for (const action of actions) {
+      const a = action as Record<string, any>;
+      if (a.type === "reschedule_task") {
+        const targetTitleNorm = typeof a.title === "string" ? a.title.trim().toLowerCase() : "";
+        const targetIdx = nextTasks.findIndex((t) => (typeof a.taskId === "string" && a.taskId && t.id === a.taskId) || (targetTitleNorm && t.title.trim().toLowerCase() === targetTitleNorm && !t.completed));
+        if (targetIdx >= 0) {
+          const existing = nextTasks[targetIdx];
+          const oldRec = (existing.timelineRecords || []).filter((r) => !r.executionStatus || r.executionStatus === "scheduled").slice(-1)[0];
+          const oldDur = oldRec?.scheduledStart && oldRec?.scheduledEnd ? Math.max(15, clockToMins(oldRec.scheduledEnd) - clockToMins(oldRec.scheduledStart)) : 0;
+          const dur = ops.normalizeDuration(Number(a.durationMinutes) || oldDur || Math.round((existing.estimatedHours || 0.5) * 60));
+          const date = typeof a.date === "string" ? a.date : oldRec?.scheduledDate || ops.todayIso();
+          const start = typeof a.start === "string" ? ops.normalizeStart(a.start) : oldRec?.scheduledStart || "14:00";
+          const rec = ops.createScheduledRecord(existing, date, start, dur);
+          const kept = (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled");
+          nextTasks[targetIdx] = { ...existing, scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, dueDate: existing.dueDate === oldRec?.scheduledDate ? date : existing.dueDate, timelineRecords: [...kept, rec], updatedAt: nowIso };
+          applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "reschedule", targetId: existing.id, title: existing.title, date, start, end: rec.scheduledEnd });
+          continue;
+        }
+      }
+      if (a.type === "unschedule_task") {
+        const targetIdx = nextTasks.findIndex((t) => typeof a.taskId === "string" && t.id === a.taskId);
+        if (targetIdx >= 0) {
+          const existing = nextTasks[targetIdx];
+          nextTasks[targetIdx] = { ...existing, scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled"), updatedAt: nowIso };
+          applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "unschedule", targetId: existing.id, title: existing.title });
+          continue;
+        }
+      }
+      if (a.type === "complete_task") {
+        const targetIdx = nextTasks.findIndex((t) => typeof a.taskId === "string" && t.id === a.taskId);
+        if (targetIdx >= 0) {
+          const existing = nextTasks[targetIdx];
+          nextTasks[targetIdx] = { ...existing, completed: true, completedAt: nowIso, updatedAt: nowIso };
+          applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "complete", targetId: existing.id, title: existing.title });
+          continue;
+        }
+      }
+      if (a.type === "delete_task") {
+        const targetIdx = nextTasks.findIndex((t) => typeof a.taskId === "string" && t.id === a.taskId);
+        if (targetIdx >= 0) {
+          const existing = nextTasks[targetIdx];
+          nextTasks = nextTasks.filter((t) => t.id !== existing.id);
+          applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "delete", targetId: existing.id, title: existing.title });
+          continue;
+        }
+      }
       if ((action.type === "create_scheduled_task" || action.type === "create_task") && action.title) {
-        const a = action as Record<string, any>;
+        // Duplicate-move guard for local chat mode: move existing task in-place instead of duplicating
+        if (isMoveUtterance) {
+          const dupIdx = nextTasks.findIndex((t) => !t.completed && t.title.trim().toLowerCase() === action.title!.trim().toLowerCase());
+          if (dupIdx >= 0) {
+            const existing = nextTasks[dupIdx];
+            const dur = ops.normalizeDuration(Number(a.durationMinutes) || Math.round((existing.estimatedHours || 0.5) * 60));
+            const date = typeof a.date === "string" ? a.date : ops.todayIso();
+            const start = typeof a.start === "string" ? ops.normalizeStart(a.start) : "14:00";
+            const rec = ops.createScheduledRecord(existing, date, start, dur);
+            const kept = (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled");
+            nextTasks[dupIdx] = { ...existing, scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, timelineRecords: [...kept, rec], updatedAt: nowIso };
+            applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "reschedule", targetId: existing.id, title: existing.title, date, start, end: rec.scheduledEnd });
+            continue;
+          }
+        }
         const dur = ops.normalizeDuration(Number(a.durationMinutes) || 30);
         const date = typeof a.date === "string" ? a.date : ops.todayIso();
         const start = typeof a.start === "string" ? ops.normalizeStart(a.start) : undefined;
@@ -283,7 +481,7 @@ export function createLocalChatActionsApplier(
       }
     }
     if (!applied.length) return { applied: [] };
-    await ops.saveTaskOp({ ...cur, tasks: nextTasks }, "create");
+    await ops.saveTaskOp({ ...cur, tasks: nextTasks }, "edit");
     const localUndoId = (ops.registerUndo || registerLocalVoiceUndo)(() => ops.saveData(prev));
     return { applied, localUndoId };
   };
@@ -304,7 +502,7 @@ export type VoiceHudHost = {
     applied?: AgentAppliedAction[];
     localUndoId?: string;
   } | null>;
-  applyLocalChatActions?: (actions: AiAction[]) => Promise<{
+  applyLocalChatActions?: (actions: AiAction[], userText?: string) => Promise<{
     applied: AgentAppliedAction[];
     localUndoId?: string;
   }>;
@@ -359,8 +557,10 @@ export function summarizeVoiceResult(lang: Language, reply: string, applied?: Ar
             ? (zh ? "已打卡" : "Checked in")
             : item.operation === "unschedule"
               ? (zh ? "已取消排程" : "Unscheduled")
-              : item.operation === "schedule"
-                ? (zh ? "已排程" : "Scheduled")
+              : item.operation === "reschedule"
+                ? (zh ? "已改期" : "Moved")
+                : item.operation === "schedule"
+                  ? (zh ? "已排程" : "Scheduled")
                 : item.operation === "delete"
                   ? (zh ? "已删除" : "Deleted")
                   : item.operation === "navigate"
@@ -427,7 +627,8 @@ export async function runVoiceTextCommand(
     emit(empty);
     return empty;
   }
-  const conversationId = options?.conversationId || makeVoiceUid("conversation");
+  const conversationId = options?.conversationId || getStickyVoiceConversationId();
+  setStickyVoiceConversationId(conversationId);
 
   // Layer 1: Instant deterministic local skills (<5ms, zero network latency).
   const runLocal = host.executeLocalSkill || (host.localOps ? createVoiceLocalSkillExecutor(host.getData, host.getSettings, host.localOps) : undefined);
@@ -440,6 +641,7 @@ export async function runVoiceTextCommand(
     if (instant) {
       const localResult = await runLocal(instant);
       if (localResult) {
+        recordVoiceTurn(conversationId, clean, localResult.summary);
         const done: VoiceHudStatusPayload = {
           phase: "done",
           source: "local",
@@ -463,8 +665,7 @@ export async function runVoiceTextCommand(
   const data = host.getData();
   const settings = host.getSettings();
   const localCfg = readLocalAiProviderConfig();
-  const existingConv = (data?.aiConversations || []).find((item) => item.id === conversationId);
-  const history = existingConv?.messages?.length ? toAiHistory([], [], existingConv.messages) : undefined;
+  const history = mergedVoiceHistory(data, conversationId);
   const userCreatedAt = new Date().toISOString();
   const userId = makeVoiceUid("chat");
   const assistantId = makeVoiceUid("chat");
@@ -475,7 +676,7 @@ export async function runVoiceTextCommand(
     model: localCfg.model,
     reasoningMode: settings?.reasoningMode || "instant",
     message: clean,
-    history,
+    history: history.length ? history : undefined,
     lang: host.lang,
     conversationId,
     context: { language: host.lang, ...ambientContext },
@@ -501,12 +702,14 @@ export async function runVoiceTextCommand(
     await host.refreshRemote().catch(() => undefined);
     host.applyClientActions(result.agent);
   } else if (!cloud && result.actions?.length && applyChat) {
-    const localApplied = await applyChat(result.actions).catch(() => null);
+    const localApplied = await applyChat(result.actions, clean).catch(() => null);
     if (localApplied && localApplied.applied.length > 0) {
       appliedActions = localApplied.applied;
       localUndoId = localApplied.localUndoId;
     }
   }
+
+  recordVoiceTurn(conversationId, clean, normalizeAiReply(result.reply || "") || summarizeVoiceResult(host.lang, result.reply, appliedActions));
 
   const currentData = host.getData();
   if (currentData && host.saveData) {
@@ -602,8 +805,13 @@ export async function runVoiceHudAction(
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<void> {
   const zh = host.lang === "zh";
+  if (payload.type === "new-conversation") {
+    const nextId = resetStickyVoiceConversation();
+    emit({ phase: "fallback-text", conversationId: nextId });
+    return;
+  }
   if (payload.type === "open-app") {
-    host.openAiPanel(payload.conversationId);
+    host.openAiPanel(payload.conversationId || getStickyVoiceConversationId());
     return;
   }
   if (payload.type === "focus-entity" && payload.entity) {
@@ -639,6 +847,7 @@ export async function runVoiceHudAction(
   }
   if (!payload.runId) return;
   if (payload.type === "undo") {
+    emit({ phase: "thinking", transcript: zh ? "正在撤回…" : "Undoing…", conversationId: payload.conversationId });
     const res = await decideAgentRun("agent_undo", payload.runId);
     if (res.ok) {
       await host.refreshRemote().catch(() => undefined);
@@ -792,7 +1001,7 @@ export function attachWebVoiceShortcut(
     if (e.key.toLowerCase() !== key && (!expectedCode || e.code !== expectedCode)) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!isOpen()) onPress(Date.now());
+    onPress(Date.now());
   };
   const onKeyUp = (e: KeyboardEvent) => {
     if (!isOpen()) return;

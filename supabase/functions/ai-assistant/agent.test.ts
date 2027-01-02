@@ -352,3 +352,40 @@ test("chains task create with timer start via fromCommandId and enriches applied
   assert.equal(result.applied[2].title, "set_theme");
   assert.equal(result.applied[2].detail, "dark");
 });
+
+test("reschedule moves a scheduled task in-place without duplicating, preserves completed records, allows self-overlap, and undoes cleanly", () => {
+  const workspace = data();
+  const completedRec = { id: "rec-done", taskId: "t1", scheduledDate: "2026-08-19", scheduledStart: "09:00", scheduledEnd: "10:00", executionStatus: "completed", createdAt: "2026-08-19T00:00:00.000Z" };
+  const scheduledRec = { id: "rec-cur", taskId: "t1", scheduledDate: "2026-08-20", scheduledStart: "11:30", scheduledEnd: "12:30", executionStatus: "scheduled", createdAt: "2026-08-20T00:00:00.000Z" };
+  workspace.tasks[0] = { ...task("t1", "Physics"), timelineRecords: [completedRec, scheduledRec] };
+  const initialCount = workspace.tasks.length;
+
+  // Shifting 11:30-12:30 -> 12:00-13:00 overlaps its own old slot; must succeed without duplicating
+  const moved = executeAgentCommands(workspace, {}, [
+    { id: "m1", entity: "task", operation: "reschedule", targetId: "t1", values: { date: "2026-08-20", start: "12:00" } },
+  ], { timestamp: "2026-08-20T04:00:00.000Z", timezone: "Asia/Shanghai" });
+  assert.equal(moved.data.tasks.length, initialCount);
+  const t1 = moved.data.tasks.find((item: { id: string }) => item.id === "t1");
+  assert.equal(t1.timelineRecords.length, 2);
+  assert.equal(t1.timelineRecords[0].executionStatus, "completed");
+  assert.equal(t1.timelineRecords[1].executionStatus, "scheduled");
+  assert.equal(t1.timelineRecords[1].scheduledStart, "12:00");
+  assert.equal(t1.timelineRecords[1].scheduledEnd, "13:00"); // duration preserved
+  assert.equal(moved.applied[0].date, "2026-08-20");
+  assert.equal(moved.applied[0].start, "12:00");
+  assert.equal(moved.applied[0].end, "13:00");
+
+  // schedule without keepExisting also replaces existing scheduled slot cleanly
+  const movedAgain = executeAgentCommands(moved.data, moved.settings, [
+    { id: "s2", entity: "task", operation: "schedule", targetId: "t1", values: { date: "2026-08-20", start: "14:00" } },
+  ], { timestamp: "2026-08-20T04:05:00.000Z", timezone: "Asia/Shanghai" });
+  const t1After = movedAgain.data.tasks.find((item: { id: string }) => item.id === "t1");
+  assert.equal(t1After.timelineRecords.filter((r: any) => r.executionStatus === "scheduled").length, 1);
+  assert.equal(t1After.timelineRecords[1].scheduledStart, "14:00");
+  assert.equal(t1After.timelineRecords[1].scheduledEnd, "15:00");
+
+  const undone = executeAgentCommands(moved.data, moved.settings, moved.inverseCommands, { allowInternalRestore: true });
+  const t1Restored = undone.data.tasks.find((item: { id: string }) => item.id === "t1");
+  assert.equal(t1Restored.timelineRecords[1].scheduledStart, "11:30");
+  assert.equal(t1Restored.timelineRecords[1].scheduledEnd, "12:30");
+});

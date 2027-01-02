@@ -42,6 +42,7 @@ function validIsoDate(value: unknown): value is string {
 import { buildConversationContinuation } from "./conversation.ts";
 import { runCloudDecision } from "./cloudDecision.ts";
 import { predictTaskWithJev, predictTaskWithOpenRouter, predictTaskWithTypeSafe, type JevTaskPrediction } from "./jevPrediction.ts";
+import { buildSemanticSearchMessages, parseSemanticSearchPayload, sanitizeSemanticSearchCandidates } from "./semanticSearch.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -377,11 +378,147 @@ function buildWorkspaceSignalsInfo(bodyContext: Record<string, unknown> | undefi
   return parts.join("\n");
 }
 
+function clockToMinutesSimple(clock?: string): number {
+  const m = /^(\d{2}):(\d{2})$/.exec(String(clock || ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+}
+
+export function resolveCurrentActiveTask(
+  data: Record<string, any>,
+  bodyContext: Record<string, unknown> | undefined,
+  currentDate: string,
+  currentTime: string,
+): {
+  id: string;
+  title: string;
+  projectId?: string;
+  date?: string;
+  start?: string;
+  end?: string;
+  durationMinutes?: number;
+  source: "running_timer" | "scheduled_now" | "ui_focused" | "recently_ended" | "next_upcoming";
+} | null {
+  const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+  const timerRaw = bodyContext?.timerStatus as Record<string, unknown> | undefined;
+  const nowMin = clockToMinutesSimple(currentTime);
+
+  const findScheduledSlot = (task: Record<string, any>, preferDate?: string) => {
+    const recs = (Array.isArray(task?.timelineRecords) ? task.timelineRecords : [])
+      .filter((r: any) => r && (!r.executionStatus || r.executionStatus === "scheduled") && r.scheduledDate && r.scheduledStart && r.scheduledEnd);
+    const matching = preferDate ? recs.find((r: any) => r.scheduledDate === preferDate) : recs[recs.length - 1];
+    if (matching) {
+      let dur = clockToMinutesSimple(matching.scheduledEnd) - clockToMinutesSimple(matching.scheduledStart);
+      if (dur <= 0) dur += 24 * 60;
+      return { date: matching.scheduledDate, start: matching.scheduledStart, end: matching.scheduledEnd, durationMinutes: dur };
+    }
+    if (task?.scheduledDate && task?.scheduledStart && task?.scheduledEnd) {
+      let dur = clockToMinutesSimple(task.scheduledEnd) - clockToMinutesSimple(task.scheduledStart);
+      if (dur <= 0) dur += 24 * 60;
+      return { date: task.scheduledDate, start: task.scheduledStart, end: task.scheduledEnd, durationMinutes: dur };
+    }
+    return {};
+  };
+
+  // 1. Running timer task
+  if (timerRaw?.running && typeof timerRaw.taskId === "string" && timerRaw.taskId) {
+    const found = tasks.find((t: any) => t?.id === timerRaw.taskId);
+    if (found) {
+      return { id: found.id, title: String(found.title || "").slice(0, 80), ...(found.projectId ? { projectId: found.projectId } : {}), ...findScheduledSlot(found, currentDate), source: "running_timer" };
+    }
+  }
+
+  // Gather today's active scheduled blocks sorted chronologically
+  const todayBlocks: Array<{ task: Record<string, any>; start: string; end: string; startMin: number; endMin: number; durationMinutes: number }> = [];
+  for (const t of tasks) {
+    if (!t || t.completed || t.archived) continue;
+    for (const r of Array.isArray(t.timelineRecords) ? t.timelineRecords : []) {
+      if (r?.scheduledDate === currentDate && (!r.executionStatus || r.executionStatus === "scheduled") && r.scheduledStart && r.scheduledEnd) {
+        const sm = clockToMinutesSimple(r.scheduledStart);
+        let em = clockToMinutesSimple(r.scheduledEnd);
+        if (em <= sm) em += 24 * 60;
+        if (sm >= 0) todayBlocks.push({ task: t, start: r.scheduledStart, end: r.scheduledEnd, startMin: sm, endMin: em, durationMinutes: em - sm });
+      }
+    }
+    if (t.scheduledDate === currentDate && t.scheduledStart && t.scheduledEnd) {
+      const sm = clockToMinutesSimple(t.scheduledStart);
+      let em = clockToMinutesSimple(t.scheduledEnd);
+      if (em <= sm) em += 24 * 60;
+      if (sm >= 0) todayBlocks.push({ task: t, start: t.scheduledStart, end: t.scheduledEnd, startMin: sm, endMin: em, durationMinutes: em - sm });
+    }
+  }
+  todayBlocks.sort((a, b) => a.startMin - b.startMin);
+
+  // 2. Scheduled block currently happening RIGHT NOW
+  if (nowMin >= 0) {
+    const activeNow = todayBlocks.find((b) => b.startMin <= nowMin && nowMin < b.endMin);
+    if (activeNow) {
+      return {
+        id: activeNow.task.id,
+        title: String(activeNow.task.title || "").slice(0, 80),
+        ...(activeNow.task.projectId ? { projectId: activeNow.task.projectId } : {}),
+        date: currentDate,
+        start: activeNow.start,
+        end: activeNow.end,
+        durationMinutes: activeNow.durationMinutes,
+        source: "scheduled_now",
+      };
+    }
+  }
+
+  // 3. Currently focused task in UI
+  const focusRaw = bodyContext?.focusTask as Record<string, unknown> | undefined;
+  if (focusRaw && typeof focusRaw.id === "string" && focusRaw.id) {
+    const found = tasks.find((t: any) => t?.id === focusRaw.id);
+    if (found && !found.archived) {
+      return {
+        id: found.id,
+        title: String(found.title || focusRaw.title || "").slice(0, 80),
+        ...(found.projectId ? { projectId: found.projectId } : {}),
+        ...findScheduledSlot(found, currentDate),
+        source: "ui_focused",
+      };
+    }
+  }
+
+  // 4. Recently ended (within 45m) or next upcoming scheduled task today
+  if (nowMin >= 0 && todayBlocks.length > 0) {
+    const recent = [...todayBlocks].reverse().find((b) => b.endMin <= nowMin && nowMin - b.endMin <= 45);
+    if (recent) {
+      return {
+        id: recent.task.id,
+        title: String(recent.task.title || "").slice(0, 80),
+        ...(recent.task.projectId ? { projectId: recent.task.projectId } : {}),
+        date: currentDate,
+        start: recent.start,
+        end: recent.end,
+        durationMinutes: recent.durationMinutes,
+        source: "recently_ended",
+      };
+    }
+    const upcoming = todayBlocks.find((b) => b.startMin >= nowMin);
+    if (upcoming) {
+      return {
+        id: upcoming.task.id,
+        title: String(upcoming.task.title || "").slice(0, 80),
+        ...(upcoming.task.projectId ? { projectId: upcoming.task.projectId } : {}),
+        date: currentDate,
+        start: upcoming.start,
+        end: upcoming.end,
+        durationMinutes: upcoming.durationMinutes,
+        source: "next_upcoming",
+      };
+    }
+  }
+
+  return null;
+}
+
 function buildAmbientWorkspaceSnapshot(
   profile: { data: Record<string, any>; settings: Record<string, any> },
   bodyContext: Record<string, unknown> | undefined,
   externalOccurrences: Array<Record<string, any>>,
   currentDate: string,
+  currentTime: string,
   timezone: string,
 ) {
   const viewDate = validIsoDate(bodyContext?.currentViewDate) ? bodyContext.currentViewDate : currentDate;
@@ -408,45 +545,67 @@ function buildAmbientWorkspaceSnapshot(
   const scheduledTasks = (Array.isArray(profile.data.tasks) ? profile.data.tasks : []).flatMap((t: any) => {
     const recs = (Array.isArray(t?.timelineRecords) ? t.timelineRecords : [])
       .filter((r: any) => r.scheduledDate === viewDate && (!r.executionStatus || r.executionStatus === "scheduled"))
-      .map((r: any) => ({ id: t.id, title: String(t.title || "").slice(0, 60), start: r.scheduledStart, end: r.scheduledEnd }));
+      .map((r: any) => ({ id: t.id, title: String(t.title || "").slice(0, 60), start: r.scheduledStart, end: r.scheduledEnd, ...(t.projectId ? { projectId: t.projectId } : {}) }));
     if (t?.scheduledDate === viewDate && t?.scheduledStart && t?.scheduledEnd) {
-      recs.push({ id: t.id, title: String(t.title || "").slice(0, 60), start: t.scheduledStart, end: t.scheduledEnd });
+      recs.push({ id: t.id, title: String(t.title || "").slice(0, 60), start: t.scheduledStart, end: t.scheduledEnd, ...(t.projectId ? { projectId: t.projectId } : {}) });
     }
     return recs;
-  }).slice(0, 20);
+  }).sort((a: any, b: any) => String(a.start || "").localeCompare(String(b.start || ""))).slice(0, 25);
 
   const externalToday = externalOccurrences
     .filter((occ: any) => occ && occ.status !== "cancelled" && occ.start_date <= viewDate && (occ.end_date || occ.start_date) >= viewDate)
     .slice(0, 10)
     .map((occ: any) => ({ title: String(occ.title || "").slice(0, 50), start_at: occ.start_at, end_at: occ.end_at, all_day: Boolean(occ.all_day) }));
 
+  const hasTodaySchedule = (t: any) =>
+    (Array.isArray(t?.timelineRecords) && t.timelineRecords.some((r: any) => r?.scheduledDate === currentDate && (!r.executionStatus || r.executionStatus === "scheduled")))
+    || t?.scheduledDate === currentDate
+    || t?.plannedForDate === currentDate;
+
   const openTasks = (Array.isArray(profile.data.tasks) ? profile.data.tasks : [])
     .filter((t: any) => t && !t.completed && !t.archived)
-    .sort((a: any, b: any) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")) || String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
-    .slice(0, 30)
-    .map((t: any) => ({
-      id: t.id,
-      title: String(t.title || "").slice(0, 70),
-      ...(t.projectId ? { projectId: t.projectId } : {}),
-      ...(t.dueDate ? { due: t.dueDate } : {}),
-      ...(t.priority ? { p: t.priority } : {}),
-      ...(t.plannedForDate ? { planned: t.plannedForDate } : {}),
-    }));
+    .sort((a: any, b: any) => {
+      const aToday = hasTodaySchedule(a) ? 0 : 1;
+      const bToday = hasTodaySchedule(b) ? 0 : 1;
+      if (aToday !== bToday) return aToday - bToday;
+      const aDueFuture = a.dueDate && a.dueDate >= currentDate ? 0 : 1;
+      const bDueFuture = b.dueDate && b.dueDate >= currentDate ? 0 : 1;
+      if (aDueFuture !== bDueFuture) return aDueFuture - bDueFuture;
+      return String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")) || String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999"));
+    })
+    .slice(0, 35)
+    .map((t: any) => {
+      const rec = (Array.isArray(t.timelineRecords) ? t.timelineRecords : []).find((r: any) => !r.executionStatus || r.executionStatus === "scheduled");
+      return {
+        id: t.id,
+        title: String(t.title || "").slice(0, 70),
+        ...(t.projectId ? { projectId: t.projectId } : {}),
+        ...(t.dueDate ? { due: t.dueDate } : {}),
+        ...(rec ? { scheduled: `${rec.scheduledDate} ${rec.scheduledStart}-${rec.scheduledEnd}` } : (t.scheduledDate && t.scheduledStart ? { scheduled: `${t.scheduledDate} ${t.scheduledStart}-${t.scheduledEnd || ""}` } : {})),
+        ...(t.priority ? { p: t.priority } : {}),
+        ...(t.plannedForDate ? { planned: t.plannedForDate } : {}),
+      };
+    });
 
   const habits = (Array.isArray(profile.data.habits) ? profile.data.habits : [])
     .filter((h: any) => h && !h.archived)
     .slice(0, 20)
     .map((h: any) => ({ id: h.id, title: String(h.title || "").slice(0, 60), freq: h.frequencyRule || "daily" }));
 
-  const focusRaw = bodyContext?.focusTask as Record<string, unknown> | undefined;
-  const focusTaskInfo = focusRaw && typeof focusRaw.id === "string"
-    ? `Focused task in UI: ${JSON.stringify({ id: focusRaw.id, title: focusRaw.title, projectId: focusRaw.projectId })}`
-    : "";
-
+  const currentActiveTask = resolveCurrentActiveTask(profile.data, bodyContext, currentDate, currentTime);
   const timerRaw = bodyContext?.timerStatus as Record<string, unknown> | undefined;
   const timerLine = timerRaw && typeof timerRaw === "object"
     ? `Timer: ${timerRaw.running ? "running" : "idle"}${timerRaw.taskId ? ` taskId=${timerRaw.taskId}` : ""}${timerRaw.elapsedSeconds ? ` elapsed=${Math.floor(Number(timerRaw.elapsedSeconds))}s` : ""}`
     : "";
+
+  const nowParts: string[] = [`RIGHT NOW (${currentDate} ${currentTime}):`];
+  if (currentActiveTask) {
+    nowParts.push(`currentActiveTask (what "现在的任务 / 当前任务 / 这个任务" refers to): ${JSON.stringify(currentActiveTask)}`);
+  } else {
+    nowParts.push("currentActiveTask: none active/focused right now.");
+  }
+  if (timerLine) nowParts.push(timerLine);
+  const focusTaskInfo = nowParts.join("\n");
 
   const freeSlots = findFreeSlotsForRange(profile.data, externalOccurrences, {
     date: viewDate,
@@ -454,12 +613,12 @@ function buildAmbientWorkspaceSnapshot(
     dayStart: "08:00",
     dayEnd: "23:00",
     timezone,
-  }).slice(0, 8);
+  }).slice(0, 10);
 
   return {
     projectsInfo: `UI state: page=${page}, view=${timelineView}, viewDate=${viewDate}${timerLine ? `, ${timerLine}` : ""}\nActive projects: ${JSON.stringify(projects)}`,
     scheduledTodayInfo: `Schedule on ${viewDate}:\n- Tasks: ${JSON.stringify(scheduledTasks)}\n- Courses/Events: ${JSON.stringify(expandedToday)}${externalToday.length ? `\n- External busy: ${JSON.stringify(externalToday)}` : ""}\n- Free slots (≥30m): ${JSON.stringify(freeSlots)}`,
-    activeTasksInfo: `Open tasks (top 30): ${JSON.stringify(openTasks)}${habits.length ? `\nActive habits: ${JSON.stringify(habits)}` : ""}`,
+    activeTasksInfo: `Open tasks (today's scheduled first, top 35): ${JSON.stringify(openTasks)}${habits.length ? `\nActive habits: ${JSON.stringify(habits)}` : ""}`,
     focusTaskInfo,
   };
 }
@@ -474,7 +633,7 @@ function agentPromptContext(profile: { data: Record<string, any>; settings: Reco
     .filter((memory: unknown): memory is Record<string, any> => Boolean(memory && typeof memory === "object" && !(memory as Record<string, unknown>).archived))
     .slice(-20)
     .map((memory: Record<string, any>) => ({ content: typeof memory.content === "string" ? memory.content : "", tags: Array.isArray(memory.tags) ? memory.tags : [] }));
-  const ambient = buildAmbientWorkspaceSnapshot(profile, bodyContext, externalOccurrences, currentDate, timezone);
+  const ambient = buildAmbientWorkspaceSnapshot(profile, bodyContext, externalOccurrences, currentDate, currentTime, timezone);
   return {
     language,
     currentDate,
@@ -525,6 +684,7 @@ async function runGlobalAgent(req: Request, params: {
   model: string;
   reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh";
   message: string;
+  history?: Array<{ role?: string; content?: string }>;
   context?: Record<string, unknown>;
   conversationId?: string;
   trigger?: "manual" | "start_brief" | "end_review";
@@ -551,10 +711,19 @@ async function runGlobalAgent(req: Request, params: {
     : {};
   const conversations = Array.isArray(workspace.profile.data.aiConversations) ? workspace.profile.data.aiConversations : [];
   const conversation = conversations.find((item: unknown): item is Record<string, any> => Boolean(item && typeof item === "object" && (item as Record<string, unknown>).id === params.conversationId));
-  const history = (Array.isArray(conversation?.messages) ? conversation.messages : [])
+  const storedHistory = (Array.isArray(conversation?.messages) ? conversation.messages : [])
     .filter((item: unknown): item is Record<string, any> => Boolean(item && typeof item === "object" && ((item as Record<string, unknown>).role === "user" || (item as Record<string, unknown>).role === "assistant") && typeof (item as Record<string, unknown>).content === "string"))
-    .slice(-20)
-    .map((item: Record<string, any>) => ({ role: item.role, content: item.content.slice(0, 3_000) }));
+    .map((item: Record<string, any>) => ({ role: item.role as "user" | "assistant", content: item.content.slice(0, 3_000) }));
+  const clientHistory = (Array.isArray(params.history) ? params.history : [])
+    .filter((item): item is { role: "user" | "assistant"; content: string } => Boolean(item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string" && item.content.trim()))
+    .map((item) => ({ role: item.role, content: item.content.slice(0, 3_000) }));
+  // Prefer the richer/fresher conversation history: if client supplied recent turns
+  // that aren't yet synced to Supabase, append or use them so follow-ups never lose context.
+  const history = (clientHistory.length >= storedHistory.length ? clientHistory : [
+    ...storedHistory,
+    ...clientHistory.filter((ch) => !storedHistory.some((sh) => sh.role === ch.role && sh.content === ch.content)),
+  ]).slice(-20);
+  const currentActiveTask = resolveCurrentActiveTask(workspace.profile.data, params.context, ctx.currentDate, ctx.currentTime || "09:00");
   const messages: Array<{ role: string; content: string }> = [
     { role: "system", content: globalAgentPrompt(ctx) },
     ...history,
@@ -701,6 +870,31 @@ async function runGlobalAgent(req: Request, params: {
     const autoCommands = decisions.filter((decision) => decision.risk === "auto").map((decision) => decision.command);
     const pendingCommands = decisions.filter((decision) => decision.risk === "confirm").map((decision) => decision.command);
     const forbidden = decisions.filter((decision) => decision.risk === "forbidden");
+    // Duplicate-move guardrail: if user asked to move/reschedule an existing task (not create/copy),
+    // reject any task.create that duplicates an open task or ignores currentActiveTask.
+    const isMoveIntent = /(?:放到|移到|改到|挪到|推迟|延后|换到|调到|顺延|搬到|\bmove\b|\breschedule\b|\bpostpone\b|\bpush\s+back\b|\bshift\b)/i.test(params.message);
+    const isExplicitCreateOrCopy = /(?:新建|创建|再建|添加|复制|克隆|copy|duplicate|create\s+new)/i.test(params.message);
+    if (isMoveIntent && !isExplicitCreateOrCopy && commandBatchRepairs < 2) {
+      const createdTasks = autoCommands.filter((c) => c.entity === "task" && c.operation === "create");
+      const hasMoveOp = autoCommands.some((c) => c.entity === "task" && (c.operation === "reschedule" || c.operation === "schedule" || c.operation === "unschedule" || c.operation === "update"));
+      const openTasksList = (Array.isArray(workspace.profile.data.tasks) ? workspace.profile.data.tasks : []).filter((t: any) => t && !t.completed && !t.archived);
+      const dupMatch = createdTasks.map((cmd) => {
+        const titleNorm = String(cmd.values?.title || "").trim().toLowerCase();
+        const existing = openTasksList.find((t: any) => titleNorm && String(t.title || "").trim().toLowerCase() === titleNorm);
+        return existing ? { cmd, target: existing } : null;
+      }).find(Boolean);
+      if (dupMatch || (createdTasks.length > 0 && !hasMoveOp && currentActiveTask)) {
+        commandBatchRepairs += 1;
+        const targetId = dupMatch ? dupMatch.target.id : currentActiveTask!.id;
+        const targetTitle = dupMatch ? dupMatch.target.title : currentActiveTask!.title;
+        messages.push({ role: "assistant", content });
+        messages.push({
+          role: "user",
+          content: `DUPLICATE_MOVE_DETECTED: The user asked to MOVE/RESCHEDULE an existing task, NOT create a copy. Do NOT use operation="create". Replace the create with {"id":"move_1","entity":"task","operation":"reschedule","targetId":"${targetId}","values":{"date":"YYYY-MM-DD","start":"HH:mm","end":"HH:mm"}} targeting "${targetTitle}". Return a corrected kind=final object.`,
+        });
+        continue;
+      }
+    }
     let execution: ReturnType<typeof executeAgentCommands> | null = null;
     if (autoCommands.length) {
       try {
@@ -813,10 +1007,21 @@ async function handleAgentDecision(req: Request, mode: string, body: Record<stri
   }
 
   const expectedRevision = Number(run.applied_revision ?? run.base_revision);
-  if (workspace.profile.revision !== expectedRevision) throw new Error("AGENT_PLAN_EXPIRED");
   if (mode === "agent_confirm") {
     const pendingBatch = validateAgentCommandBatch(run.pending_commands);
     if (!pendingBatch.valid || !pendingBatch.commands.length) throw new Error(pendingBatch.reason || "No pending commands");
+    if (workspace.profile.revision !== expectedRevision) {
+      const targetIds = pendingBatch.commands.map((c) => c.targetId).filter((id): id is string => Boolean(id));
+      const runCreatedMs = Date.parse(String(run.created_at || ""));
+      const allTargets = [...(workspace.profile.data.tasks || []), ...(workspace.profile.data.projects || []), ...(workspace.profile.data.habits || []), ...(workspace.profile.data.events || [])];
+      const stale = targetIds.some((id) => {
+        const hit = allTargets.find((t: any) => t?.id === id);
+        if (!hit) return true;
+        const updMs = Date.parse(String(hit.updatedAt || ""));
+        return Number.isFinite(runCreatedMs) && Number.isFinite(updMs) && updMs > runCreatedMs;
+      });
+      if (stale) throw new Error("AGENT_PLAN_EXPIRED");
+    }
     const commands = pendingBatch.commands;
     const decisions = applyAgentSafetyLevel(classifyAgentCommands(commands), workspace.profile.settings.aiSafetyLevel);
     if (decisions.some((decision) => decision.risk === "forbidden")) throw new Error("Forbidden command");
@@ -828,20 +1033,20 @@ async function handleAgentDecision(req: Request, mode: string, body: Record<stri
     const execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, commands, { busyOccurrences: externalOccurrences, timezone: typeof body.context?.timezone === "string" ? body.context.timezone : "Asia/Shanghai", integrations: externalSources });
     const inverseCommands = [...execution.inverseCommands, ...(Array.isArray(run.inverse_commands) ? run.inverse_commands : [])];
     const undoExpiresAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
-    const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId, expectedRevision, status: "applied", execution, commandLog: [...(run.command_log || [])], inverseCommands, undoExpiresAt });
+    const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId, expectedRevision: workspace.profile.revision, status: "applied", execution, commandLog: [...(run.command_log || [])], inverseCommands, undoExpiresAt });
     return { reply: zh ? "已执行确认的操作。" : "The confirmed actions were applied.", steps: [], actions: [], agent: { runId, applied: execution.applied, pending: [], clientActions: execution.clientActions, appliedRevision: applied.revision, undoExpiresAt } };
   }
 
   if (mode === "agent_undo") {
-    // Keep the undo action available from the original AI message. The run's
-    // revision check below still prevents applying a stale inverse after the
-    // workspace has changed.
+    if (run.undo_expires_at && Date.parse(String(run.undo_expires_at)) < Date.now()) throw new Error("UNDO_EXPIRED");
     const inverseBatch = validateAgentCommandBatch(run.inverse_commands, { allowInternalRestore: true });
     if (!inverseBatch.valid || !inverseBatch.commands.length) throw new Error(inverseBatch.reason || "Nothing to undo");
     const inverseCommands = inverseBatch.commands;
     const externalSources = await loadExternalSources(workspace.admin, workspace.userId);
     const execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, inverseCommands, { allowInternalRestore: true, integrations: externalSources });
-    const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId, expectedRevision, status: "undone", execution, commandLog: run.command_log || [], inverseCommands: [] });
+    // Restore entities against the latest revision so benign chat-history saves
+    // made right after the AI turn do not break 1-click Undo.
+    const applied = await applyAgentExecution({ workspaceId: workspace.workspaceId, userClient: workspace.userClient, runId, expectedRevision: workspace.profile.revision, status: "undone", execution, commandLog: run.command_log || [], inverseCommands: [] });
     return { reply: zh ? "已撤销本轮 AI 操作。" : "This AI run was undone.", steps: [], actions: [], agent: { runId, applied: execution.applied, pending: [], appliedRevision: applied.revision } };
   }
   throw new Error("Unknown agent decision");
@@ -1080,7 +1285,7 @@ serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: "Missing mode or message" }), { status: 400, headers: corsHeaders });
     }
 
-    const validModes = ["agent", "chat", "suggest_subtasks", "parse_task", "plan_day", "plan_schedule", "enrich_task", "import_schedule", "summarize_memory"];
+    const validModes = ["agent", "chat", "suggest_subtasks", "parse_task", "plan_day", "plan_schedule", "enrich_task", "import_schedule", "summarize_memory", "semantic_search"];
     if (!validModes.includes(mode)) {
       return new Response(
         JSON.stringify({ error: `Invalid mode. Must be one of: ${validModes.join(", ")}` }),
@@ -1092,6 +1297,45 @@ serve(async (req: Request) => {
     const supportedReasoning = providerConfig?.provider !== "deepseek" || /^deepseek-v4(?:\.\d+)?-(?:flash|pro)$/i.test(selectedModel);
     const selectedReasoning = supportedReasoning && (reasoningMode === "high" || reasoningMode === "xhigh" || ((reasoningMode === "low" || reasoningMode === "medium") && /^gpt-/i.test(selectedModel))) ? reasoningMode : "instant";
 
+    if (mode === "semantic_search") {
+      const requestId = crypto.randomUUID();
+      const language = detectLanguage(message, context?.language === "zh" ? "zh" : "en");
+      const candidates = sanitizeSemanticSearchCandidates(context?.candidates);
+      if (candidates.length === 0) {
+        return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], searchMatches: [], version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+      }
+      try {
+        const validIds = new Set(candidates.map((item) => item.id));
+        const raw = await callDeepSeek(
+          localProviderKey || apiKey,
+          selectedModel,
+          buildSemanticSearchMessages(message, candidates, language),
+          500,
+          "instant",
+          undefined,
+          localProviderKey ? providerConfig : undefined,
+          requestId,
+        );
+        const searchMatches = parseSemanticSearchPayload(raw, validIds);
+        return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], searchMatches, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+      } catch (err) {
+        const gatewayError = err instanceof AiGatewayError ? err : null;
+        console.warn("Semantic search failed", { requestId, code: gatewayError?.code || "AI_PROVIDER" });
+        return new Response(JSON.stringify({
+          ok: false,
+          reply: "",
+          actions: [],
+          searchMatches: [],
+          error: {
+            code: gatewayError?.code || "AI_PROVIDER",
+            retryable: gatewayError?.retryable ?? true,
+            requestId,
+            message: gatewayErrorMessage(gatewayError?.code || "AI_PROVIDER", gatewayError?.attempts[gatewayError.attempts.length - 1]?.detail),
+          },
+        }), { status: gatewayError?.code === "AI_AUTH" ? 401 : gatewayError?.code === "AI_RATE_LIMIT" ? 429 : 503, headers: corsHeaders });
+      }
+    }
+
     if (mode === "agent") {
       const requestId = crypto.randomUUID();
       try {
@@ -1102,6 +1346,7 @@ serve(async (req: Request) => {
           model: selectedModel,
           reasoningMode: selectedReasoning,
           message,
+          history,
           context,
           conversationId,
           trigger,

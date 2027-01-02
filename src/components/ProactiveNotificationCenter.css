@@ -24,7 +24,8 @@
 .df-proactive-center-item-copy p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
 .df-proactive-center-action { width: fit-content; min-height: 36px; padding: 0 8px; border: 1px solid var(--accent-active); border-radius: var(--radius-control); color: var(--accent-active); background: transparent; cursor: pointer; font: 600 12px var(--paper-sans); }
 .df-proactive-center-gap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.df-proactive-center-gap select, .df-proactive-gap-input { min-height: 36px; min-width: 0; flex: 1 1 180px; border: 0; border-bottom: 1px solid var(--paper-rule); color: var(--text-main); background: var(--input-bg); color-scheme: inherit; font: inherit; }
+.df-proactive-center-gap select, .df-proactive-gap-input,
+#root .df-app .df-proactive-center-gap select, #root .df-app .df-proactive-gap-input { min-height: 36px; min-width: 0; flex: 1 1 180px; border: 0; border-bottom: 1px solid var(--paper-rule); border-radius: 0; corner-shape: round; box-shadow: none; color: var(--text-main); background: var(--input-bg); color-scheme: inherit; font: inherit; }
 .df-proactive-center-action:disabled { opacity: .45; cursor: not-allowed; }
 .df-proactive-center-gap select option { background: var(--surface-raised); color: var(--text-main); }
 @media (max-width: 640px) { .df-proactive-center { padding: 16px; } }

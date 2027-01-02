@@ -12,10 +12,17 @@ vi.mock("react-dom", () => ({
 
 const LONG_REPLY = "第一行总结内容。\n第二行详细安排：下午 3 点完成设计评审，晚上 8 点整理复盘笔记。";
 
+let stickyConvId = "conversation_abc123";
+
 vi.mock("../voiceHudBridge", () => ({
+  getStickyVoiceConversationId: vi.fn(() => stickyConvId),
+  resetStickyVoiceConversation: vi.fn(() => {
+    stickyConvId = "conversation_new999";
+    return stickyConvId;
+  }),
   recordBlobToWavBase64: vi.fn(async () => "ZmFrZS13YXY="),
   runVoiceAudioToCommand: vi.fn(async (_p, _h, emit) => {
-    const payload = { phase: "done", summary: "已安排下午计划", reply: LONG_REPLY, conversationId: "conversation_abc123" };
+    const payload = { phase: "done", summary: "已安排下午计划", reply: LONG_REPLY, conversationId: "conversation_abc123", undoable: true, localUndoId: "lu_test_1" };
     emit(payload);
     return payload;
   }),
@@ -286,6 +293,67 @@ describe("VoiceQuickHud stop-on-release", () => {
     });
     expect(recorderStop).toHaveBeenCalledTimes(1);
     expect(trackStop).toHaveBeenCalled();
+    act(() => { tree.unmount(); });
+  });
+
+  it("follow-up mic keeps done card open with inline Gemini voice bar and Undo shows busy state", async () => {
+    const bridge = await import("../voiceHudBridge");
+    let resolveUndo!: (v?: unknown) => void;
+    vi.mocked(bridge.runVoiceHudAction).mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveUndo = () => resolve(); }),
+    );
+
+    const onClose = vi.fn();
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, {
+        open: true,
+        lang: "zh",
+        dark: false,
+        shortcut: "Alt+N",
+        pressedAt: Date.now(),
+        host: makeHost(),
+        onClose,
+      }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("done");
+
+    // Click follow-up mic -> keeps done card mounted and shows inline Gemini energy voice strip
+    const followUpMic = tree.root.findByProps({ "aria-label": "继续说" });
+    await act(async () => {
+      followUpMic.props.onClick();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("done");
+    expect(tree.root.findByProps({ className: "df-vhud-inline-voice" })).toBeTruthy();
+
+    // Click Undo -> immediately displays busy text while action resolves
+    const undoBtn = tree.root.findAllByType("button").find((btn) => btn.children.join("") === "撤回");
+    expect(undoBtn).toBeTruthy();
+    await act(async () => {
+      undoBtn!.props.onClick();
+      await Promise.resolve();
+    });
+    expect(undoBtn!.children.join("")).toBe("撤回中…");
+    expect(undoBtn!.props.disabled).toBe(true);
+
+    resolveUndo({ phase: "undone" });
+    await act(async () => { await Promise.resolve(); });
     act(() => { tree.unmount(); });
   });
 });

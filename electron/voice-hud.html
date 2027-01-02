@@ -71,6 +71,8 @@
     }
 
     .hud {
+      position: relative;
+      isolation: isolate;
       pointer-events: auto;
       background: var(--vhud-bg);
       color: var(--vhud-ink);
@@ -81,30 +83,131 @@
       transform-origin: center bottom;
       opacity: 0;
       transform: translateY(16px) scale(0.94);
+      --energy: 0.15;
+      --g-blue: #4285F4;
+      --g-violet: #8B5CF6;
+      --g-rose: #D96570;
+      --g-cyan: #38BDF8;
       transition:
         opacity 200ms var(--vhud-ease),
         transform 260ms var(--vhud-ease),
         width 280ms var(--vhud-ease),
         border-radius 240ms var(--vhud-ease),
-        padding 220ms var(--vhud-ease);
-      min-width: 146px;
+        padding 220ms var(--vhud-ease),
+        box-shadow 220ms ease,
+        border-color 220ms ease;
+      min-width: 168px;
       max-width: 580px;
+    }
+
+    .hud[data-voice-active="true"] {
+      border-color: rgba(139, 92, 246, 0.55);
+      box-shadow:
+        var(--vhud-shadow),
+        0 0 0 1px rgba(66, 133, 244, calc(0.28 + var(--energy) * 0.42)),
+        0 10px 34px rgba(139, 92, 246, calc(0.22 + var(--energy) * 0.34)),
+        0 4px 18px rgba(217, 101, 112, calc(0.14 + var(--energy) * 0.24));
     }
 
     .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
     .hud.is-closing { opacity: 0; transform: translateY(12px) scale(0.94); pointer-events: none; }
 
-    .hud[data-state="holding"] { width: 146px; padding: 8px 16px 8px 8px; border-radius: 999px; }
-    .hud[data-state="holding"][data-has-elapsed="true"] { width: 192px; }
-    .hud[data-state="locked"] { width: 276px; padding: 8px; border-radius: 999px; }
+    .hud[data-state="holding"] { width: 176px; padding: 8px 16px 8px 8px; border-radius: 999px; }
+    .hud[data-state="holding"][data-has-elapsed="true"] { width: 222px; }
+    .hud[data-state="locked"] { width: 300px; padding: 8px; border-radius: 999px; }
     .hud[data-state="transcribing"],
-    .hud[data-state="thinking"] { width: 380px; padding: 11px 14px; border-radius: 14px; }
+    .hud[data-state="thinking"] { width: 390px; padding: 11px 14px; border-radius: 14px; }
     .hud[data-state="fallback-text"] { width: 560px; padding: 0; border-radius: 16px; }
     .hud[data-state="done"],
     .hud[data-state="undone"],
     .hud[data-state="error"] { width: 540px; padding: 0; border-radius: 16px; }
     .hud[data-state="confirm"],
     .hud[data-state="clarify"] { width: 520px; padding: 0; border-radius: 16px; }
+
+    @keyframes geminiFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    @keyframes geminiOrb {
+      0%, 100% { transform: scale(calc(0.92 + var(--energy) * 0.16)); filter: saturate(1.1); }
+      50% { transform: scale(calc(1.04 + var(--energy) * 0.22)); filter: saturate(1.3); }
+    }
+    @keyframes geminiRing {
+      0% { transform: scale(0.92); opacity: 0.72; }
+      100% { transform: scale(calc(1.35 + var(--energy) * 0.55)); opacity: 0; }
+    }
+
+    .gemini-orb {
+      position: relative;
+      isolation: isolate;
+      z-index: 0;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      padding: 0;
+      border-radius: 999px;
+      background: linear-gradient(125deg, var(--g-blue), var(--g-violet), var(--g-rose), var(--g-cyan), var(--g-blue));
+      background-size: 300% 300%;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      animation: geminiFlow 2.8s ease infinite, geminiOrb 1.3s ease-in-out infinite;
+    }
+    button.gemini-orb { cursor: pointer; }
+    .gemini-orb::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 999px;
+      background: linear-gradient(125deg, var(--g-blue), var(--g-violet), var(--g-rose));
+      opacity: 0.45;
+      filter: blur(5px);
+      z-index: -1;
+      animation: geminiRing 1.45s ease-out infinite;
+    }
+
+    .energy-ribbon {
+      height: 3px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--g-blue), var(--g-violet), var(--g-rose), var(--g-cyan), var(--g-blue));
+      background-size: 260% 100%;
+      animation: geminiFlow 2s linear infinite;
+    }
+
+    .inline-voice {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px 9px 12px;
+      border-top: 1px solid rgba(139, 92, 246, 0.28);
+      background: linear-gradient(90deg, rgba(66, 133, 244, 0.12), rgba(139, 92, 246, 0.14), rgba(217, 101, 112, 0.11));
+      background-size: 220% 220%;
+      animation: geminiFlow 3s ease infinite;
+    }
+    .inline-voice::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--g-blue), var(--g-violet), var(--g-rose), var(--g-cyan), var(--g-blue));
+      background-size: 260% 100%;
+      animation: geminiFlow 1.8s linear infinite;
+    }
+    .inline-voice-label {
+      font: 560 12px/1.2 var(--vhud-font);
+      color: var(--vhud-ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+      min-width: 0;
+    }
 
     .row { display: flex; align-items: center; gap: 10px; min-height: 28px; }
     .card-head {
@@ -193,8 +296,17 @@
       50% { transform: scale(1.16); opacity: 0.25; }
     }
 
-    .wave { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 64px; }
-    .wave i { display: block; width: 3px; height: 5px; border-radius: 999px; background: var(--vhud-coral); transition: height 75ms ease-out; will-change: height; }
+    .wave { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 82px; }
+    .wave i {
+      display: block;
+      width: 3px;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, var(--g-cyan), var(--g-blue), var(--g-violet), var(--g-rose));
+      box-shadow: 0 0 8px rgba(139, 92, 246, calc(0.2 + var(--energy) * 0.45));
+      transition: height 65ms ease-out;
+      will-change: height;
+    }
     .elapsed { display: inline-flex; align-items: center; justify-content: flex-end; height: 28px; min-width: 34px; flex-shrink: 0; font: 600 12px/1 var(--vhud-mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--vhud-muted); }
     .elapsed:empty { display: none; }
 
@@ -359,7 +471,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       .hud, .wave i, .icon-btn, .pill-btn, .chip, .receipt { transition: none; }
-      .mic-core::after, .think-dot, .badge svg path.check { animation: none; stroke-dashoffset: 0; }
+      .mic-core::after, .gemini-orb, .gemini-orb::after, .energy-ribbon, .inline-voice, .inline-voice::before, .think-dot, .badge svg path.check { animation: none; stroke-dashoffset: 0; }
     }
   </style>
 </head>
@@ -386,8 +498,11 @@
     let followUpFocused = false;
     let startedAt = 0;
     let bars = [];
-    let smoothed = new Array(10).fill(0.18);
+    let smoothed = new Array(12).fill(0.18);
     const MIC_START_DELAY_MS = 180;
+    let inlineVoiceMode = "none"; // none | holding | locked | processing
+    let inlineProcessingText = "";
+    let lastPayload = {};
     let currentRunId = "";
     let currentLocalUndoId = "";
     let currentConversationId = "";
@@ -463,13 +578,14 @@
     }
 
     function waveHtml() {
-      return `<div class="wave">${Array.from({ length: 10 }, () => "<i></i>").join("")}</div>`;
+      return `<div class="wave">${Array.from({ length: 12 }, () => "<i></i>").join("")}</div>`;
     }
 
     const OP_LABEL = {
       create: ["新增", "Added"],
       update: ["更新", "Updated"],
       schedule: ["排程", "Scheduled"],
+      reschedule: ["改期", "Moved"],
       unschedule: ["取消排程", "Unscheduled"],
       complete: ["完成", "Done"],
       checkin: ["打卡", "Checked in"],
@@ -519,11 +635,51 @@
       api?.submitText({ text, conversationId: currentConversationId || undefined });
     }
 
+    function inlineVoiceHtml(fallbackFormHtml) {
+      if (inlineVoiceMode === "holding") {
+        return `<div class="inline-voice"><button type="button" class="gemini-orb" id="btn-stop-inline" title="${zh() ? "停止并发送" : "Stop and send"}">${MIC_SVG}</button>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
+      }
+      if (inlineVoiceMode === "locked") {
+        return `<div class="inline-voice"><span class="gemini-orb">${MIC_SVG}</span>${waveHtml()}<div class="actions"><button type="button" class="icon-btn round" id="btn-cancel-inline" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button type="button" class="icon-btn primary" id="btn-send-inline" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
+      }
+      if (inlineVoiceMode === "processing") {
+        return `<div class="inline-voice"><span class="gemini-orb">${MIC_SVG}</span><span class="inline-voice-label">${escapeHtml(inlineProcessingText || (zh() ? "正在识别并执行…" : "Transcribing & running…"))}</span></div>`;
+      }
+      return fallbackFormHtml;
+    }
+
+    function bindInlineControls() {
+      bars = Array.from(hud.querySelectorAll(".wave i"));
+      hud.querySelector("#btn-stop-inline")?.addEventListener("click", () => void stopAndSubmit());
+      hud.querySelector("#btn-send-inline")?.addEventListener("click", () => void stopAndSubmit());
+      hud.querySelector("#btn-cancel-inline")?.addEventListener("click", () => {
+        cancelRecording();
+        inlineVoiceMode = "none";
+        inlineProcessingText = "";
+        hud.dataset.voiceActive = "false";
+        api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
+        render(state, lastPayload);
+      });
+    }
+
+    function focusEditable(input) {
+      if (!input) return;
+      api?.setInteractive(true);
+      api?.setFocusable(true);
+      setTimeout(() => { try { input.focus(); } catch {} }, 10);
+    }
+
     function bindFollowUpInput() {
       const input = hud.querySelector("#followup-input");
       const form = hud.querySelector("#followup-form");
       const mic = hud.querySelector("#followup-mic");
       if (input) {
+        input.addEventListener("mousedown", () => {
+          followUpFocused = true;
+          clearAutoHide();
+          api?.setInteractive(true);
+          api?.setFocusable(true);
+        });
         input.addEventListener("focus", () => {
           followUpFocused = true;
           clearAutoHide();
@@ -532,9 +688,12 @@
         });
         input.addEventListener("blur", () => { followUpFocused = false; });
       }
-      mic?.addEventListener("click", () => {
+      mic?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        api?.setInteractive(true);
         api?.setFocusable(false);
-        void startRecording("locked");
+        void startInlineRecording("locked");
       });
       form?.addEventListener("submit", (e) => {
         e.preventDefault();
@@ -544,7 +703,9 @@
 
     function render(nextState, payload = {}) {
       state = nextState;
+      lastPayload = payload || {};
       hud.dataset.state = nextState;
+      hud.dataset.voiceActive = (nextState === "holding" || nextState === "locked" || nextState === "transcribing" || nextState === "thinking" || inlineVoiceMode !== "none") ? "true" : "false";
       delete hud.dataset.hasElapsed;
       if (payload.conversationId) currentConversationId = payload.conversationId;
       if (payload.contextLabel) contextLabel = payload.contextLabel;
@@ -553,7 +714,7 @@
       clearAutoHide();
 
       if (nextState === "holding") {
-        hud.innerHTML = `<div class="row"><button type="button" class="mic-core" id="btn-stop-holding" title="${zh() ? "停止并发送" : "Stop and send"}">${MIC_SVG}</button>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
+        hud.innerHTML = `<div class="row"><button type="button" class="gemini-orb" id="btn-stop-holding" title="${zh() ? "停止并发送" : "Stop and send"}">${MIC_SVG}</button>${waveHtml()}<span class="elapsed" id="elapsed"></span></div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
         hud.querySelector("#btn-stop-holding").onclick = () => stopAndSubmit();
         api?.setInteractive(false);
@@ -561,7 +722,7 @@
       }
 
       if (nextState === "locked") {
-        hud.innerHTML = `<div class="row"><span class="mic-core">${MIC_SVG}</span>${waveHtml()}<div class="actions"><button class="icon-btn round" id="btn-type" title="${zh() ? "改用文字" : "Type"}">${KEY_SVG}</button><button class="icon-btn round" id="btn-cancel" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button class="icon-btn primary" id="btn-send" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
+        hud.innerHTML = `<div class="row"><span class="gemini-orb">${MIC_SVG}</span>${waveHtml()}<div class="actions"><button class="icon-btn round" id="btn-type" title="${zh() ? "改用文字" : "Type"}">${KEY_SVG}</button><button class="icon-btn round" id="btn-cancel" title="${zh() ? "取消" : "Cancel"}">${CLOSE_SVG}</button><button class="icon-btn primary" id="btn-send" title="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></div></div>`;
         bars = Array.from(hud.querySelectorAll(".wave i"));
         hud.querySelector("#btn-type").onclick = () => { cancelRecording(); render("fallback-text", {}); };
         hud.querySelector("#btn-cancel").onclick = () => { cancelRecording(); dismiss(); };
@@ -573,7 +734,7 @@
       if (nextState === "transcribing" || nextState === "thinking") {
         const title = nextState === "transcribing" ? (zh() ? "正在识别语音…" : "Transcribing…") : (zh() ? "正在执行…" : "Working…");
         const sub = payload.transcript ? `<div class="status-sub">${escapeHtml(payload.transcript)}</div>` : "";
-        hud.innerHTML = `<div class="row"><span class="think-dot"></span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div></div>`;
+        hud.innerHTML = `<div class="energy-ribbon"></div><div class="row" style="padding:10px 14px"><span class="gemini-orb" style="width:22px;height:22px"></span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${sub}</div></div>`;
         api?.setInteractive(hovered);
         return;
       }
@@ -586,9 +747,10 @@
         currentRunId = payload.runId || "";
         currentLocalUndoId = payload.localUndoId || "";
         const canUndo = nextState === "done" && payload.undoable && (currentRunId || currentLocalUndoId);
-        const undoBtn = canUndo ? `<button class="pill-btn" id="btn-undo">${zh() ? "撤回" : "Undo"}</button>` : "";
-        const openBtn = `<button class="pill-btn ghost" id="btn-open">${zh() ? "打开" : "Open"}</button>`;
-        const closeBtn = `<button class="icon-btn" id="btn-close-done" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button>`;
+        const undoBtn = canUndo ? `<button type="button" class="pill-btn" id="btn-undo">${zh() ? "撤回" : "Undo"}</button>` : "";
+        const newBtn = nextState === "done" ? `<button type="button" class="icon-btn" id="btn-new-chat" title="${zh() ? "新对话" : "New chat"}">+</button>` : "";
+        const openBtn = `<button type="button" class="pill-btn ghost" id="btn-open">${zh() ? "打开" : "Open"}</button>`;
+        const closeBtn = `<button type="button" class="icon-btn" id="btn-close-done" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button>`;
         const promptHtml = nextState === "done" && payload.transcript ? `<div class="status-prompt">${escapeHtml(payload.transcript)}</div>` : "";
         const receiptsHtml = applied.length > 0 ? `<div class="receipts">${applied.slice(0, 8).map((item, idx) => {
           const op = (OP_LABEL[item.operation] || [item.operation, item.operation])[zh() ? 0 : 1];
@@ -598,23 +760,36 @@
           return `<button type="button" class="receipt" data-ridx="${idx}"><span class="receipt-dot"${dotStyle}></span><span class="receipt-kind">${escapeHtml(op)}</span><span class="receipt-title">${escapeHtml(item.title)}</span>${meta ? `<span class="receipt-meta">${escapeHtml(meta)}</span>` : ""}</button>`;
         }).join("")}</div>` : "";
         const mdHtml = rawMd && rawMd !== title ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
-        const followUpHtml = nextState === "done"
-          ? `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "语音追问" : "Voice follow-up"}">${MIC_SVG}</button><input id="followup-input" type="text" placeholder="${zh() ? "继续说或补充（如：改成下午 4 点）…" : "Follow up (e.g. move to 4pm)…"}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`
-          : "";
-        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${followUpHtml}`;
-        hud.querySelector("#btn-undo")?.addEventListener("click", () => api?.sendAction({ type: "undo", runId: currentRunId, localUndoId: currentLocalUndoId, conversationId: currentConversationId }));
-        hud.querySelector("#btn-open")?.addEventListener("click", () => { api?.sendAction({ type: "open-app", runId: currentRunId, conversationId: currentConversationId }); dismiss(); });
+        const followUpBase = `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Voice follow-up"}" title="${zh() ? `继续说（或长按 ${shortcutLabel}）` : `Speak follow-up (or hold ${shortcutLabel})`}">${MIC_SVG}</button><input id="followup-input" type="text" placeholder="${zh() ? `继续说或长按 ${escapeHtml(shortcutLabel)} 追问…` : `Follow up or hold ${escapeHtml(shortcutLabel)}…`}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
+        const followUpHtml = nextState === "done" ? inlineVoiceHtml(followUpBase) : "";
+        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${newBtn}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${followUpHtml}`;
+        hud.querySelector("#btn-undo")?.addEventListener("click", (e) => {
+          const btn = e.currentTarget;
+          btn.disabled = true;
+          btn.textContent = zh() ? "撤回中…" : "Undoing…";
+          api?.sendAction({ type: "undo", runId: currentRunId, localUndoId: currentLocalUndoId, conversationId: currentConversationId });
+        });
+        hud.querySelector("#btn-new-chat")?.addEventListener("click", () => {
+          currentConversationId = "";
+          inlineVoiceMode = "none";
+          api?.sendAction({ type: "new-conversation" });
+        });
+        hud.querySelector("#btn-open")?.addEventListener("click", () => {
+          api?.sendAction({ type: "open-app", runId: currentRunId, conversationId: currentConversationId });
+          setTimeout(() => dismiss(), 80);
+        });
         hud.querySelector("#btn-close-done")?.addEventListener("click", () => dismiss());
         hud.querySelectorAll("[data-ridx]").forEach((btn) => {
           btn.onclick = () => {
             const item = applied[Number(btn.getAttribute("data-ridx"))];
             if (item) api?.sendAction({ type: "focus-entity", entity: item.entity, targetId: item.targetId, date: item.date, start: item.start });
-            dismiss();
+            setTimeout(() => dismiss(), 60);
           };
         });
-        bindFollowUpInput();
+        if (inlineVoiceMode !== "none") bindInlineControls();
+        else bindFollowUpInput();
         api?.setInteractive(true);
-        if (nextState === "undone" || !hasBody) scheduleAutoHide(nextState === "undone" ? 2000 : 4500);
+        if (nextState === "undone") scheduleAutoHide(2200);
         return;
       }
 
@@ -673,38 +848,52 @@
         const starters = starterItems();
         const ctxHtml = contextLabel ? `<span class="ctx-pill">${escapeHtml(contextLabel)}</span>` : "";
         const suggHtml = starters.map((s, idx) => `<button type="button" class="suggestion" data-sidx="${idx}"><span class="s-badge ${s.cls}">${escapeHtml(s.badge)}</span><span class="s-title">${escapeHtml(s.title)}</span></button>`).join("");
-        hud.innerHTML = `<div class="meta-bar"><div class="meta-left">${ctxHtml}<span>${zh() ? `按住 ${escapeHtml(shortcutLabel)} 说话` : `Hold ${escapeHtml(shortcutLabel)} to speak`}</span></div><div class="actions"><span class="kbd">Esc</span><button type="button" class="icon-btn" id="btn-close-text" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div></div><form class="text-form" id="text-form"><button type="button" class="icon-btn round" id="btn-switch-voice" title="${zh() ? "改用语音" : "Switch to voice"}">${MIC_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form><div class="suggestions">${suggHtml}</div>`;
+        const inputRow = `<form class="text-form" id="text-form"><button type="button" class="icon-btn round" id="btn-switch-voice" title="${zh() ? "改用语音" : "Switch to voice"}">${MIC_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
+        hud.innerHTML = `<div class="meta-bar"><div class="meta-left">${ctxHtml}<span>${zh() ? `按住 ${escapeHtml(shortcutLabel)} 说话` : `Hold ${escapeHtml(shortcutLabel)} to speak`}</span></div><div class="actions"><button type="button" class="icon-btn" id="btn-new-chat-meta" title="${zh() ? "新对话" : "New chat"}">+</button><span class="kbd">Esc</span><button type="button" class="icon-btn" id="btn-close-text" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button></div></div>${inlineVoiceMode !== "none" ? inlineVoiceHtml(inputRow) : inputRow}<div class="suggestions">${suggHtml}</div>`;
         api?.setInteractive(true);
-        api?.setFocusable(true);
-        const input = hud.querySelector("#quick-input");
-        setTimeout(() => input?.focus(), 20);
         hud.querySelector("#btn-close-text").onclick = () => dismiss();
-        hud.querySelector("#btn-switch-voice").onclick = () => { api?.setFocusable(false); void startRecording("locked"); };
+        hud.querySelector("#btn-new-chat-meta").onclick = () => {
+          currentConversationId = "";
+          inlineVoiceMode = "none";
+          api?.sendAction({ type: "new-conversation" });
+        };
+        if (inlineVoiceMode !== "none") {
+          bindInlineControls();
+        } else {
+          const input = hud.querySelector("#quick-input");
+          api?.setFocusable(true);
+          setTimeout(() => input?.focus(), 20);
+          input?.addEventListener("mousedown", () => { api?.setInteractive(true); api?.setFocusable(true); });
+          hud.querySelector("#btn-switch-voice").onclick = () => { void startInlineRecording("locked"); };
+          hud.querySelector("#text-form").onsubmit = (e) => {
+            e.preventDefault();
+            submitTextDirect(input.value);
+          };
+        }
         hud.querySelectorAll("[data-sidx]").forEach((btn) => {
           btn.onclick = () => {
             const s = starters[Number(btn.getAttribute("data-sidx"))];
             if (!s) return;
-            if (s.text.endsWith(" ")) {
+            const input = hud.querySelector("#quick-input");
+            if (s.text.endsWith(" ") && input) {
               input.value = s.text;
-              input.focus();
+              focusEditable(input);
             } else {
               submitTextDirect(s.text);
             }
           };
         });
-        hud.querySelector("#text-form").onsubmit = (e) => {
-          e.preventDefault();
-          submitTextDirect(input.value);
-        };
         return;
       }
 
       if (nextState === "error") {
         const title = payload.error || (zh() ? "执行失败" : "Failed");
-        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div><div class="actions"><button class="pill-btn" id="btn-type-err">${zh() ? "重试" : "Retry"}</button><button class="icon-btn" id="btn-close-err">${CLOSE_SVG}</button></div></div><form class="followup" id="followup-form"><input id="followup-input" type="text" placeholder="${zh() ? "换个说法或补充信息重试…" : "Rephrase or add details…"}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
-        hud.querySelector("#btn-type-err").onclick = () => render("fallback-text", {});
+        const followBase = `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Voice follow-up"}">${MIC_SVG}</button><input id="followup-input" type="text" placeholder="${zh() ? "换个说法或补充信息重试…" : "Rephrase or add details…"}" autocomplete="off" /><button type="submit" class="icon-btn primary">${SEND_SVG}</button></form>`;
+        hud.innerHTML = `<div class="card-head"><span class="badge coral">${ALERT_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div></div><div class="actions"><button type="button" class="pill-btn" id="btn-type-err">${zh() ? "重试" : "Retry"}</button><button type="button" class="icon-btn" id="btn-close-err">${CLOSE_SVG}</button></div></div>${inlineVoiceHtml(followBase)}`;
+        hud.querySelector("#btn-type-err").onclick = () => { inlineVoiceMode = "none"; render("fallback-text", {}); };
         hud.querySelector("#btn-close-err").onclick = () => dismiss();
-        bindFollowUpInput();
+        if (inlineVoiceMode !== "none") bindInlineControls();
+        else bindFollowUpInput();
         api?.setInteractive(true);
       }
     }
@@ -788,14 +977,73 @@
       if (!analyser) return;
       const data = new Uint8Array(analyser.frequencyBinCount);
       analyser.getByteFrequencyData(data);
-      const weights = [0.55, 0.72, 0.88, 1, 1.08, 1.08, 1, 0.88, 0.72, 0.55];
-      for (let i = 0; i < 10; i++) {
-        const sample = (data[i * 2 + 1] || 0) / 255;
-        const target = Math.max(0.18, Math.min(1, sample * 1.45 * weights[i]));
-        smoothed[i] += (target - smoothed[i]) * 0.34;
-        if (bars[i]) bars[i].style.height = `${Math.round(5 + smoothed[i] * 17)}px`;
+      const weights = [0.48, 0.65, 0.82, 0.96, 1.08, 1.15, 1.15, 1.08, 0.96, 0.82, 0.65, 0.48];
+      let sum = 0;
+      for (let i = 0; i < 12; i++) {
+        const sample = (data[Math.min(data.length - 1, i + 1)] || 0) / 255;
+        sum += sample;
+        const target = Math.max(0.16, Math.min(1, sample * 1.65 * weights[i]));
+        smoothed[i] += (target - smoothed[i]) * 0.36;
+        if (bars[i]) bars[i].style.height = `${Math.round(5 + smoothed[i] * 19)}px`;
       }
+      const energy = Math.min(1, Math.max(0.08, (sum / 12) * 2.1));
+      hud.style.setProperty("--energy", energy.toFixed(3));
       rafId = requestAnimationFrame(animateWave);
+    }
+
+    async function startInlineRecording(mode) {
+      const seq = ++startSeq;
+      cancelRecording();
+      cancelPending = false;
+      stopRequested = false;
+      stopInFlight = false;
+      chunks = [];
+      startedAt = Date.now();
+      inlineVoiceMode = mode;
+      inlineProcessingText = "";
+      hud.dataset.voiceActive = "true";
+      api?.setPhase?.(mode === "locked" ? "locked" : "holding-inline");
+      render(state, lastPayload);
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+      } catch {
+        if (cancelPending || stopRequested || seq !== startSeq) return;
+        inlineVoiceMode = "none";
+        hud.dataset.voiceActive = "false";
+        render(state, lastPayload);
+        return;
+      }
+      if (cancelPending || seq !== startSeq) { stopAudioGraph(); return; }
+      if (stopRequested) { stopAudioGraph(); inlineVoiceMode = "none"; render(state, lastPayload); return; }
+
+      try {
+        audioCtx = new AudioContext();
+        const src = audioCtx.createMediaStreamSource(mediaStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        src.connect(analyser);
+        animateWave();
+      } catch {}
+
+      timerId = setInterval(() => {
+        const sec = (Date.now() - startedAt) / 1000;
+        if (sec >= 90) { void stopAndSubmit(); return; }
+        const el = hud.querySelector("#elapsed");
+        if (el && sec >= 1.0) el.textContent = `${Math.floor(sec)}s`;
+      }, 250);
+
+      try {
+        recorder = new MediaRecorder(mediaStream);
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        recorder.start(80);
+      } catch {
+        stopAudioGraph();
+        inlineVoiceMode = "none";
+        render(state, lastPayload);
+      }
     }
 
     async function startRecording(mode) {
@@ -861,9 +1109,17 @@
 
     async function stopAndSubmit() {
       if (stopInFlight) return;
+      const isInline = inlineVoiceMode === "holding" || inlineVoiceMode === "locked";
       if (!recorder) {
         stopRequested = true;
-        if (state === "holding" || state === "locked") dismiss();
+        if (isInline) {
+          cancelRecording();
+          inlineVoiceMode = "none";
+          api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
+          render(state, lastPayload);
+        } else if (state === "holding" || state === "locked") {
+          dismiss();
+        }
         return;
       }
       stopInFlight = true;
@@ -871,7 +1127,13 @@
       recorder = null;
       const durationMs = Date.now() - startedAt;
 
-      render("transcribing");
+      if (isInline) {
+        inlineVoiceMode = "processing";
+        inlineProcessingText = zh() ? "正在识别语音…" : "Transcribing…";
+        render(state, lastPayload);
+      } else {
+        render("transcribing");
+      }
       await new Promise((resolve) => {
         activeRecorder.addEventListener("stop", resolve, { once: true });
         try { activeRecorder.stop(); } catch { resolve(); }
@@ -880,7 +1142,13 @@
 
       if (cancelPending || chunks.length === 0 || durationMs < 220) {
         stopInFlight = false;
-        if (!cancelPending) dismiss();
+        if (isInline) {
+          inlineVoiceMode = "none";
+          api?.setPhase?.(state === "fallback-text" ? "typing" : "result");
+          render(state, lastPayload);
+        } else if (!cancelPending) {
+          dismiss();
+        }
         return;
       }
 
@@ -889,6 +1157,7 @@
         const wavBase64 = await blobToWavBase64(blob);
         api?.submitAudio({ audioBase64: wavBase64, mimeType: "audio/wav", durationMs, conversationId: currentConversationId || undefined });
       } catch {
+        inlineVoiceMode = "none";
         render("fallback-text", { placeholder: zh() ? "音频处理失败，请直接输入…" : "Audio failed — type command…" });
       } finally {
         chunks = [];
@@ -922,7 +1191,8 @@
     api?.onTheme(setTheme);
     api?.onStart((payload) => {
       setTheme(payload);
-      currentConversationId = "";
+      inlineVoiceMode = "none";
+      inlineProcessingText = "";
       if (payload?.mode === "fallback-text") {
         cancelRecording();
         render("fallback-text", {});
@@ -931,8 +1201,17 @@
       void startRecording(payload?.mode === "holding" ? "holding" : "locked");
     });
     api?.onMode((payload) => {
-      if (payload?.mode === "fallback-text") {
+      if (payload?.mode === "inline-holding") {
+        void startInlineRecording("holding");
+      } else if (payload?.mode === "focus-followup") {
         cancelRecording();
+        inlineVoiceMode = "none";
+        inlineProcessingText = "";
+        render(state, lastPayload);
+        focusEditable(hud.querySelector("#followup-input") || hud.querySelector("#quick-input"));
+      } else if (payload?.mode === "fallback-text") {
+        cancelRecording();
+        inlineVoiceMode = "none";
         render("fallback-text", {});
       } else if (payload?.mode === "locked" && state === "holding") {
         render("locked");
@@ -941,6 +1220,15 @@
     api?.onStopAndSubmit(() => { void stopAndSubmit(); });
     api?.onStatus((payload) => {
       if (!payload || typeof payload !== "object") return;
+      if (inlineVoiceMode === "processing" && (payload.phase === "transcribing" || payload.phase === "thinking")) {
+        inlineProcessingText = payload.phase === "transcribing"
+          ? (zh() ? "正在识别语音…" : "Transcribing…")
+          : (payload.transcript ? `${zh() ? "正在执行：" : "Running: "}${payload.transcript}` : (zh() ? "正在执行…" : "Working…"));
+        render(state, lastPayload);
+        return;
+      }
+      inlineVoiceMode = "none";
+      inlineProcessingText = "";
       render(payload.phase || "done", payload);
     });
   </script>

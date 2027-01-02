@@ -1,6 +1,6 @@
 import { workspaceItemIcon } from "./workspaceItemIcon";
 import { useOrderPreview } from "../toolbar/useOrderPreview";
-import { Suspense, lazy, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { Language, Settings, TaskPaneSide, ToolbarItemId, ToolbarLayoutConfig } from "../types";
 import { extensionService } from "../extensions/service";
 import { getAppHeaderPlugins } from "../extensions/compactDock";
@@ -22,7 +22,7 @@ import {
   toolbarItemLabel,
   toPluginToolbarItemId,
 } from "../toolbar/toolbarModel";
-import { IconButton } from "./UiPrimitives";
+import { CloseButton, IconButton } from "./UiPrimitives";
 import {
   UiBellIcon,
   UiHistoryIcon,
@@ -79,6 +79,11 @@ export interface WorkspaceToolbarProps {
   onAddPlugins: () => void;
   onPluginSettings: (owner: string) => void;
   onOpenSearch: () => void;
+  searchOpen?: boolean;
+  searchQuery?: string;
+  onSearchQuery?: (value: string) => void;
+  onCloseSearch?: () => void;
+  onSearchKeyDown?: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   onOpenNotifications: () => void;
   onOpenSettings: () => void;
   onEditingChange: (editing: false | "toolbar" | "tasks" | "timeline") => void;
@@ -105,6 +110,11 @@ export function WorkspaceToolbar({
   onAddPlugins,
   onPluginSettings,
   onOpenSearch,
+  searchOpen,
+  searchQuery = "",
+  onSearchQuery,
+  onCloseSearch,
+  onSearchKeyDown,
   onOpenNotifications,
   onOpenSettings,
   onEditingChange,
@@ -113,7 +123,13 @@ export function WorkspaceToolbar({
   const snapshot = useSyncExternalStore(extensionService.subscribe, extensionService.getSnapshot);
   const [error, setError] = useState("");
   const [, setLayoutTick] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => subscribeLocalLayout(() => setLayoutTick((tick) => tick + 1)), []);
+  useEffect(() => {
+    if (!searchOpen || editing) return;
+    const frame = window.requestAnimationFrame(() => searchInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [searchOpen, editing]);
   const resolved = resolveWorkspaceLayout(settings, accountScope);
   const { taskPaneSide, toolbarLayout } = resolved;
   const onChangeLayout = (next: ToolbarLayoutConfig) => {
@@ -273,18 +289,64 @@ export function WorkspaceToolbar({
         }
         return <Suspense fallback={null}><WebDownloadCta lang={lang} /></Suspense>;
       case "builtin:search":
+        if (searchOpen && !editing) {
+          return (
+            <div className="df-toolbar-search-shell" data-expanded="true">
+              <span className="df-toolbar-search-icon" aria-hidden="true">
+                <UiSearchIcon size={16} />
+              </span>
+              <input
+                ref={searchInputRef}
+                className="df-toolbar-search-input"
+                type="search"
+                value={searchQuery}
+                aria-label={zh ? "搜索工作区" : "Search workspace"}
+                placeholder={zh ? "搜索任务、项目或指令…" : "Search tasks, projects, or commands…"}
+                onChange={(event) => onSearchQuery?.(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    onCloseSearch?.();
+                  } else {
+                    onSearchKeyDown?.(event);
+                  }
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="df-toolbar-search-clear"
+                  onClick={() => {
+                    onSearchQuery?.("");
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  {zh ? "清除" : "Clear"}
+                </button>
+              )}
+              <CloseButton
+                className="df-toolbar-search-close"
+                label={zh ? "关闭搜索" : "Close search"}
+                onClick={() => onCloseSearch?.()}
+              />
+            </div>
+          );
+        }
         return (
-          <button
-            className="df-user-avatar"
-            type="button"
-            onClick={() => { if (!editing) onOpenSearch(); }}
-            aria-label={zh ? "搜索" : "Search"}
-            data-shortcut-tip={zh ? "搜索" : "Search"}
-            data-shortcut-keys="Ctrl/Cmd+K"
-            data-shortcut-id="command-search"
-          >
-            <UiSearchIcon size={20} />
-          </button>
+          <div className="df-toolbar-search-shell">
+            <button
+              className="df-user-avatar"
+              type="button"
+              onClick={() => { if (!editing) onOpenSearch(); }}
+              aria-label={zh ? "搜索" : "Search"}
+              aria-expanded={Boolean(searchOpen)}
+              data-shortcut-tip={zh ? "搜索" : "Search"}
+              data-shortcut-keys="Ctrl/Cmd+K"
+              data-shortcut-id="command-search"
+            >
+              <UiSearchIcon size={20} />
+            </button>
+          </div>
         );
       case "builtin:notifications":
         return (

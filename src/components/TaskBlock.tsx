@@ -78,6 +78,7 @@ type TaskBlockProps = TaskBlockClassOptions & TaskBlockStyleOptions & {
   menuScope?: Exclude<Scope,"subtasks">;
   selectionBindings?: ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["selectable"]> | (ReturnType<NonNullable<ReturnType<typeof useMenuBindings>>["bind"]> & { selected?: boolean });
   as?: "article" | "div" | "button" | "section";
+  id?: string;
   children?: ReactNode;
   leading?: ReactNode;
   main?: ReactNode;
@@ -92,6 +93,7 @@ type TaskBlockProps = TaskBlockClassOptions & TaskBlockStyleOptions & {
   dataAttrs?: Record<string, string | undefined>;
   ariaLabel?: string;
   ariaPressed?: boolean;
+  ariaSelected?: boolean;
   ariaGrabbed?: boolean;
   onClick?: React.MouseEventHandler<HTMLElement>;
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
@@ -136,6 +138,7 @@ export const TaskBlock = React.forwardRef<HTMLElement, TaskBlockProps>(function 
   return (
     <Component
       ref={ref as never}
+      id={props.id}
       className={className}
       style={style}
       role={props.role}
@@ -146,6 +149,7 @@ export const TaskBlock = React.forwardRef<HTMLElement, TaskBlockProps>(function 
       draggable={props.draggable}
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
+      aria-selected={props.ariaSelected}
       aria-grabbed={props.ariaGrabbed}
       onClick={props.onClick}
       onKeyDown={e=>{bindings?.onKeyDown?.(e);if(!e.defaultPrevented)props.onKeyDown?.(e)}}

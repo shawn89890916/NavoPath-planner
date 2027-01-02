@@ -4,6 +4,7 @@ export type AgentOperation =
   | "create"
   | "update"
   | "schedule"
+  | "reschedule"
   | "unschedule"
   | "complete"
   | "checkin"
@@ -75,7 +76,7 @@ const DATA_COLLECTIONS: Partial<Record<AgentEntity, string>> = {
 };
 
 const ALLOWED_OPERATIONS: Record<AgentEntity, Set<AgentOperation>> = {
-  task: new Set(["create", "update", "schedule", "unschedule", "complete", "append_subtasks", "archive", "delete"]),
+  task: new Set(["create", "update", "schedule", "reschedule", "unschedule", "complete", "append_subtasks", "archive", "delete"]),
   project: new Set(["create", "update", "complete", "archive", "delete"]),
   habit: new Set(["create", "update", "checkin", "archive", "delete"]),
   note: new Set(["create", "update", "delete"]),
@@ -313,7 +314,17 @@ function absoluteLocalMinute(date: string, time: string) {
   return Math.floor(Date.parse(`${date}T00:00:00Z`) / 60_000) + clockMinutes(time);
 }
 
-function scheduleWouldConflict(data: Record<string, any>, targetId: string, date: string, start: string, end: string, busy: BusyOccurrence[], timeZone: string) {
+function scheduleWouldConflict(
+  data: Record<string, any>,
+  targetId: string,
+  date: string,
+  start: string,
+  end: string,
+  busy: BusyOccurrence[],
+  timeZone: string,
+  ignoreRecordIds?: Set<string>,
+  ignoreLegacySelf = false,
+) {
   const requestStart = absoluteLocalMinute(date, start);
   let requestEnd = absoluteLocalMinute(date, end);
   if (requestEnd <= requestStart) requestEnd += 24 * 60;
@@ -321,13 +332,14 @@ function scheduleWouldConflict(data: Record<string, any>, targetId: string, date
   for (const task of data.tasks || []) {
     for (const record of task.timelineRecords || []) {
       if (record.executionStatus && record.executionStatus !== "scheduled") continue;
+      if (ignoreRecordIds && record.id && ignoreRecordIds.has(record.id)) continue;
       if (!record.scheduledDate || !record.scheduledStart || !record.scheduledEnd) continue;
       const otherStart = absoluteLocalMinute(record.scheduledDate, record.scheduledStart);
       let otherEnd = absoluteLocalMinute(record.scheduledEndDate || record.scheduledDate, record.scheduledEnd);
       if (otherEnd <= otherStart) otherEnd += 24 * 60;
       if (overlaps(otherStart, otherEnd)) return true;
     }
-    if (task.id !== targetId && task.scheduledDate && task.scheduledStart && task.scheduledEnd) {
+    if ((!ignoreLegacySelf || task.id !== targetId) && task.id !== targetId && task.scheduledDate && task.scheduledStart && task.scheduledEnd) {
       const otherStart = absoluteLocalMinute(task.scheduledDate, task.scheduledStart);
       let otherEnd = absoluteLocalMinute(task.scheduledDate, task.scheduledEnd);
       if (otherEnd <= otherStart) otherEnd += 24 * 60;
@@ -912,25 +924,57 @@ export function executeAgentCommands(
     else if (command.operation === "append_subtasks" && command.entity === "task") {
       const subtasks = Array.isArray(command.values?.subtasks) ? command.values?.subtasks as Array<Record<string, unknown>> : [];
       collection[index] = { ...item, subtasks: [...(item.subtasks || []), ...subtasks.slice(0, 20).map((subtask, order) => ({ id: generatedId("subtask"), title: boundedText(subtask.title, 300), completed: false, done: false, order: (item.subtasks || []).length + order, createdAt: timestamp })).filter((subtask) => subtask.title)], updatedAt: timestamp };
-    } else if (command.operation === "schedule" && command.entity === "task") {
-      const date = boundedText(command.values?.date, 10, item.dueDate || timestamp.slice(0, 10));
-      const start = boundedText(command.values?.start, 5, "09:00");
-      const duration = Number(command.values?.durationMinutes) || 30;
-      if (!isQuarterHourTime(start)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
-      if (duration < 15 || duration > 1440 || duration % 15 !== 0) throw new Error("SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID");
-      if (command.values?.end !== undefined && command.values?.end !== null && command.values?.end !== "" && !isQuarterHourTime(command.values?.end)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
-      const end = boundedText(command.values?.end, 5, computeEndFromStartAndDuration(start, duration));
+    } else if ((command.operation === "schedule" || command.operation === "reschedule") && command.entity === "task") {
+      const recordId = boundedText(command.values?.recordId, 200);
       const executionStatus = command.values?.executionStatus === "completed" ? "completed" : "scheduled";
+      const replaceExisting = command.operation === "reschedule" || (executionStatus === "scheduled" && command.values?.keepExisting !== true);
+      const existingRecords = Array.isArray(item.timelineRecords) ? item.timelineRecords as Array<Record<string, any>> : [];
+      const toReplace = replaceExisting
+        ? existingRecords.filter((record) => (!record.executionStatus || record.executionStatus === "scheduled") && (!recordId || record.id === recordId))
+        : [];
+      const sourceRecord = toReplace[toReplace.length - 1];
+      let preservedDuration = 0;
+      if (sourceRecord?.scheduledStart && sourceRecord?.scheduledEnd) {
+        preservedDuration = clockMinutes(sourceRecord.scheduledEnd) - clockMinutes(sourceRecord.scheduledStart);
+        if (preservedDuration <= 0) preservedDuration += 24 * 60;
+      } else if (item.scheduledStart && item.scheduledEnd) {
+        preservedDuration = clockMinutes(item.scheduledEnd) - clockMinutes(item.scheduledStart);
+        if (preservedDuration <= 0) preservedDuration += 24 * 60;
+      } else if (typeof item.estimatedHours === "number" && Number.isFinite(item.estimatedHours) && item.estimatedHours > 0) {
+        preservedDuration = Math.max(15, Math.min(1440, Math.round((item.estimatedHours * 60) / 15) * 15));
+      }
+      const date = boundedText(command.values?.date ?? command.values?.scheduledDate, 10, sourceRecord?.scheduledDate || item.scheduledDate || item.dueDate || timestamp.slice(0, 10));
+      const start = boundedText(command.values?.start ?? command.values?.scheduledStart, 5, sourceRecord?.scheduledStart || item.scheduledStart || "09:00");
+      const rawDuration = command.values?.durationMinutes !== undefined && command.values?.durationMinutes !== null && command.values?.durationMinutes !== ""
+        ? Number(command.values.durationMinutes)
+        : (preservedDuration > 0 ? preservedDuration : 30);
+      const duration = Math.max(15, Math.min(1440, Math.round(rawDuration / 15) * 15));
+      if (!isQuarterHourTime(start)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
+      if (command.values?.durationMinutes !== undefined && command.values?.durationMinutes !== null && command.values?.durationMinutes !== "" && (Number(command.values.durationMinutes) < 15 || Number(command.values.durationMinutes) > 1440 || Number(command.values.durationMinutes) % 15 !== 0)) {
+        throw new Error("SCHEDULE_DURATION_MUST_USE_15_MINUTE_GRID");
+      }
+      const rawEnd = boundedText(command.values?.end ?? command.values?.scheduledEnd, 5);
+      if (rawEnd && !isQuarterHourTime(rawEnd)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
+      const end = rawEnd || computeEndFromStartAndDuration(start, duration);
       const engagement = normalizeEngagementValue(command.values?.engagement);
-      if (executionStatus === "scheduled" && scheduleWouldConflict(data, item.id, date, start, end, options.busyOccurrences || [], options.timezone || "UTC")) throw new Error("SCHEDULE_CONFLICT");
+      const ignoreIds = new Set(toReplace.map((r) => String(r.id)).filter(Boolean));
+      if (executionStatus === "scheduled" && scheduleWouldConflict(data, item.id, date, start, end, options.busyOccurrences || [], options.timezone || "UTC", ignoreIds.size ? ignoreIds : undefined, replaceExisting)) {
+        throw new Error("SCHEDULE_CONFLICT");
+      }
       const nextCompleted = executionStatus === "completed" && command.values?.completed !== false ? true : item.completed;
+      const retainedRecords = replaceExisting
+        ? existingRecords.filter((record) => !toReplace.includes(record))
+        : existingRecords;
+      const prevScheduledDate = sourceRecord?.scheduledDate || item.scheduledDate;
+      const nextDueDate = !item.dueDate || (replaceExisting && item.dueDate === prevScheduledDate) ? date : item.dueDate;
       collection[index] = {
         ...item,
-        dueDate: item.dueDate || date,
+        dueDate: nextDueDate,
+        ...(replaceExisting ? { scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined } : {}),
         completed: nextCompleted,
         ...(nextCompleted && !item.completedAt ? { completedAt: timestamp } : {}),
         ...(engagement !== undefined ? { engagement } : {}),
-        timelineRecords: [...(item.timelineRecords || []), {
+        timelineRecords: [...retainedRecords, {
           id: generatedId("record"),
           taskId: item.id,
           scheduledDate: date,
@@ -1022,7 +1066,7 @@ export function executeAgentCommands(
       operation: command.operation,
       targetId: command.targetId,
       title: titleFor(previous, command.entity),
-      ...(command.operation === "schedule" && lastRec ? { date: lastRec.scheduledDate, start: lastRec.scheduledStart, end: lastRec.scheduledEnd } : {}),
+      ...((command.operation === "schedule" || command.operation === "reschedule") && lastRec ? { date: lastRec.scheduledDate, start: lastRec.scheduledStart, end: lastRec.scheduledEnd } : {}),
       ...(command.operation === "reschedule_occurrence" && command.values ? {
         date: boundedText(command.values.toDate ?? command.values.date, 10) || undefined,
         start: boundedText(command.values.startTime ?? command.values.start, 5) || undefined,

@@ -29,6 +29,8 @@ function createFakeHarness({ platform = "win32", nowSeq = [0, 400], deferLoad = 
         },
         send: (channel, payload) => sent.push({ channel, payload }),
       };
+      this.ignoreMouseCalls = [];
+      this.focusableCalls = [];
     }
     triggerLoad() { this._finishLoad?.(); }
     isDestroyed() { return this.destroyed; }
@@ -36,8 +38,8 @@ function createFakeHarness({ platform = "win32", nowSeq = [0, 400], deferLoad = 
     setBounds() {}
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
-    setIgnoreMouseEvents() {}
-    setFocusable() {}
+    setIgnoreMouseEvents(...args) { this.ignoreMouseCalls.push(args); }
+    setFocusable(val) { this.focusableCalls.push(val); }
     showInactive() { this.shown = true; }
     show() { this.shown = true; }
     hide() { this.shown = false; }
@@ -129,6 +131,8 @@ test("short tap (<260ms) enters keyboard input mode without starting mic", async
   assert.equal(h.sent.some((item) => item.channel === "voice-hud:mode" && item.payload.mode === "fallback-text"), true);
 
   h.service.triggerShortcutForTest();
+  assert.equal(h.service.getPhase(), "holding-inline");
+  h.getWatcher().emitRelease();
   assert.equal(h.service.getPhase(), "idle");
   h.service.dispose();
 });
@@ -188,6 +192,66 @@ test("hold watcher crash/exit triggers onUnavailable and recovers holding phase"
   assert.equal(h.service.getPhase(), "holding");
   h.getWatcher().emitUnavailable();
   assert.equal(h.service.getPhase(), "typing");
+  h.service.dispose();
+});
+
+test("holding Alt+N while result card is open stays visible with inline-holding mode", async () => {
+  const h = createFakeHarness({ nowSeq: [1000, 1450, 2000, 2100] });
+  h.service.registerIpc();
+  h.service.initShortcut();
+
+  h.service.triggerShortcutForTest();
+  await new Promise((r) => setImmediate(r));
+  const setPhase = h.ipcListeners.get("voice-hud:set-phase");
+  const sender = { sender: h.getWindow().webContents };
+  setPhase(sender, "result");
+  assert.equal(h.service.getPhase(), "result");
+
+  // Long hold while result card is visible -> stays shown, emits inline-holding, submits on release
+  h.service.triggerShortcutForTest();
+  assert.equal(h.service.getPhase(), "holding-inline");
+  assert.equal(h.getWindow().shown, true);
+  assert.equal(
+    h.sent.some((item) => item.channel === "voice-hud:mode" && item.payload.mode === "inline-holding"),
+    true,
+  );
+
+  h.getWatcher().emitRelease();
+  assert.equal(h.service.getPhase(), "processing");
+  assert.equal(h.sent.some((item) => item.channel === "voice-hud:stop-and-submit"), true);
+
+  // Short tap while result card is visible -> focuses follow-up instead of closing
+  setPhase(sender, "result");
+  h.sent.length = 0;
+  h.service.triggerShortcutForTest();
+  assert.equal(h.service.getPhase(), "holding-inline");
+  h.getWatcher().emitRelease();
+  assert.equal(h.service.getPhase(), "result");
+  assert.equal(h.getWindow().shown, true);
+  assert.equal(
+    h.sent.some((item) => item.channel === "voice-hud:mode" && item.payload.mode === "focus-followup"),
+    true,
+  );
+  h.service.dispose();
+});
+
+test("voice-hud:set-interactive passes false without forward flag when interactive is true", async () => {
+  const h = createFakeHarness({ nowSeq: [1000, 1120] });
+  h.service.registerIpc();
+  h.service.initShortcut();
+
+  h.service.triggerShortcutForTest();
+  await new Promise((r) => setImmediate(r));
+  const win = h.getWindow();
+  win.ignoreMouseCalls.length = 0;
+
+  const setInteractive = h.ipcListeners.get("voice-hud:set-interactive");
+  const sender = { sender: win.webContents };
+  setInteractive(sender, true);
+  assert.deepEqual(win.ignoreMouseCalls.at(-1), [false]);
+
+  setInteractive(sender, false);
+  assert.deepEqual(win.ignoreMouseCalls.at(-1), [true, { forward: true }]);
   h.service.dispose();
 });
 

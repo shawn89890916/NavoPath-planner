@@ -44,3 +44,11 @@ test("chat prompt computes yesterday using UTC across month and year boundaries"
   const mar1 = chatPrompt({ ...context, currentDate: "2027-03-01", tomorrow: "2027-03-02", dayAfterTomorrow: "2027-03-03" });
   assert.match(mar1, /"昨天" → 2027-02-28/);
 });
+
+test("global agent prompt enforces RIGHT NOW grounding and in-place reschedule", () => {
+  const prompt = globalAgentPrompt(context);
+  assert.match(prompt, /RIGHT NOW/);
+  assert.match(prompt, /currentActiveTask/);
+  assert.match(prompt, /operation":"reschedule"/);
+  assert.match(prompt, /NEVER use `operation:"create"`/);
+});
