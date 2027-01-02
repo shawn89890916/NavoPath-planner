@@ -64,7 +64,7 @@ export async function exerciseUi(){
   finally{URL.createObjectURL=makeUrl;HTMLAnchorElement.prototype.click=anchorClick;}
   await click("Clear date filter");await tick();checkGeometry();
   window.metricsFixture.setTheme("dark");await tick();checkGeometry();
-  await selectView("Time","Time trend");await click("Completed schedule heatmap");await wait(()=>document.querySelector(".df-metric-calendar-grid"),"Completed schedule heatmap not loaded");checkGeometry();
+  await selectView("Time","Time trend");await click("Completed schedule heatmap");await wait(()=>document.querySelector(".df-heat-grid"),"Completed schedule heatmap not loaded");checkGeometry();
   await selectView("Engagement","Daily rating trend");checkGeometry();
   await selectView("Overview","Weekly rhythm");checkGeometry();
   const rhythmMode=document.querySelector("select.df-rhythm-mode");
