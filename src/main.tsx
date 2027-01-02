@@ -8416,16 +8416,18 @@ if (cached?.data && cached?.settings) {
     let stop = () => {};
     void import("./taskStartReminders").then(({ watchTaskStarts }) => {
       if (!active) return;
-      stop = watchTaskStarts(data.tasks, (task, time) => {
-        const title = lang === "zh" ? "任务开始" : "Task starting";
+      stop = watchTaskStarts(data.tasks, (task, time, early) => {
+        const title = early
+          ? (lang === "zh" ? "任务即将开始" : "Task starting soon")
+          : (lang === "zh" ? "任务开始" : "Task starting");
         const body = time + " · " + task;
         void loadProactiveAssistant().then((pa) => {
           if (!pa.showWorkspaceSystemNotification({ title, body })) showToast(body);
         }).catch(() => showToast(body));
-      });
+      }, settings.taskReminderLeadMinutes ?? 5);
     });
     return () => { active = false; stop(); };
-  }, [data?.tasks, settings?.taskStartRemindersEnabled, settings?.proactiveAssistantEnabled, lang]);
+  }, [data?.tasks, settings?.taskReminderLeadMinutes, settings?.taskStartRemindersEnabled, settings?.proactiveAssistantEnabled, lang]);
 
   useEffect(() => {
     const cloudUserId = authState?.mode === "cloud" ? authState.user?.id : undefined;

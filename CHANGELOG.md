@@ -2,6 +2,12 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 63
+
+#### 新增
+
+- 任务可提前 0–1440 分钟提醒，开始时仍会提醒
+
 ### Desktop · 2.2.3 Beta 62
 
 #### 改进
@@ -4874,6 +4880,12 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 63
+
+#### Added
+
+- Choose a task reminder up to 24 hours early and still get notified at start.
 
 ### Desktop · 2.2.3 Beta 62
 

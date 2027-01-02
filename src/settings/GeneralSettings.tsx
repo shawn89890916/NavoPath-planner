@@ -1,7 +1,7 @@
 import { gentleLabels, useGentlePreferences } from "../useGentlePreferences";
 import { reminderKinds } from "../utils/localGentleReminders";
 import { Suspense, lazy, useEffect, useState } from "react";
-import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingToggle } from "../components/SettingsControls";
+import { SettingActionButton, SettingDisclosure, SettingNumberInput, SettingRow, SettingSection, SettingSegments, SettingToggle } from "../components/SettingsControls";
 import { ShortcutKeys } from "../components/ShortcutKeys";
 import { type SettingsTarget } from "../settingsNavigation";
 import type { Language, Settings } from "../types";
@@ -113,6 +113,21 @@ export function GeneralSettings({
               if (next && typeof Notification !== "undefined" && Notification.permission === "default")
                 void Notification.requestPermission().catch(() => undefined);
             }} />}
+        />
+        <SettingRow
+          anchor="task-reminder-lead"
+          title={lang === "zh" ? "提前提醒" : "Advance reminder"}
+          description={lang === "zh" ? "填 0 仅在任务开始时提醒。" : "Set to 0 for a reminder at start only."}
+          controlLayout="inline"
+          control={<SettingNumberInput
+            value={settings.taskReminderLeadMinutes ?? 5}
+            min={0} max={1440} step={1} commitOnBlur
+            disabled={settings.taskStartRemindersEnabled === false}
+            suffix={lang === "zh" ? "分钟" : "min"}
+            ariaLabel={lang === "zh" ? "提前提醒（分钟）" : "Minutes before start"}
+            invalidValueMessage={lang === "zh" ? "请输入 0 至 1440 的整数。" : "Enter a whole number from 0 to 1440."}
+            onChange={taskReminderLeadMinutes => onSave({ taskReminderLeadMinutes })}
+          />}
         />
         {onOpenNotifications && (
           <SettingRow

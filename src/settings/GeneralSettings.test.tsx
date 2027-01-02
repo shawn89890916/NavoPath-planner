@@ -64,6 +64,10 @@ describe("GeneralSettings layout", () => {
     expect(toggle.props["aria-expanded"]).toBe(false);
     expect(notifications.findAllByProps({ "data-settings-anchor": "notification-badge" })).toHaveLength(1);
     expect(notifications.findAllByProps({ "data-settings-anchor": "task-start-reminders" })).toHaveLength(1);
+    const lead = notifications.findByProps({ "data-settings-anchor": "task-reminder-lead" });
+    const input = lead.findByType("input");
+    expect(input.props.value).toBe(5);
+    expect(input.props.disabled).toBe(false);
     expect(notifications.findAllByProps({ "data-settings-anchor": "notifications" })).toHaveLength(1);
     expect(notifications.findAllByProps({ "data-settings-anchor": "gentle-reminders" })).toHaveLength(1);
   });

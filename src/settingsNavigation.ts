@@ -32,6 +32,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   entry("external-calendar", { category: "integrations" }, "外部日历", "External calendars", "read only ICS busy time 只读 忙碌 冲突"),
   entry("modified-settings", { category: "general" }, "已修改的设置", "Modified settings", "changed preferences reset default 恢复 默认 自定义"),
   entry("language", { category: "general" }, "语言", "Language", "中文 English locale"),
+  entry("task-reminder-lead", { category: "general" }, "提前提醒", "Advance reminder", "minutes before start 提前 分钟 通知"),
   entry("task-start-reminders", { category: "general" }, "任务开始提醒", "Task start reminders", "schedule notification 提醒 排程"),
   entry("gentle-reminders", { category: "general" }, "本地轻提醒", "Local reminders", "deadline snooze yesterday project 延期 截止 忽略 昨日 项目"),
   entry("notification-badge", { category: "general" }, "应用内通知角标", "In-app notification badge", "unread count notifications badge 通知 未读 提醒 角标"),
