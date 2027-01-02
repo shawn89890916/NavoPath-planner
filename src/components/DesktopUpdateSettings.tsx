@@ -98,7 +98,6 @@ function UpdateNotesInfo({
         ref={button}
         className="ui-icon-button ui-icon-button--borderless df-update-info-trigger"
         aria-label={label}
-        title={label}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) show(); }}
@@ -196,7 +195,6 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
           target="_blank"
           rel="noreferrer"
           aria-label={releaseNotesLabel}
-          title={releaseNotesLabel}
         >
           <UiExternalLinkIcon size={15} />
         </a>

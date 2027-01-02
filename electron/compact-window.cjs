@@ -44,7 +44,7 @@ function createCompactWindowService(deps) {
       minWidth: MIN_COMPACT_WIDTH,
       minHeight: MIN_COMPACT_HEIGHT,
       title: DESKTOP_PRODUCT_NAME,
-      icon: deps.iconPath,
+      icon: deps.windowIcon || deps.iconPath,
       alwaysOnTop,
       resizable: true,
       autoHideMenuBar: false,
@@ -72,7 +72,8 @@ function createCompactWindowService(deps) {
       compactWindow.setMenuBarVisibility?.(false);
       compactWindow.removeMenu?.();
     }
-    deps.setTaskbarBrand?.(compactWindow, deps.iconPath);
+    if (deps.applyWindowIcon) deps.applyWindowIcon(compactWindow, deps.iconPath);
+    else deps.setTaskbarBrand?.(compactWindow, deps.iconPath);
     if (platform === "darwin" && alwaysOnTop) applyAlwaysOnTop(compactWindow, true);
     deps.rendererPolicy?.secureWindowNavigation(compactWindow, deps.openExternal);
 
@@ -85,6 +86,7 @@ function createCompactWindowService(deps) {
       createdWindow.loadURL(resolveDevAppUrl(deps.env.VITE_DEV_SERVER_URL, { compactWindow: 1 }).toString());
     }
     createdWindow.once("ready-to-show", () => {
+      if (deps.applyWindowIcon) deps.applyWindowIcon(createdWindow, deps.iconPath);
       if (!restoredDock && compactWindow === createdWindow && !createdWindow.isDestroyed()) createdWindow.show();
     });
     createdWindow.on("closed", () => {

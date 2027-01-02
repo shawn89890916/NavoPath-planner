@@ -424,3 +424,32 @@ test("task.complete and task.update({completed:true}) sync timelineRecords execu
   assert.equal(t1Upd.workflowStatus, "done");
   assert.equal(t1Upd.timelineRecords[0].executionStatus, "completed");
 });
+
+test("supports all-day task create, schedule, update, and undo without requiring a 15-minute slot", () => {
+  const created = executeAgentCommands({ tasks: [] }, {}, [
+    { id: "ad1", entity: "task", operation: "create", values: { title: "订个酒店", date: "2027-01-03", allDay: true } },
+  ], { timestamp: "2027-01-02T10:00:00.000Z", timezone: "Asia/Shanghai" });
+  const task = created.data.tasks[0];
+  assert.equal(task.scheduledDate, "2027-01-03");
+  assert.equal(task.plannedForDate, "2027-01-03");
+  assert.equal(task.scheduledStart, undefined);
+  assert.equal(task.scheduledEnd, undefined);
+  assert.equal(task.timelineRecords, undefined);
+  assert.equal(created.applied[0].detail, "allDay");
+
+  const scheduled = executeAgentCommands({
+    tasks: [{ id: "t_un", title: "订机票", dueDate: "2027-01-02", timelineRecords: [{ id: "r_old", taskId: "t_un", scheduledDate: "2027-01-02", scheduledStart: "14:00", scheduledEnd: "15:00", executionStatus: "scheduled" }] }],
+  }, {}, [
+    { id: "ad2", entity: "task", operation: "schedule", targetId: "t_un", values: { date: "2027-01-04", allDay: true } },
+  ], { timestamp: "2027-01-02T10:05:00.000Z", timezone: "Asia/Shanghai" });
+  assert.equal(scheduled.data.tasks[0].scheduledDate, "2027-01-04");
+  assert.equal(scheduled.data.tasks[0].scheduledStart, undefined);
+  assert.equal(scheduled.data.tasks[0].timelineRecords.length, 0);
+  assert.equal(scheduled.applied[0].detail, "allDay");
+
+  const renamed = executeAgentCommands(created.data, {}, [
+    { id: "rn1", entity: "task", operation: "update", targetId: task.id, values: { title: "订酒店" } },
+  ], { timestamp: "2027-01-02T10:06:00.000Z", timezone: "Asia/Shanghai" });
+  assert.equal(renamed.data.tasks[0].title, "订酒店");
+  assert.equal(renamed.applied[0].title, "订酒店");
+});

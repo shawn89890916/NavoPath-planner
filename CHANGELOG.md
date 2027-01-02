@@ -2,6 +2,27 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 65
+
+#### 新增
+
+- 语音操作支持按 Esc 立即打断并取消
+- 语音浮窗多任务支持单项图标撤回与逐项定位
+- AI 支持创建和移动全天任务
+
+#### 改进
+
+- 悬停提示改为圆角样式并移除重复弹窗
+- 语音浮窗关闭改为先收条再收拢物理动画
+- 连续多轮对话折叠展示上一轮记录
+
+#### 修复
+
+- 修复 Windows 任务栏显示默认图标问题
+- 修复 Alt+N 释放后向其他应用误输入字母 n
+- 修复点击按钮后残留描边框及定位不准
+- 修复语音改错字重复建任务而非原位修改
+
 ### Desktop · 2.2.3 Beta 64
 
 #### 改进
@@ -4894,6 +4915,27 @@
 # NavoPath Changelog
 
 ## 2027-01-02
+
+### Desktop · 2.2.3 Beta 65
+
+#### Added
+
+- Press Esc to interrupt active voice commands
+- Per-item icon undo and locate on batches
+- AI support for creating all-day tasks
+
+#### Improved
+
+- TaskBlock-style rounded tooltips without duplicates
+- Two-stage pill collapse animation on voice HUD
+- Collapsible previous-turn strip for follow-ups
+
+#### Fixed
+
+- Fix Windows taskbar showing default Electron icon
+- Stop Alt+N leaking stray n into other apps
+- Remove click focus rings and improve locate
+- Rename typo corrections instead of duplicating
 
 ### Desktop · 2.2.3 Beta 64
 

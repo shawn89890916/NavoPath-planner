@@ -626,6 +626,17 @@ function buildAmbientWorkspaceSnapshot(
         status: t.completed ? "completed" : "scheduled",
         ...(t.projectId ? { projectId: t.projectId } : {}),
       });
+    } else if (t?.scheduledDate === viewDate && !t?.scheduledStart && !t?.scheduledEnd) {
+      recs.push({
+        id: t.id,
+        recordId: undefined,
+        title: String(t.title || "").slice(0, 60),
+        start: "",
+        end: "",
+        allDay: true,
+        status: t.completed ? "completed" : "scheduled",
+        ...(t.projectId ? { projectId: t.projectId } : {}),
+      });
     }
     return recs;
   }).sort((a: any, b: any) => String(a.start || "").localeCompare(String(b.start || ""))).slice(0, 25);
@@ -640,9 +651,14 @@ function buildAmbientWorkspaceSnapshot(
     || t?.scheduledDate === currentDate
     || t?.plannedForDate === currentDate;
 
+  const recentCutoffMs = Date.now() - 10 * 60_000;
   const openTasks = (Array.isArray(profile.data.tasks) ? profile.data.tasks : [])
     .filter((t: any) => t && !t.completed && !t.archived)
     .sort((a: any, b: any) => {
+      const aRecent = Date.parse(String(a.updatedAt || "")) >= recentCutoffMs ? 0 : 1;
+      const bRecent = Date.parse(String(b.updatedAt || "")) >= recentCutoffMs ? 0 : 1;
+      if (aRecent !== bRecent) return aRecent - bRecent;
+      if (aRecent === 0) return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
       const aToday = hasTodaySchedule(a) ? 0 : 1;
       const bToday = hasTodaySchedule(b) ? 0 : 1;
       if (aToday !== bToday) return aToday - bToday;
@@ -654,12 +670,13 @@ function buildAmbientWorkspaceSnapshot(
     .slice(0, 35)
     .map((t: any) => {
       const rec = (Array.isArray(t.timelineRecords) ? t.timelineRecords : []).find((r: any) => !r.executionStatus || r.executionStatus === "scheduled");
+      const isAllDay = Boolean((t.scheduledDate && !t.scheduledStart && !t.scheduledEnd) || (rec && !rec.scheduledStart && !rec.scheduledEnd));
       return {
         id: t.id,
         title: String(t.title || "").slice(0, 70),
         ...(t.projectId ? { projectId: t.projectId } : {}),
         ...(t.dueDate ? { due: t.dueDate } : {}),
-        ...(rec ? { scheduled: `${rec.scheduledDate} ${rec.scheduledStart}-${rec.scheduledEnd}` } : (t.scheduledDate && t.scheduledStart ? { scheduled: `${t.scheduledDate} ${t.scheduledStart}-${t.scheduledEnd || ""}` } : {})),
+        ...(isAllDay ? { allDay: rec?.scheduledDate || t.scheduledDate } : rec ? { scheduled: `${rec.scheduledDate} ${rec.scheduledStart}-${rec.scheduledEnd}` } : (t.scheduledDate && t.scheduledStart ? { scheduled: `${t.scheduledDate} ${t.scheduledStart}-${t.scheduledEnd || ""}` } : {})),
         ...(t.priority ? { p: t.priority } : {}),
         ...(t.plannedForDate ? { planned: t.plannedForDate } : {}),
       };
@@ -1198,7 +1215,40 @@ async function handleAgentDecision(req: Request, mode: string, body: Record<stri
     const inverseBatch = validateAgentCommandBatch(run.inverse_commands, { allowInternalRestore: true });
     if (!inverseBatch.valid || !inverseBatch.commands.length) throw new Error(inverseBatch.reason || "Nothing to undo");
     const inverseCommands = inverseBatch.commands;
+    const targetCommandId = typeof body.commandId === "string" ? body.commandId.trim() : "";
     const externalSources = await loadExternalSources(workspace.admin, workspace.userId);
+    if (targetCommandId) {
+      const prefix = `undo_${targetCommandId}`;
+      const matched = inverseCommands.filter((c) => c.id === prefix || c.id.startsWith(`${prefix}_`) || c.id === `undo_makeup_${targetCommandId}`);
+      if (!matched.length) throw new Error("UNDO_ITEM_NOT_FOUND");
+      const remainingInverse = inverseCommands.filter((c) => !matched.includes(c));
+      const execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, matched, { allowInternalRestore: true, integrations: externalSources });
+      const nextStatus = remainingInverse.length > 0 ? "applied" : "undone";
+      const applied = await applyAgentExecution({
+        workspaceId: workspace.workspaceId,
+        userClient: workspace.userClient,
+        runId,
+        expectedRevision: workspace.profile.revision,
+        status: nextStatus,
+        execution,
+        commandLog: run.command_log || [],
+        inverseCommands: remainingInverse,
+        undoExpiresAt: remainingInverse.length > 0 ? (run.undo_expires_at || undefined) : undefined,
+      });
+      return {
+        reply: zh ? "已撤回该项操作。" : "Action undone.",
+        steps: [],
+        actions: [],
+        agent: {
+          runId,
+          applied: execution.applied,
+          pending: [],
+          appliedRevision: applied.revision,
+          undoneCommandId: targetCommandId,
+          remainingUndoCount: remainingInverse.length,
+        },
+      };
+    }
     const execution = executeAgentCommands(workspace.profile.data, workspace.profile.settings, inverseCommands, { allowInternalRestore: true, integrations: externalSources });
     // Restore entities against the latest revision so benign chat-history saves
     // made right after the AI turn do not break 1-click Undo.

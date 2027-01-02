@@ -297,10 +297,37 @@ function setTaskbarBrand(win, iconPath) {
   });
 }
 
+function resolveWindowIconImage() {
+  try {
+    const pngPath = resolveDesktopIconPath({ preferIco: false });
+    if (pngPath && fs.existsSync(pngPath)) {
+      const pngImage = nativeImage.createFromPath(pngPath);
+      if (!pngImage.isEmpty()) return pngImage;
+    }
+    const icoPath = resolveDesktopIconPath({ preferIco: true });
+    if (icoPath && fs.existsSync(icoPath)) {
+      const icoImage = nativeImage.createFromPath(icoPath);
+      if (!icoImage.isEmpty()) return icoImage;
+    }
+  } catch { /* fall back to path */ }
+  return null;
+}
+
+function applyWindowIcon(win, iconPath) {
+  if (!win || win.isDestroyed()) return;
+  if (process.platform === "win32") {
+    const winIcon = resolveWindowIconImage();
+    if (winIcon) win.setIcon(winIcon);
+    else if (iconPath && fs.existsSync(iconPath)) win.setIcon(iconPath);
+    setTaskbarBrand(win, iconPath);
+  }
+}
+
 function createWindow({ showWhenReady = true } = {}) {
   const existingWin = primaryWindowRegistry.get();
   if (existingWin) return existingWin;
   const iconPath = resolveDesktopIconPath();
+  const windowIcon = resolveWindowIconImage();
 
   const useLocalFile = app.isPackaged || (fs.existsSync(localIndexPath) && !process.env.VITE_DEV_SERVER_URL);
 
@@ -310,7 +337,7 @@ function createWindow({ showWhenReady = true } = {}) {
     minWidth: 1180,
     minHeight: 720,
     title: DESKTOP_PRODUCT_NAME,
-    icon: iconPath,
+    icon: windowIcon || iconPath,
     autoHideMenuBar: false,
     ...(process.platform === "win32"
       ? {
@@ -338,22 +365,18 @@ function createWindow({ showWhenReady = true } = {}) {
     win.removeMenu?.();
   }
   if (process.platform === "win32") {
-    if (iconPath && fs.existsSync(iconPath)) {
-      const winIcon = nativeImage.createFromPath(iconPath);
-      if (iconPath.endsWith(".ico")) win.setIcon(iconPath);
-      else if (!winIcon.isEmpty()) win.setIcon(winIcon);
-      else win.setIcon(iconPath);
-    }
-    setTaskbarBrand(win, iconPath);
+    applyWindowIcon(win, iconPath);
   }
   primaryWindowRegistry.set(win);
   dockWindowService.restore(win, "main");
   const trayIdle = trackTrayIdle(win);
   win.on("show", trayIdle.wake);
+  win.once("show", () => applyWindowIcon(win, iconPath));
   win.on("closed", trayIdle.dispose);
 
   // Show window when content is ready for faster perceived performance
   win.once("ready-to-show", () => {
+    applyWindowIcon(win, iconPath);
     if (showWhenReady && !dockWindowService.isDocked(win)) win.show();
   });
 
@@ -754,6 +777,8 @@ compactWindowService = createCompactWindowService({
   preloadPath: path.join(__dirname, "preload.cjs"),
   localIndexPath,
   iconPath: widgetIconPath,
+  windowIcon: resolveWindowIconImage() || widgetIconPath,
+  applyWindowIcon,
   setTaskbarBrand,
   rendererPolicy,
   openExternal: (url) => shell.openExternal(url),

@@ -7036,7 +7036,9 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
 .df-app button:disabled { opacity: .42; cursor: not-allowed;
   box-shadow: none;
   transform: none; filter: none; }
-.df-app :focus-visible { outline: 1px solid var(--accent-active); outline-offset: 2px; box-shadow: none; }
+html[data-input-modality="keyboard"] .df-app :focus-visible { outline: 1.5px solid color-mix(in srgb, var(--accent-active) 72%, transparent); outline-offset: 2px; box-shadow: none; }
+html[data-input-modality="pointer"] #root .df-app :is(button, a, summary, [role="button"], [role="option"], [tabindex], article):focus-visible { outline: none; }
+html[data-input-modality="pointer"] #root .df-app :is(button, a, summary, [role="button"], [role="option"], [tabindex], article):focus { outline: none; }
 /* Shell */
 .df-app .df-header {
   height: var(--workspace-header-height);

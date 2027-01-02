@@ -463,7 +463,26 @@ export default function ShortcutAssistLayer({
     }
   }, [cheatsheetOpen]);
 
-  // 1. Linear-style hover/focus shortcut tooltip (fine pointers only)
+  // 0. Track pointer vs keyboard input modality so focus outlines only appear on keyboard navigation.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.inputModality = "pointer";
+    const onPointer = () => { root.dataset.inputModality = "pointer"; };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab" || e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End" || e.key === "PageUp" || e.key === "PageDown") {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA") root.dataset.inputModality = "keyboard";
+      }
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
+
+  // 1. NavoPath rounded hover/focus tooltip (fine pointers only) — replaces native title tooltips
   useEffect(() => {
     if (!isFinePointer()) return;
     const clearTimer = () => {
@@ -476,10 +495,37 @@ export default function ShortcutAssistLayer({
       clearTimer();
       setTooltip(null);
     };
+    const stashedTitles = new WeakMap<HTMLElement, string>();
+    const restoreTitle = (el: HTMLElement | null) => {
+      if (!el) return;
+      const saved = stashedTitles.get(el);
+      if (saved !== undefined) {
+        el.setAttribute("title", saved);
+        stashedTitles.delete(el);
+      }
+    };
+    const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+    const isRedundant = (target: HTMLElement, tip: string, hasKeys: boolean) => {
+      if (target.closest("[data-no-tooltip='true'], [data-manual-guide-open='true'], [data-post-update-banner][data-expanded='true']")) return true;
+      if (hasKeys) return false;
+      const t = norm(tip);
+      if (!t) return true;
+      const visible = norm(target.textContent || "");
+      const truncated = target.scrollWidth > target.clientWidth + 2;
+      if (visible && !truncated && (visible === t || visible.includes(t) || t === "更新提示" && visible.includes("更新"))) return true;
+      if (!truncated && (target.matches(".df-all-day-block, .df-block-project, .df-task-block-check") && (!visible || visible === t || t.includes(visible)))) return true;
+      return false;
+    };
+    const tipOf = (target: HTMLElement) => {
+      if (target.dataset.shortcutTip) return { label: target.dataset.shortcutTip, keys: target.dataset.shortcutKeys };
+      if (target.dataset.tooltip) return { label: target.dataset.tooltip, keys: undefined };
+      const nativeTitle = stashedTitles.get(target) ?? target.getAttribute("title") ?? "";
+      return { label: nativeTitle, keys: undefined };
+    };
+    const TIP_SELECTOR = "[data-shortcut-tip], [data-tooltip], [title], [data-np-title-active]";
     const scheduleShow = (target: HTMLElement, immediate: boolean) => {
-      const label = target.dataset.shortcutTip;
-      if (!label) return;
-      const keys = target.dataset.shortcutKeys;
+      const { label, keys } = tipOf(target);
+      if (!label || isRedundant(target, label, Boolean(keys))) { hide(); return; }
       clearTimer();
       if (immediate || Date.now() < warmUntilRef.current) {
         warmUntilRef.current = Date.now() + 400;
@@ -495,20 +541,33 @@ export default function ShortcutAssistLayer({
     };
     const onOver = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" && e.pointerType !== "pen") return;
-      const target = (e.target as Element | null)?.closest<HTMLElement>("[data-shortcut-tip]");
-      if (target) scheduleShow(target, false);
+      const target = (e.target as Element | null)?.closest<HTMLElement>(TIP_SELECTOR);
+      if (!target) return;
+      if (target.hasAttribute("title")) {
+        const val = target.getAttribute("title") || "";
+        if (val) {
+          stashedTitles.set(target, val);
+          target.setAttribute("data-np-title-active", "1");
+          target.removeAttribute("title");
+        }
+      }
+      scheduleShow(target, false);
     };
     const onOut = (e: PointerEvent) => {
-      const from = (e.target as Element | null)?.closest<HTMLElement>("[data-shortcut-tip]");
+      const from = (e.target as Element | null)?.closest<HTMLElement>(TIP_SELECTOR);
       if (!from) return;
-      const to = (e.relatedTarget as Element | null)?.closest<HTMLElement>("[data-shortcut-tip]");
+      const to = (e.relatedTarget as Element | null)?.closest<HTMLElement>(TIP_SELECTOR);
       if (to === from) return;
+      if (from.hasAttribute("data-np-title-active")) {
+        from.removeAttribute("data-np-title-active");
+        restoreTitle(from);
+      }
       hide();
       if (to) scheduleShow(to, true);
     };
     const onFocusIn = (e: FocusEvent) => {
-      const target = (e.target as Element | null)?.closest<HTMLElement>("[data-shortcut-tip]");
-      if (target && target.matches(":focus-visible")) scheduleShow(target, true);
+      const target = (e.target as Element | null)?.closest<HTMLElement>("[data-shortcut-tip], [data-tooltip]");
+      if (target && target.matches(":focus-visible") && document.documentElement.dataset.inputModality === "keyboard") scheduleShow(target, true);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") hide();

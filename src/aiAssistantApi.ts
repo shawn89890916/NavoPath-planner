@@ -221,6 +221,7 @@ export async function invokeAiAssistant(client: SupabaseClient, params: {
   audioBase64?: string;
   mimeType?: string;
   runId?: string;
+  commandId?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
   lang?: Language;
@@ -347,8 +348,8 @@ async function requestAssistant(params: Parameters<typeof invokeAiAssistant>[1])
   return invokeAiAssistant(client, params);
 }
 
-export function decideAgentRun(mode: "agent_confirm" | "agent_reject" | "agent_undo", runId: string, signal?: AbortSignal) {
-  return callAiAssistant({ mode, runId, signal, timeoutMs: 30_000 });
+export function decideAgentRun(mode: "agent_confirm" | "agent_reject" | "agent_undo", runId: string, signal?: AbortSignal, commandId?: string) {
+  return callAiAssistant({ mode, runId, signal, ...(commandId ? { commandId } : {}), timeoutMs: 30_000 });
 }
 
 export async function listAgentAuditRuns(signal?: AbortSignal): Promise<AgentAuditEntry[]> {

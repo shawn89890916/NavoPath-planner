@@ -15,6 +15,7 @@ const LONG_REPLY = "第一行总结内容。\n第二行详细安排：下午 3 �
 let stickyConvId = "conversation_abc123";
 
 vi.mock("../voiceHudBridge", () => ({
+  cancelActiveVoiceCommand: vi.fn(),
   getStickyVoiceConversationId: vi.fn(() => stickyConvId),
   resetStickyVoiceConversation: vi.fn(() => {
     stickyConvId = "conversation_new999";
@@ -494,6 +495,59 @@ describe("VoiceQuickHud stop-on-release", () => {
     expect(tree.root.findByProps({ role: "status" }).props["data-state"]).toBe("undone");
     expect(tree.root.findByProps({ className: "df-vhud-followup" })).toBeTruthy();
     expect(tree.root.findByProps({ className: "df-vhud-prompt" }).children.join("")).toBe("Mock3分析");
+    act(() => { tree.unmount(); });
+  });
+
+  it("renders per-item icon-only undo buttons on multi-action batches and Escape cancels active run", async () => {
+    const bridge = await import("../voiceHudBridge");
+    vi.mocked(bridge.runVoiceAudioToCommand).mockImplementationOnce(async (_p, _h, emit) => {
+      const payload = {
+        phase: "done" as const,
+        source: "agent" as const,
+        summary: "已执行 2 项操作",
+        transcript: "创建两个任务",
+        applied: [
+          { commandId: "c1", entity: "task" as const, operation: "create" as const, targetId: "t1", title: "订酒店", date: "2027-01-03", detail: "allDay" },
+          { commandId: "c2", entity: "task" as const, operation: "create" as const, targetId: "t2", title: "买车票", date: "2027-01-03", start: "14:00", end: "15:00" },
+        ],
+        conversationId: "c_multi",
+        undoable: true,
+        runId: "r_multi",
+      };
+      emit(payload);
+      return payload;
+    });
+    const onClose = vi.fn();
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(VoiceQuickHud, { open: true, lang: "zh", dark: false, shortcut: "Alt+N", pressedAt: Date.now(), host: makeHost(), onClose }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      fakeWindow.dispatch("keyup", { key: "Alt", code: "AltLeft" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const headerUndo = tree.root.findAllByType("button").find((b) => b.children.join("") === "全部撤回");
+    expect(headerUndo).toBeTruthy();
+    const itemUndos = tree.root.findAllByProps({ className: "df-vhud-receipt-undo" });
+    expect(itemUndos.length).toBe(2);
+    expect(itemUndos[0]!.props["aria-label"]).toBe("撤回此项");
+    expect(tree.root.findAll((el) => el.props.className === "df-vhud-receipt-meta" && el.children.join("") === "2027-01-03 全天").length).toBe(1);
+
+    await act(async () => {
+      fakeWindow.dispatch("keydown", { key: "Escape", preventDefault: () => {} });
+      await Promise.resolve();
+    });
+    expect(onClose).not.toHaveBeenCalled(); // physics collapse finishes after timer
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
     act(() => { tree.unmount(); });
   });
 });

@@ -90,7 +90,7 @@ export default function DesktopUpdateAction({ lang }: { lang: Language }) {
         data-desktop-update-action="true"
         disabled={installing}
         aria-label={description}
-        title={description}
+        data-tooltip={!isManualAvailable && versionLabel ? (zh ? `已就绪 · ${versionLabel}` : `Ready · ${versionLabel}`) : undefined}
         onClick={() => { void handleClick(); }}
       >
         <span>{label}</span>
@@ -101,7 +101,7 @@ export default function DesktopUpdateAction({ lang }: { lang: Language }) {
         className="df-desktop-update-close"
         data-desktop-update-close="true"
         aria-label={zh ? "关闭更新提示" : "Dismiss update prompt"}
-        title={zh ? "关闭" : "Dismiss"}
+        data-tooltip={zh ? "关闭" : "Dismiss"}
         onClick={() => {
           setHovered(false);
           setFocused(false);

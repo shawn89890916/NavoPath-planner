@@ -41,9 +41,14 @@
   transition: width 260ms var(--vhud-ease), border-radius 240ms var(--vhud-ease), border-color 200ms ease, box-shadow 220ms ease;
 }
 .df-vhud.is-closing { animation: dfVhudExit 210ms var(--vhud-exit) both; pointer-events: none; }
+.df-vhud.is-collapsing { pointer-events: none; overflow: hidden; }
+.df-vhud.is-collapsing > * { opacity: 0; transition: opacity 85ms ease; }
 .df-vhud.is-launching { animation: dfVhudLaunch 200ms var(--vhud-ease) both; pointer-events: none; }
 .df-vhud[data-voice-active="true"] { border-color: color-mix(in srgb, var(--vhud-coral) 42%, var(--vhud-edge)); }
 .df-vhud[data-voice-active="true"] .df-vhud-suggestions { display: none; }
+.df-vhud[data-voice-active="true"] .df-vhud-card-body { opacity: .68; transition: opacity 180ms ease; }
+.df-vhud button:focus { outline: none; }
+.df-vhud button:focus-visible { outline: none; background: var(--vhud-wash); }
 .df-vhud-hairline.is-overlay { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
 .df-vhud[data-state="holding"] { width: 204px; padding: 7px 14px 7px 8px; border-radius: 999px; }
 .df-vhud[data-state="locked"] { width: 268px; padding: 7px 8px; border-radius: 999px; }
@@ -102,8 +107,23 @@
 .df-vhud-pill.is-ghost { background: transparent; color: var(--vhud-muted); padding: 0 8px; }
 .df-vhud-pill.is-ghost:hover { color: var(--vhud-ink); background: var(--vhud-wash); }
 .df-vhud-receipts, .df-vhud-confirm-list { display: grid; gap: 2px; }
-.df-vhud-receipt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--vhud-ink); font: 500 12.5px/1.3 var(--vhud-font); text-align: left; cursor: pointer; transition: background-color 120ms ease; }
-.df-vhud-receipt:hover { background: var(--vhud-wash); }
+.df-vhud-receipt-row { display: flex; align-items: center; gap: 4px; border-radius: 8px; transition: background-color 120ms ease, opacity 180ms ease; }
+.df-vhud-receipt-row:hover { background: var(--vhud-wash); }
+.df-vhud-receipt-row.is-undone { opacity: .48; }
+.df-vhud-receipt-row.is-undone .df-vhud-receipt-title { text-decoration: line-through; }
+.df-vhud-receipt { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--vhud-ink); font: 500 12.5px/1.3 var(--vhud-font); text-align: left; cursor: pointer; transition: background-color 120ms ease; }
+.df-vhud-receipt-undo { width: 24px; height: 24px; margin-right: 4px; border: 0; border-radius: 7px; padding: 0; background: transparent; color: var(--vhud-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: .62; transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease; }
+.df-vhud-receipt-row:hover .df-vhud-receipt-undo, .df-vhud-receipt-undo:focus-visible { opacity: 1; }
+.df-vhud-receipt-undo:hover:not(:disabled) { background: var(--vhud-bg); color: var(--vhud-ink); }
+.df-vhud-receipt-undo:disabled { opacity: .35; cursor: default; }
+.df-vhud-receipt-locate { display: inline-flex; align-items: center; justify-content: center; color: var(--vhud-faint); opacity: 0; flex-shrink: 0; transition: opacity 120ms ease; }
+.df-vhud-receipt-row:hover .df-vhud-receipt-locate { opacity: .85; }
+.df-vhud-prev-turns { border-bottom: 1px solid var(--vhud-rule); padding-bottom: 6px; display: grid; gap: 4px; }
+.df-vhud-prev-turns-toggle { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--vhud-muted); font: 500 11.5px/1.2 var(--vhud-font); cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+.df-vhud-prev-turns-toggle:hover { background: var(--vhud-wash); color: var(--vhud-ink); }
+.df-vhud-prev-turns-list { display: grid; gap: 6px; padding-left: 6px; border-left: 2px solid var(--vhud-rule); margin-left: 6px; }
+.df-vhud-prev-turn-block { display: grid; gap: 2px; }
+.df-vhud-prev-turn-meta { font: 500 11px/1.25 var(--vhud-font); color: var(--vhud-faint); padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .df-vhud-confirm-item { display: grid; gap: 2px; padding: 4px 0 4px 10px; border-left: 2px solid var(--vhud-coral); font: 500 12.5px/1.35 var(--vhud-font); }
 .df-vhud-confirm-item span { font-size: 11.5px; color: var(--vhud-muted); }
 .df-vhud-receipt-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; background: var(--vhud-sage); }

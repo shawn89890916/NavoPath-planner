@@ -205,7 +205,10 @@ describe("voiceHudBridge", () => {
     }, host, () => {});
     expect(ops.openExecute).toHaveBeenCalledTimes(1);
     expect(ops.setSelectedDate).toHaveBeenCalledWith("2027-01-03");
-    expect(ops.focusTimeline).toHaveBeenCalledWith("2027-01-03", "10:00", "rec_tmrw");
+    expect(ops.focusTimeline).toHaveBeenCalledWith("2027-01-03", "10:00", "task_last", undefined, {
+      recordId: "rec_tmrw",
+      placement: "timeline",
+    });
     expect(openAiPanel).not.toHaveBeenCalled();
 
     await runVoiceHudAction({ type: "open-app", conversationId: "conv_1" }, host, () => {});
@@ -381,5 +384,47 @@ describe("voiceHudBridge", () => {
     });
     expect(order).toEqual(["flush", "decide_undo", "refresh", "emit_undone"]);
     expect(emitted.at(-1)).toMatchObject({ phase: "undone", transcript: "Mock3分析" });
+  });
+
+  it("supports single-item undo emitting partial-undone and accurate all-day/candidate locate", async () => {
+    vi.mocked(decideAgentRun).mockImplementationOnce(async (_mode, _runId, _sig, commandId) => ({
+      ok: true,
+      reply: "已撤回该项操作。",
+      actions: [],
+      agent: { runId: "run_multi", trace: [], applied: [{ commandId: "u2", entity: "task", operation: "restore_entity", title: "B" }], pending: [], undoneCommandId: commandId, remainingUndoCount: 1 } as never,
+    }));
+    const ops = {
+      openExecute: vi.fn(),
+      setSelectedDate: vi.fn(),
+      focusTimeline: vi.fn(),
+      todayIso: () => "2027-01-02",
+    } as unknown as VoiceHudLocalOps;
+    const host: VoiceHudHost = {
+      lang: "zh",
+      isCloud: () => true,
+      getData: () => ({
+        ...makeData(),
+        tasks: [
+          { id: "t_all", title: "订酒店", scheduledDate: "2027-01-03" },
+          { id: "t_cand", title: "整理笔记", dueDate: "2027-01-04" },
+        ],
+      } as unknown as PlannerData),
+      getSettings: () => null,
+      localOps: ops,
+      refreshRemote: async () => {},
+      applyClientActions: () => {},
+      openAiPanel: () => {},
+      sendFallbackText: async () => {},
+    };
+    const emitted: Array<{ phase: string; undoneCommandId?: string }> = [];
+    await runVoiceHudAction({ type: "undo", runId: "run_multi", commandId: "c2", conversationId: "c1" }, host, (s) => emitted.push(s));
+    expect(decideAgentRun).toHaveBeenCalledWith("agent_undo", "run_multi", expect.any(AbortSignal), "c2");
+    expect(emitted.at(-1)).toMatchObject({ phase: "partial-undone", undoneCommandId: "c2" });
+
+    await runVoiceHudAction({ type: "focus-entity", entity: "task", targetId: "t_all", detail: "allDay", date: "2027-01-03" }, host, () => {});
+    expect(ops.focusTimeline).toHaveBeenCalledWith("2027-01-03", "", "t_all", undefined, { placement: "allDay" });
+
+    await runVoiceHudAction({ type: "focus-entity", entity: "task", targetId: "t_cand" }, host, () => {});
+    expect(ops.focusTimeline).toHaveBeenCalledWith("2027-01-04", "", "t_cand", undefined, { placement: "candidate" });
   });
 });

@@ -210,7 +210,7 @@ export default function PostUpdateNotice({
               type="button"
               className="df-post-update-close"
               aria-label={zh ? "关闭更新提示" : "Dismiss update notice"}
-              title={zh ? "关闭" : "Dismiss"}
+              data-tooltip={zh ? "关闭" : "Dismiss"}
               onClick={dismissNow}
             >
               <UiCloseIcon size={13} strokeWidth={2.1} />

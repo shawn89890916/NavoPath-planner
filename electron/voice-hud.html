@@ -101,9 +101,31 @@
     }
     .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
     .hud.is-closing { opacity: 0; transform: translateY(10px) scale(0.975); pointer-events: none; transition: opacity 210ms var(--vhud-exit), transform 210ms var(--vhud-exit); }
+    .hud.is-collapsing { pointer-events: none; overflow: hidden; }
+    .hud.is-collapsing > * { opacity: 0; transition: opacity 85ms ease; }
     .hud.is-launching { opacity: 0; transform: translateY(-28px) scale(1.04); pointer-events: none; transition: opacity 200ms var(--vhud-ease), transform 200ms var(--vhud-ease); }
     .hud[data-voice-active="true"] { border-color: rgba(215, 129, 106, 0.48); }
     .hud[data-voice-active="true"] .suggestions { display: none; }
+    .hud[data-voice-active="true"] .card-body { opacity: 0.68; transition: opacity 180ms ease; }
+    button:focus { outline: none; }
+    button:focus-visible { outline: none; background: var(--vhud-wash); }
+    .hud .vhud-tip {
+      position: fixed;
+      z-index: 1000;
+      padding: 4px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--vhud-edge);
+      background: var(--vhud-bg);
+      color: var(--vhud-ink);
+      box-shadow: var(--vhud-shadow);
+      font: 500 11.5px/1.25 var(--vhud-font);
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(3px);
+      transition: opacity 120ms ease, transform 120ms ease;
+    }
+    .vhud-tip.is-visible { opacity: 1; transform: translateY(0); }
     .voice-hairline.is-overlay { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
     html[data-theme="dark"] .hud[data-voice-active="true"] { border-color: rgba(212, 137, 119, 0.46); }
 
@@ -284,11 +306,22 @@
     .pill-btn.ghost:hover { color: var(--vhud-ink); background: var(--vhud-wash); }
 
     .receipts, .confirm-list { display: grid; gap: 2px; }
-    .receipt {
+    .receipt-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 8px;
+      transition: background-color 120ms ease, opacity 180ms ease;
+    }
+    .receipt-row:hover { background: var(--vhud-wash); }
+    .receipt-row.is-undone { opacity: 0.48; }
+    .receipt-row.is-undone .receipt-title { text-decoration: line-through; }
+    .receipt-main, .receipt {
       display: flex;
       align-items: center;
       gap: 8px;
-      width: 100%;
+      flex: 1;
+      min-width: 0;
       padding: 6px 8px;
       border: 0;
       border-radius: 8px;
@@ -300,6 +333,61 @@
       transition: background-color 120ms ease;
     }
     .receipt:hover { background: var(--vhud-wash); }
+    .receipt-undo {
+      width: 24px;
+      height: 24px;
+      margin-right: 4px;
+      border: 0;
+      border-radius: 7px;
+      padding: 0;
+      background: transparent;
+      color: var(--vhud-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      opacity: 0.62;
+      transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+    }
+    .receipt-row:hover .receipt-undo, .receipt-undo:focus-visible { opacity: 1; }
+    .receipt-undo:hover:not(:disabled) { background: var(--vhud-bg); color: var(--vhud-ink); }
+    .receipt-undo:disabled { opacity: 0.35; cursor: default; }
+    .receipt-locate {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--vhud-faint);
+      opacity: 0;
+      flex-shrink: 0;
+      transition: opacity 120ms ease;
+    }
+    .receipt-row:hover .receipt-locate { opacity: 0.85; }
+    .prev-turns {
+      border-bottom: 1px solid var(--vhud-rule);
+      padding-bottom: 6px;
+      display: grid;
+      gap: 4px;
+    }
+    .prev-turns-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      padding: 4px 6px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--vhud-muted);
+      font: 500 11.5px/1.2 var(--vhud-font);
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .prev-turns-toggle:hover { background: var(--vhud-wash); color: var(--vhud-ink); }
+    .prev-turns-list { display: grid; gap: 6px; padding-left: 6px; border-left: 2px solid var(--vhud-rule); margin-left: 6px; }
+    .prev-turn-block { display: grid; gap: 2px; }
+    .prev-turn-meta { font: 500 11px/1.25 var(--vhud-font); color: var(--vhud-faint); padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .receipt-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; background: var(--vhud-sage); }
     .receipt-kind { font: 480 11.5px/1 var(--vhud-font); color: var(--vhud-muted); flex-shrink: 0; }
     .receipt-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 540; }
@@ -420,7 +508,50 @@
     let stopRequested = false;
     let startSeq = 0;
     let closeTimerId = 0;
+    let closeAnim = null;
     let expanded = false;
+    let turnHistory = [];
+    let historyExpanded = false;
+    let undoneItemIds = new Set();
+    let tipEl = null;
+    let tipTimerId = 0;
+
+    function showTip(target) {
+      const text = target?.getAttribute?.("data-tip");
+      if (!text) return;
+      if (tipTimerId) clearTimeout(tipTimerId);
+      tipTimerId = setTimeout(() => {
+        if (!target.isConnected) return;
+        if (!tipEl) {
+          tipEl = document.createElement("div");
+          tipEl.className = "vhud-tip";
+          document.body.appendChild(tipEl);
+        }
+        tipEl.textContent = text;
+        tipEl.classList.remove("is-visible");
+        const r = target.getBoundingClientRect();
+        const tw = tipEl.offsetWidth || 64;
+        const th = tipEl.offsetHeight || 24;
+        const left = Math.max(8, Math.min(window.innerWidth - tw - 8, r.left + r.width / 2 - tw / 2));
+        const top = r.top - th - 6 > 4 ? r.top - th - 6 : r.bottom + 6;
+        tipEl.style.left = `${left}px`;
+        tipEl.style.top = `${top}px`;
+        requestAnimationFrame(() => tipEl?.classList.add("is-visible"));
+      }, 280);
+    }
+    function hideTip() {
+      if (tipTimerId) { clearTimeout(tipTimerId); tipTimerId = 0; }
+      tipEl?.classList.remove("is-visible");
+    }
+    hud.addEventListener("pointerover", (e) => {
+      const el = e.target?.closest?.("[data-tip]");
+      if (el) showTip(el);
+    });
+    hud.addEventListener("pointerout", (e) => {
+      const el = e.target?.closest?.("[data-tip]");
+      if (el && !el.contains(e.relatedTarget)) hideTip();
+    });
+    hud.addEventListener("pointerdown", hideTip);
 
     const zh = () => lang !== "en";
     const clearAutoHide = () => { if (autoHideId) { clearTimeout(autoHideId); autoHideId = 0; } };
@@ -561,9 +692,13 @@
     const EXPAND_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
     const COLLAPSE_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>`;
 
+    const UNDO_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
+    const LOCATE_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`;
+    const CHEVRON_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
+
     function expandBtnHtml() {
       const label = expanded ? (zh() ? "收起" : "Collapse") : (zh() ? "展开" : "Expand");
-      return `<button type="button" class="icon-btn" id="btn-expand" aria-expanded="${expanded}" aria-label="${label}" title="${label}">${expanded ? COLLAPSE_SVG : EXPAND_SVG}</button>`;
+      return `<button type="button" class="icon-btn" id="btn-expand" aria-expanded="${expanded}" aria-label="${label}" data-tip="${label}">${expanded ? COLLAPSE_SVG : EXPAND_SVG}</button>`;
     }
 
     function bindExpandButton() {
@@ -577,7 +712,7 @@
           const label = expanded ? (zh() ? "收起" : "Collapse") : (zh() ? "展开" : "Expand");
           btn.setAttribute("aria-expanded", String(expanded));
           btn.setAttribute("aria-label", label);
-          btn.setAttribute("title", label);
+          btn.setAttribute("data-tip", label);
           btn.innerHTML = expanded ? COLLAPSE_SVG : EXPAND_SVG;
         }
         requestAnimationFrame(() => animateHeightMorph(prevH));
@@ -665,7 +800,7 @@
       if (state === "fallback-text") {
         if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(true);
         const placeholder = inlineHintPlaceholder || lastPayload.placeholder || (zh() ? `输入指令，或长按 ${shortcutLabel} 说话` : `Type a command, or hold ${shortcutLabel}`);
-        return `<form class="text-form" id="text-form"><button type="button" class="icon-btn round" id="btn-switch-voice" aria-label="${zh() ? "语音输入" : "Speak"}" title="${zh() ? "语音输入" : "Speak"}">${WAVE_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
+        return `<form class="text-form" id="text-form"><button type="button" class="icon-btn round" id="btn-switch-voice" aria-label="${zh() ? "语音输入" : "Speak"}" data-tip="${zh() ? "语音输入" : "Speak"}">${WAVE_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
       }
       if (state === "clarify") {
         if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(false);
@@ -677,7 +812,7 @@
         const ph = inlineHintPlaceholder || (state === "error"
           ? (zh() ? "换个说法再试一次…" : "Rephrase and try again…")
           : (zh() ? `长按 ${shortcutLabel} 继续说` : `Hold ${shortcutLabel} to continue`));
-        return `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Speak"}" title="${zh() ? `语音追问（或长按 ${shortcutLabel}）` : `Speak follow-up (or hold ${shortcutLabel})`}">${WAVE_SVG}</button><input id="followup-input" type="text" placeholder="${escapeHtml(ph)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
+        return `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Speak"}" data-tip="${zh() ? `语音追问（或长按 ${shortcutLabel}）` : `Speak follow-up (or hold ${shortcutLabel})`}">${WAVE_SVG}</button><input id="followup-input" type="text" placeholder="${escapeHtml(ph)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
       }
       return "";
     }
@@ -771,7 +906,7 @@
     function updateFooter() {
       const footer = hud.querySelector("#hud-footer");
       hud.dataset.voiceActive = (state === "holding" || state === "locked" || state === "transcribing" || state === "thinking" || inlineVoiceMode !== "none") ? "true" : "false";
-      if (!footer) { render(state, lastPayload); return; }
+      if (!footer) { render(state, lastPayload, { isRerender: true }); return; }
       footer.innerHTML = footerHtmlForCurrentState();
       bindFooterControls();
       api?.setInteractive(true);
@@ -784,9 +919,42 @@
       setTimeout(() => { try { input.focus(); } catch {} }, 12);
     }
 
-    function render(nextState, payload = {}) {
+    function formatReceiptMeta(item) {
+      if (item.detail === "allDay") return [item.date, zh() ? "全天" : "All day"].filter(Boolean).join(" ");
+      const timeMeta = [item.date, item.start && item.end ? `${item.start}–${item.end}` : item.start].filter(Boolean).join(" ");
+      return timeMeta || item.projectName || item.detail || "";
+    }
+
+    function receiptRowHtml(item, idx, runId, scope, undoneSet) {
+      const op = (OP_LABEL[item.operation] || [item.operation, item.operation])[zh() ? 0 : 1];
+      const meta = formatReceiptMeta(item);
+      const dotStyle = item.color ? ` style="background:${escapeHtml(item.color)}"` : "";
+      const isLocatable = item.entity === "task" || item.entity === "course" || item.entity === "project" || Boolean(item.date);
+      const canItemUndo = Boolean(runId && item.commandId && item.entity !== "app" && item.operation !== "navigate" && item.operation !== "ui_action");
+      const isUndone = Boolean(item.commandId && undoneSet.has(item.commandId));
+      const undoTip = zh() ? "撤回此项" : "Undo item";
+      return `<div class="receipt-row${isUndone ? " is-undone" : ""}" data-cmd-id="${escapeHtml(item.commandId || "")}"><button type="button" class="receipt-main" data-rscope="${escapeHtml(scope)}" data-ridx="${idx}"><span class="receipt-dot"${dotStyle}></span><span class="receipt-kind">${escapeHtml(op)}</span><span class="receipt-title">${escapeHtml(item.title)}</span>${meta ? `<span class="receipt-meta">${escapeHtml(meta)}</span>` : ""}${isLocatable && !isUndone ? `<span class="receipt-locate" aria-hidden="true">${LOCATE_SVG}</span>` : ""}</button>${canItemUndo && !isUndone ? `<button type="button" class="receipt-undo" data-u-run="${escapeHtml(runId)}" data-u-cmd="${escapeHtml(item.commandId)}" data-u-scope="${escapeHtml(scope)}" aria-label="${undoTip}" data-tip="${undoTip}">${UNDO_SVG}</button>` : ""}</div>`;
+    }
+
+    function render(nextState, payload = {}, options = {}) {
       if (closeTimerId) { clearTimeout(closeTimerId); closeTimerId = 0; }
+      if (closeAnim) { try { closeAnim.cancel(); } catch {} closeAnim = null; }
+      hud.classList.remove("is-collapsing");
       const prevHeight = hud.classList.contains("is-open") ? (hud.getBoundingClientRect().height || 0) : 0;
+      const prevState = state;
+      const prevPayload = lastPayload;
+      if (!options.isRerender && nextState === "done" && prevState === "done" && prevPayload && (prevPayload.summary || prevPayload.applied?.length) && (!payload.conversationId || !prevPayload.conversationId || payload.conversationId === prevPayload.conversationId)) {
+        turnHistory.unshift({
+          transcript: prevPayload.transcript || "",
+          summary: prevPayload.summary || (zh() ? "已完成" : "Done"),
+          applied: Array.isArray(prevPayload.applied) ? prevPayload.applied : [],
+          runId: currentRunId || prevPayload.runId || "",
+          undoneIds: new Set(undoneItemIds),
+        });
+        if (turnHistory.length > 4) turnHistory = turnHistory.slice(0, 4);
+        historyExpanded = false;
+      }
+      if (!options.isRerender && nextState === "done") undoneItemIds = new Set();
       state = nextState;
       lastPayload = payload || {};
       if (nextState === "holding" || nextState === "locked" || nextState === "transcribing" || nextState === "thinking" || nextState === "undone") {
@@ -839,27 +1007,29 @@
         const showExpand = nextState === "done" && (applied.length > 0 || rawMd.length > 60 || rawMd.includes("\n"));
         currentRunId = payload.runId || "";
         currentLocalUndoId = payload.localUndoId || "";
-        const target = nextState === "done" ? primaryTarget(payload) : undefined;
+        const target = nextState === "done" && applied.length <= 1 ? primaryTarget(payload) : undefined;
         const canUndo = nextState === "done" && payload.undoable && (currentRunId || currentLocalUndoId);
-        const undoBtn = canUndo ? `<button type="button" class="pill-btn" id="btn-undo">${zh() ? "撤回" : "Undo"}</button>` : "";
+        const undoLabel = applied.length > 1 ? (zh() ? "全部撤回" : "Undo all") : (zh() ? "撤回" : "Undo");
+        const undoBtn = canUndo ? `<button type="button" class="pill-btn" id="btn-undo">${undoLabel}</button>` : "";
         const jumpLabel = target ? (zh() ? "定位" : "Locate") : (zh() ? "在 AI 面板中打开" : "Open in AI panel");
         const openBtn = target
-          ? `<button type="button" class="pill-btn ghost" id="btn-open" aria-label="${zh() ? "跳到对应位置" : "Jump to item"}" title="${zh() ? "跳到对应位置" : "Jump to item"}">${jumpLabel}</button>`
-          : `<button type="button" class="icon-btn" id="btn-open" aria-label="${jumpLabel}" title="${jumpLabel}">${POPOUT_SVG}</button>`;
+          ? `<button type="button" class="pill-btn ghost" id="btn-open" aria-label="${zh() ? "跳到对应位置" : "Jump to item"}" data-tip="${zh() ? "跳到对应位置" : "Jump to item"}">${jumpLabel}</button>`
+          : `<button type="button" class="icon-btn" id="btn-open" aria-label="${jumpLabel}" data-tip="${jumpLabel}">${POPOUT_SVG}</button>`;
         const closeBtn = `<button type="button" class="icon-btn" id="btn-close-done" aria-label="${zh() ? "关闭" : "Close"}">${CLOSE_SVG}</button>`;
         const promptHtml = payload.transcript ? `<div class="status-prompt">${escapeHtml(payload.transcript)}</div>` : "";
-        const receiptsHtml = applied.length > 0 ? `<div class="receipts">${applied.slice(0, 8).map((item, idx) => {
-          const op = (OP_LABEL[item.operation] || [item.operation, item.operation])[zh() ? 0 : 1];
-          const timeMeta = [item.date, item.start && item.end ? `${item.start}–${item.end}` : item.start].filter(Boolean).join(" ");
-          const meta = timeMeta || item.projectName || item.detail || "";
-          const dotStyle = item.color ? ` style="background:${escapeHtml(item.color)}"` : "";
-          return `<button type="button" class="receipt" data-ridx="${idx}"><span class="receipt-dot"${dotStyle}></span><span class="receipt-kind">${escapeHtml(op)}</span><span class="receipt-title">${escapeHtml(item.title)}</span>${meta ? `<span class="receipt-meta">${escapeHtml(meta)}</span>` : ""}</button>`;
-        }).join("")}</div>` : "";
+        const prevTurnsHtml = nextState === "done" && turnHistory.length > 0 ? `<div class="prev-turns"><button type="button" class="prev-turns-toggle" id="btn-toggle-prev"><span>${turnHistory.length === 1 ? escapeHtml(`${zh() ? "上一轮" : "Previous"} · ${turnHistory[0].summary}`) : escapeHtml(zh() ? `前 ${turnHistory.length} 轮记录` : `${turnHistory.length} earlier turns`)}</span><span style="display:inline-flex;transform:rotate(${historyExpanded ? 180 : 0}deg);transition:transform 160ms ease">${CHEVRON_SVG}</span></button>${historyExpanded ? `<div class="prev-turns-list">${turnHistory.map((t, ti) => `<div class="prev-turn-block"><div class="prev-turn-meta">${escapeHtml(t.summary)}${t.transcript ? ` · ${escapeHtml(t.transcript)}` : ""}</div>${t.applied.slice(0, 6).map((it, ii) => receiptRowHtml(it, ii, t.runId, `h${ti}`, t.undoneIds)).join("")}</div>`).join("")}</div>` : ""}</div>` : "";
+        const receiptsHtml = applied.length > 0 ? `<div class="receipts">${applied.slice(0, 8).map((item, idx) => receiptRowHtml(item, idx, currentRunId, "cur", undoneItemIds)).join("")}</div>` : "";
         const mdHtml = (isPureReply || (rawMd && rawMd !== title)) ? `<div class="md-reply">${renderSafeMarkdown(rawMd)}</div>` : "";
         const footerHtml = `<div id="hud-footer">${footerHtmlForCurrentState()}</div>`;
-        hud.innerHTML = `<div class="card-head${hasBody ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${showExpand ? expandBtnHtml() : ""}${openBtn}${closeBtn}</div></div>${hasBody ? `<div class="card-body">${receiptsHtml}${mdHtml}</div>` : ""}${footerHtml}`;
+        hud.innerHTML = `<div class="card-head${hasBody || prevTurnsHtml ? "" : " is-compact"}"><span class="badge sage">${CHECK_SVG}</span><div class="status-text"><div class="status-title">${escapeHtml(title)}</div>${promptHtml}</div><div class="actions">${undoBtn}${showExpand ? expandBtnHtml() : ""}${openBtn}${closeBtn}</div></div>${hasBody || prevTurnsHtml ? `<div class="card-body">${prevTurnsHtml}${receiptsHtml}${mdHtml}</div>` : ""}${footerHtml}`;
         bindExpandButton();
         animateHeightMorph(prevHeight);
+        hud.querySelector("#btn-toggle-prev")?.addEventListener("click", () => {
+          const prevH = hud.getBoundingClientRect().height || 0;
+          historyExpanded = !historyExpanded;
+          render(state, lastPayload, { isRerender: true });
+          requestAnimationFrame(() => animateHeightMorph(prevH));
+        });
         hud.querySelector("#btn-undo")?.addEventListener("click", (e) => {
           const btn = e.currentTarget;
           btn.disabled = true;
@@ -879,7 +1049,11 @@
         hud.querySelector("#btn-close-done")?.addEventListener("click", () => dismiss());
         hud.querySelectorAll("[data-ridx]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const item = applied[Number(btn.getAttribute("data-ridx"))];
+            const scope = btn.getAttribute("data-rscope") || "cur";
+            const idx = Number(btn.getAttribute("data-ridx"));
+            const item = scope === "cur"
+              ? applied[idx]
+              : turnHistory[Number(scope.slice(1))]?.applied?.[idx];
             if (item) {
               api?.sendAction({
                 type: "focus-entity",
@@ -887,6 +1061,7 @@
                 targetId: item.targetId,
                 date: item.date,
                 start: item.start,
+                detail: item.detail,
                 title: item.title,
                 flight: { title: item.title },
               });
@@ -894,6 +1069,16 @@
             } else {
               dismiss();
             }
+          });
+        });
+        hud.querySelectorAll("[data-u-cmd]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const runId = btn.getAttribute("data-u-run") || "";
+            const commandId = btn.getAttribute("data-u-cmd") || "";
+            if (!runId || !commandId) return;
+            btn.disabled = true;
+            api?.sendAction({ type: "undo", runId, commandId, conversationId: currentConversationId });
           });
         });
         bindFooterControls();
@@ -1018,14 +1203,48 @@
 
     function dismiss() {
       clearAutoHide();
+      hideTip();
       cancelRecording();
       followUpFocused = false;
       api?.setFocusable(false);
       api?.setInteractive(false);
-      hud.classList.add("is-closing");
-      hud.classList.remove("is-open");
+      turnHistory = [];
+      historyExpanded = false;
+      undoneItemIds = new Set();
       if (closeTimerId) clearTimeout(closeTimerId);
-      closeTimerId = setTimeout(() => { closeTimerId = 0; api?.hide(); }, 220);
+      if (closeAnim) { try { closeAnim.cancel(); } catch {} closeAnim = null; }
+      const rect = hud.getBoundingClientRect();
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const finishHide = () => {
+        closeTimerId = 0;
+        closeAnim = null;
+        hud.classList.remove("is-collapsing", "is-closing", "is-open");
+        api?.hide();
+      };
+      if (reduced || typeof hud.animate !== "function" || rect.width < 10) {
+        hud.classList.add("is-closing");
+        hud.classList.remove("is-open");
+        closeTimerId = setTimeout(finishHide, 180);
+        return;
+      }
+      const isCard = rect.width > 240 || rect.height > 52;
+      hud.classList.add("is-collapsing");
+      const frames = isCard
+        ? [
+            { width: `${Math.round(rect.width)}px`, height: `${Math.round(rect.height)}px`, borderRadius: getComputedStyle(hud).borderRadius, transform: "translateY(0) scale(1)", opacity: 1, offset: 0 },
+            { width: "196px", height: "38px", borderRadius: "999px", transform: "translateY(-2px) scale(0.99)", opacity: 0.96, offset: 0.48 },
+            { width: "168px", height: "34px", borderRadius: "999px", transform: "translateY(3px) scale(0.94)", opacity: 0.85, offset: 0.64 },
+            { width: "112px", height: "24px", borderRadius: "999px", transform: "translateY(20px) scale(0.76)", opacity: 0, offset: 1 },
+          ]
+        : [
+            { transform: "translateY(0) scale(1)", opacity: 1, offset: 0 },
+            { transform: "translateY(-2px) scale(0.98)", opacity: 0.95, offset: 0.3 },
+            { transform: "translateY(18px) scale(0.76)", opacity: 0, offset: 1 },
+          ];
+      const dur = isCard ? 285 : 175;
+      closeAnim = hud.animate(frames, { duration: dur, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" });
+      closeAnim.onfinish = finishHide;
+      closeTimerId = setTimeout(finishHide, dur + 40);
     }
 
     function encodeWavBase64(audioBuffer) {
@@ -1310,7 +1529,12 @@
       if (state === "holding" || state === "transcribing" || state === "thinking") api?.setInteractive(false);
     });
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        api?.sendAction({ type: "cancel" });
+        dismiss();
+        return;
+      }
       if (state === "confirm" && e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         render("thinking", { transcript: currentConfirmSummary, conversationId: currentConversationId });
@@ -1341,7 +1565,9 @@
       void startRecording(payload?.mode === "holding" ? "holding" : "locked");
     });
     api?.onMode((payload) => {
-      if (payload?.mode === "inline-holding") {
+      if (payload?.mode === "cancel-dismiss") {
+        dismiss();
+      } else if (payload?.mode === "inline-holding") {
         void startInlineRecording("holding");
       } else if (payload?.mode === "focus-followup") {
         cancelRecording();
@@ -1360,6 +1586,19 @@
     api?.onStopAndSubmit(() => { void stopAndSubmit(); });
     api?.onStatus((payload) => {
       if (!payload || typeof payload !== "object") return;
+      if (payload.phase === "partial-undone" && payload.undoneCommandId) {
+        if (payload.runId === currentRunId) undoneItemIds.add(payload.undoneCommandId);
+        for (const t of turnHistory) {
+          if (t.runId === payload.runId) t.undoneIds.add(payload.undoneCommandId);
+        }
+        const row = hud.querySelector(`.receipt-row[data-cmd-id="${CSS.escape(payload.undoneCommandId)}"]`);
+        if (row) {
+          row.classList.add("is-undone");
+          row.querySelector(".receipt-undo")?.remove();
+          row.querySelector(".receipt-locate")?.remove();
+        }
+        return;
+      }
       if (inlineVoiceMode === "processing" && (payload.phase === "transcribing" || payload.phase === "thinking")) {
         inlineProcessingText = payload.phase === "transcribing"
           ? (zh() ? "正在识别…" : "Transcribing…")

@@ -480,14 +480,15 @@ function defaultEntity(entity: AgentEntity, values: Record<string, unknown>, tim
       const id = generatedId("task");
       const engagement = normalizeEngagementValue(values.engagement);
       const completed = values.completed === true || values.executionStatus === "completed";
-      const scheduledDate = boundedText(values.scheduledDate ?? (values.start || values.scheduledStart ? values.date : ""), 10);
-      const scheduledStart = boundedText(values.scheduledStart ?? values.start, 5);
-      const rawEnd = boundedText(values.scheduledEnd ?? values.end, 5);
+      const allDay = values.allDay === true;
+      const scheduledDate = boundedText(values.scheduledDate ?? values.date, 10);
+      const scheduledStart = allDay ? "" : boundedText(values.scheduledStart ?? values.start, 5);
+      const rawEnd = allDay ? "" : boundedText(values.scheduledEnd ?? values.end, 5);
       const rawDuration = values.durationMinutes !== undefined ? Number(values.durationMinutes) : 0;
       let timelineRecords: Array<Record<string, any>> | undefined;
       let estimatedHours = Math.max(Number(values.estimatedHours) || (Number(values.durationMinutes) || 30) / 60, 0.25);
 
-      if (scheduledDate && scheduledStart && (rawEnd || rawDuration > 0)) {
+      if (!allDay && scheduledDate && scheduledStart && (rawEnd || rawDuration > 0)) {
         if (!isQuarterHourTime(scheduledStart)) throw new Error("SCHEDULE_TIME_MUST_USE_15_MINUTE_GRID");
         let scheduledEnd = rawEnd;
         let spanMinutes = rawDuration;
@@ -515,10 +516,12 @@ function defaultEntity(entity: AgentEntity, values: Record<string, unknown>, tim
         }];
       }
 
+      const allDayDate = allDay ? (isIsoDate(scheduledDate) ? scheduledDate : timestamp.slice(0, 10)) : "";
+
       return {
         id,
         title,
-        dueDate: boundedText(values.dueDate ?? values.date, 10, scheduledDate || timestamp.slice(0, 10)),
+        dueDate: boundedText(values.dueDate ?? values.date, 10, allDayDate || scheduledDate || timestamp.slice(0, 10)),
         category: boundedText(values.category, 20, "personal"),
         priority: values.priority ?? "medium",
         notes: boundedText(values.notes, 10_000),
@@ -526,6 +529,7 @@ function defaultEntity(entity: AgentEntity, values: Record<string, unknown>, tim
         completed,
         ...(completed ? { completedAt: timestamp } : {}),
         ...(engagement !== undefined ? { engagement } : {}),
+        ...(allDay ? { plannedForDate: allDayDate, scheduledDate: allDayDate, executionLane: undefined, executionStatus: completed ? "completed" : undefined } : {}),
         ...(timelineRecords ? { timelineRecords } : {}),
         projectId: boundedText(values.projectId, 200) || undefined,
         estimatedHours,
@@ -986,6 +990,7 @@ export function executeAgentCommands(
       syncDeletion(data, key, item.id, timestamp, false);
       inverseCommands.unshift(restoreCommand({ ...command, targetId: item.id }, null, key));
       const rec = Array.isArray(item.timelineRecords) && item.timelineRecords.length > 0 ? item.timelineRecords[item.timelineRecords.length - 1] : null;
+      const isAllDayCreated = command.entity === "task" && Boolean(item.scheduledDate && !item.scheduledStart && !item.scheduledEnd && !rec);
       applied.push({
         commandId: command.id,
         entity: command.entity,
@@ -993,8 +998,9 @@ export function executeAgentCommands(
         targetId: item.id,
         title: titleFor(item, command.entity),
         ...(command.entity === "task" && rec ? { date: rec.scheduledDate, start: rec.scheduledStart, end: rec.scheduledEnd } : {}),
+        ...(isAllDayCreated ? { date: item.scheduledDate, detail: "allDay" } : {}),
         ...(command.entity === "course" ? { date: item.date, start: item.startTime, end: item.endTime, ...(item.details ? { detail: String(item.details).slice(0, 80) } : {}) } : {}),
-        ...(command.entity === "task" && !rec && item.dueDate ? { date: item.dueDate } : {}),
+        ...(command.entity === "task" && !rec && !isAllDayCreated && item.dueDate ? { date: item.dueDate } : {}),
         ...(command.entity === "task" ? projectMeta(item.projectId) : {}),
       });
       continue;
@@ -1032,6 +1038,24 @@ export function executeAgentCommands(
         ? existingRecords.filter((record) => (!record.executionStatus || record.executionStatus === "scheduled") && (!recordId || record.id === recordId))
         : [];
       const sourceRecord = toReplace[toReplace.length - 1];
+      if (command.values?.allDay === true) {
+        const allDayDate = boundedText(command.values?.date ?? command.values?.scheduledDate, 10, sourceRecord?.scheduledDate || item.scheduledDate || item.dueDate || timestamp.slice(0, 10));
+        const retainedRecords = existingRecords.filter((record) => !toReplace.includes(record));
+        const prevScheduledDate = sourceRecord?.scheduledDate || item.scheduledDate;
+        const nextDueDate = !item.dueDate || (replaceExisting && item.dueDate === prevScheduledDate) ? allDayDate : item.dueDate;
+        collection[index] = {
+          ...item,
+          dueDate: nextDueDate,
+          plannedForDate: allDayDate,
+          executionLane: undefined,
+          scheduledDate: allDayDate,
+          scheduledStart: undefined,
+          scheduledEnd: undefined,
+          executionStatus: item.completed ? "completed" : undefined,
+          timelineRecords: retainedRecords,
+          updatedAt: timestamp,
+        };
+      } else {
       let preservedDuration = 0;
       if (sourceRecord?.scheduledStart && sourceRecord?.scheduledEnd) {
         preservedDuration = clockMinutes(sourceRecord.scheduledEnd) - clockMinutes(sourceRecord.scheduledStart);
@@ -1085,6 +1109,7 @@ export function executeAgentCommands(
         }],
         updatedAt: timestamp,
       };
+      }
     } else if (command.operation === "unschedule" && command.entity === "task") {
       const recordId = boundedText(command.values?.recordId, 200);
       collection[index] = { ...item, timelineRecords: (item.timelineRecords || []).filter((record: Record<string, any>) => record.executionStatus !== "scheduled" || (recordId && record.id !== recordId)), scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, updatedAt: timestamp };
@@ -1145,6 +1170,29 @@ export function executeAgentCommands(
       }
     } else if (command.operation === "update") {
       const patch = { ...(command.values || {}) };
+      if (command.entity === "task" && Object.prototype.hasOwnProperty.call(patch, "allDay")) {
+        const wantsAllDay = patch.allDay === true;
+        delete patch.allDay;
+        if (wantsAllDay) {
+          const allDayDate = boundedText(patch.date ?? patch.scheduledDate, 10, item.scheduledDate || item.dueDate || timestamp.slice(0, 10));
+          delete patch.date;
+          patch.plannedForDate = allDayDate;
+          patch.scheduledDate = allDayDate;
+          patch.scheduledStart = undefined;
+          patch.scheduledEnd = undefined;
+          patch.executionLane = undefined;
+          if (patch.timelineRecords === undefined) {
+            patch.timelineRecords = (Array.isArray(item.timelineRecords) ? item.timelineRecords : []).filter((r: Record<string, any>) => r?.executionStatus && r.executionStatus !== "scheduled");
+          }
+        } else {
+          patch.scheduledDate = undefined;
+          patch.scheduledStart = undefined;
+          patch.scheduledEnd = undefined;
+          if (patch.timelineRecords === undefined) {
+            patch.timelineRecords = (Array.isArray(item.timelineRecords) ? item.timelineRecords : []).filter((r: Record<string, any>) => r?.executionStatus && r.executionStatus !== "scheduled");
+          }
+        }
+      }
       if (Object.prototype.hasOwnProperty.call(patch, "engagement")) {
         const normalizedEngagement = normalizeEngagementValue(patch.engagement);
         if (normalizedEngagement === undefined) delete patch.engagement;
@@ -1168,13 +1216,18 @@ export function executeAgentCommands(
           ? ([...afterItem.timelineRecords].reverse().find((rec: Record<string, any>) => rec?.executionStatus === "completed") || afterItem.timelineRecords[afterItem.timelineRecords.length - 1])
           : afterItem.timelineRecords[afterItem.timelineRecords.length - 1])
       : null;
+    const isAllDayAfter = command.entity === "task" && Boolean(afterItem?.scheduledDate && !afterItem?.scheduledStart && !afterItem?.scheduledEnd && !(command.operation === "unschedule") && command.values?.allDay !== false);
+    const updatedTitle = command.operation === "update" && typeof command.values?.title === "string" && command.values.title.trim()
+      ? titleFor(afterItem, titleFor(previous, command.entity))
+      : titleFor(previous, command.entity);
     applied.push({
       commandId: command.id,
       entity: command.entity,
       operation: command.operation,
       targetId: command.targetId,
-      title: titleFor(previous, command.entity),
+      title: updatedTitle,
       ...((command.operation === "schedule" || command.operation === "reschedule" || command.operation === "complete") && lastRec ? { date: lastRec.scheduledDate, start: lastRec.scheduledStart, end: lastRec.scheduledEnd } : {}),
+      ...((command.operation === "schedule" || command.operation === "reschedule" || (command.operation === "update" && command.values?.allDay === true)) && isAllDayAfter ? { date: afterItem.scheduledDate, detail: "allDay" } : {}),
       ...(command.operation === "reschedule_occurrence" && command.values ? {
         date: boundedText(command.values.toDate ?? command.values.date, 10) || undefined,
         start: boundedText(command.values.startTime ?? command.values.start, 5) || undefined,

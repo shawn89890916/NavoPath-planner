@@ -15,7 +15,7 @@ export type VoiceHudThemePayload = {
 };
 
 export type VoiceHudStatusPayload = {
-  phase: "transcribing" | "thinking" | "done" | "confirm" | "clarify" | "undone" | "fallback-text" | "error";
+  phase: "transcribing" | "thinking" | "done" | "confirm" | "clarify" | "undone" | "partial-undone" | "fallback-text" | "error";
   transcript?: string;
   summary?: string;
   reply?: string;
@@ -25,6 +25,8 @@ export type VoiceHudStatusPayload = {
   runId?: string;
   localUndoId?: string;
   undoable?: boolean;
+  undoneCommandId?: string;
+  remainingUndoCount?: number;
   applied?: AgentAppliedAction[];
   clarifications?: AiClarification[];
   pending?: AgentCommand[];
@@ -38,6 +40,29 @@ const localUndoStore = new Map<string, () => Promise<void> | void>();
 let stickyVoiceConversationId = "";
 const voiceConversationHistory = new Map<string, Array<{ role: "user" | "assistant"; content: string }>>();
 let pendingVoiceRemoteSync: Promise<void> | null = null;
+let activeVoiceController: AbortController | null = null;
+let activeVoiceRunSeq = 0;
+
+export function cancelActiveVoiceCommand(): void {
+  activeVoiceRunSeq += 1;
+  if (activeVoiceController) {
+    try { activeVoiceController.abort(); } catch { /* noop */ }
+    activeVoiceController = null;
+  }
+}
+
+function beginVoiceRun() {
+  cancelActiveVoiceCommand();
+  const controller = new AbortController();
+  const seq = ++activeVoiceRunSeq;
+  activeVoiceController = controller;
+  return {
+    controller,
+    seq,
+    isStale: () => controller.signal.aborted || seq !== activeVoiceRunSeq,
+    finish: () => { if (activeVoiceController === controller) activeVoiceController = null; },
+  };
+}
 
 async function syncBeforeServerMutation(host: Pick<VoiceHudHost, "flushPendingSync">): Promise<void> {
   if (pendingVoiceRemoteSync) await pendingVoiceRemoteSync.catch(() => undefined);
@@ -337,7 +362,7 @@ export type VoiceHudLocalOps = {
   normalizeDuration: (minutes: number) => number;
   normalizeStart: (start: string) => string;
   createScheduledRecord: (task: PlannerData["tasks"][number], date: string, start: string, duration: number) => NonNullable<PlannerData["tasks"][number]["timelineRecords"]>[number];
-  focusTimeline: (date: string, start: string, taskId?: string, flight?: VoiceJumpFlightPayload) => void;
+  focusTimeline: (date: string, start: string, taskId?: string, flight?: VoiceJumpFlightPayload, options?: { recordId?: string; placement?: "timeline" | "allDay" | "candidate" }) => void;
   todayIso: () => string;
   nowIso: () => string;
   registerUndo?: (fn: () => Promise<void> | void) => string;
@@ -600,18 +625,23 @@ export function createLocalChatActionsApplier(
 
     for (const action of actions) {
       const a = action as Record<string, any>;
-      if (a.type === "reschedule_task") {
+      if (a.type === "reschedule_task" || a.type === "schedule_task") {
         const targetTitleNorm = typeof a.title === "string" ? a.title.trim().toLowerCase() : "";
         const targetIdx = nextTasks.findIndex((t) => (typeof a.taskId === "string" && a.taskId && t.id === a.taskId) || (targetTitleNorm && t.title.trim().toLowerCase() === targetTitleNorm && !t.completed));
         if (targetIdx >= 0) {
           const existing = nextTasks[targetIdx];
           const oldRec = (existing.timelineRecords || []).filter((r) => !r.executionStatus || r.executionStatus === "scheduled").slice(-1)[0];
+          const date = typeof a.date === "string" ? a.date : oldRec?.scheduledDate || existing.scheduledDate || ops.todayIso();
+          const kept = (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled");
+          if (a.allDay === true) {
+            nextTasks[targetIdx] = { ...existing, plannedForDate: date, executionLane: undefined, scheduledDate: date, scheduledStart: undefined, scheduledEnd: undefined, executionStatus: existing.completed ? "completed" : undefined, dueDate: existing.dueDate === oldRec?.scheduledDate ? date : existing.dueDate, timelineRecords: kept, updatedAt: nowIso };
+            applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: a.type === "schedule_task" ? "schedule" : "reschedule", targetId: existing.id, title: existing.title, date, detail: "allDay" });
+            continue;
+          }
           const oldDur = oldRec?.scheduledStart && oldRec?.scheduledEnd ? Math.max(15, clockToMins(oldRec.scheduledEnd) - clockToMins(oldRec.scheduledStart)) : 0;
           const dur = ops.normalizeDuration(Number(a.durationMinutes) || oldDur || Math.round((existing.estimatedHours || 0.5) * 60));
-          const date = typeof a.date === "string" ? a.date : oldRec?.scheduledDate || ops.todayIso();
           const start = typeof a.start === "string" ? ops.normalizeStart(a.start) : oldRec?.scheduledStart || "14:00";
           const rec = ops.createScheduledRecord(existing, date, start, dur);
-          const kept = (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled");
           nextTasks[targetIdx] = { ...existing, scheduledDate: undefined, scheduledStart: undefined, scheduledEnd: undefined, dueDate: existing.dueDate === oldRec?.scheduledDate ? date : existing.dueDate, timelineRecords: [...kept, rec], updatedAt: nowIso };
           applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "reschedule", targetId: existing.id, title: existing.title, date, start, end: rec.scheduledEnd });
           continue;
@@ -673,17 +703,24 @@ export function createLocalChatActionsApplier(
         }
         const dur = ops.normalizeDuration(Number(a.durationMinutes) || 30);
         const date = typeof a.date === "string" ? a.date : ops.todayIso();
-        const start = typeof a.start === "string" ? ops.normalizeStart(a.start) : undefined;
+        const isAllDay = a.allDay === true;
+        const start = !isAllDay && typeof a.start === "string" ? ops.normalizeStart(a.start) : undefined;
         let end: string | undefined;
         const baseTask = ops.makeTask(action.title, date, { projectId: typeof a.projectId === "string" ? a.projectId : undefined, durationMinutes: dur });
-        if (start) {
+        if (isAllDay) {
+          baseTask.plannedForDate = date;
+          baseTask.executionLane = undefined;
+          baseTask.scheduledDate = date;
+          baseTask.scheduledStart = undefined;
+          baseTask.scheduledEnd = undefined;
+        } else if (start) {
           const rec = ops.createScheduledRecord(baseTask, date, start, dur);
           end = rec.scheduledEnd;
           baseTask.timelineRecords = [rec];
         }
         baseTask.updatedAt = nowIso;
         nextTasks.push(baseTask);
-        applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "create", targetId: baseTask.id, title: baseTask.title, date, ...(start ? { start, end } : {}) });
+        applied.push({ commandId: `local_${applied.length}`, entity: "task", operation: "create", targetId: baseTask.id, title: baseTask.title, date, ...(isAllDay ? { detail: "allDay" } : start ? { start, end } : {}) });
       }
     }
     if (!applied.length) return { applied: [] };
@@ -802,6 +839,7 @@ export async function runVoiceAudioToCommand(
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<VoiceHudStatusPayload> {
   const zh = host.lang === "zh";
+  const run = beginVoiceRun();
   emit({ phase: "transcribing" });
   const vocabulary = collectVoiceVocabulary(host.getData());
   const trans = await callAiAssistant({
@@ -810,8 +848,11 @@ export async function runVoiceAudioToCommand(
     mimeType: params.mimeType,
     lang: host.lang,
     context: { language: host.lang, ...(vocabulary.length ? { vocabulary } : {}) },
+    signal: run.controller.signal,
     timeoutMs: 25_000,
   });
+  if (run.isStale()) return { phase: "fallback-text" };
+  run.finish();
   if (!trans.ok || !trans.transcript?.trim()) {
     const fallback: VoiceHudStatusPayload = {
       phase: "fallback-text",
@@ -871,10 +912,12 @@ export async function runVoiceTextCommand(
     }
   }
 
+  const run = beginVoiceRun();
   emit({ phase: "thinking", transcript: clean, conversationId });
 
   const cloud = host.isCloud();
   if (cloud) await syncBeforeServerMutation(host);
+  if (run.isStale()) return { phase: "fallback-text", conversationId };
   const data = host.getData();
   const settings = host.getSettings();
   const localCfg = readLocalAiProviderConfig();
@@ -893,10 +936,14 @@ export async function runVoiceTextCommand(
     lang: host.lang,
     conversationId,
     context: { language: host.lang, source: "voice_hud", ...ambientContext },
+    signal: run.controller.signal,
     timeoutMs: 60_000,
   });
+  if (run.isStale()) return { phase: "fallback-text", conversationId };
+  run.finish();
 
   if (!result.ok) {
+    if (result.error.code === "AI_CANCELLED") return { phase: "fallback-text", conversationId };
     const failed: VoiceHudStatusPayload = {
       phase: "error",
       transcript: clean,
@@ -917,6 +964,7 @@ export async function runVoiceTextCommand(
     host.applyClientActions(result.agent);
   } else if (!cloud && result.actions?.length && applyChat) {
     const localApplied = await applyChat(result.actions, clean).catch(() => null);
+    if (run.isStale()) return { phase: "fallback-text", conversationId };
     if (localApplied && localApplied.applied.length > 0) {
       appliedActions = localApplied.applied;
       localUndoId = localApplied.localUndoId;
@@ -1028,6 +1076,7 @@ export async function runVoiceHudAction(
   payload: {
     type: string;
     runId?: string;
+    commandId?: string;
     localUndoId?: string;
     text?: string;
     conversationId?: string;
@@ -1035,16 +1084,21 @@ export async function runVoiceHudAction(
     targetId?: string;
     date?: string;
     start?: string;
+    detail?: string;
     title?: string;
     category?: string;
     anchor?: string;
     flight?: VoiceJumpFlightPayload;
-    target?: { entity?: string; targetId?: string; date?: string; start?: string; title?: string; flight?: VoiceJumpFlightPayload };
+    target?: { entity?: string; targetId?: string; date?: string; start?: string; detail?: string; title?: string; flight?: VoiceJumpFlightPayload };
   },
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<void> {
   const zh = host.lang === "zh";
+  if (payload.type === "cancel") {
+    cancelActiveVoiceCommand();
+    return;
+  }
   const resolveFlight = (
     target: { title?: string; flight?: VoiceJumpFlightPayload },
     fallbackFlight?: VoiceJumpFlightPayload,
@@ -1056,7 +1110,7 @@ export async function runVoiceHudAction(
     return { ...base, ...(title ? { title } : {}) };
   };
   const jumpToTarget = (
-    target: { entity?: string; targetId?: string; date?: string; start?: string; title?: string; flight?: VoiceJumpFlightPayload },
+    target: { entity?: string; targetId?: string; date?: string; start?: string; detail?: string; title?: string; flight?: VoiceJumpFlightPayload },
     extraFlight?: VoiceJumpFlightPayload,
   ): boolean => {
     const flight = resolveFlight(target, extraFlight);
@@ -1087,20 +1141,28 @@ export async function runVoiceHudAction(
         : undefined;
       const anyRec = [...recs].reverse().find((r) => r.executionStatus === "scheduled" || r.executionStatus === "completed") || recs[recs.length - 1];
       const rec = exactRec || dateRec || anyRec;
-      const d = target.date || rec?.scheduledDate || task?.scheduledDate || task?.dueDate || host.localOps.todayIso();
-      const s = target.start || rec?.scheduledStart || task?.scheduledStart || "09:00";
+      const hasTimed = Boolean(target.start || rec?.scheduledStart || task?.scheduledStart);
+      const isAllDay = target.detail === "allDay"
+        || Boolean(rec && !rec.scheduledStart && !rec.scheduledEnd)
+        || Boolean(task?.scheduledDate && !task.scheduledStart && !task.scheduledEnd);
+      const d = target.date || rec?.scheduledDate || task?.scheduledDate || task?.plannedForDate || task?.dueDate || host.localOps.todayIso();
+      const s = hasTimed ? (target.start || rec?.scheduledStart || task?.scheduledStart || "") : "";
+      const placement: "timeline" | "allDay" | "candidate" = hasTimed ? "timeline" : isAllDay ? "allDay" : "candidate";
       const resolvedFlight = resolveFlight(target, extraFlight, task?.title);
       host.localOps.openExecute();
-      host.localOps.setSelectedDate(d);
-      if (resolvedFlight) host.localOps.focusTimeline(d, s, rec?.id || task?.id || target.targetId, resolvedFlight);
-      else host.localOps.focusTimeline(d, s, rec?.id || task?.id || target.targetId);
+      if (d) host.localOps.setSelectedDate(d);
+      host.localOps.focusTimeline(d, s, task?.id || target.targetId, resolvedFlight, {
+        ...(rec?.id ? { recordId: rec.id } : {}),
+        placement,
+      });
       return true;
     }
     if (target.date && /^\d{4}-\d{2}-\d{2}$/.test(target.date)) {
       host.localOps.openExecute();
       host.localOps.setSelectedDate(target.date);
-      if (flight) host.localOps.focusTimeline(target.date, target.start || "09:00", target.targetId, flight);
-      else host.localOps.focusTimeline(target.date, target.start || "09:00", target.targetId);
+      host.localOps.focusTimeline(target.date, target.start || "", target.targetId, flight, {
+        placement: target.detail === "allDay" ? "allDay" : target.start ? "timeline" : "allDay",
+      });
       return true;
     }
     return false;
@@ -1119,8 +1181,9 @@ export async function runVoiceHudAction(
   if (payload.type === "open-app") {
     if (payload.target && (payload.target.entity || payload.target.targetId || payload.target.date)) {
       if (pendingVoiceRemoteSync) {
-        await Promise.race([pendingVoiceRemoteSync, new Promise<void>((resolve) => setTimeout(resolve, 850))]);
+        await Promise.race([pendingVoiceRemoteSync, new Promise<void>((resolve) => setTimeout(resolve, 1500))]);
       }
+      await new Promise<void>((resolve) => setTimeout(resolve, 16));
       if (jumpToTarget(payload.target, payload.flight)) {
         return;
       }
@@ -1130,9 +1193,10 @@ export async function runVoiceHudAction(
   }
   if (payload.type === "focus-entity" && payload.entity) {
     if (pendingVoiceRemoteSync) {
-      await Promise.race([pendingVoiceRemoteSync, new Promise<void>((resolve) => setTimeout(resolve, 850))]);
+      await Promise.race([pendingVoiceRemoteSync, new Promise<void>((resolve) => setTimeout(resolve, 1500))]);
     }
-    const target = { entity: payload.entity, targetId: payload.targetId, date: payload.date, start: payload.start, title: payload.title };
+    await new Promise<void>((resolve) => setTimeout(resolve, 16));
+    const target = { entity: payload.entity, targetId: payload.targetId, date: payload.date, start: payload.start, detail: payload.detail, title: payload.title };
     jumpToTarget(target, payload.flight);
     return;
   }
@@ -1149,35 +1213,60 @@ export async function runVoiceHudAction(
   }
   if (!payload.runId) return;
   if (payload.type === "undo") {
-    emit({ phase: "thinking", transcript: zh ? "正在撤回…" : "Undoing…", conversationId: payload.conversationId });
+    const run = beginVoiceRun();
+    if (!payload.commandId) {
+      emit({ phase: "thinking", transcript: zh ? "正在撤回…" : "Undoing…", conversationId: payload.conversationId });
+    }
     await syncBeforeServerMutation(host);
-    const res = await decideAgentRun("agent_undo", payload.runId);
+    if (run.isStale()) return;
+    const res = await decideAgentRun("agent_undo", payload.runId, run.controller.signal, payload.commandId);
+    if (run.isStale()) return;
+    run.finish();
     if (res.ok) {
       const syncTask = Promise.resolve(host.refreshRemote()).catch(() => undefined)
         .finally(() => { if (pendingVoiceRemoteSync === syncTask) pendingVoiceRemoteSync = null; });
       pendingVoiceRemoteSync = syncTask;
       await syncTask;
-      const undoneNames = (res.agent?.applied || []).map((a) => a.title).filter(Boolean).slice(0, 3).join(zh ? "、" : ", ");
-      emit({
-        phase: "undone",
-        conversationId: payload.conversationId,
-        summary: zh ? "已撤回" : "Undone",
-        ...(undoneNames ? { transcript: undoneNames } : {}),
-      });
-    } else {
+      if (run.isStale()) return;
+      const agentData = res.agent as (AgentRunState & { undoneCommandId?: string; remainingUndoCount?: number }) | undefined;
+      if (payload.commandId) {
+        const remaining = typeof agentData?.remainingUndoCount === "number" ? agentData.remainingUndoCount : 1;
+        emit({
+          phase: remaining === 0 ? "undone" : "partial-undone",
+          runId: payload.runId,
+          undoneCommandId: payload.commandId,
+          remainingUndoCount: remaining,
+          conversationId: payload.conversationId,
+          summary: zh ? "已撤回该项" : "Item undone",
+        });
+      } else {
+        const undoneNames = (res.agent?.applied || []).map((a) => a.title).filter(Boolean).slice(0, 3).join(zh ? "、" : ", ");
+        emit({
+          phase: "undone",
+          conversationId: payload.conversationId,
+          summary: zh ? "已撤回" : "Undone",
+          ...(undoneNames ? { transcript: undoneNames } : {}),
+        });
+      }
+    } else if (res.error.code !== "AI_CANCELLED") {
       emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }
     return;
   }
   if (payload.type === "confirm") {
+    const run = beginVoiceRun();
     await syncBeforeServerMutation(host);
-    const res = await decideAgentRun("agent_confirm", payload.runId);
+    if (run.isStale()) return;
+    const res = await decideAgentRun("agent_confirm", payload.runId, run.controller.signal);
+    if (run.isStale()) return;
+    run.finish();
     if (res.ok) {
       host.applyClientActions(res.agent);
       const syncTask = Promise.resolve(host.refreshRemote()).catch(() => undefined)
         .finally(() => { if (pendingVoiceRemoteSync === syncTask) pendingVoiceRemoteSync = null; });
       pendingVoiceRemoteSync = syncTask;
       await syncTask;
+      if (run.isStale()) return;
       emit({
         phase: "done",
         source: "agent",
@@ -1189,7 +1278,7 @@ export async function runVoiceHudAction(
         reply: cleanVoiceReply(res.reply),
         markdownReply: normalizeAiReply(res.reply || ""),
       });
-    } else {
+    } else if (res.error.code !== "AI_CANCELLED") {
       emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }
     return;
@@ -1334,22 +1423,41 @@ export function attachWebVoiceShortcut(
   const needMeta = parts.includes("meta") || parts.includes("cmd") || parts.includes("command") || parts.includes("super");
   const key = parts.find((p) => !["alt", "option", "ctrl", "control", "shift", "meta", "cmd", "command", "super"].includes(p)) || "n";
   const expectedCode = key === "space" ? "Space" : key.length === 1 ? `Key${key.toUpperCase()}` : "";
+  let suppressUntil = 0;
+  let holdActive = false;
   const onKeyDown = (e: KeyboardEvent) => {
+    const isTargetKey = e.key.toLowerCase() === key || (Boolean(expectedCode) && e.code === expectedCode);
+    if (isTargetKey && !e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && (holdActive || Date.now() < suppressUntil)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (e.repeat || e.isComposing || e.altKey !== needAlt || e.ctrlKey !== needCtrl || e.shiftKey !== needShift || e.metaKey !== needMeta) return;
-    if (e.key.toLowerCase() !== key && (!expectedCode || e.code !== expectedCode)) return;
+    if (!isTargetKey) return;
+    holdActive = true;
+    suppressUntil = Date.now() + 260;
     e.preventDefault();
     e.stopPropagation();
     onPress(Date.now());
   };
   const onKeyUp = (e: KeyboardEvent) => {
-    if (!isOpen()) return;
     const k = e.key.toLowerCase();
     const c = e.code;
+    const isTargetKey = k === key || (Boolean(expectedCode) && c === expectedCode);
+    if (isTargetKey) {
+      holdActive = false;
+      suppressUntil = 0;
+    }
     const modifierMatch = (needAlt && (k === "alt" || k === "altgraph" || c === "AltLeft" || c === "AltRight"))
       || (needCtrl && (k === "control" || c === "ControlLeft" || c === "ControlRight"))
       || (needShift && (k === "shift" || c === "ShiftLeft" || c === "ShiftRight"))
       || (needMeta && (k === "meta" || c === "MetaLeft" || c === "MetaRight"));
-    if (modifierMatch || k === key || (Boolean(expectedCode) && c === expectedCode)) onRelease();
+    if (modifierMatch && holdActive) {
+      holdActive = false;
+      suppressUntil = Date.now() + 200;
+    }
+    if (!isOpen()) return;
+    if (modifierMatch || isTargetKey) onRelease();
   };
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("keyup", onKeyUp, true);

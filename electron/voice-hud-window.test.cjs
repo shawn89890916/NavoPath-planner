@@ -294,6 +294,38 @@ test("voice-hud status fallback-text sets typing phase, holding-inline disables 
   h.service.dispose();
 });
 
+test("temporary Escape global shortcut registers only while holding or processing and cancels active run", async () => {
+  const h = createFakeHarness({ nowSeq: [1000, 1450] });
+  h.service.registerIpc();
+  h.service.initShortcut();
+  assert.equal(h.registered.has("Escape"), false);
+
+  h.service.triggerShortcutForTest();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.service.getPhase(), "holding");
+  assert.equal(h.registered.has("Escape"), true);
+
+  // Move to typing -> Escape unregistered so user can type normally
+  const sender = { sender: h.getWindow().webContents };
+  h.ipcListeners.get("voice-hud:status")(sender, { phase: "fallback-text" });
+  assert.equal(h.registered.has("Escape"), false);
+
+  // Move to processing -> Escape registered again
+  h.ipcListeners.get("voice-hud:submit-text")(sender, { text: "测试" });
+  assert.equal(h.service.getPhase(), "processing");
+  assert.equal(h.registered.has("Escape"), true);
+
+  // Press global Escape -> sends cancel to main, cancel-dismiss to HUD, and unregisters Escape
+  h.registered.get("Escape")();
+  assert.equal(h.service.getPhase(), "idle");
+  assert.equal(h.registered.has("Escape"), false);
+  assert.equal(h.mainSent.some((item) => item.channel === "voice-hud:action" && item.payload.type === "cancel"), true);
+  assert.equal(h.sent.some((item) => item.channel === "voice-hud:mode" && item.payload.mode === "cancel-dismiss"), true);
+
+  h.service.dispose();
+  assert.equal(h.registered.has("Escape"), false);
+});
+
 if (process.platform === "win32") {
   test("live win32 hold watcher detects released Alt+N without Add-Type temp DLL", { timeout: 25_000 }, async () => {
     const start = Date.now();

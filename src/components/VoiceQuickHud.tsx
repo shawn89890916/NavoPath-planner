@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { createPortal } from "react-dom";
 import type { AgentAppliedAction, Language } from "../types";
 import {
+  cancelActiveVoiceCommand,
   getStickyVoiceConversationId,
   recordBlobToWavBase64,
   runVoiceAudioToCommand,
@@ -159,8 +160,17 @@ export default function VoiceQuickHud({
   const [activeIndex, setActiveIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [turnHistory, setTurnHistory] = useState<Array<{ transcript: string; summary: string; applied: AgentAppliedAction[]; runId: string; undoneIds: string[] }>>([]);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [undoneIds, setUndoneIds] = useState<string[]>([]);
+  const [undoBusyCmd, setUndoBusyCmd] = useState<string>("");
 
   const hudRef = useRef<HTMLDivElement>(null);
+  const closeAnimRef = useRef<Animation | null>(null);
+  const statusRef = useRef<VoiceHudStatusPayload | null>(null);
+  const undoneIdsRef = useRef<string[]>([]);
+  undoneIdsRef.current = undoneIds;
+  statusRef.current = status;
   const prevHeightRef = useRef(0);
   const stateRef = useRef<HudVisualState>("holding");
   const inlineVoiceRef = useRef<"none" | "holding" | "locked" | "processing">("none");
@@ -242,21 +252,80 @@ export default function VoiceQuickHud({
     closingRef.current = true;
     clearAutoHide();
     cancelAll();
-    setClosing(true);
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = 0;
+    setTurnHistory([]);
+    setHistoryExpanded(false);
+    setUndoneIds([]);
+    setUndoBusyCmd("");
+    const el = hudRef.current;
+    const rect = el?.getBoundingClientRect?.();
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!el || !rect || reduced || typeof el.animate !== "function" || rect.width < 10) {
+      setClosing(true);
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = 0;
+        onClose();
+      }, 180);
+      return;
+    }
+    el.classList.add("is-collapsing");
+    const isCard = rect.width > 240 || rect.height > 52;
+    const frames: Keyframe[] = isCard
+      ? [
+          { width: `${Math.round(rect.width)}px`, height: `${Math.round(rect.height)}px`, borderRadius: getComputedStyle(el).borderRadius, transform: "translateY(0) scale(1)", opacity: 1, offset: 0 },
+          { width: "196px", height: "38px", borderRadius: "999px", transform: "translateY(-2px) scale(0.99)", opacity: 0.96, offset: 0.48 },
+          { width: "168px", height: "34px", borderRadius: "999px", transform: "translateY(3px) scale(0.94)", opacity: 0.85, offset: 0.64 },
+          { width: "112px", height: "24px", borderRadius: "999px", transform: "translateY(20px) scale(0.76)", opacity: 0, offset: 1 },
+        ]
+      : [
+          { transform: "translateY(0) scale(1)", opacity: 1, offset: 0 },
+          { transform: "translateY(-2px) scale(0.98)", opacity: 0.95, offset: 0.3 },
+          { transform: "translateY(18px) scale(0.76)", opacity: 0, offset: 1 },
+        ];
+    const dur = isCard ? 285 : 175;
+    if (closeAnimRef.current) { try { closeAnimRef.current.cancel(); } catch { /* noop */ } }
+    const anim = el.animate(frames, { duration: dur, easing: MORPH_EASING, fill: "forwards" });
+    closeAnimRef.current = anim;
+    const finish = () => {
+      if (closeTimerRef.current) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = 0; }
+      closeAnimRef.current = null;
       onClose();
-    }, CLOSE_ANIMATION_MS);
+    };
+    anim.onfinish = finish;
+    closeTimerRef.current = window.setTimeout(finish, dur + 40);
   };
 
   const emitStatus = (next: VoiceHudStatusPayload) => {
     prevHeightRef.current = hudRef.current?.getBoundingClientRect?.().height || 0;
     if (next.conversationId) conversationIdRef.current = next.conversationId;
+    if (next.phase === "partial-undone" && next.undoneCommandId) {
+      const cmdId = next.undoneCommandId;
+      setUndoBusyCmd("");
+      if (next.runId && statusRef.current?.runId === next.runId) {
+        setUndoneIds((prev) => prev.includes(cmdId) ? prev : [...prev, cmdId]);
+      }
+      setTurnHistory((prev) => prev.map((t) => t.runId === next.runId && !t.undoneIds.includes(cmdId) ? { ...t, undoneIds: [...t.undoneIds, cmdId] } : t));
+      return;
+    }
     if (inlineVoiceRef.current === "processing" && (next.phase === "transcribing" || next.phase === "thinking")) {
       setInlineProcessingText(next.phase === "transcribing"
         ? (zh ? "正在识别…" : "Transcribing…")
         : (next.transcript ? `${zh ? "正在执行：" : "Running: "}${next.transcript}` : (zh ? "正在执行…" : "Working…")));
       return;
+    }
+    const prevStatus = statusRef.current;
+    if (next.phase === "done" && stateRef.current === "done" && prevStatus && (prevStatus.summary || prevStatus.applied?.length) && (!next.conversationId || !prevStatus.conversationId || next.conversationId === prevStatus.conversationId)) {
+      setTurnHistory((prev) => [{
+        transcript: prevStatus.transcript || "",
+        summary: prevStatus.summary || (zh ? "已完成" : "Done"),
+        applied: Array.isArray(prevStatus.applied) ? prevStatus.applied : [],
+        runId: prevStatus.runId || "",
+        undoneIds: undoneIdsRef.current,
+      }, ...prev].slice(0, 4));
+      setHistoryExpanded(false);
+    }
+    if (next.phase === "done") {
+      setUndoneIds([]);
+      setUndoBusyCmd("");
     }
     setInlineVoiceMode("none");
     setInlineProcessingText("");
@@ -264,6 +333,10 @@ export default function VoiceQuickHud({
     setUndoBusy(false);
     if (next.phase === "transcribing" || next.phase === "thinking" || next.phase === "undone") {
       setExpanded(false);
+    }
+    if (next.phase === "partial-undone") {
+      setUndoBusyCmd("");
+      return;
     }
     setStatus(next);
     setState(next.phase);
@@ -601,7 +674,7 @@ export default function VoiceQuickHud({
       if (document.visibilityState === "hidden" && (stateRef.current === "holding" || inlineVoiceRef.current === "holding")) handleHoldRelease();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
+      if (e.key === "Escape") { e.preventDefault(); cancelActiveVoiceCommand(); dismiss(); return; }
       if (stateRef.current === "confirm" && e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         emitStatus({ phase: "thinking", transcript: status?.summary, conversationId: status?.conversationId });
@@ -653,10 +726,62 @@ export default function VoiceQuickHud({
       className="df-vhud-icon"
       aria-expanded={expanded}
       aria-label={expanded ? (zh ? "收起" : "Collapse") : (zh ? "展开" : "Expand")}
-      title={expanded ? (zh ? "收起" : "Collapse") : (zh ? "展开" : "Expand")}
+      data-tooltip={expanded ? (zh ? "收起" : "Collapse") : (zh ? "展开" : "Expand")}
       onClick={toggleExpanded}
     >{expandIcon}</button>
   );
+  const undoGlyph = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14L4 9l5-5" /><path d="M20 20v-7a4 4 0 0 0-4-4H4" /></svg>;
+  const locateGlyph = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>;
+  const chevronGlyph = <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>;
+
+  const formatReceiptMeta = (item: AgentAppliedAction) => {
+    if (item.detail === "allDay") return [item.date, zh ? "全天" : "All day"].filter(Boolean).join(" ");
+    const timeMeta = [item.date, item.start && item.end ? `${item.start}–${item.end}` : item.start].filter(Boolean).join(" ");
+    return timeMeta || item.projectName || item.detail || "";
+  };
+
+  const renderReceiptRow = (item: AgentAppliedAction, runId: string | undefined, rowUndoneIds: string[]) => {
+    const isUndone = Boolean(item.commandId && rowUndoneIds.includes(item.commandId));
+    const isLocatable = item.entity === "task" || item.entity === "course" || item.entity === "project" || Boolean(item.date);
+    const canItemUndo = Boolean(runId && item.commandId && item.entity !== "app" && item.operation !== "navigate" && item.operation !== "ui_action");
+    const meta = formatReceiptMeta(item);
+    return (
+      <div key={item.commandId} className={`df-vhud-receipt-row${isUndone ? " is-undone" : ""}`}>
+        <button
+          type="button"
+          className="df-vhud-receipt"
+          onClick={(e) => {
+            const hudRect = rectOf(hudRef.current);
+            const fromRect = rectOf(e.currentTarget?.querySelector?.(".df-vhud-receipt-title") || e.currentTarget);
+            const flight = { title: item.title, ...(fromRect ? { fromRect } : {}), ...(hudRect ? { hudRect } : {}) };
+            void runVoiceHudAction({ type: "focus-entity", entity: item.entity, targetId: item.targetId, date: item.date, start: item.start, detail: item.detail, title: item.title, flight }, host, emitStatus);
+            dismissLaunch();
+          }}
+        >
+          <span className="df-vhud-receipt-dot" style={item.color ? { background: item.color } : undefined} />
+          <span className="df-vhud-receipt-kind">{OP_LABEL[item.operation]?.[zh ? 0 : 1] || item.operation}</span>
+          <span className="df-vhud-receipt-title">{item.title}</span>
+          {meta && <span className="df-vhud-receipt-meta">{meta}</span>}
+          {isLocatable && !isUndone && <span className="df-vhud-receipt-locate" aria-hidden="true">{locateGlyph}</span>}
+        </button>
+        {canItemUndo && !isUndone && (
+          <button
+            type="button"
+            className="df-vhud-receipt-undo"
+            disabled={undoBusyCmd === item.commandId}
+            aria-label={zh ? "撤回此项" : "Undo item"}
+            data-tooltip={zh ? "撤回此项" : "Undo item"}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!runId || !item.commandId) return;
+              setUndoBusyCmd(item.commandId);
+              void runVoiceHudAction({ type: "undo", runId, commandId: item.commandId, conversationId: conversationIdRef.current }, host, emitStatus);
+            }}
+          >{undoGlyph}</button>
+        )}
+      </div>
+    );
+  };
 
   const voiceActive = state === "holding" || state === "locked" || state === "transcribing" || state === "thinking" || inlineVoiceMode !== "none";
   const displayMd = (status?.markdownReply || status?.reply || "").trim();
@@ -665,9 +790,9 @@ export default function VoiceQuickHud({
   const titleText = state === "undone"
     ? (zh ? "已撤回" : "Undone")
     : (isPureReply ? (zh ? "AI 回复" : "Reply") : (status?.summary || (zh ? "已完成" : "Done")));
-  const primaryTarget = state === "done" ? primaryTargetFromApplied(appliedList) : undefined;
+  const primaryTarget = state === "done" && appliedList.length <= 1 ? primaryTargetFromApplied(appliedList) : undefined;
   const jumpLabel = primaryTarget ? (zh ? "定位" : "Locate") : (zh ? "在 AI 面板中打开" : "Open in AI panel");
-  const showBody = (state === "done" && (appliedList.length > 0 || isPureReply || (displayMd && displayMd !== titleText)))
+  const showBody = (state === "done" && (appliedList.length > 0 || turnHistory.length > 0 || isPureReply || (displayMd && displayMd !== titleText)))
     || (state === "confirm" && Boolean(displayMd || status?.pending?.length))
     || (state === "clarify");
   const showExpand = state === "done" && (appliedList.length > 0 || displayMd.length > 60 || displayMd.includes("\n"));
@@ -780,7 +905,7 @@ export default function VoiceQuickHud({
                       void runVoiceHudAction({ type: "undo", runId: status?.runId, localUndoId: status?.localUndoId, conversationId: conversationIdRef.current }, host, emitStatus);
                     }}
                   >
-                    {undoBusy ? (zh ? "撤回中…" : "Undoing…") : (zh ? "撤回" : "Undo")}
+                    {undoBusy ? (zh ? "撤回中…" : "Undoing…") : (appliedList.length > 1 ? (zh ? "全部撤回" : "Undo all") : (zh ? "撤回" : "Undo"))}
                   </button>
                 )}
                 {showExpand && expandBtn}
@@ -789,7 +914,7 @@ export default function VoiceQuickHud({
                     type="button"
                     className="df-vhud-pill is-ghost"
                     aria-label={zh ? "跳到对应位置" : "Jump to item"}
-                    title={zh ? "跳到对应位置" : "Jump to item"}
+                    data-tooltip={zh ? "跳到对应位置" : "Jump to item"}
                     onClick={() => {
                       const hudRect = rectOf(hudRef.current);
                       const fromRect = rectOf(hudRef.current?.querySelector(".df-vhud-receipt-title") || hudRef.current?.querySelector(".df-vhud-title"));
@@ -803,7 +928,7 @@ export default function VoiceQuickHud({
                     type="button"
                     className="df-vhud-icon"
                     aria-label={jumpLabel}
-                    title={jumpLabel}
+                    data-tooltip={jumpLabel}
                     onClick={() => {
                       void runVoiceHudAction({ type: "open-app", conversationId: conversationIdRef.current }, host, emitStatus);
                       dismiss();
@@ -815,32 +940,34 @@ export default function VoiceQuickHud({
             </div>
             {state === "done" && showBody && (
               <div className="df-vhud-card-body">
+                {turnHistory.length > 0 && (
+                  <div className="df-vhud-prev-turns">
+                    <button
+                      type="button"
+                      className="df-vhud-prev-turns-toggle"
+                      onClick={() => {
+                        prevHeightRef.current = hudRef.current?.getBoundingClientRect?.().height || 0;
+                        setHistoryExpanded((v) => !v);
+                      }}
+                    >
+                      <span>{turnHistory.length === 1 ? `${zh ? "上一轮" : "Previous"} · ${turnHistory[0].summary}` : (zh ? `前 ${turnHistory.length} 轮记录` : `${turnHistory.length} earlier turns`)}</span>
+                      <span style={{ display: "inline-flex", transform: `rotate(${historyExpanded ? 180 : 0}deg)`, transition: "transform 160ms ease" }}>{chevronGlyph}</span>
+                    </button>
+                    {historyExpanded && (
+                      <div className="df-vhud-prev-turns-list">
+                        {turnHistory.map((turn, ti) => (
+                          <div key={ti} className="df-vhud-prev-turn-block">
+                            <div className="df-vhud-prev-turn-meta">{turn.summary}{turn.transcript ? ` · ${turn.transcript}` : ""}</div>
+                            {turn.applied.slice(0, 6).map((item) => renderReceiptRow(item, turn.runId, turn.undoneIds))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {appliedList.length > 0 && (
                   <div className="df-vhud-receipts">
-                    {appliedList.slice(0, 8).map((item) => {
-                      const timeMeta = [item.date, item.start && item.end ? `${item.start}–${item.end}` : item.start].filter(Boolean).join(" ");
-                      return (
-                        <button
-                          key={item.commandId}
-                          type="button"
-                          className="df-vhud-receipt"
-                          onClick={(e) => {
-                            const hudRect = rectOf(hudRef.current);
-                            const fromRect = rectOf(e.currentTarget?.querySelector?.(".df-vhud-receipt-title") || e.currentTarget);
-                            const flight = { title: item.title, ...(fromRect ? { fromRect } : {}), ...(hudRect ? { hudRect } : {}) };
-                            void runVoiceHudAction({ type: "focus-entity", entity: item.entity, targetId: item.targetId, date: item.date, start: item.start, title: item.title, flight }, host, emitStatus);
-                            dismissLaunch();
-                          }}
-                        >
-                          <span className="df-vhud-receipt-dot" style={item.color ? { background: item.color } : undefined} />
-                          <span className="df-vhud-receipt-kind">{OP_LABEL[item.operation]?.[zh ? 0 : 1] || item.operation}</span>
-                          <span className="df-vhud-receipt-title">{item.title}</span>
-                          {(timeMeta || item.projectName || item.detail) && (
-                            <span className="df-vhud-receipt-meta">{timeMeta || item.projectName || item.detail}</span>
-                          )}
-                        </button>
-                      );
-                    })}
+                    {appliedList.slice(0, 8).map((item) => renderReceiptRow(item, status?.runId, undoneIds))}
                   </div>
                 )}
                 {(isPureReply || (displayMd && displayMd !== titleText)) && (
@@ -860,7 +987,7 @@ export default function VoiceQuickHud({
                   submitCommand(followUp, { conversationId: conversationIdRef.current });
                 }}
               >
-                <button type="button" className="df-vhud-icon" aria-label={zh ? "继续说" : "Voice follow-up"} title={zh ? `语音追问（或长按 ${shortcut}）` : `Speak follow-up (or hold ${shortcut})`} onClick={() => void startInlineRecording("locked")}>{waveGlyph}</button>
+                <button type="button" className="df-vhud-icon" aria-label={zh ? "继续说" : "Voice follow-up"} data-tooltip={zh ? `语音追问（或长按 ${shortcut}）` : `Speak follow-up (or hold ${shortcut})`} onClick={() => void startInlineRecording("locked")}>{waveGlyph}</button>
                 <input
                   ref={followUpRef}
                   value={followUp}
@@ -982,7 +1109,7 @@ export default function VoiceQuickHud({
                   else if (suggestions[activeIndex]) chooseSuggestion(suggestions[activeIndex]);
                 }}
               >
-                <button type="button" className="df-vhud-icon is-round" aria-label={zh ? "语音输入" : "Speak"} title={zh ? "语音输入" : "Speak"} onClick={() => void startInlineRecording("locked")}>{waveGlyph}</button>
+                <button type="button" className="df-vhud-icon is-round" aria-label={zh ? "语音输入" : "Speak"} data-tooltip={zh ? "语音输入" : "Speak"} onClick={() => void startInlineRecording("locked")}>{waveGlyph}</button>
                 <input
                   ref={inputRef}
                   value={draft}

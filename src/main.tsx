@@ -3057,20 +3057,17 @@ if (cached?.data && cached?.settings) {
       timelineInitialFocusCompleteRef.current = true;
       lastTimelineScrollRef.current = { top: container.scrollTop, left: container.scrollLeft };
       if (pendingTimelineFocus.highlight) {
-        const escapedId = pendingTimelineFocus.taskId ? CSS.escape(pendingTimelineFocus.taskId) : "";
-        const escapedDate = CSS.escape(targetDate);
-        const node = (escapedId ? container.querySelector<HTMLElement>(`.df-time-block[data-task-id="${escapedId}"]`) : null)
-          || (escapedId ? document.querySelector<HTMLElement>(`[data-task-id="${escapedId}"]`) : null)
-          || container.querySelector<HTMLElement>(`.df-day-header[data-date="${escapedDate}"]`)
-          || container.querySelector<HTMLElement>(`[data-date="${escapedDate}"]`);
-        if (node) {
-          const flight = pendingTimelineFocus.flight;
-          void import("./utils/highlightTaskLocation").then(({ highlightTaskLocation, launchVoiceJumpTransition }) => {
-            if (!node.isConnected) return;
-            if (flight) launchVoiceJumpTransition({ targetNode: node, ...flight });
-            else highlightTaskLocation(node);
+        const focus = pendingTimelineFocus;
+        void import("./utils/highlightTaskLocation").then(({ locateAndHighlightTaskNode }) => {
+          locateAndHighlightTaskNode({
+            container,
+            targetDate,
+            taskId: focus.taskId,
+            recordId: focus.recordId,
+            placement: focus.placement,
+            flight: focus.flight,
           });
-        }
+        });
       }
       if (pendingTimelineFocus.source === "now") {
         if (nowReturnSettleTimerRef.current !== null) window.clearTimeout(nowReturnSettleTimerRef.current);
@@ -10016,13 +10013,30 @@ if (cached?.data && cached?.settings) {
         const f = defaultForm("task");
         return makeSmartTask({ ...f, title, dueDate, projectId: extra?.projectId || f.projectId, estimatedHours: extra?.durationMinutes ? extra.durationMinutes / 60 : f.estimatedHours });
       },
-      focusTimeline: (date, startTime, taskId, flight) => {
-        setCompactExecuteView("schedule");
-        if (timelineView === "month") setTimelineView("daily");
-        setSelectedDate(date);
-        setVisibleTimelineDate(date);
+      focusTimeline: (date, startTime, taskId, flight, options) => {
+        const placement = options?.placement;
+        if (placement === "candidate") {
+          setCandidatePanelCollapsed(false);
+          setFullscreen(false);
+          setCompactExecuteView("tasks");
+        } else {
+          setCompactExecuteView("schedule");
+          if (timelineView === "month") setTimelineView("daily");
+          setSelectedDate(date);
+          setVisibleTimelineDate(date);
+        }
         if (drawerOpen) void closeTaskDrawer({ autoSave: true });
-        requestTimelineFocus({ date, startTime, taskId, source: "schedule", behavior: flight ? "instant" : "smooth", highlight: true, ...(flight ? { flight } : {}) });
+        requestTimelineFocus({
+          date,
+          startTime,
+          taskId,
+          recordId: options?.recordId,
+          placement,
+          source: "schedule",
+          behavior: flight ? "instant" : "smooth",
+          highlight: true,
+          ...(flight ? { flight } : {}),
+        });
       },
       todayIso: () => selectedDate || todayIso(),
       nowIso: () => workspaceNow().toISOString(),

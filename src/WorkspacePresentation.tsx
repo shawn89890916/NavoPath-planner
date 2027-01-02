@@ -65,6 +65,8 @@ export type TimelineFocusTarget = {
   date: string;
   startTime?: string;
   taskId?: string;
+  recordId?: string;
+  placement?: "timeline" | "allDay" | "candidate";
   source: TimelineFocusSource;
   behavior?: ScrollBehavior;
   highlight?: boolean;

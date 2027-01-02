@@ -81,24 +81,109 @@ function createHoldWatcher({ platform, spawnImpl = spawn, onRelease, onUnavailab
       "$ab = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName('NavoKeys')), [Reflection.Emit.AssemblyBuilderAccess]::Run)",
       "$mb = $ab.DefineDynamicModule('NavoKeys')",
       "$tb = $mb.DefineType('Keys', [Reflection.TypeAttributes]'Public, Abstract, Sealed, BeforeFieldInit')",
-      "$mi = $tb.DefinePInvokeMethod('GetAsyncKeyState', 'user32.dll', [Reflection.MethodAttributes]'Public, Static, PinvokeImpl', [Reflection.CallingConventions]::Standard, [Int16], [Type[]]@([Int32]), [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Auto)",
-      "$mi.SetImplementationFlags($mi.GetMethodImplementationFlags() -bor [Reflection.MethodImplAttributes]::PreserveSig)",
+      "function Add-PInvoke($name, $dll, $ret, $argsType) {",
+      "  $mi = $tb.DefinePInvokeMethod($name, $dll, [Reflection.MethodAttributes]'Public, Static, PinvokeImpl', [Reflection.CallingConventions]::Standard, $ret, [Type[]]$argsType, [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Unicode)",
+      "  $mi.SetImplementationFlags($mi.GetMethodImplementationFlags() -bor [Reflection.MethodImplAttributes]::PreserveSig)",
+      "  return $mi",
+      "}",
+      "$null = Add-PInvoke 'GetAsyncKeyState' 'user32.dll' ([Int16]) @([Int32])",
+      "$null = Add-PInvoke 'SetWindowsHookExW' 'user32.dll' ([IntPtr]) @([Int32], [IntPtr], [IntPtr], [UInt32])",
+      "$null = Add-PInvoke 'UnhookWindowsHookEx' 'user32.dll' ([Boolean]) @([IntPtr])",
+      "$callNext = Add-PInvoke 'CallNextHookEx' 'user32.dll' ([IntPtr]) @([IntPtr], [Int32], [IntPtr], [IntPtr])",
+      "$null = Add-PInvoke 'PeekMessageW' 'user32.dll' ([Boolean]) @([IntPtr], [IntPtr], [UInt32], [UInt32], [UInt32])",
+      "$null = Add-PInvoke 'TranslateMessage' 'user32.dll' ([Boolean]) @([IntPtr])",
+      "$null = Add-PInvoke 'DispatchMessageW' 'user32.dll' ([IntPtr]) @([IntPtr])",
+      "$null = Add-PInvoke 'GetModuleHandleW' 'kernel32.dll' ([IntPtr]) @([String])",
+      "$fHook = $tb.DefineField('Hook', [IntPtr], [Reflection.FieldAttributes]'Public, Static')",
+      "$fVk = $tb.DefineField('SuppressVk', [Int32], [Reflection.FieldAttributes]'Public, Static')",
+      "$cb = $tb.DefineMethod('HookProc', [Reflection.MethodAttributes]'Public, Static', [IntPtr], [Type[]]@([Int32], [IntPtr], [IntPtr]))",
+      "$il = $cb.GetILGenerator()",
+      "$lblPass = $il.DefineLabel()",
+      "$lblEat = $il.DefineLabel()",
+      "$locMsg = $il.DeclareLocal([Int32])",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldarg_0)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldc_I4_0)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Blt_S, $lblPass)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldarga_S, [byte]1)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Call, [IntPtr].GetMethod('ToInt32', [Type[]]@()))",
+      "$il.Emit([Reflection.Emit.OpCodes]::Stloc, $locMsg)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldloc, $locMsg)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldc_I4, 0x0100)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Beq_S, $lblEat)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldloc, $locMsg)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldc_I4, 0x0104)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Bne_Un_S, $lblPass)",
+      "$il.MarkLabel($lblEat)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldarg_2)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Call, [Runtime.InteropServices.Marshal].GetMethod('ReadInt32', [Type[]]@([IntPtr])))",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldsfld, $fVk)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Bne_Un_S, $lblPass)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldc_I4_1)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Conv_I)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ret)",
+      "$il.MarkLabel($lblPass)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldsfld, $fHook)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldarg_0)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldarg_1)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ldarg_2)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Call, $callNext)",
+      "$il.Emit([Reflection.Emit.OpCodes]::Ret)",
+      "$delTb = $mb.DefineType('HookDel', [Reflection.TypeAttributes]'Public, Sealed, AnsiClass, AutoClass', [MulticastDelegate])",
+      "$delCtor = $delTb.DefineConstructor([Reflection.MethodAttributes]'Public, HideBySig, SpecialName, RTSpecialName', [Reflection.CallingConventions]::Standard, [Type[]]@([Object], [IntPtr]))",
+      "$delCtor.SetImplementationFlags([Reflection.MethodImplAttributes]'Runtime, Managed')",
+      "$delInv = $delTb.DefineMethod('Invoke', [Reflection.MethodAttributes]'Public, HideBySig, NewSlot, Virtual', [IntPtr], [Type[]]@([Int32], [IntPtr], [IntPtr]))",
+      "$delInv.SetImplementationFlags([Reflection.MethodImplAttributes]'Runtime, Managed')",
       "$keysType = $tb.CreateType()",
-      "while ($null -ne ($line = [Console]::ReadLine())) {",
-      "  if ($line -eq 'quit') { break }",
-      "  if ($line.StartsWith('watch ')) {",
-      "    $parts = $line.Substring(6).Trim().Split(' ', 2)",
-      "    $id = $parts[0]",
-      "    $vks = $parts[1].Trim().Split(',') | ForEach-Object { [int]$_ }",
-      "    $sw = [Diagnostics.Stopwatch]::StartNew()",
-      "    while ($sw.ElapsedMilliseconds -lt 120000) {",
-      "      $allDown = $true",
-      "      foreach ($vk in $vks) { if (($keysType::GetAsyncKeyState($vk) -band 0x8000) -eq 0) { $allDown = $false; break } }",
-      "      if (-not $allDown) { [Console]::WriteLine(\"up $id\"); [Console]::Out.Flush(); break }",
-      "      Start-Sleep -Milliseconds 16",
+      "$delType = $delTb.CreateType()",
+      "$hookProcDel = [Delegate]::CreateDelegate($delType, $keysType.GetMethod('HookProc'))",
+      "$hookProcPtr = [Runtime.InteropServices.Marshal]::GetFunctionPointerForDelegate($hookProcDel)",
+      "$msgBuf = [Runtime.InteropServices.Marshal]::AllocHGlobal(64)",
+      "$mods = @(0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)",
+      "$hMod = $keysType::GetModuleHandleW($null)",
+      "function Stop-KeyHook {",
+      "  $h = $keysType::Hook",
+      "  if ($h -ne [IntPtr]::Zero) { [void]$keysType::UnhookWindowsHookEx($h); $keysType::Hook = [IntPtr]::Zero }",
+      "  $keysType::SuppressVk = 0",
+      "}",
+      "function Pump-Msgs {",
+      "  while ($keysType::PeekMessageW($msgBuf, [IntPtr]::Zero, 0, 0, 1)) { [void]$keysType::TranslateMessage($msgBuf); [void]$keysType::DispatchMessageW($msgBuf) }",
+      "}",
+      "try {",
+      "  while ($null -ne ($line = [Console]::ReadLine())) {",
+      "    if ($line -eq 'quit') { break }",
+      "    if ($line.StartsWith('watch ')) {",
+      "      $parts = $line.Substring(6).Trim().Split(' ', 2)",
+      "      $id = $parts[0]",
+      "      $vks = [int[]]($parts[1].Trim().Split(',') | ForEach-Object { [int]$_ })",
+      "      $triggerVks = [int[]]($vks | Where-Object { $mods -notcontains $_ })",
+      "      try {",
+      "        if ($triggerVks.Length -gt 0) {",
+      "          $keysType::SuppressVk = $triggerVks[0]",
+      "          $keysType::Hook = $keysType::SetWindowsHookExW(13, $hookProcPtr, $hMod, 0)",
+      "        }",
+      "        $sw = [Diagnostics.Stopwatch]::StartNew()",
+      "        while ($sw.ElapsedMilliseconds -lt 120000) {",
+      "          Pump-Msgs",
+      "          $allDown = $true",
+      "          foreach ($vk in $vks) { if (($keysType::GetAsyncKeyState($vk) -band 0x8000) -eq 0) { $allDown = $false; break } }",
+      "          if (-not $allDown) {",
+      "            [Console]::WriteLine(\"up $id\"); [Console]::Out.Flush()",
+      "            if ($triggerVks.Length -gt 0 -and $keysType::Hook -ne [IntPtr]::Zero) {",
+      "              $drain = [Diagnostics.Stopwatch]::StartNew()",
+      "              while ($drain.ElapsedMilliseconds -lt 600) {",
+      "                Pump-Msgs",
+      "                if (($keysType::GetAsyncKeyState($triggerVks[0]) -band 0x8000) -eq 0) { break }",
+      "                Start-Sleep -Milliseconds 12",
+      "              }",
+      "            }",
+      "            break",
+      "          }",
+      "          Start-Sleep -Milliseconds 12",
+      "        }",
+      "      } finally { Stop-KeyHook }",
       "    }",
       "  }",
-      "}",
+      "} finally { Stop-KeyHook; [Runtime.InteropServices.Marshal]::FreeHGlobal($msgBuf) }",
     ].join("\n");
     try {
       child = spawnImpl("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script], {
@@ -189,10 +274,50 @@ function createVoiceHudService(deps) {
   let pendingShow = null;
   let ipcRegistered = false;
   let registeredShortcut = null;
+  let escapeShortcutRegistered = false;
   let theme = { dark: Boolean(deps.isDark?.()), lang: deps.getLang?.() || "zh", tokens: {}, contextLabel: "", safetyLevel: "approve" };
   let phase = "idle"; // idle | holding | holding-inline | locked | typing | processing | result
   let returnPhase = "idle";
   let pressedAt = 0;
+
+  const isEscapeActivePhase = (p) => p === "holding" || p === "holding-inline" || p === "locked" || p === "processing";
+
+  const unregisterEscapeShortcut = () => {
+    if (!escapeShortcutRegistered) return;
+    escapeShortcutRegistered = false;
+    try { deps.globalShortcut.unregister("Escape"); } catch {}
+  };
+
+  const handleGlobalEscape = () => {
+    if (!isEscapeActivePhase(phase)) {
+      unregisterEscapeShortcut();
+      return;
+    }
+    holdWatcher.cancel();
+    sendToMain("voice-hud:action", { type: "cancel" });
+    phase = "idle";
+    syncEscapeShortcut();
+    emitMainState();
+    if (win && !win.isDestroyed()) {
+      setWindowInteractive(false, false);
+      if (ready) sendToHud("voice-hud:mode", { mode: "cancel-dismiss" });
+      else win.hide();
+    }
+  };
+
+  const syncEscapeShortcut = () => {
+    if (isEscapeActivePhase(phase)) {
+      if (!escapeShortcutRegistered) {
+        try {
+          escapeShortcutRegistered = Boolean(deps.globalShortcut.register("Escape", handleGlobalEscape));
+        } catch {
+          escapeShortcutRegistered = false;
+        }
+      }
+    } else {
+      unregisterEscapeShortcut();
+    }
+  };
 
   const readPrefs = () => {
     try {
@@ -222,6 +347,7 @@ function createVoiceHudService(deps) {
 
   let lastEmittedState = "";
   const emitMainState = () => {
+    syncEscapeShortcut();
     const next = { active: phase !== "idle", phase };
     const key = `${next.active}:${next.phase}`;
     if (key === lastEmittedState) return;
@@ -553,6 +679,13 @@ function createVoiceHudService(deps) {
 
     deps.ipcMain.on("voice-hud:action", (event, payload) => {
       if (!isHudSender(event) || !payload || typeof payload !== "object") return;
+      if (payload.type === "cancel") {
+        holdWatcher.cancel();
+        if (isEscapeActivePhase(phase)) {
+          phase = "idle";
+          emitMainState();
+        }
+      }
       if (payload.type === "open-app" || payload.type === "focus-entity" || payload.type === "open-settings") {
         deps.showMainWindow?.();
       }
@@ -626,6 +759,7 @@ function createVoiceHudService(deps) {
     releaseForTest: () => handleRelease(),
     dispose: () => {
       holdWatcher.dispose();
+      unregisterEscapeShortcut();
       if (registeredShortcut) {
         try { deps.globalShortcut.unregister(registeredShortcut); } catch {}
         registeredShortcut = null;
