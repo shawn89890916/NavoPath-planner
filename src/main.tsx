@@ -3063,9 +3063,14 @@ if (cached?.data && cached?.settings) {
           || (escapedId ? document.querySelector<HTMLElement>(`[data-task-id="${escapedId}"]`) : null)
           || container.querySelector<HTMLElement>(`.df-day-header[data-date="${escapedDate}"]`)
           || container.querySelector<HTMLElement>(`[data-date="${escapedDate}"]`);
-        if (node) void import("./utils/highlightTaskLocation").then(({ highlightTaskLocation }) => {
-          if (node.isConnected) highlightTaskLocation(node);
-        });
+        if (node) {
+          const flight = pendingTimelineFocus.flight;
+          void import("./utils/highlightTaskLocation").then(({ highlightTaskLocation, launchVoiceJumpTransition }) => {
+            if (!node.isConnected) return;
+            if (flight) launchVoiceJumpTransition({ targetNode: node, ...flight });
+            else highlightTaskLocation(node);
+          });
+        }
       }
       if (pendingTimelineFocus.source === "now") {
         if (nowReturnSettleTimerRef.current !== null) window.clearTimeout(nowReturnSettleTimerRef.current);
@@ -10038,13 +10043,13 @@ if (cached?.data && cached?.settings) {
         const f = defaultForm("task");
         return makeSmartTask({ ...f, title, dueDate, projectId: extra?.projectId || f.projectId, estimatedHours: extra?.durationMinutes ? extra.durationMinutes / 60 : f.estimatedHours });
       },
-      focusTimeline: (date, startTime, taskId) => {
+      focusTimeline: (date, startTime, taskId, flight) => {
         setCompactExecuteView("schedule");
         if (timelineView === "month") setTimelineView("daily");
         setSelectedDate(date);
         setVisibleTimelineDate(date);
         if (drawerOpen) void closeTaskDrawer({ autoSave: true });
-        requestTimelineFocus({ date, startTime, taskId, source: "schedule", behavior: "smooth", highlight: true });
+        requestTimelineFocus({ date, startTime, taskId, source: "schedule", behavior: flight ? "instant" : "smooth", highlight: true, ...(flight ? { flight } : {}) });
       },
       todayIso: () => selectedDate || todayIso(),
       nowIso: () => workspaceNow().toISOString(),

@@ -2,6 +2,18 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 61
+
+#### 改进
+
+- 常见语音指令本地直达，边缘转写与云端提速
+- 打开任务新增小窗展开与标题飞入聚焦动效
+- 通用设置集中管理通知和更新，搜索可直接调整
+
+#### 修复
+
+- 修复完成后停留在正在执行与输入框外虚框
+
 ### Desktop · 2.2.3 Beta 60
 
 #### 改进
@@ -47,18 +59,21 @@
 #### 改进
 
 - 快捷浮窗完整适配浅色暖纸与深色中性灰主题，改用扁平单一纸面与陶土暖色实时声波条，移除计时器、多余按钮与嵌套边框，收起与展开更顺滑；浮窗已打开或处于建议态时长按 Alt+N 直接在底部录音追问不关闭卡片。
-- 未识别到语音时自动给出上下文推荐指令，跳转按钮改为小窗跳大窗图标，点击直达对应任务或日期并触发聚焦框闪烁。
+- 未识别到语音时自动给出上下文推荐指令，跳转按钮改为小窗跳大窗图标，点击直达对应任务或日期并触发聚焦框闪烁；新增小窗展开过渡、曲线飞入标题胶囊与到达双环聚焦动效，追问提示精简为「长按 Alt+N 继续说」。
+- 常见语音指令（完成、取消打勾、取消排程、改期、创建排程与随手记）改为本地毫秒级直达；语音转写支持直连边缘端点并裁剪首尾静音，缩短响应耗时。
 
 #### 修复
 
 - 修复本地模式下 AI 返回的任务与排程动作未自动执行的问题，并支持一键撤销；修复 AI 打勾未同步时间轴块完成状态，以及浮窗撤回、打开、继续说与贴合尺寸后的点击无响应问题。
+- 修复任务完成后浮窗短暂停留在「正在执行…」的问题，移除输入框外侧多余虚框与阴影裁切光晕。
 
 ### Cloud
 
 #### 改进
 
 - 首轮即注入当前视图、当前活跃任务（按运行计时、当前时段与焦点精准识别）、刚结束任务（120 分钟内）、项目、排程与可用空档快照，任务改期原地移动不重复，完成任务自动同步时间轴块勾选状态，并保持多轮语音上下文。
-- 语音转写默认接入 Cloudflare Workers AI（Whisper Large v3 Turbo），无需第三方实名认证或额外配置密钥即可开箱使用，并保留中英文 NavoPath 常用术语提示。
+- 语音转写默认接入 Cloudflare Workers AI（Whisper Large v3 Turbo），无需第三方实名认证或额外配置密钥即可开箱使用，并保留中英文 NavoPath 常用术语提示；边缘转写端点支持浏览器直连 CORS 与令牌缓存。
+- 并行加载云端工作区与日历上下文、将审计清理移至后台，并为语音指令启用极速直连模式与精简回复，显著缩短端到端响应延迟。
 - 新增语义检索后端能力，为命令面板提供跨语言、同义词与模糊拼写的 AI 语义召回。
 - 优化云端 AI 一键撤回校验，修复对话历史保存后偶发撤销失效的问题。
 
@@ -4846,6 +4861,18 @@
 
 ## 2027-01-02
 
+### Desktop · 2.2.3 Beta 61
+
+#### Improved
+
+- Instant local voice commands and faster edge STT
+- Smooth HUD-to-workspace expand and flying title jump
+- Manage notifications and updates in General and edit settings directly in search results
+
+#### Fixed
+
+- Fixed stuck Working status and input focus ring
+
 ### Desktop · 2.2.3 Beta 60
 
 #### Improved
@@ -4891,18 +4918,21 @@
 #### Improved
 
 - The quick HUD matches warm light and neutral dark page themes with a flat single-sheet surface and terracotta real-time acoustic waveform bar, removing the timer, redundant buttons, and nested borders for smooth expand/close motion; holding Alt+N while open or on suggestions records follow-ups inline at the bottom without closing the card.
-- Empty or unrecognized voice input now offers one-click contextual recommendations, and the pop-out icon jumps straight to the affected task or date with a brief focus highlight pulse.
+- Empty or unrecognized voice input now offers one-click contextual recommendations, and the pop-out icon jumps straight to the affected task or date with a brief focus highlight pulse; added a HUD-to-workspace expand veil, curved flying title pill, and arrival focus halo, and tightened the follow-up hint to "Hold Alt+N to continue".
+- Common natural-language voice commands (complete, uncheck, unschedule, reschedule, create/schedule, and quick notes) execute locally in milliseconds, while edge STT trims silence and connects directly to reduce latency.
 
 #### Fixed
 
 - Fixed local-mode AI task and schedule actions not executing automatically, with one-click undo; fixed AI task completion not syncing timeline block checkmarks, and fixed unresponsive HUD clicks across Undo, Open, follow-up voice, and tight window sizing.
+- Fixed the HUD lingering on "Working…" after task completion and removed the unwanted outer input focus ring and clipped shadow halo.
 
 ### Cloud
 
 #### Improved
 
 - Injects current view, grounded active task (resolved by running timer, active scheduled block, and focus), recently ended task (within 120 minutes), projects, schedule, and free slots on the first turn; reschedules tasks in-place without duplicates, syncs timeline block checkmarks on task completion, and preserves multi-turn voice context.
-- Enabled out-of-the-box cloud speech transcription via Cloudflare Workers AI (Whisper Large v3 Turbo) with bilingual NavoPath vocabulary hints, requiring no third-party real-name verification or extra API keys.
+- Enabled out-of-the-box cloud speech transcription via Cloudflare Workers AI (Whisper Large v3 Turbo) with bilingual NavoPath vocabulary hints, requiring no third-party real-name verification or extra API keys; the edge transcribe endpoint now supports direct browser CORS requests and short-lived JWT caching.
+- Parallelized cloud workspace and calendar reads, moved audit retention cleanup to the background, and enabled fast instant-reasoning replies for voice commands to cut end-to-end latency.
 - Added AI semantic search reranking for cross-language, synonym, and fuzzy Command Palette queries.
 - Hardened one-click cloud AI Undo against benign chat-history revision updates.
 

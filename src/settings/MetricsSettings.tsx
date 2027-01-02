@@ -1,11 +1,11 @@
-import { SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingSelect } from "../components/SettingsControls";
+import { SettingAnchor, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingSelect } from "../components/SettingsControls";
 import type { Settings } from "../types";
 
 import type { UtilityPanelProps } from "../SettingsPanel";
 
 export default function MetricsSettings({ lang, settings, onSave }: Pick<UtilityPanelProps, "lang" | "settings" | "onSave">) {
   return (
-    <div data-settings-anchor="metrics" tabIndex={-1}>
+    <SettingAnchor anchor="metrics">
       <SettingSection variant="grouped" title={lang === "zh" ? "统计偏好" : "Statistics preferences"}>
         <SettingRow
           anchor="metrics-range"
@@ -94,6 +94,6 @@ export default function MetricsSettings({ lang, settings, onSave }: Pick<Utility
           }
         />
       </SettingDisclosure>
-    </div>
+    </SettingAnchor>
   );
 }

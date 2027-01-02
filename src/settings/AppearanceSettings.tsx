@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from "react";
-import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingSlider } from "../components/SettingsControls";
+import { SettingActionButton, SettingDisclosure, SettingRow, SettingSection, SettingSegments, SettingSlider, useSettingsSearchAnchors } from "../components/SettingsControls";
 import ThemePresetSettings from "../components/ThemePresetSettings";
 import { UiMonitorIcon, UiMoonIcon, UiPlusIcon, UiSunIcon } from "../components/UiIcons";
 import { extensionService } from "../extensions/service";
@@ -72,6 +72,9 @@ export function AppearanceSettings({
   onCustomizeToolbar?: () => void;
 }) {
   const [motionPreference, setMotionPreference] = useState<MotionPreference>(() => readMotionPreference());
+  const searchAnchors = useSettingsSearchAnchors();
+  const showLayoutToolbar = !searchAnchors || searchAnchors.has("task-pane-side") || searchAnchors.has("layout-toolbar");
+  const showThemes = !searchAnchors || searchAnchors.has("surface-style") || searchAnchors.has("themes");
   return (
     <>
       <SettingSection variant="grouped" title={lang === "zh" ? "界面" : "Interface"}>
@@ -111,30 +114,34 @@ export function AppearanceSettings({
           }
         />
       </SettingSection>
-      <Suspense fallback={null}>
-        <LayoutToolbarSettings
-          lang={lang}
-          settings={settings}
-          onSave={onSave}
-          accountScope={accountScope}
-          onCustomizeToolbar={onCustomizeToolbar}
-        />
-      </Suspense>
+      {showLayoutToolbar && (
+        <Suspense fallback={null}>
+          <LayoutToolbarSettings
+            lang={lang}
+            settings={settings}
+            onSave={onSave}
+            accountScope={accountScope}
+            onCustomizeToolbar={onCustomizeToolbar}
+          />
+        </Suspense>
+      )}
       <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
-        <SettingDisclosure title={lang === "zh" ? "主题管理" : "Manage themes"}>
-          <Suspense fallback={null}>
-            <ExtensionSettings
-              lang={lang}
-              kind="theme"
-              appearanceCatalog
-              themePresetManaged
-              legacyLiquidGlass={settings.surfaceStyle === "liquid-glass"}
-              onThemeSelection={() => {
-                if (settings.surfaceStyle === "liquid-glass") onSave({ surfaceStyle: "flat" });
-              }}
-            />
-          </Suspense>
-        </SettingDisclosure>
+        {showThemes && (
+          <SettingDisclosure title={lang === "zh" ? "主题管理" : "Manage themes"}>
+            <Suspense fallback={null}>
+              <ExtensionSettings
+                lang={lang}
+                kind="theme"
+                appearanceCatalog
+                themePresetManaged
+                legacyLiquidGlass={settings.surfaceStyle === "liquid-glass"}
+                onThemeSelection={() => {
+                  if (settings.surfaceStyle === "liquid-glass") onSave({ surfaceStyle: "flat" });
+                }}
+              />
+            </Suspense>
+          </SettingDisclosure>
+        )}
         <SettingDisclosure title={lang === "zh" ? "字体" : "Typography"}>
           <SettingRow
             anchor="typography"

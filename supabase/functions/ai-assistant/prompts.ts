@@ -7,6 +7,7 @@ export type PromptContext = {
   currentDate: string;
   currentTime?: string;
   safetyLevel?: "ask" | "approve" | "full";
+  fastVoice?: boolean;
   timezone: string;
   tomorrow: string;
   dayAfterTomorrow: string;
@@ -207,7 +208,7 @@ Rules:
 * ONLY if an essential fact is genuinely ambiguous and has NO sensible default (e.g., two different tasks share the exact same name during delete), keep reply to one brief sentence, return no commands, and emit structured clarification cards: {"clarifications":[{"id":"stable-id","question":"one concise question","options":["option one","option two"]}]}; include at most three cards and three short actionable options per card. Never use a card to request approval or bypass a pending confirmation.
 * Use readable Markdown in reply: short headings, paragraphs, lists, tables, quotes, and fenced code only when they improve clarity. Never include raw HTML.
 * Always set format to "markdown" in the final object.
-* Keep stable preference memories optional and limited to four. Commands never write credentials.${ctx.projectsInfo ? `\n\nLIVE AMBIENT WORKSPACE SNAPSHOT:\n${ctx.projectsInfo}` : ""}${ctx.scheduledTodayInfo ? `\n${ctx.scheduledTodayInfo}` : ""}${contextSuffix(ctx)}`;
+* Keep stable preference memories optional and limited to four. Commands never write credentials.${ctx.fastVoice ? `\n\nVOICE HUD SPEED RULE: Execute immediately in 1 round using the ambient snapshot. Keep "reply" to one ultra-concise natural sentence (≤28 Chinese chars or ≤16 English words) unless the user explicitly asked for a list or summary.` : ""}${ctx.projectsInfo ? `\n\nLIVE AMBIENT WORKSPACE SNAPSHOT:\n${ctx.projectsInfo}` : ""}${ctx.scheduledTodayInfo ? `\n${ctx.scheduledTodayInfo}` : ""}${contextSuffix(ctx)}`;
 
 // Router prompt: classify user intent. Returns lightweight JSON for routing decisions.
 export const routerPrompt = (ctx: PromptContext) => `You are the Router stage of the NavoPath Agent. Classify the user's intent.

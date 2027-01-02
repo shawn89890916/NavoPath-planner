@@ -165,3 +165,33 @@ test("handleTranscribeRequest rejects empty or oversized audio payloads", async 
   );
   assert.equal(oversizedRes.status, 413);
 });
+
+test("handleTranscribeRequest answers OPTIONS CORS preflight and attaches CORS headers on POST", async () => {
+  const preflight = await handleTranscribeRequest(
+    new Request("https://worker.test/api/transcribe", {
+      method: "OPTIONS",
+      headers: { origin: "https://app.navopath.com" },
+    }),
+    makeEnv(),
+  );
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "*");
+  assert.match(preflight.headers.get("access-control-allow-methods") || "", /POST/);
+  assert.match(preflight.headers.get("access-control-allow-headers") || "", /authorization/i);
+
+  const sampleB64 = Buffer.from("RIFF0000WAVE").toString("base64");
+  const postRes = await handleTranscribeRequest(
+    new Request("https://worker.test/api/transcribe", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer test-jwt" },
+      body: JSON.stringify({ audioBase64: sampleB64, language: "zh" }),
+    }),
+    makeEnv(),
+    {
+      fetchImpl: async () => new Response(JSON.stringify({ id: "user-cors" }), { status: 200 }),
+      admitImpl: async () => true,
+    },
+  );
+  assert.equal(postRes.status, 200);
+  assert.equal(postRes.headers.get("access-control-allow-origin"), "*");
+});

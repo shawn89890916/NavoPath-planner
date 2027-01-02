@@ -1,9 +1,42 @@
-import React, { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import React, { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Input } from "./UiPrimitives";
 import { UiChevronDownIcon } from "./UiIcons";
 import { SegmentedControl } from "./SegmentedControl";
 import { useFeedbackPresence } from "../useMotionPresence";
 import "./SettingsControls.css";
+
+type SettingsSearchState = { anchors: ReadonlySet<string>; insideMatch: boolean };
+const SettingsSearchContext = createContext<SettingsSearchState | null>(null);
+
+export function SettingsSearchScope({ anchors, children }: { anchors: ReadonlySet<string>; children: ReactNode }) {
+  const value = useMemo(() => ({ anchors, insideMatch: false }), [anchors]);
+  return <SettingsSearchContext.Provider value={value}>{children}</SettingsSearchContext.Provider>;
+}
+
+export function useSettingsSearchAnchors(): ReadonlySet<string> | null {
+  const ctx = useContext(SettingsSearchContext);
+  return ctx && !ctx.insideMatch ? ctx.anchors : null;
+}
+
+export function SettingAnchor({ anchor, children }: { anchor: string; children: ReactNode }) {
+  const ctx = useContext(SettingsSearchContext);
+  const matched = Boolean(ctx && !ctx.insideMatch && ctx.anchors.has(anchor));
+  const filter = Boolean(ctx && !ctx.insideMatch && !matched);
+  const content = matched && ctx
+    ? <SettingsSearchContext.Provider value={{ anchors: ctx.anchors, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
+    : children;
+  return (
+    <div
+      className="df-settings-anchor"
+      data-settings-anchor={anchor}
+      data-search-match={matched ? "true" : undefined}
+      data-search-filter={filter ? "true" : undefined}
+      tabIndex={-1}
+    >
+      {content}
+    </div>
+  );
+}
 
 /**
  * SettingsControls — the unified setting-row primitive system for the NavoPath
@@ -43,17 +76,25 @@ export function SettingSection({
   variant?: "plain" | "grouped";
   anchor?: string;
 }) {
+  const ctx = useContext(SettingsSearchContext);
+  const matched = Boolean(ctx && !ctx.insideMatch && anchor && ctx.anchors.has(anchor));
+  const filter = Boolean(ctx && !ctx.insideMatch && !matched);
+  const content = matched && ctx
+    ? <SettingsSearchContext.Provider value={{ anchors: ctx.anchors, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
+    : children;
   return (
     <section
       className={`df-settings-group df-settings-group--grouped${tone === "danger" ? " df-settings-group--danger" : ""}`}
       data-settings-anchor={anchor}
+      data-search-match={matched ? "true" : undefined}
+      data-search-filter={filter ? "true" : undefined}
       tabIndex={anchor ? -1 : undefined}
     >
       {(title || description) && <header className="df-settings-group-head">
         {title && <h3 className="df-settings-group-title">{title}</h3>}
         {description ? <p className="df-settings-group-desc">{description}</p> : null}
       </header>}
-      <div className="df-settings-group-body">{children}</div>
+      <div className="df-settings-group-body">{content}</div>
     </section>
   );
 }
@@ -80,12 +121,17 @@ export function SettingRow({
   controlLayout?: "inline" | "field" | "compound" | "range";
   trailing?: ReactNode;
 }) {
+  const ctx = useContext(SettingsSearchContext);
+  const matched = Boolean(ctx && !ctx.insideMatch && anchor && ctx.anchors.has(anchor));
+  const filter = Boolean(ctx && !ctx.insideMatch && !matched);
   return (
     <div
       className={`df-settings-row${layout === "stacked" ? " df-settings-row--stacked" : layout === "actions" ? " df-settings-row--actions" : ""}`}
       data-control-layout={layout === "default" ? controlLayout : undefined}
       data-disabled={disabled ? "true" : undefined}
       data-settings-anchor={anchor}
+      data-search-match={matched ? "true" : undefined}
+      data-search-filter={filter ? "true" : undefined}
       tabIndex={anchor ? -1 : undefined}
     >
       <div className="df-settings-row-label">
@@ -136,11 +182,18 @@ export function SettingDisclosure({ title, description, children, anchor, open, 
 }) {
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
-  const expanded = open ?? localOpen;
+  const ctx = useContext(SettingsSearchContext);
+  const matched = Boolean(ctx && !ctx.insideMatch && anchor && ctx.anchors.has(anchor));
+  const passthrough = Boolean(ctx && !ctx.insideMatch && !matched);
+  const expanded = passthrough ? true : (open ?? localOpen);
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = panel.current;
     if (!node || !expanded) return;
+    if (passthrough) {
+      node.dataset.settled = "true";
+      return () => { delete node.dataset.settled; };
+    }
     // Only clip while the grid track is moving. Reversals cancel stale releases.
     let cancelled = false;
     const animations = node.getAnimations?.() ?? [];
@@ -148,10 +201,20 @@ export function SettingDisclosure({ title, description, children, anchor, open, 
     if (animations.length) void Promise.allSettled(animations.map(a => a.finished)).then(release);
     else release();
     return () => { cancelled = true; delete node.dataset.settled; };
-  }, [expanded]);
+  }, [expanded, passthrough]);
+
+  const content = matched && ctx
+    ? <SettingsSearchContext.Provider value={{ anchors: ctx.anchors, insideMatch: true }}>{children}</SettingsSearchContext.Provider>
+    : children;
 
   return (
-    <div className="df-settings-disclosure" data-settings-anchor={anchor} tabIndex={anchor ? -1 : undefined}>
+    <div
+      className="df-settings-disclosure"
+      data-settings-anchor={anchor}
+      data-search-match={matched ? "true" : undefined}
+      data-search-passthrough={passthrough ? "true" : undefined}
+      tabIndex={anchor ? -1 : undefined}
+    >
       <button type="button" className="df-settings-disclosure-toggle" aria-expanded={expanded}
         aria-controls={id} onClick={() => {
           if (open === undefined) setLocalOpen(!expanded);
@@ -165,7 +228,7 @@ export function SettingDisclosure({ title, description, children, anchor, open, 
       </button>
       <div ref={panel} id={id} className="df-settings-disclosure-panel" inert={!expanded} aria-hidden={!expanded}>
         <div className="df-settings-disclosure-clip">
-          <div className="df-settings-disclosure-body">{children}</div>
+          <div className="df-settings-disclosure-body">{content}</div>
         </div>
       </div>
     </div>

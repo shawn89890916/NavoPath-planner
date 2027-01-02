@@ -6,7 +6,7 @@ const DEFAULT_VOICE_SHORTCUT = "Alt+N";
 const HOLD_THRESHOLD_MS = 260;
 const HUD_WIDTH = 620;
 const HUD_HEIGHT = 580;
-const HUD_BOTTOM_MARGIN = 24;
+const HUD_BOTTOM_MARGIN = 12;
 
 const VK_MAP = {
   alt: 0x12,
@@ -552,8 +552,8 @@ function createVoiceHudService(deps) {
       const area = display.workArea;
       const rawW = Number(size.width) || HUD_WIDTH;
       const rawH = Number(size.height) || HUD_HEIGHT;
-      const width = Math.min(Math.max(200, Math.round(rawW)), Math.min(640, Math.max(320, area.width - 24)));
-      const height = Math.min(Math.max(56, Math.round(rawH)), Math.min(580, Math.max(200, area.height - 32)));
+      const width = Math.min(Math.max(200, Math.round(rawW)), Math.min(680, Math.max(320, area.width - 24)));
+      const height = Math.min(Math.max(56, Math.round(rawH)), Math.min(620, Math.max(200, area.height - 24)));
       const x = Math.round(area.x + (area.width - width) / 2);
       const y = Math.round(area.y + area.height - height - HUD_BOTTOM_MARGIN);
       win.setBounds({ x, y, width, height });

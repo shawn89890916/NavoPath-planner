@@ -63,6 +63,7 @@ export function useSettingsSearch({
       <span>{modifiedPreferences.length}</span>
     </button>
   );
+  const liveSearch = Boolean(navigationQuery.trim()) && !modifiedOnly;
   const searchBar = (
     <div
       className="df-settings-search-bar"
@@ -72,9 +73,22 @@ export function useSettingsSearch({
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || !resultTargets.length) return;
         if (event.key === "Enter") {
+          if (liveSearch && highlight < 0) {
+            const firstInteractive = event.currentTarget
+              .closest(".df-settings-surface")
+              ?.querySelector<HTMLElement>(
+                '.df-settings-search-live button:not(:disabled), .df-settings-search-live input:not(:disabled), .df-settings-search-live select:not(:disabled), .df-settings-search-live textarea:not(:disabled), .df-settings-search-live a[href], .df-settings-search-live [tabindex="0"]',
+              );
+            if (firstInteractive) {
+              event.preventDefault();
+              firstInteractive.focus();
+              return;
+            }
+          }
           event.preventDefault();
           navigateSettings((resultTargets[highlight] ?? resultTargets[0]).target);
         } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          if (liveSearch && !document.getElementById(resultId + 0)) return;
           event.preventDefault();
           const count = resultTargets.length;
           const next = event.key === "ArrowDown" ? (highlight + 1) % count : (highlight <= 0 ? count : highlight) - 1;

@@ -21,6 +21,7 @@ import {
   searchSettings,
   settingsCategoryLabel,
   settingsPrimaryCategory,
+  settingsSearchPath,
   visibleSettingsCategories,
   type SettingsTarget,
   type SettingsTargetInput,
@@ -47,7 +48,7 @@ const ExtensionSettings = lazy(() => import("./extensions/ExtensionSettings").th
 
 import { flushSync } from "react-dom";
 import { SelectionIndicator } from "./components/SelectionIndicator";
-import { SettingNotice, SettingRow, SettingSection, SettingToggle } from "./components/SettingsControls";
+import { SettingNotice, SettingRow, SettingSection, SettingToggle, SettingsSearchScope } from "./components/SettingsControls";
 import { Button, CloseButton, IconButton, Input, Modal } from "./components/UiPrimitives";
 import { runMotionTransition } from "./motion";
 import { useFeedbackPresence } from "./useMotionPresence";
@@ -399,7 +400,7 @@ function SettingsShell({
       </button>
     </>
   );
-  const { modifiedTitle, modifiedLink, searchBar, searchResults, setHighlight } = useSettingsSearch({
+  const { modifiedTitle, modifiedLink, searchBar, searchResults: modifiedSearchResults, setHighlight } = useSettingsSearch({
     lang,
     navigationQuery,
     setNavigationQuery,
@@ -414,6 +415,280 @@ function SettingsShell({
     navigateSettings,
     setBatch,
   });
+
+  const renderInlinePluginSettings = (owner: string) => {
+    if (owner === "official:reading") {
+      return (
+        <Suspense fallback={null}>
+          <ReadingSettings
+            key={authEmail}
+            lang={lang}
+            active={nativeFeatureActive(extensionSnapshot, "reading")}
+            library={readingLibrary}
+            libraryBusy={readingBusy}
+            onLibraryChange={onReadingLibraryChange}
+          />
+        </Suspense>
+      );
+    }
+    if (owner === "official:cloud-drive-sync") {
+      return (
+        <SettingSection anchor="sync-bridge" title={lang === "zh" ? "云盘桥接" : "Cloud folder bridge"}>
+          <Suspense fallback={null}>
+            <SyncBridgeManager lang={lang} />
+          </Suspense>
+        </SettingSection>
+      );
+    }
+    if (owner === "official:navo-ai") {
+      return (
+        <Suspense fallback={null}>
+          <AiSettings
+            {...{ lang, settings, data, cloudReady, onSave, onSaveData, onSaveOperation, onClearChatHistory, navigateSettings, setError }}
+          />
+        </Suspense>
+      );
+    }
+    if (owner === "official:desktop-widget") {
+      return (
+        <Suspense fallback={null}>
+          <WidgetSettings {...{ lang, settings, onSave, onWidgetAction, widgetColorScheme, setWidgetColorScheme }} />
+        </Suspense>
+      );
+    }
+    if (owner === "official:habits") {
+      return (
+        <SettingSection variant="grouped" anchor="habits" title={lang === "zh" ? "习惯" : "Habits"}>
+          <SettingRow
+            anchor="habit-candidates"
+            title={lang === "zh" ? "在今日候选中显示习惯区" : "Show habits in today’s candidates"}
+            description={
+              lang === "zh" ? "隐藏此区不会删除习惯或历史记录。" : "Hiding this area does not remove habits or their history."
+            }
+            control={
+              <SettingToggle
+                checked={settings.featureHabitCandidatesEnabled !== false}
+                ariaLabel={lang === "zh" ? "在今日候选中显示习惯区" : "Show habits in today’s candidates"}
+                onChange={(next) => onSave({ featureHabitCandidatesEnabled: next })}
+              />
+            }
+          />
+        </SettingSection>
+      );
+    }
+    if (owner === "official:metrics") {
+      return (
+        <Suspense fallback={null}>
+          <MetricsSettings {...{ lang, settings, onSave }} />
+        </Suspense>
+      );
+    }
+    return null;
+  };
+
+  const renderLiveGroup = (groupKey: string) => {
+    if (groupKey === "general") {
+      return (
+        <GeneralSettings
+          {...{
+            lang,
+            settings,
+            onSave,
+            isDesktopRuntime,
+            gentleScope,
+            onOpenNotifications,
+            openNotifications,
+            navigateSettings,
+            onRestartOnboarding,
+            shortcutsOpen,
+            setShortcutsOpen,
+          }}
+        />
+      );
+    }
+    if (groupKey === "appearance") {
+      return (
+        <AppearanceSettings
+          {...{
+            lang,
+            settings,
+            onSave,
+            extensionSnapshot,
+            effectiveTheme,
+            selectedAccent,
+            saveAccent,
+            accountScope: accountScope || activeAccountId || "local",
+            onCustomizeToolbar: onCustomizeToolbar ? () => { onClose(); onCustomizeToolbar(); } : undefined,
+          }}
+        />
+      );
+    }
+    if (groupKey === "workflow") {
+      return <WorkflowSettings {...{ lang, settings, onSave, extensionSnapshot, pluginDestinations, navigateSettings }} />;
+    }
+    if (groupKey === "account-data") {
+      return (
+        <Suspense fallback={null}>
+          <AccountDataSettings
+            {...{
+              lang,
+              settings,
+              data,
+              onSave,
+              onSaveData,
+              onSaveOperation,
+              isCurrentWorkspace,
+              onSignOut,
+              onDeleteAccount,
+              onShowAbout,
+              cloudReady,
+              cloudLogin,
+              checkCloudAvailability,
+              offlineCopy,
+              onOpenDeviceWorkspace,
+              onMergeDeviceWorkspace,
+              accounts,
+              activeAccountId,
+              cloudConfigured,
+              accountSwitchBusy,
+              onAddAccount,
+              onSwitchAccount,
+              onSwitchToLocalWorkspace,
+              onSignOutAccount,
+              onUpdateAccountMeta,
+              workspaces,
+              activeWorkspaceId,
+              onSwitchWorkspace,
+              onCreateWorkspace,
+              onEditWorkspace,
+              onDeleteWorkspace,
+              isManualSyncing,
+              onSyncNow,
+              profileHero,
+              isDesktopRuntime,
+              navigateSettings,
+              setError,
+              setNotice,
+            }}
+          />
+        </Suspense>
+      );
+    }
+    if (groupKey.startsWith("plugin:")) {
+      return renderInlinePluginSettings(groupKey.slice("plugin:".length));
+    }
+    return null;
+  };
+
+  const searchResults = (() => {
+    if (modifiedOnly || !navigationQuery.trim()) return modifiedSearchResults;
+    type LiveGroup = { key: string; label: string; target: SettingsTarget; anchors: Set<string> };
+    const groups = new Map<string, LiveGroup>();
+    const jumpEntries: typeof navigationResults = [];
+    const livePluginOwners = new Set([
+      "official:navo-ai",
+      "official:desktop-widget",
+      "official:habits",
+      "official:cloud-drive-sync",
+    ]);
+
+    for (const item of navigationResults) {
+      let groupKey: string | null = null;
+      let label = "";
+      let target: SettingsTarget = item.target;
+
+      if (item.target.category === "general" || item.target.category === "appearance" || item.target.category === "workflow" || item.target.category === "account-data") {
+        groupKey = item.target.category;
+        label = settingsCategoryLabel(item.target.category, lang);
+        target = { category: item.target.category };
+      } else if (item.target.category === "plugins" && item.target.pluginOwner && livePluginOwners.has(item.target.pluginOwner)) {
+        const owner = item.target.pluginOwner;
+        groupKey = `plugin:${owner}`;
+        label = owner === "official:navo-ai"
+          ? "Navo AI"
+          : pluginDestinations.find((dest) => dest.owner === owner)?.title ?? settingsCategoryLabel("plugins", lang);
+        target = { category: "plugins", pluginOwner: owner };
+      } else if (item.target.category === "plugins" && (item.id === "metrics" || item.id.startsWith("metrics-"))) {
+        groupKey = "plugin:official:metrics";
+        label = pluginDestinations.find((dest) => dest.owner === "official:metrics")?.title ?? (lang === "zh" ? "指标" : "Metrics");
+        target = { category: "plugins", pluginOwner: "official:metrics" };
+      }
+
+      if (!groupKey) {
+        jumpEntries.push(item);
+        continue;
+      }
+
+      let group = groups.get(groupKey);
+      if (!group) {
+        group = { key: groupKey, label, target, anchors: new Set<string>() };
+        groups.set(groupKey, group);
+      }
+      const anchor = item.target.anchor || item.id;
+      group.anchors.add(anchor);
+      if (anchor === "account") group.anchors.add("account-profile");
+    }
+
+    const liveGroups = Array.from(groups.values());
+    if (!liveGroups.length && !jumpEntries.length && !matchingPluginPages.length) {
+      return (
+        <div className="df-settings-search-live">
+          <div className="df-settings-search-results">
+            <SettingSection>
+              <SettingRow title={lang === "zh" ? "没有匹配的设置" : "No matching settings"} />
+            </SettingSection>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="df-settings-search-live">
+        {liveGroups.map((group) => (
+          <section key={group.key} className="df-settings-search-group" aria-label={group.label}>
+            <header className="df-settings-search-group-head">
+              <h3>{group.label}</h3>
+              <Button variant="text" className="df-settings-search-group-jump" onClick={() => navigateSettings(group.target)}>
+                <span>{lang === "zh" ? "前往分区" : "Open section"}</span>
+                <UiChevronRightIcon size={14} />
+              </Button>
+            </header>
+            <SettingsSearchScope anchors={group.anchors}>
+              {renderLiveGroup(group.key)}
+            </SettingsSearchScope>
+          </section>
+        ))}
+        {(jumpEntries.length > 0 || matchingPluginPages.length > 0) && (
+          <div className="df-settings-search-results">
+            <SettingSection title={lang === "zh" ? "连接与插件" : "Connections & plugins"}>
+              {jumpEntries.map((result) => (
+                <SettingRow
+                  key={result.id}
+                  title={
+                    <Button variant="text" className="df-settings-result-link" onClick={() => navigateSettings(result.target)}>
+                      {lang === "zh" ? result.labelZh : result.labelEn}
+                    </Button>
+                  }
+                  description={settingsSearchPath(result, lang).split(" › ").slice(0, -1).join(" › ")}
+                />
+              ))}
+              {matchingPluginPages.map((page) => (
+                <SettingRow
+                  key={page.id}
+                  title={
+                    <Button variant="text" className="df-settings-result-link" onClick={() => navigateSettings(page.target)}>
+                      {page.title}
+                    </Button>
+                  }
+                  description={page.ownerTitle}
+                />
+              ))}
+            </SettingSection>
+          </div>
+        )}
+      </div>
+    );
+  })();
 
   const connection =
     settingsTarget.category === "integrations" && settingsTarget.anchor !== "connections"
@@ -781,31 +1056,11 @@ function SettingsShell({
                     searchResults
                   ) : (
                     <>
-                      {settingsTarget.category === "general" && (
-                        <GeneralSettings
-                          {...{
-                            lang,
-                            settings,
-                            onSave,
-                            isDesktopRuntime,
-                            gentleScope,
-                            onOpenNotifications,
-                            openNotifications,
-                            navigateSettings,
-                            onRestartOnboarding,
-                            shortcutsOpen,
-                            setShortcutsOpen,
-                          }}
-                        />
-                      )}
+                      {settingsTarget.category === "general" && renderLiveGroup("general")}
 
-                      {settingsTarget.category === "appearance" && (
-                        <AppearanceSettings {...{ lang, settings, onSave, extensionSnapshot, effectiveTheme, selectedAccent, saveAccent, accountScope: accountScope || activeAccountId || "local", onCustomizeToolbar: onCustomizeToolbar ? () => { onClose(); onCustomizeToolbar(); } : undefined }} />
-                      )}
+                      {settingsTarget.category === "appearance" && renderLiveGroup("appearance")}
 
-                      {settingsTarget.category === "workflow" && (
-                        <WorkflowSettings {...{ lang, settings, onSave, extensionSnapshot, pluginDestinations, navigateSettings }} />
-                      )}
+                      {settingsTarget.category === "workflow" && renderLiveGroup("workflow")}
 
                       {settingsTarget.category === "integrations" && (
                         <Suspense fallback={null}>
@@ -832,52 +1087,12 @@ function SettingsShell({
                         <Suspense fallback={null}>
                           <ExtensionSettings
                             inlineSettings={{
-                              "official:reading": (
-                                <Suspense fallback={null}>
-                                  <ReadingSettings
-                                    key={authEmail}
-                                    lang={lang}
-                                    active={nativeFeatureActive(extensionSnapshot, "reading")}
-                                    library={readingLibrary}
-                                    libraryBusy={readingBusy}
-                                    onLibraryChange={onReadingLibraryChange}
-                                  />
-                                </Suspense>
-                              ),
-                              "official:cloud-drive-sync": (
-                                <SettingSection anchor="sync-bridge" title={lang === "zh" ? "云盘桥接" : "Cloud folder bridge"}>
-                                  <Suspense fallback={null}>
-                                    <SyncBridgeManager lang={lang} />
-                                  </Suspense>
-                                </SettingSection>
-                              ),
-                              "official:navo-ai": (
-                                <AiSettings
-                                  {...{ lang, settings, data, cloudReady, onSave, onSaveData, onSaveOperation, onClearChatHistory, navigateSettings, setError }}
-                                />
-                              ),
-                              "official:desktop-widget": (
-                                <WidgetSettings {...{ lang, settings, onSave, onWidgetAction, widgetColorScheme, setWidgetColorScheme }} />
-                              ),
-                              "official:habits": (
-                                <SettingSection variant="grouped" anchor="habits" title={lang === "zh" ? "习惯" : "Habits"}>
-                                  <SettingRow
-                                    anchor="habit-candidates"
-                                    title={lang === "zh" ? "在今日候选中显示习惯区" : "Show habits in today’s candidates"}
-                                    description={
-                                      lang === "zh" ? "隐藏此区不会删除习惯或历史记录。" : "Hiding this area does not remove habits or their history."
-                                    }
-                                    control={
-                                      <SettingToggle
-                                        checked={settings.featureHabitCandidatesEnabled !== false}
-                                        ariaLabel={lang === "zh" ? "在今日候选中显示习惯区" : "Show habits in today’s candidates"}
-                                        onChange={(next) => onSave({ featureHabitCandidatesEnabled: next })}
-                                      />
-                                    }
-                                  />
-                                </SettingSection>
-                              ),
-                              "official:metrics": <MetricsSettings {...{ lang, settings, onSave }} />,
+                              "official:reading": renderInlinePluginSettings("official:reading"),
+                              "official:cloud-drive-sync": renderInlinePluginSettings("official:cloud-drive-sync"),
+                              "official:navo-ai": renderInlinePluginSettings("official:navo-ai"),
+                              "official:desktop-widget": renderInlinePluginSettings("official:desktop-widget"),
+                              "official:habits": renderInlinePluginSettings("official:habits"),
+                              "official:metrics": renderInlinePluginSettings("official:metrics"),
                             }}
                             settingsOwner={selectedPluginDestination?.owner}
                             settingsAnchor={
@@ -896,52 +1111,7 @@ function SettingsShell({
                           />
                         </Suspense>
                       )}
-                      {settingsTarget.category === "account-data" && (
-                        <Suspense fallback={null}>
-                          <AccountDataSettings
-                            {...{
-                              lang,
-                              settings,
-                              data,
-                              onSave,
-                              onSaveData,
-                              onSaveOperation,
-                              isCurrentWorkspace,
-                              onSignOut,
-                              onDeleteAccount,
-                              onShowAbout,
-                              cloudReady,
-                              cloudLogin,
-                              checkCloudAvailability,
-                              offlineCopy,
-                              onOpenDeviceWorkspace,
-                              onMergeDeviceWorkspace,
-                              accounts,
-                              activeAccountId,
-                              cloudConfigured,
-                              accountSwitchBusy,
-                              onAddAccount,
-                              onSwitchAccount,
-                              onSwitchToLocalWorkspace,
-                              onSignOutAccount,
-                              onUpdateAccountMeta,
-                              workspaces,
-                              activeWorkspaceId,
-                              onSwitchWorkspace,
-                              onCreateWorkspace,
-                              onEditWorkspace,
-                              onDeleteWorkspace,
-                              isManualSyncing,
-                              onSyncNow,
-                              profileHero,
-                              isDesktopRuntime,
-                              navigateSettings,
-                              setError,
-                              setNotice,
-                            }}
-                          />
-                        </Suspense>
-                      )}
+                      {settingsTarget.category === "account-data" && renderLiveGroup("account-data")}
                     </>
                   )}
                 </div>

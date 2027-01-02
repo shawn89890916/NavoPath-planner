@@ -16,7 +16,7 @@ const DesktopDockSettings = lazy(() => import("../components/DesktopDockControls
 export function GentleSettings({ scope, lang }: { scope: string; lang: Language }) {
   const { prefs, update } = useGentlePreferences(scope);
   const zh = lang === "zh";
-  return <SettingSection anchor="gentle-reminders" title={zh ? "通知中心" : "Notification center"}
+  return <SettingSection anchor="gentle-reminders" title={zh ? "本地轻提醒" : "Local reminders"}
     description={zh ? "仅在本机的当前工作区显示，不会弹窗或更改任务。" : "Only in this workspace on this device. No pop-ups or task changes."}>
     {(["all", ...reminderKinds] as const).map(kind => {
       const label = gentleLabels[kind][zh ? 0 : 1];
@@ -62,6 +62,15 @@ export function GeneralSettings({
   const scopeLabel = (scope: Parameters<typeof shortcutScopeLabel>[0]) => shortcutScopeLabel(scope, lang);
   return (
     <>
+      {isDesktopRuntime && (
+        <SettingSection variant="grouped" anchor="updates" title={lang === "zh" ? "应用更新" : "App updates"}>
+          <Suspense fallback={null}>
+            <DesktopUpdateControl lang={lang} onNavigate={navigateSettings} />
+            <AutomaticUpdatePreference lang={lang} />
+            <BetaUpdatePreference lang={lang} onSave={onSave} />
+          </Suspense>
+        </SettingSection>
+      )}
       <SettingSection variant="grouped" anchor="general-basics">
         <SettingRow
           anchor="language"
@@ -79,6 +88,8 @@ export function GeneralSettings({
             />
           }
         />
+      </SettingSection>
+      <SettingDisclosure anchor="general-notifications" title={lang === "zh" ? "通知" : "Notifications"}>
         <SettingRow
           anchor="notification-badge"
           controlLayout="inline"
@@ -111,8 +122,8 @@ export function GeneralSettings({
             control={<SettingActionButton onClick={openNotifications}>{lang === "zh" ? "打开" : "Open"}</SettingActionButton>}
           />
         )}
-      </SettingSection>
-      {gentleScope && <GentleSettings scope={gentleScope} lang={lang} />}
+        {gentleScope && <GentleSettings scope={gentleScope} lang={lang} />}
+      </SettingDisclosure>
       <SettingSection title={lang === "zh" ? "进阶" : "Advanced"}>
         {isDesktopRuntime && (
           <SettingDisclosure title={lang === "zh" ? "桌面窗口与启动" : "Desktop windows and startup"}>
@@ -168,26 +179,9 @@ export function GeneralSettings({
                 }
               />
             </SettingSection>
-            <div data-settings-anchor="auto-launch" tabIndex={-1}>
-              <Suspense fallback={null}>
-                <AutoLaunchToggle lang={lang} />
-              </Suspense>
-            </div>
-          </SettingDisclosure>
-        )}
-        {isDesktopRuntime && (
-          <SettingDisclosure title={lang === "zh" ? "应用更新" : "App updates"}>
-            <div data-settings-anchor="updates" tabIndex={-1}>
-              <Suspense fallback={null}>
-                <AutomaticUpdatePreference lang={lang} />
-                <DesktopUpdateControl lang={lang} onNavigate={navigateSettings} />
-              </Suspense>
-            </div>
-            <div data-settings-anchor="beta-updates" tabIndex={-1}>
-              <Suspense fallback={null}>
-                <BetaUpdatePreference lang={lang} onSave={onSave} />
-              </Suspense>
-            </div>
+            <Suspense fallback={null}>
+              <AutoLaunchToggle lang={lang} />
+            </Suspense>
           </SettingDisclosure>
         )}
 
@@ -220,6 +214,7 @@ export function GeneralSettings({
               }
             />
             <SettingRow
+              anchor="voice-hud"
               controlLayout="inline"
               title={lang === "zh" ? "语音指令浮窗" : "Voice command HUD"}
               description={lang === "zh" ? "单击键盘输入，长按说话松开执行" : "Tap to type, hold to talk"}
@@ -236,6 +231,7 @@ export function GeneralSettings({
             />
             {settings.voiceHudEnabled !== false && (
               <SettingRow
+                anchor="voice-shortcut"
                 controlLayout="inline"
                 title={lang === "zh" ? "语音快捷键" : "Voice shortcut"}
                 control={

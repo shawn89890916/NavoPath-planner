@@ -61,7 +61,20 @@ export type AutoScheduleState = "idle" | "generating" | "preview" | "committing"
 
 export type TimelineFocusSource = "schedule" | "autoschedule" | "recurrence" | "placement" | "now";
 
-export type TimelineFocusTarget = { date: string; startTime?: string; taskId?: string; source: TimelineFocusSource; behavior?: ScrollBehavior; highlight?: boolean; viewportY?: number };
+export type TimelineFocusTarget = {
+  date: string;
+  startTime?: string;
+  taskId?: string;
+  source: TimelineFocusSource;
+  behavior?: ScrollBehavior;
+  highlight?: boolean;
+  viewportY?: number;
+  flight?: {
+    title?: string;
+    fromRect?: { left: number; top: number; width: number; height: number };
+    hudRect?: { left: number; top: number; width: number; height: number };
+  };
+};
 
 export const PLACEMENT_PREVIEW_HOVER_DELAY_MS = 300;
 

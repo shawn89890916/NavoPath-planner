@@ -20,7 +20,7 @@
       --vhud-coral-soft: rgba(215, 129, 106, 0.14);
       --vhud-sage: var(--color-success, #537E4B);
       --vhud-sage-soft: rgba(83, 126, 75, 0.14);
-      --vhud-shadow: var(--paper-float-shadow, 0 18px 42px rgba(39, 35, 30, 0.14));
+      --vhud-shadow: var(--paper-float-shadow, 0 8px 22px rgba(39, 35, 30, 0.11), 0 1px 3px rgba(39, 35, 30, 0.06));
       --vhud-font: var(--paper-sans, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
       --vhud-mono: var(--paper-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
       --vhud-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -42,7 +42,7 @@
       --vhud-coral-soft: rgba(212, 137, 119, 0.18);
       --vhud-sage: var(--color-success, #8DB884);
       --vhud-sage-soft: rgba(141, 184, 132, 0.18);
-      --vhud-shadow: var(--paper-float-shadow, 0 22px 50px rgba(0, 0, 0, 0.52));
+      --vhud-shadow: var(--paper-float-shadow, 0 10px 26px rgba(0, 0, 0, 0.44), 0 1px 3px rgba(0, 0, 0, 0.28));
     }
 
     * { box-sizing: border-box; }
@@ -63,7 +63,7 @@
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      padding: 12px 14px 16px;
+      padding: 22px 28px 28px;
       pointer-events: none;
     }
 
@@ -99,6 +99,7 @@
     }
     .hud.is-open { opacity: 1; transform: translateY(0) scale(1); }
     .hud.is-closing { opacity: 0; transform: translateY(10px) scale(0.975); pointer-events: none; transition: opacity 210ms var(--vhud-exit), transform 210ms var(--vhud-exit); }
+    .hud.is-launching { opacity: 0; transform: translateY(-28px) scale(1.04); pointer-events: none; transition: opacity 200ms var(--vhud-ease), transform 200ms var(--vhud-ease); }
     .hud[data-voice-active="true"] { border-color: rgba(215, 129, 106, 0.48); }
     html[data-theme="dark"] .hud[data-voice-active="true"] { border-color: rgba(212, 137, 119, 0.46); }
 
@@ -311,13 +312,24 @@
     .text-form input, .followup input {
       flex: 1;
       min-width: 0;
+      width: auto;
       height: 28px;
+      padding: 0;
       border: 0;
+      border-radius: 0;
       outline: none;
+      box-shadow: none;
+      appearance: none;
       background: transparent;
       color: var(--vhud-ink);
       font: 470 13.5px/1.35 var(--vhud-font);
       user-select: text;
+    }
+    .text-form input:focus, .text-form input:focus-visible, .followup input:focus, .followup input:focus-visible {
+      border: 0;
+      outline: none;
+      box-shadow: none;
+      background: transparent;
     }
     .text-form input::placeholder, .followup input::placeholder { color: var(--vhud-faint); }
 
@@ -350,7 +362,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .hud, .hud.is-closing, .wave i, .icon-btn, .pill-btn, .chip, .receipt, .suggestion { transition: none; }
+      .hud, .hud.is-closing, .hud.is-launching, .wave i, .icon-btn, .pill-btn, .chip, .receipt, .suggestion { transition: none; }
       .voice-orb::before, .voice-orb::after, .voice-hairline::after, .cadence i, .badge svg path.check, .card-body, .suggestions, .inline-voice { animation: none; stroke-dashoffset: 0; }
     }
   </style>
@@ -379,7 +391,7 @@
     let bars = [];
     let smoothed = new Array(9).fill(0.18);
     let wavePhase = 0;
-    const MIC_START_DELAY_MS = 160;
+    const MIC_START_DELAY_MS = 100;
     let inlineVoiceMode = "none"; // none | holding | locked | processing
     let inlineProcessingText = "";
     let inlineHintPlaceholder = "";
@@ -406,7 +418,7 @@
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
       const rect = hud.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        api?.resize?.({ width: Math.ceil(rect.width) + 32, height: Math.ceil(rect.height) + 36 });
+        api?.resize?.({ width: Math.ceil(rect.width) + 56, height: Math.ceil(rect.height) + 50 });
       }
     }) : null;
     resizeObserver?.observe(hud);
@@ -533,6 +545,7 @@
         targetId: first.targetId,
         date: first.date,
         start: first.start,
+        title: first.title,
       };
     }
 
@@ -552,7 +565,7 @@
     function footerHtmlForCurrentState() {
       if (state === "fallback-text") {
         if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(true);
-        const placeholder = inlineHintPlaceholder || lastPayload.placeholder || (zh() ? `输入指令，或按住 ${shortcutLabel} 说话…` : `Type a command, or hold ${shortcutLabel}…`);
+        const placeholder = inlineHintPlaceholder || lastPayload.placeholder || (zh() ? `输入指令，或长按 ${shortcutLabel} 说话` : `Type a command, or hold ${shortcutLabel}`);
         return `<form class="text-form" id="text-form"><button type="button" class="icon-btn round" id="btn-switch-voice" aria-label="${zh() ? "语音输入" : "Speak"}" title="${zh() ? "语音输入" : "Speak"}">${WAVE_SVG}</button><input id="quick-input" type="text" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
       }
       if (state === "clarify") {
@@ -564,7 +577,7 @@
         if (inlineVoiceMode !== "none") return inlineVoiceInnerHtml(false);
         const ph = inlineHintPlaceholder || (state === "error"
           ? (zh() ? "换个说法再试一次…" : "Rephrase and try again…")
-          : (zh() ? `继续说或长按 ${shortcutLabel}…` : `Follow up or hold ${shortcutLabel}…`));
+          : (zh() ? `长按 ${shortcutLabel} 继续说` : `Hold ${shortcutLabel} to continue`));
         return `<form class="followup" id="followup-form"><button type="button" class="icon-btn" id="followup-mic" aria-label="${zh() ? "继续说" : "Speak"}" title="${zh() ? `语音追问（或长按 ${shortcutLabel}）` : `Speak follow-up (or hold ${shortcutLabel})`}">${WAVE_SVG}</button><input id="followup-input" type="text" placeholder="${escapeHtml(ph)}" autocomplete="off" /><button type="submit" class="icon-btn primary" aria-label="${zh() ? "发送" : "Send"}">${SEND_SVG}</button></form>`;
       }
       return "";
@@ -674,7 +687,7 @@
       hud.dataset.state = nextState;
       hud.dataset.voiceActive = (nextState === "holding" || nextState === "locked" || nextState === "transcribing" || nextState === "thinking" || inlineVoiceMode !== "none") ? "true" : "false";
       if (payload.conversationId) currentConversationId = payload.conversationId;
-      hud.classList.remove("is-closing");
+      hud.classList.remove("is-closing", "is-launching");
       hud.classList.add("is-open");
       clearAutoHide();
 
@@ -733,15 +746,33 @@
           api?.sendAction({ type: "undo", runId: currentRunId, localUndoId: currentLocalUndoId, conversationId: currentConversationId });
         });
         hud.querySelector("#btn-open")?.addEventListener("click", () => {
-          api?.sendAction({ type: "open-app", runId: currentRunId, conversationId: currentConversationId, ...(target ? { target } : {}) });
-          dismiss();
+          api?.sendAction({
+            type: "open-app",
+            runId: currentRunId,
+            conversationId: currentConversationId,
+            ...(target ? { target, flight: { title: target.title } } : {}),
+          });
+          if (target) dismissLaunch();
+          else dismiss();
         });
         hud.querySelector("#btn-close-done")?.addEventListener("click", () => dismiss());
         hud.querySelectorAll("[data-ridx]").forEach((btn) => {
           btn.addEventListener("click", () => {
             const item = applied[Number(btn.getAttribute("data-ridx"))];
-            if (item) api?.sendAction({ type: "focus-entity", entity: item.entity, targetId: item.targetId, date: item.date, start: item.start });
-            dismiss();
+            if (item) {
+              api?.sendAction({
+                type: "focus-entity",
+                entity: item.entity,
+                targetId: item.targetId,
+                date: item.date,
+                start: item.start,
+                title: item.title,
+                flight: { title: item.title },
+              });
+              dismissLaunch();
+            } else {
+              dismiss();
+            }
           });
         });
         if (nextState === "done") bindFooterControls();
@@ -836,6 +867,18 @@
       stopAudioGraph();
     }
 
+    function dismissLaunch() {
+      clearAutoHide();
+      cancelRecording();
+      followUpFocused = false;
+      api?.setFocusable(false);
+      api?.setInteractive(false);
+      hud.classList.remove("is-open", "is-closing");
+      hud.classList.add("is-launching");
+      if (closeTimerId) clearTimeout(closeTimerId);
+      closeTimerId = setTimeout(() => { closeTimerId = 0; api?.hide(); }, 200);
+    }
+
     function dismiss() {
       clearAutoHide();
       cancelRecording();
@@ -851,8 +894,30 @@
     function encodeWavBase64(audioBuffer) {
       const targetRate = 16000;
       const source = audioBuffer.getChannelData(0);
+      const pad = Math.floor(audioBuffer.sampleRate * 0.15);
+      const minKeep = Math.floor(audioBuffer.sampleRate * 0.2);
+      let first = -1;
+      let last = -1;
+      for (let i = 0; i < source.length; i++) {
+        if (Math.abs(source[i]) >= 0.008) {
+          if (first === -1) first = i;
+          last = i;
+        }
+      }
+      let trimStart = 0;
+      let trimEnd = source.length;
+      if (first !== -1 && last !== -1) {
+        trimStart = Math.max(0, first - pad);
+        trimEnd = Math.min(source.length, last + pad);
+        if (trimEnd - trimStart < minKeep) {
+          const mid = Math.floor((first + last) / 2);
+          trimStart = Math.max(0, mid - Math.floor(minKeep / 2));
+          trimEnd = Math.min(source.length, trimStart + minKeep);
+        }
+      }
+      const trimmed = trimStart > 0 || trimEnd < source.length ? source.subarray(trimStart, trimEnd) : source;
       const ratio = audioBuffer.sampleRate / targetRate;
-      const outLength = Math.max(1, Math.floor(source.length / ratio));
+      const outLength = Math.max(1, Math.floor(trimmed.length / ratio));
       const wav = new ArrayBuffer(44 + outLength * 2);
       const view = new DataView(wav);
       const writeStr = (offset, str) => { for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i)); };
@@ -870,8 +935,8 @@
       writeStr(36, "data");
       view.setUint32(40, outLength * 2, true);
       for (let i = 0; i < outLength; i++) {
-        const idx = Math.min(source.length - 1, Math.floor(i * ratio));
-        const sample = Math.max(-1, Math.min(1, source[idx]));
+        const idx = Math.min(trimmed.length - 1, Math.floor(i * ratio));
+        const sample = Math.max(-1, Math.min(1, trimmed[idx]));
         view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
       }
       const bytes = new Uint8Array(wav);

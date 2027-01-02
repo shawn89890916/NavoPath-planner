@@ -79,4 +79,60 @@ describe("DesktopUpdateControl", () => {
     expect(text).toContain(".dmg");
     expect(text).toContain("下载安装包");
   });
+
+  it("tucks update highlights into an info popover and renders release notes as a jump icon link", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("document", new EventTarget());
+    const onNavigate = vi.fn();
+    vi.stubGlobal("window", {
+      desktopApi: {
+        getUpdateState: async () => ({
+          status: "current",
+          currentVersion: "2.2.3-beta.60",
+          availableVersion: "",
+          progress: 0,
+          message: "",
+          currentHighlights: {
+            zh: ["可在应用更新中查看详情"],
+            en: ["View details in App Updates"],
+          },
+        }),
+        onUpdateState: () => () => {},
+        checkForUpdates: async () => ({}),
+        installUpdate: async () => true,
+      },
+      setTimeout,
+      clearTimeout,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      innerWidth: 1280,
+      innerHeight: 800,
+    });
+    await act(async () => {
+      renderer = create(<DesktopUpdateControl lang="zh" onNavigate={onNavigate} />);
+    });
+
+    // Release notes link is an icon-only jump link pointing to /changelog
+    const releaseLink = renderer!.root.findByProps({ "aria-label": "查看发布说明" });
+    expect(releaseLink.type).toBe("a");
+    expect(releaseLink.props.href).toBe("https://navopath.com/changelog");
+    expect(releaseLink.props.title).toBe("查看发布说明");
+    expect(releaseLink.findAll((node) => typeof node.children?.[0] === "string" && node.children[0].includes("查看发布说明"))).toHaveLength(0);
+
+    // Highlights are not visible inline before clicking the info icon
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain("当前版本亮点");
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain("可在应用更新中查看详情");
+
+    // Clicking the info icon opens the popover with highlights and navigable links
+    const infoButton = renderer!.root.findByProps({ "aria-label": "更新说明" });
+    expect(infoButton.props["aria-expanded"]).toBe(false);
+    await act(async () => infoButton.props.onClick());
+    expect(infoButton.props["aria-expanded"]).toBe(true);
+    expect(JSON.stringify(renderer!.toJSON())).toContain("当前版本亮点");
+
+    const navButton = renderer!.root.findByProps({ className: "df-update-highlight-link" });
+    await act(async () => navButton.props.onClick());
+    expect(onNavigate).toHaveBeenCalledWith({ category: "general", anchor: "updates" });
+    expect(infoButton.props["aria-expanded"]).toBe(false);
+  });
 });

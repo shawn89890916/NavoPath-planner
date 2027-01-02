@@ -8811,7 +8811,52 @@ html[data-motion-fallback][data-motion-scope="workspace"] .df-app > .df-execute 
   padding: 14px 0;
   border-bottom: 1px solid var(--paper-rule);
 }
+.df-update-card:last-child { border-bottom: 0; }
 .df-update-card > div { display: grid; gap: 4px; }
+.df-update-version-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.df-update-info { display: inline-flex; flex: none; }
+#root .df-app :is(.df-update-info-trigger, .df-update-release-link) {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  background: transparent;
+  text-decoration: none;
+  cursor: pointer;
+}
+#root .df-app :is(.df-update-info-trigger, .df-update-release-link):hover {
+  color: var(--text-main);
+  background: var(--paper-note);
+}
+#root .df-app :is(.df-update-info-trigger, .df-update-release-link):focus-visible {
+  color: var(--text-main);
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.df-update-info-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 60;
+  box-sizing: border-box;
+  inline-size: min(32ch, calc(100vw - 24px));
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  font: 400 13px/1.5 var(--paper-sans);
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  #root .df-app :is(.df-update-info-trigger, .df-update-release-link) {
+    width: 44px;
+    height: 44px;
+  }
+}
 .df-update-card small { color: var(--text-muted); overflow-wrap: anywhere; }
 .df-update-card .df-update-mac-guide { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
 .df-update-card progress { width: 100%; height: 4px; accent-color: var(--accent-active); }

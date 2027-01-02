@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   SettingActionButton,
+  SettingAnchor,
   SettingColorInput,
   SettingDisclosure,
   SettingNumberInput,
@@ -9,6 +10,7 @@ import {
   SettingSegments,
   SettingSelect,
   SettingToggle,
+  useSettingsSearchAnchors,
 } from "../components/SettingsControls";
 import { getTimerModeRevision, getTimerModes, subscribeTimerModes } from "../extensions/timers";
 import { DEFAULT_WIDGET_APPEARANCE, normalizeWidgetAppearance } from "../widget/widgetPreferences";
@@ -28,6 +30,7 @@ export default function WidgetSettings({
   setWidgetColorScheme: (scheme: "light" | "dark") => void;
 }) {
   const widgetAppearance = normalizeWidgetAppearance(settings.widgetAppearance);
+  const searchAnchors = useSettingsSearchAnchors();
   useSyncExternalStore(subscribeTimerModes, getTimerModeRevision);
   const widgetTimerSettings = normalizeWidgetTimerPreferences(settings.widgetTimerPreferences);
   const [widgetTimerDraft, setWidgetTimerDraft] = useState(widgetTimerSettings);
@@ -167,57 +170,59 @@ export default function WidgetSettings({
               }
             />
             {(() => {
-              const theme = widgetColorScheme;
-              const themeName = theme === "light" ? (lang === "zh" ? "浅色" : "Light") : lang === "zh" ? "深色" : "Dark";
-              const colors = widgetAppearance[theme];
-              return (
-                <>
-                  <SettingRow
-                    anchor={`widget-${theme}-background`}
-                    title={lang === "zh" ? `${themeName}背景` : `${themeName} background`}
-                    control={
-                      <SettingColorInput
-                        value={colors.backgroundColor}
-                        ariaLabel={lang === "zh" ? `${themeName}背景颜色` : `${themeName} background color`}
-                        onChange={(backgroundColor) => saveWidgetThemeColor(theme, { backgroundColor })}
-                      />
-                    }
-                  />
-                  <SettingRow
-                    anchor={`widget-${theme}-text`}
-                    title={lang === "zh" ? `${themeName}文字` : `${themeName} text`}
-                    control={
-                      <SettingColorInput
-                        value={colors.fontColor}
-                        ariaLabel={lang === "zh" ? `${themeName}文字颜色` : `${themeName} text color`}
-                        onChange={(fontColor) => saveWidgetThemeColor(theme, { fontColor })}
-                      />
-                    }
-                  />
-                  <SettingRow
-                    anchor={`widget-${theme}-timer`}
-                    title={lang === "zh" ? `${themeName}计时` : `${themeName} timer`}
-                    control={
-                      <SettingColorInput
-                        value={colors.timerColor}
-                        ariaLabel={lang === "zh" ? `${themeName}计时颜色` : `${themeName} timer color`}
-                        onChange={(timerColor) => saveWidgetThemeColor(theme, { timerColor })}
-                      />
-                    }
-                  />
-                  <SettingRow
-                    anchor={`widget-${theme}-overrun`}
-                    title={lang === "zh" ? `${themeName}超时` : `${themeName} overrun`}
-                    control={
-                      <SettingColorInput
-                        value={colors.overrunColor}
-                        ariaLabel={lang === "zh" ? `${themeName}超时颜色` : `${themeName} overrun color`}
-                        onChange={(overrunColor) => saveWidgetThemeColor(theme, { overrunColor })}
-                      />
-                    }
-                  />
-                </>
-              );
+              const renderSchemeColors = (theme: "light" | "dark") => {
+                const themeName = theme === "light" ? (lang === "zh" ? "浅色" : "Light") : lang === "zh" ? "深色" : "Dark";
+                const colors = widgetAppearance[theme];
+                return (
+                  <SettingAnchor key={theme} anchor={`widget-${theme}`}>
+                    <SettingRow
+                      anchor={`widget-${theme}-background`}
+                      title={lang === "zh" ? `${themeName}背景` : `${themeName} background`}
+                      control={
+                        <SettingColorInput
+                          value={colors.backgroundColor}
+                          ariaLabel={lang === "zh" ? `${themeName}背景颜色` : `${themeName} background color`}
+                          onChange={(backgroundColor) => saveWidgetThemeColor(theme, { backgroundColor })}
+                        />
+                      }
+                    />
+                    <SettingRow
+                      anchor={`widget-${theme}-text`}
+                      title={lang === "zh" ? `${themeName}文字` : `${themeName} text`}
+                      control={
+                        <SettingColorInput
+                          value={colors.fontColor}
+                          ariaLabel={lang === "zh" ? `${themeName}文字颜色` : `${themeName} text color`}
+                          onChange={(fontColor) => saveWidgetThemeColor(theme, { fontColor })}
+                        />
+                      }
+                    />
+                    <SettingRow
+                      anchor={`widget-${theme}-timer`}
+                      title={lang === "zh" ? `${themeName}计时` : `${themeName} timer`}
+                      control={
+                        <SettingColorInput
+                          value={colors.timerColor}
+                          ariaLabel={lang === "zh" ? `${themeName}计时颜色` : `${themeName} timer color`}
+                          onChange={(timerColor) => saveWidgetThemeColor(theme, { timerColor })}
+                        />
+                      }
+                    />
+                    <SettingRow
+                      anchor={`widget-${theme}-overrun`}
+                      title={lang === "zh" ? `${themeName}超时` : `${themeName} overrun`}
+                      control={
+                        <SettingColorInput
+                          value={colors.overrunColor}
+                          ariaLabel={lang === "zh" ? `${themeName}超时颜色` : `${themeName} overrun color`}
+                          onChange={(overrunColor) => saveWidgetThemeColor(theme, { overrunColor })}
+                        />
+                      }
+                    />
+                  </SettingAnchor>
+                );
+              };
+              return searchAnchors ? (["light", "dark"] as const).map(renderSchemeColors) : renderSchemeColors(widgetColorScheme);
             })()}
           </SettingSection>
         </SettingDisclosure>

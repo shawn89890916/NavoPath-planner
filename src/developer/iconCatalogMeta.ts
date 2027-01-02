@@ -132,6 +132,7 @@ const ui = {
   "ui.code": ["代码", "UiCodeIcon"],
   "ui.sliders": ["调节", "UiSlidersIcon"],
   "ui.mic": ["麦克风", "UiMicIcon"],
+  "ui.external-link": ["外部跳转", "UiExternalLinkIcon"],
 } as const satisfies Record<
   NavoUiIconId,
   readonly [string, keyof typeof UI | "UiIcon"]
@@ -179,6 +180,7 @@ const aliases: Partial<Record<NavoIconId, string>> = {
   "ui.puzzle": "扩展 extension plugin",
   "ui.sparkles": "AI assistant",
   "ui.check": "完成 done",
+  "ui.external-link": "跳转 外部链接 open external jump",
   "connection.apple-calendar": "苹果日历",
   "connection.google-calendar": "谷歌日历",
   "connection.ticktick": "滴答清单",

@@ -19,7 +19,7 @@ import "./VoiceQuickHud.css";
 const AiMarkdown = lazy(() => import("./AiMarkdown"));
 
 const HOLD_THRESHOLD_MS = 260;
-const MIC_START_DELAY_MS = 160;
+const MIC_START_DELAY_MS = 100;
 const CLOSE_ANIMATION_MS = 210;
 
 type HudVisualState = "holding" | "locked" | "transcribing" | "thinking" | "done" | "confirm" | "clarify" | "undone" | "fallback-text" | "error";
@@ -88,7 +88,7 @@ const OP_LABEL: Record<string, [string, string]> = {
 function primaryTargetFromApplied(applied: AgentAppliedAction[]) {
   const first = applied.find((item) => item && (item.entity === "task" || item.entity === "course" || item.entity === "project" || item.date));
   if (!first) return undefined;
-  return { entity: first.entity, targetId: first.targetId, date: first.date, start: first.start };
+  return { entity: first.entity, targetId: first.targetId, date: first.date, start: first.start, title: first.title };
 }
 
 export default function VoiceQuickHud({
@@ -125,6 +125,7 @@ export default function VoiceQuickHud({
   const [inlineHint, setInlineHint] = useState("");
   const [undoBusy, setUndoBusy] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [launching, setLaunching] = useState(false);
   const [draft, setDraft] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [followUpFocused, setFollowUpFocused] = useState(false);
@@ -193,6 +194,18 @@ export default function VoiceQuickHud({
     recorderRef.current = null;
     chunksRef.current = [];
     stopAudio();
+  };
+
+  const dismissLaunch = () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    clearAutoHide();
+    cancelAll();
+    setLaunching(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = 0;
+      onClose();
+    }, 200);
   };
 
   const dismiss = () => {
@@ -483,7 +496,7 @@ export default function VoiceQuickHud({
     const heldMs = Date.now() - pressedAtRef.current;
     if (heldMs < HOLD_THRESHOLD_MS) {
       cancelAll();
-      emitStatus({ phase: "fallback-text", placeholder: zh ? `输入指令，或按住 ${shortcut} 说话…` : `Type a command, or hold ${shortcut}…` });
+      emitStatus({ phase: "fallback-text", placeholder: zh ? `输入指令，或长按 ${shortcut} 说话` : `Type a command, or hold ${shortcut}` });
       return;
     }
     void stopAndSubmit();
@@ -636,7 +649,7 @@ export default function VoiceQuickHud({
     <div className={`df-vhud-stage${dark ? " is-dark" : ""}`}>
       <div
         ref={hudRef}
-        className={`df-vhud${closing ? " is-closing" : ""}`}
+        className={`df-vhud${closing ? " is-closing" : ""}${launching ? " is-launching" : ""}`}
         data-state={state}
         data-voice-active={voiceActive ? "true" : undefined}
         role="status"
@@ -703,8 +716,17 @@ export default function VoiceQuickHud({
                   aria-label={jumpLabel}
                   title={jumpLabel}
                   onClick={() => {
-                    void runVoiceHudAction({ type: "open-app", conversationId: conversationIdRef.current, ...(primaryTarget ? { target: primaryTarget } : {}) }, host, emitStatus);
-                    dismiss();
+                    const rectOf = (el: Element | null | undefined) => {
+                      if (!el || typeof el.getBoundingClientRect !== "function") return undefined;
+                      const r = el.getBoundingClientRect();
+                      return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined;
+                    };
+                    const hudRect = rectOf(hudRef.current);
+                    const fromRect = rectOf(hudRef.current?.querySelector(".df-vhud-receipt-title") || hudRef.current?.querySelector(".df-vhud-title"));
+                    const flight = primaryTarget ? { title: primaryTarget.title, ...(fromRect ? { fromRect } : {}), ...(hudRect ? { hudRect } : {}) } : undefined;
+                    void runVoiceHudAction({ type: "open-app", conversationId: conversationIdRef.current, ...(primaryTarget ? { target: primaryTarget, flight } : {}) }, host, emitStatus);
+                    if (primaryTarget) dismissLaunch();
+                    else dismiss();
                   }}
                 >{popoutIcon}</button>
                 <button type="button" className="df-vhud-icon" aria-label={zh ? "关闭" : "Close"} onClick={dismiss}>{closeIcon}</button>
@@ -721,9 +743,17 @@ export default function VoiceQuickHud({
                           key={item.commandId}
                           type="button"
                           className="df-vhud-receipt"
-                          onClick={() => {
-                            void runVoiceHudAction({ type: "focus-entity", entity: item.entity, targetId: item.targetId, date: item.date, start: item.start }, host, emitStatus);
-                            dismiss();
+                          onClick={(e) => {
+                            const rectOf = (el: Element | null | undefined) => {
+                              if (!el || typeof el.getBoundingClientRect !== "function") return undefined;
+                              const r = el.getBoundingClientRect();
+                              return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined;
+                            };
+                            const hudRect = rectOf(hudRef.current);
+                            const fromRect = rectOf(e.currentTarget?.querySelector?.(".df-vhud-receipt-title") || e.currentTarget);
+                            const flight = { title: item.title, ...(fromRect ? { fromRect } : {}), ...(hudRect ? { hudRect } : {}) };
+                            void runVoiceHudAction({ type: "focus-entity", entity: item.entity, targetId: item.targetId, date: item.date, start: item.start, title: item.title, flight }, host, emitStatus);
+                            dismissLaunch();
                           }}
                         >
                           <span className="df-vhud-receipt-dot" style={item.color ? { background: item.color } : undefined} />
@@ -761,7 +791,7 @@ export default function VoiceQuickHud({
                   onFocus={() => { setFollowUpFocused(true); clearAutoHide(); }}
                   onBlur={() => setFollowUpFocused(false)}
                   onChange={(e) => setFollowUp(e.target.value)}
-                  placeholder={inlineHint || (zh ? `继续说或长按 ${shortcut}…` : `Follow up or hold ${shortcut}…`)}
+                  placeholder={inlineHint || (zh ? `长按 ${shortcut} 继续说` : `Hold ${shortcut} to continue`)}
                 />
                 <button type="submit" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"}>{sendIcon}</button>
               </form>
@@ -874,7 +904,7 @@ export default function VoiceQuickHud({
                       setDraft(suggestions[activeIndex].commandText!);
                     }
                   }}
-                  placeholder={inlineHint || status?.placeholder || (zh ? `输入指令，或按住 ${shortcut} 说话…` : `Type a command, or hold ${shortcut}…`)}
+                  placeholder={inlineHint || status?.placeholder || (zh ? `输入指令，或长按 ${shortcut} 说话` : `Type a command, or hold ${shortcut}`)}
                 />
                 <button type="submit" className="df-vhud-icon is-primary" aria-label={zh ? "发送" : "Send"}>{sendIcon}</button>
               </form>,

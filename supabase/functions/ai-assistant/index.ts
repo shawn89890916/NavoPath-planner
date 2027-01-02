@@ -272,19 +272,23 @@ function workspaceFailureMessage(rawMessage: string) {
     : "全局 AI 工作区暂时不可用，请刷新页面后重试。";
 }
 
-async function authenticatedWorkspace(req: Request, workspaceId?: string) {
+async function authenticatedWorkspace(req: Request, workspaceId?: string, knownUserId?: string) {
   if (workspaceId !== undefined && (typeof workspaceId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(workspaceId))) throw Error("Invalid workspace");
   const authorization = req.headers.get("authorization") || "";
   const keys = supabaseKeys();
   if (!authorization || !keys.url || !keys.clientKey || !keys.serviceKey) throw new Error("AI_AUTH");
   const userClient = createClient(keys.url, keys.clientKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
-  const { data: authData, error: authError } = await userClient.auth.getUser();
-  if (authError || !authData.user) throw new Error("AI_AUTH");
+  let userId = knownUserId || "";
+  if (!userId) {
+    const { data: authData, error: authError } = await userClient.auth.getUser();
+    if (authError || !authData.user) throw new Error("AI_AUTH");
+    userId = authData.user.id;
+  }
   const admin = createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } });
-  const query = userClient.from(workspaceId ? "navopath_workspaces" : "dayflow_profiles").select("data,settings,revision").eq("user_id", authData.user.id);
+  const query = userClient.from(workspaceId ? "navopath_workspaces" : "dayflow_profiles").select("data,settings,revision").eq("user_id", userId);
   const { data: profile, error: profileError } = await (workspaceId ? query.eq("id",workspaceId) : query).single();
   if (profileError || !profile) throw new Error(profileError?.message || "Workspace not found");
-  return { workspaceId, userId: authData.user.id, userClient, admin, profile: { data: profile.data || {}, settings: profile.settings || {}, revision: Number(profile.revision || 0) } };
+  return { workspaceId, userId, userClient, admin, profile: { data: profile.data || {}, settings: profile.settings || {}, revision: Number(profile.revision || 0) } };
 }
 
 function publicCommandLog(decisions: ReturnType<typeof classifyAgentCommands>) {
@@ -305,7 +309,10 @@ async function insertAgentRun(params: {
   pendingCommands: AgentCommand[];
 }) {
   const retentionCutoff = new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString();
-  await params.admin.from("navopath_agent_runs").delete().eq("user_id", params.userId).lt("created_at", retentionCutoff);
+  const cleanup = Promise.resolve(params.admin.from("navopath_agent_runs").delete().eq("user_id", params.userId).lt("created_at", retentionCutoff)).catch(() => undefined);
+  const waitUntil = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil;
+  if (typeof waitUntil === "function") waitUntil(cleanup);
+  else void cleanup;
   const { data, error } = await params.admin.from("navopath_agent_runs").insert({
     user_id: params.userId,
     workspace_id: params.workspaceId,
@@ -697,6 +704,7 @@ function agentPromptContext(profile: { data: Record<string, any>; settings: Reco
     currentDate,
     currentTime,
     safetyLevel,
+    fastVoice: Boolean(bodyContext?.source === "voice_hud"),
     timezone,
     tomorrow: getTomorrow(currentDate),
     dayAfterTomorrow: getDayAfterTomorrow(currentDate),
@@ -738,6 +746,7 @@ async function loadExternalSources(admin: SupabaseClient, userId: string) {
 
 async function runGlobalAgent(req: Request, params: {
   workspaceId?: string;
+  knownUserId?: string;
   apiKey: string | undefined;
   model: string;
   reasoningMode: "instant" | "low" | "medium" | "high" | "xhigh";
@@ -751,13 +760,30 @@ async function runGlobalAgent(req: Request, params: {
   providerConfig?: { provider?: string; apiKey?: string; baseUrl?: string; model?: string };
   requestId: string;
 }) {
-  const workspace = await authenticatedWorkspace(req, params.workspaceId);
   const initialTz = typeof params.context?.timezone === "string" ? params.context.timezone : "Asia/Shanghai";
   const initialDate = validIsoDate(params.context?.currentDate) ? params.context.currentDate : localDateForTimeZone(initialTz);
-  const [externalOccurrences, externalSources] = await Promise.all([
-    loadExternalOccurrences(workspace.admin, workspace.userId, initialDate),
-    loadExternalSources(workspace.admin, workspace.userId),
-  ]);
+  const keys = supabaseKeys();
+  const authorization = req.headers.get("authorization") || "";
+  let userId = params.knownUserId || "";
+  if (!userId && (!authorization || !keys.url || !keys.clientKey || !keys.serviceKey)) throw new Error("AI_AUTH");
+  const admin = userId ? createClient(keys.url, keys.serviceKey, { auth: { persistSession: false } }) : null;
+  let workspace: Awaited<ReturnType<typeof authenticatedWorkspace>>;
+  let externalOccurrences: Array<Record<string, any>>;
+  let externalSources: Array<Record<string, any>>;
+  if (userId && admin) {
+    [workspace, externalOccurrences, externalSources] = await Promise.all([
+      authenticatedWorkspace(req, params.workspaceId, userId),
+      loadExternalOccurrences(admin, userId, initialDate),
+      loadExternalSources(admin, userId),
+    ]);
+  } else {
+    workspace = await authenticatedWorkspace(req, params.workspaceId);
+    [externalOccurrences, externalSources] = await Promise.all([
+      loadExternalOccurrences(workspace.admin, workspace.userId, initialDate),
+      loadExternalSources(workspace.admin, workspace.userId),
+    ]);
+  }
+  const fastVoice = Boolean(params.context?.source === "voice_hud");
   const ctx = agentPromptContext(workspace.profile, params.context, params.message, externalOccurrences);
   const timerInput = params.context?.timerStatus;
   const timerStatus = timerInput && typeof timerInput === "object" && !Array.isArray(timerInput)
@@ -823,7 +849,16 @@ async function runGlobalAgent(req: Request, params: {
   const unrestricted = workspace.profile.settings.aiSafetyLevel === "full";
   for (let round = 0; round < (unrestricted ? 24 : AGENT_MAX_ROUNDS); round += 1) {
     roundsCompleted = round + 1;
-    const content = await callDeepSeek(params.apiKey, params.model, messages, 2_400, params.reasoningMode, runController.signal, params.providerConfig, params.requestId);
+    const content = await callDeepSeek(
+      params.apiKey,
+      params.model,
+      messages,
+      fastVoice ? 1_200 : 2_400,
+      fastVoice ? "instant" : params.reasoningMode,
+      runController.signal,
+      params.providerConfig,
+      params.requestId,
+    );
     let parsed: Record<string, any>;
     try {
       parsed = extractJsonObject(content) as Record<string, any>;
@@ -1201,12 +1236,43 @@ serve(async (req: Request) => {
     }
 
     const keys = supabaseKeys();
-    const access = await authorizeAi(mode, localProviderKey, MANAGED_WEEKLY_CHAT_LIMIT, async () => {
+    const authenticateBearer = async () => {
       const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
       if (!token) return;
       const client = createClient(keys.url, keys.clientKey, { auth: { persistSession: false } });
       const { data, error } = await client.auth.getUser(token);
       return error ? undefined : data.user?.id;
+    };
+
+    if (mode === "transcribe") {
+      if (!localProviderKey) {
+        const uid = await authenticateBearer();
+        if (!uid) return new Response(JSON.stringify({ ok: false, error: { code: "AI_AUTH", retryable: false, message: `请先登录账号以使用语音识别。` } }), { status: 401, headers: corsHeaders });
+      }
+      const lang = context?.language === "en" ? "en" : "zh";
+      try {
+        const result = await transcribeAudio({
+          audioBase64: typeof audioBase64 === "string" ? audioBase64 : "",
+          mimeType: typeof mimeType === "string" ? mimeType : "audio/wav",
+          language: lang,
+          providerConfig: localProviderKey ? providerConfig : undefined,
+          userAuthorization: req.headers.get("authorization") || undefined,
+          serviceKey: keys.serviceKey || undefined,
+        });
+        return new Response(JSON.stringify({ ok: true, reply: "", actions: [], transcript: result.transcript, provider: result.provider, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
+      } catch (error) {
+        if (error instanceof TranscribeError) {
+          return new Response(JSON.stringify({ ok: false, reply: error.message, actions: [], error: { code: error.code, retryable: error.code === "AI_PROVIDER", message: error.message } }), { status: error.status, headers: corsHeaders });
+        }
+        return new Response(JSON.stringify({ ok: false, reply: lang === "en" ? "Voice transcription failed." : "语音转写失败。", actions: [], error: { code: "AI_PROVIDER", retryable: true, message: lang === "en" ? "Voice transcription failed." : "语音转写失败。" } }), { status: 502, headers: corsHeaders });
+      }
+    }
+
+    let authedUserId = "";
+    const access = await authorizeAi(mode, localProviderKey, MANAGED_WEEKLY_CHAT_LIMIT, async () => {
+      const uid = await authenticateBearer();
+      if (uid) authedUserId = uid;
+      return uid;
     }, async (rpc, args) => {
       if (mode === "chat" || mode === "agent") {
         if (!hasGenerativeProvider || !message) throw new Error(!message ? "Missing message" : "AI_NOT_CONFIGURED");
@@ -1220,26 +1286,6 @@ serve(async (req: Request) => {
     if (access.error) return new Response(JSON.stringify({ ok: false, error: access.error, quota }),
       { status: access.status, headers: corsHeaders });
     if (mode === "quota") return new Response(JSON.stringify({ ok: true, quota }), { headers: corsHeaders });
-
-    if (mode === "transcribe") {
-      const lang = context?.language === "en" ? "en" : "zh";
-      try {
-        const result = await transcribeAudio({
-          audioBase64: typeof audioBase64 === "string" ? audioBase64 : "",
-          mimeType: typeof mimeType === "string" ? mimeType : "audio/wav",
-          language: lang,
-          providerConfig: localProviderKey ? providerConfig : undefined,
-          userAuthorization: req.headers.get("authorization") || undefined,
-          serviceKey: keys.serviceKey || undefined,
-        });
-        return new Response(JSON.stringify({ quota, ok: true, reply: "", actions: [], transcript: result.transcript, provider: result.provider, version: AI_GATEWAY_VERSION }), { headers: corsHeaders });
-      } catch (error) {
-        if (error instanceof TranscribeError) {
-          return new Response(JSON.stringify({ ok: false, reply: error.message, actions: [], error: { code: error.code, retryable: error.code === "AI_PROVIDER", message: error.message } }), { status: error.status, headers: corsHeaders });
-        }
-        return new Response(JSON.stringify({ ok: false, reply: lang === "en" ? "Voice transcription failed." : "语音转写失败。", actions: [], error: { code: "AI_PROVIDER", retryable: true, message: lang === "en" ? "Voice transcription failed." : "语音转写失败。" } }), { status: 502, headers: corsHeaders });
-      }
-    }
 
     if (mode === "health") {
       return new Response(JSON.stringify({
@@ -1399,6 +1445,7 @@ serve(async (req: Request) => {
       try {
         const agentResult = await runGlobalAgent(req, {
           workspaceId: body.workspaceId,
+          knownUserId: authedUserId || undefined,
           requestId,
           apiKey: localProviderKey || apiKey,
           model: selectedModel,

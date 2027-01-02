@@ -1,11 +1,139 @@
 import { UpdateHighlightList } from "./UpdateHighlightList";
 import type { SettingsTarget } from "../settingsNavigationCore";
 import { readAutoLaunchState, toggleAutoLaunchState } from "../desktopAutoLaunch";
-import { useEffect, useState } from "react";
+import { anchorPlacement, observeAnchor, viewportBounds } from "../motion/anchor";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { DesktopUpdateState, Language, Settings } from "../types";
 import { DESKTOP_DOWNLOAD_URL, DESKTOP_RELEASES_PAGE_URL, DESKTOP_RELEASES_URL, isMacBrowser } from "../downloads";
 import { formatVersionLabel } from "../versionLabel";
 import { SettingActionButton, SettingNotice, SettingRow, SettingToggle } from "./SettingsControls";
+import { UiExternalLinkIcon, UiInfoIcon } from "./UiIcons";
+
+function UpdateNotesInfo({
+  lang,
+  highlights,
+  currentHighlights,
+  onNavigate,
+}: {
+  lang: Language;
+  highlights?: string[];
+  currentHighlights?: string[];
+  onNavigate?: (target: SettingsTarget) => void;
+}) {
+  const id = useId();
+  const owner = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const pinned = useRef(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  const label = lang === "zh" ? "更新说明" : "Update notes";
+
+  function cancelClose() {
+    window.clearTimeout(closeTimer.current);
+  }
+  function hide() {
+    cancelClose();
+    pinned.current = false;
+    setOpen(false);
+  }
+  function show() {
+    cancelClose();
+    setOpen(true);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!owner.current?.contains(e.target as Node)) hide();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        hide();
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      cancelClose();
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open || !tip.current || !button.current) return;
+    const el = tip.current;
+    const trigger = button.current;
+    el.showPopover?.();
+    const stop = observeAnchor([el, trigger], () => {
+      const point = anchorPlacement(trigger.getBoundingClientRect(), viewportBounds(), el.offsetWidth, el.offsetHeight, 6);
+      el.style.left = point.left + "px";
+      el.style.top = point.top + "px";
+    });
+    return () => {
+      stop();
+      el.hidePopover?.();
+    };
+  }, [open]);
+
+  return (
+    <span
+      ref={owner}
+      className="df-update-info"
+      onPointerEnter={(e) => { if (e.pointerType !== "touch") show(); }}
+      onPointerLeave={() => {
+        if (!pinned.current && !button.current?.matches(":focus-visible")) {
+          closeTimer.current = window.setTimeout(hide, 140);
+        }
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hide();
+      }}
+    >
+      <button
+        type="button"
+        ref={button}
+        className="ui-icon-button ui-icon-button--borderless df-update-info-trigger"
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) show(); }}
+        onClick={() => {
+          if (pinned.current) hide();
+          else { pinned.current = true; show(); }
+        }}
+      >
+        <UiInfoIcon size={16} />
+      </button>
+      {open && (
+        <div
+          ref={tip}
+          popover="manual"
+          id={id}
+          role="dialog"
+          aria-label={label}
+          className="df-update-info-popover ui-popover"
+          onPointerEnter={cancelClose}
+        >
+          {[highlights, currentHighlights].map((points, index) => points?.length ? (
+            <div key={index} className="df-update-highlights">
+              <strong>{index ? (lang === "zh" ? "当前版本亮点" : "Highlights in this version") : (lang === "zh" ? "本次更新" : "What's new")}</strong>
+              <UpdateHighlightList
+                lang={lang}
+                points={points}
+                onNavigate={index && onNavigate ? (target) => { hide(); onNavigate(target); } : undefined}
+              />
+            </div>
+          ) : null)}
+        </div>
+      )}
+    </span>
+  );
+}
 
 export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onNavigate?: (target: SettingsTarget) => void }) {
   const api = window.desktopApi;
@@ -38,6 +166,8 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
   })();
   const highlights = state && ["available", "downloading", "downloaded"].includes(state.status) ? state.highlights?.[lang === "zh" ? "zh" : "en"] : undefined;
   const currentHighlights = state?.currentHighlights?.[lang === "zh" ? "zh" : "en"];
+  const hasUpdateNotes = Boolean(highlights?.length || currentHighlights?.length);
+  const releaseNotesLabel = lang === "zh" ? "查看发布说明" : "View release notes";
   const busy = !state || state.status === "checking" || state.status === "downloading";
   const canInstall = state?.status === "downloaded" || Boolean(state?.status === "available" && state.manualDownload);
   const actionLabel = state?.status === "downloaded"
@@ -49,8 +179,30 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
         : (lang === "zh" ? "立即检查更新" : "Check for updates");
 
   return <section className="df-update-card" aria-label={lang === "zh" ? "桌面应用更新" : "Desktop app updates"}>
-    <div>{state?.currentVersion && <strong>{lang === "zh" ? "当前版本" : "Current version"} {formatVersionLabel(state.currentVersion)}</strong>}
-      {statusText && <small role={state?.status === "error" ? "alert" : "status"} data-status={state?.status}>{statusText}</small>}</div>
+    <div>
+      <div className="df-update-version-row">
+        {state?.currentVersion && <strong>{lang === "zh" ? "当前版本" : "Current version"} {formatVersionLabel(state.currentVersion)}</strong>}
+        {hasUpdateNotes && (
+          <UpdateNotesInfo
+            lang={lang}
+            highlights={highlights}
+            currentHighlights={currentHighlights}
+            onNavigate={onNavigate}
+          />
+        )}
+        <a
+          className="ui-icon-button ui-icon-button--borderless df-update-release-link"
+          href={DESKTOP_RELEASES_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={releaseNotesLabel}
+          title={releaseNotesLabel}
+        >
+          <UiExternalLinkIcon size={15} />
+        </a>
+      </div>
+      {statusText && <small role={state?.status === "error" ? "alert" : "status"} data-status={state?.status}>{statusText}</small>}
+    </div>
     <SettingActionButton tone="primary" disabled={busy} onClick={() => canInstall ? void api?.installUpdate() : void api?.checkForUpdates().then(setState).catch(() => setState(current => current ? { ...current, status: "error" } : { status: "error", currentVersion: "", availableVersion: "", progress: 0, message: "" }))}>{actionLabel}</SettingActionButton>
     {state?.status === "downloading" && <progress max="100" value={state.progress} />}
     {state?.manualDownload && (
@@ -60,12 +212,7 @@ export function DesktopUpdateControl({ lang, onNavigate }: { lang: Language; onN
           : "How to update on macOS: download the new .dmg installer, drag NavoPath into Applications to replace the app, then reopen it. If macOS blocks launch, choose Open Anyway in System Settings → Privacy & Security."}
       </p>
     )}
-    {[highlights, currentHighlights].map((points, index) => points?.length ? <div key={index} className="df-update-highlights">
-      <strong>{index ? (lang === "zh" ? "当前版本亮点" : "Highlights in this version") : (lang === "zh" ? "本次更新" : "What's new")}</strong>
-      <UpdateHighlightList lang={lang} points={points} onNavigate={index ? onNavigate : undefined} />
-    </div> : null)}
     {state?.status === "error" && <a href={DESKTOP_RELEASES_PAGE_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "前往官方下载页" : "Open official downloads"}</a>}
-    <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noreferrer">{lang === "zh" ? "查看发布说明" : "View release notes"}</a>
   </section>;
 }
 
@@ -98,7 +245,7 @@ export function BetaUpdatePreference({ lang, onSave }: { lang: Language; onSave:
   const [error, setError] = useState("");
   useEffect(() => { if (api?.getAcceptBetaUpdates) void api.getAcceptBetaUpdates().then(setEnabled).catch(() => setError(lang === "zh" ? "无法读取更新偏好，请重试。" : "Could not read update preferences. Try again.")); }, [api, lang]);
   if (!api?.setAcceptBetaUpdates) return null;
-  return <SettingRow title={lang === "zh" ? "接受 Beta 更新" : "Accept Beta updates"} description={error || undefined} controlLayout="inline" control={<SettingToggle checked={enabled} disabled={saving} ariaLabel={lang === "zh" ? "接受 Beta 更新" : "Accept Beta updates"} onChange={(next) => { setSaving(true); setError(""); void api.setAcceptBetaUpdates!(next).then(value => { setEnabled(value); onSave({ acceptBetaUpdates: value }); }).catch(() => setError(lang === "zh" ? "更新偏好保存失败，请重试。" : "Could not save update preferences. Try again.")).finally(() => setSaving(false)); }} />} />;
+  return <SettingRow anchor="beta-updates" title={lang === "zh" ? "接受 Beta 更新" : "Accept Beta updates"} description={error || undefined} controlLayout="inline" control={<SettingToggle checked={enabled} disabled={saving} ariaLabel={lang === "zh" ? "接受 Beta 更新" : "Accept Beta updates"} onChange={(next) => { setSaving(true); setError(""); void api.setAcceptBetaUpdates!(next).then(value => { setEnabled(value); onSave({ acceptBetaUpdates: value }); }).catch(() => setError(lang === "zh" ? "更新偏好保存失败，请重试。" : "Could not save update preferences. Try again.")).finally(() => setSaving(false)); }} />} />;
 }
 
 
@@ -132,7 +279,7 @@ export function AutoLaunchToggle({ lang }: { lang: Language }) {
 
   return <>
     <SettingNotice error={failed ? (lang === "zh" ? "未能更改开机自启动，请重试。" : "Could not change launch at startup. Try again.") : undefined} />
-    <SettingRow title={lang === "zh" ? "开机自启动" : "Launch at startup"}
+    <SettingRow anchor="auto-launch" title={lang === "zh" ? "开机自启动" : "Launch at startup"}
       controlLayout="inline"
       control={<SettingToggle checked={enabled} disabled={loading} ariaLabel={lang === "zh" ? "开机自启动" : "Launch at startup"} onChange={() => { void toggleAutoLaunch(); }} />} />
   </>;

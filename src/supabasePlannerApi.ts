@@ -310,6 +310,19 @@ export function createSupabasePlannerApi(supabaseUrl: string, supabaseAnonKey: s
   }
 
   async function invokeEdgeFunction(name: string, body: unknown, signal?: AbortSignal) {
+    const req = body as Record<string, any> | null;
+    if (name === "ai-assistant" && req?.mode === "transcribe" && !req.providerConfig?.apiKey && gateway.mcpEndpoint) {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      if (token) {
+        try {
+          const { transcribeVoice } = await import("./transcribeVoice");
+          const result = await transcribeVoice(gateway.mcpEndpoint, token, req, signal);
+          if (result) return result;
+        } catch {
+          if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+        }
+      }
+    }
     const user = await requireUser();
     const space = selectedSpace(user.id);
     if (space && name === "ai-assistant") body = { ...(body as object), workspaceId: space };

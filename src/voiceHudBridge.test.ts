@@ -233,4 +233,105 @@ describe("voiceHudBridge", () => {
     expect(res.phase).toBe("fallback-text");
     expect(res.placeholder).toContain("推荐");
   });
+
+  it("emits done BEFORE refreshRemote resolves and forces instant reasoningMode + voice_hud source", async () => {
+    const events: string[] = [];
+    let releaseRefresh!: () => void;
+    const refreshPromise = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+    vi.mocked(callAiAssistant).mockResolvedValueOnce({
+      ok: true,
+      reply: "已创建",
+      actions: [],
+      agent: {
+        runId: "run_fast",
+        trace: [],
+        pending: [],
+        applied: [{ commandId: "c1", entity: "task", operation: "create", targetId: "t1", title: "开会" }],
+      },
+    } as any);
+    const host: VoiceHudHost = {
+      lang: "zh",
+      isCloud: () => true,
+      getData: () => makeData(),
+      getSettings: () => ({ reasoningMode: "high" } as any),
+      refreshRemote: async () => {
+        events.push("refresh:start");
+        await refreshPromise;
+        events.push("refresh:end");
+      },
+      applyClientActions: () => { events.push("clientActions"); },
+      openAiPanel: vi.fn(),
+      saveData: async () => { events.push("saveData"); },
+      sendFallbackText: async () => {},
+    };
+    const res = await runVoiceTextCommand("复杂一点的多步规划请求", host, (status) => {
+      events.push(`emit:${status.phase}`);
+    });
+    expect(res.phase).toBe("done");
+    expect(events.indexOf("emit:done")).toBeGreaterThan(-1);
+    expect(events.indexOf("emit:done")).toBeLessThan(events.indexOf("refresh:end") === -1 ? Infinity : events.indexOf("refresh:end"));
+    expect(vi.mocked(callAiAssistant).mock.calls.at(-1)?.[0]).toMatchObject({
+      reasoningMode: "instant",
+      context: expect.objectContaining({ source: "voice_hud" }),
+    });
+    releaseRefresh();
+    await refreshPromise;
+  });
+
+  it("executes natural-language schedule and reschedule locally without calling Cloud AI", async () => {
+    const callsBefore = vi.mocked(callAiAssistant).mock.calls.length;
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    let current = {
+      ...makeData(),
+      tasks: [{
+        id: "t_now",
+        title: "写周报",
+        completed: false,
+        dueDate: today,
+        estimatedHours: 1,
+        timelineRecords: [{ id: "r_now", taskId: "t_now", scheduledDate: today, scheduledStart: "09:00", scheduledEnd: "10:00", executionStatus: "scheduled" }],
+      }],
+    } as unknown as PlannerData;
+    const ops = {
+      saveTaskOp: vi.fn(async (next: PlannerData) => { current = next; }),
+      saveData: vi.fn(async (next: PlannerData) => { current = next; }),
+      makeTask: vi.fn((title: string, dueDate: string) => ({ id: "t_created", title, dueDate, completed: false, estimatedHours: 0.5, timelineRecords: [] })),
+      normalizeDuration: (m: number) => m || 30,
+      normalizeStart: (s: string) => s,
+      createScheduledRecord: (task: any, date: string, start: string, dur: number) => ({
+        id: `rec_${start}`,
+        taskId: task.id,
+        scheduledDate: date,
+        scheduledStart: start,
+        scheduledEnd: start === "09:30" ? "10:30" : start === "20:00" ? "21:00" : "10:00",
+        executionStatus: "scheduled" as const,
+      }),
+      todayIso: () => today,
+      nowIso: () => `${today}T09:15:00.000Z`,
+    } as unknown as VoiceHudLocalOps;
+    const host: VoiceHudHost = {
+      lang: "zh",
+      isCloud: () => true,
+      getData: () => current,
+      getSettings: () => null,
+      getUiState: () => ({ treeView: false, timelineView: "daily", selectedDate: today, focusedId: "t_now", timerRunning: true, timerTaskId: "t_now", timerElapsed: 10 }),
+      localOps: ops,
+      refreshRemote: vi.fn(async () => {}),
+      applyClientActions: () => {},
+      openAiPanel: vi.fn(),
+      sendFallbackText: async () => {},
+    };
+
+    const r1 = await runVoiceTextCommand("把现在的任务推迟半小时", host, () => {});
+    expect(r1.phase).toBe("done");
+    expect(r1.source).toBe("local");
+    expect(current.tasks[0]!.timelineRecords?.[0]?.scheduledStart).toBe("09:30");
+
+    const r2 = await runVoiceTextCommand("今晚八点读书一小时", host, () => {});
+    expect(r2.phase).toBe("done");
+    expect(r2.source).toBe("local");
+    expect(current.tasks.some((t) => t.title === "读书")).toBe(true);
+    expect(vi.mocked(callAiAssistant).mock.calls.length).toBe(callsBefore);
+  });
 });

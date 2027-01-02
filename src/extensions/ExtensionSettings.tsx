@@ -2,7 +2,7 @@ import { isNavoLiquidGlass } from "./themePresets";
 import { pluginMcpGrant, SCHEDULE_TEMPLATE_PLUGIN, type PluginMcpAccess } from "../../shared/pluginMcp";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Language } from "../types";
-import { SettingActionButton, SettingNotice, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingSlider, SettingTextInput, SettingToggle } from "../components/SettingsControls";
+import { SettingActionButton, SettingNotice, SettingColorInput, SettingNumberInput, SettingRow, SettingSection, SettingDisclosure, SettingSelect, SettingSlider, SettingTextInput, SettingToggle, useSettingsSearchAnchors } from "../components/SettingsControls";
 import { EmptyState } from "../components/EmptyState";
 import { ActionDisclosure, Button, CloseButton, IconButton, Modal } from "../components/UiPrimitives";
 import { UiLinkIcon, UiPlusIcon, UiRefreshIcon, UiRotateCcwIcon, UiSearchIcon, UiTrashIcon } from "../components/UiIcons";
@@ -129,6 +129,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [fallbackSettingsKey, setFallbackSettingsKey] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const searchAnchors = useSettingsSearchAnchors();
   const installed = Object.values(preferences.installed).filter((item) => item.manifest.kind === kind);
   const mcpPlugins = installed.flatMap((item) => {
     if (item.key === SCHEDULE_TEMPLATE_PLUGIN) return [{ item, grant: "enabled" }];
@@ -389,7 +390,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       </div>
   </>;
 
-  return <div className="df-extensions">
+  return <div className="df-extensions" data-search-filter={searchAnchors ? "true" : undefined}>
     <input ref={fileInput} className="df-extension-file" type="file" accept=".zip,.navopackage.json,application/zip,application/json" aria-label={text("导入扩展包", "Import extension package")} onChange={(event) => { const file = event.target.files?.[0]; if (file) void run(() => extensionService.importFile(file, kind), text("正在导入…", "Importing…")); event.target.value = ""; }} />
     {feedback}
     {(view === "installed" || view === "market") && <>
@@ -504,7 +505,7 @@ export function ExtensionSettings({ lang, kind, settingsPageId, onSelectPage, mc
       </SettingSection>}
     </>}
     {(() => { const item = installed.find(candidate => candidate.key === fallbackSettingsKey); return <Modal open={Boolean(plugin && item)} label={item ? displayName(item) : text("插件设置", "Plugin settings")} className="df-extension-info" onClose={() => setFallbackSettingsKey(null)}><header><h2>{item ? displayName(item) : ""}</h2><CloseButton label={text("关闭", "Close")} onClick={() => setFallbackSettingsKey(null)} /></header>{item && <><p>{item.manifest.description}</p><dl><div><dt>{text("版本", "Version")}</dt><dd>{item.manifest.version}</dd></div><div><dt>{text("作者", "Author")}</dt><dd>{item.manifest.author}</dd></div><div><dt>{text("支持平台", "Platforms")}</dt><dd>{item.manifest.platforms.join(" · ")}</dd></div></dl><p className="df-extension-meta">{text("此插件没有可配置选项。它的入口和功能会显示在应用顶栏。", "This plugin has no configurable options. Its entry and features appear in the app toolbar.")}</p></>}</Modal>; })()}
-    {appearanceCatalog && view === "installed" && <section ref={themeCatalogRoot} className="df-extension-market df-extension-market--inline" data-settings-anchor="themes" tabIndex={-1} aria-label={text("社区外观", "Community appearance")}>
+    {appearanceCatalog && view === "installed" && <section ref={themeCatalogRoot} className="df-extension-market df-extension-market--inline" data-settings-anchor="themes" data-search-match={searchAnchors?.has("themes") ? "true" : undefined} tabIndex={-1} aria-label={text("社区外观", "Community appearance")}>
       <SettingSection title={text("社区外观", "Community appearance")}>{marketContent}</SettingSection>
     </section>}
     <Modal open={!appearanceCatalog && view === "market"} label={text(plugin ? "插件市场" : "社区主题市场", plugin ? "Plugin market" : "Community theme market")} className={plugin ? "df-extension-market df-extension-market--plugins" : "df-extension-market"} onClose={() => navigate("installed")} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); navigate("installed"); } }}>

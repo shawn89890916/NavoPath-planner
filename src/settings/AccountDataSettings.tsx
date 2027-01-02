@@ -13,7 +13,7 @@ import {
   workspaceIconLabel,
   type WorkspaceIconKey,
 } from "../workspaceIcons";
-import { SettingActionButton, SettingDisclosure, SettingNotice, SettingRow, SettingSection } from "../components/SettingsControls";
+import { SettingActionButton, SettingAnchor, SettingDisclosure, SettingNotice, SettingRow, SettingSection } from "../components/SettingsControls";
 import { Button, Input, Modal } from "../components/UiPrimitives";
 import { UiPencilIcon, UiPlusIcon, UiTrashIcon } from "../components/UiIcons";
 import "../components/MultiAccountSettings.css";
@@ -386,7 +386,7 @@ export function AccountDataSettings({
           />
         )}
 
-        <div data-settings-anchor="sync" tabIndex={-1}>
+        <SettingAnchor anchor="sync">
           {cloudAvailable === false ? (
             <SettingNotice
               status={
@@ -434,7 +434,7 @@ export function AccountDataSettings({
               />
             </Suspense>
           )}
-        </div>
+        </SettingAnchor>
       </SettingSection>
       <SettingSection>
         <SettingDisclosure anchor="data-backup" title={lang === "zh" ? "数据与备份" : "Data & Backup"}>

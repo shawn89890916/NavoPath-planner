@@ -63,7 +63,7 @@ test("opens the Update Settings release notes in the system browser from a packa
   const settings = fs.readFileSync(path.resolve("src", "components", "DesktopUpdateSettings.tsx"), "utf8");
   const href = links.match(/DESKTOP_RELEASES_URL = "([^"]+)"/)?.[1];
   assert.equal(href, "https://navopath.com/changelog");
-  assert.match(settings, /href=\{DESKTOP_RELEASES_URL\} target="_blank" rel="noreferrer"/);
+  assert.match(settings, /href=\{DESKTOP_RELEASES_URL\}\s+target="_blank"\s+rel="noreferrer"/);
   const external = [];
   let open;
   createRendererPolicy({ localIndexPath }).secureWindowNavigation(

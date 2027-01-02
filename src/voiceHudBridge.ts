@@ -36,6 +36,7 @@ export type VoiceHudStatusPayload = {
 const localUndoStore = new Map<string, () => Promise<void> | void>();
 let stickyVoiceConversationId = "";
 const voiceConversationHistory = new Map<string, Array<{ role: "user" | "assistant"; content: string }>>();
+let pendingVoiceRemoteSync: Promise<void> | null = null;
 
 export function getStickyVoiceConversationId(): string {
   if (!stickyVoiceConversationId) stickyVoiceConversationId = makeVoiceUid("conversation");
@@ -208,16 +209,43 @@ export type VoiceUiState = {
 };
 
 function deriveActiveContext(host: VoiceHudHost): ActiveUniversalContext {
-  if (host.getActiveContext) return host.getActiveContext();
   const ui = host.getUiState?.();
-  if (!ui) return {};
-  const focused = ui.focusedId ? host.getData()?.tasks.find((t) => t.id === ui.focusedId) : undefined;
+  const data = host.getData();
+  const { currentDate, currentTime } = localNowClock();
+  const currentTaskNow = findCurrentTaskNow(data, ui, currentDate, currentTime);
+  const recentlyEndedTask = findRecentlyEndedTask(data, currentDate, currentTime);
+  if (host.getActiveContext) {
+    const provided = host.getActiveContext();
+    return {
+      ...provided,
+      currentTaskId: provided.currentTaskId || currentTaskNow?.id,
+      currentTaskTitle: provided.currentTaskTitle || currentTaskNow?.title,
+      recentlyEndedTaskId: provided.recentlyEndedTaskId || recentlyEndedTask?.id,
+      recentlyEndedTaskTitle: provided.recentlyEndedTaskTitle || recentlyEndedTask?.title,
+      currentTime: provided.currentTime || currentTime,
+    };
+  }
+  if (!ui) {
+    return {
+      currentTaskId: currentTaskNow?.id,
+      currentTaskTitle: currentTaskNow?.title,
+      recentlyEndedTaskId: recentlyEndedTask?.id,
+      recentlyEndedTaskTitle: recentlyEndedTask?.title,
+      currentTime,
+    };
+  }
+  const focused = ui.focusedId ? data?.tasks.find((t) => t.id === ui.focusedId) : undefined;
   return {
     page: ui.treeView ? "planning" : "execute",
     timelineView: ui.timelineView,
     currentViewDate: ui.selectedDate,
     focusedTaskId: focused?.id,
     focusedTaskTitle: focused?.title,
+    currentTaskId: currentTaskNow?.id,
+    currentTaskTitle: currentTaskNow?.title,
+    recentlyEndedTaskId: recentlyEndedTask?.id,
+    recentlyEndedTaskTitle: recentlyEndedTask?.title,
+    currentTime,
     timerRunning: Boolean(ui.timerRunning),
   };
 }
@@ -280,7 +308,7 @@ export type VoiceHudLocalOps = {
   normalizeDuration: (minutes: number) => number;
   normalizeStart: (start: string) => string;
   createScheduledRecord: (task: PlannerData["tasks"][number], date: string, start: string, duration: number) => NonNullable<PlannerData["tasks"][number]["timelineRecords"]>[number];
-  focusTimeline: (date: string, start: string, taskId?: string) => void;
+  focusTimeline: (date: string, start: string, taskId?: string, flight?: VoiceJumpFlightPayload) => void;
   todayIso: () => string;
   nowIso: () => string;
   registerUndo?: (fn: () => Promise<void> | void) => string;
@@ -393,9 +421,10 @@ export function createVoiceLocalSkillExecutor(
     if (skill.kind === "complete_task") {
       const prev = cur;
       const nowIso = ops.nowIso();
-      const next = setTaskCompletion(cur, skill.taskId, true, nowIso);
+      const completed = skill.completed !== false;
+      const next = setTaskCompletion(cur, skill.taskId, completed, nowIso);
       const updatedTask = next.tasks.find((t) => t.id === skill.taskId);
-      const doneRec = (updatedTask?.timelineRecords || []).slice().reverse().find((r) => r.executionStatus === "completed") || updatedTask?.timelineRecords?.slice(-1)[0];
+      const doneRec = (updatedTask?.timelineRecords || []).slice().reverse().find((r) => r.executionStatus === (completed ? "completed" : "scheduled")) || updatedTask?.timelineRecords?.slice(-1)[0];
       await ops.saveTaskOp(next, "edit");
       const localUndoId = regUndo(() => ops.saveData(prev));
       return {
@@ -408,6 +437,102 @@ export function createVoiceLocalSkillExecutor(
           targetId: skill.taskId,
           title: skill.taskTitle,
           ...(doneRec ? { date: doneRec.scheduledDate, start: doneRec.scheduledStart, end: doneRec.scheduledEnd } : {}),
+        }],
+      };
+    }
+    if (skill.kind === "schedule_task") {
+      const prev = cur;
+      const nowIso = ops.nowIso();
+      const dur = ops.normalizeDuration(skill.durationMinutes || 30);
+      const baseTask = ops.makeTask(skill.title, skill.date, { durationMinutes: dur });
+      let end = skill.end;
+      if (skill.start) {
+        const start = ops.normalizeStart(skill.start);
+        const rec = ops.createScheduledRecord(baseTask, skill.date, start, dur);
+        end = rec.scheduledEnd;
+        baseTask.timelineRecords = [rec];
+      }
+      baseTask.updatedAt = nowIso;
+      await ops.saveTaskOp({ ...cur, tasks: [...cur.tasks, baseTask] }, "create");
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{
+          commandId: "local_schedule",
+          entity: "task",
+          operation: "create",
+          targetId: baseTask.id,
+          title: baseTask.title,
+          date: skill.date,
+          ...(skill.start ? { start: ops.normalizeStart(skill.start), end } : {}),
+        }],
+      };
+    }
+    if (skill.kind === "reschedule_task") {
+      const idx = cur.tasks.findIndex((t) => t.id === skill.taskId);
+      if (idx < 0) return null;
+      const prev = cur;
+      const nowIso = ops.nowIso();
+      const existing = cur.tasks[idx];
+      const oldRec = (existing.timelineRecords || []).filter((r) => !r.executionStatus || r.executionStatus === "scheduled").slice(-1)[0];
+      const dur = ops.normalizeDuration(skill.durationMinutes || 30);
+      const start = ops.normalizeStart(skill.start);
+      const rec = ops.createScheduledRecord(existing, skill.date, start, dur);
+      const kept = (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled");
+      const nextTasks = [...cur.tasks];
+      nextTasks[idx] = {
+        ...existing,
+        scheduledDate: undefined,
+        scheduledStart: undefined,
+        scheduledEnd: undefined,
+        dueDate: !existing.dueDate || existing.dueDate === oldRec?.scheduledDate ? skill.date : existing.dueDate,
+        timelineRecords: [...kept, rec],
+        updatedAt: nowIso,
+      };
+      await ops.saveTaskOp({ ...cur, tasks: nextTasks }, "edit");
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{
+          commandId: "local_reschedule",
+          entity: "task",
+          operation: "reschedule",
+          targetId: existing.id,
+          title: existing.title,
+          date: skill.date,
+          start,
+          end: rec.scheduledEnd,
+        }],
+      };
+    }
+    if (skill.kind === "unschedule_task") {
+      const idx = cur.tasks.findIndex((t) => t.id === skill.taskId);
+      if (idx < 0) return null;
+      const prev = cur;
+      const nowIso = ops.nowIso();
+      const existing = cur.tasks[idx];
+      const nextTasks = [...cur.tasks];
+      nextTasks[idx] = {
+        ...existing,
+        scheduledDate: undefined,
+        scheduledStart: undefined,
+        scheduledEnd: undefined,
+        timelineRecords: (existing.timelineRecords || []).filter((r) => r.executionStatus && r.executionStatus !== "scheduled"),
+        updatedAt: nowIso,
+      };
+      await ops.saveTaskOp({ ...cur, tasks: nextTasks }, "edit");
+      const localUndoId = regUndo(() => ops.saveData(prev));
+      return {
+        summary: skill.label,
+        localUndoId,
+        applied: [{
+          commandId: "local_unschedule",
+          entity: "task",
+          operation: "unschedule",
+          targetId: existing.id,
+          title: existing.title,
         }],
       };
     }
@@ -539,6 +664,12 @@ export function createLocalChatActionsApplier(
   };
 }
 
+export type VoiceJumpFlightPayload = {
+  title?: string;
+  fromRect?: { left: number; top: number; width: number; height: number };
+  hudRect?: { left: number; top: number; width: number; height: number };
+};
+
 export type VoiceHudHost = {
   lang: Language;
   isCloud: () => boolean;
@@ -559,7 +690,7 @@ export type VoiceHudHost = {
     localUndoId?: string;
   }>;
   undoLocalAction?: (undoId: string) => Promise<boolean>;
-  focusEntity?: (target: { entity: string; targetId?: string; date?: string; start?: string }) => void;
+  focusEntity?: (target: { entity: string; targetId?: string; date?: string; start?: string; title?: string; flight?: VoiceJumpFlightPayload }) => void;
   refreshRemote: () => Promise<void>;
   applyClientActions: (agent?: AgentRunState) => void;
   openAiPanel: (conversationId?: string) => void;
@@ -723,12 +854,12 @@ export async function runVoiceTextCommand(
   const result = await callAiAssistant({
     mode: cloud ? "agent" : "chat",
     model: localCfg.model,
-    reasoningMode: settings?.reasoningMode || "instant",
+    reasoningMode: "instant",
     message: clean,
     history: history.length ? history : undefined,
     lang: host.lang,
     conversationId,
-    context: { language: host.lang, ...ambientContext },
+    context: { language: host.lang, source: "voice_hud", ...ambientContext },
     timeoutMs: 60_000,
   });
 
@@ -747,8 +878,8 @@ export async function runVoiceTextCommand(
   let localUndoId: string | undefined;
 
   const applyChat = host.applyLocalChatActions || (host.localOps ? createLocalChatActionsApplier(host.getData, host.localOps) : undefined);
-  if (result.agent?.applied?.length) {
-    await host.refreshRemote().catch(() => undefined);
+  const needRemoteRefresh = Boolean(result.agent?.applied?.length);
+  if (needRemoteRefresh) {
     host.applyClientActions(result.agent);
   } else if (!cloud && result.actions?.length && applyChat) {
     const localApplied = await applyChat(result.actions, clean).catch(() => null);
@@ -760,8 +891,57 @@ export async function runVoiceTextCommand(
 
   recordVoiceTurn(conversationId, clean, normalizeAiReply(result.reply || "") || summarizeVoiceResult(host.lang, result.reply, appliedActions));
 
-  const currentData = host.getData();
-  if (currentData && host.saveData) {
+  const markdownReply = normalizeAiReply(result.reply || "");
+  const fullReply = cleanVoiceReply(result.reply);
+
+  let payload: VoiceHudStatusPayload;
+  if (result.clarifications && result.clarifications.length > 0) {
+    payload = {
+      phase: "clarify",
+      source: cloud ? "agent" : "chat",
+      transcript: clean,
+      conversationId,
+      summary: result.clarifications[0].question,
+      reply: fullReply,
+      markdownReply,
+      clarifications: result.clarifications,
+    };
+  } else if (result.agent?.pending?.length) {
+    payload = {
+      phase: "confirm",
+      source: "agent",
+      transcript: clean,
+      conversationId,
+      runId: result.agent.runId,
+      pending: result.agent.pending,
+      summary: zh ? `待确认 ${result.agent.pending.length} 项操作` : `Confirm ${result.agent.pending.length} action(s)`,
+      reply: fullReply,
+      markdownReply,
+    };
+  } else {
+    const summary = summarizeVoiceResult(host.lang, result.reply, appliedActions);
+    payload = {
+      phase: "done",
+      source: cloud ? "agent" : "chat",
+      transcript: clean,
+      conversationId,
+      summary,
+      reply: fullReply,
+      markdownReply,
+      applied: appliedActions,
+      runId: result.agent?.runId,
+      localUndoId,
+      undoable: Boolean((result.agent?.runId && result.agent.applied?.length) || localUndoId),
+    };
+  }
+
+  // Emit final HUD state immediately so the overlay never lingers on "Working…"
+  // while remote workspace sync and conversation persistence settle in background.
+  emit(payload);
+
+  const persistConversation = async () => {
+    const currentData = host.getData();
+    if (!currentData || !host.saveData) return;
     const createdAt = new Date().toISOString();
     const nextConversations = completeAiConversationTurn({
       conversations: currentData.aiConversations,
@@ -794,58 +974,19 @@ export async function runVoiceTextCommand(
     if (savedConv?.messages) {
       host.syncConversationIfActive?.(conversationId, savedConv.messages);
     }
-  }
-
-  const markdownReply = normalizeAiReply(result.reply || "");
-  const fullReply = cleanVoiceReply(result.reply);
-
-  if (result.clarifications && result.clarifications.length > 0) {
-    const clarify: VoiceHudStatusPayload = {
-      phase: "clarify",
-      source: cloud ? "agent" : "chat",
-      transcript: clean,
-      conversationId,
-      summary: result.clarifications[0].question,
-      reply: fullReply,
-      markdownReply,
-      clarifications: result.clarifications,
-    };
-    emit(clarify);
-    return clarify;
-  }
-
-  if (result.agent?.pending?.length) {
-    const confirm: VoiceHudStatusPayload = {
-      phase: "confirm",
-      source: "agent",
-      transcript: clean,
-      conversationId,
-      runId: result.agent.runId,
-      pending: result.agent.pending,
-      summary: zh ? `待确认 ${result.agent.pending.length} 项操作` : `Confirm ${result.agent.pending.length} action(s)`,
-      reply: fullReply,
-      markdownReply,
-    };
-    emit(confirm);
-    return confirm;
-  }
-
-  const summary = summarizeVoiceResult(host.lang, result.reply, appliedActions);
-  const done: VoiceHudStatusPayload = {
-    phase: "done",
-    source: cloud ? "agent" : "chat",
-    transcript: clean,
-    conversationId,
-    summary,
-    reply: fullReply,
-    markdownReply,
-    applied: appliedActions,
-    runId: result.agent?.runId,
-    localUndoId,
-    undoable: Boolean((result.agent?.runId && result.agent.applied?.length) || localUndoId),
   };
-  emit(done);
-  return done;
+
+  if (needRemoteRefresh) {
+    const syncTask = host.refreshRemote()
+      .catch(() => undefined)
+      .then(() => persistConversation())
+      .finally(() => { if (pendingVoiceRemoteSync === syncTask) pendingVoiceRemoteSync = null; });
+    pendingVoiceRemoteSync = syncTask;
+  } else {
+    await persistConversation();
+  }
+
+  return payload;
 }
 
 export async function runVoiceHudAction(
@@ -859,15 +1000,38 @@ export async function runVoiceHudAction(
     targetId?: string;
     date?: string;
     start?: string;
-    target?: { entity?: string; targetId?: string; date?: string; start?: string };
+    title?: string;
+    flight?: VoiceJumpFlightPayload;
+    target?: { entity?: string; targetId?: string; date?: string; start?: string; title?: string; flight?: VoiceJumpFlightPayload };
   },
   host: VoiceHudHost,
   emit: (status: VoiceHudStatusPayload) => void,
 ): Promise<void> {
   const zh = host.lang === "zh";
-  const jumpToTarget = (target: { entity?: string; targetId?: string; date?: string; start?: string }): boolean => {
+  const resolveFlight = (
+    target: { title?: string; flight?: VoiceJumpFlightPayload },
+    fallbackFlight?: VoiceJumpFlightPayload,
+    fallbackTitle?: string,
+  ): VoiceJumpFlightPayload | undefined => {
+    const base = target.flight || fallbackFlight;
+    if (!base) return undefined;
+    const title = base.title || target.title || fallbackTitle;
+    return { ...base, ...(title ? { title } : {}) };
+  };
+  const jumpToTarget = (
+    target: { entity?: string; targetId?: string; date?: string; start?: string; title?: string; flight?: VoiceJumpFlightPayload },
+    extraFlight?: VoiceJumpFlightPayload,
+  ): boolean => {
+    const flight = resolveFlight(target, extraFlight);
     if (host.focusEntity && (target.entity || target.date)) {
-      host.focusEntity({ entity: target.entity || "task", targetId: target.targetId, date: target.date, start: target.start });
+      host.focusEntity({
+        entity: target.entity || "task",
+        targetId: target.targetId,
+        date: target.date,
+        start: target.start,
+        ...(target.title ? { title: target.title } : {}),
+        ...(flight ? { flight } : {}),
+      });
       return true;
     }
     if (!host.localOps) return false;
@@ -888,15 +1052,18 @@ export async function runVoiceHudAction(
       const rec = exactRec || dateRec || anyRec;
       const d = target.date || rec?.scheduledDate || task?.scheduledDate || task?.dueDate || host.localOps.todayIso();
       const s = target.start || rec?.scheduledStart || task?.scheduledStart || "09:00";
+      const resolvedFlight = resolveFlight(target, extraFlight, task?.title);
       host.localOps.openExecute();
       host.localOps.setSelectedDate(d);
-      host.localOps.focusTimeline(d, s, rec?.id || task?.id || target.targetId);
+      if (resolvedFlight) host.localOps.focusTimeline(d, s, rec?.id || task?.id || target.targetId, resolvedFlight);
+      else host.localOps.focusTimeline(d, s, rec?.id || task?.id || target.targetId);
       return true;
     }
     if (target.date && /^\d{4}-\d{2}-\d{2}$/.test(target.date)) {
       host.localOps.openExecute();
       host.localOps.setSelectedDate(target.date);
-      host.localOps.focusTimeline(target.date, target.start || "09:00", target.targetId);
+      if (flight) host.localOps.focusTimeline(target.date, target.start || "09:00", target.targetId, flight);
+      else host.localOps.focusTimeline(target.date, target.start || "09:00", target.targetId);
       return true;
     }
     return false;
@@ -908,13 +1075,22 @@ export async function runVoiceHudAction(
   }
   if (payload.type === "open-app") {
     if (payload.target && (payload.target.entity || payload.target.targetId || payload.target.date)) {
-      if (jumpToTarget(payload.target)) return;
+      if (pendingVoiceRemoteSync) {
+        await Promise.race([pendingVoiceRemoteSync, new Promise<void>((resolve) => setTimeout(resolve, 850))]);
+      }
+      if (jumpToTarget(payload.target, payload.flight)) {
+        return;
+      }
     }
     host.openAiPanel(payload.conversationId || getStickyVoiceConversationId());
     return;
   }
   if (payload.type === "focus-entity" && payload.entity) {
-    jumpToTarget({ entity: payload.entity, targetId: payload.targetId, date: payload.date, start: payload.start });
+    if (pendingVoiceRemoteSync) {
+      await Promise.race([pendingVoiceRemoteSync, new Promise<void>((resolve) => setTimeout(resolve, 850))]);
+    }
+    const target = { entity: payload.entity, targetId: payload.targetId, date: payload.date, start: payload.start, title: payload.title };
+    jumpToTarget(target, payload.flight);
     return;
   }
   if (payload.type === "clarify" && payload.text) {
@@ -933,8 +1109,8 @@ export async function runVoiceHudAction(
     emit({ phase: "thinking", transcript: zh ? "正在撤回…" : "Undoing…", conversationId: payload.conversationId });
     const res = await decideAgentRun("agent_undo", payload.runId);
     if (res.ok) {
-      await host.refreshRemote().catch(() => undefined);
       emit({ phase: "undone", conversationId: payload.conversationId, summary: zh ? "已撤回" : "Undone" });
+      void host.refreshRemote().catch(() => undefined);
     } else {
       emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }
@@ -943,7 +1119,6 @@ export async function runVoiceHudAction(
   if (payload.type === "confirm") {
     const res = await decideAgentRun("agent_confirm", payload.runId);
     if (res.ok) {
-      await host.refreshRemote().catch(() => undefined);
       host.applyClientActions(res.agent);
       emit({
         phase: "done",
@@ -956,6 +1131,7 @@ export async function runVoiceHudAction(
         reply: cleanVoiceReply(res.reply),
         markdownReply: normalizeAiReply(res.reply || ""),
       });
+      void host.refreshRemote().catch(() => undefined);
     } else {
       emit({ phase: "error", conversationId: payload.conversationId, error: res.error.message });
     }
@@ -969,8 +1145,30 @@ export async function runVoiceHudAction(
 export function encodeBufferToWavBase64(audioBuffer: AudioBuffer): string {
   const targetRate = 16000;
   const source = audioBuffer.getChannelData(0);
+  const pad = Math.floor(audioBuffer.sampleRate * 0.15);
+  const minKeep = Math.floor(audioBuffer.sampleRate * 0.2);
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i < source.length; i += 1) {
+    if (Math.abs(source[i]) >= 0.008) {
+      if (first === -1) first = i;
+      last = i;
+    }
+  }
+  let trimStart = 0;
+  let trimEnd = source.length;
+  if (first !== -1 && last !== -1) {
+    trimStart = Math.max(0, first - pad);
+    trimEnd = Math.min(source.length, last + pad);
+    if (trimEnd - trimStart < minKeep) {
+      const mid = Math.floor((first + last) / 2);
+      trimStart = Math.max(0, mid - Math.floor(minKeep / 2));
+      trimEnd = Math.min(source.length, trimStart + minKeep);
+    }
+  }
+  const trimmed = trimStart > 0 || trimEnd < source.length ? source.subarray(trimStart, trimEnd) : source;
   const ratio = audioBuffer.sampleRate / targetRate;
-  const outLength = Math.max(1, Math.floor(source.length / ratio));
+  const outLength = Math.max(1, Math.floor(trimmed.length / ratio));
   const wav = new ArrayBuffer(44 + outLength * 2);
   const view = new DataView(wav);
   const writeStr = (offset: number, str: string) => {
@@ -990,8 +1188,8 @@ export function encodeBufferToWavBase64(audioBuffer: AudioBuffer): string {
   writeStr(36, "data");
   view.setUint32(40, outLength * 2, true);
   for (let i = 0; i < outLength; i += 1) {
-    const idx = Math.min(source.length - 1, Math.floor(i * ratio));
-    const sample = Math.max(-1, Math.min(1, source[idx]));
+    const idx = Math.min(trimmed.length - 1, Math.floor(i * ratio));
+    const sample = Math.max(-1, Math.min(1, trimmed[idx]));
     view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
   }
   const bytes = new Uint8Array(wav);
